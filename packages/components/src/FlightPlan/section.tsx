@@ -74,6 +74,7 @@ import {
 } from "./maneuver";
 import {
   applyPlan,
+  applyPlanUnsent,
   discardUnreadablePlans,
   type PlanCraft,
   savePlan,
@@ -321,10 +322,14 @@ function FlightPlanSectionBody({
             disabled={newPlanBlock !== undefined}
             disabledReason={newPlanBlock}
             onClick={() => {
-              /* The plan is saved and no more: it reaches the craft when it is applied. */
-              savePlan(
-                starterPlan(unusedPlanId(plans.length + 1), hangar, launched),
+              /* The pane opens the new plan and Planning predicts from it. It reaches the craft only when it is sent. */
+              const p = starterPlan(
+                unusedPlanId(plans.length + 1),
+                hangar,
+                launched,
               );
+              savePlan(p);
+              if (craft) applyPlanUnsent(craft, p.id);
             }}
           >
             New plan

@@ -5,6 +5,7 @@ import { quantityOf } from "./inputs";
 import type { FlightPlan } from "./plan";
 import {
   applyPlan,
+  applyPlanUnsent,
   discardUnreadablePlans,
   resetPlanStoreCache,
   savePlan,
@@ -13,6 +14,7 @@ import {
   useFlightPlans,
   useSentPlan,
   useUnreadablePlans,
+  useUnsentPlanId,
 } from "./planStore";
 
 const plan: FlightPlan = {
@@ -147,5 +149,31 @@ describe("the plan a craft is sent", () => {
     applyPlan(craft, "p");
     applyPlan(craft, undefined);
     expect(renderHook(() => useSentPlan(craft)).result.current).toBeUndefined();
+  });
+
+  it("stays as it was for a plan applied unsent, which is named as unsent until it is sent", () => {
+    savePlan(plan("Fairing"));
+    applyPlan(craft, "p");
+    savePlan({ ...plan("Chutes"), id: "q" });
+    const sent = renderHook(() => useSentPlan(craft));
+    const unsent = renderHook(() => useUnsentPlanId(craft));
+    expect(unsent.result.current).toBeUndefined();
+
+    act(() => applyPlanUnsent(craft, "q"));
+    expect(sent.result.current?.id).toBe("p");
+    expect(unsent.result.current).toBe("q");
+
+    act(() => sendPlan(craft));
+    expect(sent.result.current?.id).toBe("q");
+    expect(unsent.result.current).toBeUndefined();
+  });
+
+  it("names no plan as unsent once another is applied in its place", () => {
+    savePlan(plan("Fairing"));
+    applyPlanUnsent(craft, "p");
+    applyPlan(craft, "p");
+    expect(
+      renderHook(() => useUnsentPlanId(craft)).result.current,
+    ).toBeUndefined();
   });
 });

@@ -1,5 +1,6 @@
 import {
   applyPlan,
+  applyPlanUnsent,
   carryLaunchPlan,
   planLaunch,
   readFlightPlanSet,
@@ -42,7 +43,9 @@ export function acceptFlightPlanWrites(
         removePlan(msg.id);
         break;
       case "flight-plan-apply":
-        applyPlan({ save: msg.save, craft: msg.craft }, msg.planId);
+        if (msg.unsent && msg.planId !== undefined)
+          applyPlanUnsent({ save: msg.save, craft: msg.craft }, msg.planId);
+        else applyPlan({ save: msg.save, craft: msg.craft }, msg.planId);
         break;
       case "flight-plan-launch":
         planLaunch({
@@ -105,7 +108,10 @@ export function followFlightPlans(
       ? {
           save: (plan) => client.sendFlightPlanSave(plan),
           remove: (id) => client.sendFlightPlanRemove(id),
-          apply: (target, planId) => client.sendFlightPlanApply(target, planId),
+          apply: (target, planId, unsent) =>
+            unsent
+              ? client.sendFlightPlanApply(target, planId, true)
+              : client.sendFlightPlanApply(target, planId),
           launch: (launch) => client.sendFlightPlanLaunch(launch),
           send: (target) => client.sendFlightPlanSend(target),
           carry: (craft) => client.sendFlightPlanCarry(craft),

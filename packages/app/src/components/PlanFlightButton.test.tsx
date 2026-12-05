@@ -1,9 +1,11 @@
 import {
   applyPlan,
+  applyPlanUnsent,
   craftId,
   type FlightPlan,
   resetPlanStoreCache,
   savePlan,
+  sendPlan,
 } from "@ksp-gonogo/components";
 import {
   act,
@@ -62,6 +64,19 @@ describe("PlanFlightButton: the applied mark", () => {
     applyPlan(CRAFT, PLAN.id);
 
     await inEditor();
+
+    expect(screen.getByText(APPLIED, { exact: false })).toBeTruthy();
+  });
+
+  it("carries no mark for a plan opened on the craft and not sent to it, and marks it once sent", async () => {
+    savePlan({ ...PLAN, save: "Apollo" });
+    applyPlanUnsent(CRAFT, PLAN.id);
+
+    await inEditor();
+
+    expect(screen.queryByText(APPLIED, { exact: false })).toBeNull();
+
+    act(() => sendPlan(CRAFT));
 
     expect(screen.getByText(APPLIED, { exact: false })).toBeTruthy();
   });

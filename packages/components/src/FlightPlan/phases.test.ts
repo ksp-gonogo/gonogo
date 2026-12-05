@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planPhases, predictionSpan } from "./phases";
+import { planPhases, predictionSpan, stepWindow } from "./phases";
 
 const steps = [
   { id: "up", kind: "launch", inputs: {} },
@@ -42,6 +42,37 @@ describe("the stretches a prediction spends on a plan's steps", () => {
   it("gives no stretch to an unmet step the run ended before it began", () => {
     const phases = planPhases(steps, new Map([["up", 40]]), 1_000, 1_040);
     expect(phases.map((p) => p.stepId)).toEqual(["up"]);
+  });
+});
+
+describe("the stretch of game time a step's charts are drawn over", () => {
+  const prediction = { from: 1_000, to: 5_000 };
+
+  it("is the step's own stretch with a tenth of its length either side", () => {
+    expect(stepWindow({ from: 2_000, to: 3_000 }, prediction)).toEqual({
+      from: 1_900,
+      to: 3_100,
+    });
+  });
+
+  it("gives a short step five seconds either side", () => {
+    expect(stepWindow({ from: 2_000, to: 2_010 }, prediction)).toEqual({
+      from: 1_995,
+      to: 2_015,
+    });
+  });
+
+  it("stops at the start and the end of the prediction", () => {
+    expect(stepWindow({ from: 1_000, to: 5_000 }, prediction)).toEqual(
+      prediction,
+    );
+  });
+
+  it("is not held in where the prediction's stretch is not known", () => {
+    expect(stepWindow({ from: 1_000, to: 1_100 }, undefined)).toEqual({
+      from: 990,
+      to: 1_110,
+    });
   });
 });
 

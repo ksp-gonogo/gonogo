@@ -2458,6 +2458,7 @@ export class PeerHostService {
       applies: { ...set.applies },
       fired: { ...set.fired },
       latches: { ...set.latches },
+      unsent: { ...set.unsent },
       editorCraft: { ...set.editorCraft },
     };
     if (JSON.stringify(this.flightPlans) === JSON.stringify(next)) return;

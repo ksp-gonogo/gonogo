@@ -184,7 +184,7 @@ describe("FlightPlanSection", () => {
     });
   });
 
-  it("makes a new plan without applying it to the craft or sending it", async () => {
+  it("opens the new plan on the craft without sending it, and offers no second New plan", async () => {
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     renderSection(fixture);
     act(() => {
@@ -192,13 +192,15 @@ describe("FlightPlanSection", () => {
       emitCraft(fixture, 5_030);
     });
     fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+    const send = await screen.findByRole("button", { name: "Send to craft" });
+    expect(send).not.toHaveAttribute("aria-disabled", "true");
+    expect(visibleText()).not.toContain("No plan applied");
+    expect(screen.queryByRole("button", { name: "New plan" })).toBeNull();
     resetPlanStoreCache();
     const held = readFlightPlanSet();
     expect(held.plans.map((p) => p.name)).toEqual(["New plan"]);
-    expect(held.applied).toEqual({});
+    expect(Object.values(held.applied)).toEqual([held.plans[0].id]);
     expect(held.sent).toEqual({});
-    expect(visibleText()).toContain("No plan applied");
-    expect(screen.queryByRole("button", { name: "Send to craft" })).toBeNull();
     act(() => {
       localStorage.clear();
       resetPlanStoreCache();
@@ -225,7 +227,8 @@ describe("FlightPlanSection", () => {
       setFlightPlanWriter({
         save: (p) => sent.push(`save ${p.id}`),
         remove: () => {},
-        apply: (craft, id) => sent.push(`apply ${craft} ${id}`),
+        apply: (_craft, id, unsent) =>
+          sent.push(`apply ${id}${unsent ? " unsent" : ""}`),
         send: () => {},
         carry: () => {},
         launch: () => {},
@@ -260,7 +263,7 @@ describe("FlightPlanSection", () => {
       expect(link.sent).toEqual([]);
     });
 
-    it("sends the new plan to the main screen, and no apply of it, once the link is up", async () => {
+    it("sends the new plan to the main screen with an apply that leaves it unsent, once the link is up", async () => {
       let reason: string | undefined = "Not connected to the host";
       const link = joinedWith(() => reason);
       const fixture = setupStreamFixture({
@@ -275,7 +278,10 @@ describe("FlightPlanSection", () => {
       const button = screen.getByRole("button", { name: "New plan" });
       expect(button).not.toHaveAttribute("aria-disabled", "true");
       fireEvent.click(button);
-      expect(link.sent).toEqual([expect.stringMatching(/^save plan-/)]);
+      expect(link.sent).toEqual([
+        expect.stringMatching(/^save plan-/),
+        expect.stringMatching(/^apply plan-.* unsent$/),
+      ]);
     });
 
     it("says it is waiting for the plans when the main screen has not yet told them", async () => {
