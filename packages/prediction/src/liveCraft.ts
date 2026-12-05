@@ -849,7 +849,9 @@ export class LiveCraft {
         thrustActual: 0,
         startMass: sim.massProperties().mass,
         endMass: 0,
+        resources: {},
       };
+      const held = sim.parts.map((l) => (l.attached ? [...l.amounts] : []));
       /* Burn in slices short enough that the first tank to empty ends its engine close to on time. */
       for (let slices = 0; slices < 10_000; slices++) {
         const vac = sim.burns(1, 0);
@@ -873,6 +875,18 @@ export class LiveCraft {
         row.burnTime += (mass - after) / flow;
       }
       row.endMass = sim.massProperties().mass;
+      const drawn: Record<string, { current: number; max: number }> = {};
+      sim.parts.forEach((l, at) => {
+        l.part.resources.forEach((r, i) => {
+          const before = held[at][i];
+          if (before === undefined || !(l.amounts[i] < before)) return;
+          const total = drawn[r.name] ?? { current: 0, max: 0 };
+          total.current += before;
+          total.max += r.maxAmount;
+          drawn[r.name] = total;
+        });
+      });
+      row.resources = drawn;
       out.push(row);
     }
     return out;

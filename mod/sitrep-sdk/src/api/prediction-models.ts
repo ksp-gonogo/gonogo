@@ -1,3 +1,4 @@
+import { PREDICTION_FIELDS } from "../spine/prediction-adapter/table";
 import type { TopicId, TopicPayload } from "../topics";
 import type { UplinkClientIdentity } from "./types";
 
@@ -1017,6 +1018,35 @@ export type PredictionModelTopics<Deps extends readonly TopicId[]> = {
 };
 
 /**
+ * One Topic field a prediction model answers: the field, and the store of the
+ * model whose predicted amount is its value. Useful for showing the operator
+ * a figure a mod's model predicts as that Topic's own modelled value, in live
+ * flight and in Planning alike. Listed in
+ * {@link PredictionModelDefinition.publishes}.
+ *
+ * For a Topic whose payload is a list, `field` is a field of each entry and
+ * `entryKey` names the entry field that tells the entries apart; `store` is
+ * then called with that field's value. An entry the prediction holds no store
+ * for keeps its last received value.
+ *
+ * @category Prediction
+ */
+export interface PredictionPublishedField {
+  /** The id of the Topic the field is on. */
+  topic: TopicId;
+  /** The field of the payload, or of each entry of a list payload. */
+  field: string;
+  /** For a list payload: the field of each entry whose value names the entry. */
+  entryKey?: string;
+  /** The `resource` name of the store that answers the field, or for a list payload a function from an entry's name to it. */
+  store: string | ((entry: string) => string);
+  /** The unit the store's amount is in. */
+  unit: string;
+  /** One sentence saying why the field has no predicted value, called with the last received payload when the prediction holds none of the stores. */
+  notKnown?: (payload: unknown) => string;
+}
+
+/**
  * A model an Uplink adds to the prediction of a flight from the vehicle
  * editor. `build` is called with the newest payload of each Topic in `deps`
  * whenever one changes, and returns the model for the craft as it stands, or
@@ -1046,6 +1076,8 @@ export interface PredictionModelDefinition<
   build: (topics: PredictionModelTopics<Deps>) => PredictionModel | null;
   /** The Uplink that registered the model: the handle {@link defineUplinkClient} returned. It names the model wherever the operator sees it, such as a gap the prediction lists for it. */
   owner?: UplinkClientIdentity;
+  /** The Topic fields the model's stores answer. Each is shown as that Topic's modelled value wherever the prediction holds the store. */
+  publishes?: readonly PredictionPublishedField[];
 }
 
 const PREDICTION_MODELS_KEY = "__GONOGO_PREDICTION_MODELS__" as const;
@@ -1089,11 +1121,30 @@ export function registerPredictionModel<const Deps extends readonly TopicId[]>(
   if (had?.def === def) return;
   if (had)
     throw new Error(`Prediction model "${def.id}" is already registered`);
+  /* A Topic field has one producer: the prediction's own figure, or one model's store. */
+  for (const row of def.publishes ?? []) {
+    const own: Readonly<Record<string, Readonly<Record<string, object>>>> =
+      PREDICTION_FIELDS;
+    if ("column" in (own[row.topic]?.[row.field] ?? {}))
+      throw new Error(
+        `Prediction model "${def.id}" publishes ${row.topic} ${row.field}, which the prediction answers itself`,
+      );
+    for (const other of entries.values())
+      if (
+        other.model.publishes?.some(
+          (r) => r.topic === row.topic && r.field === row.field,
+        )
+      )
+        throw new Error(
+          `Prediction model "${def.id}" publishes ${row.topic} ${row.field}, which "${other.model.id}" already does`,
+        );
+  }
   entries.set(def.id, {
     def,
     model: {
       ...(def.requires ? { requires: def.requires } : {}),
       ...(def.owner ? { owner: def.owner } : {}),
+      ...(def.publishes ? { publishes: def.publishes } : {}),
       id: def.id,
       deps: def.deps,
       build: (topics) => def.build(topics),

@@ -1,4 +1,10 @@
-import { fieldReckoning, Quality, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  clearPredictionModels,
+  fieldReckoning,
+  Quality,
+  registerPredictionModel,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   type LiveRun,
   onLiveRunRead,
@@ -75,10 +81,33 @@ const run = (over: Partial<LiveRun> = {}): LiveRun => ({
 
 beforeEach(() => {
   wall = DELAY;
+  clearPredictionModels();
   clearReckoners();
   registerCoreReckoners();
   setLiveRun(undefined);
 });
+
+/** A prediction model that answers each lab's stored science from a store named for the lab's part. */
+function publishLabScience() {
+  registerPredictionModel({
+    id: "test.lab",
+    deps: [],
+    build: () => null,
+    publishes: [
+      {
+        topic: "science.lab",
+        field: "storedScience",
+        entryKey: "partId",
+        store: (partId) => `science.lab.science.${partId}`,
+        unit: "science",
+        notKnown: (payload) =>
+          Array.isArray(payload) && payload.length > 0
+            ? "no lab is drained"
+            : "no lab is read",
+      },
+    ],
+  });
+}
 
 function read(topic: "vessel.flight") {
   const s = store();
@@ -493,7 +522,9 @@ describe("vessel.dock, modelled by the live run", () => {
   });
 });
 
-describe("science.lab, modelled by the live run", () => {
+describe("a Topic field a prediction model publishes, modelled by the live run", () => {
+  beforeEach(publishLabScience);
+
   const lab = (partId: string) => ({
     partId,
     storedScience: value("science", 3),
@@ -532,29 +563,19 @@ describe("science.lab, modelled by the live run", () => {
     expect(reckoning.value[1].storedScience.magnitude).toBe(3);
   });
 
-  it("says a lab gives no stock converter to read, rather than that its figures are exact, when it carries no converter figures", () => {
-    setLiveRun(holding({ storeAt: () => undefined }));
-    const noConverter = {
-      partId: "7",
-      storedScience: value("science", 3),
-      scienceRate: null,
-      scienceRatePerMit: null,
-      scienceYield: null,
-    };
-    expect(readLabs([noConverter]).reckoning).toMatchObject({
-      status: "declined",
-      declined: {
-        reason: "model-inapplicable",
-        note: "a lab here gives no stock converter to read, so what it makes is not modelled",
-      },
-    });
-  });
-
-  it("is not known, with the reason, when the run drains no lab", () => {
+  it("is not known, with the model's own reason, when the run holds none of the stores", () => {
     setLiveRun(holding({ storeAt: () => undefined }));
     expect(readLabs([lab("7")]).reckoning).toMatchObject({
       status: "declined",
-      declined: { reason: "model-inapplicable" },
+      declined: { reason: "model-inapplicable", note: "no lab is drained" },
+    });
+  });
+
+  it("has no model once no prediction model publishes the Topic", () => {
+    clearPredictionModels();
+    setLiveRun(holding());
+    expect(readLabs([lab("7")]).reckoning).toMatchObject({
+      status: "declined",
     });
   });
 
@@ -716,8 +737,9 @@ describe("vessel.orbit.truth, modelled by the live run", () => {
   });
 });
 
-describe("science.lab with no lab read", () => {
-  it("says no stock lab is read on the craft, which is true whether the craft has no lab or a lab of another mod's", () => {
+describe("a published Topic with no entry read", () => {
+  it("gives the model's reason for an empty list", () => {
+    publishLabScience();
     setLiveRun(run());
     const s = store();
     s.ingest("science.lab", point(0, []));
@@ -726,7 +748,7 @@ describe("science.lab with no lab read", () => {
     s.beginFrame();
     expect(s.sampleReading("science.lab").reckoning).toMatchObject({
       status: "declined",
-      declined: { note: "no stock lab is read on this craft" },
+      declined: { note: "no lab is read" },
     });
   });
 });

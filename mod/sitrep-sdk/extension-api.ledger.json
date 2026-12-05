@@ -44149,6 +44149,10 @@
         "note": "A prediction model can name the Uplink that registered it, for the operator to see"
       },
       {
+        "key": "sitrep-sdk . PredictionModelDefinition#publishes?",
+        "note": "New: the Topic fields a prediction model's stores are read out as (publishes)"
+      },
+      {
         "key": "sitrep-sdk . PredictionModelDefinition#requires?",
         "note": "A Domain the model is built only while present"
       },
@@ -44231,6 +44235,34 @@
       {
         "key": "sitrep-sdk . PredictionProcess#whileRateNotKnown?",
         "note": "Optional: what a recipe that follows the route home does while its data rate is not known, stopped or running in full, so a model can give the draw as a range there"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPublishedField",
+        "note": "New: one Topic field read from a prediction model's store"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPublishedField#entryKey?",
+        "note": "New: one Topic field read from a prediction model's store (entryKey)"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPublishedField#field",
+        "note": "New: one Topic field read from a prediction model's store (field)"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPublishedField#notKnown?",
+        "note": "New: one Topic field read from a prediction model's store (notKnown)"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPublishedField#store",
+        "note": "New: one Topic field read from a prediction model's store (store)"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPublishedField#topic",
+        "note": "New: one Topic field read from a prediction model's store (topic)"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPublishedField#unit",
+        "note": "New: one Topic field read from a prediction model's store (unit)"
       },
       {
         "key": "sitrep-sdk . PredictionResourceRate",
@@ -47813,6 +47845,10 @@
         "note": "A prediction model can name the Uplink that registered it, for the operator to see"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionModelDefinition#publishes?",
+        "note": "New: the Topic fields a prediction model's stores are read out as (publishes)"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModelDefinition#requires?",
         "note": "Reached from getPredictionModels on /registry: a Domain the model is built only while present"
       },
@@ -47895,6 +47931,34 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionProcess#whileRateNotKnown?",
         "note": "Optional: what a recipe that follows the route home does while its data rate is not known, stopped or running in full, so a model can give the draw as a range there"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField",
+        "note": "New: one Topic field read from a prediction model's store"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField#entryKey?",
+        "note": "New: one Topic field read from a prediction model's store (entryKey)"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField#field",
+        "note": "New: one Topic field read from a prediction model's store (field)"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField#notKnown?",
+        "note": "New: one Topic field read from a prediction model's store (notKnown)"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField#store",
+        "note": "New: one Topic field read from a prediction model's store (store)"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField#topic",
+        "note": "New: one Topic field read from a prediction model's store (topic)"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField#unit",
+        "note": "New: one Topic field read from a prediction model's store (unit)"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionResourceRate",
@@ -49073,8 +49137,32 @@
         "note": "FIGURES: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
+        "key": "sitrep-sdk ./spine PredictionFieldRow",
+        "note": "New: a row of the prediction field table"
+      },
+      {
         "key": "sitrep-sdk ./spine Figure",
         "note": "Figure: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine InstantResource",
+        "note": "New: one resource's total at an instant of a run"
+      },
+      {
+        "key": "sitrep-sdk ./spine InstantResource#active",
+        "note": "New: one resource's total at an instant of a run (active)"
+      },
+      {
+        "key": "sitrep-sdk ./spine InstantResource#current",
+        "note": "New: one resource's total at an instant of a run (current)"
+      },
+      {
+        "key": "sitrep-sdk ./spine InstantResource#displayName?",
+        "note": "New: one resource's total at an instant of a run (displayName)"
+      },
+      {
+        "key": "sitrep-sdk ./spine InstantResource#max",
+        "note": "New: one resource's total at an instant of a run (max)"
       },
       {
         "key": "sitrep-sdk ./spine LIVE_RUN_INPUT",
@@ -49321,6 +49409,14 @@
         "note": "Where the star is overhead at a moment, held on a telemetry overlay for the plan a slot hands its augments"
       },
       {
+        "key": "sitrep-sdk ./spine PREDICTED_TOPICS",
+        "note": "New: the Topics a prediction run answers fields of"
+      },
+      {
+        "key": "sitrep-sdk ./spine PREDICTION_FIELDS",
+        "note": "New: the table naming the run column behind each Topic field"
+      },
+      {
         "key": "sitrep-sdk ./spine PatchArcLookup",
         "note": "A patch's states supplied to patchChainWith, from the provider's path"
       },
@@ -49351,6 +49447,34 @@
       {
         "key": "sitrep-sdk ./spine PathState#vel",
         "note": "Member of PathState: one state on a provider path"
+      },
+      {
+        "key": "sitrep-sdk ./spine PredictedField",
+        "note": "New: a Topic field a run answers and the column it is read from"
+      },
+      {
+        "key": "sitrep-sdk ./spine PredictedField#column",
+        "note": "New: a Topic field a run answers and the column it is read from (column)"
+      },
+      {
+        "key": "sitrep-sdk ./spine PredictedField#key?",
+        "note": "New: a Topic field a run answers and the column it is read from (key)"
+      },
+      {
+        "key": "sitrep-sdk ./spine PredictedField#shape?",
+        "note": "New: a Topic field a run answers and the column it is read from (shape)"
+      },
+      {
+        "key": "sitrep-sdk ./spine PredictedField#unit?",
+        "note": "New: a Topic field a run answers and the column it is read from (unit)"
+      },
+      {
+        "key": "sitrep-sdk ./spine PredictedField#via?",
+        "note": "New: a Topic field a run answers and the column it is read from (via)"
+      },
+      {
+        "key": "sitrep-sdk ./spine PredictedTopic",
+        "note": "New: a Topic a prediction run answers fields of"
       },
       {
         "key": "sitrep-sdk ./spine PressureProfile",
@@ -49455,6 +49579,214 @@
       {
         "key": "sitrep-sdk ./spine RelayedRun#terminal",
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunColumn",
+        "note": "New: a column of a run's instant"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant",
+        "note": "New: one instant of a prediction run as columns"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#actionGroups?",
+        "note": "New: one instant of a prediction run as columns (actionGroups)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#altitudeAsl?",
+        "note": "New: one instant of a prediction run as columns (altitudeAsl)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#angleOfAttack?",
+        "note": "New: one instant of a prediction run as columns (angleOfAttack)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#argPe?",
+        "note": "New: one instant of a prediction run as columns (argPe)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#atmDensity?",
+        "note": "New: one instant of a prediction run as columns (atmDensity)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#atmosphericTemperature?",
+        "note": "New: one instant of a prediction run as columns (atmosphericTemperature)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#availableThrust?",
+        "note": "New: one instant of a prediction run as columns (availableThrust)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#currentStage?",
+        "note": "New: one instant of a prediction run as columns (currentStage)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#currentThrust?",
+        "note": "New: one instant of a prediction run as columns (currentThrust)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#delaySource?",
+        "note": "New: one instant of a prediction run as columns (delaySource)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#dryMass?",
+        "note": "New: one instant of a prediction run as columns (dryMass)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#dvStages?",
+        "note": "New: one instant of a prediction run as columns (dvStages)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#dynamicPressureKPa?",
+        "note": "New: one instant of a prediction run as columns (dynamicPressureKPa)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#ecc?",
+        "note": "New: one instant of a prediction run as columns (ecc)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#gForce?",
+        "note": "New: one instant of a prediction run as columns (gForce)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#heading?",
+        "note": "New: one instant of a prediction run as columns (heading)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#inc?",
+        "note": "New: one instant of a prediction run as columns (inc)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#lan?",
+        "note": "New: one instant of a prediction run as columns (lan)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#latitude?",
+        "note": "New: one instant of a prediction run as columns (latitude)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#longitude?",
+        "note": "New: one instant of a prediction run as columns (longitude)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#mach?",
+        "note": "New: one instant of a prediction run as columns (mach)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#massFlow?",
+        "note": "New: one instant of a prediction run as columns (massFlow)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#meanAnomalyAtEpoch?",
+        "note": "New: one instant of a prediction run as columns (meanAnomalyAtEpoch)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#mu?",
+        "note": "New: one instant of a prediction run as columns (mu)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#oneWaySeconds?",
+        "note": "New: one instant of a prediction run as columns (oneWaySeconds)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#orbitalSpeed?",
+        "note": "New: one instant of a prediction run as columns (orbitalSpeed)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#partCount?",
+        "note": "New: one instant of a prediction run as columns (partCount)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#pitch?",
+        "note": "New: one instant of a prediction run as columns (pitch)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#pitchInput?",
+        "note": "New: one instant of a prediction run as columns (pitchInput)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#position?",
+        "note": "New: one instant of a prediction run as columns (position)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#referenceBodyIndex?",
+        "note": "New: one instant of a prediction run as columns (referenceBodyIndex)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#resources?",
+        "note": "New: one instant of a prediction run as columns (resources)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#rollInput?",
+        "note": "New: one instant of a prediction run as columns (rollInput)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#sma?",
+        "note": "New: one instant of a prediction run as columns (sma)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#stageCount?",
+        "note": "New: one instant of a prediction run as columns (stageCount)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#surfaceSpeed?",
+        "note": "New: one instant of a prediction run as columns (surfaceSpeed)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#targetOrbitRelativePosition?",
+        "note": "New: one instant of a prediction run as columns (targetOrbitRelativePosition)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#targetOrbitRelativeVelocity?",
+        "note": "New: one instant of a prediction run as columns (targetOrbitRelativeVelocity)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#targetRelativePosition?",
+        "note": "New: one instant of a prediction run as columns (targetRelativePosition)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#targetRelativeVelocity?",
+        "note": "New: one instant of a prediction run as columns (targetRelativeVelocity)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#throttle?",
+        "note": "New: one instant of a prediction run as columns (throttle)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#timeToAp?",
+        "note": "New: one instant of a prediction run as columns (timeToAp)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#timeToPe?",
+        "note": "New: one instant of a prediction run as columns (timeToPe)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#totalDvActual?",
+        "note": "New: one instant of a prediction run as columns (totalDvActual)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#totalDvVac?",
+        "note": "New: one instant of a prediction run as columns (totalDvVac)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#totalMass?",
+        "note": "New: one instant of a prediction run as columns (totalMass)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#ut",
+        "note": "New: one instant of a prediction run as columns (ut)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#velocity?",
+        "note": "New: one instant of a prediction run as columns (velocity)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#verticalSpeed?",
+        "note": "New: one instant of a prediction run as columns (verticalSpeed)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#yawInput?",
+        "note": "New: one instant of a prediction run as columns (yawInput)"
       },
       {
         "key": "sitrep-sdk ./spine SampleColumns",
@@ -49693,6 +50025,18 @@
         "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
       },
       {
+        "key": "sitrep-sdk ./spine UnpredictedField",
+        "note": "New: a Topic field no run answers, with the reason"
+      },
+      {
+        "key": "sitrep-sdk ./spine UnpredictedField#notPredicted",
+        "note": "New: a Topic field no run answers, with the reason (notPredicted)"
+      },
+      {
+        "key": "sitrep-sdk ./spine answeredFields",
+        "note": "New: the fields of a Topic an instant answers"
+      },
+      {
         "key": "sitrep-sdk ./spine arcSpan",
         "note": "The span a curve's arc runs over, worked out without stepping the orbit"
       },
@@ -49719,6 +50063,10 @@
       {
         "key": "sitrep-sdk ./spine ephemerisGrid",
         "note": "The instants a source answers for one demand, so every source fills the same grid"
+      },
+      {
+        "key": "sitrep-sdk ./spine everyPredictedField",
+        "note": "New: every row of the prediction field table"
       },
       {
         "key": "sitrep-sdk ./spine exitScreenMode",
@@ -49753,12 +50101,24 @@
         "note": "Where a descending craft meets the surface on the provider's answered path"
       },
       {
+        "key": "sitrep-sdk ./spine instantOfLiveRun",
+        "note": "New: the live run's instant at a game time"
+      },
+      {
+        "key": "sitrep-sdk ./spine instantResources",
+        "note": "New: resource totals as vessel.resources carries them"
+      },
+      {
         "key": "sitrep-sdk ./spine isDashboardTopic",
         "note": "Whether a Topic is the dashboard's own (mode, system, host, settings), which no mode answers"
       },
       {
         "key": "sitrep-sdk ./spine isKeptAtHomeTopicFor",
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
+      },
+      {
+        "key": "sitrep-sdk ./spine isPredictedTopic",
+        "note": "New: whether a Topic is in the prediction field table"
       },
       {
         "key": "sitrep-sdk ./spine isWorldTopicFor",
@@ -49833,8 +50193,16 @@
         "note": "The plan a telemetry overlay holds, as an augment's planning component is given it"
       },
       {
+        "key": "sitrep-sdk ./spine answeredRows",
+        "note": "New: the rows of a Topic a run answers"
+      },
+      {
         "key": "sitrep-sdk ./spine pressureFromProfile",
         "note": "Air pressure at an altitude from a body's profile, moved here from the app"
+      },
+      {
+        "key": "sitrep-sdk ./spine readingFields",
+        "note": "New: an instant's fields of a Topic as a reading holds them"
       },
       {
         "key": "sitrep-sdk ./spine regimeFor",
@@ -50021,6 +50389,10 @@
         "note": "One of the plain three-number vector helpers the spine's own maths already used, now exported for the flight model"
       },
       {
+        "key": "sitrep-sdk ./spine wireFields",
+        "note": "New: an instant's fields of a Topic as the wire carries them"
+      },
+      {
         "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.objectives\"",
         "note": "New contribution slot: an Uplink maps its own mod's contract objectives to conditions on a predicted flight"
       },
@@ -50051,6 +50423,10 @@
       {
         "key": "sitrep-sdk ./spine ~DeclaredDelayRoles#keptAtHomePrefixes?",
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~Entry",
+        "note": "New: helper type of the prediction field table"
       },
       {
         "key": "sitrep-sdk ./spine ~FigureEntry",
@@ -50727,6 +51103,18 @@
       {
         "key": "sitrep-sdk ./spine ~TopicFieldHandle#topic",
         "note": "New: names a Topic and optionally one field, for a chart entry to read"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~TopicPayloadMapLike",
+        "note": "New: helper type of the prediction field table"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~TopicRows",
+        "note": "New: helper type of the prediction field table"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~Triple",
+        "note": "New: three figures of a run's instant"
       },
       {
         "key": "sitrep-sdk ./testing RelayedRun",

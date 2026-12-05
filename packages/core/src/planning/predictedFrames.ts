@@ -18,7 +18,14 @@ import {
   VesselType,
   type WireOf,
 } from "@ksp-gonogo/sitrep-sdk";
-import { isDashboardTopic } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  instantResources,
+  isDashboardTopic,
+  type PredictedTopic,
+  type RunInstant,
+  wireFields,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import { instantOfSample } from "../liveRun/instant";
 import { STOCK_CUSTOM_GROUP_COUNT } from "../stockActionGroups";
 import { num } from "./editorAdapter";
 
@@ -104,27 +111,26 @@ function toWire(v: unknown): unknown {
   );
 }
 
-/** Resource totals in the shape of `vessel.resources`, where every resource on the craft counts as in use. A resource not known at the moment is left out, since no figure for it is a figure the prediction knows. */
-const withActive = (
-  totals: Readonly<Record<string, { current: number; max: number }>>,
-  unknown: ReadonlyMap<string, number>,
-  t: number,
-  names: Readonly<Record<string, string>> = {},
+/** The fields of `topic` the field table reads from `instant`, as the wire carries them. */
+const predicted = <Topic extends PredictedTopic>(
+  topic: Topic,
+  instant: RunInstant,
 ) =>
-  Object.fromEntries(
-    Object.entries(totals)
-      .filter(
-        ([name]) => !((unknown.get(name) ?? Number.POSITIVE_INFINITY) <= t),
-      )
-      .map(([name, r]) => [
-        name,
-        {
-          ...r,
-          active: true,
-          ...(names[name] === undefined ? {} : { displayName: names[name] }),
-        },
-      ]),
-  );
+  wireFields(topic, instant) as Partial<
+    WireOf<NonNullable<TopicPayload<Topic>>>
+  >;
+
+/** A part's row without the readings a predicted flight has no figure for: its temperatures and the states of its modules are the editor's, true only before the flight begins. */
+function predictedOf<
+  Row extends {
+    currentTemp?: unknown;
+    skinTemp?: unknown;
+    moduleStates?: unknown;
+  },
+>(row: Row): Omit<Row, "currentTemp" | "skinTemp" | "moduleStates"> {
+  const { currentTemp: _a, skinTemp: _b, moduleStates: _c, ...rest } = row;
+  return rest;
+}
 
 /** A manoeuvre node as `vessel.maneuver` carries it on the wire. */
 export type ManeuverNodeWire = WireOf<ManeuverNode>;
@@ -386,7 +392,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
       }
     }
     emit("vessel.resources", 0, {
-      resources: withActive(stocked, unknownFrom, 0, resourceNames),
+      resources: instantResources(stocked, unknownFrom, 0, resourceNames),
     });
     padDv();
     return { subscribedTopics: topics, frames, ...summed() };
@@ -463,7 +469,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
           const lost = (name: string) =>
             (unknownFrom.get(name) ?? Number.POSITIVE_INFINITY) <= s.t;
           if (!held && !flow && !Object.keys(part.resources ?? {}).some(lost))
-            return wire;
+            return predictedOf(wire);
           const resources: Record<
             string,
             Record<string, unknown>
@@ -481,7 +487,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
                 ...(resources[name] ?? { amount: null, maxAmount: null }),
                 flow: rate,
               };
-          return { ...wire, resources };
+          return { ...predictedOf(wire), resources };
         }),
     });
   };
@@ -565,43 +571,37 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     }
     if (thinned) continue;
     framedAt = s.t;
-    emit("vessel.flight", s.t, s.flight);
-    emit("vessel.orbit", s.t, {
-      ...(bodyIndex === null ? {} : { referenceBodyIndex: bodyIndex }),
-      sma: s.orbit.sma,
-      ecc: s.orbit.ecc,
-      inc: s.orbit.inc,
-      lan: (((s.orbit.lan + axesTurn) % 360) + 360) % 360,
-      argPe: s.orbit.argPe,
-      meanAnomalyAtEpoch: s.orbit.meanAnomalyAtEpoch,
-      epoch: baseUt + s.t,
-      mu: s.orbit.mu,
-      timeToAp: s.orbit.timeToAp ?? null,
-      timeToPe: s.orbit.timeToPe ?? null,
-      patches: [],
-      horizon: TWO_BODY,
-    });
-    emit("vessel.propulsion", s.t, s.propulsion);
-    emit("vessel.control", s.t, {
-      ...s.control,
+    const flown = instantOfSample(s, {
+      ut: baseUt + s.t,
+      ...(bodyIndex === null ? {} : { bodyIndex }),
+      resources: instantResources(s.resources, unknownFrom, s.t, resourceNames),
       actionGroups: groupNumbers.map((n) => ({
         index: n,
         name: `AG${n}`,
         state: (firedAt.get(n) ?? Number.POSITIVE_INFINITY) <= s.t,
       })),
     });
-    emit("vessel.structure", s.t, s.structure);
-    emit("vessel.attitude", s.t, {
-      heading: s.attitude.heading,
-      pitch: s.attitude.pitch,
-      angleOfAttack: s.attitude.angleOfAttack,
+    /* The ascending node is stated on the game's axes, where the bodies are placed. */
+    const instant =
+      flown.lan === undefined
+        ? flown
+        : { ...flown, lan: (((flown.lan + axesTurn) % 360) + 360) % 360 };
+    emit("vessel.flight", s.t, predicted("vessel.flight", instant));
+    /* The patches and the horizon are the game's own propagation, which a predicted flight has none of: one path, good as far as it was flown. */
+    const { encounter: _none, ...orbit } = predicted("vessel.orbit", instant);
+    emit("vessel.orbit", s.t, {
+      ...orbit,
+      patches: [],
+      horizon: TWO_BODY,
     });
-    emit("vessel.resources", s.t, {
-      resources: withActive(s.resources, unknownFrom, s.t, resourceNames),
-    });
+    emit("vessel.propulsion", s.t, predicted("vessel.propulsion", instant));
+    emit("vessel.control", s.t, predicted("vessel.control", instant));
+    emit("vessel.structure", s.t, predicted("vessel.structure", instant));
+    emit("vessel.attitude", s.t, predicted("vessel.attitude", instant));
+    emit("vessel.resources", s.t, predicted("vessel.resources", instant));
     if (s.t === 0 && padDv()) continue;
-    emit("dv.stages", s.t, s.dv.stages);
-    emit("dv.summary", s.t, s.dv.summary);
+    emit("dv.stages", s.t, predicted("dv.stages", instant));
+    emit("dv.summary", s.t, predicted("dv.summary", instant));
   }
   /* A flight that came down ends with a sample on the surface, where it came down. */
   /*
@@ -614,7 +614,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
   for (const p of after) {
     if (!end) break;
     emit("vessel.resources", p.t, {
-      resources: withActive(
+      resources: instantResources(
         { ...end.resources, ...p.amounts },
         unknownFrom,
         p.t,

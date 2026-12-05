@@ -105,6 +105,7 @@ export * from "./patch-chain";
 export * from "./path-source";
 export * from "./phase-angle";
 export * from "./plan";
+export * from "./prediction-adapter";
 export * from "./pressure-profile";
 export * from "./processorEvaluator";
 export * from "./processors";

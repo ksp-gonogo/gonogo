@@ -516,6 +516,8 @@ export interface PredictedStageDv {
   thrustActual: number;
   startMass: number;
   endMass: number;
+  /** Each resource the stage's burn draws, by name: the units held as the stage starts by the tanks it draws from, and those tanks' capacity. */
+  resources: Readonly<Record<string, { current: number; max: number }>>;
 }
 
 /**

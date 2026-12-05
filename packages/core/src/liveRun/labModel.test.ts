@@ -1,6 +1,6 @@
 import { type TopicPayload, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { labData, labModel, labScience } from "./labModel";
+import { LAB_MODEL, labData, labModel, labScience } from "./labModel";
 
 type Labs = TopicPayload<"science.lab">;
 
@@ -65,5 +65,37 @@ describe("the science lab model", () => {
   it("has no model where there are no labs", () => {
     expect(labModel(undefined)).toBeNull();
     expect(labModel([])).toBeNull();
+  });
+});
+
+describe("what the lab model publishes", () => {
+  const [row] = LAB_MODEL.publishes;
+
+  it("answers each lab's stored science from the store named for the lab's part", () => {
+    expect(row).toMatchObject({
+      topic: "science.lab",
+      field: "storedScience",
+      entryKey: "partId",
+      unit: "science",
+    });
+    expect(row.store("7")).toBe(labScience("7"));
+  });
+
+  it("says no stock lab is read on the craft, which is true whether the craft has no lab or a lab of another mod's", () => {
+    expect(row.notKnown([])).toBe("no stock lab is read on this craft");
+    expect(row.notKnown(undefined)).toBe("no stock lab is read on this craft");
+  });
+
+  it("says a lab gives no stock converter to read, rather than that its figures are exact, when it carries no converter figures", () => {
+    const noConverter = lab({ scienceRatePerMit: null, scienceYield: null });
+    expect(row.notKnown([noConverter])).toBe(
+      "a lab here gives no stock converter to read, so what it makes is not modelled",
+    );
+  });
+
+  it("says every stored figure is exact as observed when the run drains no lab", () => {
+    expect(row.notKnown([lab()])).toBe(
+      "the live run drains no lab, so every stored figure is exact as observed",
+    );
   });
 });

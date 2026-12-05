@@ -664,6 +664,7 @@ export {
   type PredictionModelTopics,
   type PredictionPanel,
   type PredictionProcess,
+  type PredictionPublishedField,
   type PredictionResourceRate,
   type PredictionSwitch,
   type PredictionThrottleResponse,

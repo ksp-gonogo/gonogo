@@ -77,10 +77,33 @@ export function labModel(labs: Labs): PredictionModel | null {
     : { id: "science.lab", stores, processes };
 }
 
-const LAB_MODEL = {
+/** Why no stored science is predicted, for the labs last received. */
+function labsNotKnown(payload: unknown): string {
+  const labs = (payload ?? []) as NonNullable<Labs>;
+  if (labs.length === 0) return "no stock lab is read on this craft";
+  /* A lab that gives no converter reading is one nothing can be said of, which is not the same as one the run chose not to drain. */
+  const unread = labs.some(
+    (lab) => lab.scienceRatePerMit == null || lab.scienceYield == null,
+  );
+  return unread
+    ? "a lab here gives no stock converter to read, so what it makes is not modelled"
+    : "the live run drains no lab, so every stored figure is exact as observed";
+}
+
+export const LAB_MODEL = {
   id: "science.lab",
   deps: ["science.lab"],
   build: (topics: { "science.lab": Labs }) => labModel(topics["science.lab"]),
+  publishes: [
+    {
+      topic: "science.lab",
+      field: "storedScience",
+      entryKey: "partId",
+      store: labScienceStore,
+      unit: "science",
+      notKnown: labsNotKnown,
+    },
+  ],
 } as const;
 
 /** Registers the lab model with the prediction, once. */
