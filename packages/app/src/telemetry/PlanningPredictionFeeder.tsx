@@ -20,6 +20,8 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import {
   type BodyAsk,
+  type BodyStatesRequest,
+  PerfBudget,
   PropagationCertification,
   type SystemUplinkHealth,
   setOrbitsBy,
@@ -27,12 +29,51 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useMemo, useRef } from "react";
-import { answeredRead, bodyStatesReply, statePathsReply } from "./answeredRead";
+import {
+  answeredRead,
+  bodyStatesReply,
+  ReadRefused,
+  statePathsReply,
+} from "./answeredRead";
 import { askPacer } from "./askPacer";
 import { pairBodyAsks } from "./pairBodyAsks";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
 
 type Store = ReturnType<typeof useTelemetryStoreOptional>;
+
+/**
+ * Body asks sent to the game. One whole load of the stock system is at most three
+ * for each of 16 bodies, so a count over ten seconds that is several loads is a
+ * read being sent again and again.
+ */
+export const BODY_ASKS_BUDGET = new PerfBudget({
+  name: "Planning body asks sent/10 sec",
+  threshold: 200,
+  windowMs: 10_000,
+  unit: "asks",
+});
+
+/** Runs a read, logging the first refusal of each command and code once, and passing the refusal on. */
+function logRefusalOnce<T>(
+  command: string,
+  logged: Set<string>,
+  read: () => Promise<T>,
+): Promise<T> {
+  return read().catch((error: unknown) => {
+    if (error instanceof ReadRefused) {
+      const key = `${command}:${error.code}`;
+      if (!logged.has(key)) {
+        logged.add(key);
+        warn("The game refused a read and it will not be asked again", {
+          command,
+          code: error.code,
+          message: error.message,
+        });
+      }
+    }
+    throw error;
+  });
+}
 
 const warn = (message: string, context: Record<string, unknown>) =>
   logger.warn(message, context);
@@ -147,58 +188,67 @@ function useGamePaths(): void {
   // gonogo:reads none
   const store = useTelemetryStoreOptional();
   useEffect(() => {
+    const refusalsLogged = new Set<string>();
     /* One request carries one certification, so the asks that accept the analytic answer travel apart from those that do not. */
     const askGroup = async (
       asks: readonly CoastAsk[],
       certification: PropagationCertification,
     ): Promise<readonly (CoastAnswer | undefined)[] | undefined> => {
-      const reply = await answeredRead(
-        (args) =>
-          inTurn(store, () =>
-            pathsNow.current.dangerouslySendWithoutInput(args),
+      const reply = await logRefusalOnce(
+        "system.trajectory.fromState",
+        refusalsLogged,
+        () =>
+          answeredRead(
+            (args) =>
+              inTurn(store, () =>
+                pathsNow.current.dangerouslySendWithoutInput(args),
+              ),
+            () => pathsNow.current,
+            statePathsReply,
+            {
+              seeds: asks.map((ask) => ({
+                bodyIndex: ask.bodyIndex,
+                mu: value("m³/s²", ask.mu),
+                ut: value("ut", ask.ut),
+                toUt: value("ut", ask.toUt),
+                x: value("m", ask.pos[0]),
+                y: value("m", ask.pos[1]),
+                z: value("m", ask.pos[2]),
+                vx: value("m/s", ask.vel[0]),
+                vy: value("m/s", ask.vel[1]),
+                vz: value("m/s", ask.vel[2]),
+                maxPoints: value("count", ask.maxPoints),
+                ...(ask.centreBodyIndex !== undefined
+                  ? { centreBodyIndex: ask.centreBodyIndex }
+                  : {}),
+                ...(ask.fromUt !== undefined
+                  ? { fromUt: value("ut", ask.fromUt) }
+                  : {}),
+                ...(ask.spacing !== undefined ? { spacing: ask.spacing } : {}),
+                ...(ask.burn
+                  ? {
+                      burn: ask.burn.map((w) => ({
+                        ut: value("ut", w.ut),
+                        forceX: value("kN", w.force[0]),
+                        forceY: value("kN", w.force[1]),
+                        forceZ: value("kN", w.force[2]),
+                        mass: value("t", w.mass),
+                        massFlow: value("kg/s", w.massFlow),
+                      })),
+                    }
+                  : {}),
+              })),
+              maxPoints: value(
+                "count",
+                Math.max(...asks.map((ask) => ask.maxPoints)),
+              ),
+              certification,
+            },
           ),
-        () => pathsNow.current,
-        statePathsReply,
-        {
-          seeds: asks.map((ask) => ({
-            bodyIndex: ask.bodyIndex,
-            mu: value("m³/s²", ask.mu),
-            ut: value("ut", ask.ut),
-            toUt: value("ut", ask.toUt),
-            x: value("m", ask.pos[0]),
-            y: value("m", ask.pos[1]),
-            z: value("m", ask.pos[2]),
-            vx: value("m/s", ask.vel[0]),
-            vy: value("m/s", ask.vel[1]),
-            vz: value("m/s", ask.vel[2]),
-            maxPoints: value("count", ask.maxPoints),
-            ...(ask.centreBodyIndex !== undefined
-              ? { centreBodyIndex: ask.centreBodyIndex }
-              : {}),
-            ...(ask.fromUt !== undefined
-              ? { fromUt: value("ut", ask.fromUt) }
-              : {}),
-            ...(ask.spacing !== undefined ? { spacing: ask.spacing } : {}),
-            ...(ask.burn
-              ? {
-                  burn: ask.burn.map((w) => ({
-                    ut: value("ut", w.ut),
-                    forceX: value("kN", w.force[0]),
-                    forceY: value("kN", w.force[1]),
-                    forceZ: value("kN", w.force[2]),
-                    mass: value("t", w.mass),
-                    massFlow: value("kg/s", w.massFlow),
-                  })),
-                }
-              : {}),
-          })),
-          maxPoints: value(
-            "count",
-            Math.max(...asks.map((ask) => ask.maxPoints)),
-          ),
-          certification,
-        },
-      );
+      ).catch((error: unknown) => {
+        if (error instanceof ReadRefused) return undefined;
+        throw error;
+      });
       if (!reply?.paths) return undefined;
       return reply.paths.map((path): CoastAnswer | undefined => {
         if (!path) return undefined;
@@ -228,20 +278,24 @@ function useGamePaths(): void {
       certification: PropagationCertification,
       alsoAccurate: boolean,
     ) =>
-      answeredRead(
-        (args) =>
-          inTurn(store, () =>
-            bodiesNow.current.dangerouslySendWithoutInput(args),
-          ),
-        () => bodiesNow.current,
-        bodyStatesReply,
-        {
-          bodyIndex: ask.bodyIndex,
-          centreBodyIndex: ask.centreBodyIndex,
-          uts: ask.uts.map((ut) => value("ut", ut)),
-          certification,
-          alsoAccurate,
-        },
+      logRefusalOnce("trackingStation.bodies.statesAt", refusalsLogged, () =>
+        answeredRead(
+          (args) =>
+            inTurn(store, () => {
+              BODY_ASKS_BUDGET.record();
+              return bodiesNow.current.dangerouslySendWithoutInput(args);
+            }),
+          () => bodiesNow.current,
+          bodyStatesReply,
+          {
+            bodyIndex: ask.bodyIndex,
+            centreBodyIndex: ask.centreBodyIndex,
+            uts: ask.uts.map((ut) => value("ut", ut)),
+            certification,
+            /* A game built before the argument existed refuses a call that names it, whatever its value, so the older shape leaves it out. */
+            ...(alsoAccurate ? { alsoAccurate } : {}),
+          } as BodyStatesRequest,
+        ),
       );
     const pairedBodies = pairBodyAsks(readBodies);
     setPathSource({

@@ -5,6 +5,7 @@ import {
   orbitsBySentence,
   PropagationCertification,
 } from "@ksp-gonogo/sitrep-sdk";
+import { ReadRefused } from "./answeredRead";
 
 type Where = Pick<BodyAsk, "bodyIndex" | "centreBodyIndex" | "uts">;
 
@@ -68,12 +69,27 @@ interface Pending {
  * answers, so the instants, most of a request's bytes, go out once. Asks made in
  * the same turn of the event loop are paired; one with no partner is sent on its
  * own. Where the game answers a paired request with the analytic answer alone,
- * the accurate one is asked for separately.
+ * the accurate one is asked for separately. A game that refuses a paired request
+ * is asked in the older shape from then on, one request for each answer. A refusal
+ * of any request in that shape is an answer that is not worth asking again.
  */
 export function pairBodyAsks(read: Read): {
   ask(where: Where, answer: BodyAsk["answer"]): Promise<BodyAnswer>;
 } {
   const pending = new Map<string, Pending>();
+  let pairingRefused = false;
+
+  const readNow = async (
+    where: Where,
+    certification: PropagationCertification,
+  ): Promise<BodyAnswer> => {
+    try {
+      return answerOf(await read(where, certification, false));
+    } catch (error) {
+      if (!(error instanceof ReadRefused)) throw error;
+      return { kind: "refused", refusal: error.message, stillWorking: false };
+    }
+  };
 
   const settle = (
     waiters: Waiter[],
@@ -100,11 +116,9 @@ export function pairBodyAsks(read: Read): {
       certification: PropagationCertification,
     ) =>
       waiters.length > 0
-        ? settle(waiters, async () =>
-            answerOf(await read(where, certification, false)),
-          )
+        ? settle(waiters, () => readNow(where, certification))
         : undefined;
-    if (analytic.length === 0 || accurate.length === 0) {
+    if (analytic.length === 0 || accurate.length === 0 || pairingRefused) {
       await Promise.all([
         alone(analytic, PropagationCertification.Unbounded),
         alone(accurate, PropagationCertification.CertifiedOnly),
@@ -115,7 +129,15 @@ export function pairBodyAsks(read: Read): {
     try {
       reply = await read(where, PropagationCertification.Unbounded, true);
     } catch (error) {
-      for (const w of [...analytic, ...accurate]) w.reject(error);
+      if (!(error instanceof ReadRefused)) {
+        for (const w of [...analytic, ...accurate]) w.reject(error);
+        return;
+      }
+      pairingRefused = true;
+      await Promise.all([
+        alone(analytic, PropagationCertification.Unbounded),
+        alone(accurate, PropagationCertification.CertifiedOnly),
+      ]);
       return;
     }
     await Promise.all([
@@ -123,9 +145,7 @@ export function pairBodyAsks(read: Read): {
       settle(accurate, async () => {
         if (reply?.accurate) return answerOf(reply.accurate);
         if (reply?.solved)
-          return answerOf(
-            await read(where, PropagationCertification.CertifiedOnly, false),
-          );
+          return readNow(where, PropagationCertification.CertifiedOnly);
         return answerOf(reply);
       }),
     ]);

@@ -11,6 +11,7 @@ import {
   answeredRead,
   bodyStatesReply,
   type LateAnswers,
+  ReadRefused,
 } from "./answeredRead";
 
 const REPLY = { solved: true, states: [], providerId: "stock", refusal: null };
@@ -89,4 +90,38 @@ describe("a read the game answers after the client gave up on it", () => {
     });
     expect(await sent).toBe("E_LOST");
   }, 20_000);
+});
+
+describe("a read the game refuses", () => {
+  const refusing = (code: string) => {
+    let sends = 0;
+    const read = answeredRead(
+      () => {
+        sends++;
+        return Promise.reject({ code, message: "no" });
+      },
+      () => ({ founds: [], dismiss: () => {} }),
+      bodyStatesReply,
+      ARGS,
+    );
+    return { read, sends: () => sends };
+  };
+
+  it.each([
+    "invalidEnvelope",
+    "unknownEnvelopeType",
+    "unhandledEnvelope",
+    "commandUnavailable",
+    "E_REFUSED",
+  ])("is thrown once as refused for %s, never sent again", async (code) => {
+    const { read, sends } = refusing(code);
+    await expect(read).rejects.toBeInstanceOf(ReadRefused);
+    expect(sends()).toBe(1);
+  });
+
+  it("resolves not known for a failure that sending again may change", async () => {
+    const { read, sends } = refusing("peerDisconnected");
+    await expect(read).resolves.toBeUndefined();
+    expect(sends()).toBe(1);
+  });
 });

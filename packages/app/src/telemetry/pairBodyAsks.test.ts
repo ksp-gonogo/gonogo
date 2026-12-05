@@ -1,6 +1,7 @@
 import type { BodyStatesReply } from "@ksp-gonogo/sitrep-sdk";
 import { PropagationCertification, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
+import { ReadRefused } from "./answeredRead";
 import { pairBodyAsks } from "./pairBodyAsks";
 
 const where = { bodyIndex: 2, centreBodyIndex: 1, uts: [0, 10] };
@@ -80,5 +81,37 @@ describe("pairing the analytic and accurate ask for one body", () => {
     });
     await pair.ask(where, "analytic");
     expect(sent).toEqual([[PropagationCertification.Unbounded, false]]);
+  });
+
+  it("asks in the older shape once the game refuses a paired request, and keeps doing so", async () => {
+    const sent: [PropagationCertification, boolean][] = [];
+    const pair = pairBodyAsks(async (_where, certification, both) => {
+      sent.push([certification, both]);
+      if (both) throw new ReadRefused("invalidEnvelope", "args do not fit");
+      return solved(
+        certification === PropagationCertification.Unbounded ? 1 : 2,
+      );
+    });
+    const ask = () =>
+      Promise.all([pair.ask(where, "analytic"), pair.ask(where, "accurate")]);
+    const [first, second] = [await ask(), await ask()];
+    expect(sent.filter(([, both]) => both)).toHaveLength(1);
+    expect(sent).toHaveLength(5);
+    for (const [analytic, accurate] of [first, second]) {
+      expect(xs(analytic)).toEqual([1, 1]);
+      expect(xs(accurate)).toEqual([2, 2]);
+    }
+  });
+
+  it("answers a refusal that sending again cannot change as not worth asking again", async () => {
+    const pair = pairBodyAsks(async () => {
+      throw new ReadRefused("invalidEnvelope", "args do not fit");
+    });
+    const answer = await pair.ask(where, "analytic");
+    expect(answer).toEqual({
+      kind: "refused",
+      refusal: "args do not fit",
+      stillWorking: false,
+    });
   });
 });

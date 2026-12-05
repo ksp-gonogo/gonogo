@@ -5,7 +5,10 @@ import { getPathSource } from "@ksp-gonogo/sitrep-sdk/spine";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PlanningPredictionFeeder } from "./PlanningPredictionFeeder";
+import {
+  BODY_ASKS_BUDGET,
+  PlanningPredictionFeeder,
+} from "./PlanningPredictionFeeder";
 
 type Sent = Parameters<StubTransport["send"]>[0];
 
@@ -123,5 +126,64 @@ describe("what entering Planning sends the game to place every body", () => {
     expect(Object.keys(places?.analyticBodies ?? {})).toHaveLength(BODY_COUNT);
     expect(places?.bodies["Body 1"][1].pos[0]).toBe(-1);
     expect(places?.analyticBodies["Body 1"][1].pos[0]).toBe(1);
+  });
+});
+
+describe("what Planning sends a game that does not read alsoAccurate", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /* A game built before the argument existed refuses a call carrying it as unreadable. */
+  const olderGame = () => {
+    const game = new MeteredGame();
+    game.setCommandHandler((_command, args) => {
+      if (Reflect.has(Object(args), "alsoAccurate"))
+        throw { code: "invalidEnvelope", message: "args do not fit" };
+      const states = listIn(args, "uts").map((_, i) => ({
+        ut: i,
+        x: i,
+        y: 0,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+      }));
+      return { solved: true, states };
+    });
+    return game;
+  };
+
+  it("asks once with the argument, then in the older shape, and places every body", async () => {
+    vi.useFakeTimers();
+    const game = olderGame();
+    const client = new TelemetryClient(game);
+    client.setDelaySource(() => 0);
+    render(
+      <TelemetryProvider client={client}>
+        <PlanningPredictionFeeder />
+      </TelemetryProvider>,
+    );
+    const source = getPathSource();
+    if (!source) throw new Error("nothing to ask");
+
+    let placed: ReturnType<typeof loadBodyPlaces> | undefined;
+    await act(async () => {
+      placed = loadBodyPlaces(system, source, SPAN);
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    const places = await placed;
+
+    const paired = game.sentCommands.filter(
+      (c) => Reflect.get(Object(c.args), "alsoAccurate") === true,
+    );
+    /* Each body's paired ask is refused once, none is sent again, and the older shape carries the rest. */
+    expect(paired).toHaveLength(BODY_COUNT);
+    expect(game.sentCommands).toHaveLength(BODY_COUNT * 3);
+    /* 304 asks went out in ten seconds before a refusal ended the loop, and the budget is set under that. */
+    expect(BODY_ASKS_BUDGET.threshold).toBeLessThan(300);
+    expect(BODY_ASKS_BUDGET.getExceedanceCount()).toBe(0);
+    expect(Object.keys(places?.bodies ?? {})).toHaveLength(BODY_COUNT);
+    expect(Object.keys(places?.analyticBodies ?? {})).toHaveLength(BODY_COUNT);
   });
 });

@@ -1,6 +1,7 @@
 import {
   type BodyStatesReply,
   classifyCommandRejection,
+  FaultCode,
   type StatePathsReply,
 } from "@ksp-gonogo/sitrep-sdk";
 
@@ -8,6 +9,30 @@ import {
 export const LATE_READ_WAIT_MS = 120_000;
 const LATE_READ_POLL_MS = 500;
 const SENDS = 2;
+
+/**
+ * The game's answer to a read that sending it again cannot change: it refused the
+ * command, or could not read its arguments or does not have the command.
+ * Thrown by {@link answeredRead} so a caller can tell it from a read the game
+ * never answered, which is worth asking again.
+ */
+export class ReadRefused extends Error {
+  constructor(
+    /** The refusal's code: a command error code, or a fault code. */
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ReadRefused";
+  }
+}
+
+const FINAL_FAULTS: ReadonlySet<string> = new Set([
+  FaultCode.InvalidEnvelope,
+  FaultCode.UnknownEnvelopeType,
+  FaultCode.UnhandledEnvelope,
+  FaultCode.CommandUnavailable,
+]);
 
 /** What a command handle knows of dispatches answered after the client gave up on them. */
 export interface LateAnswers {
@@ -61,6 +86,10 @@ function isStatePathsReply(result: unknown): result is StatePathsReply {
  * long as a provider still working is waited for, and the ask is sent again
  * only when none has come by then. Sending a burst again to a game that is
  * slow to answer would only add to what it is behind on.
+ *
+ * A refusal the game gave, or a fault sending again cannot change, is thrown as
+ * {@link ReadRefused} and never sent again. Any other failure resolves
+ * `undefined`.
  */
 export async function answeredRead<Args, Reply>(
   send: (args: Args) => Promise<Reply>,
@@ -75,7 +104,12 @@ export async function answeredRead<Args, Reply>(
     try {
       return await send(args);
     } catch (e) {
-      if (classifyCommandRejection(e).kind !== "lost") return undefined;
+      const rejection = classifyCommandRejection(e);
+      if (rejection.kind === "refused")
+        throw new ReadRefused(rejection.errorCode, rejection.message);
+      if (rejection.kind === "failed" && FINAL_FAULTS.has(rejection.code))
+        throw new ReadRefused(rejection.code, rejection.message);
+      if (rejection.kind !== "lost") return undefined;
     }
     for (let waited = 0; waited < waitMs; waited += pollMs) {
       const answers = late();

@@ -1,3 +1,4 @@
+import { logger } from "@ksp-gonogo/logger";
 import { TelemetryClient, TelemetryProvider } from "@ksp-gonogo/sitrep-client";
 import { getPathSource } from "@ksp-gonogo/sitrep-sdk/spine";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
@@ -29,7 +30,7 @@ describe("the paths the game is asked for", () => {
   it("says an unanswered ask for the bodies is worth asking again", async () => {
     const transport = new StubTransport();
     transport.setCommandHandler(() => {
-      throw new Error("the link dropped");
+      throw { code: "peerDisconnected", message: "the link dropped" };
     });
     const client = new TelemetryClient(transport);
     client.setDelaySource(() => 0);
@@ -49,6 +50,42 @@ describe("the paths the game is asked for", () => {
     );
 
     expect(answer).toMatchObject({ kind: "refused", stillWorking: true });
+  });
+
+  it("says a refusal that asking again cannot change is not worth asking again, and logs it once", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const transport = new StubTransport();
+    transport.setCommandHandler(() => {
+      throw { code: "invalidEnvelope", message: "args do not fit" };
+    });
+    const client = new TelemetryClient(transport);
+    client.setDelaySource(() => 0);
+    render(
+      <TelemetryProvider client={client}>
+        <PlanningPredictionFeeder />
+      </TelemetryProvider>,
+    );
+
+    const answers = await act(async () =>
+      Promise.all(
+        [0, 1, 2].map((bodyIndex) =>
+          getPathSource()?.bodies({
+            bodyIndex,
+            centreBodyIndex: 1,
+            uts: [0],
+            answer: "analytic",
+          }),
+        ),
+      ),
+    );
+
+    for (const answer of answers)
+      expect(answer).toMatchObject({ kind: "refused", stillWorking: false });
+    const refusals = warn.mock.calls.filter(([m]) =>
+      String(m).includes("refused a read"),
+    );
+    expect(refusals).toHaveLength(1);
+    warn.mockRestore();
   });
 
   afterEach(() => {
