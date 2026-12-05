@@ -41,8 +41,28 @@ const dragArea = (area: number) => ({
  * 7.16 km scale-height atmosphere with no drag: burnout 52.8 km at 2.10 km/s
  * and an apogee of 289 km; with a 0.6 m2 drag area, 48 km at 1.94 km/s and 247 km.
  */
+/* Three kerbals as a real game weighs them in a pod, with what their suits carry, in tonnes. */
+const CREW = 0.2544;
+
+/** The recorded craft with `aboard` tonnes of crew in its root part, as the editor sends a crewed one. */
+const crewed = (aboard: number) => ({
+  craft: {
+    ...recorded.craft,
+    mass: recorded.craft.mass + aboard,
+    dryMass: recorded.craft.dryMass + aboard,
+  },
+  parts: {
+    ...recorded.parts,
+    parts: recorded.parts.parts.map((p: { id: string; dryMass: number }) =>
+      p.id === recorded.physics.rootPartId
+        ? { ...p, dryMass: p.dryMass + aboard }
+        : p,
+    ),
+  },
+});
+
 describe("a recorded rocket against the rocket equation", () => {
-  const fly = async (area: number) => {
+  const fly = async (area: number, aboard = 0) => {
     const steps = [
       {
         id: "s1",
@@ -51,9 +71,10 @@ describe("a recorded rocket against the rocket equation", () => {
         intents: [],
       },
     ] as never;
+    const { craft, parts } = crewed(aboard);
     const input = predictionInput(
-      recorded.craft,
-      recorded.parts,
+      craft,
+      parts,
       recorded.physics,
       recorded.launch,
       { radius: 6_371_000, mu: 3.986004418e14, rotationPeriod: 86_164 },
@@ -86,7 +107,7 @@ describe("a recorded rocket against the rocket equation", () => {
     const burnout = run.samples.find(
       (s) => s.t > 5 && s.propulsion.currentThrust === 0,
     );
-    return { run, burnout };
+    return { input, run, burnout };
   };
 
   it("burns the V-2's propellant in the 73 s its engine's flow gives, and reaches the speed and height the rocket equation gives with no drag", async () => {
@@ -97,6 +118,26 @@ describe("a recorded rocket against the rocket equation", () => {
     expect(burnout?.flight.surfaceSpeed).toBeLessThan(2098 * 1.04);
     expect((run.apex?.altitude ?? 0) / 1000).toBeGreaterThan(289 * 0.85);
     expect((run.apex?.altitude ?? 0) / 1000).toBeLessThan(289 * 1.05);
+  }, 120_000);
+
+  it("is heavier by its crew and burns out slower by what the rocket equation takes for that weight", async () => {
+    const bare = await fly(0);
+    const manned = await fly(0, CREW);
+    const weigh = (x: typeof bare) =>
+      x.input.craft.parts.reduce(
+        (sum, p) =>
+          sum +
+          p.dryMass +
+          p.resources.reduce((s, r) => s + r.amount * r.density, 0),
+        0,
+      );
+    expect(weigh(manned) - weigh(bare)).toBeCloseTo(CREW, 6);
+    /* About 2.3 km/s of exhaust speed on mass ratios of 3.42 empty and 3.26 crewed is about 110 m/s. */
+    const lost =
+      (bare.burnout?.flight.surfaceSpeed ?? 0) -
+      (manned.burnout?.flight.surfaceSpeed ?? 0);
+    expect(lost).toBeGreaterThan(70);
+    expect(lost).toBeLessThan(140);
   }, 120_000);
 
   it("falls by about what the hand figures give for a 0.6 m2 drag area, a V-2's own", async () => {
