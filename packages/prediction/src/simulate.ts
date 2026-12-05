@@ -67,6 +67,8 @@ import {
 } from "./pilot/actionGroupSteps";
 import type { LeftToScript } from "./pilot/handOver";
 import { amount, text } from "./pilot/inputs";
+import type { HearsTouchdown } from "./pilot/planPilot";
+import { runsWithin } from "./pilot/stepChain";
 import { CORE_STEPS, waitUntil } from "./pilot/stepVocabulary";
 import { timedHold } from "./pilot/wait";
 import type {
@@ -1666,6 +1668,7 @@ async function flyOnce(
         stageResources: live.stageResources(),
         enginesAhead: live.enginesAhead,
         parachutesAhead: live.parachutesAhead,
+        ...(live.parachutesNext ? { parachutesNext: true } : {}),
         clampsAhead: live.clampsAhead,
         spentAhead: live.spentAhead,
         pressure: air.pressure,
@@ -2746,6 +2749,13 @@ async function flyOnce(
 
   /* The arrival's event is where the craft would pass its periapsis on the path it came in on, if the run got that far. The Timeline leaves it unmarked: entering the sphere is the change it marks. */
   const impacted = outcome?.kind === "impact";
+  if (outcome?.kind === "impact" && outcome.body === undefined)
+    for (const within of runsWithin(run))
+      (within as Partial<HearsTouchdown>).touchedDown?.(
+        outcome.t,
+        outcome.speed,
+        outcome.touchdownLimit,
+      );
   if (impacted) burnFlown = undefined;
   if (!impacted && burnFlown) await endBurn(t);
   if (arrival && arrival.t <= t)

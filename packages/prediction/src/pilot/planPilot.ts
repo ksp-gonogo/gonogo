@@ -107,6 +107,12 @@ const PHYSICS_STEP = 0.02;
 const CORRECTION_LENGTH = 4;
 /** Speed over the ground, in m/s, under which a craft touching the ground counts as landed. */
 const TOUCHDOWN = 6;
+/** The share of an atmosphere's depth a craft coming back from a flyby has its periapsis put at, deep enough to come down on the first pass. */
+const ENTRY_DEPTH = 0.5;
+/** Seconds before the air at which a returning craft drops everything but its parachute stage. */
+const ENTRY_LEAD = 120;
+/** Speed through the air, in m/s, under which a pilot opens the parachutes. */
+const PARACHUTE_SAFE = 250;
 /** Orbits a craft is followed round after the last of its plan, from flight. */
 const ORBITS_AFTER = 2;
 /** The most seconds a craft is followed after the last of its plan, from flight: 72 hours. */
@@ -232,6 +238,16 @@ type Beyond =
       throttle?: number;
     }
   | { kind: "orbiting" }
+  | { kind: "passing" }
+  | {
+      kind: "returning";
+      /** The run time the craft has turned to the burn by. */
+      start: number;
+      burning: boolean;
+      cutDueAt?: number;
+      throttle?: number;
+    }
+  | { kind: "entering" }
   | { kind: "deorbiting"; cutDueAt?: number }
   | { kind: "descending" };
 
@@ -264,7 +280,41 @@ function horizon(s: PilotState, hand: HandSlack): PilotCommand["attitude"] {
   };
 }
 
-class PlanRun implements PilotRun {
+/** The state the plan's pilot is asked with on a landing under parachutes: whether the next stage to fire opens one. */
+export type LandingState = PilotState & { parachutesNext?: boolean };
+
+/** A run that is told where its craft met the ground, how fast, and the speed the craft survives there where that is known. */
+export interface HearsTouchdown {
+  touchedDown(t: number, speed: number, limit: number | undefined): void;
+}
+
+/** The m/s a burn against the craft's motion, made at once, takes to put its periapsis at `wanted` metres from the body's centre. Zero where it is there already. */
+function retrogradeFor(
+  pos: Vec3,
+  vel: Vec3,
+  mu: number,
+  wanted: number,
+): number {
+  const speed = length(vel);
+  const closest = (less: number) => {
+    const k = (speed - less) / Math.max(speed, 1e-9);
+    return periapsisRadius(
+      { pos, vel: [vel[0] * k, vel[1] * k, vel[2] * k] },
+      mu,
+    );
+  };
+  if (closest(0) <= wanted) return 0;
+  let low = 0;
+  let high = speed;
+  for (let i = 0; i < 40; i++) {
+    const mid = (low + high) / 2;
+    if (closest(mid) <= wanted) high = mid;
+    else low = mid;
+  }
+  return high;
+}
+
+class PlanRun implements PilotRun, HearsTouchdown {
   readonly reached = new Map<string, number>();
   readonly burnStarts = new Map<string, BurnStart>();
   readonly covers = new Set<string>();
@@ -281,6 +331,8 @@ class PlanRun implements PilotRun {
   private target: string | undefined;
   private capture: PlanStep | undefined;
   private land: PlanStep | undefined;
+  /** The landing back on the launch body that follows a pass of the target with no orbit of it. */
+  private landBack: PlanStep | undefined;
   private beyond: Beyond = { kind: "planning" };
   private orbitNoted = false;
   private planeCorrected = false;
@@ -393,13 +445,7 @@ class PlanRun implements PilotRun {
         this.covers.add(steps[next].id);
         next = this.takeWaitsInOrbit(steps, next + 1);
       }
-      if (
-        steps[next]?.kind === LAND.id &&
-        str(steps[next], LAND, "on") === to
-      ) {
-        this.land = steps[next];
-        this.covers.add(steps[next].id);
-      }
+      this.takeLanding(steps[next], to);
     }
     /*
      * An orbit that is the end of the pilot's own flight is followed by the
@@ -509,10 +555,50 @@ class PlanRun implements PilotRun {
       this.covers.add(steps[next].id);
       next = this.takeWaitsInOrbit(steps, next + 1);
     }
-    if (steps[next]?.kind === LAND.id && str(steps[next], LAND, "on") === to) {
-      this.land = steps[next];
-      this.covers.add(steps[next].id);
+    this.takeLanding(steps[next], to);
+  }
+
+  /** Takes the landing that follows a transfer: one on the target itself, or with no orbit of the target, one back on the body the craft left. */
+  private takeLanding(step: PlanStep | undefined, to: string): void {
+    if (step?.kind === LAND.id && str(step, LAND, "on") === to) {
+      this.land = step;
+      this.covers.add(step.id);
+      return;
     }
+    if (this.capture) return;
+    this.takeLandingBack(step);
+  }
+
+  /**
+   * True where the craft is to come back from its target with no orbit of it.
+   * The transfer is then aimed round the target's far side, the pass that
+   * slows the craft about the body it left and so brings its periapsis there
+   * down, where the near side would throw it out to a higher orbit.
+   */
+  private get passesFarSide(): boolean {
+    return this.landBack !== undefined;
+  }
+
+  /**
+   * Takes the step after a transfer with no orbit at its target, where it is a
+   * landing on the body the craft left. The craft then passes the target,
+   * comes back and lands under its parachutes, so the body needs air.
+   */
+  private takeLandingBack(step: PlanStep | undefined): void {
+    if (
+      step?.kind !== LAND.id ||
+      str(step, LAND, "on") !== this.body.name ||
+      (this.body.atmosphere?.depth ?? 0) <= 0
+    )
+      return;
+    this.landBack = step;
+    this.covers.add(step.id);
+  }
+
+  /** Marks the landing back on the launch body reached, where the craft met the ground no faster than it can take. */
+  touchedDown(t: number, speed: number, limit: number | undefined): void {
+    if (!this.landBack || this.beyond.kind !== "entering") return;
+    if (speed <= (limit ?? TOUCHDOWN)) this.reached.set(this.landBack.id, t);
   }
 
   /** The craft from flight: its nodes' burns, then the plan's transfer, then a coast. */
@@ -1464,6 +1550,9 @@ class PlanRun implements PilotRun {
           defaultQuantity(TRANSFER, "arrivalPeriapsis", "m"),
         s.t + SETUP + burnTime(guess) / 2,
         this.searchCoast(s),
+        this.passesFarSide
+          ? (this.body.atmosphere?.depth ?? 0) * ENTRY_DEPTH
+          : undefined,
       );
       if (!plan) {
         this.halt(s.t, `No transfer to ${target} found`, transfer.id);
@@ -1539,6 +1628,7 @@ class PlanRun implements PilotRun {
             wanted,
             lookAhead(b.plan),
             this.flownCoast(s),
+            this.passesFarSide,
           );
       /*
        * The burn across the orbit is made halfway to the target: right after
@@ -1565,6 +1655,7 @@ class PlanRun implements PilotRun {
           wanted,
           lookAhead(b.plan),
           this.flownCoast(s),
+          this.passesFarSide,
         );
         if (burn) {
           const along = normalize(s.velocity);
@@ -1612,6 +1703,7 @@ class PlanRun implements PilotRun {
               lookAhead(b.plan),
               this.flownCoast(s),
               precision,
+              this.passesFarSide,
             )
           : undefined;
       const dv = found?.dv;
@@ -1687,6 +1779,10 @@ class PlanRun implements PilotRun {
       };
     }
     if (b.kind === "arrived") {
+      if (this.landBack) {
+        this.beyond = { kind: "passing" };
+        return this.onward(s);
+      }
       if (!this.capture && !this.land) {
         /* With nothing more to do at the target, the run ends as the craft passes its periapsis. */
         if (s.timeToPeriapsis !== undefined && s.timeToPeriapsis > 1e-3)
@@ -1828,6 +1924,99 @@ class PlanRun implements PilotRun {
       this.beyond = { kind: "deorbiting" };
       return this.onward(s);
     }
+    if (b.kind === "passing") {
+      /* Nothing is flown at the target: the craft coasts through its sphere and out. */
+      if (s.body === target)
+        return { throttle: 0, attitude: prograde, holdFor: FOLLOW_LIMIT };
+      if (s.body !== this.body.name) {
+        this.halt(
+          s.t,
+          `The pass of ${target} does not come back to ${this.body.name}`,
+          this.landBack?.id,
+        );
+        this.finished = true;
+        return { throttle: 0 };
+      }
+      this.beyond = { kind: "returning", start: s.t + TURN, burning: false };
+      return this.onward(s);
+    }
+    if (b.kind === "returning") {
+      /*
+       * Back about the body it left, the craft needs its periapsis in the air.
+       * A pass that already leaves it there needs no burn. One that does not
+       * is trimmed as soon as the craft has turned, far out where it costs
+       * least.
+       */
+      if (s.body === target) {
+        this.beyond = { kind: "passing" };
+        return this.onward(s);
+      }
+      const entry = (this.body.atmosphere?.depth ?? 0) * ENTRY_DEPTH;
+      const [cut, since] = this.cutDue(s, s.periapsis <= entry, b.cutDueAt);
+      b.cutDueAt = since;
+      if (cut) {
+        if (b.burning) this.underWay(s.t, "Engines cut on the return");
+        this.beyond = { kind: "entering" };
+        return this.onward(s);
+      }
+      if (s.availableThrust <= 0 && !s.enginesAhead) {
+        this.halt(
+          s.t,
+          `Out of propellant before the return reaches ${this.body.name}'s air`,
+          this.landBack?.id,
+        );
+        this.finished = true;
+        return { throttle: 0 };
+      }
+      if (s.t < b.start && !b.burning)
+        return { throttle: 0, attitude: retrograde, holdFor: b.start - s.t };
+      if (!b.burning) this.underWay(s.t, `Return burn to ${this.body.name}`);
+      b.burning = true;
+      if (since === undefined || b.throttle === undefined)
+        b.throttle = this.eased(
+          s,
+          retrogradeFor(s.position, s.velocity, mu, radius + entry),
+        );
+      return {
+        throttle: b.throttle,
+        attitude: retrograde,
+        stage: this.spentStage(s),
+      };
+    }
+    if (b.kind === "entering") {
+      if (s.body === target) {
+        this.beyond = { kind: "passing" };
+        return this.onward(s);
+      }
+      const depth = this.body.atmosphere?.depth ?? 0;
+      const attitude = { kind: "retrograde", frame: "surface" } as const;
+      const cooled = s.t - this.lastStaged >= STAGING_COOLDOWN;
+      const chuteNext = (s as LandingState).parachutesNext === true;
+      if (s.altitude > depth) {
+        /* The craft cannot reach the air sooner than its fastest fall over the height left. */
+        const fastest = Math.sqrt(
+          speed * speed + 2 * mu * (1 / (radius + depth) - 1 / r),
+        );
+        const least = (s.altitude - depth) / Math.max(fastest, 1);
+        if (least > ENTRY_LEAD)
+          return { throttle: 0, attitude, holdFor: least - ENTRY_LEAD };
+        /* Close to the air, everything under the parachute stage is dropped. */
+        if (s.parachutesAhead && !chuteNext && s.stage > 0 && cooled) {
+          this.lastStaged = s.t;
+          this.note(s.t, "stage", "Stage");
+          return { throttle: 0, attitude, stage: 1 };
+        }
+        return { throttle: 0, attitude, holdFor: Math.max(least, 1) };
+      }
+      /* In the air nothing is held: the craft falls the way its shape takes it, as it does with nobody steering. */
+      const safe = s.verticalSpeed < 0 && s.surfaceSpeed < PARACHUTE_SAFE;
+      if (s.parachutesAhead && s.stage > 0 && cooled && (!chuteNext || safe)) {
+        this.lastStaged = s.t;
+        this.note(s.t, "stage", "Stage");
+        return { throttle: 0, stage: 1 };
+      }
+      return { throttle: 0 };
+    }
     if (b.kind === "deorbiting") {
       /* The periapsis is put a quarter of the body's radius under the ground, steep enough to come down near where the burn ends. */
       const [cut, since] = this.cutDue(
@@ -1908,8 +2097,11 @@ class PlanRun implements PilotRun {
  * next step is an orbit of the launch body, that too, the way a player flying
  * by hand would. Given the system's bodies, it flies on from that orbit to a
  * transfer to a body that orbits the launch body, and then an orbit of that
- * body and a landing on it where the plan has them next. It commands nothing
- * the plan does not record.
+ * body and a landing on it where the plan has them next. A transfer followed
+ * by a landing on the launch body is flown as a flyby: aimed so the pass sends
+ * the craft back into the launch body's air, coasted through the other body's
+ * sphere with no burn there, and landed under its parachutes. It commands
+ * nothing the plan does not record.
  */
 export function planPilot(
   body: PredictionBody,

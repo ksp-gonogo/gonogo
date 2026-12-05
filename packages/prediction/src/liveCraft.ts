@@ -315,6 +315,15 @@ export class LiveCraft {
     );
   }
 
+  /** True while the next stage to fire holds a parachute that is stowed and still on the craft. */
+  get parachutesNext(): boolean {
+    const next = this.stage - 1;
+    return this.parts.some(
+      (l) =>
+        l.attached && !!l.spec && l.chute === "stowed" && l.part.stage === next,
+    );
+  }
+
   /** The attached parts in a fixed order, with each parachute's state, for the aero model. */
   aeroParts(): AeroPartState[] {
     return this.parts

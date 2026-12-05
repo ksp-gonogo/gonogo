@@ -6,6 +6,7 @@ import { act, render } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import { emitAt, KERBIN, MUN } from "../test/bodyEmits";
 import { setupStreamFixture } from "../test/setupStreamFixture";
+import { LANDING_FIELD, landingField } from "./runDensity";
 import { TrackAnnotations } from "./TrackAnnotations";
 
 function flight(i: number) {
@@ -140,6 +141,58 @@ describe("the landing heat across the map's seam", () => {
     const height = Number.parseFloat(canvas?.style.height ?? "");
     expect(height).toBeGreaterThan(0);
     expect(width).toBeCloseTo(height, 6);
+  });
+
+  it("keeps each landing at its own latitude where the landings are spread wider than the map is tall", () => {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    const longitudes = [-100, -40, 0, 40, 100];
+    const landing = (longitude: number) => ({
+      weight: 1,
+      landed: true,
+      samples: [
+        { validAt: 1, payload: { latitude: 0, longitude: longitude - 1 } },
+        { validAt: 2, payload: { latitude: 0, longitude } },
+      ],
+    });
+    const { container } = render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel"],
+            client: fixture.client,
+            store: fixture.store,
+            runs: () => longitudes.map(landing),
+          }}
+        >
+          {/* The map ends at its poles, so a latitude past one is placed at it. */}
+          <TrackAnnotations
+            project={(lat, lon) => ({
+              x: lon,
+              y: -Math.max(-90, Math.min(90, lat)),
+            })}
+            period={360}
+          />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    const bounds = landingField(
+      longitudes.map((lon) => ({
+        weight: 1,
+        landed: true,
+        path: [{ ut: 0, lat: 0, lon }],
+      })),
+      LANDING_FIELD,
+    )?.field.bounds;
+    if (!bounds) throw new Error("no landing field");
+    expect(bounds.north).toBeGreaterThan(90);
+    const canvas = container.querySelector("canvas");
+    const top = Number.parseFloat(canvas?.style.top ?? "");
+    const width = Number.parseFloat(canvas?.style.width ?? "");
+    const height = Number.parseFloat(canvas?.style.height ?? "");
+    expect(height).toBeCloseTo(width, 6);
+    /* The equator is at y 0, and every landing is on it. */
+    expect(top + (height * bounds.north) / bounds.side).toBeCloseTo(0, 6);
   });
 });
 

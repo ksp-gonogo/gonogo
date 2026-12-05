@@ -127,6 +127,16 @@ export interface MoonTransferInput {
   nowUt: number;
   /** Least time from now to the burn; defaults to {@link DEFAULT_LEAD_SECONDS}. */
   leadSeconds?: number;
+  /** True to pass the moon clockwise seen from its pole, round the side away from the shared parent. Absent passes it anticlockwise. */
+  clockwise?: boolean;
+  /**
+   * Metres from the parent's centre the craft's periapsis about the parent is
+   * to be at once it has left the moon's sphere, for a transfer the craft comes
+   * back from with no burn: a free return. It is reached by a faster transfer
+   * than the cheapest, passed round the side `clockwise` names. Absent asks
+   * for the cheapest transfer, wherever that leaves the craft afterward.
+   */
+  returnPeriapsisRadius?: number;
   moon: TargetBody & {
     /** The moon's orbital period, seconds. */
     period: number;
@@ -244,13 +254,14 @@ export function flybyImpactParameter(
 /**
  * The aim point's offset from the target centre that gives the pass
  * `periapsisRadius`: perpendicular to the relative arrival velocity, on the side
- * facing the shared parent.
+ * facing the shared parent, or the side away from it for `away`.
  */
 function aimOffset(
   target: TargetBody,
   targetState: StateLike,
   arrivalVelocity: Vec3,
   periapsisRadius: number,
+  away = false,
 ): Vec3 {
   const rel = sub(arrivalVelocity, targetState.velocity);
   const speed = norm(rel);
@@ -261,7 +272,7 @@ function aimOffset(
     side = cross(vHat, cross(targetState.position, targetState.velocity));
   }
   const b = flybyImpactParameter(target.mu, speed, periapsisRadius);
-  return scale(unit(side), b);
+  return scale(unit(side), away ? -b : b);
 }
 
 /** How many times the aim point is recomputed from the arc that was aimed at the previous one; one pass brings the pass within a kilometre of the one asked for. */
@@ -514,7 +525,13 @@ function* moonTransferSteps(
      * altitude.
      */
     let arc = toCentre;
-    let offset = aimOffset(moon, moonAt, arc.v2, periapsisRadius);
+    let offset = aimOffset(
+      moon,
+      moonAt,
+      arc.v2,
+      periapsisRadius,
+      input.clockwise,
+    );
     for (let i = 0; i <= AIM_REFINEMENTS; i++) {
       const next = solveArc(
         from.position,
@@ -527,7 +544,13 @@ function* moonTransferSteps(
       if (!next) return null;
       arc = next;
       if (i < AIM_REFINEMENTS) {
-        offset = aimOffset(moon, moonAt, arc.v2, periapsisRadius);
+        offset = aimOffset(
+          moon,
+          moonAt,
+          arc.v2,
+          periapsisRadius,
+          input.clockwise,
+        );
       }
     }
     const burnVector = sub(arc.v1, from.velocity);
@@ -549,20 +572,107 @@ function* moonTransferSteps(
   if (!found) return null;
 
   const { burnVector, arc, offset, moonAt, from } = found.result;
-  const flown = yield* aimThroughSphere(
-    moon,
-    from,
-    found.x,
-    found.y,
-    add(moonAt.position, offset),
-    moonAt.position,
-    periapsisRadius,
-    mu,
-  );
+  type Aimed = typeof found.result;
+  const through = (
+    depUt: number,
+    tof: number,
+    aimed: Aimed,
+    narrowing = AIM_NARROWING_STEPS,
+  ) =>
+    aimThroughSphere(
+      moon,
+      aimed.from,
+      depUt,
+      tof,
+      add(aimed.moonAt.position, aimed.offset),
+      aimed.moonAt.position,
+      input.clockwise ? -periapsisRadius : periapsisRadius,
+      mu,
+      narrowing,
+    );
+  const first = yield* through(found.x, found.y, found.result);
+  let flown = first ? { ...first, depUt: found.x, from } : null;
+  const back = input.returnPeriapsisRadius;
+  if (flown && back !== undefined) {
+    /*
+     * The cheapest transfer meets the moon at the top of its own orbit, where
+     * any pass leaves the craft faster about the parent and its periapsis far
+     * above where it left. A shorter time of flight crosses the moon's orbit
+     * still climbing, and the pass turns that climb into a fall: the shorter
+     * the flight, the lower the periapsis the craft comes back to. The time
+     * of flight is walked down until the periapsis is under the one wanted,
+     * then closed on between the last two.
+     */
+    type Candidate = NonNullable<typeof flown> & { tof: number; over: number };
+    const candidate = function* (
+      tof: number,
+    ): Generator<EncounterAsk, Candidate | null, Encounter | undefined> {
+      let best: { x: number; cost: number; result: Aimed } | null = null;
+      let centre = found.x;
+      let half = input.craftPeriod / 2;
+      for (let round = 0; round < 3; round++) {
+        for (let i = 0; i < 9; i++) {
+          const x = Math.max(start, centre - half + (2 * half * i) / 8);
+          const hit = evaluate(x, tof);
+          if (hit && (best === null || hit.cost < best.cost))
+            best = { x, ...hit };
+        }
+        if (best === null) return null;
+        centre = best.x;
+        half *= 0.35;
+      }
+      if (best === null) return null;
+      const aimed = yield* through(
+        best.x,
+        tof,
+        best.result,
+        FREE_RETURN_AIM_STEPS,
+      );
+      if (!aimed) return null;
+      return {
+        ...aimed,
+        depUt: best.x,
+        from: best.result.from,
+        tof,
+        over: periapsisAfterPass(aimed.met, moon, mu) - back,
+      };
+    };
+    let above: Candidate = {
+      ...flown,
+      tof: found.y,
+      over: periapsisAfterPass(flown.met, moon, mu) - back,
+    };
+    let below: Candidate | null = null;
+    for (let i = 0; i < FREE_RETURN_STEPS && above.over > 0; i++) {
+      const tof = above.tof * FREE_RETURN_RATIO;
+      if (tof < flight * 0.5) break;
+      const next: Candidate | null = yield* candidate(tof);
+      if (!next) break;
+      if (next.over <= 0) {
+        below = next;
+        break;
+      }
+      above = next;
+    }
+    /* Closed on along the straight line between the two, which the periapsis follows closely over so short a span, and by halves where a step along it does not bring the two together. */
+    for (let i = 0; below && i < FREE_RETURN_NARROWING_STEPS; i++) {
+      if (Math.min(above.over, -below.over) < FREE_RETURN_WITHIN) break;
+      const span = above.tof - below.tof;
+      const share =
+        i % 3 === 2 || !Number.isFinite(above.over)
+          ? 0.5
+          : -below.over / (above.over - below.over);
+      const mid: Candidate | null = yield* candidate(below.tof + span * share);
+      if (!mid) break;
+      if (mid.over <= 0) below = mid;
+      else above = mid;
+    }
+    flown = below && -below.over < above.over ? below : above;
+  }
   if (flown) {
     return {
-      ...burnFrom(found.x, from, flown.burnVector),
-      transferTime: flown.arrivalUt - found.x,
+      ...burnFrom(flown.depUt, flown.from, flown.burnVector),
+      transferTime: flown.arrivalUt - flown.depUt,
       arrivalUt: flown.arrivalUt,
       periapsisAltitude: flown.periapsis - moon.radius,
     };
@@ -580,10 +690,57 @@ const AIM_BRACKET_STEPS = 16;
 const AIM_BRACKET_RATIO = 1.25;
 const AIM_NARROWING_STEPS = 32;
 
+/** Times the time of flight is shortened, each by {@link FREE_RETURN_RATIO}, while a free return is looked for. */
+const FREE_RETURN_STEPS = 12;
+const FREE_RETURN_RATIO = 0.94;
+const FREE_RETURN_NARROWING_STEPS = 9;
+/** Halvings of the aim's bracket for each time of flight tried on the way to a free return, which puts the pass within a few hundred metres. */
+const FREE_RETURN_AIM_STEPS = 12;
+/** Metres of the periapsis wanted about the parent within which a free return is taken as found. */
+const FREE_RETURN_WITHIN = 2_000;
+
+/**
+ * Metres from the parent's centre of the periapsis a craft has about the
+ * parent once it has coasted through a moon's sphere of influence and out,
+ * from the state it entered the sphere with. Infinite where it leaves the
+ * moon too fast to stay about the parent.
+ */
+function periapsisAfterPass(
+  met: Encounter,
+  moon: TargetBody,
+  muParent: number,
+): number {
+  const { pos, vel } = met.state;
+  const r = norm(pos);
+  /* The path out mirrors the path in about the line through the moon and the periapsis, which the eccentricity vector lies along. */
+  const axis = unit(
+    sub(
+      scale(pos, dot(vel, vel) / moon.mu - 1 / r),
+      scale(vel, dot(pos, vel) / moon.mu),
+    ),
+  );
+  const out = sub(scale(axis, 2 * dot(pos, axis)), pos);
+  const outVel = sub(vel, scale(axis, 2 * dot(vel, axis)));
+  const leaves = met.t + 2 * (timeToPeriapsis(met.state, moon.mu) ?? 0);
+  const moonAt = moon.state(leaves);
+  const about = {
+    pos: add(moonAt.position, out),
+    vel: add(moonAt.velocity, outVel),
+  };
+  const energy = dot(about.vel, about.vel) / 2 - muParent / norm(about.pos);
+  if (energy >= 0) return Number.POSITIVE_INFINITY;
+  const h = cross(about.pos, about.vel);
+  const ecc = Math.sqrt(
+    Math.max(0, 1 + (2 * energy * dot(h, h)) / (muParent * muParent)),
+  );
+  return dot(h, h) / muParent / (1 + ecc);
+}
+
 /**
  * The burn from `from` at `burnUt` whose path, coasting to the moon's sphere
- * of influence and on about the moon from there, passes it anticlockwise at
- * `wanted` metres from its centre. The aim point is moved along its offset
+ * of influence and on about the moon from there, passes it at `wanted` metres
+ * from its centre, anticlockwise for a positive `wanted` and clockwise for a
+ * negative one. The aim point is moved along its offset
  * from the moon, keeping the time of flight. `null` when no aim along that
  * line brackets the pass.
  */
@@ -596,9 +753,15 @@ function* aimThroughSphere(
   moonCentre: Vec3,
   wanted: number,
   mu: number,
+  narrowing = AIM_NARROWING_STEPS,
 ): Generator<
   EncounterAsk,
-  { burnVector: Vec3; periapsis: number; arrivalUt: number } | null,
+  {
+    burnVector: Vec3;
+    periapsis: number;
+    arrivalUt: number;
+    met: Encounter;
+  } | null,
   Encounter | undefined
 > {
   const offset = sub(aimPoint, moonCentre);
@@ -616,6 +779,7 @@ function* aimThroughSphere(
     burnVector: Vec3;
     periapsis: number;
     arrivalUt: number;
+    met: Encounter;
   };
   const pass = function* (
     k: number,
@@ -643,11 +807,13 @@ function* aimThroughSphere(
       burnVector: sub(flownArc.v1, from.velocity),
       periapsis: Math.abs(signed),
       arrivalUt: met.t + (timeToPeriapsis(met.state, moon.mu) ?? 0),
+      met,
     };
   };
   const first = yield* pass(1);
   if (!first) return null;
-  const ratio = first.miss < 0 ? AIM_BRACKET_RATIO : 1 / AIM_BRACKET_RATIO;
+  const tooClose = wanted < 0 ? first.miss > 0 : first.miss < 0;
+  const ratio = tooClose ? AIM_BRACKET_RATIO : 1 / AIM_BRACKET_RATIO;
   let near = first;
   let far: Pass | null = null;
   for (let i = 1; i <= AIM_BRACKET_STEPS; i++) {
@@ -660,7 +826,7 @@ function* aimThroughSphere(
     near = next;
   }
   if (!far) return null;
-  for (let i = 0; i < AIM_NARROWING_STEPS; i++) {
+  for (let i = 0; i < narrowing; i++) {
     const mid: Pass | null = yield* pass((near.k + far.k) / 2);
     if (!mid) break;
     if (mid.miss * near.miss <= 0) far = mid;

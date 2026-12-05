@@ -53,6 +53,13 @@ export function wrapped<R extends PilotRun>(inner: PilotRun, outer: R): R {
   return outer;
 }
 
+/** `run` and every run it wraps, outermost first. */
+export function runsWithin(run: PilotRun): PilotRun[] {
+  const runs: PilotRun[] = [];
+  for (let r: PilotRun | undefined = run; r; r = innerRuns.get(r)) runs.push(r);
+  return runs;
+}
+
 /**
  * When the step `id` of `plan` became the active step: when the step before it
  * in the whole plan was reached, by whichever wrapper flies it, or `started`

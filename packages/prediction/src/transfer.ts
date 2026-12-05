@@ -130,7 +130,15 @@ export async function planTransfer(
   /** The soonest the burn can be centred on, as run time. */
   earliest: number,
   coast: CoastReader,
+  /**
+   * Metres above `from`'s datum the craft's periapsis is to be at once it has
+   * passed the target and left its sphere, for a transfer it comes back from
+   * with no burn. The target is then passed clockwise seen from its pole,
+   * round the side away from `from`.
+   */
+  returnAltitude?: number,
 ): Promise<TransferPlan | undefined> {
+  const parentRadius = system.body(from)?.radius ?? 0;
   const mu = system.body(from)?.mu;
   const goal = system.body(target);
   const targetAt = system.stateAbout(target, t);
@@ -158,6 +166,12 @@ export async function planTransfer(
     nowUt: t,
     leadSeconds: earliest - t,
     periapsisAltitude: arrivalAltitude,
+    ...(returnAltitude === undefined
+      ? {}
+      : {
+          clockwise: true,
+          returnPeriapsisRadius: parentRadius + returnAltitude,
+        }),
     moon: {
       mu: goal.mu,
       radius: goal.radius,
@@ -217,11 +231,13 @@ export async function arrivalMiss(
   wanted: number,
   within: number,
   coast: CoastReader,
+  clockwise = false,
 ): Promise<number | undefined> {
   const goal = system.body(target);
   if (!goal) return undefined;
   const e = await findEncounter(system, from, s, t, target, within, coast);
-  return e ? signedPeriapsis(e, goal.mu) - (goal.radius + wanted) : undefined;
+  const aimed = (goal.radius + wanted) * (clockwise ? -1 : 1);
+  return e ? signedPeriapsis(e, goal.mu) - aimed : undefined;
 }
 
 /** The most Δv, in m/s, a correction on the way to a target is looked for within. */
@@ -246,6 +262,7 @@ export async function planCorrection(
   within: number,
   coast: CoastReader,
   precision: number,
+  clockwise = false,
 ): Promise<
   | { dv: number; missPerDv: number; miss: number; resolution: number }
   | undefined
@@ -261,6 +278,7 @@ export async function planCorrection(
       wanted,
       within,
       coast,
+      clockwise,
     );
   const NUDGE = 0.25;
   const LONGEST_STRIDE = 5;
@@ -341,6 +359,7 @@ export async function arrivalMisses(
   wanted: number,
   within: number,
   coast: CoastReader,
+  clockwise = false,
 ): Promise<{ across: number; out: number } | undefined> {
   const goal = system.body(target);
   if (!goal) return undefined;
@@ -350,7 +369,10 @@ export async function arrivalMisses(
   if (!aim) return undefined;
   const radius = goal.radius + wanted;
   return {
-    across: aim.across - Math.sqrt(radius * radius + 2 * radius * aim.focus),
+    across:
+      aim.across -
+      Math.sqrt(radius * radius + 2 * radius * aim.focus) *
+        (clockwise ? -1 : 1),
     out: aim.out,
   };
 }
@@ -377,6 +399,7 @@ export async function planPlaneCorrection(
   wanted: number,
   within: number,
   coast: CoastReader,
+  clockwise = false,
 ): Promise<{ along: number; normal: number } | undefined> {
   const along = normalize(s.vel);
   const normal = normalize(cross(s.pos, s.vel));
@@ -390,6 +413,7 @@ export async function planPlaneCorrection(
       wanted,
       within,
       coast,
+      clockwise,
     );
   let a = 0;
   let n = 0;

@@ -275,6 +275,7 @@ interface Scene {
     | "script-after-target"
     | "to-mun"
     | "to-mun-landing"
+    | "mun-flyby-and-back"
     | "take-off"
     | "none";
   /** A jet plane in the Spaceplane Hangar, on the Space Center's runway, in place of the two-stage craft. */
@@ -403,6 +404,8 @@ interface Scene {
   orientationEndsAfter?: number;
   /** The single-stage craft with a parachute, in place of the two-stage craft. */
   chute?: boolean;
+  /** The two-stage craft with two of the single-stage craft's parachute on its probe core, staged after its upper engine. Read with `propellant`. */
+  upperStageChute?: boolean;
   /**
    * The two-stage craft's upper stage already flying, in a 100 km orbit of
    * Kerbin, in place of the editor's craft: `planning` says whether an
@@ -1066,6 +1069,22 @@ const ALL_PLANS = {
       },
     ],
   },
+  /* Past the Mun with no burn there, and back down onto Kerbin. */
+  "mun-flyby-and-back": {
+    id: "mun-flyby",
+    name: "Mun flyby and back",
+    reserve: 0.1,
+    steps: [
+      ...TO_ORBIT.steps,
+      {
+        id: "s3",
+        kind: "transfer",
+        inputs: { to: "Mun", arrivalPeriapsis: value("m", 15_000) },
+        needsDv: value("m/s", 870),
+      },
+      { id: "s4", kind: "land", inputs: { on: "Kerbin" } },
+    ],
+  },
   "to-mun-landing": {
     id: "mun-landing",
     name: "Mun landing",
@@ -1281,6 +1300,40 @@ function withCommandResources<Wire extends { parts: { parts: unknown[] } }>(
         };
   for (const [name, [amount, max]] of Object.entries(held))
     command.resources[name] = { ...template, amount, maxAmount: max };
+  return wire;
+}
+
+/** The two-stage craft's payloads with two of the single-stage craft's parachute on its probe core, one stacked on top and one on its side. Every other part stages one step earlier, so the parachutes are the last thing staged. */
+function withUpperStageChute(): typeof editor {
+  const wire = structuredClone(editor);
+  const from = chuteEditor as unknown as typeof editor;
+  const chute = from.parts.parts.find((p) => p.name === "parachuteSingle");
+  const chutePhysics = from.physics.parts.find((p) => p.id === chute?.id);
+  const root = wire.parts.parts.find((p) => p.parentId === null);
+  const rootPhysics = wire.physics.parts.find((p) => p.id === root?.id);
+  if (!chute || !chutePhysics || !root || !rootPhysics) return wire;
+  for (const part of wire.parts.parts)
+    if (part.inverseStage >= 0) part.inverseStage += 1;
+  const stacked = structuredClone(chute);
+  stacked.parentId = root.id as never;
+  const stackedPhysics = structuredClone(chutePhysics);
+  stackedPhysics.stackAttachments = stackedPhysics.stackAttachments.map(
+    (a) => ({ ...a, partId: root.id }),
+  );
+  (rootPhysics.stackAttachments as unknown[]).push({
+    partId: stacked.id,
+    direction: { x: 0, y: 1, z: 0 },
+  });
+  const side = structuredClone(stacked);
+  side.id = `${stacked.id}1`;
+  side.position = { ...side.position, x: 0.6, y: 0 };
+  const sidePhysics = structuredClone(chutePhysics);
+  sidePhysics.id = side.id;
+  sidePhysics.stackAttachments = [];
+  wire.parts.parts.push(stacked, side);
+  wire.physics.parts.push(stackedPhysics, sidePhysics);
+  wire.craft.mass += 2 * chute.dryMass;
+  wire.craft.dryMass += 2 * chute.dryMass;
   return wire;
 }
 
@@ -1755,6 +1808,45 @@ function maneuverPlan(
   };
 }
 
+/** The game save every scene is in. */
+const SAVE = "Probe";
+
+/**
+ * The applied-plan record that applies `planId` to whichever craft the scene
+ * draws: every recorded craft by its name in either editor, and the vessel in
+ * flight where there is one.
+ */
+function appliedTo(
+  scene: Scene,
+  planId: string,
+  flying?: string,
+): Record<string, string> {
+  const wires: unknown[] = [
+    editor,
+    chuteEditor,
+    rigS,
+    planeWire,
+    highlandEditor,
+    heliElectricEditor,
+    heliEngineEditor,
+    armRoverEditor,
+    scene.capture?.editor,
+    scene.editorWire,
+  ];
+  const names = wires.flatMap((wire) => {
+    const name = (wire as { craft?: { name?: string } } | undefined)?.craft
+      ?.name;
+    return name ? [name] : [];
+  });
+  return Object.fromEntries([
+    ...names.flatMap((name) => [
+      [`${SAVE}/craft:VAB/${name}`, planId],
+      [`${SAVE}/craft:SPH/${name}`, planId],
+    ]),
+    ...(flying ? [[`${SAVE}/${flying}`, planId]] : []),
+  ]);
+}
+
 function storeScenePlan(
   scene: Scene,
   aloftWire?: ReturnType<typeof flightWire>,
@@ -1772,11 +1864,7 @@ function storeScenePlan(
     localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
     localStorage.setItem(
       "gonogo.flightPlans.applied",
-      JSON.stringify(
-        flying
-          ? { editor: plan.id, [`Probe/${flying}`]: plan.id }
-          : { editor: plan.id },
-      ),
+      JSON.stringify(appliedTo(scene, plan.id, flying)),
     );
     return;
   }
@@ -1784,7 +1872,7 @@ function storeScenePlan(
     localStorage.setItem("gonogo.flightPlans", JSON.stringify([WAIT_PLAN]));
     localStorage.setItem(
       "gonogo.flightPlans.applied",
-      JSON.stringify({ fixture: WAIT_PLAN.id }),
+      JSON.stringify(appliedTo(scene, WAIT_PLAN.id, "fixture")),
     );
     return;
   }
@@ -1848,9 +1936,7 @@ function storeScenePlan(
     localStorage.setItem(
       "gonogo.flightPlans.applied",
       JSON.stringify(
-        aloftWire
-          ? { editor: plan.id, "Probe/fixture": plan.id }
-          : { editor: plan.id },
+        appliedTo(scene, plan.id, aloftWire ? "fixture" : undefined),
       ),
     );
   }
@@ -2261,7 +2347,7 @@ async function render(scene: Scene): Promise<void> {
   const aloft = scene.flight;
   live.emit("spaceCenter.scene", { scene: aloft ? "Flight" : "Editor" });
   live.emit("ksp.saves", {
-    save: "Probe",
+    save: SAVE,
     quicksave: null,
     previousQuicksave: null,
   });
@@ -2374,7 +2460,13 @@ async function render(scene: Scene): Promise<void> {
         ? roboticsCraft(scene.craft)
         : scene.propellant
           ? withPropellant(
-              structuredClone(baseEditor),
+              scene.upperStageChute
+                ? withUpperStageChute()
+                : structuredClone(
+                    scene.chute
+                      ? (chuteEditor as unknown as typeof editor)
+                      : baseEditor,
+                  ),
               scene.propellant,
               scene.thrust,
             )

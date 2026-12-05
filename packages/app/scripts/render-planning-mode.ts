@@ -779,6 +779,50 @@ const SCENES: Record<string, Record<string, unknown>> = {
   ...Object.fromEntries(
     (
       [
+        ["entering-mun-soi", { mark: "Enter Mun SOI", cursor: 60 }],
+        ["leaving-mun-soi", { mark: "Leave Mun SOI", cursor: 60 }],
+        ["touchdown", { cursor: 1_000_000 }],
+      ] as const
+    ).map(([moment, at]) => [
+      `mun-flyby-${moment}`,
+      {
+        ...base,
+        ...at,
+        plan: "mun-flyby-and-back",
+        /* The two-stage craft with parachutes on its upper stage, made able to pass the Mun: eight times its lower tank's propellant and three times its lower engine's thrust. */
+        upperStageChute: true,
+        propellant: { "fuelTank.long": 8 },
+        thrust: { "liquidEngine2.v2": 3 },
+        timelineWait: 60,
+        tiles: [
+          { id: "ground-track", w: 520, h: 400 },
+          { id: "tracking-station", w: 600, h: 480 },
+          { id: "orbit-view", w: 600, h: 400 },
+          { id: "flight-plan", w: 380, h: 520 },
+          { id: "landing-status", w: 554, h: 772 },
+        ],
+      },
+    ]),
+  ),
+  /* The same flyby with the two maps alone, large, for a clip of the whole run under RENDER_SWEEP. */
+  "mun-flyby-journey": {
+    ...base,
+    cursor: 1,
+    plan: "mun-flyby-and-back",
+    upperStageChute: true,
+    propellant: { "fuelTank.long": 8 },
+    thrust: { "liquidEngine2.v2": 3 },
+    timelineWait: 60,
+    sweepSteps: ["Launch", "Reach orbit", "Transfer Mun", "Land Kerbin"],
+    tiles: [
+      { id: "ground-track", w: 1100, h: 500 },
+      { id: "tracking-station", w: 640, h: 480 },
+      { id: "flight-plan", w: 380, h: 300 },
+    ],
+  },
+  ...Object.fromEntries(
+    (
+      [
         ["capture-burn", { mark: "Capture burn at Mun", cursor: 5 }],
         ["deorbit-burn", { mark: "Deorbit burn at Mun", cursor: 5 }],
         ["landing-burn", { mark: "Landing burn at Mun", cursor: 5 }],
@@ -1818,6 +1862,120 @@ try {
         .first()
         .click();
       await tab.waitForTimeout(300);
+    }
+    /*
+     * RENDER_SWEEP: how many pictures of the screen to take while the Timeline
+     * is dragged from its start to its end, numbered, for a clip of the whole
+     * run. The run's marks split it into stretches and each stretch gets the
+     * same share of the pictures, so minutes of ascent and a day of coasting
+     * are both seen. Each picture carries the time and the step the cursor is in.
+     */
+    if (process.env.RENDER_SWEEP) {
+      /* The Timeline has its whole range once the last step is marked on it. */
+      await tab
+        .waitForFunction(
+          (last) =>
+            [
+              ...document.querySelectorAll(
+                '[role="region"][aria-label="Timeline"] button',
+              ),
+            ].some((b) => b.textContent?.trim() === last),
+          `Step ${((scene.sweepSteps as string[] | undefined) ?? []).length}`,
+          { timeout: 180_000 },
+        )
+        .catch(() => undefined);
+      const follow = tab.getByLabel("Follow").first();
+      console.log(name, "Ground Track Follow switch:", await follow.count());
+      if (await follow.count()) {
+        await follow.evaluate((el) => (el as HTMLElement).click());
+        await tab.waitForTimeout(300);
+        console.log(
+          name,
+          "Follow on:",
+          await follow.evaluate((el) => (el as HTMLInputElement).checked),
+        );
+      }
+      const focus = tab.getByRole("button", { name: "Focus vessel" }).first();
+      if (await focus.count()) await focus.click();
+      await tab.waitForTimeout(400);
+      const span = await tab.evaluate(`(() => {
+        const slider = document.querySelector('input[aria-label="Timeline"]');
+        const min = Number(slider ? slider.min : 0);
+        const max = Number(slider ? slider.max : 0);
+        const marks = [];
+        for (const b of document.querySelectorAll('[role="region"][aria-label="Timeline"] button[aria-label]')) {
+          const share = /calc\\(([\\d.]+)%/.exec(b.style.left);
+          if (share) marks.push({ label: b.getAttribute("aria-label") || "", ut: min + ((max - min) * Number(share[1])) / 100 });
+        }
+        return { min, max, marks };
+      })()`);
+      /* Each mark is a button named for its moment and placed at its share of the run. */
+      const { min, max, marks } = span as {
+        min: number;
+        max: number;
+        marks: { label: string; ut: number }[];
+      };
+      const stops = [
+        min,
+        ...marks
+          .map((m) => m.ut)
+          .filter((ut) => ut > min && ut < max)
+          .sort((a, b) => a - b),
+        max,
+      ].filter((ut, i, all) => i === 0 || ut - all[i - 1] > 1);
+      const pictures = Number(process.env.RENDER_SWEEP);
+      const each = Math.max(2, Math.floor(pictures / (stops.length - 1)));
+      const stepNames = (scene.sweepSteps as string[] | undefined) ?? [];
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const moments = stops.flatMap((from, i) =>
+        i + 1 < stops.length
+          ? Array.from(
+              { length: each },
+              (_, k) => from + ((stops[i + 1] - from) * k) / each,
+            )
+          : [from],
+      );
+      let picture = 0;
+      for (const ut of moments) {
+        const done = marks
+          .filter((m) => /^Step \d+$/.test(m.label) && m.ut <= ut)
+          .map((m) => Number(m.label.slice(5)));
+        const step = Math.min(
+          stepNames.length,
+          done.length ? Math.max(...done) + 1 : 1,
+        );
+        const last = marks
+          .filter((m) => !/^Step \d+$/.test(m.label) && m.ut <= ut)
+          .sort((a, b) => b.ut - a.ut)[0];
+        const t = Math.round(ut - min);
+        const clock = `T+${pad(Math.floor(t / 3_600))}:${pad(Math.floor((t % 3_600) / 60))}:${pad(t % 60)}`;
+        const caption = `${clock}   Step ${step}: ${stepNames[step - 1] ?? ""}${last ? `   (after ${last.label})` : ""}`;
+        await tab.evaluate(`(() => {
+          const slider = document.querySelector('input[aria-label="Timeline"]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, ${JSON.stringify(String(ut))});
+          slider.dispatchEvent(new Event("input", { bubbles: true }));
+          let caption = document.getElementById("sweep-caption");
+          if (!caption) {
+            caption = document.createElement("div");
+            caption.id = "sweep-caption";
+            caption.style.cssText = "position:fixed;left:50%;top:4px;transform:translateX(-50%);z-index:99999;padding:5px 14px;font:600 20px monospace;color:#fff;background:rgba(0,0,0,.85);border:1px solid #555;border-radius:4px;white-space:nowrap";
+            document.body.append(caption);
+          }
+          caption.textContent = ${JSON.stringify(caption)};
+        })()`);
+        /* The last picture waits longer: the tiles take a moment to take in the end of the run, and the clip rests on it. */
+        await tab.waitForTimeout(
+          Number(process.env.RENDER_SWEEP_SETTLE ?? 250) *
+            (ut === moments[moments.length - 1] ? 12 : 1),
+        );
+        await tab.screenshot({
+          path: join(
+            OUT,
+            `${name}--sweep-${String(picture++).padStart(4, "0")}.png`,
+          ),
+        });
+      }
+      console.log(name, "sweep", picture, "pictures");
     }
     /* A native list opens outside the page, so a picture of it shows the list laid out inline in its place. */
     if (typeof scene.showList === "string") {

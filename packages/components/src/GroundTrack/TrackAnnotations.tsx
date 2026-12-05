@@ -258,13 +258,14 @@ export function TrackAnnotations({
   /* Placed from its middle: its two edges projected apart can each land in a different repeat of the world. */
   const middle = bounds ? bounds.west + bounds.side / 2 : 0;
   const side = bounds ? (bounds.side / 360) * period : 0;
+  /* The map ends at its poles, so a square reaching past one is placed from a latitude on the map, at the map's scale of a degree. */
+  const onMap = bounds ? Math.max(-90, Math.min(90, bounds.north)) : 0;
   const corner = bounds
     ? {
-        x: project(bounds.north, middle).x - side / 2,
-        y: project(bounds.north, middle).y,
+        x: project(onMap, middle).x - side / 2,
+        y: project(onMap, middle).y - ((bounds.north - onMap) / 360) * period,
       }
     : undefined;
-  const far = bounds ? project(bounds.north - bounds.side, middle) : undefined;
   const ratio =
     typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   // The canvas has as many pixels as the screen shows it at, up to a limit.
@@ -333,11 +334,11 @@ export function TrackAnnotations({
         style={{
           opacity: oldHeat ? OLD_STRENGTH : 1,
           position: "absolute",
-          display: corner && far ? "block" : "none",
+          display: corner ? "block" : "none",
           left: corner?.x,
           top: corner?.y,
           width: side,
-          height: corner && far ? far.y - corner.y : 0,
+          height: corner ? side : 0,
         }}
       />
       <svg
