@@ -69,6 +69,8 @@ describe("a plan applied in the editor", () => {
     const { load } = inEditor();
     load("Stock hop", 1);
     fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply plan" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
     expect(await screen.findByRole("button", { name: "+ Wait" })).toBeTruthy();
     const plan = readFlightPlanSet().plans[0];
     load("Mun lander", 2);

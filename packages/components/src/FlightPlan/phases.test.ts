@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planPhases } from "./phases";
+import { planPhases, predictionSpan } from "./phases";
 
 const steps = [
   { id: "up", kind: "launch", inputs: {} },
@@ -42,5 +42,23 @@ describe("the stretches a prediction spends on a plan's steps", () => {
   it("gives no stretch to an unmet step the run ended before it began", () => {
     const phases = planPhases(steps, new Map([["up", 40]]), 1_000, 1_040);
     expect(phases.map((p) => p.stepId)).toEqual(["up"]);
+  });
+});
+
+describe("the stretch of game time a chart of the prediction is drawn over", () => {
+  it("runs from where the prediction began to where its run ends, past the last step met", () => {
+    expect(predictionSpan(1_000, 1_600, 1_090)).toEqual({
+      from: 1_000,
+      to: 1_600,
+    });
+  });
+
+  it("reaches the last step met where the run is not known to go on past it", () => {
+    expect(predictionSpan(1_000, undefined, 1_090)?.to).toBe(1_090);
+    expect(predictionSpan(1_000, 1_050, 1_090)?.to).toBe(1_090);
+  });
+
+  it("is not known with no run and no step met", () => {
+    expect(predictionSpan(1_000, undefined, undefined)).toBeUndefined();
   });
 });

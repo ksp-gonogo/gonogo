@@ -153,6 +153,58 @@ describe("FlightPlanSection", () => {
     });
   });
 
+  it.each([
+    ["on the pad before launch", 2, ["launch"]],
+    ["flying", 5, []],
+    ["in orbit", 3, []],
+    ["landed after a flight", 0, []],
+  ] as const)("starts a new plan for a craft %s with the steps still ahead of it", async (_where, situation, kinds) => {
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    renderSection(fixture);
+    act(() => {
+      emitCraft(fixture, 5_030);
+      fixture.emit("spaceCenter.scene", { scene: "Flight" });
+      fixture.emit("vessel.identity", {
+        vesselId: "v1",
+        name: "Active Vessel",
+        vesselType: 0,
+        situation,
+        parentBodyIndex: KERBIN.index,
+        launchUt: 0,
+      });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+    resetPlanStoreCache();
+    expect(
+      readFlightPlanSet().plans.map((p) => p.steps.map((x) => x.kind)),
+    ).toEqual([kinds]);
+    act(() => {
+      localStorage.clear();
+      resetPlanStoreCache();
+    });
+  });
+
+  it("makes a new plan without applying it to the craft or sending it", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    renderSection(fixture);
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitCraft(fixture, 5_030);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+    resetPlanStoreCache();
+    const held = readFlightPlanSet();
+    expect(held.plans.map((p) => p.name)).toEqual(["New plan"]);
+    expect(held.applied).toEqual({});
+    expect(held.sent).toEqual({});
+    expect(visibleText()).toContain("No plan applied");
+    expect(screen.queryByRole("button", { name: "Send to craft" })).toBeNull();
+    act(() => {
+      localStorage.clear();
+      resetPlanStoreCache();
+    });
+  });
+
   describe("New plan on a screen joined to the main screen", () => {
     afterEach(() => {
       act(() => {
@@ -208,7 +260,7 @@ describe("FlightPlanSection", () => {
       expect(link.sent).toEqual([]);
     });
 
-    it("sends the new plan and its apply to the main screen once the link is up", async () => {
+    it("sends the new plan to the main screen, and no apply of it, once the link is up", async () => {
       let reason: string | undefined = "Not connected to the host";
       const link = joinedWith(() => reason);
       const fixture = setupStreamFixture({
@@ -223,9 +275,7 @@ describe("FlightPlanSection", () => {
       const button = screen.getByRole("button", { name: "New plan" });
       expect(button).not.toHaveAttribute("aria-disabled", "true");
       fireEvent.click(button);
-      expect(link.sent.length).toBe(2);
-      expect(link.sent[0]).toMatch(/^save plan-/);
-      expect(link.sent[1]).toMatch(/^apply .+ plan-/);
+      expect(link.sent).toEqual([expect.stringMatching(/^save plan-/)]);
     });
 
     it("says it is waiting for the plans when the main screen has not yet told them", async () => {
@@ -845,7 +895,10 @@ describe("the applied plan of each game save", () => {
   ] as const)("keeps a plan applied to %s in the save it was applied in", async (_craft, scene) => {
     const fixture = inScene(scene);
     switchTo(fixture, "Apollo");
-    fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+    act(() => {
+      savePlan(plan);
+      applyHere(scene === "Editor" ? EDITOR_CRAFT : "copied-vessel", plan.id);
+    });
     await waitFor(() => expect(visibleText()).not.toContain("No plan applied"));
 
     switchTo(fixture, "Gemini");
@@ -859,7 +912,10 @@ describe("the applied plan of each game save", () => {
   it("shows no applied plan while the loaded save is not known", async () => {
     const fixture = inScene("Editor");
     switchTo(fixture, "Apollo");
-    fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+    act(() => {
+      savePlan(plan);
+      applyHere(EDITOR_CRAFT, plan.id);
+    });
     await waitFor(() => expect(visibleText()).not.toContain("No plan applied"));
 
     switchTo(fixture, null);
@@ -985,7 +1041,11 @@ describe("a plan applied in the VAB, after launch", () => {
     const vab = setupStreamFixture({ suspendFrames: true });
     const pane = renderSection(vab);
     act(() => inTheVab(vab));
-    fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+    await screen.findByRole("button", { name: "New plan" });
+    act(() => {
+      savePlan(plan);
+      applyHere(EDITOR_CRAFT, plan.id);
+    });
     await waitFor(() => expect(visibleText()).toContain("Launch"));
     expect(localStorage.getItem("gonogo.flightPlans.editorOpenAt/Apollo")).toBe(
       String(LAUNCH_UT - 60),

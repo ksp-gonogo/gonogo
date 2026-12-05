@@ -115,6 +115,33 @@ export function runEndUt(
 }
 
 /**
+ * The stretch of game time a chart of the prediction is drawn over: from where
+ * the prediction began to where its centre run ends, as the Timeline's is.
+ * `lastMet` is the last game time a step of the plan is met, which the stretch
+ * reaches at least as far as. `undefined` where neither is known.
+ */
+export function predictionSpan(
+  startUt: number,
+  runEnd: number | undefined,
+  lastMet: number | undefined,
+): { from: number; to: number } | undefined {
+  const ends = [runEnd, lastMet].filter((t): t is number => t !== undefined);
+  return ends.length > 0 ? { from: startUt, to: Math.max(...ends) } : undefined;
+}
+
+/** The game time the prediction's centre run ends at. `undefined` without a ready prediction, and where its run holds no sample and no track point. */
+export function usePredictionEndUt(): number | undefined {
+  const run = usePlanningRun();
+  const centre = usePlanningCentre();
+  const startUt = usePlanningStartUt();
+  if (run.status !== "ready") return undefined;
+  return runEndUt(
+    run.prediction.runs[centre] ?? run.prediction.runs[0],
+    startUt,
+  );
+}
+
+/**
  * The plan's steps as stretches of the prediction's centre run. Empty without
  * a ready prediction. With `unmet`, the step the run ended in without meeting
  * it is included, running to the run's end.

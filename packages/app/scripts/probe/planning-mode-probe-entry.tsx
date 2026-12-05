@@ -2283,6 +2283,12 @@ async function render(scene: Scene): Promise<void> {
   }
   /* The planning source starts once the mode is on, and hears what is sent after that. */
   await new Promise((r) => setTimeout(r, 100));
+  live.subscribe("ksp.saves");
+  live.emit(
+    "ksp.saves",
+    { save: "Probe", quicksave: null, previousQuicksave: null },
+    { validAt: now },
+  );
   /* The bodies, launch sites and places of interest as a real game sent them. */
   for (const [topic, payload] of Object.entries(scene.world ?? baseWorld)) {
     live.subscribe(topic as never);

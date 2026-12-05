@@ -3,6 +3,7 @@ import {
   CORE_STEPS,
   registerAugment,
   setPlanningSteps,
+  useGameContext,
   usePlanningActive,
   usePlanningContacts,
   usePlanningControlLoss,
@@ -18,6 +19,7 @@ import { useManeuverNodes } from "@ksp-gonogo/data";
 import {
   KspEditorFacility,
   type ModeSectionProps,
+  Situation,
   stillTrue,
   type Tone,
   value,
@@ -206,27 +208,28 @@ function useReportStatus(
 
 const NO_CRAFT_FOR_PLAN = "No craft to apply a plan to";
 
-/** A plan to start from: the first step of a flight from the hangar it is built in. */
-function starterPlan(id: string, hangar: boolean): FlightPlan {
+/**
+ * A plan to start from, holding the steps still ahead of the craft: the first
+ * step of a flight from the hangar it is built in, or no step where the craft
+ * has `launched`.
+ */
+function starterPlan(
+  id: string,
+  hangar: boolean,
+  launched: boolean,
+): FlightPlan {
+  const first: PlanStep = hangar
+    ? {
+        id: "s1",
+        kind: "take-off",
+        inputs: { pitch: value("°", 12), until: value("m", 150) },
+      }
+    : { id: "s1", kind: "launch", inputs: { heading: value("°", 90) } };
   return {
     id,
     name: "New plan",
     reserve: 0.1,
-    steps: hangar
-      ? [
-          {
-            id: "s1",
-            kind: "take-off",
-            inputs: { pitch: value("°", 12), until: value("m", 150) },
-          },
-        ]
-      : [
-          {
-            id: "s1",
-            kind: "launch",
-            inputs: { heading: value("°", 90) },
-          },
-        ],
+    steps: launched ? [] : [first],
   };
 }
 
@@ -258,6 +261,16 @@ function FlightPlanSectionBody({
   const hangar =
     stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
     KspEditorFacility.SPH;
+  /* A craft in flight has launched unless the game says it stands on the pad or runway. A situation not yet heard counts as on the pad. */
+  const { scene } = useGameContext();
+  const situation = stillTrue(
+    useTelemetry("vessel.identity"),
+    undefined,
+  )?.situation;
+  const launched =
+    scene === "Flight" &&
+    situation !== undefined &&
+    situation !== Situation.PreLaunch;
   const predicting = usePlanningActive();
   /* Planning says every gap of its models, in flight as in the editor: a gap left out would read as a figure that is known. */
   const gapsOfModels = usePlanningModelGaps();
@@ -294,7 +307,7 @@ function FlightPlanSectionBody({
       { title: "Apply plan" },
     );
   };
-  /* A plan made with no craft to apply it to would be saved and never shown. */
+  /* A plan is made for the craft at hand, which is the one it is then applied to. */
   const newPlanBlock =
     changeBlock ?? (craft === undefined ? NO_CRAFT_FOR_PLAN : undefined);
   if (!plan || !scored) {
@@ -308,9 +321,10 @@ function FlightPlanSectionBody({
             disabled={newPlanBlock !== undefined}
             disabledReason={newPlanBlock}
             onClick={() => {
-              const p = starterPlan(unusedPlanId(plans.length + 1), hangar);
-              savePlan(p);
-              if (craft) applyPlan(craft, p.id);
+              /* The plan is saved and no more: it reaches the craft when it is applied. */
+              savePlan(
+                starterPlan(unusedPlanId(plans.length + 1), hangar, launched),
+              );
             }}
           >
             New plan
