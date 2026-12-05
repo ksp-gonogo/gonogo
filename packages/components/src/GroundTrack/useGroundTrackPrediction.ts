@@ -220,8 +220,6 @@ function covers(
  * provider: the path from its own answer (or the drawn orbit curve when that
  * already is the provider's path), placed over the ground by its own turning
  * of the body. `declined` is the provider's reason when it gave no track.
- *
- * Not a reckoner: a reckoner carries a Topic's own value forward past its last observation, and this lays out a path of future ground point
  */
 export function useGroundTrackPrediction({
   enabled,

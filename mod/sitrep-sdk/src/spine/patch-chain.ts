@@ -15,13 +15,6 @@
  * so each of its samples is offset by where the child is at that sample's own
  * instant: that is the craft's path in this frame, and it meets the patch
  * before it and the patch after it.
- *
- * Not a reckoner: a reckoner carries a Topic's own value forward past its last
- * observation, whereas this walks the patch chain the game's solver already
- * published and samples each conic into a polyline. The windows and the
- * transitions come off the wire, so there is no observed value being carried
- * and no uncertainty to label; the output is drawing geometry that sits on no
- * channel, and `registerReckoner` takes a `TopicId`.
  */
 import { type OrbitPatch, TransitionType } from "../__generated__/contract";
 import { type Value, value } from "../unit-system/value";

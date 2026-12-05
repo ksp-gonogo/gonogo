@@ -1,0 +1,709 @@
+{
+  "entries": [
+    {
+      "detector": "R2",
+      "file": "<span registry>",
+      "symbol": "vessel.dock",
+      "kind": "reckoning",
+      "row": "H02",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.dock"
+    },
+    {
+      "detector": "R2",
+      "file": "<span registry>",
+      "symbol": "vessel.flight",
+      "kind": "reckoning",
+      "row": "H03",
+      "subtask": "S10",
+      "note": "Conic span model of vessel.flight"
+    },
+    {
+      "detector": "R2",
+      "file": "<span registry>",
+      "symbol": "vessel.target",
+      "kind": "reckoning",
+      "row": "H01",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.target"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/media/capture-clock.ts",
+      "symbol": "captureUtStamper",
+      "kind": "clock",
+      "row": "H36",
+      "subtask": "none",
+      "note": "The video capture clock"
+    },
+    {
+      "detector": "R4",
+      "file": "mod/sitrep-sdk/src/spine/atmospheric-reckoning.ts",
+      "symbol": "atmosphericAltitudeAt",
+      "kind": "reckoning",
+      "row": "H09",
+      "subtask": "S13",
+      "note": "Dead atmospheric reckoning maths"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/body-derivations.ts",
+      "symbol": "deriveTrueAnomalyDeg",
+      "kind": "reckoning",
+      "row": "H23",
+      "subtask": "S11",
+      "note": "A body's true anomaly at a time from its catalogue elements"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/body-pose.ts",
+      "symbol": "systemPosesAt",
+      "kind": "reckoning",
+      "row": "H21",
+      "subtask": "S11",
+      "note": "Body poses at a time from catalogue elements"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/comms-delay-reckoning.ts",
+      "symbol": "firstHopMetresAt",
+      "kind": "reckoning",
+      "row": "H12",
+      "subtask": "S11",
+      "note": "The first hop's length at a time"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/comms-path-geometry.ts",
+      "symbol": "commsPeerPositionAt",
+      "kind": "reckoning",
+      "row": "H12",
+      "subtask": "S11",
+      "note": "Places a comms peer at a time by Kepler"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/context.tsx",
+      "symbol": "getOrbitSolve",
+      "kind": "reckoning",
+      "row": "H15",
+      "subtask": "S8",
+      "note": "Apsis countdowns carried by hand"
+    },
+    {
+      "detector": "R1",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "conicFlightModel",
+      "kind": "reckoning",
+      "row": "H03",
+      "subtask": "S10",
+      "note": "Conic span model of vessel.flight"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "conicFlightModel",
+      "kind": "reckoning",
+      "row": "H03",
+      "subtask": "S10",
+      "note": "Conic span model of vessel.flight"
+    },
+    {
+      "detector": "R1",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "linearDockModel",
+      "kind": "reckoning",
+      "row": "H02",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.dock"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "linearDockModel",
+      "kind": "reckoning",
+      "row": "H02",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.dock"
+    },
+    {
+      "detector": "R1",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "linearTargetModel",
+      "kind": "reckoning",
+      "row": "H01",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.target"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "linearTargetModel",
+      "kind": "reckoning",
+      "row": "H01",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.target"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/delay-estimate.ts",
+      "symbol": "estimateOneWayDelaySeconds",
+      "kind": "reckoning",
+      "row": "H13",
+      "subtask": "S11",
+      "note": "Delay to an unheard craft from straight-line geometry"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/impact-point.ts",
+      "symbol": "predictImpactPoint",
+      "kind": "what-if",
+      "row": "H26",
+      "subtask": "none",
+      "note": "An impact point on a path nobody has flown"
+    },
+    {
+      "detector": "R4",
+      "file": "mod/sitrep-sdk/src/spine/kepler-reckoning.ts",
+      "symbol": "advanceByVelocity",
+      "kind": "reckoning",
+      "row": "H10",
+      "subtask": "S10",
+      "note": "Advances a position on its velocity"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/kepler-reckoning.ts",
+      "symbol": "trySolve",
+      "kind": "reckoning",
+      "row": "H10",
+      "subtask": "S10",
+      "note": "Kepler propagation of a craft (span half S10, comms half S11)"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/kepler-reckoning.ts",
+      "symbol": "trySolveAnomalies",
+      "kind": "reckoning",
+      "row": "H10",
+      "subtask": "S10",
+      "note": "Kepler propagation of a craft (span half S10, comms half S11)"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/lagrange.ts",
+      "symbol": "lagrangePointsAt",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "Lagrange points at a time from the frame's body positions",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/mode-view.ts",
+      "symbol": "adoptShared",
+      "kind": "clock",
+      "row": "H34",
+      "subtask": "none",
+      "note": "The mode timeline cursor"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/mode-view.ts",
+      "symbol": "modeCursorUt",
+      "kind": "clock",
+      "row": "H34",
+      "subtask": "none",
+      "note": "The mode timeline cursor"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/mode-view.ts",
+      "symbol": "useModeSync",
+      "kind": "clock",
+      "row": "H34",
+      "subtask": "none",
+      "note": "The mode timeline cursor"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/mode-view.ts",
+      "symbol": "useModeTimeline",
+      "kind": "clock",
+      "row": "H34",
+      "subtask": "none",
+      "note": "The mode timeline cursor"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/orbit-patches.ts",
+      "symbol": "instantsEvenInAnomaly",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "Patch geometry stepped from elements",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/orbit-patches.ts",
+      "symbol": "patchStateAt",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "A craft on a patch from the patch's own elements",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/orbit-states.ts",
+      "symbol": "ensure",
+      "kind": "reckoning",
+      "row": "H19",
+      "subtask": "S11",
+      "note": "Orbit states of other craft from provider asks"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/orbit-trajectory.ts",
+      "symbol": "instantsEvenInEccentricAnomaly",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "Curve geometry stepped from elements",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/orbit-trajectory.ts",
+      "symbol": "orbitTrajectory",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "Curve geometry stepped from elements",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/orbit-trajectory.ts",
+      "symbol": "sampleArc",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "Curve geometry stepped from elements",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/orbital-solve.ts",
+      "symbol": "solveOrbitViaProviderAt",
+      "kind": "what-if",
+      "row": "H18",
+      "subtask": "none",
+      "note": "Asks the provider for another orbit at a chosen instant"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/past-track.ts",
+      "symbol": "pastTrack",
+      "kind": "reckoning",
+      "row": "H25",
+      "subtask": "none",
+      "note": "The past track stepped back from current elements",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/patch-chain.ts",
+      "symbol": "bodyOffsetAt",
+      "kind": "reckoning",
+      "row": "H40",
+      "subtask": "none",
+      "note": "A body's offset along a patch chain",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/provider-arc.ts",
+      "symbol": "providerSystemAt",
+      "kind": "reckoning",
+      "row": "H21",
+      "subtask": "S11",
+      "note": "Places bodies at a time for a provider arc"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/provider-orbit-solver.ts",
+      "symbol": "ProviderOrbitSolver",
+      "kind": "what-if",
+      "row": "H18",
+      "subtask": "none",
+      "note": "Solves another orbit at a chosen instant through the provider"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/reference-frame.ts",
+      "symbol": "systemInstantAt",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "The body positions a frame is built on, from catalogue elements",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/span-paths.ts",
+      "symbol": "flush",
+      "kind": "reckoning",
+      "row": "H03",
+      "subtask": "S10",
+      "note": "The conic span model asks the provider for its places"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/state-at-epoch.ts",
+      "symbol": "seedAtEpoch",
+      "kind": "reckoning",
+      "row": "H24",
+      "subtask": "none",
+      "note": "A state at its elements' own epoch, as the seed a provider ask starts from",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/timeline-store.ts",
+      "symbol": "TimelineStore",
+      "kind": "reckoning",
+      "row": "H14",
+      "subtask": "S11",
+      "note": "Places a catalogue craft on its orbit at a time"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/timeline-store.ts",
+      "symbol": "interpolatedRead",
+      "kind": "reckoning",
+      "row": "H37",
+      "subtask": "S10",
+      "note": "Reads a value interpolated between samples"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/timeline-store.ts",
+      "symbol": "lerpFieldValue",
+      "kind": "reckoning",
+      "row": "H37",
+      "subtask": "S10",
+      "note": "Interpolates a field between samples"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/timeline-store.ts",
+      "symbol": "lerpPayload",
+      "kind": "reckoning",
+      "row": "H37",
+      "subtask": "S10",
+      "note": "Interpolates a payload between samples"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/use-orbit-solve-at.ts",
+      "symbol": "useOrbitSolveAt",
+      "kind": "what-if",
+      "row": "H18",
+      "subtask": "none",
+      "note": "Solves another orbit at a chosen instant through the provider"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/use-orbit-trajectory.ts",
+      "symbol": "useOrbitTrajectory",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "Asks the provider for the arcs an orbit is drawn on",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/use-patch-chain.ts",
+      "symbol": "usePatchChain",
+      "kind": "reckoning",
+      "row": "H40",
+      "subtask": "none",
+      "note": "Asks the provider for a patch chain's arcs",
+      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/use-phase-angle.ts",
+      "symbol": "useLivePhaseAngles",
+      "kind": "reckoning",
+      "row": "H20",
+      "subtask": "S11",
+      "note": "Phase angles from other craft placed at the view time"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/use-phase-angle.ts",
+      "symbol": "usePhaseAngle",
+      "kind": "reckoning",
+      "row": "H20",
+      "subtask": "S11",
+      "note": "Phase angle from other craft and bodies placed at the view time"
+    },
+    {
+      "detector": "R4",
+      "file": "mod/sitrep-sdk/src/view-clock-formula.ts",
+      "symbol": "computeUtNowEstimate",
+      "kind": "clock",
+      "row": "H35",
+      "subtask": "none",
+      "note": "The view clock's game-time estimate"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/app/src/alarms/AlarmHostService.ts",
+      "symbol": "AlarmHostService",
+      "kind": "reckoning",
+      "row": "H13",
+      "subtask": "S11",
+      "note": "Alarms estimate the delay to an unheard craft by their own geometry"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/FlightPlan/stepOrbitPlan.ts",
+      "symbol": "useStepOrbitPlan",
+      "kind": "what-if",
+      "row": "H18",
+      "subtask": "none",
+      "note": "Solves a planned step's orbit at its instant (audit 4d W51, read and graded a what-if)"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/GroundTrack/modelledSpread.ts",
+      "symbol": "groundSpread",
+      "kind": "reckoning",
+      "row": "W38",
+      "subtask": "S8",
+      "note": "Ground Track draws the spread of its own modelled track"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/GroundTrack/useGroundTrackPrediction.ts",
+      "symbol": "askRound",
+      "kind": "what-if",
+      "row": "W36",
+      "subtask": "none",
+      "note": "Asks the provider for a ground path nobody has flown"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/GroundTrack/useMapTelemetry.ts",
+      "symbol": "useMapTelemetry",
+      "kind": "reckoning",
+      "row": "W37",
+      "subtask": "S8",
+      "note": "Reads the hand-modelled position (W37); its impact asks are the H26 what-if and stay once W37 goes"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/GroundTrack/useModelledPosition.ts",
+      "symbol": "useModelledPosition",
+      "kind": "reckoning",
+      "row": "W37",
+      "subtask": "S8",
+      "note": "Ground Track places the craft between samples on its own conic"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/LandingStatus/CarriedAltitude.tsx",
+      "symbol": "predictionOnRail",
+      "kind": "reckoning",
+      "row": "W08",
+      "subtask": "S8",
+      "note": "Landing Status holds the terrain offset while altitude moves"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/LandingStatus/descentLayers.ts",
+      "symbol": "buildDescentLayers",
+      "kind": "what-if",
+      "row": "W05",
+      "subtask": "none",
+      "note": "Projects a descent profile nobody has flown"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/LandingStatus/descentLayers.ts",
+      "symbol": "descentFrame",
+      "kind": "what-if",
+      "row": "W05",
+      "subtask": "none",
+      "note": "Projects a descent profile nobody has flown"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/LandingStatus/index.tsx",
+      "symbol": "LiveLandingStatus",
+      "kind": "reckoning",
+      "row": "W08",
+      "subtask": "S8",
+      "note": "Reads the carried altitude"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/LandingStatus/useLandingModel.ts",
+      "symbol": "useLandingModel",
+      "kind": "what-if",
+      "row": "W01",
+      "subtask": "none",
+      "note": "Solves the suicide burn the craft has not flown"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/LandingStatus/useOrbitImpact.ts",
+      "symbol": "useOrbitImpactSeconds",
+      "kind": "what-if",
+      "row": "W09",
+      "subtask": "none",
+      "note": "A third time to impact from the last-known path; S4 publishes the run's"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/ManeuverPlanner/usePlannerTelemetry.ts",
+      "symbol": "usePlannerTelemetry",
+      "kind": "what-if",
+      "row": "H18",
+      "subtask": "none",
+      "note": "Solves another orbit at a chosen instant for the planner"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/OrbitView/index.tsx",
+      "symbol": "OrbitViewComponent",
+      "kind": "reckoning",
+      "row": "W28",
+      "subtask": "S11",
+      "note": "Reads the last-known trajectory and the hand body rotation (also W52)"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/Rendezvous/geometry/encounter.ts",
+      "symbol": "craftOnPatch",
+      "kind": "reckoning",
+      "row": "W33",
+      "subtask": "S8",
+      "note": "Rendezvous places a craft on its patch with a private Kepler solver"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/Rendezvous/geometry/encounter.ts",
+      "symbol": "encounterGeometry",
+      "kind": "reckoning",
+      "row": "W33",
+      "subtask": "S8",
+      "note": "Rendezvous places both craft on their patches with a private Kepler solver"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/Rendezvous/useRendezvousGeometry.ts",
+      "symbol": "useRendezvousGeometry",
+      "kind": "reckoning",
+      "row": "W33",
+      "subtask": "S8",
+      "note": "Times to periapsis from the private Kepler solver"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/Rendezvous/useRendezvousPaths.ts",
+      "symbol": "answered",
+      "kind": "reckoning",
+      "row": "W32",
+      "subtask": "S11",
+      "note": "Asks the provider to place both craft at now; the approach it then solves stays a what-if"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/Rendezvous/useRendezvousReading.ts",
+      "symbol": "useRendezvousReading",
+      "kind": "reckoning",
+      "row": "W31",
+      "subtask": "S8",
+      "note": "Carries the dock position each frame"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/TrackingStation/index.tsx",
+      "symbol": "TrackingStationComponent",
+      "kind": "reckoning",
+      "row": "W54",
+      "subtask": "S11",
+      "note": "Places other craft, bodies and phase angles at the view time by its own hooks (also W55, W56, H20, H21, W28)"
+    },
+    {
+      "detector": "R4",
+      "file": "packages/components/src/TrackingStation/useBodyRotation.ts",
+      "symbol": "useBodyRotation",
+      "kind": "reckoning",
+      "row": "W52",
+      "subtask": "S11",
+      "note": "Turns a body by its rotation period times the view time"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/TransferWindow/useBodyStatePropagators.ts",
+      "symbol": "useBodyStatePropagators",
+      "kind": "what-if",
+      "row": "H28",
+      "subtask": "none",
+      "note": "Body states for transfer searches"
+    },
+    {
+      "detector": "R4",
+      "file": "packages/components/src/shared/dockAngles.ts",
+      "symbol": "carryForward",
+      "kind": "reckoning",
+      "row": "W29",
+      "subtask": "S8",
+      "note": "Carries a dock position on its velocity by the sample age"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/shared/useLastKnownTrajectory.ts",
+      "symbol": "useLastKnownTrajectory",
+      "kind": "reckoning",
+      "row": "W28",
+      "subtask": "S11",
+      "note": "Carries the last heard path on from the provider"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/core/src/calc/porkchop.ts",
+      "symbol": "buildPorkchop",
+      "kind": "what-if",
+      "row": "W59",
+      "subtask": "none",
+      "note": "Porkchop transfer grid"
+    },
+    {
+      "detector": "R4",
+      "file": "packages/core/src/calc/transfer.ts",
+      "symbol": "nextTransferWindowWait",
+      "kind": "what-if",
+      "row": "W59",
+      "subtask": "none",
+      "note": "Wait to the next transfer window from the phase rate"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/core/src/hooks/useOrbitSolve.ts",
+      "symbol": "useOrbitSolve",
+      "kind": "reckoning",
+      "row": "H15",
+      "subtask": "S8",
+      "note": "Apsis countdowns carried by hand"
+    }
+  ]
+}

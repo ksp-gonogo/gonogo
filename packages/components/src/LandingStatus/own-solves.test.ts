@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { deriveDelayClocks } from "./clocks";
 
 /**
- * The facts the "Not a reckoner" reasons in `solveLanding.ts`, `clocks.ts`,
- * `descentLayers.ts` and `descent.ts` rest on. If one of these stops holding,
- * the reason is stale and the solve may now be a reckoner's job.
+ * The facts that make the solves in `solveLanding.ts`, `clocks.ts`,
+ * `descentLayers.ts` and `descent.ts` answers about an event that has not
+ * happened. If one of these stops holding, the solve may be carrying a value
+ * forward and belongs in the prediction engine.
  */
 
 const DESCENDING: SuicideBurnInputs = {

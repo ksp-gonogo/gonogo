@@ -69,9 +69,6 @@ export interface ProjectDescentOptions {
  * starts. Useful for showing the operator the speed they will have at each
  * height on the way down. Used by the landing status widget.
  *
- * Not a reckoner: it projects something that has not happened, so it
- * carries no state or forward model of its own.
- *
  * @category Orbits and trajectories
  */
 // Each step solves du/dh = -2g(1 - u/v_t²), with u = v², exactly for constant v_t: a forward Euler step is unstable high in an entry.

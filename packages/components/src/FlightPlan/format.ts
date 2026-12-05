@@ -1,7 +1,5 @@
 /**
  * Words for the Flight Plan's steps and figures, pure so the card, the heading and the tests share them.
- *
- * Not a reckoner: the Δv figures here are the median and range of what the predicted runs already measured at each step, written as text. Nothing is advanced from a reading with time, and the figures sit on the plan's own prediction, which is no channel, while `registerReckoner` takes a `TopicId`.
  */
 import {
   ACTION_GROUP_KIND,

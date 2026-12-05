@@ -7,8 +7,6 @@
  * - Blind Clock, `impact - 3N`: the last instant a command's result could still be seen before impact. At or below 0 the outcome is fixed and merely unseen
  *
  * The regime turns the round trip into the operator's role (pilot, flight director, mission planner).
- *
- * Not a reckoner: nothing here carries an observed value forward. Each margin subtracts the signal delay from a countdown or impact time already solved at the view time, so it is as current as those inputs and no more.
  */
 
 import type { Value } from "@ksp-gonogo/sitrep-sdk";

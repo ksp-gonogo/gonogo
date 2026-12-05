@@ -28,11 +28,6 @@ interface SpreadInputs {
  * orbit, so its half-width is divided by the mean motion to give seconds
  * either side of the reckoned instant. The stretch starts no earlier than the
  * last observation, which is where the craft is known to have been.
- *
- * Not a reckoner: the band and the reckoned instant are `vessel.orbit`'s own
- * registered reckoning, read as a Reading. What this adds is the conversion of
- * the band from mean anomaly to ground points along the patches, a drawing
- * figure on no channel.
  */
 export function groundSpread({
   orbit,

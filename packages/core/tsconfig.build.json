@@ -14,6 +14,8 @@
     "src/scanScope.ts",
     "src/unknown-cast.scan.ts",
     "src/unknown-cast.debt.ts",
-    "src/primitive-reading-feed.scan.ts"
+    "src/primitive-reading-feed.scan.ts",
+    "src/prediction-only.scan.ts",
+    "src/prediction-only.runtime.ts"
   ]
 }
