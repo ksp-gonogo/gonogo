@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { SolarSystem } from "./conic";
@@ -601,5 +602,48 @@ describe("a transfer the craft does not arrive from", async () => {
     expect(stopped.map((e) => [e.kind, e.text, e.step])).toEqual([
       ["note", "No encounter with Mun", "mun"],
     ]);
+  });
+});
+
+describe("a transfer burn that outlasts the stage it began on", () => {
+  /*
+   * Kerbal X as the game described it in the editor, with a plan to launch,
+   * circle at 80 km and pass the Mun at 15 km. Its core runs dry seconds into
+   * the transfer burn. The next stage holds only the decoupler that drops the
+   * core, and the upper engine lights on the stage after that, so for a moment
+   * of the burn no engine is lit.
+   */
+  const recorded = JSON.parse(
+    readFileSync(
+      new URL("./__fixtures__/kerbal-x-mun.input.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const { ut, ...craft } = recorded;
+  const input: PredictionInput = { ...craft, system: stockSystem(ut) };
+
+  it("drops the spent core, lights the next engine and reaches the Mun", async () => {
+    const run = await simulate(input, {
+      paths: keplerPaths,
+      aero: stockAero,
+      pilot: planPilot(input.body, input.system),
+    });
+    const burn = run.events.find((e) => e.text === "Transfer burn to Mun");
+    const cut = run.events.find(
+      (e) => e.text === "Engines cut on the transfer",
+    );
+    expect(burn).toBeDefined();
+    expect(cut).toBeDefined();
+    const pressed = run.events.filter(
+      (e) => e.kind === "stage" && e.t > (burn?.t ?? 0) && e.t < (cut?.t ?? 0),
+    );
+    expect(pressed).toHaveLength(2);
+    expect(
+      run.steps.find((s) => s.stepId === "transfer-3")?.reachedAt,
+    ).toBeDefined();
+    expect(run.outcome).toMatchObject({ kind: "orbit", body: "Mun" });
+    if (run.outcome.kind !== "orbit") return;
+    expect(run.outcome.periapsis).toBeGreaterThan(10_000);
+    expect(run.outcome.periapsis).toBeLessThan(20_000);
   });
 });
