@@ -571,3 +571,35 @@ describe("a transfer from a parking orbit tilted out of the Mun's plane", async 
     );
   });
 });
+
+describe("a transfer the craft does not arrive from", async () => {
+  it("says so for the Transfer step, so the step shows why it was not met", async () => {
+    /* A periapsis far outside the Mun's sphere of influence, which no transfer passes at. */
+    const input: PredictionInput = {
+      ...toMun(),
+      plan: {
+        steps: [
+          steps.launch,
+          steps.orbit,
+          {
+            ...steps.transfer,
+            inputs: { to: "Mun", arrivalPeriapsis: value("m", 5_000_000) },
+          },
+        ],
+      },
+    };
+    const run = await simulate(input, {
+      paths: keplerPaths,
+      aero: stockAero,
+      pilot: planPilot(input.body, input.system),
+    });
+    expect(
+      run.steps.find((s) => s.stepId === "mun")?.reachedAt,
+    ).toBeUndefined();
+    expect(run.refused).toBeUndefined();
+    const stopped = run.events.filter((e) => e.critical);
+    expect(stopped.map((e) => [e.kind, e.text, e.step])).toEqual([
+      ["note", "No encounter with Mun", "mun"],
+    ]);
+  });
+});

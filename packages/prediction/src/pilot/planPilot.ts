@@ -1053,9 +1053,15 @@ class PlanRun implements PilotRun {
     this.events.push({ t, kind: "throttle", text, passing: true });
   }
 
-  /** What stops the plan with no step of its own to say it on. */
-  private halt(t: number, text: string): void {
-    this.events.push({ t, kind: "note", text, critical: true });
+  /** What stops the plan, for the step it stops in when that is known. */
+  private halt(t: number, text: string, step?: string): void {
+    this.events.push({
+      t,
+      kind: "note",
+      text,
+      critical: true,
+      ...(step !== undefined ? { step } : {}),
+    });
   }
 
   /*
@@ -1430,7 +1436,11 @@ class PlanRun implements PilotRun {
       const goal = system.body(target);
       const around = search.stateAbout(target, s.t);
       if (!goal || !around || s.availableThrust <= 0) {
-        this.halt(s.t, `No engine left for the transfer to ${target}`);
+        this.halt(
+          s.t,
+          `No engine left for the transfer to ${target}`,
+          transfer.id,
+        );
         this.finished = true;
         return { throttle: 0 };
       }
@@ -1450,7 +1460,7 @@ class PlanRun implements PilotRun {
         this.searchCoast(s),
       );
       if (!plan) {
-        this.halt(s.t, `No transfer to ${target} found`);
+        this.halt(s.t, `No transfer to ${target} found`, transfer.id);
         this.finished = true;
         return { throttle: 0 };
       }
@@ -1660,7 +1670,7 @@ class PlanRun implements PilotRun {
       /* Past the arrival with no encounter, by a quarter of the transfer's own length, the target has been missed. */
       const late = b.plan.arrivalAt + (b.plan.arrivalAt - b.plan.at) / 4;
       if (s.t >= late) {
-        this.halt(s.t, `No encounter with ${target}`);
+        this.halt(s.t, `No encounter with ${target}`, transfer.id);
         this.finished = true;
         return { throttle: 0 };
       }

@@ -65,8 +65,20 @@ export function askedOnce(source: PathSource): PathSource {
       const keys = asks.map((ask) => JSON.stringify([by, ask]));
       const fresh: CoastAsk[] = [];
       const freshKeys = new Set<string>();
+      /*
+       * Each ask's answer is taken hold of here, before anything is waited on.
+       * While this call's own request is on its way, an answer that was kept
+       * can be let go to make room for newer ones, and an ask that was shared
+       * can be refused and forgotten.
+       */
+      const held = new Map<string, CoastAnswer | Pending<CoastAnswer>>();
       for (const [i, key] of keys.entries()) {
-        if (paths.had(key) !== undefined || freshKeys.has(key)) continue;
+        if (held.has(key) || freshKeys.has(key)) continue;
+        const had = paths.had(key);
+        if (had !== undefined) {
+          held.set(key, had);
+          continue;
+        }
         fresh.push(asks[i]);
         freshKeys.add(key);
       }
@@ -74,17 +86,15 @@ export function askedOnce(source: PathSource): PathSource {
         const sent = Promise.resolve()
           .then(() => source.paths(fresh))
           .catch(() => undefined);
-        for (const [i, key] of [...freshKeys].entries())
-          paths.sending(
-            key,
-            sent.then((answers) => answers?.[i]),
-            (a) => a.kind !== "refused",
-          );
+        for (const [i, key] of [...freshKeys].entries()) {
+          const answer = sent.then((answers) => answers?.[i]);
+          held.set(key, answer);
+          paths.sending(key, answer, (a) => a.kind !== "refused");
+        }
         /* A send that failed as a whole fails every ask it carried. */
         if ((await sent) === undefined) return undefined;
       }
-      const answers = await Promise.all(keys.map((key) => paths.had(key)));
-      return answers;
+      return Promise.all(keys.map((key) => held.get(key)));
     },
     bodies: (ask, listed) => {
       const key = JSON.stringify([orbitsBy(), ask, listed ?? null]);
@@ -131,8 +141,15 @@ export function heightsOnce(source: TerrainSource): TerrainSource {
       );
       const fresh: (typeof points)[number][] = [];
       const freshKeys = new Set<string>();
+      /* Held before anything is waited on, as a path's answer is. */
+      const held = new Map<string, number | Pending<number>>();
       for (const [i, key] of keys.entries()) {
-        if (heights.had(key) !== undefined || freshKeys.has(key)) continue;
+        if (held.has(key) || freshKeys.has(key)) continue;
+        const had = heights.had(key);
+        if (had !== undefined) {
+          held.set(key, had);
+          continue;
+        }
         fresh.push(points[i]);
         freshKeys.add(key);
       }
@@ -140,15 +157,14 @@ export function heightsOnce(source: TerrainSource): TerrainSource {
         const sent = Promise.resolve()
           .then(() => source.heights(body, fresh))
           .catch(() => undefined);
-        for (const [i, key] of [...freshKeys].entries())
-          heights.sending(
-            key,
-            sent.then((answers) => answers?.[i]),
-            () => true,
-          );
+        for (const [i, key] of [...freshKeys].entries()) {
+          const answer = sent.then((answers) => answers?.[i]);
+          held.set(key, answer);
+          heights.sending(key, answer, () => true);
+        }
         if ((await sent) === undefined) return undefined;
       }
-      return Promise.all(keys.map((key) => heights.had(key)));
+      return Promise.all(keys.map((key) => held.get(key)));
     },
   };
   heightAnswers.set(source, made);
