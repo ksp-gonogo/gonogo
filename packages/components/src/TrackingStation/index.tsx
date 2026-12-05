@@ -209,7 +209,7 @@ function TrackingStationComponent({
   const bodies = useCelestialBodies();
   const dismiss = useDismissEnded();
   const catalogueHeld = useCelestialHeld();
-  const poses = useSystemInstant();
+  const instantPoses = useSystemInstant();
   // The whole catalogue, for the read frame's index lookups; a held catalogue is still the catalogue.
   const factsReading = useProcessor(CELESTIAL_FACTS);
   const facts =
@@ -568,6 +568,20 @@ function TrackingStationComponent({
     [facts],
   );
   const plannedRun = usePlannedRun(parentName, runBodyAt, offsetAt);
+  /*
+   * The bodies are drawn where they are at the view's own time. The live
+   * instant is the game's clock, which a Planning cursor or a scrub leaves.
+   */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new answer about the bodies is the change `ephemerisRevision` stands for
+  const poses = useMemo(
+    () =>
+      facts !== undefined &&
+      utBucket != null &&
+      (instantPoses === undefined || Math.abs(instantPoses.ut - utBucket) > 1)
+        ? systemPosesFrom(facts, BODY_EPHEMERIS, utBucket, catalogueAsOfUt)
+        : instantPoses,
+    [facts, utBucket, instantPoses, catalogueAsOfUt, ephemerisRevision],
+  );
   // The craft orbits the frame body, or another body the catalogue can place against it at this instant; a body with no place leaves the craft off the picture rather than guessed at.
   const vesselParentName = vesselOrbit?.parentName ?? null;
   const vesselOrigin = useMemo<readonly [number, number, number] | null>(() => {

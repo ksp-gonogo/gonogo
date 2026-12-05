@@ -210,6 +210,41 @@ describe("a predicted flight as Topic frames", () => {
     expect(orbits.some((f) => "referenceBodyIndex" in f.payload)).toBe(false);
   }, 60_000);
 
+  it("states the node of each orbit on the game's axes where the run's axes are turned from them", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const input = predictionInput(craft, parts, physics, launch, body, steps);
+    if (typeof input === "string") throw new Error(input);
+    const prediction = await predict(input, {
+      paths: keplerSource,
+      batches: 0,
+    });
+    if (!prediction) throw new Error("cancelled");
+    const run = prediction.runs[prediction.centre];
+    const lans = (axesTurn?: number) =>
+      planningFrames({
+        baseUt: 1_000,
+        craft,
+        parts,
+        body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+        ...(axesTurn === undefined ? {} : { axesTurn }),
+        run,
+        steps,
+      })
+        .frames.map((f): { topic: string; payload: { lan: number } } =>
+          JSON.parse(f),
+        )
+        .filter((f) => f.topic === "vessel.orbit")
+        .map((f) => f.payload.lan);
+    const plain = lans();
+    const turned = lans(90);
+    expect(turned).toHaveLength(plain.length);
+    for (const [i, lan] of turned.entries()) {
+      const apart = (((lan - plain[i]) % 360) + 360) % 360;
+      expect(apart).toBeCloseTo(90, 6);
+    }
+  }, 60_000);
+
   it("gives each moment's orbit the time its elements were taken at, and says they are a conic", async () => {
     const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");

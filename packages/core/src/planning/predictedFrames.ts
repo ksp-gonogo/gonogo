@@ -178,6 +178,13 @@ export interface PlanningFramesInput {
    * metres: 0 for a body with none, absent where it is not known.
    */
   bodies?: readonly { name: string; index: number; atmosphereDepth?: number }[];
+  /**
+   * Degrees the run's axes lie east of the game's reference direction, about
+   * the pole: the launch body's turn at the start of the run. Each orbit's
+   * ascending node is stated on the game's axes, where the bodies are placed.
+   * Absent, the run's axes are the game's.
+   */
+  axesTurn?: number;
   /** The predicted flight, when there is one. */
   run?: PredictionRun;
   /** The plan the run flew, for the action group each of its events fired. */
@@ -233,6 +240,7 @@ export function runFrames(
  */
 export function planningFrames(input: PlanningFramesInput): PlanningFrames {
   const { baseUt, craft, parts, body, run, flying, mode } = input;
+  const axesTurn = input.axesTurn ?? 0;
   const resourceNames = input.resourceNames ?? {};
   const frames: string[] = [];
   let seq = 0;
@@ -557,7 +565,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
       sma: s.orbit.sma,
       ecc: s.orbit.ecc,
       inc: s.orbit.inc,
-      lan: s.orbit.lan,
+      lan: (((s.orbit.lan + axesTurn) % 360) + 360) % 360,
       argPe: s.orbit.argPe,
       meanAnomalyAtEpoch: s.orbit.meanAnomalyAtEpoch,
       epoch: baseUt + s.t,

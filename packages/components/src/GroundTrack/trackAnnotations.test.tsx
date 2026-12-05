@@ -54,6 +54,54 @@ describe("the event ticks on the map", () => {
   });
 });
 
+describe("a prediction's runs over another body", () => {
+  /** A map whose cursor is over `body`, after the craft left Kerbin for the Mun, with two runs that flew about Kerbin. */
+  function mapOver(at: number) {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    const landing = (longitude: number) => ({
+      weight: 1,
+      landed: true,
+      samples: [
+        { validAt: 1, payload: { latitude: 0, longitude: 10 } },
+        { validAt: 2, payload: { latitude: -1, longitude } },
+      ],
+    });
+    const { container } = render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel"],
+            client: fixture.client,
+            store: fixture.store,
+            runs: () => [landing(20), landing(30)],
+          }}
+        >
+          <TrackAnnotations
+            project={(lat, lon) => ({ x: lon, y: -lat })}
+            period={360}
+          />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    fixture.client.subscribe("vessel.identity", () => {});
+    act(() => {
+      emitAt(fixture, KERBIN, [KERBIN, MUN], 1);
+      emitAt(fixture, MUN, [KERBIN, MUN], 21);
+      fixture.scrubTo(at);
+    });
+    return container;
+  }
+
+  it("draws them over the body they flew about", () => {
+    expect(mapOver(10).querySelector("canvas")).not.toBeNull();
+  });
+
+  it("draws none over a body they did not fly about, whose map their places would land on", () => {
+    expect(mapOver(30).querySelector("canvas")).toBeNull();
+  });
+});
+
 describe("the landing heat across the map's seam", () => {
   it("is drawn the width of its square where the square crosses the antimeridian", () => {
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });

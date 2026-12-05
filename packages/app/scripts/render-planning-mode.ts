@@ -1112,6 +1112,15 @@ const SCENES: Record<string, Record<string, unknown>> = {
       { id: "flight-plan", w: 380, h: 400 },
     ],
   },
+  "system-view-mun-coast": {
+    ...base,
+    plan: "to-mun",
+    cursor: 15_600,
+    timelineWait: 60,
+    propellant: { fuelTankSmallFlat: 6, "fuelTank.long": 3 },
+    thrust: { "liquidEngine2.v2": 2 },
+    tiles: [{ id: "tracking-station", w: 600, h: 440 }],
+  },
   /* A mock of "Wait until a place on the orbit", not yet built: in Add step, and in a plan before its transfer. */
   "mock-wait-place": {
     ...base,

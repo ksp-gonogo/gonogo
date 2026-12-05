@@ -38,6 +38,26 @@ export function currentStretchStart(store: TimelineStore): number {
 }
 
 /**
+ * Whether the body the active craft is over at the moment on screen is the one
+ * it was first held over, which is the body a prediction's runs are drawn
+ * about. True where the identities held do not say otherwise.
+ */
+export function overFirstBody(store: TimelineStore): boolean {
+  const viewUt = store.currentFrame().viewUt;
+  if (!Number.isFinite(viewUt)) return true;
+  const identities = store.sampleRange<Identity>(
+    "vessel.identity",
+    Number.NEGATIVE_INFINITY,
+    viewUt,
+  );
+  if (!identities || identities.length === 0) return true;
+  return (
+    identities[0].payload?.parentBodyIndex ===
+    identities[identities.length - 1].payload?.parentBodyIndex
+  );
+}
+
+/**
  * The newest `limit` positions the stream holds of the active craft's current
  * stretch over its current body, oldest first. A stretch begins where the
  * craft or the body it is over last changed, so nothing before an SOI change

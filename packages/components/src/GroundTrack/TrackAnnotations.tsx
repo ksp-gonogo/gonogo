@@ -27,7 +27,7 @@ import {
   runLineOpacity,
   type WeightedRun,
 } from "./runDensity";
-import { currentStretchStart } from "./storedTrail";
+import { currentStretchStart, overFirstBody } from "./storedTrail";
 
 const FLIGHT = "vessel.flight";
 /** The most pixels along a side the field is drawn at. */
@@ -130,6 +130,10 @@ export function TrackAnnotations({
   const held = useSyncExternalStore(subscribe, () =>
     store ? (store.sampleRange(FLIGHT, from, Infinity)?.length ?? 0) : 0,
   );
+  /* A run is drawn about the body it starts over: its places on another body's map would land on that body's ground. */
+  const overRunsBody = useSyncExternalStore(subscribe, () =>
+    store ? overFirstBody(store) : true,
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: `held` changes when the store holds another sample, which is when the range must be read again
   const path = useMemo<RunPlace[]>(
     () => places(store?.sampleRange(FLIGHT, from, Infinity) ?? []),
@@ -142,14 +146,14 @@ export function TrackAnnotations({
   );
   const given = useMemo<WeightedRun[]>(
     () =>
-      (overlay?.runs?.(FLIGHT) ?? [])
+      (overRunsBody ? (overlay?.runs?.(FLIGHT) ?? []) : [])
         .map((run) => ({
           weight: run.weight,
           landed: run.landed,
           path: places(run.samples),
         }))
         .filter((run) => run.weight > 0 && run.path.length > 1),
-    [overlay],
+    [overlay, overRunsBody],
   );
   /* A forming result lays the overlay again each time a path grows, with the same runs, which keep one identity so the heat is not worked out and painted again for them. */
   const said = given

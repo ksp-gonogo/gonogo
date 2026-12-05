@@ -50,6 +50,48 @@ function thinned<T>(points: readonly T[]): T[] {
   );
 }
 
+interface OrbitElements {
+  sma: number;
+  ecc: number;
+  inc: number;
+  lan: number;
+  argPe: number;
+  meanAnomalyAtEpoch: number;
+  epoch: number;
+  mu: number;
+}
+
+/** Fewest steps an orbit's own period is drawn in, and most points added between two moments of the run. */
+const STEPS_PER_PERIOD = 64;
+const MOST_BETWEEN = 256;
+
+/** The same conic, stated at `ut`, which the sdk then places there. */
+function advanced(e: OrbitElements, ut: number): OrbitElements {
+  const n = Math.sqrt(e.mu / Math.abs(e.sma) ** 3);
+  return {
+    ...e,
+    epoch: ut,
+    meanAnomalyAtEpoch: e.meanAnomalyAtEpoch + n * (ut - e.epoch),
+  };
+}
+
+/** The instants after a moment, up to and including `until`, at which its conic is drawn, spaced a fraction of its period apart. */
+function timesBetween(
+  moment: { elements: OrbitElements; epoch: number },
+  until: number,
+): number[] {
+  const { sma, mu } = moment.elements;
+  const n = Math.sqrt(mu / Math.abs(sma) ** 3);
+  if (!Number.isFinite(n) || n <= 0) return [];
+  const step = (2 * Math.PI) / n / STEPS_PER_PERIOD;
+  const span = until - moment.epoch;
+  const count = Math.min(MOST_BETWEEN, Math.ceil(span / step) - 1);
+  return Array.from(
+    { length: Math.max(0, count) + 1 },
+    (_, k) => moment.epoch + (span * (k + 1)) / (Math.max(0, count) + 1),
+  );
+}
+
 function crossingBetween(
   from: RunBody,
   to: RunBody,
@@ -77,8 +119,11 @@ export function plannedRunChain(
   bodyAt: (index: number) => RunBody | undefined,
   offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
 ): PatchChain | null {
-  const groups: { body: RunBody; points: PatchChainPoint[]; ut: number[] }[] =
-    [];
+  const moments: {
+    body: RunBody;
+    elements: OrbitElements;
+    epoch: number;
+  }[] = [];
   for (const { payload } of samples) {
     const index = field(payload, "referenceBodyIndex", "1");
     const body = index === undefined ? undefined : bodyAt(index);
@@ -100,32 +145,56 @@ export function plannedRunChain(
       mu === undefined
     )
       continue;
-    const state = stateAtEpoch({
-      sma,
-      ecc,
-      inc,
-      lan,
-      argPe,
-      meanAnomalyAtEpoch,
+    moments.push({
+      body,
       epoch,
-      mu,
+      elements: { sma, ecc, inc, lan, argPe, meanAnomalyAtEpoch, epoch, mu },
     });
-    if (state === null) continue;
+  }
+
+  const groups: { body: RunBody; points: PatchChainPoint[]; ut: number[] }[] =
+    [];
+  const place = (
+    body: RunBody,
+    elements: OrbitElements,
+    ut: number,
+  ): PatchChainPoint | null => {
+    const state = stateAtEpoch(elements);
+    if (state === null) return null;
     const origin = sameBody(body.name, frameBodyName)
       ? { x: 0, y: 0, z: 0 }
-      : offsetAt(body.name, epoch);
-    if (origin === null) continue;
-    const point = {
+      : offsetAt(body.name, ut);
+    if (origin === null) return null;
+    return {
       x: state.pos[0] + origin.x,
       y: state.pos[1] + origin.y,
       z: state.pos[2] + origin.z,
     };
+  };
+  moments.forEach((moment, i) => {
+    const point = place(moment.body, moment.elements, moment.epoch);
+    if (point === null) return;
     const last = groups[groups.length - 1];
-    if (last && sameBody(last.body.name, body.name)) {
-      last.points.push(point);
-      last.ut.push(epoch);
-    } else groups.push({ body, points: [point], ut: [epoch] });
-  }
+    const group =
+      last && sameBody(last.body.name, moment.body.name)
+        ? last
+        : groups[groups.push({ body: moment.body, points: [], ut: [] }) - 1];
+    if (group === undefined) return;
+    group.points.push(point);
+    group.ut.push(moment.epoch);
+    /* A coast is recorded thinly, so the moments are drawn joined along the conic the earlier one is on. */
+    const next = moments[i + 1];
+    if (next === undefined || next.epoch <= moment.epoch) return;
+    const times = timesBetween(moment, next.epoch);
+    /* The next moment about the same body draws its own place at `next.epoch`. */
+    if (sameBody(next.body.name, moment.body.name)) times.pop();
+    for (const ut of times) {
+      const between = place(moment.body, advanced(moment.elements, ut), ut);
+      if (between === null) continue;
+      group.points.push(between);
+      group.ut.push(ut);
+    }
+  });
   if (groups.length === 0) return null;
 
   const arcs: PatchChainArc[] = [];

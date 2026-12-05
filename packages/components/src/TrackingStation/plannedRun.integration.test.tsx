@@ -119,11 +119,11 @@ function mount(mode: "planning" | undefined) {
     }
     fixture.scrubTo(40);
   });
-  return view;
+  return { ...view, fixture };
 }
 
 describe("System View over a Planning run", () => {
-  it("draws the run's path, marks where it enters the Mun's sphere of influence, and keys the path", async () => {
+  it("draws the run's path, marks where it enters the Mun's sphere of influence, and keys the path in the legend", async () => {
     const view = mount("planning");
     await waitFor(() => {
       expect(
@@ -132,6 +132,25 @@ describe("System View over a Planning run", () => {
     });
     expect(view.container.textContent).toContain("→ Mun");
     expect(view.container.textContent).toContain("Predicted path");
+    await act(async () => {});
+  });
+
+  it("places the Mun where it is at the time the view is scrubbed to", async () => {
+    const view = mount("planning");
+    const munAt = () => {
+      const dot = view.container
+        .querySelector('[aria-label*="Mun"][role="button"]')
+        ?.querySelector("circle");
+      return [dot?.getAttribute("cx"), dot?.getAttribute("cy")];
+    };
+    await waitFor(() => expect(munAt()[0]).toBeTruthy());
+    const before = munAt();
+    /* The view's clock bucket moves on once a second of real time has passed. */
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1_100));
+    });
+    act(() => view.fixture.scrubTo(255_000));
+    await waitFor(() => expect(munAt()).not.toEqual(before));
     await act(async () => {});
   });
 

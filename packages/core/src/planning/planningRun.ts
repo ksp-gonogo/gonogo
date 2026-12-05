@@ -267,6 +267,25 @@ export interface PlanningTargetNames {
 
 const NO_TARGET_NAMES: PlanningTargetNames = { bodies: [], craft: [] };
 
+/**
+ * Degrees the run's axes lie east of the game's reference direction when it
+ * starts at `ut` about `body`: the body's turn at that moment, which the run's
+ * axes follow. 0 for a body that does not turn or is not listed.
+ */
+function axesTurnAbout(
+  bodies: SystemBodies | undefined,
+  body: string | null | undefined,
+  ut: number,
+): number {
+  const home = bodies?.bodies.find((b) => b.name === body);
+  const period = num(home?.rotationPeriod);
+  if (!home || !period) return 0;
+  return (
+    ((((num(home.initialRotation) ?? 0) + (360 * ut) / period) % 360) + 360) %
+    360
+  );
+}
+
 /** A body a predicted flight can reach, as the frames name it: a body with no atmosphere has one 0 m deep, and one whose depth is not read has none given. */
 function reachableBody(b: SystemBodies["bodies"][number]) {
   if (!b.name) return [];
@@ -3558,6 +3577,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       craft,
       parts,
       body,
+      axesTurn: axesTurnAbout(heard.bodies, body?.name, baseUt),
       bodies: others,
       steps,
       resourceNames,
@@ -3976,6 +3996,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
             atmosphereDepth: num(model.atmosphere?.depth) ?? 0,
           }
         : undefined,
+      axesTurn: axesTurnAbout(bodies, about?.name, baseUt),
       bodies: others,
       steps,
       flying: {
