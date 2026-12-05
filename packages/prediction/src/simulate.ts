@@ -90,6 +90,7 @@ import type {
   CoastSeed,
   ParachuteMark,
   PilotEvent,
+  PlanStep,
   PredictedSample,
   PredictedStageDv,
   PredictionBody,
@@ -530,10 +531,22 @@ async function flyOnce(
   const awaited = plan.steps.filter((s) => s.kind !== ACTION_GROUP_KIND);
   let live = new LiveCraft(craft, options.chutes);
   if (flying) live.resumeAt(flying.stage);
+  /*
+   * A craft at rest whose plan opens with a launch, after any waits for a
+   * time, has that launch still ahead of it. Its pilot is given the plan from
+   * the start, as from the pad, where a craft in flight has it left behind.
+   */
+  const waitsForATime = (s: PlanStep) => {
+    const until = waitUntil(s);
+    return until === "time elapsed" || until === "game time";
+  };
+  const launchAhead =
+    flying?.resting === true &&
+    plan.steps.find((s) => !waitsForATime(s))?.kind === CORE_STEPS.launch.id;
   let run = options.pilot.begin(
     plan.steps,
     options.hand,
-    !!flying,
+    !!flying && !launchAhead,
     options.pilotSettings,
     options.link,
   );
@@ -589,12 +602,7 @@ async function flyOnce(
       : sum;
   }, 0);
   const ruled = plan.steps.filter((s) => options.waitKinds?.has(s.kind)).length;
-  const waitsOnly =
-    plan.steps.length > 0 &&
-    plan.steps.every((s) => {
-      const until = waitUntil(s);
-      return until === "time elapsed" || until === "game time";
-    });
+  const waitsOnly = plan.steps.length > 0 && plan.steps.every(waitsForATime);
   let maxTime =
     options.maxTime ??
     3_600 +

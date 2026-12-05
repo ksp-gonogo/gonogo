@@ -1,0 +1,35 @@
+{
+  "about": "A craft standing on the launch pad before its first stage is fired, as the game streamed it. The craft's id is replaced.",
+  "ut": 476.93999999985618,
+  "vessel.identity": {
+    "vesselId": "00000000-0000-4000-8000-000000000001",
+    "name": "MkI-stock",
+    "vesselType": 0,
+    "situation": 2,
+    "parentBodyIndex": 1,
+    "launchUt": null
+  },
+  "vessel.structure": { "currentStage": 2, "partCount": 6 },
+  "vessel.control": { "throttle": 0 },
+  "vessel.orbit": {
+    "referenceBodyIndex": 1,
+    "sma": 300819.28016241093,
+    "ecc": 0.99479848635968882,
+    "inc": 0.097207336478600373,
+    "lan": 113.41023182529761,
+    "argPe": 89.999741500055777,
+    "meanAnomalyAtEpoch": 3.1415926658300135,
+    "epoch": 476.93999999985618,
+    "mu": 3531599999999.9995
+  },
+  "vessel.flight": {
+    "latitude": -0.097207350777043941,
+    "longitude": -74.55768321515373,
+    "altitudeAsl": 74.520280046504922,
+    "altitudeAslCentreOfMass": 73.844735788414255,
+    "altitudeTerrain": 2.125770092010498,
+    "verticalSpeed": -1.0484774890073822e-5,
+    "surfaceSpeed": 1.4653487027575705e-5,
+    "orbitalSpeed": 174.96382965172609
+  }
+}

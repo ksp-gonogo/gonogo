@@ -10,6 +10,7 @@ import {
   ManeuverFrame,
   type ManeuverNode,
   type PlanStepValue,
+  Situation,
   type SystemBodies,
   unlessLocked,
   type Value,
@@ -34,7 +35,19 @@ export interface FlightReadings {
   launchUt?: number;
   /** The throttle setting the craft holds now, 0 to 1, from `vessel.control`. Absent where it is not known. */
   throttle?: number;
+  /** True for a craft the game reports at rest on the ground or afloat, as {@link atRest} reads `vessel.identity`. Its run starts held where it stands, and flies a launch its plan opens with. */
+  resting?: boolean;
 }
+
+const AT_REST = new Set<number>([
+  Situation.Landed,
+  Situation.Splashed,
+  Situation.PreLaunch,
+]);
+
+/** Whether `situation`, from `vessel.identity`, is one the game gives a craft at rest on the ground or afloat: landed, splashed down, or on the pad before launch. */
+export const atRest = (situation: unknown): boolean =>
+  AT_REST.has(Number(situation));
 
 /** Why a flying craft cannot be predicted, when it cannot. */
 export type NoFlightPrediction =
@@ -196,6 +209,7 @@ export function flightPredictionInput(
         ...(readings.throttle === undefined
           ? {}
           : { throttle: readings.throttle }),
+        ...(readings.resting ? { resting: true } : {}),
       },
     },
   };

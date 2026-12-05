@@ -58,6 +58,7 @@ import {
   type TransferNode,
   transferNodeFor,
 } from "./flightFixture";
+import { padWire } from "./padFixture";
 import {
   deviceSpans,
   drawnAsRange,
@@ -2060,6 +2061,88 @@ describe("the planning mode's source in flight", () => {
     await flown(client as never, () => flying(host as never, underFar()));
     expect(requests).toHaveLength(0);
     expect(screen.getByTestId("status").textContent).toBe("unsupported");
+  });
+
+  /** Says the flight Topics a recorded craft sent standing on the pad, each valid at the game time it was recorded at. */
+  const onThePad = (h: ReturnType<typeof started>) => {
+    const { ut, wire } = padWire(editorWire("editor-two-stage"));
+    h.say("trackingStation.bodies", kerbinAndMun());
+    for (const [topic, payload] of Object.entries(wire))
+      h.watchers.get(topic)?.(payload, ut, true);
+  };
+  const toClear: PlanStep[] = [
+    {
+      id: "up",
+      kind: "launch",
+      inputs: { heading: value("°", 90), clearAltitude: value("m", 5_000) },
+    },
+  ];
+
+  it("starts a craft standing on the pad at rest, where the game reports it before launch", async () => {
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(toClear);
+    render(<Screen />);
+    await flown(client as never, () => onThePad(host as never));
+    expect(requests.at(-1)?.input.start?.resting).toBe(true);
+  });
+
+  it("starts a craft in orbit as flying, not at rest", async () => {
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    await flown(client as never, () =>
+      flying(host as never, craftInOrbit(false)),
+    );
+    expect(requests.at(-1)?.input.start).toBeDefined();
+    expect(requests.at(-1)?.input.start?.resting).toBeUndefined();
+  });
+
+  it("flies the launch a plan opens with from a craft standing on the pad, so the craft climbs and the step is reached", async () => {
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps(toClear);
+    let reading: ReturnType<typeof usePlanningRun> | undefined;
+    function Reading() {
+      reading = usePlanningRun();
+      return null;
+    }
+    render(<Reading />);
+    await flown(client, () => onThePad(host as never));
+    await waitFor(() => expect(reading?.status).toBe("ready"), {
+      timeout: 60_000,
+    });
+    const main =
+      reading?.status === "ready" ? reading.prediction.runs[0] : undefined;
+    expect(main?.apex.altitude).toBeGreaterThan(5_000);
+    expect(
+      main?.steps.find((s) => s.stepId === "up")?.reachedAt,
+    ).toBeGreaterThan(1);
+    expect(main?.outcome.t).toBeGreaterThan(30);
+  }, 60_000);
+
+  it("predicts again when a craft at rest leaves the ground", async () => {
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(toClear);
+    render(<Screen />);
+    await flown(client as never, () => onThePad(host as never));
+    const before = requests.length;
+    const { ut, wire } = padWire(editorWire("editor-two-stage"));
+    await flown(client as never, () =>
+      host?.watchers.get("vessel.identity")?.(
+        { ...wire["vessel.identity"], situation: Situation.Flying },
+        ut,
+        true,
+      ),
+    );
+    expect(requests.length).toBeGreaterThan(before);
+    expect(requests.at(-1)?.input.start?.resting).toBeUndefined();
   });
 
   it("starts the run from the throttle the craft holds, as the game reports it, for a model that holds it", async () => {

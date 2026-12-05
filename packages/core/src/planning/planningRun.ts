@@ -131,6 +131,7 @@ import {
   targetVesselsOf,
 } from "./editorAdapter";
 import {
+  atRest,
   burnId,
   type FlightReadings,
   flightPredictionInput,
@@ -3852,10 +3853,13 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     biomeKnowledge.want(named);
     const biomeMaps = biomes.maps(named);
     const biomeKnown = biomeKnowledge.known(named);
+    const resting = atRest(identity.situation);
     const next = JSON.stringify([
       mapsKey(biomeMaps),
       knownKey(biomeKnown),
       identity.vesselId,
+      /* A craft at rest is held where it stands, so leaving the ground or coming to rest is a different flight. */
+      resting,
       [...parts.parts.map((p) => p.id)].sort(),
       model.parts.map((p) => p.id).sort(),
       model.bodyName,
@@ -3893,6 +3897,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       maneuver: heard.maneuver,
       launchUt: num(identity?.launchUt),
       throttle: num(heard.control?.throttle),
+      resting,
     };
     const made = flightPredictionInput(readings, baseUt, steps);
     /* The next reading of the parts brings the two Topics back to one list. */
