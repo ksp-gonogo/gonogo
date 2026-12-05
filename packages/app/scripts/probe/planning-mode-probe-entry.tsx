@@ -1,3 +1,4 @@
+import { applyPlan, craftId } from "@ksp-gonogo/components";
 import {
   CORE_UPLINK_CLIENT,
   type ComponentDefinition,
@@ -1772,7 +1773,9 @@ function storeScenePlan(
     localStorage.setItem(
       "gonogo.flightPlans.applied",
       JSON.stringify(
-        flying ? { editor: plan.id, [flying]: plan.id } : { editor: plan.id },
+        flying
+          ? { editor: plan.id, [`Probe/${flying}`]: plan.id }
+          : { editor: plan.id },
       ),
     );
     return;
@@ -1845,7 +1848,9 @@ function storeScenePlan(
     localStorage.setItem(
       "gonogo.flightPlans.applied",
       JSON.stringify(
-        aloftWire ? { editor: plan.id, fixture: plan.id } : { editor: plan.id },
+        aloftWire
+          ? { editor: plan.id, "Probe/fixture": plan.id }
+          : { editor: plan.id },
       ),
     );
   }
@@ -2556,6 +2561,22 @@ async function render(scene: Scene): Promise<void> {
     live.subscribe("editor.physics");
     live.subscribe("editor.launch");
     live.emit("editor.craft", wire.craft as never);
+    /* A plan is applied to a craft of the loaded save, by its facility and name. */
+    const stored = JSON.parse(
+      localStorage.getItem("gonogo.flightPlans.applied") ?? "{}",
+    ) as Record<string, string>;
+    const planId = stored.editor ?? stored["Probe/editor"];
+    if (planId !== undefined)
+      applyPlan(
+        {
+          save: "Probe",
+          craft: craftId(
+            wire.craft.facility === 2 ? "SPH" : "VAB",
+            wire.craft.name,
+          ),
+        },
+        planId,
+      );
     live.emit("editor.parts", wire.parts as never);
     live.emit("editor.launch", wire.launch as never);
   }
