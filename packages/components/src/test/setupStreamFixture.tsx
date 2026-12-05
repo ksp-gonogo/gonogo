@@ -53,6 +53,8 @@ export interface StreamFixtureOptions {
    * does, unless one is given. `null` gives none.
    */
   paths?: PathSource | null;
+  /** Stands in front of whichever provider the fixture installs, so a caller can see each ask go out and come back. */
+  pathsThrough?: (source: PathSource) => PathSource;
   /** Published processors not to register, by topic: an address on one then resolves to a topic nothing publishes. */
   withoutDerivedChannels?: readonly string[];
   /** Have the stub answer for topic ownership: a subscribe the test never acks reads as a topic nothing publishes. */
@@ -84,7 +86,10 @@ let releaseStandIn: (() => void) | undefined;
 export function setupStreamFixture(
   opts: StreamFixtureOptions = {},
 ): StreamFixture {
-  setPathSource(opts.paths === null ? undefined : (opts.paths ?? keplerSource));
+  const source = opts.paths === null ? undefined : (opts.paths ?? keplerSource);
+  setPathSource(
+    source && opts.pathsThrough ? opts.pathsThrough(source) : source,
+  );
   /*
    * The stand-in places the bodies on the same conics, and during the read that
    * asks, so a fixture whose frames are minted by hand still draws them. A test

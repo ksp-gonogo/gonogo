@@ -33,6 +33,7 @@ import {
   WidgetStreamStatusBridge,
 } from "@ksp-gonogo/core";
 import { BufferedDataSource, MemoryStore } from "@ksp-gonogo/data";
+import type { PathSource } from "@ksp-gonogo/prediction";
 import { type Meta, splitRawFieldSubtopic } from "@ksp-gonogo/sitrep-sdk";
 import { MockDataSource, makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { WidgetAtTileSize } from "@ksp-gonogo/ui";
@@ -199,6 +200,44 @@ export interface StreamFixtureBlock {
    * fixture that names none renders under the wire it declares, unchanged.
    */
   profiles?: string[];
+}
+
+/** How long after the provider's last answer a scene may still send it another ask, in milliseconds. */
+const PATHS_QUIET_MS = 600;
+
+/**
+ * The scene's propagation provider with each ask counted out and back, and
+ * `window.__probePathsQuiet` saying whether the scene has stopped asking it.
+ * A scene that never asks is quiet from the start.
+ */
+function watchedPaths(source: PathSource): PathSource {
+  /*
+   * A chart joins widely spaced samples along the provider's path, sends for
+   * it a few asks at a time and draws each answer on a canvas, which changes
+   * no element. The capture waits on the page's elements alone, so without
+   * this it was taken with some spans joined and others not, by how fast the
+   * machine was.
+   */
+  let out = 0;
+  let asked = false;
+  let lastAnswerAt = 0;
+  (
+    window as unknown as { __probePathsQuiet?: () => boolean }
+  ).__probePathsQuiet = () =>
+    !asked || (out === 0 && performance.now() - lastAnswerAt > PATHS_QUIET_MS);
+  return {
+    ...source,
+    paths: async (asks) => {
+      asked = true;
+      out++;
+      try {
+        return await source.paths(asks);
+      } finally {
+        out--;
+        lastAnswerAt = performance.now();
+      }
+    },
+  };
 }
 
 /**
@@ -506,10 +545,12 @@ async function mountInto(
         ...(streamBlock.pathsRefused !== undefined
           ? { paths: refusingPaths(streamBlock.pathsRefused) }
           : {}),
+        pathsThrough: watchedPaths,
       })
     : payload.series
       ? setupStreamFixture({
           pinnedUt: seriesPinnedUt,
+          pathsThrough: watchedPaths,
         })
       : undefined;
   state.stream = streamFixture;

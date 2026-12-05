@@ -2544,6 +2544,12 @@ type RenderFindings = {
  * Layout that settles through chained ResizeObserver callbacks (a control row that yields and then comes back) takes a different number of frames per engine and per machine load, so a fixed wait can land in the middle of it. Counting quiet frames rather than milliseconds keeps it independent of the pinned clock.
  */
 async function awaitQuietLayout(page: Page): Promise<void> {
+  /* A scene that asks the propagation provider draws each answer on a canvas, which the watch below cannot see. */
+  await page.waitForFunction(
+    "!window.__probePathsQuiet || window.__probePathsQuiet()",
+    undefined,
+    { timeout: 30_000 },
+  );
   /*
    * A string, not a function: tsx wraps named functions in a `__name` helper that does not exist in the page.
    */
