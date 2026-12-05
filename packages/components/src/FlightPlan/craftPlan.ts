@@ -7,7 +7,6 @@ import {
   useAppliedPlanId,
   useFlightPlan,
   useLoadedSave,
-  useUnsentPlanId,
 } from "./planStore";
 
 /**
@@ -48,15 +47,4 @@ export function useCraftKey(): PlanCraft | undefined {
 export function useCraftPlanId(): string | undefined {
   const applied = useAppliedPlanId(useCraftKey());
   return useFlightPlan(applied)?.id;
-}
-
-/**
- * Whether the plan applied to the craft has not been sent to it: it was opened
- * on the craft to be worked on and predicted from, and the craft flies what it
- * was sent before. Used by the Plan button, which leaves such a plan unmarked.
- */
-export function useCraftPlanUnsent(): boolean {
-  const applied = useCraftPlanId();
-  const unsent = useUnsentPlanId(useCraftKey());
-  return applied !== undefined && unsent === applied;
 }

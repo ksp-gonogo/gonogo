@@ -331,31 +331,6 @@ describe("the main screen's flight plan, on a station and a pilot screen", () =>
     expect(readFlightPlanSet().plans).toEqual([]);
   });
 
-  it("applies a station's plan unsent when asked to: the main screen applies it and records nothing as sent to the craft", async () => {
-    await start();
-    const station = join(undefined);
-    station.pump();
-
-    station.peer.sendFlightPlanSave(PLAN);
-    station.peer.sendFlightPlanApply(CRAFT_1, "p1", true);
-
-    const main = readFlightPlanSet();
-    expect(main.applied).toEqual({ "Apollo/craft-1": "p1" });
-    expect(main.sent ?? {}).toEqual({});
-    /* Every screen is told the plan is unsent, so none marks it as sent. */
-    const seen: { unsent?: Readonly<Record<string, string>> }[] = [];
-    station.peer.onFlightPlansChange((set) => seen.push(set));
-    station.pump();
-    expect(seen.at(-1)?.unsent).toEqual({ "Apollo/craft-1": "p1" });
-
-    station.peer.sendFlightPlanSend(CRAFT_1);
-    station.pump();
-    expect(seen.at(-1)?.unsent ?? {}).toEqual({});
-    expect(Object.keys(readFlightPlanSet().sent ?? {})).toEqual([
-      "Apollo/craft-1",
-    ]);
-  });
-
   it("takes a station's plan when a pilot hosts, stores it and arms its alarm", async () => {
     const main = await start();
     main.setHostSeat("pilot");

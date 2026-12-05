@@ -1,4 +1,3 @@
-import { applyPlan, craftId } from "@ksp-gonogo/components";
 import {
   CORE_UPLINK_CLIENT,
   type ComponentDefinition,
@@ -417,8 +416,6 @@ interface Scene {
     body?: string;
     /** The orbit's height above that body, in metres, in place of 100 km. */
     altitude?: number;
-    /** The situation `vessel.identity` gives the craft, as the game's number for it, in place of the one the orbit has. A landed one holds the craft at rest. */
-    situation?: number;
   };
   /** Other screens planning by themselves, by name, as the host would list them. */
   others?: string[];
@@ -1773,9 +1770,7 @@ function storeScenePlan(
     localStorage.setItem(
       "gonogo.flightPlans.applied",
       JSON.stringify(
-        flying
-          ? { editor: plan.id, [`Probe/${flying}`]: plan.id }
-          : { editor: plan.id },
+        flying ? { editor: plan.id, [flying]: plan.id } : { editor: plan.id },
       ),
     );
     return;
@@ -1848,9 +1843,7 @@ function storeScenePlan(
     localStorage.setItem(
       "gonogo.flightPlans.applied",
       JSON.stringify(
-        aloftWire
-          ? { editor: plan.id, "Probe/fixture": plan.id }
-          : { editor: plan.id },
+        aloftWire ? { editor: plan.id, fixture: plan.id } : { editor: plan.id },
       ),
     );
   }
@@ -2096,10 +2089,6 @@ async function render(scene: Scene): Promise<void> {
           scene.integratedPlanner,
         )
     : undefined;
-  if (aloftWire && scene.flight?.situation !== undefined)
-    Object.assign(aloftWire["vessel.identity"] as object, {
-      situation: scene.flight.situation,
-    });
   storeScenePlan(scene, aloftWire);
   for (const [key, stored] of Object.entries(scene.storage ?? {}))
     localStorage.setItem(key, JSON.stringify(stored));
@@ -2294,12 +2283,6 @@ async function render(scene: Scene): Promise<void> {
   }
   /* The planning source starts once the mode is on, and hears what is sent after that. */
   await new Promise((r) => setTimeout(r, 100));
-  live.subscribe("ksp.saves");
-  live.emit(
-    "ksp.saves",
-    { save: "Probe", quicksave: null, previousQuicksave: null },
-    { validAt: now },
-  );
   /* The bodies, launch sites and places of interest as a real game sent them. */
   for (const [topic, payload] of Object.entries(scene.world ?? baseWorld)) {
     live.subscribe(topic as never);
@@ -2561,22 +2544,6 @@ async function render(scene: Scene): Promise<void> {
     live.subscribe("editor.physics");
     live.subscribe("editor.launch");
     live.emit("editor.craft", wire.craft as never);
-    /* A plan is applied to a craft of the loaded save, by its facility and name. */
-    const stored = JSON.parse(
-      localStorage.getItem("gonogo.flightPlans.applied") ?? "{}",
-    ) as Record<string, string>;
-    const planId = stored.editor ?? stored["Probe/editor"];
-    if (planId !== undefined)
-      applyPlan(
-        {
-          save: "Probe",
-          craft: craftId(
-            wire.craft.facility === 2 ? "SPH" : "VAB",
-            wire.craft.name,
-          ),
-        },
-        planId,
-      );
     live.emit("editor.parts", wire.parts as never);
     live.emit("editor.launch", wire.launch as never);
   }

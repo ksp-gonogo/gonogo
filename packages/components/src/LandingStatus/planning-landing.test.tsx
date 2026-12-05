@@ -1,7 +1,6 @@
 import {
   DashboardItemContext,
   PerfBudget,
-  type PlanningRun,
   registerStockBodies,
   resetPlanningRun,
   setPathSource,
@@ -24,7 +23,6 @@ import {
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
 import { LandingStatusComponent } from "./index";
-import { planningLandingReason } from "./PlanningLanding";
 
 const PAD_UT = 50_000;
 
@@ -151,35 +149,6 @@ function startPlanning() {
   return stop;
 }
 
-describe("why Landing in planning mode has no landing to show", () => {
-  const ready = { status: "ready" } as PlanningRun;
-  const held = (resting: "pad" | "ground") => ({
-    run: 0,
-    resting,
-    landed: 0,
-    of: 3,
-    descent: [],
-  });
-
-  it("says a landed craft with nothing left to fly is landed with no flight ahead", () => {
-    expect(planningLandingReason(ready, held("ground"))).toBe(
-      "Landed: no flight ahead",
-    );
-  });
-
-  it("says a craft on the pad with nothing to fly has no flight planned", () => {
-    expect(planningLandingReason(ready, held("pad"))).toBe(
-      "On the pad: no flight planned",
-    );
-  });
-
-  it("says no run comes down for a flight that stays up", () => {
-    expect(
-      planningLandingReason(ready, { run: 0, landed: 0, of: 3, descent: [] }),
-    ).toBe("No simulated run comes down");
-  });
-});
-
 describe("LandingStatus in planning mode", () => {
   let stream: ReturnType<typeof setupStreamFixture>;
   let restoreResizeObserver: () => void;
@@ -297,53 +266,6 @@ describe("LandingStatus in planning mode", () => {
     expect(screen.queryByText("Descent profile")).toBeNull();
     expect(screen.queryByText(/touchdown site/i)).toBeNull();
     expect(screen.queryByText(/slope|terrain|biome/i)).toBeNull();
-    await act(async () => {
-      stop?.();
-      stop = undefined;
-    });
-  }, 30_000);
-
-  it("says a craft that stays at rest on the pad has no flight planned", async () => {
-    await mount();
-    const atRest = (run: number) => ({
-      ...downRun(run, 0),
-      outcome: { kind: "resting", t: 60 },
-    });
-    await act(async () => {
-      setPredictionClient({
-        ...answering,
-        predict: async ({ onPartial }) => {
-          const prediction = {
-            runs: [atRest(0), atRest(1), atRest(2)],
-            centre: 0,
-            planned: 3,
-            aeroModel: "stock",
-            pilot: "plan",
-            feasibility: [],
-            gaps: [],
-          };
-          onPartial?.(prediction as never);
-          return prediction as never;
-        },
-      });
-      setPathSource(keplerSource);
-      setPlanningSteps([
-        {
-          id: "up",
-          kind: "launch",
-          inputs: { heading: 90, clearAltitude: 10_000 },
-        },
-      ]);
-      stop = startPlanning();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    await waitFor(
-      () =>
-        expect(screen.getByText("On the pad: no flight planned")).toBeTruthy(),
-      { timeout: 20_000 },
-    );
-    expect(screen.queryByText("No simulated run comes down")).toBeNull();
-    expect(screen.queryByText("Landed: no flight ahead")).toBeNull();
     await act(async () => {
       stop?.();
       stop = undefined;

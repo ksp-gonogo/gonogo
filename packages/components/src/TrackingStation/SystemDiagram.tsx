@@ -46,7 +46,6 @@ import {
   encounterLabel,
   FrameParentMark,
   onThePicture,
-  PlannedRunArc,
   PredictedPatchArc,
   TargetThenMark,
   VesselOrbitPath,
@@ -128,8 +127,6 @@ export interface SystemDiagramProps {
   } | null;
   /** The craft's predicted route about the frame body, in metres: the game's patch chain as arcs and sphere-of-influence crossings. */
   patchChain?: PatchChain | null;
-  /** The path the Planning run flies about the frame body, in metres, with the sphere-of-influence crossings along it. Absent outside Planning. */
-  plannedRun?: PatchChain | null;
   /**
    * The craft is placed by its command centre's record, which is newer than its own report.
    * The report's route still draws, dimmed and marked held: `heldRoute` and the patch chain.
@@ -192,7 +189,6 @@ export function SystemDiagram({
   vesselOrigin,
   frameParent = null,
   patchChain,
-  plannedRun = null,
   vesselFromRecord = false,
   heldRoute = null,
   heldReason,
@@ -442,23 +438,6 @@ export function SystemDiagram({
     [patchChain, plotScale, placement],
   );
 
-  const placedRun = useMemo(
-    () =>
-      plannedRun === null || plotScale <= 0
-        ? null
-        : {
-            arcs: plannedRun.arcs.map((arc) => ({
-              arc,
-              points: arc.points.map((p) => placement.place([p.x, p.y, p.z])),
-            })),
-            crossings: plannedRun.crossings.map((crossing) => ({
-              crossing,
-              at: placement.place([crossing.x, crossing.y, crossing.z]),
-            })),
-          },
-    [plannedRun, plotScale, placement],
-  );
-
   const frameParentName = frameParent?.name;
   const frameParentBody = useMemo(
     () =>
@@ -572,12 +551,10 @@ export function SystemDiagram({
   }
 
   // The craft's crossings and the target's encounter share one placement pass, so no caption prints over another.
-  const craftCrossings = [
-    ...(vesselFromRecord && hideHeldEncounters
+  const craftCrossings =
+    vesselFromRecord && hideHeldEncounters
       ? []
-      : (placedPatches?.crossings ?? [])),
-    ...(placedRun?.crossings ?? []),
-  ];
+      : (placedPatches?.crossings ?? []);
   const targetEncounter =
     targetHere?.encounter && targetEncounterAt
       ? {
@@ -728,16 +705,6 @@ export function SystemDiagram({
           />
         ))}
 
-        {placedRun?.arcs.map(({ arc, points }) => (
-          <PlannedRunArc
-            key={`run-${arc.patchIndex}`}
-            body={arc.referenceBody}
-            points={points}
-            plotScale={plotScale}
-            zoom={zoom}
-          />
-        ))}
-
         {showVessel && (
           <VesselOrbitPath
             trajectory={vesselTrajectory}
@@ -877,7 +844,7 @@ export function SystemDiagram({
 
         {craftCrossings.map(({ crossing, at }, i) => (
           <EncounterMarker
-            key={`enc-${crossing.kind}-${crossing.body}-${crossing.patchIndex}-${crossing.x}`}
+            key={`enc-${crossing.patchIndex}`}
             x={at[0] * plotScale}
             y={at[1] * plotScale}
             kind={crossing.kind}

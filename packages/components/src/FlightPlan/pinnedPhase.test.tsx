@@ -51,11 +51,8 @@ const launch: FlightPlan = {
   ],
 };
 
-/** A prediction of one run that met each step at the second given for it, and flew on to `endsAt` seconds where one is given. */
-const predictionOf = (
-  reached: Readonly<Record<string, number>>,
-  endsAt?: number,
-) => ({
+/** A prediction of one run that met each step at the second given for it. */
+const predictionOf = (reached: Readonly<Record<string, number>>) => ({
   runs: [
     {
       run: 0,
@@ -63,7 +60,6 @@ const predictionOf = (
       draws: {},
       track: [],
       samples: [],
-      ...(endsAt === undefined ? {} : { resources: [{ t: endsAt }] }),
       stages: [{ t: 2, stage: 1, activated: [], dropped: [] }],
       apex: { t: 20, altitude: 9_000 },
       outcome: { kind: "flying", t: 60 },
@@ -127,12 +123,9 @@ function startPlanning(): () => void {
 
 /** The stretches the whole-plan figures draw their strip of steps from, in seconds into the prediction. */
 function Stretches() {
-  const { origin, phases, to } = usePlanAxis();
+  const { origin, phases } = usePlanAxis();
   return (
-    <ul
-      aria-label="Stretches"
-      data-ends={to === undefined ? undefined : Math.round(to - origin)}
-    >
+    <ul aria-label="Stretches">
       {phases.map((p, i) => (
         <li key={p.stepId}>
           {`${i > 0 ? ", " : ""}${p.label} ${Math.round(p.from - origin)} to ${Math.round(p.to - origin)}`}
@@ -210,7 +203,7 @@ describe("a pinned step the prediction met", () => {
   });
 
   /** Shows the Flight Plan section, with `beside` next to it as a mode's pane holds its sections, and answers its prediction with the boot step met `at` seconds in. */
-  async function predicted(at: number, beside?: ReactNode, endsAt?: number) {
+  async function predicted(at: number, beside?: ReactNode) {
     const asks: {
       steps: readonly string[];
       answer: (p: object) => void;
@@ -250,7 +243,7 @@ describe("a pinned step the prediction met", () => {
     await waitFor(() => expect(asks).toHaveLength(1));
     expect(asks[0].steps).toEqual([BOOT, "go"]);
     await act(async () => {
-      const done = predictionOf({ [BOOT]: at, go: 30 }, endsAt);
+      const done = predictionOf({ [BOOT]: at, go: 30 });
       asks[0].partial(done);
       asks[0].answer(done);
     });
@@ -283,28 +276,6 @@ describe("a pinned step the prediction met", () => {
       expect(screen.getByRole("list", { name: "Stretches" }).textContent).toBe(
         "Boot file 0 to 12, Launch 12 to 30",
       ),
-    );
-    await act(async () => {});
-  });
-
-  it("gives a whole-plan figure an axis that runs to the end of the prediction, past the last step met", async () => {
-    await predicted(
-      12,
-      <PlanAxisSteps>
-        <Stretches />
-      </PlanAxisSteps>,
-      90,
-    );
-
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole("list", { name: "Stretches" })
-          .getAttribute("data-ends"),
-      ).toBe("90"),
-    );
-    expect(screen.getByRole("list", { name: "Stretches" }).textContent).toBe(
-      "Boot file 0 to 12, Launch 12 to 30",
     );
     await act(async () => {});
   });

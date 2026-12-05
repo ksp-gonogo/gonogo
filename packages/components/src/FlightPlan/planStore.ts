@@ -97,8 +97,6 @@ export interface FlightPlanSet {
   latches?: Readonly<Record<string, StoredLatch>>;
   /** The plan as last sent to each craft, by `appliedKey`: what the craft is flying, which edits since have not changed. Absent from a host that keeps none. */
   sent?: Readonly<Record<string, FlightPlan>>;
-  /** The plan applied to each craft without being sent to it, by `appliedKey`. Absent from a host that keeps none. */
-  unsent?: Readonly<Record<string, string>>;
   /** The craft last open in each game save's editor, by save, as a craft id. */
   editorCraft?: Readonly<Record<string, string>>;
 }
@@ -150,8 +148,7 @@ let remote: FlightPlanSet | undefined;
 export interface FlightPlanWriter {
   save(plan: FlightPlan): void;
   remove(id: string): void;
-  /** With `unsent`, what the craft was last sent stays as it was, as {@link applyPlanUnsent} leaves it. */
-  apply(target: PlanCraft, planId: string | undefined, unsent?: true): void;
+  apply(target: PlanCraft, planId: string | undefined): void;
   /** Sends the craft the plan applied to it as it stands now. */
   send(target: PlanCraft): void;
   carry(craft: LaunchedCraft): void;
@@ -390,7 +387,6 @@ export function readFlightPlanSet(): FlightPlanSet {
   const fired = readPlanFires();
   const latches = readSharedLatches();
   const sent = readSent();
-  const unsent = readUnsent();
   const editorCraft = readEditorCraft();
   if (
     lastSet &&
@@ -400,20 +396,10 @@ export function readFlightPlanSet(): FlightPlanSet {
     lastSet.applies === applies &&
     lastSet.fired === fired &&
     lastSet.latches === latches &&
-    lastSet.sent === sent &&
-    lastSet.unsent === unsent
+    lastSet.sent === sent
   )
     return lastSet;
-  lastSet = {
-    plans,
-    applied,
-    applies,
-    fired,
-    latches,
-    sent,
-    unsent,
-    editorCraft,
-  };
+  lastSet = { plans, applied, applies, fired, latches, sent, editorCraft };
   return lastSet;
 }
 
@@ -437,7 +423,6 @@ export function resetPlanStoreCache(): void {
   appliedCache = undefined;
   appliesCache = undefined;
   sentCache = undefined;
-  unsentCache = undefined;
   editorCraftCache = undefined;
   editorOpenAtCache.clear();
   intentsCache.value = undefined;
@@ -508,37 +493,17 @@ export function applyPlan(target: PlanCraft, planId: string | undefined): void {
     writer?.apply(target, planId);
     return;
   }
-  /* A craft starts with the plan applied to it. */
-  writeSent(
-    appliedKey(target),
-    read().find((p) => p.id === planId),
-  );
-  writeUnsent(appliedKey(target), undefined);
-  recordApplied(target, planId);
-}
-
-/**
- * Applies a plan to a craft without sending it: the pane shows the plan and
- * Planning predicts from it, and what the craft was last sent stays as it was.
- * The plan reaches the craft through {@link sendPlan}. Used by the Flight Plan
- * section's New plan.
- */
-export function applyPlanUnsent(target: PlanCraft, planId: string): void {
-  if (joined()) {
-    writer?.apply(target, planId, true);
-    return;
-  }
-  writeUnsent(appliedKey(target), planId);
-  recordApplied(target, planId);
-}
-
-function recordApplied(target: PlanCraft, planId: string | undefined): void {
   const next = { ...readApplied() };
   if (planId === undefined) delete next[appliedKey(target)];
   else {
     next[appliedKey(target)] = planId;
     countApply(appliedKey(target));
   }
+  /* A craft starts with the plan applied to it. */
+  writeSent(
+    appliedKey(target),
+    read().find((p) => p.id === planId),
+  );
   writeApplied(next);
 }
 
@@ -868,7 +833,6 @@ export function sendPlan(target: PlanCraft): void {
     return;
   }
   const id = readApplied()[appliedKey(target)];
-  writeUnsent(appliedKey(target), undefined);
   writeSent(
     appliedKey(target),
     id === undefined ? undefined : read().find((p) => p.id === id),
@@ -881,53 +845,6 @@ export function useSentPlan(
 ): FlightPlan | undefined {
   const sent = useSyncExternalStore(subscribe, readSent, readSent);
   return target === undefined ? undefined : sent[appliedKey(target)];
-}
-
-const UNSENT_KEY = "gonogo.flightPlans.unsent";
-let unsentCache: Readonly<Record<string, string>> | undefined;
-
-const NONE_UNSENT: Readonly<Record<string, string>> = {};
-
-function readUnsent(): Readonly<Record<string, string>> {
-  if (remote) return remote.unsent ?? NONE_UNSENT;
-  if (unsentCache) return unsentCache;
-  try {
-    const raw = globalThis.localStorage?.getItem(UNSENT_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : {};
-    unsentCache =
-      parsed && typeof parsed === "object"
-        ? (parsed as Record<string, string>)
-        : {};
-  } catch {
-    unsentCache = {};
-  }
-  return unsentCache;
-}
-
-function writeUnsent(key: string, planId: string | undefined): void {
-  const now = readUnsent();
-  if (now[key] === planId) return;
-  const { [key]: _, ...rest } = now;
-  unsentCache = planId === undefined ? rest : { ...rest, [key]: planId };
-  try {
-    globalThis.localStorage?.setItem(UNSENT_KEY, JSON.stringify(unsentCache));
-  } catch {
-    // Unsent for this session only.
-  }
-  for (const l of listeners) l();
-}
-
-/**
- * The id of the plan applied to a craft without being sent to it, as
- * {@link applyPlanUnsent} leaves it, or `undefined` once that plan is sent or
- * another is applied. Used by the Plan button, which marks only a plan the
- * craft was sent.
- */
-export function useUnsentPlanId(
-  target: PlanCraft | undefined,
-): string | undefined {
-  const unsent = useSyncExternalStore(subscribe, readUnsent, readUnsent);
-  return target === undefined ? undefined : unsent[appliedKey(target)];
 }
 
 /* A joined screen shows the host's plans, so what its own storage cannot read is no part of what it lists. */

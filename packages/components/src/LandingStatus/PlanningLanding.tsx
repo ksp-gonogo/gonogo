@@ -30,8 +30,6 @@ export function planningLandingReason(
     return AERO_WORDS[run.why];
   if (run.status === "running" && !landing) return undefined;
   if (run.status !== "ready" || !landing) return "No simulated run";
-  if (landing.resting === "pad") return "On the pad: no flight planned";
-  if (landing.resting === "ground") return "Landed: no flight ahead";
   return landing.touchdown ? undefined : "No simulated run comes down";
 }
 

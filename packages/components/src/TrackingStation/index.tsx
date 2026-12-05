@@ -42,16 +42,12 @@ import {
   type SystemEntityOrbitPosition,
   type VesselOrbit,
 } from "@ksp-gonogo/sitrep-sdk";
-import { bodyAtIndex } from "@ksp-gonogo/sitrep-sdk/spine";
 import { Panel, useElementSize } from "@ksp-gonogo/ui";
 import {
   DeclinedEmptyState,
   FramedDisplay,
-  MapLegend,
-  MapLegendKey,
   NULL_DISPLAY,
   PanZoomViewport,
-  RECKONING_MARK,
   Section,
   speakQuantity,
 } from "@ksp-gonogo/ui-kit";
@@ -82,7 +78,6 @@ import { encounterDirectionOf } from "./encounter";
 import { frameCaption, resolveFrame } from "./frame";
 import { useFrameHandover } from "./frameHandover";
 import { overlayGeometry, viewedGeometry } from "./overlayGeometry";
-import { usePlannedRun } from "./plannedRun";
 import {
   followControlFrameProjection,
   INERTIAL_PLACEMENT,
@@ -558,16 +553,6 @@ function TrackingStationComponent({
     catalogueAsOfUt,
     ut: utBucket,
   });
-  const runBodyAt = useCallback(
-    (index: number) => {
-      const body = facts === undefined ? undefined : bodyAtIndex(facts, index);
-      return body?.name == null
-        ? undefined
-        : { name: body.name, referenceBody: body.referenceBody };
-    },
-    [facts],
-  );
-  const plannedRun = usePlannedRun(parentName, runBodyAt, offsetAt);
   // The craft orbits the frame body, or another body the catalogue can place against it at this instant; a body with no place leaves the craft off the picture rather than guessed at.
   const vesselParentName = vesselOrbit?.parentName ?? null;
   const vesselOrigin = useMemo<readonly [number, number, number] | null>(() => {
@@ -1059,15 +1044,6 @@ function TrackingStationComponent({
             {targetTrajectory?.shape === "withheld" && (
               <DeclinedEmptyState declined={targetTrajectory.declined} />
             )}
-            {plannedRun !== null && plannedRun.arcs.length > 0 && (
-              <MapLegend>
-                <MapLegendKey
-                  label="Predicted path"
-                  shape="line"
-                  background={RECKONING_MARK.modelled.color}
-                />
-              </MapLegend>
-            )}
             {awaitingFirstSignal && <CommsAwaitingCaption />}
             {commsSource !== undefined && (
               <CommsSourceCaption
@@ -1141,7 +1117,6 @@ function TrackingStationComponent({
                           : () => activateEntity(activeVesselEntityId)
                       }
                       patchChain={patchChain}
-                      plannedRun={plannedRun}
                       vesselFromRecord={recorded !== null}
                       heldRoute={recorded !== null ? vesselTrajectory : null}
                       heldReason={

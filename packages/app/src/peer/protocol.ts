@@ -251,8 +251,6 @@ export type PeerMessage =
       save: string;
       craft: string;
       planId?: string;
-      /** Present when the plan is applied without being sent to the craft. */
-      unsent?: true;
     }
   | {
       type: "flight-plan-launch";
@@ -286,7 +284,6 @@ export type PeerMessage =
       applies: import("@ksp-gonogo/components").FlightPlanSet["applies"];
       fired: import("@ksp-gonogo/components").FlightPlanSet["fired"];
       latches?: import("@ksp-gonogo/components").FlightPlanSet["latches"];
-      unsent?: import("@ksp-gonogo/components").FlightPlanSet["unsent"];
       editorCraft?: import("@ksp-gonogo/components").FlightPlanSet["editorCraft"];
     }
   // Station → host on connect and whenever the user renames the station.

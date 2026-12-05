@@ -400,7 +400,7 @@ export {
   type AboardProgram,
   aboardProgram,
 } from "./aboardProgram";
-export { useCraftPlanId, useCraftPlanUnsent } from "./craftPlan";
+export { useCraftPlanId } from "./craftPlan";
 export type { FlightPlan } from "./plan";
 export {
   type PlanAlarmRequest,
@@ -422,7 +422,6 @@ export {
 } from "./planFired";
 export {
   applyPlan,
-  applyPlanUnsent,
   carryLaunchPlan,
   craftId,
   type FlightPlanSet,
