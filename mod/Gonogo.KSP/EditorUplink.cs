@@ -179,8 +179,6 @@ namespace Gonogo.KSP
 
             _hooked = true;
             GameEvents.onEditorShipModified.Add(OnShipModified);
-            /* Moving a kerbal into or out of a seat changes the craft's mass and raises no modified event. */
-            GameEvents.onEditorShipCrewModified.Add(OnCrewModified);
             GameEvents.onEditorRestart.Add(OnRestart);
             /* The game's modified event comes with its backup, which a part dropped by some routes reaches before the craft has the part, so the part's own event says the craft changed once it has. */
             GameEvents.onEditorPartEvent.Add(OnPartEvent);
@@ -191,8 +189,6 @@ namespace Gonogo.KSP
         }
 
         private void OnShipModified(ShipConstruct ship) => _sampler?.EditEvent();
-
-        private void OnCrewModified(VesselCrewManifest manifest) => _sampler?.EditEvent();
 
         private void OnRestart() => _sampler?.EditEvent();
 

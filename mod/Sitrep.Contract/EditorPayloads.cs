@@ -65,11 +65,11 @@ public class EditorCraft
     [SitrepUnit(Units.Text)]
     public string Name { get; set; } = "";
 
-    /// <summary>The craft's total mass with every resource as stocked and its assigned crew aboard (tonnes).</summary>
+    /// <summary>The craft's total mass with every resource as stocked (tonnes).</summary>
     [SitrepUnit(Units.Tonnes)]
     public double Mass { get; set; }
 
-    /// <summary>The craft's mass with every resource empty and its assigned crew aboard (tonnes).</summary>
+    /// <summary>The craft's mass with every resource empty (tonnes).</summary>
     [SitrepUnit(Units.Tonnes)]
     public double DryMass { get; set; }
 

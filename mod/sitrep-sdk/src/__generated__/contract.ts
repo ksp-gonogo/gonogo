@@ -4392,15 +4392,9 @@ export interface EditorCraft
 	* named.
 	*/
 	name: string;
-	/**
-	* The craft's total mass with every resource as stocked and its assigned crew
-	* aboard (tonnes).
-	*/
+	/** The craft's total mass with every resource as stocked (tonnes). */
 	mass: Value<"t">;
-	/**
-	* The craft's mass with every resource empty and its assigned crew aboard
-	* (tonnes).
-	*/
+	/** The craft's mass with every resource empty (tonnes). */
 	dryMass: Value<"t">;
 	/**
 	* The centre of mass with every resource as stocked (metres), in the same
@@ -15820,10 +15814,7 @@ export interface VesselPart
 	* jettisoned.
 	*/
 	fairing?: FairingShell | null;
-	/**
-	* `Part.mass`: dry mass (tonnes), including the kerbals in the part with what
-	* their suits carry. Null when it could not be read.
-	*/
+	/** `Part.mass`: dry mass (tonnes). Null when it could not be read. */
 	dryMass?: Value<"t"> | null;
 	/**
 	* `Part.inverseStage`, in KSP's own inverted staging numbering, unchanged; see

@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using KSP.UI;
 using UnityEngine;
 
 namespace Gonogo.KSP
@@ -77,15 +75,6 @@ namespace Gonogo.KSP
             /* The game brings every part's mass up to date as it adds the craft up, so the craft is weighed before its parts are read: the rows and the total are then the same masses. */
             var total = ship.GetShipMass(out var dry, out _);
             var partRows = root != null ? KspHost.BuildEditorTopology(ship, root) : new List<object?>();
-            /* Weighing the craft rebuilds each part's mass without the kerbals assigned to it, so they are added back to the rows, the totals and the centre of mass. */
-            var crew = CrewMasses(ship);
-            var crewTotal = 0f;
-            var crewById = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (var entry in crew)
-            {
-                crewTotal += entry.Value;
-                crewById[entry.Key.persistentId.ToString(CultureInfo.InvariantCulture)] = entry.Value;
-            }
             var appValues = DeltaVGlobals.DeltaVAppValues;
             var craft = new Dictionary<string, object?>
             {
@@ -94,15 +83,13 @@ namespace Gonogo.KSP
                 ["name"] = ship.shipName ?? "",
                 ["mass"] = (double)total,
                 ["dryMass"] = (double)dry,
-                ["centreOfMass"] = root != null && total + crewTotal > 0f ? CentreOfMass(ship, root, total + crewTotal, crew) : null,
+                ["centreOfMass"] = root != null && total > 0f ? CentreOfMass(ship, root, total) : null,
                 ["dvReady"] = dvReady,
                 ["dvBody"] = appValues?.body != null ? appValues.body.bodyName : null,
                 ["dvAltitude"] = appValues != null ? appValues.altitude : (double?)null,
                 ["deltaV"] = dvReady && ship.vesselDeltaV != null ? KspHost.DeltaVGroup(ship.vesselDeltaV) : null,
                 ["customGroups"] = CustomGroups(),
             };
-
-            EditorCrewMass.Add(craft, partRows, crewById);
 
             return new EditorRead
             {
@@ -137,61 +124,8 @@ namespace Gonogo.KSP
             _ => Sitrep.Contract.KspEditorFacility.None,
         };
 
-        /* What the kerbals assigned to each crewed part weigh, in tonnes, summed the way the game sums them into Part.mass. A kerbal in an external seat weighs as the whole EVA kerbal; each also brings their suit's resources and inventory. */
-        private static Dictionary<Part, float> CrewMasses(ShipConstruct ship)
-        {
-            var masses = new Dictionary<Part, float>();
-            var manifest = CrewAssignmentDialog.Instance != null ? CrewAssignmentDialog.Instance.CurrentManifestUnsafe : ShipConstruction.ShipManifest;
-            if (manifest == null)
-            {
-                return masses;
-            }
-
-            foreach (var part in ship.parts)
-            {
-                var seats = part != null ? manifest.GetPartCrewManifest(part.craftID) : null;
-                if (seats == null)
-                {
-                    continue;
-                }
-
-                var mass = 0f;
-                foreach (var kerbal in seats.GetPartCrew())
-                {
-                    if (kerbal == null)
-                    {
-                        continue;
-                    }
-
-                    if (part!.Modules.Contains<KerbalSeat>())
-                    {
-                        var eva = PartLoader.getPartInfoByName(kerbal.GetKerbalEVAPartName())?.partPrefab.GetComponent<KerbalEVA>();
-                        if (eva == null)
-                        {
-                            continue;
-                        }
-
-                        mass += eva.initialMass * eva.massMultiplier;
-                    }
-                    else
-                    {
-                        mass += PhysicsGlobals.KerbalCrewMass;
-                    }
-
-                    mass += kerbal.ResourceMass() + kerbal.InventoryMass();
-                }
-
-                if (mass > 0f)
-                {
-                    masses[part!] = mass;
-                }
-            }
-
-            return masses;
-        }
-
         /* Each part weighs at its own centre of mass, as the editor's own marker does. */
-        private static double[] CentreOfMass(ShipConstruct ship, Part root, float total, Dictionary<Part, float> crew)
+        private static double[] CentreOfMass(ShipConstruct ship, Part root, float total)
         {
             var sum = Vector3.zero;
             foreach (var part in ship.parts)
@@ -201,8 +135,7 @@ namespace Gonogo.KSP
                     continue;
                 }
 
-                crew.TryGetValue(part, out var aboard);
-                var mass = part.mass + part.GetResourceMass() + aboard;
+                var mass = part.mass + part.GetResourceMass();
                 sum += mass * root.transform.InverseTransformPoint(part.transform.TransformPoint(part.CoMOffset));
             }
 

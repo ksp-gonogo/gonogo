@@ -40,7 +40,6 @@
          KSP is installed. -->
     <!-- EditorSampler.cs decides when the craft on the editor floor is read and carries no KSP or Unity type; the floor it reads is an interface a fake stands in for. -->
     <Compile Include="..\Gonogo.KSP\EditorSampler.cs" />
-    <Compile Include="..\Gonogo.KSP\EditorCrewMass.cs" />
 
     <!-- DragCubeBlend.cs averages a part's drag cubes by weight and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\DragCubeBlend.cs" />
