@@ -50,7 +50,7 @@ export const FLIGHT_MATHS_DEBT: Debt = {
   "packages/components/src/Rendezvous/geometry/encounter.ts":
     "Its own true anomaly at a time and mean motion from mu, beside the sdk's Kepler code",
   "packages/components/src/Rendezvous/geometry/kepler.ts":
-    "A full second Kepler module (solveKepler, orbitalPeriod, mean motion, speed) next to mod/sitrep-sdk/src/spine/kepler.ts",
+    "A second orbital period (orbitalPeriod) next to mod/sitrep-sdk/src/spine/kepler.ts",
   "packages/components/src/TrackingStation/systemEntities.ts":
     "trueAnomalyOf advances an anomaly to the instant on screen; a second anomaly conversion outside the sdk",
   "packages/components/src/TransferWindow/transferData.ts":

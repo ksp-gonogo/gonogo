@@ -156,6 +156,15 @@
     {
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/impact-point.ts",
+      "symbol": "findImpactPoint",
+      "kind": "what-if",
+      "row": "H26",
+      "subtask": "none",
+      "note": "An impact point found along a path nobody has flown"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/impact-point.ts",
       "symbol": "predictImpactPoint",
       "kind": "what-if",
       "row": "H26",
@@ -608,6 +617,15 @@
     },
     {
       "detector": "R3",
+      "file": "packages/components/src/Rendezvous/geometry/encounter.ts",
+      "symbol": "trueAnomalyAt",
+      "kind": "reckoning",
+      "row": "W33",
+      "subtask": "S8",
+      "note": "Rendezvous holds its own solver for Kepler's equation"
+    },
+    {
+      "detector": "R3",
       "file": "packages/components/src/Rendezvous/useRendezvousGeometry.ts",
       "symbol": "useRendezvousGeometry",
       "kind": "reckoning",
@@ -686,6 +704,15 @@
       "row": "W59",
       "subtask": "none",
       "note": "Porkchop transfer grid"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/core/src/calc/trajectory.ts",
+      "symbol": "predictGroundTrack",
+      "kind": "reckoning",
+      "row": "W37",
+      "subtask": "S8",
+      "note": "The ground track prediction walks the craft's patches on their own conics"
     },
     {
       "detector": "R4",

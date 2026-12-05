@@ -41,6 +41,8 @@ import {
  */
 
 const LEDGER = readLedger();
+const SINE = ["Math", "sin"].join(".");
+const SINH = ["Math", "sinh"].join(".");
 const PLANT_FILE = "packages/components/src/planted-prediction-only.ts";
 const PLANT_DIR = dirname(join(REPO_ROOT, PLANT_FILE));
 
@@ -127,6 +129,9 @@ function plantedSource(): { source: string; expected: [string, string][] } {
     `export function clockScaled(clock: { utNowEstimate(): number }, period: number) { return (360 * clock.utNowEstimate()) / period; }`,
     `export function decayed(previous: number, next: number, elapsedSeconds: number, tau: number) { return previous + (next - previous) * (1 - Math.exp(-elapsedSeconds / tau)); }`,
     `export function carried(position: { x: number }, velocity: { x: number }, dt: number) { return position.x + velocity.x * dt; }`,
+    `export function newton(m: number, e: number) { let x = m; for (let i = 0; i < 30; i++) x -= (x - e * ${SINE}(x) - m) / (1 - e * Math.cos(x)); return x; }`,
+    `export const hyperbolic = (m: number, e: number) => { let h = m; while (Math.abs(h) > 1e-9) h -= (e * ${SINH}(h) - h - m) / (e * Math.cosh(h) - 1); return h; };`,
+    `export function fixedPoint(m: number, e: number) { let x = m; for (let i = 0; i < 30; i++) x = m + e * ${SINE}(x); return x; }`,
     `export function netTone(netRate: number) { return netRate < 0 ? "warning" : "nominal"; }`,
     `export function emptyTone(rate: Value<"units/s">) { if (rate.isNegative()) { return "caution"; } return "ok"; }`,
     `export function soonTone(timeToEmpty: number) { const tone = timeToEmpty < 600 ? "alarm" : "nominal"; return tone; }`,
@@ -144,6 +149,9 @@ function plantedSource(): { source: string; expected: [string, string][] } {
     ["R4", "clockScaled"],
     ["R4", "decayed"],
     ["R4", "carried"],
+    ["R3", "newton"],
+    ["R3", "hyperbolic"],
+    ["R3", "fixedPoint"],
     ["R5", "netTone"],
     ["R5", "emptyTone"],
     ["R5", "soonTone"],
@@ -163,6 +171,8 @@ const CONTROL = [
   `export function ratio(speedNow: number, groundSpeed: number) { return speedNow / groundSpeed; }`,
   `export function total(drawRate: number, otherRate: number) { return drawRate + otherRate; }`,
   `export function audio(samples: number, sampleRate: number) { return samples / sampleRate; }`,
+  `export function rings(n: number, r: number) { const out = []; for (let i = 0; i < n; i++) out.push(r * ${SINE}(i) - n); return out; }`,
+  `export function once(m: number, e: number) { return m - e * ${SINE}(m); }`,
   `export function suitTone(left: number, capacity: number) { return left / capacity < 0.15 ? "warning" : "nominal"; }`,
   `export function lowFuel(fuelLeft: number) { const tone = fuelLeft < 100 ? "caution" : "ok"; return tone; }`,
   `export function perHour(rate: Value<"units/s">) { return rate.times(3600); }`,
@@ -263,7 +273,7 @@ describe("prediction is the only reckoning", () => {
     ).toEqual([missing]);
   });
 
-  it("reports nothing for a countdown, an age, a unit conversion, a same-instant ratio or a threshold on an amount now", () => {
+  it("reports nothing for a countdown, an age, a unit conversion, a same-instant ratio, a threshold on an amount now or a loop of sines", () => {
     const scan = scanPlanted(PLANT_FILE, CONTROL);
     expect(scan.findings).toEqual([]);
   });

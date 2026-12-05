@@ -8,7 +8,8 @@ import ts from "typescript";
  * - R1: a forward model registered with `registerReckoner`, `registerSpanModel`
  *   or a client handle's `registerReckoner`, however it is imported or bound
  * - R3: a call of a forward primitive from {@link FORWARD_PRIMITIVES}, or of
- *   a method in {@link FORWARD_METHODS}
+ *   a method in {@link FORWARD_METHODS}, or a private solver of Kepler's
+ *   equation found by its shape ({@link keplerSolverFindings})
  * - R4: time or rate arithmetic: a duration measured from a clock that then
  *   scales a figure, a per-second quantity times a duration, or an amount
  *   divided by a per-second quantity. The instant a `deriveReading` hands its
@@ -90,6 +91,7 @@ export const FORWARD_PRIMITIVES: readonly ForwardPrimitive[] = [
   { name: "systemPosesFrom", module: `${SPINE}/body-pose` },
   { name: "patchStateAt", module: `${SPINE}/orbit-patches` },
   { name: "patchArc", module: `${SPINE}/orbit-patches` },
+  { name: "groundTrackSamples", module: `${SPINE}/orbit-patches` },
   { name: "deriveTrueAnomalyDeg", module: `${SPINE}/body-derivations` },
   { name: "orbitTrajectory", module: `${SPINE}/orbit-trajectory` },
   { name: "bodyOrbitCurve", module: `${SPINE}/orbit-trajectory` },
@@ -939,5 +941,157 @@ export function unlistedForwardExports(
     if (PRIMITIVE_KEYS.has(key) || key in NOT_FORWARD_PRIMITIVES) continue;
     out.push(key);
   }
+  return out;
+}
+
+/** The sdk's own Kepler solver, which every other solver is counted against. */
+const KEPLER_IMPLEMENTATION = `${SPINE}/kepler`;
+
+const LOOPS = new Set([
+  ts.SyntaxKind.ForStatement,
+  ts.SyntaxKind.WhileStatement,
+  ts.SyntaxKind.DoStatement,
+  ts.SyntaxKind.ForOfStatement,
+  ts.SyntaxKind.ForInStatement,
+]);
+
+function isFunctionLike(node: ts.Node): node is ts.FunctionLikeDeclaration {
+  return (
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node)
+  );
+}
+
+/** Whether `node` is `Math.sin(x)` or `Math.sinh(x)`, and the text of x. */
+function sineOf(node: ts.Node, sf: ts.SourceFile): string | null {
+  if (
+    !ts.isCallExpression(node) ||
+    !ts.isPropertyAccessExpression(node.expression) ||
+    !ts.isIdentifier(node.expression.expression) ||
+    node.expression.expression.text !== "Math" ||
+    !/^sinh?$/.test(node.expression.name.text) ||
+    node.arguments.length !== 1
+  ) {
+    return null;
+  }
+  return node.arguments[0].getText(sf);
+}
+
+/** Whether `text` is one of the terms `node` adds or subtracts, looking through parentheses. */
+function hasTerm(node: ts.Node, text: string, sf: ts.SourceFile): boolean {
+  if (ts.isParenthesizedExpression(node)) {
+    return hasTerm(node.expression, text, sf);
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    (node.operatorToken.kind === ts.SyntaxKind.MinusToken ||
+      node.operatorToken.kind === ts.SyntaxKind.PlusToken)
+  ) {
+    return hasTerm(node.left, text, sf) || hasTerm(node.right, text, sf);
+  }
+  return node.getText(sf) === text;
+}
+
+/**
+ * Whether `call`, a sine of an anomaly, sits in Kepler's equation: scaled by
+ * an eccentricity and combined with that same anomaly, as in
+ * `E - e * Math.sin(E)` or `e * Math.sinh(H) - H`, or in the fixed-point form
+ * `E = M + e * Math.sin(E)`.
+ */
+function inKeplersEquation(
+  call: ts.Node,
+  anomaly: string,
+  sf: ts.SourceFile,
+): boolean {
+  let scaled = call;
+  while (ts.isParenthesizedExpression(scaled.parent)) scaled = scaled.parent;
+  const product = scaled.parent;
+  if (
+    !ts.isBinaryExpression(product) ||
+    product.operatorToken.kind !== ts.SyntaxKind.AsteriskToken
+  ) {
+    return false;
+  }
+  let at: ts.Node = product;
+  while (
+    ts.isParenthesizedExpression(at.parent) ||
+    (ts.isBinaryExpression(at.parent) &&
+      at.parent.operatorToken.kind === ts.SyntaxKind.AsteriskToken)
+  ) {
+    at = at.parent;
+  }
+  const sum = at.parent;
+  if (
+    !ts.isBinaryExpression(sum) ||
+    (sum.operatorToken.kind !== ts.SyntaxKind.MinusToken &&
+      sum.operatorToken.kind !== ts.SyntaxKind.PlusToken)
+  ) {
+    return false;
+  }
+  const other = sum.left === at ? sum.right : sum.left;
+  if (hasTerm(other, anomaly, sf)) return true;
+  let top: ts.Node = sum;
+  while (
+    ts.isParenthesizedExpression(top.parent) ||
+    (ts.isBinaryExpression(top.parent) &&
+      (top.parent.operatorToken.kind === ts.SyntaxKind.MinusToken ||
+        top.parent.operatorToken.kind === ts.SyntaxKind.PlusToken))
+  ) {
+    top = top.parent;
+  }
+  const holder = top.parent;
+  if (
+    ts.isBinaryExpression(holder) &&
+    holder.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    holder.left.getText(sf) === anomaly
+  ) {
+    return true;
+  }
+  return (
+    ts.isVariableDeclaration(holder) && holder.name.getText(sf) === anomaly
+  );
+}
+
+/**
+ * R3's shape rule: every function that solves Kepler's equation by iteration,
+ * found by its shape rather than its name: a loop in a function that holds
+ * `M = E - e sin E` (or the hyperbolic `M = e sinh H - H`).
+ */
+export function keplerSolverFindings(
+  sf: ts.SourceFile,
+  file: string,
+): Finding[] {
+  if (moduleIdOf(file, "") === KEPLER_IMPLEMENTATION) return [];
+  const out: Finding[] = [];
+  const inspect = (fn: ts.FunctionLikeDeclaration): void => {
+    let loops = false;
+    let equation = false;
+    const walk = (node: ts.Node): void => {
+      if (node !== fn && isFunctionLike(node)) return;
+      if (LOOPS.has(node.kind)) loops = true;
+      const anomaly = sineOf(node, sf);
+      if (anomaly !== null && inKeplersEquation(node, anomaly, sf)) {
+        equation = true;
+      }
+      ts.forEachChild(node, walk);
+    };
+    walk(fn);
+    if (loops && equation) {
+      out.push({
+        detector: "R3",
+        file,
+        symbol: symbolOf(fn),
+        line: lineOf(fn),
+        what: "holds its own solver for Kepler's equation",
+      });
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if (isFunctionLike(node)) inspect(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
   return out;
 }

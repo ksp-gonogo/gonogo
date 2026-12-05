@@ -7,6 +7,7 @@ import {
   type DetectorId,
   type Finding,
   type ForwardPrimitive,
+  keplerSolverFindings,
   unlistedForwardExports,
 } from "../../uplink-tools/src/check/rules/reckoning/detectors";
 import { unknownCastScanRoots } from "./unknown-cast.scan";
@@ -244,6 +245,7 @@ export function scanProgram(
     scan.findings.push(
       ...callFindings(checker, sf, file, repoRoot, LOCAL_PRIMITIVES),
       ...arithmeticFindings(checker, sf, file),
+      ...keplerSolverFindings(sf, file),
     );
   }
   return { ...scan, resolvedCalls };
