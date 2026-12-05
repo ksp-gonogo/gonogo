@@ -164,6 +164,135 @@ function registerLiveFlight(): void {
 }
 
 /**
+ * A Topic whose reading is one object: the fields the live run holds at the
+ * instant shown, over the reading's own for every field the run does not hold.
+ */
+function registerLiveFields(topic: "vessel.propulsion" | "dv.summary"): void {
+  registerReckoner(topic, CORE_RECKONER_OWNER, {
+    deps: [],
+    reckon(point, _deps, frame) {
+      const observed = point.payload;
+      if (observed == null)
+        return { declined: { reason: "input-absent", input: `@${topic}` } };
+      const answer = runFor(frame.reckonUt);
+      if ("declined" in answer) return answer;
+      const { run } = answer;
+      const here = instantOfLiveRun(run, frame.reckonUt);
+      const modelled = here ? answeredFields(topic, here) : [];
+      if (!here || modelled.length === 0) return NOT_COVERED;
+      return {
+        gaps: run.gaps,
+        modelled: fields(modelled),
+        reckon: (ut) => {
+          const at = instantOfLiveRun(run, ut);
+          return at ? { ...observed, ...valuesOf(topic, at) } : observed;
+        },
+      };
+    },
+  });
+}
+
+/**
+ * `vessel.resources`, each resource's amount and capacity as the live run
+ * holds them at the instant shown. A resource the run does not know the
+ * amount of is exact as last received.
+ */
+function registerLiveResources(): void {
+  registerReckoner("vessel.resources", CORE_RECKONER_OWNER, {
+    deps: [],
+    reckon(point, _deps, frame) {
+      const observed = point.payload;
+      if (observed == null)
+        return {
+          declined: { reason: "input-absent", input: "@vessel.resources" },
+        };
+      const answer = runFor(frame.reckonUt);
+      if ("declined" in answer) return answer;
+      const { run } = answer;
+      const held = (ut: number) => {
+        const at = instantOfLiveRun(run, ut);
+        return at?.resources === undefined
+          ? undefined
+          : record(record(valuesOf("vessel.resources", at))?.resources);
+      };
+      const names = Object.keys(held(frame.reckonUt) ?? {}).filter(
+        (name) => observed.resources[name] !== undefined,
+      );
+      if (names.length === 0) return NOT_COVERED;
+      return {
+        gaps: run.gaps,
+        modelled: fields(
+          names.flatMap((name) => [
+            `resources.${name}.current`,
+            `resources.${name}.max`,
+          ]),
+        ),
+        reckon: (ut) => {
+          const now = held(ut);
+          if (!now) return observed;
+          const resources = { ...observed.resources };
+          for (const name of names) {
+            const at = record(now[name]);
+            if (at)
+              resources[name] = {
+                ...resources[name],
+                current: at.current,
+                max: at.max,
+              } as (typeof resources)[string];
+          }
+          return { ...observed, resources };
+        },
+      };
+    },
+  });
+}
+
+/**
+ * `dv.stages`, the stages the live run still has to burn at the instant
+ * shown, each with the figures the run holds for it over the reading's own
+ * entry for that stage. A stage the run has burned by then is not listed.
+ */
+function registerLiveStages(): void {
+  registerReckoner("dv.stages", CORE_RECKONER_OWNER, {
+    deps: [],
+    reckon(point, _deps, frame) {
+      const observed = point.payload;
+      if (observed == null)
+        return { declined: { reason: "input-absent", input: "@dv.stages" } };
+      const answer = runFor(frame.reckonUt);
+      if ("declined" in answer) return answer;
+      const { run } = answer;
+      const staged = (ut: number) => {
+        const at = instantOfLiveRun(run, ut);
+        return at?.dvStages === undefined
+          ? undefined
+          : (readingFields("dv.stages", at) as Record<string, unknown>[]);
+      };
+      const here = staged(frame.reckonUt);
+      if (!here) return NOT_COVERED;
+      const readAs = (stage: unknown) =>
+        observed.find((entry) => entry.stage === stage);
+      return {
+        gaps: run.gaps,
+        modelled: fields(
+          here.flatMap((entry, index) =>
+            Object.keys(entry).map((field) => `${index}.${field}`),
+          ),
+        ),
+        reckon: (ut) => {
+          const now = staged(ut);
+          if (!now) return observed;
+          return now.map((entry) => ({
+            ...readAs(entry.stage),
+            ...entry,
+          })) as typeof observed;
+        },
+      };
+    },
+  });
+}
+
+/**
  * `vessel.orbit`, the elements the live run holds at the instant shown, so a
  * change of the body the craft is about comes with the run's own elements. A
  * catalog entry carried forward has no readings of the craft beside it to fly
@@ -707,6 +836,10 @@ export function registerLiveRunReckoners(): void {
   registerLiveDock();
   registerLiveDelay();
   registerLiveTruth();
+  registerLiveFields("vessel.propulsion");
+  registerLiveFields("dv.summary");
+  registerLiveResources();
+  registerLiveStages();
   published.clear();
   registerPublishedTopics();
   if (watching) return;

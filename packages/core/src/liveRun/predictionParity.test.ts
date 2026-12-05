@@ -19,6 +19,7 @@ import { planningFrames } from "../planning/predictedFrames";
 import { ResidualEnvelope } from "./envelope";
 import { runFromRelay } from "./relay";
 import { liveRunOf } from "./runOf";
+import { cutRun, joinRun } from "./runPieces";
 
 const steps: PlanStep[] = [
   {
@@ -38,44 +39,8 @@ const PLANNING_ONLY: Readonly<Record<string, readonly string[]>> = {
   "vessel.orbit": ["patches", "horizon"],
 };
 
-/**
- * The columns the table reads that a live run does not carry to its readers
- * yet. Planning reads them from the same sample; live readings of these fields
- * stay as last received.
- */
-const NOT_LIVE_YET: readonly RunColumn[] = [
-  "actionGroups",
-  "angleOfAttack",
-  "atmDensity",
-  "atmosphericTemperature",
-  "availableThrust",
-  "currentStage",
-  "currentThrust",
-  "dryMass",
-  "dvStages",
-  "dynamicPressureKPa",
-  "gForce",
-  "heading",
-  "latitude",
-  "longitude",
-  "mach",
-  "massFlow",
-  "partCount",
-  "pitch",
-  "pitchInput",
-  "resources",
-  "rollInput",
-  "stageCount",
-  "surfaceSpeed",
-  "throttle",
-  "timeToAp",
-  "timeToPe",
-  "totalDvActual",
-  "totalDvVac",
-  "totalMass",
-  "verticalSpeed",
-  "yawInput",
-];
+/** The columns the table reads that a live run does not carry: the craft's action groups are a fact of its readings, which the reckoning of `vessel.control` leaves as received. */
+const NOT_LIVE_YET: readonly RunColumn[] = ["actionGroups"];
 
 /** Columns of the table this flight has nothing to say for: it has no target, no route home and no turn onto the game's axes. */
 const NOT_IN_THIS_FLIGHT: readonly RunColumn[] = [
@@ -123,7 +88,14 @@ async function flown() {
     regime: { depth: 0, throttle: 0, resting: false },
     generation: 1,
   }).relayed();
-  const live = runFromRelay(JSON.parse(JSON.stringify(relayed)));
+  /* It is sent nearest first in pieces, each of which crosses as JSON and is joined to the pieces before it. */
+  const { head, tails } = cutRun(relayed);
+  expect(tails.length).toBeGreaterThan(0);
+  const sent = <Piece>(piece: Piece): Piece =>
+    JSON.parse(JSON.stringify(piece));
+  const live = runFromRelay(
+    tails.reduce((held, tail) => joinRun(held, sent(tail)), sent(head).head),
+  );
   return { run, frames, live };
 }
 
@@ -139,7 +111,13 @@ describe("one flight read by the live run and by Planning", () => {
       const instant = instantOfLiveRun(live, frame.meta.validAt);
       if (!instant) throw new Error(`no live instant at ${frame.meta.validAt}`);
       const fromLive = wireFields(frame.topic, instant);
-      if (Array.isArray(fromLive) || Array.isArray(frame.payload)) continue;
+      if (Array.isArray(fromLive) || Array.isArray(frame.payload)) {
+        expect(fromLive, `${frame.topic} at ${frame.meta.validAt}`).toEqual(
+          frame.payload,
+        );
+        compared += 1;
+        continue;
+      }
       for (const [field, figure] of Object.entries(fromLive)) {
         const said = `${frame.topic} ${field} at ${frame.meta.validAt}`;
         const framed = frame.payload[field];

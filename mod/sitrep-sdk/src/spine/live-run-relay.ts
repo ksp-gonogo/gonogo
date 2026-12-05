@@ -1,8 +1,13 @@
-import type {
-  LiveRun,
-  LiveRunDelay,
-  LiveRunState,
-  LiveRunTarget,
+import {
+  LIVE_RUN_FIGURES,
+  type LiveRun,
+  type LiveRunDelay,
+  type LiveRunEvent,
+  type LiveRunFigure,
+  type LiveRunFigures,
+  type LiveRunOutcome,
+  type LiveRunState,
+  type LiveRunTarget,
 } from "./live-run";
 
 /**
@@ -32,6 +37,31 @@ export interface SampleColumns {
     vx: number[];
     vy: number[];
     vz: number[];
+  };
+  /**
+   * The run's other figures, one array per figure, with `null` at a sample
+   * the run states none at. An array of one entry holds a figure that is the
+   * same at every sample.
+   */
+  figures?: Partial<Record<LiveRunFigure, (number | null)[]>>;
+  /**
+   * Units of each resource on the craft and how many it could hold, one array
+   * per resource in the order of `names`, with `null` from the sample the run
+   * stops knowing the amount at. An array of one entry holds an amount that is
+   * the same at every sample.
+   */
+  resources?: {
+    names: string[];
+    current: (number | null)[][];
+    max: (number | null)[][];
+  };
+  /**
+   * The Δv of each stage still to burn. `from` holds the index of each sample
+   * the entries change at, and `stages` the entries from that sample on.
+   */
+  dvStages?: {
+    from: number[];
+    stages: Record<string, unknown>[][];
   };
 }
 
@@ -177,6 +207,99 @@ export function stateAtColumns(
         })()
       : {}),
   };
+}
+
+/** Figures that hold their value from one sample until the next: counts, and what the controls are held at. */
+const HELD: readonly LiveRunFigure[] = [
+  "currentStage",
+  "partCount",
+  "stageCount",
+  "throttle",
+  "pitchInput",
+  "yawInput",
+  "rollInput",
+];
+
+/** Figures that are an angle round a full turn, in degrees. */
+const TURNING: readonly LiveRunFigure[] = ["heading", "longitude"];
+
+/** Figures that count down a second each second until the craft passes the point they count to. */
+const COUNTING: readonly LiveRunFigure[] = ["timeToAp", "timeToPe"];
+
+const entry = <Held>(column: readonly Held[], k: number): Held =>
+  column.length === 1 ? column[0] : column[k];
+
+type Drawing = "straight" | "held" | "turning" | "counting";
+
+const drawingOf = (figure: LiveRunFigure): Drawing => {
+  if (HELD.includes(figure)) return "held";
+  if (TURNING.includes(figure)) return "turning";
+  if (COUNTING.includes(figure)) return "counting";
+  return "straight";
+};
+
+/** Figures a run states as null where they have no value, which a reader tells from a figure the run does not carry. */
+const STATED_NULL: readonly LiveRunFigure[] = [
+  "timeToAp",
+  "timeToPe",
+  "angleOfAttack",
+];
+
+/**
+ * The run's other figures `t` seconds into it. A figure is drawn straight
+ * between the samples either side while both are about one body, an angle
+ * the short way round, and a count or a control held from the earlier
+ * sample. `undefined` where the run carries no such figures or has no sample.
+ */
+export function figuresAtColumns(
+  c: SampleColumns,
+  t: number,
+): LiveRunFigures | undefined {
+  if (c.t.length === 0 || t < 0) return undefined;
+  if (!c.figures && !c.resources && !c.dvStages) return undefined;
+  const i = lastAtOrBefore(c.t, t);
+  const j = i + 1;
+  const next = j < c.t.length && c.t[j] > c.t[i] && c.body[j] === c.body[i];
+  const since = t - c.t[i];
+  const along = next ? since / (c.t[j] - c.t[i]) : 0;
+  const drawn = (
+    column: readonly (number | null)[],
+    how: Drawing,
+  ): number | null => {
+    const a = entry(column, i);
+    const b = next ? entry(column, j) : null;
+    if (a === null || b === null || how === "held" || along === 0) return a;
+    if (how === "turning") {
+      const turn = ((((b - a) % 360) + 540) % 360) - 180;
+      return (((a + along * turn) % 360) + 360) % 360;
+    }
+    if (how === "counting" && b > a) {
+      /* The craft passes the point between the two samples, and the later sample counts to the pass after. */
+      return a - since >= 0 ? a - since : b + (c.t[j] - t);
+    }
+    return a + along * (b - a);
+  };
+  const out: Record<string, unknown> = {};
+  for (const figure of LIVE_RUN_FIGURES) {
+    const column = c.figures?.[figure];
+    if (!column || column.length === 0) continue;
+    const at = drawn(column, drawingOf(figure));
+    if (at !== null || STATED_NULL.includes(figure)) out[figure] = at;
+  }
+  if (c.resources) {
+    const resources: Record<string, { current: number; max: number }> = {};
+    c.resources.names.forEach((name, n) => {
+      const current = drawn(c.resources?.current[n] ?? [], "straight");
+      const max = drawn(c.resources?.max[n] ?? [], "held");
+      if (current !== null && max !== null) resources[name] = { current, max };
+    });
+    out.resources = resources;
+  }
+  if (c.dvStages && c.dvStages.from.length > 0) {
+    const k = lastAtOrBefore(c.dvStages.from, i);
+    if (c.dvStages.from[k] <= i) out.dvStages = c.dvStages.stages[k];
+  }
+  return out;
 }
 
 /** The amounts of the stores the models keep, at each sample of a run: one column of amounts for each store, by name. */
@@ -416,6 +539,10 @@ export interface RelayedRun {
   delay?: DelayColumns | { notKnown: string };
   /** The few figures of each sample the run's reckoning reads. */
   columns: SampleColumns;
+  /** How the run ends, where it ends at the craft coming down or being left on an orbit. */
+  outcome?: LiveRunOutcome;
+  /** What the run predicts happens to the craft, in the order it happens. */
+  events?: readonly LiveRunEvent[];
   /** What tells the regime the craft is in at a height. */
   regime: RegimeInputs;
   /** The measured differences between the run and the readings, by regime and figure. */
@@ -437,6 +564,12 @@ export function runFromRelay(relayed: RelayedRun): LiveRun {
     ...(relayed.terminal ? {} : { endsForWantOfTime: true }),
     gaps: relayed.gaps,
     stateAt,
+    figuresAt: (ut) =>
+      ut > relayed.endUt + 1e-9
+        ? undefined
+        : figuresAtColumns(columns, ut - startUt),
+    ...(relayed.outcome ? { outcome: relayed.outcome } : {}),
+    ...(relayed.events ? { events: relayed.events } : {}),
     ...(relayed.stores
       ? {
           storeAt: (ut: number, resource: string) =>

@@ -63,10 +63,13 @@ export interface GeneratedReckonableValue {
  */
 export const GENERATED_RECKONABLE_FIELDS = {
   "comms.delay": ["oneWaySeconds"],
+  "dv.summary": ["stageCount", "totalDvActual", "totalDvVac"],
   "target.available": ["entries"],
   "vessel.dock": ["distance", "relativePosition", "relativeVelocity"],
-  "vessel.flight": ["altitudeAsl", "orbitalSpeed"],
-  "vessel.orbit": ["argPe", "ecc", "epoch", "inc", "lan", "meanAnomalyAtEpoch", "mu", "referenceBodyIndex", "sma"],
+  "vessel.flight": ["altitudeAsl", "atmDensity", "atmosphericTemperature", "dynamicPressureKPa", "gForce", "latitude", "longitude", "mach", "orbitalSpeed", "surfaceSpeed", "verticalSpeed"],
+  "vessel.orbit": ["argPe", "ecc", "epoch", "inc", "lan", "meanAnomalyAtEpoch", "mu", "referenceBodyIndex", "sma", "timeToAp", "timeToPe"],
   "vessel.orbit.truth": ["position", "velocity"],
+  "vessel.propulsion": ["availableThrust", "currentThrust", "dryMass", "massFlow", "totalMass"],
+  "vessel.resources": ["resources"],
   "vessel.target": ["orbitRelativePosition", "orbitRelativeVelocity", "relativePosition", "relativeVelocity"],
 } as const satisfies Record<string, readonly string[]>;

@@ -23,19 +23,13 @@ describe("a value served by several models", () => {
 
     expect(rows.map((row) => row.basis)).toEqual([
       "kepler-propagation",
-      "powered-integration",
+      "live-run",
       "rate-integration",
     ]);
     // The point of two rows rather than one row with two bases: the input lists differ, and a merged list could not say which inputs buy which model.
     expect(rows.map((row) => row.inputs.map(reckonableInputSpelling))).toEqual([
       ["@vessel.orbit", "@trackingStation.bodies"],
-      [
-        "@vessel.orbit",
-        "@vessel.propulsion",
-        "@dv.stages",
-        "@vessel.structure",
-        "@trackingStation.bodies",
-      ],
+      ["@vessel.control", "@vessel.propulsion"],
       ["verticalSpeed", "gForce", "@trackingStation.bodies"],
     ]);
   });
@@ -48,7 +42,7 @@ describe("a value served by several models", () => {
      * this forward" wants everything any model of it needs; a consumer asking
      * which inputs buy which model reads the rows above.
      *
-     * `@trackingStation.bodies` and `@vessel.orbit` are declared by more than one model and appear once.
+     * `@trackingStation.bodies` is declared by more than one model and appears once.
      */
     expect(
       reckonableInputsOf("vessel.flight", "altitudeAsl")?.map(
@@ -57,9 +51,8 @@ describe("a value served by several models", () => {
     ).toEqual([
       "@vessel.orbit",
       "@trackingStation.bodies",
+      "@vessel.control",
       "@vessel.propulsion",
-      "@dv.stages",
-      "@vessel.structure",
       "verticalSpeed",
       "gForce",
     ]);
@@ -67,7 +60,9 @@ describe("a value served by several models", () => {
 
   it("still answers undefined for a value no model carries", () => {
     // Distinct from an empty list on purpose: a mark's input list is never empty, so empty could only have meant unmarked.
-    expect(reckonableInputsOf("vessel.flight", "mach")).toBeUndefined();
+    expect(
+      reckonableInputsOf("vessel.flight", "externalTemperature"),
+    ).toBeUndefined();
     expect(reckonableInputsOf("no.such.topic", "anything")).toBeUndefined();
   });
 });
@@ -160,12 +155,21 @@ describe("the declared reckonability graph", () => {
     ]);
   });
 
-  it("puts no cycle on the altitude, whose inputs are all measurements", () => {
-    // Both models of `vessel.flight.altitudeAsl` reach only values nothing
-    // carries forward: the elements, the body roster, the observed descent rate
-    // and the sensed deceleration. A walk from here terminates in one step.
+  it("puts no cycle on the altitude, whose only carried inputs are the descent rate and the sensed deceleration", () => {
+    /*
+     * The descent model of `vessel.flight.altitudeAsl` reads the vertical
+     * speed and the g-force, which the live run carries forward from the
+     * craft's controls and propulsion. Neither reads the altitude back, so a
+     * walk from here ends two steps on.
+     */
     expect(
       declaredEdges().filter(([from]) => from === "vessel.flight.altitudeAsl"),
+    ).toEqual([
+      ["vessel.flight.altitudeAsl", "vessel.flight.verticalSpeed"],
+      ["vessel.flight.altitudeAsl", "vessel.flight.gForce"],
+    ]);
+    expect(
+      declaredCycles().filter((ring) => ring.includes("vessel.flight")),
     ).toEqual([]);
   });
 });

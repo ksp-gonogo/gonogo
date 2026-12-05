@@ -78,12 +78,16 @@ describe("a value's sample kind", () => {
     }
   });
 
-  it("declares the body an orbit is about as stepped", () => {
+  it("declares the body an orbit is about, a count of stages and a mass without propellant as stepped", () => {
     expect(
       GENERATED_CONTRACT_TAGS.reckonable
         .filter((row) => "carried" in row && row.carried === "stepped")
         .map((row) => `${row.topic} ${row.field}`),
-    ).toEqual(["vessel.orbit referenceBodyIndex"]);
+    ).toEqual([
+      "dv.summary stageCount",
+      "vessel.orbit referenceBodyIndex",
+      "vessel.propulsion dryMass",
+    ]);
   });
 });
 
@@ -126,12 +130,10 @@ describe("a store's tags for a key", () => {
     const s = store();
     expect(
       s.tagsOf("vessel.flight.altitudeAsl").reckonable.map((row) => row.basis),
-    ).toEqual([
-      "kepler-propagation",
-      "powered-integration",
-      "rate-integration",
-    ]);
-    expect(s.tagsOf("vessel.flight.mach").reckonable).toEqual([]);
+    ).toEqual(["kepler-propagation", "live-run", "rate-integration"]);
+    expect(s.tagsOf("vessel.flight.externalTemperature").reckonable).toEqual(
+      [],
+    );
     expect(s.tagsOf("vessel.flight").reckonable.length).toBeGreaterThan(3);
   });
 });

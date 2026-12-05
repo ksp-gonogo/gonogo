@@ -230,6 +230,31 @@ describe("the live run's controller", () => {
     expect(run?.endReason).toBe("one orbit ahead");
   });
 
+  it("states what a model that flew the run leaves out, as the run's gaps", async () => {
+    registerPredictionModel({
+      id: "test.failures",
+      deps: [],
+      build: () => ({
+        id: "test.failures",
+        gaps: [{ id: "failures", label: "Engine failures are not predicted" }],
+      }),
+    });
+    try {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      expect(liveRunNow()?.gaps).toEqual(["Engine failures are not predicted"]);
+      const flown = given.at(-1);
+      if (!flown) throw new Error("no run was given");
+      expect(
+        runFromRelay(JSON.parse(JSON.stringify(flown.relayed()))).gaps,
+      ).toEqual(["Engine failures are not predicted"]);
+    } finally {
+      clearPredictionModels();
+      registerLabModel();
+    }
+  });
+
   it("flies once the bodies are heard, when every other reading came first", async () => {
     mount();
     hear({ bodiesLast: true });
@@ -1177,7 +1202,7 @@ describe("the live run's controller", () => {
     console.info(
       `relayed descent: ${sent.columns.t.length} samples, ${JSON.stringify(sent).length} bytes`,
     );
-    expect(JSON.stringify(sent).length).toBeLessThan(150_000);
+    expect(JSON.stringify(sent).length).toBeLessThan(380_000);
   });
 
   it("places the target against the craft from the provider's own path for it, in the craft's orbit frame", async () => {

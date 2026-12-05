@@ -1,4 +1,4 @@
-import type { TopicReading } from "@ksp-gonogo/sitrep-client";
+import type { ReckonableReading } from "@ksp-gonogo/sitrep-client";
 import type {
   Reading,
   Tone,
@@ -12,7 +12,7 @@ import { Cluster } from "@ksp-gonogo/ui-kit";
 
 /** A resource's amount and capacity as field readings, or `undefined` when the vessel has no tank for it, the one structural absence that hides the meter. */
 export function suitTank(
-  reading: TopicReading<VesselResources>,
+  reading: ReckonableReading<VesselResources, "resources">,
   name: string,
 ): SuitTank | undefined {
   const carried =

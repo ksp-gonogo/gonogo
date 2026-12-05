@@ -120,32 +120,35 @@ namespace Sitrep.Contract.Tests
                 ["DockAlignment.RelativePosition"] = new[] { ReckoningBases.LiveRun },
                 ["DockAlignment.RelativeVelocity"] = new[] { ReckoningBases.LiveRun },
                 ["DockAlignment.Distance"] = new[] { ReckoningBases.LiveRun },
-                // The one value served by two models, one per regime: the conic above
-                // the atmosphere interface and a rate integration below it. Named here
-                // as a PAIR so dropping either mark is red.
+                // A value served by three models: the conic above the atmosphere
+                // interface, a rate integration below it, and the live run. Named here
+                // as a set so dropping any mark is red.
                 ["VesselFlight.AltitudeAsl"] = new[]
                 {
                     ReckoningBases.KeplerPropagation,
                     ReckoningBases.RateIntegration,
-                    ReckoningBases.PoweredIntegration,
+                    ReckoningBases.LiveRun,
                 },
                 ["VesselFlight.OrbitalSpeed"] = new[]
                 {
                     ReckoningBases.KeplerPropagation,
-                    ReckoningBases.PoweredIntegration,
+                    ReckoningBases.LiveRun,
                 },
+                ["VesselFlight.Latitude"] = new[] { ReckoningBases.LiveRun },
+                ["VesselPropulsion.TotalMass"] = new[] { ReckoningBases.LiveRun },
+                ["VesselResources.Resources"] = new[] { ReckoningBases.LiveRun },
+                ["StageDeltaVEntry.DvVac"] = new[] { ReckoningBases.LiveRun },
+                ["StageDeltaVSummary.TotalDvVac"] = new[] { ReckoningBases.LiveRun },
                 // A coast moves the phase and a burn moves every element, so the phase carries both.
                 ["VesselOrbit.MeanAnomalyAtEpoch"] = new[]
                 {
                     ReckoningBases.KeplerPropagation,
-                    ReckoningBases.PoweredIntegration,
                     ReckoningBases.LiveRun,
                 },
                 // A coast across a change of sphere of influence moves the body and the elements with it, so the elements carry both.
                 ["VesselOrbit.Sma"] = new[]
                 {
                     ReckoningBases.KeplerPropagation,
-                    ReckoningBases.PoweredIntegration,
                     ReckoningBases.LiveRun,
                 },
                 ["VesselOrbitTruth.Position"] = new[] { ReckoningBases.LiveRun },

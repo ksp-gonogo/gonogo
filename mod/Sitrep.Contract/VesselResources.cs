@@ -100,6 +100,7 @@ public class VesselResources
     /// you expect. Empty, never null, for a vessel carrying none of the
     /// reported resources.
     /// </summary>
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public Dictionary<string, ResourceAmount> Resources { get; set; } = new();
 
     /// <summary>

@@ -27,15 +27,18 @@ public class VesselPropulsion
 {
     /// <summary>The vessel's total mass including resources, in tonnes (KSP's <c>Vessel.totalMass</c>).</summary>
     [SitrepUnit(Units.Tonnes)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double TotalMass { get; set; }
 
     /// <summary>The vessel's mass without resources, in tonnes: the sum of every part's <c>Part.mass</c>.</summary>
     [SitrepUnit(Units.Tonnes)]
     [SitrepSampleKind(SampleKind.Discrete)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts", Stepped = true)]
     public double DryMass { get; set; }
 
     /// <summary>The thrust every engine on the vessel is producing now, in kN (the sum of <c>ModuleEngines.finalThrust</c>). Zero when nothing is firing.</summary>
     [SitrepUnit(Units.Kilonewtons)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double CurrentThrust { get; set; }
 
     /// <summary>
@@ -45,6 +48,7 @@ public class VesselPropulsion
     /// this is not the vessel's rated maximum.
     /// </summary>
     [SitrepUnit(Units.Kilonewtons)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double AvailableThrust { get; set; }
 
     /// <summary>
@@ -64,6 +68,7 @@ public class VesselPropulsion
     /// are cold.</para>
     /// </summary>
     [SitrepUnit(Units.KilogramsPerSecond)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? MassFlow { get; set; }
 
     /// <summary>

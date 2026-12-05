@@ -30,10 +30,12 @@ public class VesselFlight
 {
     /// <summary>Latitude of the vessel's position on its reference body, degrees (KSP's <c>Vessel.latitude</c>). Present means valid: there is no <c>(0,0)</c> no-data placeholder, and absence is the whole channel being unavailable.</summary>
     [SitrepUnit(Units.Degrees)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double Latitude { get; set; }
 
     /// <summary>Longitude of the vessel's position on its reference body, degrees (KSP's <c>Vessel.longitude</c>, passed through without normalising its range). Same presence rule as <see cref="Latitude"/>.</summary>
     [SitrepUnit(Units.Degrees)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double Longitude { get; set; }
 
     /// <summary>Altitude above sea level, metres (KSP's <c>Vessel.altitude</c>).</summary>
@@ -51,9 +53,8 @@ public class VesselFlight
     // trackingStation.bodies again, for the atmosphere depth: that depth is the boundary between the two
     // models, and without it neither knows which regime it is in.
     [SitrepReckonable(ReckoningBases.RateIntegration, "verticalSpeed", "gForce", "@trackingStation.bodies")]
-    // Under thrust the conic and the descent both stand down; the burn model carries the altitude off its integrated state, banded the way vessel.orbit's elements are.
-    [SitrepReckonable(ReckoningBases.PoweredIntegration, "@vessel.orbit", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
     [SitrepDisplayName("Altitude (sea level)")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double AltitudeAsl { get; set; }
 
     /// <summary>
@@ -81,6 +82,7 @@ public class VesselFlight
 
     /// <summary>Metres per second (KSP's <c>Vessel.verticalSpeed</c>), signed: negative is descending.</summary>
     [SitrepUnit(Units.MetresPerSecond)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double VerticalSpeed { get; set; }
 
     /// <summary>
@@ -90,6 +92,7 @@ public class VesselFlight
     /// craft in a prograde orbit moves more slowly than the ground below it turns.
     /// </summary>
     [SitrepUnit(Units.MetresPerSecond)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double SurfaceSpeed { get; set; }
 
     /// <summary>
@@ -100,26 +103,30 @@ public class VesselFlight
     // The vis-viva speed falls out of the elements and mu alone. No body radius, so trackingStation.bodies
     // is NOT declared: an input a model does not use is a false promise the gate cannot catch.
     [SitrepReckonable(ReckoningBases.KeplerPropagation, "@vessel.orbit")]
-    [SitrepReckonable(ReckoningBases.PoweredIntegration, "@vessel.orbit", "@vessel.propulsion", "@dv.stages", "@vessel.structure", "@trackingStation.bodies")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double OrbitalSpeed { get; set; }
 
     /// <summary>Multiples of standard gravity (KSP's <c>Vessel.geeForce</c>).</summary>
     [SitrepUnit(Units.GForce)]
     [SitrepDisplayName("G-force")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double GForce { get; set; }
 
     /// <summary>Dynamic pressure on the vessel, kilopascals (KSP's <c>Vessel.dynamicPressurekPa</c>). <c>0</c> outside an atmosphere.</summary>
     [SitrepUnit(Units.Kilopascals)]
     [SitrepDisplayName("Dynamic pressure")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double DynamicPressureKPa { get; set; }
 
     /// <summary>Mach number (KSP's <c>Vessel.mach</c>), dimensionless.</summary>
     [SitrepUnit(Units.Dimensionless)]
     [SitrepDisplayName("Mach number")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double Mach { get; set; }
 
     /// <summary>Atmospheric density at the vessel's position, kg/m³ (KSP's <c>Vessel.atmDensity</c>).</summary>
     [SitrepUnit(Units.KilogramsPerCubicMetre)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double AtmDensity { get; set; }
 
     /// <summary>Skin/ambient external temperature the vessel is exposed to, Kelvin (Vessel.externalTemperature).</summary>
@@ -128,6 +135,7 @@ public class VesselFlight
 
     /// <summary>Ambient atmospheric temperature at the vessel's position, Kelvin (Vessel.atmosphericTemperature).</summary>
     [SitrepUnit(Units.Kelvin)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.propulsion")]
     public double AtmosphericTemperature { get; set; }
 
     /// <summary>The payload's provenance (<c>"vessel:&lt;guid&gt;"</c>).</summary>

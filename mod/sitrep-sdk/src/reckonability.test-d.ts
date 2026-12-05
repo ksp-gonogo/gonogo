@@ -55,7 +55,35 @@ type _DockFields = Expect<
   >
 >;
 type _FlightFields = Expect<
-  Equal<ReckonableFields<"vessel.flight">, "altitudeAsl" | "orbitalSpeed">
+  Equal<
+    ReckonableFields<"vessel.flight">,
+    | "latitude"
+    | "longitude"
+    | "altitudeAsl"
+    | "verticalSpeed"
+    | "surfaceSpeed"
+    | "orbitalSpeed"
+    | "gForce"
+    | "dynamicPressureKPa"
+    | "mach"
+    | "atmDensity"
+    | "atmosphericTemperature"
+  >
+>;
+type _PropulsionFields = Expect<
+  Equal<
+    ReckonableFields<"vessel.propulsion">,
+    "totalMass" | "dryMass" | "currentThrust" | "availableThrust" | "massFlow"
+  >
+>;
+type _ResourceFields = Expect<
+  Equal<ReckonableFields<"vessel.resources">, "resources">
+>;
+type _DvSummaryFields = Expect<
+  Equal<
+    ReckonableFields<"dv.summary">,
+    "stageCount" | "totalDvVac" | "totalDvActual"
+  >
 >;
 type _OrbitTruthFields = Expect<
   Equal<ReckonableFields<"vessel.orbit.truth">, "position" | "velocity">
@@ -78,6 +106,8 @@ type _OrbitFields = Expect<
     | "argPe"
     | "meanAnomalyAtEpoch"
     | "epoch"
+    | "timeToAp"
+    | "timeToPe"
     | "mu"
   >
 >;

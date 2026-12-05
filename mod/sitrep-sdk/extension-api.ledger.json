@@ -49165,6 +49165,10 @@
         "note": "New: one resource's total at an instant of a run (max)"
       },
       {
+        "key": "sitrep-sdk ./spine LIVE_RUN_FIGURES",
+        "note": "New: the names of the figures a live run holds beside the craft's path"
+      },
+      {
         "key": "sitrep-sdk ./spine LIVE_RUN_INPUT",
         "note": "The input a reckoning declined for want of a live run names"
       },
@@ -49205,12 +49209,24 @@
         "note": "True when a live run ended for want of the time asked of it, so a run flown from newer readings goes further"
       },
       {
+        "key": "sitrep-sdk ./spine LiveRun#events?",
+        "note": "New: the events the live run predicts, in the order they happen"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#figuresAt?",
+        "note": "New: the figures the live run holds at an instant, optional so a run without them still reads"
+      },
+      {
         "key": "sitrep-sdk ./spine LiveRun#gaps",
         "note": "The simulation of the craft flown from its latest readings that vessel.flight and vessel.orbit read their modelled values from"
       },
       {
         "key": "sitrep-sdk ./spine LiveRun#notKnown?",
         "note": "Why no live run could be flown from the readings, when none could"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRun#outcome?",
+        "note": "New: how the live run ends"
       },
       {
         "key": "sitrep-sdk ./spine LiveRun#spreadAt",
@@ -49243,6 +49259,42 @@
       {
         "key": "sitrep-sdk ./spine LiveRunDelay",
         "note": "What the live run states of the signal delay at an instant: a delay with its route, no link open, or not known with a reason"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent#altitude?",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent#kind",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent#resource?",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent#stage?",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent#ut",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunFigure",
+        "note": "New: the names of the figures a live run holds beside the craft's path"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunFigures",
+        "note": "New: the figures a live run holds at one instant, with resource amounts and the stages left to burn"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunOutcome",
+        "note": "New: how the live run ends, as an impact or an orbit"
       },
       {
         "key": "sitrep-sdk ./spine LiveRunSpread",
@@ -49541,6 +49593,10 @@
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
       },
       {
+        "key": "sitrep-sdk ./spine RelayedRun#events?",
+        "note": "New: the events the live run predicts, in the order they happen"
+      },
+      {
         "key": "sitrep-sdk ./spine RelayedRun#gaps",
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
       },
@@ -49551,6 +49607,10 @@
       {
         "key": "sitrep-sdk ./spine RelayedRun#notKnown?",
         "note": "RelayedRun: documented on the testing surface, where a recorded live run is read in a widget test"
+      },
+      {
+        "key": "sitrep-sdk ./spine RelayedRun#outcome?",
+        "note": "New: how the live run ends"
       },
       {
         "key": "sitrep-sdk ./spine RelayedRun#regime",
@@ -49805,8 +49865,16 @@
         "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
+        "key": "sitrep-sdk ./spine SampleColumns#dvStages?",
+        "note": "New: the stages left to burn at each sample"
+      },
+      {
         "key": "sitrep-sdk ./spine SampleColumns#ecc",
         "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#figures?",
+        "note": "New: the run's figures at each sample, one column a figure"
       },
       {
         "key": "sitrep-sdk ./spine SampleColumns#inc",
@@ -49831,6 +49899,10 @@
       {
         "key": "sitrep-sdk ./spine SampleColumns#place?",
         "note": "SampleColumns: part of the relayed form of a flown live run, which now also carries the craft's place for the orbit truth"
+      },
+      {
+        "key": "sitrep-sdk ./spine SampleColumns#resources?",
+        "note": "New: each resource's amount and capacity at each sample"
       },
       {
         "key": "sitrep-sdk ./spine SampleColumns#sma",
@@ -50037,6 +50109,10 @@
         "note": "New: the fields of a Topic an instant answers"
       },
       {
+        "key": "sitrep-sdk ./spine answeredRows",
+        "note": "New: the rows of a Topic a run answers"
+      },
+      {
         "key": "sitrep-sdk ./spine arcSpan",
         "note": "The span a curve's arc runs over, worked out without stepping the orbit"
       },
@@ -50071,6 +50147,10 @@
       {
         "key": "sitrep-sdk ./spine exitScreenMode",
         "note": "Takes this screen out of the mode it entered by itself"
+      },
+      {
+        "key": "sitrep-sdk ./spine figuresAtColumns",
+        "note": "New: the figures a relayed run holds at an instant, read from its columns"
       },
       {
         "key": "sitrep-sdk ./spine figuresOf",
@@ -50191,10 +50271,6 @@
       {
         "key": "sitrep-sdk ./spine planOf",
         "note": "The plan a telemetry overlay holds, as an augment's planning component is given it"
-      },
-      {
-        "key": "sitrep-sdk ./spine answeredRows",
-        "note": "New: the rows of a Topic a run answers"
       },
       {
         "key": "sitrep-sdk ./spine pressureFromProfile",
@@ -50551,6 +50627,10 @@
       {
         "key": "sitrep-sdk ./spine ~ModeTimeline#start",
         "note": "Reached through the spine now that the mode timeline hook returns it"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~NullableFigure",
+        "note": "New: the names of the figures a live run holds beside the craft's path"
       },
       {
         "key": "sitrep-sdk ./spine ~ObjectiveMapper",
@@ -51137,6 +51217,10 @@
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
       },
       {
+        "key": "sitrep-sdk ./testing RelayedRun#events?",
+        "note": "New: the events the live run predicts, in the order they happen"
+      },
+      {
         "key": "sitrep-sdk ./testing RelayedRun#gaps",
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
       },
@@ -51147,6 +51231,10 @@
       {
         "key": "sitrep-sdk ./testing RelayedRun#notKnown?",
         "note": "RelayedRun: documented on the testing surface, where a recorded live run is read in a widget test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#outcome?",
+        "note": "New: how the live run ends"
       },
       {
         "key": "sitrep-sdk ./testing RelayedRun#regime",
@@ -51577,12 +51665,24 @@
         "note": "reachable from the testing entry through the type orbitLiveRun returns"
       },
       {
+        "key": "sitrep-sdk ./testing ~LiveRun#events?",
+        "note": "New: the events the live run predicts, in the order they happen"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#figuresAt?",
+        "note": "New: the figures the live run holds at an instant, optional so a run without them still reads"
+      },
+      {
         "key": "sitrep-sdk ./testing ~LiveRun#gaps",
         "note": "reachable from the testing entry through the type orbitLiveRun returns"
       },
       {
         "key": "sitrep-sdk ./testing ~LiveRun#notKnown?",
         "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRun#outcome?",
+        "note": "New: how the live run ends"
       },
       {
         "key": "sitrep-sdk ./testing ~LiveRun#spreadAt",
@@ -51615,6 +51715,42 @@
       {
         "key": "sitrep-sdk ./testing ~LiveRunDelay",
         "note": "The delay a recorded live run states along the route home, or why it states none"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#altitude?",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#kind",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#resource?",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#stage?",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#ut",
+        "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunFigure",
+        "note": "New: the names of the figures a live run holds beside the craft's path"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunFigures",
+        "note": "New: the figures a live run holds at one instant, with resource amounts and the stages left to burn"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunOutcome",
+        "note": "New: how the live run ends, as an impact or an orbit"
       },
       {
         "key": "sitrep-sdk ./testing ~LiveRunSpread",
@@ -51727,6 +51863,10 @@
       {
         "key": "sitrep-sdk ./testing ~ModeSectionProps#reportStatus",
         "note": "The props a mode's section is given, to report its state"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~NullableFigure",
+        "note": "New: the names of the figures a live run holds beside the craft's path"
       },
       {
         "key": "sitrep-sdk ./testing ~ObjectiveMapper",
@@ -52417,8 +52557,16 @@
         "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
+        "key": "sitrep-sdk ./testing ~SampleColumns#dvStages?",
+        "note": "New: the stages left to burn at each sample"
+      },
+      {
         "key": "sitrep-sdk ./testing ~SampleColumns#ecc",
         "note": "~SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#figures?",
+        "note": "New: the run's figures at each sample, one column a figure"
       },
       {
         "key": "sitrep-sdk ./testing ~SampleColumns#inc",
@@ -52443,6 +52591,10 @@
       {
         "key": "sitrep-sdk ./testing ~SampleColumns#place?",
         "note": "~SampleColumns: part of the relayed form of a flown live run, which now also carries the craft's place for the orbit truth"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SampleColumns#resources?",
+        "note": "New: each resource's amount and capacity at each sample"
       },
       {
         "key": "sitrep-sdk ./testing ~SampleColumns#sma",

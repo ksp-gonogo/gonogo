@@ -44,10 +44,12 @@ public class StageDeltaVEntry
 {
     /// <summary><c>DeltaVStageInfo.stage</c>: the stage number this entry describes.</summary>
     [SitrepUnit(Units.Id)]
+    [SitrepEntryKey]
     public int? Stage { get; set; }
 
     /// <summary><c>DeltaVStageInfo.deltaVinVac</c>: stage ΔV in vacuum (m/s).</summary>
     [SitrepUnit(Units.MetresPerSecond)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? DvVac { get; set; }
 
     /// <summary><c>DeltaVStageInfo.deltaVatASL</c>: stage ΔV at sea level (m/s).</summary>
@@ -56,10 +58,12 @@ public class StageDeltaVEntry
 
     /// <summary><c>DeltaVStageInfo.deltaVActual</c>: stage ΔV at the current situation (m/s).</summary>
     [SitrepUnit(Units.MetresPerSecond)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? DvActual { get; set; }
 
     /// <summary><c>DeltaVStageInfo.stageBurnTime</c>: full-throttle burn time for the stage (s).</summary>
     [SitrepUnit(Units.Seconds)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? BurnTime { get; set; }
 
     /// <summary><c>DeltaVStageInfo.TWRVac</c>: thrust-to-weight ratio in vacuum.</summary>
@@ -76,6 +80,7 @@ public class StageDeltaVEntry
 
     /// <summary><c>DeltaVStageInfo.thrustVac</c>: stage thrust in vacuum (kN).</summary>
     [SitrepUnit(Units.Kilonewtons)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? ThrustVac { get; set; }
 
     /// <summary><c>DeltaVStageInfo.thrustASL</c>: stage thrust at sea level (kN).</summary>
@@ -84,14 +89,17 @@ public class StageDeltaVEntry
 
     /// <summary><c>DeltaVStageInfo.thrustActual</c>: stage thrust at the current situation (kN).</summary>
     [SitrepUnit(Units.Kilonewtons)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? ThrustActual { get; set; }
 
     /// <summary><c>DeltaVStageInfo.startMass</c>: stage start mass (tonnes).</summary>
     [SitrepUnit(Units.Tonnes)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? StartMass { get; set; }
 
     /// <summary><c>DeltaVStageInfo.endMass</c>: stage end (burnout) mass (tonnes).</summary>
     [SitrepUnit(Units.Tonnes)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? EndMass { get; set; }
 
     /// <summary><c>DeltaVStageInfo.dryMass</c>: stage dry mass (tonnes).</summary>
@@ -116,6 +124,7 @@ public class StageDeltaVEntry
     /// although the wire never carries null.
     /// </internal>
     /// </summary>
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public Dictionary<string, ResourceAmount>? Resources { get; set; }
 }
 
@@ -143,10 +152,12 @@ public class StageDeltaVSummary
 {
     /// <summary><c>VesselDeltaV.OperatingStageInfo.Count</c>: the number of ΔV-producing stages.</summary>
     [SitrepUnit(Units.Count)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts", Stepped = true)]
     public int? StageCount { get; set; }
 
     /// <summary><c>VesselDeltaV.TotalDeltaVVac</c>: total vessel ΔV in vacuum (m/s).</summary>
     [SitrepUnit(Units.MetresPerSecond)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? TotalDvVac { get; set; }
 
     /// <summary><c>VesselDeltaV.TotalDeltaVASL</c>: total vessel ΔV at sea level (m/s).</summary>
@@ -155,6 +166,7 @@ public class StageDeltaVSummary
 
     /// <summary><c>VesselDeltaV.TotalDeltaVActual</c>: total vessel ΔV at the current situation (m/s).</summary>
     [SitrepUnit(Units.MetresPerSecond)]
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double? TotalDvActual { get; set; }
 
     /// <summary><c>VesselDeltaV.TotalBurnTime</c>: total full-throttle burn time across all stages (s).</summary>

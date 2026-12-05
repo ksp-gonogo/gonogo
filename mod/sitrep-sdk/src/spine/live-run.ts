@@ -81,6 +81,125 @@ export type LiveRunDelay =
       notKnown: string;
     };
 
+/** The figures of a live run that are one number at an instant, by the name the run's readers know each by. */
+export const LIVE_RUN_FIGURES = [
+  "latitude",
+  "longitude",
+  "verticalSpeed",
+  "surfaceSpeed",
+  "gForce",
+  "dynamicPressureKPa",
+  "mach",
+  "atmDensity",
+  "atmosphericTemperature",
+  "timeToAp",
+  "timeToPe",
+  "totalMass",
+  "dryMass",
+  "currentThrust",
+  "availableThrust",
+  "massFlow",
+  "throttle",
+  "pitchInput",
+  "yawInput",
+  "rollInput",
+  "heading",
+  "pitch",
+  "angleOfAttack",
+  "currentStage",
+  "partCount",
+  "stageCount",
+  "totalDvVac",
+  "totalDvActual",
+] as const;
+
+/** One figure of {@link LIVE_RUN_FIGURES}. */
+export type LiveRunFigure = (typeof LIVE_RUN_FIGURES)[number];
+
+/** The figures a run states as `null` where the craft has none: no apsis ahead, or no movement through the air. */
+type NullableFigure = "timeToAp" | "timeToPe" | "angleOfAttack";
+
+/**
+ * What a live run holds of the craft at one instant beside its state: where it
+ * is over the ground, how it moves through the air, its mass and thrust, what
+ * its controls are held at, where it points, its resources and the Δv left in
+ * each stage. A figure the run does not hold at the instant is absent.
+ * Returned by {@link LiveRun.figuresAt}.
+ *
+ * Degrees for `latitude`, `longitude`, `heading`, `pitch` and
+ * `angleOfAttack`; metres a second for the speeds; kilopascals for
+ * `dynamicPressureKPa`; kilograms a cubic metre for `atmDensity`; kelvin for
+ * `atmosphericTemperature`; seconds for `timeToAp` and `timeToPe`; tonnes
+ * for the masses and tonnes a second for `massFlow`; kilonewtons for the
+ * thrusts; metres a second for the Δv totals.
+ *
+ * @category Reckoners
+ */
+export type LiveRunFigures = {
+  readonly [Figure in Exclude<LiveRunFigure, NullableFigure>]?: number;
+} & {
+  readonly [Figure in NullableFigure]?: number | null;
+} & {
+  /** Units of each resource on the craft and how many it could hold, by resource name. A resource whose amount the run does not know is left out. */
+  readonly resources?: Readonly<
+    Record<string, { current: number; max: number }>
+  >;
+  /** One entry per stage still to burn, each holding the figures of a `dv.stages` entry by field name. */
+  readonly dvStages?: readonly Readonly<Record<string, unknown>>[];
+};
+
+/**
+ * How a live run ends, where it ends at something the craft does: it comes
+ * down, with when, where and how fast, or it is left on an orbit, with the
+ * orbit's apsides and inclination. Returned as {@link LiveRun.outcome}.
+ *
+ * @category Reckoners
+ */
+export type LiveRunOutcome =
+  | {
+      kind: "impact";
+      /** Game time, in seconds. */
+      ut: number;
+      /** Degrees. */
+      latitude: number;
+      longitude: number;
+      /** Metres a second over the ground. */
+      speed: number;
+      /** The index in `trackingStation.bodies` of the body the craft comes down on, where the game lists it. */
+      bodyIndex?: number;
+      /** Metres a second the craft survives touching down at, where the game states it. */
+      touchdownLimit?: number;
+    }
+  | {
+      kind: "orbit";
+      ut: number;
+      bodyIndex?: number;
+      /** Metres above the body's datum, or `null` for a path that does not close. */
+      apoapsis: number | null;
+      periapsis: number;
+      /** Degrees. */
+      inclination: number;
+    };
+
+/**
+ * One thing a live run predicts happens to the craft: a stage firing, a
+ * parachute opening, the highest point of the flight, or a resource whose
+ * amount stops being known. Returned in {@link LiveRun.events}.
+ *
+ * @category Reckoners
+ */
+export interface LiveRunEvent {
+  kind: "stage" | "parachute" | "apex" | "resource-unknown";
+  /** Game time, in seconds. */
+  ut: number;
+  /** The stage fired, for a stage. */
+  stage?: number;
+  /** Metres above sea level, for the highest point. */
+  altitude?: number;
+  /** The resource's name, for a resource whose amount stops being known. */
+  resource?: string;
+}
+
 /**
  * The most each modelled figure of a live run has differed from the readings
  * that came in at a lead time of the run's age or less, in the figure's own
@@ -130,6 +249,15 @@ export interface LiveRun {
   readonly gaps: readonly string[];
   /** The craft's state at `ut`, or `undefined` outside the span the run covers. */
   stateAt(ut: number): LiveRunState | undefined;
+  /**
+   * The run's other figures of the craft at `ut`, or `undefined` where the
+   * run carries none or does not cover that instant.
+   */
+  figuresAt?(ut: number): LiveRunFigures | undefined;
+  /** How the run ends, where it ends at the craft coming down or being left on an orbit. Absent while the craft is still flying at the end, or at rest. */
+  readonly outcome?: LiveRunOutcome;
+  /** What the run predicts happens to the craft, in the order it happens. Absent where the run carries none. */
+  readonly events?: readonly LiveRunEvent[];
   /**
    * The amount a store the prediction models keep, such as the science a lab
    * holds, has at `ut`, or `undefined` where the run holds no such store or

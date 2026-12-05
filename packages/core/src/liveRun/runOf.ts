@@ -1,5 +1,10 @@
 import type { PredictionRun, Vec3 } from "@ksp-gonogo/prediction";
-import { type LiveRun, stateAtEpoch } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type LiveRun,
+  type LiveRunEvent,
+  type LiveRunOutcome,
+  stateAtEpoch,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { type DelayColumns, delayAtColumns } from "./delay";
 import {
   type RegimeInputs,
@@ -8,7 +13,7 @@ import {
 } from "./envelope";
 import { reasons } from "./reasons";
 import type { RelayedRun } from "./relay";
-import { columnsOf, stateAtColumns } from "./samples";
+import { columnsOf, figuresAtColumns, stateAtColumns } from "./samples";
 import { type StoreColumns, storeAtColumns } from "./stores";
 import { type TargetColumns, targetAtColumns } from "./target";
 
@@ -125,11 +130,87 @@ export interface LiveRunFlown extends LiveRun {
   relayed(): RelayedRun;
 }
 
+/** How the run ends, where it ends at the craft coming down or being left on an orbit inside the span the run is known over. */
+function outcomeOf(made: RunMade, span: number): LiveRunOutcome | undefined {
+  const { outcome } = made.run;
+  if (outcome.t > span + 1e-9) return undefined;
+  const index =
+    outcome.kind === "impact" || outcome.kind === "orbit"
+      ? made.indexOfBody(outcome.body ?? made.run.samples[0]?.body ?? "")
+      : undefined;
+  const body = index === undefined ? {} : { bodyIndex: index };
+  if (outcome.kind === "impact")
+    return {
+      kind: "impact",
+      ut: made.baseUt + outcome.t,
+      latitude: outcome.latitude,
+      longitude: outcome.longitude,
+      speed: outcome.speed,
+      ...body,
+      ...(outcome.touchdownLimit === undefined
+        ? {}
+        : { touchdownLimit: outcome.touchdownLimit }),
+    };
+  if (outcome.kind === "orbit")
+    return {
+      kind: "orbit",
+      ut: made.baseUt + outcome.t,
+      ...body,
+      apoapsis: Number.isFinite(outcome.apoapsis) ? outcome.apoapsis : null,
+      periapsis: outcome.periapsis,
+      inclination: outcome.inclination,
+    };
+  return undefined;
+}
+
+/** What the run predicts happens to the craft inside the span it is known over, in the order it happens. */
+function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
+  const { run, baseUt } = made;
+  const events: LiveRunEvent[] = [
+    ...run.stages.map(
+      (mark): LiveRunEvent => ({
+        kind: "stage",
+        ut: baseUt + mark.t,
+        stage: mark.stage,
+      }),
+    ),
+    ...(run.parachutes ?? []).map(
+      (mark): LiveRunEvent => ({ kind: "parachute", ut: baseUt + mark.t }),
+    ),
+    ...(run.apex.t > 0
+      ? [
+          {
+            kind: "apex",
+            ut: baseUt + run.apex.t,
+            altitude: run.apex.altitude,
+          } satisfies LiveRunEvent,
+        ]
+      : []),
+    ...(run.unknown ?? []).map(
+      (lost): LiveRunEvent => ({
+        kind: "resource-unknown",
+        ut: baseUt + lost.from,
+        resource: lost.resource,
+      }),
+    ),
+  ];
+  return events
+    .filter((event) => event.ut - baseUt <= span + 1e-9)
+    .sort((a, b) => a.ut - b.ut);
+}
+
 /** The run the reckonings of flight and orbit read, from the prediction's main run. */
 export function liveRunOf(made: RunMade): LiveRunFlown {
   const { run, baseUt, envelope, regime } = made;
-  const columns = columnsOf(run.samples, made.indexOfBody, made.toGame);
+  const columns = columnsOf(
+    run.samples,
+    made.indexOfBody,
+    made.toGame,
+    new Map((run.unknown ?? []).map((lost) => [lost.resource, lost.from])),
+  );
   const span = made.cut ? Math.min(run.outcome.t, made.cut.t) : run.outcome.t;
+  const outcome = outcomeOf(made, span);
+  const events = eventsOf(made, span);
   const terminal =
     made.cut !== undefined ||
     !made.spanBound ||
@@ -160,6 +241,12 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     gaps: made.gaps,
     terminal,
     stateAt,
+    figuresAt: (ut) =>
+      ut - baseUt > span + 1e-9
+        ? undefined
+        : figuresAtColumns(columns, ut - baseUt),
+    ...(outcome ? { outcome } : {}),
+    ...(events.length > 0 ? { events } : {}),
     unsureAt: (ut) => {
       const state = stateAt(ut);
       const height = straightAt(columns.t, columns.altitudeAsl, ut - baseUt);
@@ -224,6 +311,8 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
       gaps: made.gaps,
       terminal,
       columns,
+      ...(outcome ? { outcome } : {}),
+      ...(events.length > 0 ? { events } : {}),
       regime,
       steps: envelope.export(),
     }),

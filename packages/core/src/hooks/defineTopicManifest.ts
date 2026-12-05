@@ -20,8 +20,8 @@ import { useTelemetry } from "./useTelemetry";
  *     optionalChannels: ["comms.delay"],       // optional
  *   });
  *
- *   const res = topics.useTelemetry("vessel.resources");   // TopicReading<VesselResources>
- *   const delay = topics.useTelemetry("comms.delay");      // TopicReading<CommsDelay>
+ *   const res = topics.useTelemetry("vessel.resources");   // a Reading of VesselResources
+ *   const delay = topics.useTelemetry("comms.delay");      // a Reading of CommsDelay
  *
  * ## Both arrays read the same, and this is the correction worth reading
  *
@@ -164,8 +164,8 @@ export interface TopicManifest<
  *   });
  *
  *   function PowerSystems() {
- *     const res = useTelemetry("vessel.resources"); // TopicReading<VesselResources>
- *     const delay = useTelemetry("comms.delay");    // TopicReading<CommsDelay>
+ *     const res = useTelemetry("vessel.resources"); // a Reading of VesselResources
+ *     const delay = useTelemetry("comms.delay");    // a Reading of CommsDelay
  *
  *     // Both branch the same way. `pending` is merely unlikely on a required
  *     // channel, not unrepresentable, so neither read is dereferenceable.

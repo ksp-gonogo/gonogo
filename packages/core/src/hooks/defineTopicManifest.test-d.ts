@@ -14,10 +14,7 @@
 //   - an undeclared Topic that becomes an accepted argument fails a membership
 //     `Expect<...>`.
 
-import type {
-  ReckonableReading,
-  TopicReading,
-} from "@ksp-gonogo/sitrep-client";
+import type { ReckonableReading } from "@ksp-gonogo/sitrep-client";
 import type {
   CommsDelay,
   VesselOrbit,
@@ -70,7 +67,7 @@ type _AcOptional = ReturnType<
  * value and is asserted at the bottom of this file.
  */
 export type _AcRequiredIsReading = Expect<
-  Equal<_AcRequired, TopicReading<VesselResources>>
+  Equal<_AcRequired, ReckonableReading<VesselResources, "resources">>
 >;
 /*
  * `vessel.orbit` carries a `[SitrepReckonable]` mark, so it resolves to the
@@ -90,6 +87,8 @@ export type _AcRequired2IsReading = Expect<
       | "argPe"
       | "meanAnomalyAtEpoch"
       | "epoch"
+      | "timeToAp"
+      | "timeToPe"
       | "mu"
     >
   >
@@ -120,7 +119,7 @@ type _PlainOptional = ReturnType<
 >;
 
 export type _PlainRequiredIsReading = Expect<
-  Equal<_PlainRequired, TopicReading<VesselResources>>
+  Equal<_PlainRequired, ReckonableReading<VesselResources, "resources">>
 >;
 export type _PlainOptionalIsReading = Expect<
   Equal<_PlainOptional, ReckonableReading<CommsDelay, "oneWaySeconds">>
@@ -139,7 +138,7 @@ type _RoRequired = ReturnType<
   typeof requiredOnly.useTelemetry<"vessel.resources">
 >;
 export type _RoRequiredIsReading = Expect<
-  Equal<_RoRequired, TopicReading<VesselResources>>
+  Equal<_RoRequired, ReckonableReading<VesselResources, "resources">>
 >;
 
 // ── Reading an UNDECLARED Topic is a compile error ──────────────────────────────────
@@ -206,6 +205,8 @@ export type _DerivedWireReadIsReading = Expect<
       | "argPe"
       | "meanAnomalyAtEpoch"
       | "epoch"
+      | "timeToAp"
+      | "timeToPe"
       | "mu"
     >
   >

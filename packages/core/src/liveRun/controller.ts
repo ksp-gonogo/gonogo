@@ -747,6 +747,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
       bodies.bodies.find((b) => b.name === name)?.index;
     const throttleHeld = hold.throttle;
     const aboutName = about?.name ?? input.body.name;
+    /* What the models that flew the run leave out, one sentence each. Every run of one flight is flown by the same models, so the last answer speaks for all of them. */
+    let leftOut: readonly string[] = [];
     /** The main run of the craft flown over `ground`, or why none could be. */
     const flown = async (ground: number | undefined) => {
       const answer = await context.client.predict({
@@ -759,6 +761,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
         batches: 0,
         maxTime: span.seconds,
       });
+      if (answer)
+        leftOut = [...(answer.modelGaps ?? []), ...(answer.aeroGaps ?? [])].map(
+          (gap) => gap.label,
+        );
       return answer?.runs[answer.centre];
     };
     type Flown = NonNullable<Awaited<ReturnType<typeof flown>>>;
@@ -821,7 +827,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         baseUt: base,
         spanReason: span.reason,
         spanBound: run.outcome.kind === "flying",
-        gaps: [],
+        gaps: leftOut,
         indexOfBody: indexOf,
         envelope,
         regime: {

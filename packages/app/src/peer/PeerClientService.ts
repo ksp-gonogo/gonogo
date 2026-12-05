@@ -1,10 +1,16 @@
 import {
   applyPlanningShareDelta,
+  isRunHead,
+  isRunTail,
+  joinRun,
   type PlanningInput,
   type PlanningShared,
+  partRun,
   planningShareDeltaFromWire,
   planningToWire,
   type RelayedRun,
+  type RunHead,
+  type RunTail,
   runFromRelay,
   safeRandomUuid,
 } from "@ksp-gonogo/core";
@@ -102,6 +108,9 @@ function isPeerJsError(e: unknown): e is PeerJsError {
  * masquerade as a host outage, and so a host id that's a substring of
  * some other peer id can't false-positive either.
  */
+/** Why a run ends where it does on a station that has been sent its first pieces and not yet its last. */
+const RUN_STILL_ARRIVING = "loading from host";
+
 const PEER_UNAVAILABLE_PREFIX = "Could not connect to peer ";
 
 /**
@@ -2420,6 +2429,14 @@ export class PeerClientService {
             this.takeRunPatch(run);
             return;
           }
+          if (isRunHead(run)) {
+            this.takeRunHead(run);
+            return;
+          }
+          if (isRunTail(run)) {
+            this.takeRunTail(run);
+            return;
+          }
           if (!isRelayedRun(run)) {
             logger.warn("The host's packed live run held something else");
             return;
@@ -2565,14 +2582,78 @@ export class PeerClientService {
 
   /** The station reads the host's run as if it had flown it, or reads none once the host has none. */
   private takeRun(run: RelayedRun | null): void {
+    this.arrivingRun = null;
     this.heldRun = run;
     setLiveRun(run ? runFromRelay(run) : undefined);
+  }
+
+  /* A run whose later pieces are still to come: the pieces held so far, how far they reach, and which piece is next. */
+  private arrivingRun: {
+    run: RelayedRun;
+    generation: number;
+    until: number;
+    next: number;
+    of: number;
+  } | null = null;
+
+  /** Reads the pieces held so far as a run that ends where they end. */
+  private readArriving(): void {
+    const arriving = this.arrivingRun;
+    if (!arriving) return;
+    if (arriving.next >= arriving.of) {
+      this.takeRun(arriving.run);
+      return;
+    }
+    this.heldRun = arriving.run;
+    setLiveRun(
+      runFromRelay(partRun(arriving.run, arriving.until, RUN_STILL_ARRIVING)),
+    );
+  }
+
+  private takeRunHead(piece: RunHead): void {
+    if (!isRelayedRun(piece.head)) {
+      logger.warn("The host's packed live run held something else");
+      return;
+    }
+    this.arrivingRun = {
+      run: piece.head,
+      generation: piece.head.generation,
+      until: piece.until,
+      next: 1,
+      of: piece.of,
+    };
+    this.readArriving();
+  }
+
+  /** A piece that does not follow the pieces held is left: it belongs to a run this station was not sent the start of, or to one a newer run has taken the place of. */
+  private takeRunTail(piece: RunTail): void {
+    const arriving = this.arrivingRun;
+    if (
+      !arriving ||
+      arriving.generation !== piece.tail ||
+      arriving.next !== piece.index
+    )
+      return;
+    this.arrivingRun = {
+      run: joinRun(arriving.run, piece),
+      generation: arriving.generation,
+      until: piece.until,
+      next: arriving.next + 1,
+      of: arriving.of,
+    };
+    this.readArriving();
   }
 
   /** A change to a run this station does not hold is left: the whole run is on its way to a station that has just joined. */
   private takeRunPatch(patch: RunPatch): void {
     const run = applyRunPatch(this.heldRun, patch);
-    if (run) this.takeRun(run);
+    if (!run) return;
+    if (!this.arrivingRun) {
+      this.takeRun(run);
+      return;
+    }
+    this.arrivingRun = { ...this.arrivingRun, run };
+    this.readArriving();
   }
 
   private takeLayer(msg: Extract<PeerMessage, { type: "mode-layer" }>): void {

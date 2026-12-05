@@ -752,3 +752,147 @@ describe("a published Topic with no entry read", () => {
     });
   });
 });
+
+describe("the figures the live run computes beside the craft's path", () => {
+  function reading<Payload>(topic: string, payload: unknown) {
+    wall = DELAY;
+    const s = store();
+    s.ingest(topic, point(0, payload));
+    s.beginFrame();
+    wall = SHOWN;
+    s.beginFrame();
+    return s.sampleReading<Payload>(topic);
+  }
+
+  const figured = () =>
+    run({
+      figuresAt: (ut) => ({
+        latitude: 1,
+        verticalSpeed: 0 - ut,
+        mach: 2,
+        totalMass: 20 - ut / 10,
+        currentThrust: 0,
+        totalDvVac: 900,
+        stageCount: 1,
+        resources: {
+          LiquidFuel: { current: 100 - ut, max: 100 },
+          Ore: { current: 5, max: 5 },
+        },
+        dvStages: [{ stage: 0, dvVac: 900 - ut, startMass: 20 }],
+      }),
+    });
+
+  it("serves vessel.flight's speed, place and air figures from the run", () => {
+    setLiveRun(figured());
+    const { reckoning } = reading<
+      Record<string, { magnitude: number } | undefined>
+    >("vessel.flight", {
+      ...flight,
+      verticalSpeed: value("m/s", 0),
+      mach: value("1", 0),
+    });
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.modelled.map((m) => m.path)).toEqual(
+      expect.arrayContaining(["latitude", "verticalSpeed", "mach"]),
+    );
+    expect(reckoning.value.verticalSpeed?.magnitude).toBe(-50);
+    expect(reckoning.value.mach?.magnitude).toBe(2);
+  });
+
+  it("serves vessel.propulsion's mass and thrust from the run, over the reading for the rest", () => {
+    setLiveRun(figured());
+    const { reckoning } = reading<
+      Record<string, { magnitude: number } | undefined>
+    >("vessel.propulsion", {
+      totalMass: value("t", 20),
+      currentThrust: value("kN", 200),
+      specificImpulse: value("s", 300),
+    });
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.basis).toBe("live-run");
+    expect(reckoning.modelled.map((m) => m.path).sort()).toEqual([
+      "",
+      "currentThrust",
+      "totalMass",
+    ]);
+    expect(reckoning.value.totalMass?.magnitude).toBe(15);
+    expect(reckoning.value.currentThrust?.magnitude).toBe(0);
+  });
+
+  it("serves the amount of each resource the run and the reading both hold", () => {
+    setLiveRun(figured());
+    const { reckoning } = reading<{
+      resources: Record<string, { current: { magnitude: number } }>;
+    }>("vessel.resources", {
+      resources: {
+        LiquidFuel: {
+          current: value("units", 100),
+          max: value("units", 100),
+          active: true,
+        },
+        Xenon: {
+          current: value("units", 7),
+          max: value("units", 7),
+          active: true,
+        },
+      },
+    });
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.modelled.map((m) => m.path).sort()).toEqual([
+      "",
+      "resources.LiquidFuel.current",
+      "resources.LiquidFuel.max",
+    ]);
+    expect(reckoning.value.resources.LiquidFuel.current.magnitude).toBe(50);
+    expect(reckoning.value.resources.Xenon.current.magnitude).toBe(7);
+    expect(reckoning.value.resources.Ore).toBeUndefined();
+  });
+
+  it("serves dv.stages as the stages the run still has to burn", () => {
+    setLiveRun(figured());
+    const { reckoning } = reading<
+      { stage: number; dvVac: { magnitude: number }; burnTime?: unknown }[]
+    >("dv.stages", [
+      { stage: 1, dvVac: value("m/s", 400), burnTime: value("s", 30) },
+      { stage: 0, dvVac: value("m/s", 900), burnTime: value("s", 60) },
+    ]);
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.value.map((entry) => entry.stage)).toEqual([0]);
+    expect(reckoning.value[0].dvVac.magnitude).toBe(850);
+    expect(reckoning.value[0].burnTime).toBeDefined();
+  });
+
+  it("serves dv.summary's totals from the run", () => {
+    setLiveRun(figured());
+    const { reckoning } = reading<
+      Record<string, { magnitude: number } | number | undefined>
+    >("dv.summary", {
+      stageCount: 2,
+      totalDvVac: value("m/s", 1_300),
+    });
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.value.totalDvVac).toMatchObject({ magnitude: 900 });
+  });
+
+  it("is not known for each of them where the run holds none of the figures", () => {
+    setLiveRun(run());
+    for (const [topic, payload] of [
+      ["vessel.propulsion", { totalMass: value("t", 20) }],
+      [
+        "vessel.resources",
+        {
+          resources: {
+            Xenon: {
+              current: value("units", 7),
+              max: value("units", 7),
+              active: true,
+            },
+          },
+        },
+      ],
+      ["dv.stages", []],
+      ["dv.summary", { stageCount: 2 }],
+    ] as const)
+      expect(reading(topic, payload).reckoning.status, topic).toBe("declined");
+  });
+});

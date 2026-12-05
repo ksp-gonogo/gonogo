@@ -117,7 +117,12 @@ export function instantOfLiveRun(
   if (!state) return undefined;
   const target = run.targetAt?.(ut);
   const delay = run.delayAt?.(ut);
+  const { resources, ...figures } = run.figuresAt?.(ut) ?? {};
   return {
+    ...figures,
+    ...(resources
+      ? { resources: instantResources(resources, new Map(), ut) }
+      : {}),
     ut,
     ...(state.referenceBodyIndex >= 0
       ? { referenceBodyIndex: state.referenceBodyIndex }

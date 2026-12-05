@@ -1,5 +1,6 @@
 import type { DataKey, RelayedRun } from "@ksp-gonogo/core";
 import {
+  cutRun,
   getModes,
   modeOnSeat,
   PerfBudget,
@@ -84,7 +85,7 @@ import {
   STUN_SERVERS,
   stationsSocketUrl,
 } from "./relayAddress";
-import { runPatch } from "./runPatch";
+import { type RunPatch, runPatch } from "./runPatch";
 import { ShareMeter } from "./ShareMeter";
 import { SentOnChange } from "./sentOnChange";
 import type { StationLink } from "./stationLink";
@@ -269,6 +270,42 @@ const LIVE_RUN_BYTES_BUDGET = new PerfBudget({
   windowMs: 1000,
   unit: "bytes",
 });
+
+/** Whether a change to a run a station holds changes any of its samples, which a station is sent nearest first. */
+const changesSamples = ({ set }: RunPatch): boolean =>
+  "columns" in set ||
+  "target" in set ||
+  "stores" in set ||
+  (set.delay !== undefined && "t" in set.delay);
+
+/** Who a run is sent to: how to send, how many receive it, and whether `send` counts what it sends itself, as the broadcast does. */
+interface RunRecipients {
+  send: (msg: PeerMessage) => void;
+  recipients: () => number;
+  counted: boolean;
+}
+
+/** The longest a run's later pieces are spread over, in milliseconds. */
+const LONGEST_RUN_SPREAD_MS = 48_000;
+
+/**
+ * How long to spread the later pieces of a run over: four fifths of the
+ * longest time between the last few runs, so the last piece lands before the
+ * next run is due. A first run, with nothing to go by, is not spread.
+ */
+class RunSpread {
+  private last: number | undefined;
+  private readonly apart: number[] = [];
+
+  next(now: number): number {
+    if (this.last !== undefined) {
+      this.apart.push(now - this.last);
+      if (this.apart.length > 3) this.apart.shift();
+    }
+    this.last = now;
+    return Math.min(LONGEST_RUN_SPREAD_MS, 0.8 * Math.max(0, ...this.apart));
+  }
+}
 
 /**
  * What the host sends its stations of the planning run it flies, per second,
@@ -2103,12 +2140,22 @@ export class PeerHostService {
     if (this.connections.size === 0) return;
     const patch = held && run ? runPatch(held, run) : undefined;
     if (held && run && !patch) return;
+    const everyone = {
+      send: (msg: PeerMessage) => this.broadcast(msg),
+      recipients: () => this.connections.size,
+      counted: true,
+    };
+    if (run && (!patch || changesSamples(patch))) {
+      const now = this.layerNow();
+      const spread = this.runSpread.next(now);
+      await this.streamRun(run, everyone, spread, false);
+      return;
+    }
+    if (!run) this.runStream = null;
     await this.sendRunMessage(
       patch ?? run,
       patch ? { type: "live-run-patch", patch } : { type: "live-run", run },
-      (msg) => this.broadcast(msg),
-      () => this.connections.size,
-      true,
+      everyone,
     );
   }
 
@@ -2117,25 +2164,77 @@ export class PeerHostService {
     this.runQueue = this.runQueue.then(async () => {
       const run = this.sentRun;
       if (!run) return;
-      await this.sendRunMessage(
+      await this.streamRun(
         run,
-        { type: "live-run", run },
-        (msg) => conn.send(msg),
-        () => 1,
-        false,
+        {
+          send: (msg) => conn.send(msg),
+          recipients: () => 1,
+          counted: false,
+        },
+        0,
+        true,
       );
     });
   }
 
-  /** Sends `content` packed where this browser can, as `plain` where it cannot, each piece once the run's own budget has room for it. */
+  /* The run whose later pieces are going out to every station, which a newer run takes the place of. */
+  private runStream: RelayedRun | null = null;
+  private readonly runSpread = new RunSpread();
+
+  /**
+   * Sends `run` nearest first: the piece that holds the samples just ahead of
+   * the craft at once, and each later piece in its turn across `spreadMs`, so
+   * a station reads the near part as soon as the first piece lands and what it
+   * is sent of a run is level between one run and the next. The later pieces
+   * of a run sent to every station go out beside whatever is sent after it,
+   * and stop when a newer run starts.
+   */
+  private async streamRun(
+    run: RelayedRun,
+    to: RunRecipients,
+    spreadMs: number,
+    inTurn: boolean,
+  ): Promise<void> {
+    const whole: PeerMessage = { type: "live-run", run };
+    const { head, tails } = cutRun(run);
+    if (!inTurn) this.runStream = tails.length > 0 && canPack() ? run : null;
+    if (tails.length === 0 || !canPack()) {
+      await this.sendRunMessage(run, whole, to);
+      return;
+    }
+    if (!(await this.sendRunMessage(head, whole, to))) return;
+    const rest = async () => {
+      const started = this.layerNow();
+      for (const [k, tail] of tails.entries()) {
+        const due = started + (spreadMs * (k + 1)) / tails.length;
+        while (this.layerNow() < due && (inTurn || this.runStream === run))
+          await this.layerPause(PACING_LOOK_MS);
+        if (!inTurn && this.runStream !== run) return;
+        if (!(await this.sendRunMessage(tail, whole, to))) return;
+      }
+      if (this.runStream === run) this.runStream = null;
+    };
+    if (inTurn) {
+      await rest();
+      return;
+    }
+    void rest().catch((error) => {
+      logger.warn("The rest of a live run could not be sent", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
+
+  /**
+   * Sends `content` packed where this browser can, as `plain` where it cannot,
+   * each piece once the run's own budget has room for it. True when what was
+   * sent was `content`, false when it was `plain` or there was nobody to send to.
+   */
   private async sendRunMessage(
     content: unknown,
     plain: PeerMessage,
-    send: (msg: PeerMessage) => void,
-    recipients: () => number,
-    /** True when `send` is the broadcast, which counts what it sends itself. */
-    counted: boolean,
-  ): Promise<void> {
+    { send, recipients, counted }: RunRecipients,
+  ): Promise<boolean> {
     let gz: Uint8Array | undefined;
     if (content !== null && canPack()) {
       try {
@@ -2145,11 +2244,11 @@ export class PeerHostService {
       }
     }
     const to = recipients();
-    if (to === 0) return;
+    if (to === 0) return false;
     if (!gz) {
       LIVE_RUN_BYTES_BUDGET.record(JSON.stringify(plain).length * to);
       send(plain);
-      return;
+      return false;
     }
     const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
     for (const [index, piece] of cut.entries()) {
@@ -2177,6 +2276,7 @@ export class PeerHostService {
       );
       if (!counted) this.noteSent(bytes);
     }
+    return true;
   }
 
   private planningShare: PlanningShared | null = null;
