@@ -115,6 +115,59 @@ export function runEndUt(
 }
 
 /**
+ * The stretch of game time a chart of the prediction is drawn over: from where
+ * the prediction began to where its centre run ends, as the Timeline's is.
+ * `lastMet` is the last game time a step of the plan is met, which the stretch
+ * reaches at least as far as. `undefined` where neither is known.
+ */
+export function predictionSpan(
+  startUt: number,
+  runEnd: number | undefined,
+  lastMet: number | undefined,
+): { from: number; to: number } | undefined {
+  const ends = [runEnd, lastMet].filter((t): t is number => t !== undefined);
+  return ends.length > 0 ? { from: startUt, to: Math.max(...ends) } : undefined;
+}
+
+const STEP_MARGIN_SHARE = 0.1;
+const STEP_MARGIN_LEAST_S = 5;
+
+/**
+ * The stretch of game time a step's charts are drawn over: the step's own
+ * stretch with a tenth of its length either side, and at least five seconds,
+ * so what led into the step and what followed it can be read. It never reaches
+ * outside `within`, the stretch the prediction covers, where that is known.
+ */
+export function stepWindow(
+  step: { from: number; to: number },
+  within: { from: number; to: number } | undefined,
+): { from: number; to: number } {
+  const margin = Math.max(
+    (step.to - step.from) * STEP_MARGIN_SHARE,
+    STEP_MARGIN_LEAST_S,
+  );
+  return {
+    from: Math.max(
+      step.from - margin,
+      within?.from ?? Number.NEGATIVE_INFINITY,
+    ),
+    to: Math.min(step.to + margin, within?.to ?? Number.POSITIVE_INFINITY),
+  };
+}
+
+/** The game time the prediction's centre run ends at. `undefined` without a ready prediction, and where its run holds no sample and no track point. */
+export function usePredictionEndUt(): number | undefined {
+  const run = usePlanningRun();
+  const centre = usePlanningCentre();
+  const startUt = usePlanningStartUt();
+  if (run.status !== "ready") return undefined;
+  return runEndUt(
+    run.prediction.runs[centre] ?? run.prediction.runs[0],
+    startUt,
+  );
+}
+
+/**
  * The plan's steps as stretches of the prediction's centre run. Empty without
  * a ready prediction. With `unmet`, the step the run ended in without meeting
  * it is included, running to the run's end.

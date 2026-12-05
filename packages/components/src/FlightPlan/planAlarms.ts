@@ -4,7 +4,7 @@ import {
   aboardProgram,
   uploadStepOf,
 } from "./aboardProgram";
-import { useCraftKey, useCraftPlanId } from "./craftPlan";
+import { useCraftKey, useCraftPlanId, useCraftPlanUnsent } from "./craftPlan";
 import type { FlightPlan } from "./plan";
 import { useFlightPlan, useSentPlan } from "./planStore";
 
@@ -50,14 +50,15 @@ export function useAppliedFlightPlan(): FlightPlan | undefined {
 /**
  * The plan the craft being looked at is flying: the applied plan as it was
  * last sent, which edits since have not changed. A plan carried to the craft
- * from the editor, never sent from here, is flown as it stands.
+ * from the editor, never sent from here, is flown as it stands. A plan applied
+ * without being sent is not flown: the craft keeps the plan it was last sent,
+ * or none.
  */
 export function useFlownFlightPlan(): FlightPlan | undefined {
   const applied = useAppliedFlightPlan();
   const sent = useSentPlan(useCraftKey());
-  return applied === undefined
-    ? undefined
-    : sent?.id === applied.id
-      ? sent
-      : applied;
+  const unsent = useCraftPlanUnsent();
+  if (applied === undefined) return undefined;
+  if (unsent) return sent;
+  return sent?.id === applied.id ? sent : applied;
 }

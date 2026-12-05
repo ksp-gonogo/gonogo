@@ -143,6 +143,28 @@ describe("summariseLanding", () => {
     );
     expect(landing.touchdown).toBeUndefined();
     expect(landing.descent).toEqual([]);
+    expect(landing.resting).toBeUndefined();
+  });
+
+  it("says the craft stays at rest for a run held on the ground from start to end", () => {
+    const landing = summariseLanding(
+      run({ outcome: { kind: "resting", t: 60 } }),
+      [],
+      NO_CHUTES,
+    );
+    expect(landing.resting).toBe("ground");
+    expect(landing.touchdown).toBeUndefined();
+  });
+
+  it("says a craft held at rest from the pad stands on the pad", () => {
+    const landing = summariseLanding(
+      run({ outcome: { kind: "resting", t: 60 } }),
+      [],
+      NO_CHUTES,
+      undefined,
+      true,
+    );
+    expect(landing.resting).toBe("pad");
   });
 
   describe("parachutes", () => {

@@ -1887,6 +1887,8 @@ interface RoundOf {
   marksOf: (reading: FramedRun) => PlanningResourceMark[];
   /** The control rules of the models in force, for the bands a run's stretches without control are shown as. */
   controlRulesOf?: () => readonly PredictionControlRule[];
+  /** True for a craft that starts on the pad or runway before launch, which the landing summary says of a run held at rest. */
+  onPad?: boolean;
   /** Set for a craft in the vehicle editor: each ready prediction is kept for the recorder, under this craft name. */
   keepFor?: string;
   /** The comms world the craft's contact is swept in, as it stands now. Absent where contact is not predicted. */
@@ -2434,7 +2436,13 @@ function newRound(of: RoundOf) {
       gaps: prediction ? of.gapsOf(prediction) : NO_GAPS,
       landing:
         prediction && reading && chuteCount !== undefined
-          ? summariseLanding(reading, drawn, chuteCount, groundOf(reading))
+          ? summariseLanding(
+              reading,
+              drawn,
+              chuteCount,
+              groundOf(reading),
+              of.onPad,
+            )
           : undefined,
     });
     of.shown?.();
@@ -3563,6 +3571,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       marksOf: (reading) => marksOf(reading, baseUt, steps),
       controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
       keepFor: craft.name,
+      onPad: true,
       shown: () => settle.shown(next),
       ...(launch
         ? {
@@ -3988,6 +3997,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       gapsOf: (prediction) =>
         gapsFor(prediction, flightBoundGroups(parts, heard.control), steps),
       launchUtOf: () => launchUt,
+      onPad: Number(identity.situation) === Situation.PreLaunch,
       shown: () => settle.shown(next),
       controlRulesOf: () => models.build().flatMap((m) => m.controlRules ?? []),
       marksOf: (reading) =>

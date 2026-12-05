@@ -26,7 +26,12 @@ import {
   useFigureFeed,
 } from "./figures";
 import { progressToward } from "./format";
-import type { PlanPhase } from "./phases";
+import {
+  type PlanPhase,
+  predictionSpan,
+  stepWindow,
+  usePredictionEndUt,
+} from "./phases";
 import type { PlanStep } from "./plan";
 
 /** Whether an entry addressed to `step` is for a step of this kind. */
@@ -92,10 +97,11 @@ function groupBySource(
 }
 
 /**
- * Everything contributed to a step, drawn over the step's own stretch of the
- * prediction: core's charts first, then each mod's under its name, with charts
- * of one subject sharing a plot. Shown on a step's card when the step is
- * opened.
+ * Everything contributed to a step: core's charts first, then each mod's under
+ * its name, with charts of one subject sharing a plot. Each chart is drawn over
+ * the step's own stretch of the prediction and a little either side of it,
+ * with the step's stretch tinted behind the lines, and each reading is of that
+ * stretch. Shown on a step's card when the step is opened.
  */
 export function StepDetail({
   kind,
@@ -113,6 +119,8 @@ export function StepDetail({
   const meters = useStepMeters(kind);
   const startUt = usePlanningStartUt();
   const devices = usePlanningDevices();
+  const span = predictionSpan(startUt, usePredictionEndUt(), phase?.to);
+  const shown = phase ? stepWindow(phase, span) : undefined;
   /* The meters and the line saying a step was not reached rest on the step being met; the figures draw whatever the craft did while it was flown. */
   const met = phase?.unmet ? undefined : phase;
   const stretch = met ? { ...met, devices } : undefined;
@@ -188,9 +196,10 @@ export function StepDetail({
                   <FigureChart
                     key={figure.subject}
                     figure={figure}
-                    from={phase.from}
-                    to={phase.to}
+                    from={shown?.from ?? phase.from}
+                    to={shown?.to ?? phase.to}
                     startUt={startUt}
+                    highlight={phase}
                   />
                 ))
               : null}

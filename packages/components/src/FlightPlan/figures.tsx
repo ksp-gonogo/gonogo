@@ -521,7 +521,8 @@ export function stepBands(
  * minutes into the prediction, a row of names above, no title and no frame.
  * The spread across a prediction's runs is shaded behind each line that has
  * one. Given `phases`, a strip of the steps stands above the plot and each
- * step is tinted behind the lines. Used by a step's detail and by the
+ * step is tinted behind the lines. Given `highlight` in their place, that one
+ * step is tinted and no strip is drawn. Used by a step's detail and by the
  * whole-plan tabs of the Flight Plan.
  */
 export function FigureChart({
@@ -530,6 +531,7 @@ export function FigureChart({
   to,
   startUt,
   phases,
+  highlight,
   height = 120,
   yGutter,
 }: {
@@ -541,6 +543,8 @@ export function FigureChart({
   /** The game time the prediction began, which the axis counts minutes from. */
   startUt: number;
   phases?: readonly PlanPhase[];
+  /** One step whose stretch is tinted behind the lines, with no strip above the plot. */
+  highlight?: PlanPhase;
   height?: number;
   /** The least width of the plot's left margin, so charts stacked over one time axis share their plot edges. */
   yGutter?: number;
@@ -585,7 +589,11 @@ export function FigureChart({
         ]
       : [];
   });
-  const bands = stepBands(phases ?? [], [...lines, ...ranges], startUt);
+  const bands = stepBands(
+    phases ?? (highlight ? [highlight] : []),
+    [...lines, ...ranges],
+    startUt,
+  );
   /* A chart whose every line holds one figure has nothing to read, so it is left out. */
   if (ranges.length === 0 && (lines.length === 0 || lines.every(isFlat)))
     return <>{feeds}</>;

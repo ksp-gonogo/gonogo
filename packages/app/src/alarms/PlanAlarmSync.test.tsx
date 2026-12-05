@@ -1,5 +1,6 @@
 import {
   applyPlan,
+  applyPlanUnsent,
   resetPlanStoreCache,
   savePlan,
   sendPlan,
@@ -182,6 +183,20 @@ describe("the alarms a plan arms on its own", () => {
 
     act(() => sendPlan({ save: "Apollo", craft: "craft-1" }));
     expect(sentSteps()).toEqual(["s1", "g1"]);
+  });
+
+  it("arms nothing of a plan applied to the craft without being sent, until it is sent", () => {
+    localStorage.setItem(
+      "gonogo.flightPlans",
+      JSON.stringify([{ ...PLAN, save: "Apollo" }]),
+    );
+    act(() => applyPlanUnsent({ save: "Apollo", craft: "craft-1" }, "p1"));
+    const { calls, identity } = setup();
+    identity("craft-1", 1_000);
+    expect(calls.flatMap((c) => c.wanted)).toEqual([]);
+
+    act(() => sendPlan({ save: "Apollo", craft: "craft-1" }));
+    expect(calls.at(-1)?.wanted.map((w) => w.step)).toEqual(["s1", "g1", "g2"]);
   });
 
   it("arms nothing for a craft the plan was not applied to", () => {

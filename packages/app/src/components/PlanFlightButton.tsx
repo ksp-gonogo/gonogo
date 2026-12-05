@@ -1,4 +1,4 @@
-import { useCraftPlanId } from "@ksp-gonogo/components";
+import { useCraftPlanId, useCraftPlanUnsent } from "@ksp-gonogo/components";
 import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
 import { stillTrue, useModes } from "@ksp-gonogo/sitrep-sdk";
 import { exitScreenMode, useScreenMode } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -32,7 +32,7 @@ function markWords(
  * the pad in the editor and from where it flies now in flight, while every
  * other screen stays as it was; pressed again, the game as it is. A mark on
  * it says another screen is planning, or that a Flight Plan is applied to the
- * craft. Draws nothing in other scenes or on a seat the mode opts out of.
+ * craft, which a plan opened on it and not yet sent to it does not count as. Draws nothing in other scenes or on a seat the mode opts out of.
  */
 export function PlanFlightButton() {
   const { seat, scene } = useGameContext();
@@ -45,7 +45,8 @@ export function PlanFlightButton() {
   )?.vesselId;
   const planning = useScreenMode()?.mode === "planning";
   const others = useOtherPlanners();
-  const applied = useCraftPlanId() !== undefined;
+  const unsent = useCraftPlanUnsent();
+  const applied = useCraftPlanId() !== undefined && !unsent;
   const link = usePlannerLink();
   const name = useStationNameOptional() ?? HOST_NAME;
 

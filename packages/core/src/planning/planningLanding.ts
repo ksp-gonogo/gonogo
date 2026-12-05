@@ -55,6 +55,14 @@ export interface PlanningLanding {
   run: number;
   /** Absent when the run did not come down. */
   touchdown?: Touchdown;
+  /**
+   * Present when the run was held at rest from its start to its end, so it has
+   * no flight to come down from, and says where the craft stands:
+   *
+   * - `"pad"`: on the pad or runway, before launch
+   * - `"ground"`: landed or afloat
+   */
+  resting?: "pad" | "ground";
   /** How many of the drawn runs came down, of those flown so far. */
   landed: number;
   of: number;
@@ -104,13 +112,14 @@ function spread(values: readonly number[]): Spread | undefined {
  * with the spread across the drawn runs, the speed it falls at on the way and
  * when its parachutes open. `chuteCount` is how many parachutes the craft
  * carries. `ground` is the ground the run was flown down to, when that is
- * settled.
+ * settled. `onPad` says the craft starts on the pad or runway before launch.
  */
 export function summariseLanding(
   reading: FramedRun,
   drawn: readonly FramedRun[],
   chuteCount: number,
   ground?: LandingGround,
+  onPad?: boolean,
 ): PlanningLanding {
   const down = drawn.flatMap((r) =>
     r.outcome.kind === "impact"
@@ -137,6 +146,9 @@ export function summariseLanding(
             speed: end.speed,
           }
         : undefined,
+    ...(end.kind === "resting"
+      ? { resting: onPad ? ("pad" as const) : ("ground" as const) }
+      : {}),
     landed: down.length,
     of: drawn.length,
     timeSpread: spread(down.map((o) => o.t)),

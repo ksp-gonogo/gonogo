@@ -245,6 +245,117 @@ export function offeredObjectives(
 }
 
 /**
+ * What the dialog of a step holds to change its inputs or remove it, as a
+ * function of the step and of what closes the dialog. `undefined` for a step
+ * of a kind this screen does not know, and with no plan. Used by the plan's editor and by the
+ * Flight Plan section's rows in flight.
+ */
+export function useStepFields(
+  plan: FlightPlan | undefined,
+): (step: PlanStep, done: () => void) => ReactNode | undefined {
+  /* Read here and handed down: a dialog the modal host draws sits outside the telemetry provider. */
+  const targets = useTargetChoices();
+  const bodies = useBodyNames();
+  const groups = useIntentGroups();
+  const facts = useProcessor(CELESTIAL_FACTS);
+  const blind = useMemo(() => {
+    const bodies =
+      facts?.state === "observed" || facts?.state === "held"
+        ? facts.value?.bodies
+        : undefined;
+    return plan
+      ? aboardProgram(plan, {
+          indexOfBody: (name) => bodies?.find((b) => b.name === name)?.index,
+        }).blind
+      : undefined;
+  }, [plan, facts]);
+  return (step, done) => {
+    const def = stepKind(step.kind);
+    if (!def || !plan) return undefined;
+    /* Each change is made to the plan as it stands when it is saved, so a write made while a dialog was open is kept. */
+    const replace = (change: (steps: readonly PlanStep[]) => PlanStep[]) =>
+      updatePlan(plan.id, (p) => ({ ...p, steps: change(p.steps) }));
+    const onSave = (saved: PlanStep) => {
+      replace((steps) => steps.map((x) => (x.id === saved.id ? saved : x)));
+      done();
+    };
+    const onRemove = () => {
+      replace((steps) => steps.filter((x) => x.id !== step.id));
+      done();
+    };
+    return def.id === ACTION_GROUP_KIND ? (
+      <EditActionGroup
+        groups={groups}
+        step={step}
+        blind={blind?.get(step.id)}
+        onSave={onSave}
+        onRemove={onRemove}
+        onCancel={done}
+      />
+    ) : (
+      <EditStep
+        def={def}
+        step={step}
+        targets={targets}
+        bodies={bodies}
+        steps={plan.steps}
+        onSave={onSave}
+        onRemove={onRemove}
+        onCancel={done}
+      />
+    );
+  };
+}
+
+/** The step kinds that start a flight, which a craft that has left the ground is past. */
+const STARTS_A_FLIGHT: readonly string[] = [
+  CORE_STEPS.launch.id,
+  CORE_STEPS.takeOff.id,
+];
+
+/**
+ * Add step for the plan of a craft in flight: every step kind the plan can
+ * take, less the ones that start a flight where the craft has `launched`. A
+ * Maneuver is not added here: `onManeuver` is called to plan its burn, which
+ * adds the step. Used by the Flight Plan section in flight.
+ */
+export function AddFlightStep({
+  plan,
+  launched,
+  onManeuver,
+}: {
+  plan: FlightPlan;
+  launched: boolean;
+  onManeuver: () => void;
+}) {
+  const settles = usePlanningSettles();
+  const kinds = useStepKinds().filter(
+    (k) =>
+      !k.pinned &&
+      (settles || k.id !== CORE_STEPS.settle.id) &&
+      !(launched && STARTS_A_FLIGHT.includes(k.id)),
+  );
+  const objectives = offeredObjectives(useContractObjectives(), plan.steps);
+  return (
+    <AddStep
+      kinds={kinds}
+      objectives={objectives}
+      onAdd={(k) =>
+        k.id === MANEUVER
+          ? onManeuver()
+          : updatePlan(plan.id, (p) => ({
+              ...p,
+              steps: [...p.steps, newStep(k, freshStepId(p, k.id))],
+            }))
+      }
+      onAddObjective={(o, step) =>
+        updatePlan(plan.id, (p) => addObjectiveStep(p, o, step))
+      }
+    />
+  );
+}
+
+/**
  * The plan's steps as editable cards, scored against the craft in the editor,
  * with Add step listing every step kind: core's first, then each contributor's
  * under its own heading.
@@ -263,10 +374,8 @@ export function PlanEditor({
   const kinds = useStepKinds().filter(
     (k) => !k.pinned && (settles || k.id !== CORE_STEPS.settle.id),
   );
-  const targets = useTargetChoices();
-  const bodies = useBodyNames();
+  const fields = useStepFields(plan);
   const { open, close } = useModal();
-  /* Read here and handed down: a dialog the modal host draws sits outside the telemetry provider. */
   /* Each change is made to the plan as it stands when it is saved, so a write made while a dialog was open is kept. */
   const replace = (change: (steps: readonly PlanStep[]) => PlanStep[]) =>
     updatePlan(plan.id, (p) => ({ ...p, steps: change(p.steps) }));
@@ -275,7 +384,6 @@ export function PlanEditor({
   const phases = usePlanPhases(shown, { unmet: true });
   const checks = useObjectiveChecks(plan);
   const objectives = offeredObjectives(useContractObjectives(), plan.steps);
-  const groups = useIntentGroups();
   const pinned = scored.steps.filter((s) => s.step.pinned !== undefined).length;
   const movable = scored.steps.length - pinned;
   /* Opens a step's dialog, with the controls that move it under what the dialog holds. */
@@ -287,16 +395,6 @@ export function PlanEditor({
       </Stack>,
       { title },
     );
-  const facts = useProcessor(CELESTIAL_FACTS);
-  const blind = useMemo(() => {
-    const bodies =
-      facts?.state === "observed" || facts?.state === "held"
-        ? facts.value?.bodies
-        : undefined;
-    return aboardProgram(plan, {
-      indexOfBody: (name) => bodies?.find((b) => b.name === name)?.index,
-    }).blind;
-  }, [plan, facts]);
   return (
     <Stack gap="related-compact">
       <StepList
@@ -341,46 +439,10 @@ export function PlanEditor({
                   }
                 : def
                   ? () => {
-                      const id = openStep(
+                      const id: string = openStep(
                         s.step.id,
                         def.name,
-                        def.id === ACTION_GROUP_KIND ? (
-                          <EditActionGroup
-                            groups={groups}
-                            step={s.step}
-                            blind={blind.get(s.step.id)}
-                            onSave={(step) => {
-                              replace((steps) =>
-                                steps.map((x) => (x.id === step.id ? step : x)),
-                              );
-                              close(id);
-                            }}
-                            onRemove={() => {
-                              remove();
-                              close(id);
-                            }}
-                            onCancel={() => close(id)}
-                          />
-                        ) : (
-                          <EditStep
-                            def={def}
-                            step={s.step}
-                            targets={targets}
-                            bodies={bodies}
-                            steps={plan.steps}
-                            onSave={(step) => {
-                              replace((steps) =>
-                                steps.map((x) => (x.id === step.id ? step : x)),
-                              );
-                              close(id);
-                            }}
-                            onRemove={() => {
-                              remove();
-                              close(id);
-                            }}
-                            onCancel={() => close(id)}
-                          />
-                        ),
+                        fields(s.step, () => close(id)),
                       );
                     }
                   : s.step.pinned === undefined && movable > 1

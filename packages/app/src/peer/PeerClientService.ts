@@ -145,6 +145,7 @@ export interface HostFlightPlans {
   applies: import("@ksp-gonogo/components").FlightPlanSet["applies"];
   fired: import("@ksp-gonogo/components").FlightPlanSet["fired"];
   latches?: import("@ksp-gonogo/components").FlightPlanSet["latches"];
+  unsent?: import("@ksp-gonogo/components").FlightPlanSet["unsent"];
   editorCraft?: import("@ksp-gonogo/components").FlightPlanSet["editorCraft"];
 }
 
@@ -1213,12 +1214,14 @@ export class PeerClientService {
   sendFlightPlanApply(
     target: import("@ksp-gonogo/components").PlanCraft,
     planId: string | undefined,
+    unsent?: true,
   ) {
     this.conn?.send({
       type: "flight-plan-apply",
       save: target.save,
       craft: target.craft,
       ...(planId === undefined ? {} : { planId }),
+      ...(unsent ? { unsent } : {}),
     } satisfies PeerMessage);
   }
 
@@ -2321,6 +2324,7 @@ export class PeerClientService {
         applies: msg.applies,
         fired: msg.fired,
         latches: msg.latches,
+        ...(msg.unsent ? { unsent: msg.unsent } : {}),
         ...(msg.editorCraft ? { editorCraft: msg.editorCraft } : {}),
       };
       this.events.emit("flightPlans", this.flightPlans);
