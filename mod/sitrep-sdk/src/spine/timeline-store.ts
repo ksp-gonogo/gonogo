@@ -98,6 +98,12 @@ import {
   getReckonerConflicts,
 } from "./reckoners";
 import { shareEqual } from "./share-equal";
+import {
+  getSpanModel,
+  spanModelSendsForAnswers,
+  spanModelStep,
+} from "./span-models";
+import { askingSpanPathsAhead, spanPathsVersion } from "./span-paths";
 import type { StreamStatusValue } from "./stream-status";
 import { worstStatus } from "./stream-status";
 import type { Certainty, ViewClock } from "./view-clock";
@@ -445,6 +451,12 @@ const ACTIVE_VESSEL_TOPIC = "ksp.activeVessel";
  * can hide before the samples themselves start to alias it.
  */
 const GAP_MODEL_SAMPLES = 24;
+
+/** The most instants one span is asked at where its model gives the spacing. A wider span is left unjudged. */
+const MOST_STEPS_IN_A_SPAN = 1_024;
+
+/** How many of warp's sampling quanta past the newest sample a model that sends for its answers is asked ahead: two real seconds of warp. */
+const QUANTA_ASKED_AHEAD = 20;
 
 /**
  * The most instants one reckoned tail may be sampled at.
@@ -1516,6 +1528,19 @@ export class TimelineStore {
   holdWindow(topic: string, seconds: number): () => void {
     const hold = { seconds };
     const rawTopics = this.rawTopicsOf(topic);
+    /*
+     * A span of the window is answered from each input as it stood when the
+     * span opened, so the inputs are kept as far back as the Topic itself.
+     */
+    for (const raw of [...rawTopics]) {
+      for (const dep of (getSpanModel(raw)?.definition.deps ??
+        []) as readonly Dep[]) {
+        if (typeof dep !== "string") continue;
+        for (const input of this.rawTopicsOf(dep)) {
+          if (!rawTopics.includes(input)) rawTopics.push(input);
+        }
+      }
+    }
     for (const raw of rawTopics) {
       let holds = this.heldWindows.get(raw);
       if (!holds) {
@@ -1858,17 +1883,24 @@ export class TimelineStore {
     const out = new Set<string>(
       this.vesselInputTopics(parsed?.rawTopic ?? topic),
     );
-    if (!elected) return [...out];
-    for (const dep of elected.definition.deps as readonly Dep[]) {
-      const depTopic =
-        typeof dep === "string"
-          ? dep
-          : "reading" in dep
-            ? dep.reading
-            : undefined;
-      if (depTopic === undefined) continue;
-      for (const wireTopic of this.resolveSubscriptionTopics(depTopic)) {
-        out.add(wireTopic);
+    /*
+     * The model that carries a span between two past samples can be a different
+     * one from the elected reckoner (`getSpanModel`), with inputs of its own.
+     * They are held up here for the same reason: a chart drawn alone must join
+     * its warp-spaced samples exactly as one drawn beside a widget that happens
+     * to read the orbit.
+     */
+    const spanModel =
+      getSpanModel(topic) ??
+      (parsed ? getSpanModel(parsed.rawTopic) : undefined);
+    for (const model of [elected, spanModel]) {
+      if (!model) continue;
+      for (const dep of model.definition.deps as readonly Dep[]) {
+        const depTopic = TimelineStore.depTopic(dep);
+        if (depTopic === undefined) continue;
+        for (const wireTopic of this.resolveSubscriptionTopics(depTopic)) {
+          out.add(wireTopic);
+        }
       }
     }
     return [...out];
@@ -2377,7 +2409,11 @@ export class TimelineStore {
    * gap wider than that is a quiet channel: the mod looked once a quantum and
    * found nothing worth sending. So the unobserved span is the last quantum of
    * the gap, or the whole gap where it is shorter, which at 1x is one second
-   * and under high warp is one physics tick of thousands.
+   * and under high warp is one physics tick of thousands. A gap that opened
+   * under warp and closed after it ended is read by the wider of the two
+   * quanta. Under warp, a Topic whose model is placed by the propagation
+   * provider is asked about the whole gap, because the quantum is only the
+   * least the samples can be apart.
    *
    * ## The model is asked from the start of that span, as a held reading
    *
@@ -2428,41 +2464,79 @@ export class TimelineStore {
       observationQuantumUt?: Quantityish | null;
       sampleIntervalUt?: Quantityish | null;
     }>("time.warp");
-    const warp =
+    const warpAt = (ut: number) =>
       warpRecord.epoch < this.clock.getEpoch()
         ? undefined
-        : warpRecord.at(after.validAt)?.payload;
-    const quantum = magnitudeOr(warp?.observationQuantumUt, Number.NaN);
-    if (!(quantum > 0)) return undefined;
-    const span = Math.min(gap, quantum);
-    const unclaimed =
-      span > magnitudeOr(warp?.sampleIntervalUt, Number.POSITIVE_INFINITY)
-        ? UNCLAIMED
-        : undefined;
+        : warpRecord.at(ut)?.payload;
+    const warp = warpAt(after.validAt);
+    const quantumOf = (payload: typeof warp) =>
+      magnitudeOr(payload?.observationQuantumUt, Number.NaN);
+    const closing = quantumOf(warp);
+    if (!(closing > 0)) return undefined;
+    /*
+     * A gap that opened under warp and closed after it ended was sampled at
+     * the spacing warp set, so the wider of the two spacings is the one it is
+     * judged by.
+     */
+    const opening = quantumOf(warpAt(before.validAt));
+    const quantum = opening > closing ? opening : closing;
+    const sampleInterval = magnitudeOr(
+      warp?.sampleIntervalUt,
+      Number.POSITIVE_INFINITY,
+    );
 
     const parsed = this.resolveRawFieldSubtopic(topic);
     const rawTopic = parsed?.rawTopic ?? topic;
     const token = this.currentToken;
-    if (!getReckoner(rawTopic)) return unclaimed;
-    const depTopics = this.reckonerDepTopics(rawTopic);
     /*
-     * The model reads the newest inputs, so it can only speak for a span those
-     * inputs already described. An input published after the span opened (the
-     * elements of a craft on the ground, new every sample) would answer for
-     * the past with the present's state.
+     * The quantum is the least the game's looks were apart, and a busy game
+     * looks less often: at 50x a craft's altitude has arrived seventy seconds
+     * apart beside a quantum of five. A value placed by the propagation
+     * provider is accounted for across any span, so under warp the whole gap
+     * is its to answer.
      */
-    const inputMoved = depTopics.some(
-      (dep) =>
-        (this.sample<unknown>(dep, token)?.validAt ??
-          Number.NEGATIVE_INFINITY) > before.validAt,
-    );
-    if (inputMoved) return unclaimed;
-    const inputs = depTopics
-      .map(
-        (dep) => `${dep}@${this.sample<unknown>(dep, token)?.validAt ?? "-"}`,
-      )
+    const span =
+      quantum > sampleInterval && spanModelSendsForAnswers(rawTopic)
+        ? gap
+        : Math.min(gap, quantum);
+    const unclaimed = span > sampleInterval ? UNCLAIMED : undefined;
+    /* A span is answered by the Topic's span model, which works from the sample that opens it. */
+    const spanModel = getSpanModel(rawTopic);
+    if (!spanModel) return unclaimed;
+    /*
+     * A span the sampling did not thin is drawn as the chord it always was
+     * where the model would have to send for it: the game publishes one every
+     * second, and a chart holds more of them than the provider's answers are
+     * kept for.
+     */
+    if (!unclaimed && spanModelSendsForAnswers(rawTopic)) return undefined;
+    /*
+     * Which craft is active is read as it stands now, so a span opened before
+     * the game named a different one is another craft's and is left alone. The
+     * game restates the active craft every keyframe, so it is the change of
+     * craft that is dated here and never the newest statement.
+     */
+    const craftMoved =
+      this.vesselInputTopics(rawTopic).length > 0 &&
+      this.activeCraftAt(token, rawTopic).sinceUt > before.validAt;
+    if (craftMoved) return unclaimed;
+    /*
+     * Each input is read as it stood when the span opened. The game publishes
+     * a craft's elements beside every sample of its flight, so the newest are
+     * always later than the span, and answering from them would place the
+     * craft on an orbit it may since have left.
+     */
+    const inputs = (spanModel.definition.deps as readonly Dep[])
+      .map((dep) => {
+        if (typeof dep === "string") {
+          return `${dep}@${this.sampleAsOf(dep, before.validAt, token)?.validAt ?? "-"}`;
+        }
+        const depTopic = TimelineStore.depTopic(dep);
+        if (depTopic === undefined) return "";
+        return `${depTopic}@${this.sample<unknown>(depTopic, token)?.validAt ?? "-"}`;
+      })
       .join(",");
-    const key = `${before.validAt}\0${span}\0${unclaimed !== undefined}\0${inputs}\0${this.clock.getEpoch()}`;
+    const key = `${before.validAt}\0${span}\0${unclaimed !== undefined}\0${inputs}\0${this.clock.getEpoch()}\0${spanPathsVersion()}`;
     /*
      * Keyed on the RECORD's point, not the one handed in: a field read's range
      * is minted fresh on every call, so a judgement keyed on it would never be
@@ -2482,7 +2556,7 @@ export class TimelineStore {
     const cached = byTopic.get(topic);
     if (cached?.key === key) return cached.answer;
     const answer =
-      this.computeGapModel(topic, before, after, span) ?? unclaimed;
+      this.computeGapModel(topic, before, after, span, quantum) ?? unclaimed;
     byTopic.set(topic, { key, answer });
     return answer;
   }
@@ -2492,15 +2566,27 @@ export class TimelineStore {
     before: TimelinePoint<unknown>,
     after: TimelinePoint<unknown>,
     span: number,
+    quantum: number,
   ): GapModel | undefined {
     const parsed = this.resolveRawFieldSubtopic(topic);
     const rawTopic = parsed?.rawTopic ?? topic;
     const fieldPath = parsed?.fieldPath ?? [];
-    const reckoner = this.registeredReckonerFn<unknown>(
-      rawTopic,
-      this.currentToken,
-    );
-    if (!reckoner) return undefined;
+    const spanModel = getSpanModel(rawTopic);
+    if (!spanModel) return undefined;
+    const token = this.currentToken;
+    const reckoner: ReckonerFor<unknown> = (point, grade, reckonUt) => {
+      const answer = this.registeredReckoning<unknown>(
+        rawTopic,
+        token,
+        point,
+        grade,
+        reckonUt,
+        true,
+      );
+      return answer && "model" in answer
+        ? (answer.model as TopicModel<unknown>)
+        : undefined;
+    };
     const held = parsed
       ? this.sampleRange<unknown>(
           rawTopic,
@@ -2511,8 +2597,8 @@ export class TimelineStore {
     if (!held || held.payload === null) return undefined;
     const from = after.validAt - span;
     const anchor: TimelinePoint<unknown> = { ...held, validAt: from };
-    const answerAt = (at: number) => {
-      const model = reckoner(anchor, "held", at);
+    const answerFrom = (point: TimelinePoint<unknown>) => (at: number) => {
+      const model = reckoner(point, "held", at);
       const moved = model?.modelled.find((entry) =>
         coversPath(entry.path, fieldPath),
       );
@@ -2522,18 +2608,108 @@ export class TimelineStore {
         value: walkFieldPath(model.reckon(at), fieldPath),
       };
     };
+    const answerAt = answerFrom(anchor);
+    const step = spanModelStep(
+      rawTopic,
+      (spanModel.definition.deps as readonly Dep[]).map((dep) =>
+        typeof dep === "string"
+          ? this.sampleAsOf(dep, before.validAt, token)
+          : undefined,
+      ),
+    );
+    if (step !== undefined) {
+      return this.gapModelOnStep(
+        rawTopic,
+        from,
+        after.validAt,
+        step,
+        quantum,
+        answerFrom,
+        anchor,
+      );
+    }
+    /* Every instant is asked before any is judged, so a model that has to send for its answers sends for the whole span at once. */
+    const inside = Array.from(
+      { length: GAP_MODEL_SAMPLES },
+      (_, k) => from + (span * (k + 1)) / (GAP_MODEL_SAMPLES + 1),
+    );
     const opening = answerAt(from);
+    const answers = inside.map(answerAt);
+    const closing = answerAt(after.validAt);
+    if (!opening) return undefined;
+    const v: unknown[] = [];
+    for (const answer of answers) {
+      if (!answer) return { carried: false };
+      v.push(answer.value);
+    }
+    if (!closing) return { carried: false };
+    return { carried: true, basis: opening.basis, t: inside, v };
+  }
+
+  /**
+   * The judgement on a span whose model sends for its answers, asked at whole
+   * multiples of `step` rather than at instants of the span's own.
+   *
+   * A place sent for is kept by its instant, so spans that ask at the same
+   * instants share what they send for. At 50x a chart holds seven hundred
+   * spans of an orbit that forty-eight instants draw, and asked at instants of
+   * their own they send for more places than are kept, so the oldest are
+   * dropped and sent for again without end.
+   *
+   * The model is asked from the first multiple at or after the span opens to
+   * the first at or after it closes, which is where it is checked that the
+   * model still carries. The multiples strictly inside the span are its path,
+   * and a span with none inside is carried as its own chord.
+   *
+   * For the span that ends at the newest sample, the multiples the next
+   * samples will need are asked as well. The provider takes longer to answer
+   * than warp takes to bring the next sample, so a span asked only once it
+   * exists is drawn as two points until its answer lands, and at 100,000x that
+   * is every span a chart holds.
+   */
+  private gapModelOnStep(
+    rawTopic: string,
+    from: number,
+    to: number,
+    step: number,
+    quantum: number,
+    answerFrom: (
+      point: TimelinePoint<unknown>,
+    ) => (at: number) => { basis: ReckoningBasis; value: unknown } | undefined,
+    anchor: TimelinePoint<unknown>,
+  ): GapModel | undefined {
+    const first = Math.ceil(from / step);
+    const last = Math.ceil(to / step);
+    if (last - first >= MOST_STEPS_IN_A_SPAN) return undefined;
+    const instants = Array.from(
+      { length: last - first + 1 },
+      (_, k) => (first + k) * step,
+    );
+    const answers = instants.map(answerFrom(anchor));
+    const newest = this.sample<unknown>(rawTopic, this.currentToken);
+    if (newest?.validAt === to && newest.payload !== null) {
+      /* Asked from the newest sample, so it is the orbit as it stands now that is followed ahead. */
+      const answerAhead = answerFrom(newest);
+      const ahead = Math.min(
+        Math.ceil((to + quantum * QUANTA_ASKED_AHEAD) / step),
+        last + MOST_STEPS_IN_A_SPAN,
+      );
+      askingSpanPathsAhead(() => {
+        for (let k = last + 1; k <= ahead; k++) answerAhead(k * step);
+      });
+    }
+    const opening = answers[0];
     if (!opening) return undefined;
     const t: number[] = [];
     const v: unknown[] = [];
-    for (let k = 1; k <= GAP_MODEL_SAMPLES; k++) {
-      const at = from + (span * k) / (GAP_MODEL_SAMPLES + 1);
-      const answer = answerAt(at);
+    for (let k = 0; k < answers.length; k++) {
+      const answer = answers[k];
       if (!answer) return { carried: false };
-      t.push(at);
-      v.push(answer.value);
+      if (instants[k] > from && instants[k] < to) {
+        t.push(instants[k]);
+        v.push(answer.value);
+      }
     }
-    if (!answerAt(after.validAt)) return { carried: false };
     return { carried: true, basis: opening.basis, t, v };
   }
 
@@ -3181,6 +3357,35 @@ export class TimelineStore {
    * payload-only resolution would hide them behind an `undefined` the model
    * could not tell from an absent channel.
    */
+  /**
+   * The sample of `topic` that stood at `ut`: the last one at or before it. A
+   * Topic whose values stand until restated, such as the bodies' table, and
+   * that holds nothing that early gives its first sample, the only statement
+   * of that fact the record has. `undefined` for a sample another craft
+   * reported.
+   */
+  private sampleAsOf(
+    topic: string,
+    ut: number,
+    token: FrameToken,
+  ): TimelinePoint<unknown> | undefined {
+    const timeline = this.timelineFor<unknown>(topic);
+    if (timeline.epoch < this.clock.getEpoch() && !timeline.bridging) {
+      return undefined;
+    }
+    const standing =
+      sampleKindOf(topic, [], this.declaredKinds) !== "continuous";
+    const point =
+      timeline.at(ut) ??
+      (standing
+        ? timeline.range(Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY)[0]
+        : undefined);
+    if (!point || this.isReportedByOtherVessel(topic, point, token)) {
+      return undefined;
+    }
+    return point;
+  }
+
   private resolveReckonerDep(dep: Dep, token: FrameToken): unknown {
     if (typeof dep === "string") return this.sample<unknown>(dep, token);
     if ("reading" in dep)
@@ -3238,11 +3443,17 @@ export class TimelineStore {
     point: TimelinePoint<Payload> | undefined,
     grade: HeldGrade | undefined,
     reckonUt: number,
+    forPastSpan = false,
   ):
     | { readonly owner: string; readonly model: TopicModel<Payload, unknown> }
     | { readonly declined: ReckoningDecline }
     | undefined {
-    const elected = getReckoner(topic);
+    /*
+     * A span between two past samples is answered by the span model, which can
+     * differ from the elected reckoner: core's live run reads only the current
+     * run and cannot speak for an earlier instant.
+     */
+    const elected = forPastSpan ? getSpanModel(topic) : getReckoner(topic);
     if (!elected) return undefined;
     if (!point || point.payload === null) return undefined;
     // Registration refuses an Event channel core declares; one only the mod's roster names is caught here.
@@ -3290,7 +3501,10 @@ export class TimelineStore {
           continue;
         }
       }
-      const value = this.resolveReckonerDep(dep, token);
+      const value =
+        forPastSpan && typeof dep === "string"
+          ? this.sampleAsOf(dep, point.validAt, token)
+          : this.resolveReckonerDep(dep, token);
       if (value === undefined) {
         return { declined: TimelineStore.absentInput(topic, dep) };
       }
@@ -3337,6 +3551,16 @@ export class TimelineStore {
       ...(this.catalogFallbackPoints.has(point) ? { fromCatalog: true } : {}),
     });
     if ("declined" in answer) return { declined: answer.declined };
+
+    /*
+     * A span between two recorded samples was answered from its inputs as they
+     * were recorded, so how far each input's own model reaches from the newest
+     * readings says nothing about it. The live run behind `vessel.orbit` ends
+     * a set time past the readings it was flown from, which at 100,000x is
+     * many samples behind the newest one, and held to it every span later than
+     * its end was withdrawn.
+     */
+    if (forPastSpan) return { owner: elected.owner, model: answer };
 
     /*
      * The input rules are applied AFTER the model is chosen, because a

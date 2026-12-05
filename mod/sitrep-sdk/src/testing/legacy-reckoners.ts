@@ -1,12 +1,9 @@
 import type { TopicPayload } from "../index";
 import { magnitudeOr } from "../magnitude";
-import {
-  currentAtReckonTime,
-  type ModelledField,
-  type ReckonerAnswer,
-  type ReckonerFrame,
-  type ReckoningDecline,
-  type UncertaintyBand,
+import type {
+  ModelledField,
+  ReckonerAnswer,
+  UncertaintyBand,
 } from "../reading";
 import {
   atmosphericAdmissibility,
@@ -23,9 +20,13 @@ import {
   fitCommsDelay,
 } from "../spine/comms-delay-reckoning";
 import { firstHopPeer, locateCommsPeer } from "../spine/comms-path-geometry";
+import {
+  linearDockModel,
+  linearTargetModel,
+  seaLevelRadius,
+} from "../spine/core-span-models";
 import { departureAt, meanAnomalySpread } from "../spine/departure-reckoning";
 import {
-  advanceByVelocity,
   buildElements,
   isUnderThrust,
   keplerAdmissibility,
@@ -36,11 +37,9 @@ import {
   trySolveAnomalies,
 } from "../spine/kepler-reckoning";
 import { CORE_RECKONER_OWNER, registerReckoner } from "../spine/reckoners";
-import { components, finite } from "../spine/vector-parts";
 import type { TimelinePoint } from "../timeline";
 import type { Value } from "../unit-system";
 import { value } from "../unit-system/value";
-import type { Vec3Of } from "../value";
 import {
   poweredFlight,
   poweredFlightEvidence,
@@ -73,74 +72,6 @@ import {
  */
 const POWERED_WINDOW = { spanUt: 10, maxSamples: 32 } as const;
 
-/**
- * How far a first-order advance of a relative position stays honest, in seconds.
- *
- * Relative motion between an orbiting pair is curved, so a position carried by
- * its last observed velocity diverges as the square of the elapsed time. The
- * radial term of that divergence is 1.5·n²·t² of the separation, where n is the
- * mean motion: in the lowest orbit above Kerbin's air (n ≈ 3.4e-3 rad/s) it is
- * under 2% at thirty seconds and the whole separation by four minutes, and every
- * higher orbit bends less. The other half of the horizon is a burn, which a
- * craft out of contact is exactly the craft we cannot know about, and nothing
- * bounds it. So the horizon stays at thirty seconds rather than stretching
- * toward where curvature alone would allow.
- *
- * It counts from the last observation, so the signal delay spends it: under more
- * than thirty seconds of delay a target or dock reading carries no modelled
- * mark, only its age. That is the intended reading of a pair this far away.
- *
- * A conic has no equivalent, and correctly: its horizon is the producer's own
- * (`orbit.horizon`), the SOI transition and the air, all of which are published
- * facts rather than a judgement about how long an approximation lasts.
- */
-const LINEAR_HORIZON_SECONDS = 30;
-
-/**
- * How far this reading is being carried, or the reason it should not be.
- *
- * ## Declines on a current reading, unlike the conic
- *
- * `readingFrom` asks every reckoner on a live reading too, and for a conic that
- * is right: orbital elements are a cause, true of a value that arrived on time
- * as much as of one that stopped arriving. A first-order extrapolation is not a
- * cause. It integrates from the last observation, so on a live reading asked for
- * the instant it was received it has nothing to add, and would replace a
- * measured relative position with an arithmetic guess about the same instant.
- * Under signal delay a live reading is still a signal delay behind SCET, and that
- * gap it does carry. See {@link currentAtReckonTime}.
- */
-function elapsedOrDecline(
-  point: TimelinePoint<unknown>,
-  frame: ReckonerFrame,
-): number | ReckoningDecline {
-  if (currentAtReckonTime(frame)) {
-    return {
-      reason: "model-inapplicable",
-      note: "the observation is current, so there is no gap to carry it across",
-    };
-  }
-  const dt = frame.reckonUt - point.validAt;
-  if (!Number.isFinite(dt)) {
-    return {
-      reason: "model-inapplicable",
-      note: "the view time is not a number",
-    };
-  }
-  if (dt > LINEAR_HORIZON_SECONDS) {
-    return {
-      reason: "beyond-horizon",
-      input: "relativeVelocity",
-      note: `cannot model more than ${LINEAR_HORIZON_SECONDS} seconds past the last observation`,
-    };
-  }
-  return dt;
-}
-
-function metres(v: readonly [number, number, number]): Vec3Of<"m"> {
-  return { x: value("m", v[0]), y: value("m", v[1]), z: value("m", v[2]) };
-}
-
 /** Root coverage plus one entry per moved field: see {@link ModelledField}. */
 function movedFields(
   basis: ModelledField["basis"],
@@ -155,46 +86,7 @@ function movedFields(
  * @category Testing
  */
 export function registerLegacyTargetReckoner(): void {
-  registerReckoner("vessel.target", CORE_RECKONER_OWNER, {
-    deps: [],
-    reckon(point, _resolved, frame) {
-      const payload = point.payload;
-      /*
-       * The DECLARED input first, and the anchor second. Both can be absent at
-       * once, and when they are the operator is better served by the contract's
-       * own word for what is missing than by a sentence about this model's
-       * internals: the mark is the promise that was not kept.
-       */
-      if (payload?.relativeVelocity == null) {
-        return {
-          declined: { reason: "input-absent", input: "relativeVelocity" },
-        };
-      }
-      if (payload.relativePosition == null) {
-        return {
-          declined: {
-            reason: "model-inapplicable",
-            note: "no relative position was observed, so there is nothing to advance",
-          },
-        };
-      }
-      const dt = elapsedOrDecline(point, frame);
-      if (typeof dt !== "number") return { declined: dt };
-      const p = components(payload.relativePosition);
-      const v = components(payload.relativeVelocity);
-      if (!finite(p) || !finite(v)) {
-        return {
-          declined: { reason: "input-absent", input: "relativeVelocity" },
-        };
-      }
-      return {
-        modelled: movedFields("linear-dead-reckoning", "relativePosition"),
-        reckon: (at) => ({
-          relativePosition: metres(advanceByVelocity(p, v, at - point.validAt)),
-        }),
-      };
-    },
-  });
+  registerReckoner("vessel.target", CORE_RECKONER_OWNER, linearTargetModel);
 }
 
 /**
@@ -203,40 +95,7 @@ export function registerLegacyTargetReckoner(): void {
  * @category Testing
  */
 export function registerLegacyDockReckoner(): void {
-  registerReckoner("vessel.dock", CORE_RECKONER_OWNER, {
-    deps: [],
-    reckon(point, _resolved, frame) {
-      const payload = point.payload;
-      if (payload == null) {
-        return {
-          declined: { reason: "input-absent", input: "relativePosition" },
-        };
-      }
-      const dt = elapsedOrDecline(point, frame);
-      if (typeof dt !== "number") return { declined: dt };
-      const p = components(payload.relativePosition);
-      const v = components(payload.relativeVelocity);
-      if (!finite(p) || !finite(v)) {
-        return {
-          declined: { reason: "input-absent", input: "relativeVelocity" },
-        };
-      }
-      return {
-        modelled: movedFields(
-          "linear-dead-reckoning",
-          "relativePosition",
-          "distance",
-        ),
-        reckon: (at) => {
-          const advanced = advanceByVelocity(p, v, at - point.validAt);
-          return {
-            relativePosition: metres(advanced),
-            distance: value("m", magnitude(advanced)),
-          };
-        },
-      };
-    },
-  });
+  registerReckoner("vessel.dock", CORE_RECKONER_OWNER, linearDockModel);
 }
 
 /**
@@ -337,11 +196,7 @@ export function registerLegacyFlightReckoner(): void {
         return { declined: { reason: "input-absent", input: "@vessel.orbit" } };
       }
       const orbit = orbitPoint.payload;
-      const seaLevel = magnitudeOr(
-        bodies?.bodies.find((b) => b.index === orbit.referenceBodyIndex)
-          ?.radius,
-        Number.NaN,
-      );
+      const seaLevel = seaLevelRadius(bodies, orbit.referenceBodyIndex);
       const observed = point.payload;
       /*
        * Solved ONCE, here, and handed to both halves of the handover and to the

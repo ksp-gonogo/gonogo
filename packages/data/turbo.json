@@ -2,7 +2,8 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
-    // collectionTopics walks mod/ for every generated topic map.
+    // collectionTopics walks mod/ for every generated topic map, and the warp
+    // replay test plays the recorded flights kept under tests/fixtures/wire.
     "test": {
       "dependsOn": ["^build"],
       "inputs": [
@@ -14,7 +15,8 @@
         "!$TURBO_ROOT$/mod/**/dist/**",
         "!$TURBO_ROOT$/mod/**/.turbo/**",
         "!$TURBO_ROOT$/mod/**/node_modules/**",
-        "!$TURBO_ROOT$/mod/**/coverage/**"
+        "!$TURBO_ROOT$/mod/**/coverage/**",
+        "$TURBO_ROOT$/tests/fixtures/wire/**"
       ]
     }
   }
