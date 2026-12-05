@@ -1516,6 +1516,71 @@ describe("the live run's controller", () => {
     });
   });
 
+  it("asks the provider nothing over a minute of readings that miss the run by less than a metre, with a station reading it", async () => {
+    let asks = 0;
+    const counting = {
+      ...keplerSource,
+      paths: (...args: Parameters<typeof keplerSource.paths>) => {
+        asks += 1;
+        return keplerSource.paths(...args);
+      },
+      bodies: (...args: Parameters<typeof keplerSource.bodies>) => {
+        asks += 1;
+        return keplerSource.bodies(...args);
+      },
+    };
+    stop = startLiveRun({
+      readElsewhere: () => true,
+      watch: h.watch,
+      paths: () => counting,
+      client: {
+        predict: async (request) =>
+          predict(request.input, {
+            paths: request.paths,
+            batches: request.batches,
+            maxTime: request.maxTime,
+          }),
+      },
+    });
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const flown = asks;
+    expect(flown).toBeGreaterThan(0);
+    const orbit = craft()["vessel.orbit"] as Record<string, number>;
+    const rate = Math.sqrt(orbit.mu / orbit.sma ** 3);
+    /* A craft coasting as the game reads it in physics: each reading off by centimetres, a different way each second. */
+    const jitter = (s: number, by: number) => 1 + Math.sin(s * 7.3 + by) * 1e-6;
+    for (let s = 1; s <= 60; s++) {
+      const at = UT + s;
+      const state = liveRunNow()?.stateAt(at);
+      if (!state) throw new Error(`the run does not cover ${at}`);
+      const height = state.altitudeAsl * jitter(s, 0);
+      h.say(
+        "vessel.flight",
+        {
+          ...FLIGHT,
+          altitudeAsl: height,
+          altitudeAslCentreOfMass: height,
+          altitudeTerrain: height,
+          orbitalSpeed: state.orbitalSpeed * jitter(s, 1),
+        },
+        at,
+      );
+      h.say(
+        "vessel.orbit",
+        {
+          ...orbit,
+          sma: orbit.sma * jitter(s, 2),
+          epoch: at,
+          meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch + rate * s,
+        },
+        at,
+      );
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(asks - flown).toBe(0);
+  });
+
   it("gives the store nothing when it is stopped", async () => {
     mount();
     hear();

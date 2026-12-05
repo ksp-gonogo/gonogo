@@ -182,6 +182,23 @@ const AT_REST = new Set<number>([
   Situation.PreLaunch,
 ]);
 
+/**
+ * The least miss of each figure that flies the run again, in the figure's own
+ * unit. A run flown again from a reading that misses by less shows the same
+ * figures to the precision they are read at, so the provider is not asked for
+ * it, however the miss compares with the misses before it.
+ */
+const LEAST_MISS: Residuals = {
+  altitudeAsl: 1,
+  orbitalSpeed: 0.01,
+  orbitRelativePosition: 1,
+  orbitRelativeVelocity: 0.01,
+  labData: 0.01,
+};
+
+/** The least miss of the craft's place on its orbit that flies the run again, in metres along the orbit. */
+const LEAST_PLACE_MISS = 1;
+
 /** The reading that lay outside the spread: the seconds the run had flown when it was taken, and each figure that was outside. */
 interface Missed {
   lead: number;
@@ -897,11 +914,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
     }
   };
 
-  /** Compares a reading with the run at its instant, notes the difference, and says whether the run has missed by more than it has before. */
+  /** Compares a reading with the run at its instant, notes the difference, and says whether the run has missed by more than it has before and by more than `least`. */
   const measure = (
     validAt: number | undefined,
     residualsOf: (s: LiveRunState) => Residuals,
     regime: string,
+    least: Residuals = LEAST_MISS,
   ) => {
     const run = current;
     if (!run || run.notKnown !== undefined || validAt === undefined)
@@ -910,12 +928,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const lead = validAt - run.startUt;
     if (!state || lead <= 0) return undefined;
     const residuals = residualsOf(state);
-    const figures = envelope.outsideBy(
-      regime,
-      lead,
-      residuals,
-      run.unsureAt?.(validAt),
-    );
+    const figures = envelope
+      .outsideBy(regime, lead, residuals, run.unsureAt?.(validAt))
+      .filter((o) => o.miss > (least[o.figure] ?? 0));
     envelope.record(regime, lead, residuals);
     const steps = JSON.stringify(envelope.export());
     if (steps !== relayedSteps) {
@@ -1162,6 +1177,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
               ) satisfies Partial<Record<Figure, number>>;
             },
             regime,
+            {
+              ...LEAST_MISS,
+              meanAnomalyAtEpoch: LEAST_PLACE_MISS / Math.abs(sma),
+            },
           );
           if (missed) want("orbit reading outside the spread", missed);
         }
