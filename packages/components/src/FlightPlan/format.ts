@@ -334,17 +334,29 @@ export function planningBadge(
 export const needsAnyDv = (steps: readonly { step: PlanStep }[]): boolean =>
   steps.some((s) => s.step.needsDv?.isPositive() === true);
 
+/** How many unknown resources a step card names in its line before the rest sit behind a disclosure. */
+const UNKNOWN_NAMED = 3;
+
 /**
- * The one line a step with no verdict gives for having none: the resources its
- * result rests on that the prediction does not know, each named once. A model
- * can hold one resource in many stores under one name, such as an experiment's
- * data for each body it can record over.
+ * The line a step with no verdict gives for having none: the resources its
+ * result rests on that the prediction does not know, each named once, the
+ * first few in the line and the rest in `more`. A model can hold one resource
+ * in many stores under one name, such as an experiment's data for each body it
+ * can record over.
  */
 export function unknownReason(
   unknown: readonly { resource: string; name?: string }[],
-): string {
+): { line: string; more: readonly string[] } {
   const names = [...new Set(unknown.map((u) => u.name ?? u.resource))];
-  return `${names.join(", ")} not known`;
+  const head = names.slice(0, UNKNOWN_NAMED);
+  const more = names.slice(UNKNOWN_NAMED);
+  return {
+    line:
+      more.length > 0
+        ? `${head.join(", ")} and ${more.length} more not known`
+        : `${head.join(", ")} not known`,
+    more,
+  };
 }
 
 /** What the planning pane says while the prediction on show was flown for the plan or craft as they were before the last change. */

@@ -211,7 +211,21 @@ describe("the line a step gives for having no verdict", () => {
         { resource: "subject.Minmus.Surface", name: "Temperature Scan data" },
         { resource: "Ore" },
       ]),
-    ).toBe("Electric Charge, Temperature Scan data, Ore not known");
+    ).toEqual({
+      line: "Electric Charge, Temperature Scan data, Ore not known",
+      more: [],
+    });
+  });
+
+  it("names the first few and counts the rest, however many are not known", () => {
+    const many = Array.from({ length: 417 }, (_, i) => ({
+      resource: `r${i}`,
+      name: `Rule ${i}`,
+    }));
+    const { line, more } = unknownReason([...many, ...many]);
+    expect(line).toBe("Rule 0, Rule 1, Rule 2 and 414 more not known");
+    expect(more).toHaveLength(414);
+    expect(new Set(more).size).toBe(414);
   });
 });
 

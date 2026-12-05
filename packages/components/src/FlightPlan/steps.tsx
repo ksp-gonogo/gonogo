@@ -22,6 +22,7 @@ import {
   Cluster,
   DataLine,
   DataLineGroup,
+  Disclosure,
   Grid,
   IconButton,
   Inline,
@@ -370,9 +371,7 @@ export function StepCard({
           </Text>
         ) : null}
         {scored.unknown && unknownNow.length > 0 ? (
-          <Text size="xs" level="muted">
-            {unknownReason(unknownNow)}
-          </Text>
+          <UnknownLine unknown={unknownNow} />
         ) : null}
         {unknownBody !== undefined ? (
           <Text size="xs" level="muted">
@@ -635,4 +634,26 @@ function ObjectiveValue({ objective }: { objective: CheckedObjective }) {
     );
   }
   return null;
+}
+
+function UnknownLine({
+  unknown,
+}: {
+  unknown: readonly { resource: string; name?: string }[];
+}) {
+  const { line, more } = unknownReason(unknown);
+  return (
+    <>
+      <Text size="xs" level="muted">
+        {line}
+      </Text>
+      {more.length > 0 ? (
+        <Disclosure label="All" variant="inline" panelHeight="auto">
+          <Text size="xs" level="muted">
+            {more.join(", ")}
+          </Text>
+        </Disclosure>
+      ) : null}
+    </>
+  );
 }
