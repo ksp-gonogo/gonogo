@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SolarSystem } from "./conic";
 import { loadEphemeris, loadOrientations } from "./ephemeris";
 import type { BodyAsk, PathSource } from "./flightPaths";
@@ -191,6 +191,55 @@ describe("the provider's orientation of the bodies", () => {
       { Kerbin: [UT] },
     );
     expect(answer.Kerbin).toBeUndefined();
+  });
+
+  describe("when the game's answer is lost each time", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /* Each ask takes as long as a lost read is waited on before it is called lost: the send, its late wait, and the send again. */
+    const losing = (asks: BodyAsk[]): PathSource => ({
+      ...keplerSource,
+      bodies: async (ask) => {
+        asks.push(ask);
+        await new Promise((resolve) => setTimeout(resolve, 260_000));
+        return {
+          kind: "refused",
+          refusal: "The game did not answer where the bodies are.",
+          stillWorking: true,
+        };
+      },
+    });
+
+    it("gives up within five minutes by the clock, however long each ask takes", async () => {
+      vi.useFakeTimers();
+      const asks: BodyAsk[] = [];
+      const system = input().system as NonNullable<PredictionInput["system"]>;
+      const answer = loadOrientations(system, losing(asks), { Kerbin: [UT] });
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(await answer).toEqual({});
+      expect(asks.length).toBeLessThanOrEqual(2);
+    });
+
+    it("is not asked again once the signal is aborted", async () => {
+      vi.useFakeTimers();
+      const asks: BodyAsk[] = [];
+      const system = input().system as NonNullable<PredictionInput["system"]>;
+      const stop = new AbortController();
+      const answer = loadOrientations(
+        system,
+        losing(asks),
+        { Kerbin: [UT] },
+        stop.signal,
+      );
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(asks).toHaveLength(1);
+      stop.abort();
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(await answer).toEqual({});
+      expect(asks).toHaveLength(1);
+    });
   });
 });
 

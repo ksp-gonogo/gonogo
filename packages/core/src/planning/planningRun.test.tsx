@@ -226,14 +226,20 @@ const kerbin = () => {
   };
 };
 
-/** Kerbin as the game lists it about the Sun, which is how a provider is asked how it turns. */
-const kerbinAboutTheSun = () => {
+/**
+ * Kerbin as the game lists it about the Sun, which is how a provider is asked
+ * how it turns. A `rotationPeriod` lists it turning that fast, which asks its
+ * orientation on a grid fine enough that each drawn run of a short hop
+ * reaches instants the run it reads does not.
+ */
+const kerbinAboutTheSun = (rotationPeriod?: number) => {
   const { bodies } = kerbin();
   return {
     bodies: [
       { name: "Sun", index: 0, radius: 2.616e8, gravParameter: 1.1723328e18 },
       {
         ...bodies[0],
+        ...(rotationPeriod === undefined ? {} : { rotationPeriod }),
         parentIndex: 0,
         initialRotation: 0,
         orbit: {
@@ -663,15 +669,11 @@ describe("the planning mode's source", () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
-    let flying = false;
     let turnsAsked = 0;
     setPathSource({
-      paths: (asks) => {
-        flying = true;
-        return keplerSource.paths(asks);
-      },
+      paths: (asks) => keplerSource.paths(asks),
       bodies: (ask, listed) => {
-        if (flying) turnsAsked += 1;
+        if (listed?.turning) turnsAsked += 1;
         return keplerSource.bodies(ask, listed);
       },
     });
@@ -709,7 +711,7 @@ describe("the planning mode's source", () => {
           },
         ],
       });
-      host?.say("trackingStation.bodies", kerbinAboutTheSun());
+      host?.say("trackingStation.bodies", kerbinAboutTheSun(64));
       host?.say("editor.craft", wire.craft);
       host?.say("editor.parts", wire.parts);
       host?.say("editor.launch", wire.launch);
@@ -725,16 +727,12 @@ describe("the planning mode's source", () => {
     const client = inThread();
     setPredictionClient(client);
     /* The stand-in provider, answering how a body turns for the first track asked about and holding every later answer until released. */
-    let flying = false;
     let turnsAsked = 0;
     const held: (() => void)[] = [];
     setPathSource({
-      paths: (asks) => {
-        flying = true;
-        return keplerSource.paths(asks);
-      },
+      paths: (asks) => keplerSource.paths(asks),
       bodies: (ask, listed) => {
-        if (!flying) return keplerSource.bodies(ask, listed);
+        if (!listed?.turning) return keplerSource.bodies(ask, listed);
         turnsAsked += 1;
         if (turnsAsked === 1) return keplerSource.bodies(ask, listed);
         return new Promise((answer) => {
@@ -787,7 +785,7 @@ describe("the planning mode's source", () => {
           },
         ],
       });
-      host?.say("trackingStation.bodies", kerbinAboutTheSun());
+      host?.say("trackingStation.bodies", kerbinAboutTheSun(64));
       host?.say("editor.craft", wire.craft);
       host?.say("editor.parts", wire.parts);
       host?.say("editor.launch", wire.launch);

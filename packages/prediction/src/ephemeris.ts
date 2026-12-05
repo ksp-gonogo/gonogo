@@ -22,8 +22,10 @@ const CARRY_REACH = 1e-3;
 const HOLD_SPAN = 72 * 3_600;
 const POINTS_PER_ORBIT = 128;
 const MOST_POINTS = 4_096;
-/** Milliseconds between two asks of a provider still working on a body, and the longest it is given. */
+/** Milliseconds before a provider still working on a body is first asked again, doubling to the most between two asks. */
 const ASK_AGAIN_MS = 500;
+const MOST_BETWEEN_ASKS_MS = 8_000;
+/** Milliseconds by the clock a body or a carried path is asked for before it is given up on. */
 const LONGEST_WAIT_MS = 300_000;
 
 /**
@@ -51,20 +53,34 @@ export function flightSpan(input: PredictionInput): number {
   return 3_600 + longest + timed + (input.plan.steps.length + 1) * HOLD_SPAN;
 }
 
-/** A body's states from the provider, asked again while it is still working them out. Throws {@link PathRefused} with its words. */
+/**
+ * A body's states from the provider, asked again while it is still working
+ * them out, at a spacing that doubles from one ask to the next, until
+ * {@link LONGEST_WAIT_MS} has passed by the clock or `signal` is aborted.
+ * Throws {@link PathRefused} with its words.
+ */
 async function statesOf(
   source: PathSource,
   ask: BodyAsk,
   listed: ListedBody,
+  signal?: AbortSignal,
 ): Promise<readonly BodyPlace[]> {
-  for (let waited = 0; ; waited += ASK_AGAIN_MS) {
+  const started = Date.now();
+  for (
+    let gap = ASK_AGAIN_MS;
+    ;
+    gap = Math.min(2 * gap, MOST_BETWEEN_ASKS_MS)
+  ) {
+    if (signal?.aborted) throw new PathRefused(NOT_WANTED);
     const answer = await source.bodies(ask, listed);
     if (answer.kind === "states") return answer.states;
-    if (!answer.stillWorking || waited >= LONGEST_WAIT_MS)
+    if (!answer.stillWorking || Date.now() - started >= LONGEST_WAIT_MS)
       throw new PathRefused(answer.refusal);
-    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+    await new Promise((resolve) => setTimeout(resolve, gap));
   }
 }
+
+const NOT_WANTED = "The places were no longer wanted.";
 
 /** Where the provider puts each body by name, by its accurate answer and by its analytic one. */
 export type BodyPlaces = Pick<PredictionEphemeris, "bodies" | "analyticBodies">;
@@ -211,12 +227,14 @@ async function vesselPath(
  * How the provider turns each named body at each of the game times asked, one
  * batched ask for each body. A body the provider does not turn, refuses, or
  * that the system does not list with an orbit has no entry, so a caller finds
- * no orientation for it.
+ * no orientation for it. Once `signal` is aborted no body is asked again, and
+ * a body not yet answered has no entry.
  */
 export async function loadOrientations(
   system: NonNullable<PredictionInput["system"]>,
   source: PathSource,
   wanted: Readonly<Record<string, readonly number[]>>,
+  signal?: AbortSignal,
 ): Promise<NonNullable<PredictionEphemeris["orientations"]>> {
   const answers = await Promise.all(
     Object.entries(wanted).map(async ([name, uts]) => {
@@ -251,6 +269,7 @@ export async function loadOrientations(
                 }
               : {}),
           },
+          signal,
         );
         const samples = states.map((s) => ({
           ut: s.ut,
@@ -365,13 +384,18 @@ export async function carryStart(
   };
   /* A provider that integrates the path says it is still working on it at first, and is asked again as it is for a body. */
   const answered = async () => {
-    for (let waited = 0; ; waited += ASK_AGAIN_MS) {
+    const started = Date.now();
+    for (
+      let gap = ASK_AGAIN_MS;
+      ;
+      gap = Math.min(2 * gap, MOST_BETWEEN_ASKS_MS)
+    ) {
       const [answer] = (await source.paths([ask])) ?? [];
       if (!answer) throw new PathRefused("No path was given for the craft.");
       if (answer.kind !== "refused") return answer;
-      if (!answer.stillWorking || waited >= LONGEST_WAIT_MS)
+      if (!answer.stillWorking || Date.now() - started >= LONGEST_WAIT_MS)
         throw new PathRefused(answer.refusal);
-      await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+      await new Promise((resolve) => setTimeout(resolve, gap));
     }
   };
   const answer = await answered();

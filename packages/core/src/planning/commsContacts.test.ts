@@ -11,6 +11,7 @@ import {
   contactsFor,
   contactWorld,
   hasAntenna,
+  orientationGridSeconds,
   runDelay,
   runSpans,
   sweepContacts,
@@ -543,7 +544,9 @@ describe("a station's height with no comms model", () => {
 });
 
 describe("contactInstants", () => {
-  it("names the launch body at every sample and a moon at the samples about it", () => {
+  const every10 = () => 10;
+
+  it("names the launch body about every sample and a moon about the samples about it, on each body's grid", () => {
     const track: TrackPoint[] = [
       { t: 0, latitude: 0, longitude: 0, altitude: 0 },
       { t: 2, latitude: 0, longitude: 0, altitude: 0 },
@@ -551,10 +554,44 @@ describe("contactInstants", () => {
       { t: 8, latitude: 0, longitude: 0, altitude: 0, body: "Mun" },
       { t: 12, latitude: 0, longitude: 0, altitude: 0, body: "Mun" },
     ];
-    expect(contactInstants("Kerbin", [track], 1000, 30)).toEqual({
-      Kerbin: [1000, 1006, 1012],
-      Mun: [1006, 1012],
+    expect(contactInstants("Kerbin", [track], 1000, 30, every10)).toEqual({
+      Kerbin: [1000, 1010, 1020],
+      Mun: [1000, 1010, 1020],
     });
+  });
+
+  it("grows with the span the runs cover, not with how many samples they hold", () => {
+    /* Forty drawn runs, each sampled every 5 s and each offset from the next, over the eleven and a half hours of a flight to the Mun. */
+    const span = 41_754;
+    const tracks = Array.from({ length: 40 }, (_, run) =>
+      Array.from(
+        { length: Math.floor(span / 5) },
+        (_, i): TrackPoint => ({
+          t: i * 5 + run * 0.1237,
+          latitude: 0,
+          longitude: 0,
+          altitude: 0,
+          ...(i * 5 > span / 2 ? { body: "Mun" } : {}),
+        }),
+      ),
+    );
+    const kerbinGrid = orientationGridSeconds(21_549.425);
+    const munGrid = orientationGridSeconds(138_984.38);
+    const wanted = contactInstants("Kerbin", tracks, 375, 30, (body) =>
+      body === "Kerbin" ? kerbinGrid : munGrid,
+    );
+    expect(wanted.Kerbin.length).toBeLessThanOrEqual(span / kerbinGrid + 3);
+    expect(wanted.Mun.length).toBeLessThanOrEqual(span / 2 / munGrid + 3);
+    expect(wanted.Kerbin[0]).toBeLessThanOrEqual(375);
+    expect(wanted.Kerbin.at(-1)).toBeGreaterThanOrEqual(375 + span);
+  });
+});
+
+describe("orientationGridSeconds", () => {
+  it("is a 64th of the body's turn, and a minute for a body whose turn is not listed", () => {
+    expect(orientationGridSeconds(6_400)).toBe(100);
+    expect(orientationGridSeconds(undefined)).toBe(60);
+    expect(orientationGridSeconds(0)).toBe(60);
   });
 });
 

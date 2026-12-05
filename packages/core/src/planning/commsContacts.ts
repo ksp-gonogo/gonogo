@@ -1078,22 +1078,30 @@ const SWEEP_STEP_SECONDS = 5;
 const MAX_SAMPLE_GAP_SECONDS = 120;
 
 /**
- * The game times, by body, the provider's orientation is needed at to sweep
- * `tracks` for contact and to state their delay every `delayEvery` seconds:
- * the launch body, which the stations stand on, at every sample, and a body a
- * craft is about at the samples it is about it. Times are `baseUt` plus run
- * time, ascending and without repeats.
+ * The game times, by body, the provider's orientation is asked at so that
+ * `tracks` can be swept for contact and their delay stated every `delayEvery`
+ * seconds: the launch body, which the stations stand on, about every sample,
+ * and a body a craft is about about the samples it is about it. Each sample is
+ * read between the two instants of the body's grid either side of it, a grid
+ * of whole multiples of `gridSeconds(body)` in game time, so the ask grows
+ * with the span the runs cover and not with how many samples they hold, and
+ * the same instants are asked whatever runs are drawn. Times are ascending
+ * and without repeats.
  */
 export function contactInstants(
   launchBody: string,
   tracks: readonly (readonly TrackPoint[])[],
   baseUt: number,
   delayEvery: number,
+  gridSeconds: (body: string) => number,
 ): Record<string, number[]> {
   const wanted = new Map<string, Set<number>>();
   const want = (body: string, ut: number) => {
     const set = wanted.get(body) ?? new Set<number>();
-    set.add(ut);
+    const step = gridSeconds(body);
+    const below = Math.floor(ut / step);
+    set.add(below * step);
+    if (below * step < ut) set.add((below + 1) * step);
     wanted.set(body, set);
   };
   for (const track of tracks) {
@@ -1118,6 +1126,22 @@ export function contactInstants(
   return Object.fromEntries(
     [...wanted].map(([body, uts]) => [body, [...uts].sort((a, b) => a - b)]),
   );
+}
+
+/** Grid instants a body's orientation is asked at in each of its turns. */
+const ORIENTATIONS_PER_TURN = 64;
+/** Seconds between grid instants for a body whose turning is not listed. */
+const UNLISTED_TURN_GRID_SECONDS = 60;
+
+/**
+ * Seconds between the instants a body's orientation is asked at: a 64th of
+ * its turn, so the blend between two neighbours, which turns at a constant
+ * rate the shorter way round, follows a body turning steadily exactly.
+ */
+export function orientationGridSeconds(rotationPeriod: number | undefined) {
+  return rotationPeriod && rotationPeriod > 0
+    ? Math.abs(rotationPeriod) / ORIENTATIONS_PER_TURN
+    : UNLISTED_TURN_GRID_SECONDS;
 }
 
 /**

@@ -112,6 +112,7 @@ import {
   contactsFor,
   contactWorld,
   hasAntenna,
+  orientationGridSeconds,
   type PlanningContacts,
   uncertainSpans,
 } from "./commsContacts";
@@ -179,6 +180,12 @@ export type PlanningRun =
 
 /** Seconds between the delay samples of a drawn run. */
 const DRAWN_DELAY_SECONDS = 30;
+
+/** Seconds between the instants each body of `system` has its orientation asked at. */
+const gridOf =
+  (system: SolarSystem) =>
+  (body: string): number =>
+    orientationGridSeconds(system.body(body)?.rotationPeriod);
 
 const NO_GAPS: readonly ModelGap[] = [];
 /** What the id of a gap starts with when it holds a propagation provider's refusal, in the provider's words. */
@@ -2296,6 +2303,8 @@ function newRound(of: RoundOf) {
         paths: PathSource;
         asked: Set<string>;
         pending: boolean;
+        /* Aborted once the prediction it asks for is replaced or stopped, so a lost answer is not asked for after. */
+        stop: AbortController;
       }
     | undefined;
   /**
@@ -2314,6 +2323,7 @@ function newRound(of: RoundOf) {
       tracks,
       of.baseUt,
       DRAWN_DELAY_SECONDS,
+      gridOf(from),
     );
     const missing: Record<string, number[]> = {};
     for (const [body, uts] of Object.entries(wanted)) {
@@ -2341,7 +2351,12 @@ function newRound(of: RoundOf) {
     asking.pending = true;
     for (const [body, uts] of Object.entries(missing))
       for (const ut of uts) asking.asked.add(`${body}@${ut}`);
-    loadOrientations(asking.placed, asking.paths, missing).then(
+    loadOrientations(
+      asking.placed,
+      asking.paths,
+      missing,
+      asking.stop.signal,
+    ).then(
       (answer) => {
         asking.pending = false;
         if (orientationAsk !== asking || !system) return;
@@ -2366,7 +2381,13 @@ function newRound(of: RoundOf) {
     const from = system;
     if (!orientationAsk?.pending || !from || !launchBody) return true;
     return Object.entries(
-      contactInstants(launchBody, [track], of.baseUt, DRAWN_DELAY_SECONDS),
+      contactInstants(
+        launchBody,
+        [track],
+        of.baseUt,
+        DRAWN_DELAY_SECONDS,
+        gridOf(from),
+      ),
     ).every(([body, uts]) =>
       uts.every((ut) => from.hasOrientationAt(body, ut)),
     );
@@ -2641,7 +2662,9 @@ function newRound(of: RoundOf) {
     chuteCount = input.craft.parts.filter((p) => p.parachute).length;
     /* No body is placed until the provider has said where, so the sun and the contacts wait for its table. */
     system = undefined;
+    orientationAsk?.stop.abort();
     orientationAsk = undefined;
+    const asks = new AbortController();
     launchBody = input.body.name;
     planSteps = input.plan.steps;
     forming = {
@@ -2938,7 +2961,13 @@ function newRound(of: RoundOf) {
         sweepRound ??= contactSweeper?.round();
         sweepRound?.placed({ body: placed.body, system: placed.system });
         orientationAsk = placed.system
-          ? { placed: placed.system, paths, asked: new Set(), pending: false }
+          ? {
+              placed: placed.system,
+              paths,
+              asked: new Set(),
+              pending: false,
+              stop: asks,
+            }
           : undefined;
         formed();
         return flying.predict({
@@ -2987,6 +3016,7 @@ function newRound(of: RoundOf) {
       );
     return () => {
       stale = true;
+      asks.abort();
       stopSpacing();
       if (onSwept === relink) onSwept = undefined;
       sweepsEnded = true;
