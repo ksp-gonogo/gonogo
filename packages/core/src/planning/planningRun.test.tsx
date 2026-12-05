@@ -1829,6 +1829,45 @@ describe("a craft's action groups in flight", () => {
     if (typeof made === "string") throw new Error(made);
     expect(made.input.resourceNames?.ElectricCharge).toBe("Electric Charge");
   });
+
+  it("tells the engine whether the air of the craft's body can be breathed, as the editor does", () => {
+    const wire = flightWire(
+      editorWire("editor-two-stage"),
+      kerbinAndMun() as never,
+      PAD_UT,
+      { node: false },
+    );
+    const parts = wire["vessel.parts"];
+    const model = wire["vessel.flightModel"];
+    if (!isWireParts(parts) || !isFlightModel(model))
+      throw new Error("the flight wire has no parts or flight model");
+    const about = (hasOxygen: boolean | null) => {
+      const system = kerbinAndMun();
+      const made = flightPredictionInput(
+        {
+          orbit: wire["vessel.orbit"] as never,
+          parts: parts as never,
+          model,
+          stage: 0,
+          bodies: {
+            bodies: system.bodies.map((b) =>
+              b.name === "Kerbin"
+                ? { ...b, atmosphere: { ...b.atmosphere, hasOxygen } }
+                : b,
+            ),
+          } as never,
+        },
+        PAD_UT,
+        [],
+      );
+      if (typeof made === "string") throw new Error(made);
+      return made.input.body.atmosphere;
+    };
+    expect(about(true)?.hasOxygen).toBe(true);
+    expect(about(false)?.hasOxygen).toBe(false);
+    expect(about(null)).toBeDefined();
+    expect(about(null)?.hasOxygen).toBeUndefined();
+  });
 });
 
 describe("a plan burn whose time cannot be read, in flight", () => {

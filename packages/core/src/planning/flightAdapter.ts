@@ -176,6 +176,8 @@ export function flightPredictionInput(
   const ordered = flownPlan(steps, listed, burns, ut, fromLaunch);
   /* The game's own name for each resource the craft carries, where the game gives one. */
   const resourceNames: Record<string, string> = {};
+  /* The craft's air curves say nothing of what the air is made of. The game's list of bodies does. */
+  const breathable = about?.atmosphere?.hasOxygen;
   for (const p of model.parts)
     for (const r of p.resources)
       if (typeof r.displayName === "string" && r.displayName !== "")
@@ -197,7 +199,12 @@ export function flightPredictionInput(
         rotationPeriod: body.rotationPeriod,
         atmosphere:
           model.atmosphere && model.bodyName === body.name
-            ? atmosphereOf(model.atmosphere)
+            ? {
+                ...atmosphereOf(model.atmosphere),
+                ...(typeof breathable === "boolean"
+                  ? { hasOxygen: breathable }
+                  : {}),
+              }
             : undefined,
       },
       launch: { latitude: 0, longitude: 0, altitude: 0 },
