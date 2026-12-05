@@ -65,7 +65,7 @@ import { relayNotice } from "./relayNotice";
 import "./coreFigures";
 import "./coreSteps";
 import { useCraftKey, useCraftPlanId } from "./craftPlan";
-import { PlanEditor } from "./editor";
+import { AddFlightStep, PlanEditor, useStepFields } from "./editor";
 import {
   EditManeuver,
   EditPlacedManeuver,
@@ -298,6 +298,7 @@ function FlightPlanSectionBody({
   );
   const nodes = useManeuverNodes();
   const { open, close } = useModal();
+  const fields = useStepFields(plan);
   const openApply = () => {
     const id = open(
       <ApplySheet
@@ -346,13 +347,14 @@ function FlightPlanSectionBody({
     );
   }
   const pinned = scored.steps.filter((s) => s.step.pinned !== undefined).length;
-  const movableCount = scored.steps.length - pinned;
-  /* A step's dialog in flight: a Maneuver step's editor, and for every step that can move, the controls that move it. */
+  /* A step's dialog in flight: the step's editor, and for every step that can move, the controls that move it. */
   const openStep = (step: PlanStep) => {
     const placed = nodes.find((n) => n.id === nodeOf(step));
     const id: string = open(
       <Stack gap="related">
-        {step.kind !== MANEUVER ? null : placed ? (
+        {step.kind !== MANEUVER ? (
+          fields(step, () => close(id))
+        ) : placed ? (
           <EditPlacedManeuver node={placed} onDone={() => close(id)} />
         ) : (
           <EditManeuver
@@ -411,10 +413,6 @@ function FlightPlanSectionBody({
                   : s.notFlown || s.endNotKnown
                     ? { ...NOT_KNOWN_BADGE, figure: undefined }
                     : stepBadge(s.status);
-              const movable =
-                changeBlock === undefined &&
-                s.step.pinned === undefined &&
-                movableCount > 1;
               return (
                 <Grid
                   cols="auto auto 1fr auto auto"
@@ -429,7 +427,8 @@ function FlightPlanSectionBody({
                   }
                 >
                   <span>{i + 1}</span>
-                  {s.step.kind === MANEUVER || movable ? (
+                  {s.step.kind === MANEUVER ||
+                  (changeBlock === undefined && s.step.pinned === undefined) ? (
                     <Button
                       variant="text"
                       disabled={changeBlock !== undefined}
@@ -456,21 +455,24 @@ function FlightPlanSectionBody({
               );
             }}
           </StepList>
-          <Stack gap="related-dense">
-            <span>Add step</span>
-            <Inline gap="related-dense" wrap>
-              <Button
-                variant="ghost"
-                disabled={changeBlock !== undefined}
-                disabledReason={changeBlock}
-                onClick={() =>
-                  open(<NewManeuver plan={plan} />, { title: "Maneuver" })
-                }
-              >
-                + Maneuver
-              </Button>
-            </Inline>
-          </Stack>
+          {changeBlock === undefined ? (
+            <AddFlightStep
+              plan={plan}
+              launched={launched}
+              onManeuver={() =>
+                open(<NewManeuver plan={plan} />, { title: "Maneuver" })
+              }
+            />
+          ) : (
+            <Stack gap="related-dense">
+              <span>Add step</span>
+              <Inline gap="related-dense" wrap>
+                <Button variant="ghost" disabled disabledReason={changeBlock}>
+                  + Maneuver
+                </Button>
+              </Inline>
+            </Stack>
+          )}
         </Stack>
       )}
       <Inline gap="related-compact">

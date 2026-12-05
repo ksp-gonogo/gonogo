@@ -357,6 +357,52 @@ describe("FlightPlanSection", () => {
     expect(localStorage.getItem("gonogo.flightPlans")).toBeNull();
   });
 
+  it.each([
+    ["flying", 5, false],
+    ["on the pad before launch", 2, true],
+  ] as const)("offers a craft %s every step kind still ahead of it, adds one and opens it to be changed", async (_where, situation, startsOffered) => {
+    savePlan({ ...plan, steps: [] });
+    applyHere("v1", plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    renderSection(fixture);
+    act(() => {
+      emitCraft(fixture, 5_030);
+      fixture.emit("spaceCenter.scene", { scene: "Flight" });
+      fixture.emit("vessel.identity", {
+        vesselId: "v1",
+        name: "Active Vessel",
+        vesselType: 0,
+        situation,
+        parentBodyIndex: KERBIN.index,
+        launchUt: 0,
+      });
+    });
+    for (const name of [
+      "+ Reach orbit",
+      "+ Transfer",
+      "+ Pick target",
+      "+ Land",
+      "+ Manual",
+      "+ Action group",
+      "+ Wait",
+      "+ Stage",
+      "+ Maneuver",
+    ]) {
+      expect(await screen.findByRole("button", { name })).toBeTruthy();
+    }
+    for (const name of ["+ Launch", "+ Take off"]) {
+      expect(screen.queryAllByRole("button", { name }).length).toBe(
+        startsOffered ? 1 : 0,
+      );
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Land" }));
+    await waitFor(() => expect(storedStepIds(plan.id).length).toBe(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Land" }));
+    expect(await screen.findByRole("dialog", { name: "Land" })).toBeTruthy();
+    await act(async () => {});
+  });
+
   it("lists every step with its state and names the m/s a step is short", async () => {
     savePlan(plan);
     applyHere("v1", plan.id);
