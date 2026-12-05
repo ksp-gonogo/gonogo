@@ -63,11 +63,14 @@ function predicted(
     spans,
     sampledAt,
     flown: applied = true,
+    launchUt = 0,
   }: {
     cursor: number;
     spans?: (ReturnType<typeof span> & { unmet?: boolean })[];
     sampledAt: number[];
     flown?: boolean;
+    /** The lift-off the run states: `null` for a run that fires no stage. */
+    launchUt?: number | null;
   },
 ) {
   act(() =>
@@ -104,7 +107,7 @@ function predicted(
     vesselId: "v1",
     situation: 6,
     parentBodyIndex: 1,
-    launchUt: 0,
+    launchUt,
   };
   act(() => {
     loadSave(live.emit);
@@ -479,6 +482,18 @@ describe("the plan's live flight", () => {
     const times = (
       doneAt: ReturnType<typeof usePlanLive>["progress"]["doneAt"],
     ) => [...doneAt].map(([id, at]) => [id, Number(at)]);
+
+    it("is done in a run that fires no stage, timed from the run's start", () => {
+      const { result } = predicted(of(wait("hold", 120), wait("rest", 600)), {
+        cursor: 1_400,
+        spans: [span("hold", 1_000, 1_120), span("rest", 1_120, 1_720)],
+        sampledAt: [1_001, 1_300],
+        launchUt: null,
+      });
+      expect(times(result.current.progress.doneAt)).toEqual([["hold", 120]]);
+      expect(Number(result.current.live.missionTime)).toBe(400);
+      expect(result.current.live.launchUt).toBe(1_000);
+    });
 
     it("is done at the run's own step ends, however far apart its samples are", () => {
       const { result } = predicted(waits, {

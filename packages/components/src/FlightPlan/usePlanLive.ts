@@ -85,9 +85,18 @@ export function usePlanLive(
   const body = useBodyName(identity?.parentBodyIndex) ?? undefined;
 
   const launchUt = identity?.launchUt ?? undefined;
+  /*
+   * A plan's times count from lift-off. A predicted run that has fired no stage
+   * states none, so they count from the run's own start, where its first step
+   * begins.
+   */
+  const runStart =
+    overlay?.mode === "planning" ? spans?.[0]?.fromUt : undefined;
+  const zeroUt =
+    launchUt ?? (runStart === undefined ? undefined : value("ut", runStart));
   const missionTime =
-    viewUt !== undefined && launchUt !== undefined
-      ? viewUt.minus(launchUt).max(0)
+    viewUt !== undefined && zeroUt !== undefined
+      ? viewUt.minus(zeroUt).max(0)
       : undefined;
   const budgetValue =
     budget?.state === "observed" || budget?.state === "held"
@@ -106,7 +115,7 @@ export function usePlanLive(
   const objectives = useContractObjectives();
   const live: PlanLive = {
     missionTime,
-    launchUt: launchUt === undefined ? undefined : Number(launchUt),
+    launchUt: zeroUt === undefined ? undefined : Number(zeroUt),
     altitude: flight?.altitudeAsl ?? undefined,
     apoapsis: apsis(orbit, radius, 1),
     periapsis: apsis(orbit, radius, -1),
@@ -348,13 +357,13 @@ export function usePlanLive(
     plan &&
     flown &&
     overlay?.mode === "planning" &&
-    launchUt !== undefined &&
+    zeroUt !== undefined &&
     viewUt !== undefined
   ) {
     const read = runProgress(
       plan,
       spans,
-      launchUt,
+      zeroUt,
       viewUt,
       kept ? l.doneAt : NO_DONE,
     );
@@ -369,7 +378,7 @@ export function usePlanLive(
         fromPad: true,
         notKnown: read.notKnown,
         notFlown: read.notKnown,
-        vacuumDvAtLaunch: padDv(overlay.store, launchUt),
+        vacuumDvAtLaunch: padDv(overlay.store, zeroUt),
       },
     };
   }
@@ -395,13 +404,13 @@ const NO_DONE: ReadonlyMap<string, Value<"s">> = new Map();
 /** The craft's vacuum Δv on the pad of a predicted run: the last figure it has at or before lift-off. */
 function padDv(
   store: TimelineStore,
-  launchUt: Value<"ut">,
+  zeroUt: Value<"ut">,
 ): Value<"m/s"> | undefined {
   const points =
     store.sampleRange<{ totalDvVac?: unknown }>(
       "dv.summary",
       Number.NEGATIVE_INFINITY,
-      Number(launchUt),
+      Number(zeroUt),
     ) ?? [];
   const dv = points.filter((p) => p.payload != null).at(-1)
     ?.payload?.totalDvVac;
@@ -419,7 +428,7 @@ function padDv(
 function runProgress(
   plan: FlightPlan,
   spans: StepSpans | undefined,
-  launchUt: Value<"ut">,
+  zeroUt: Value<"ut">,
   cursorUt: Value<"ut">,
   latched: ReadonlyMap<string, Value<"s">>,
 ): {
@@ -428,20 +437,20 @@ function runProgress(
   firedAt: Map<number, Value<"s">>;
 } {
   /* The run's step ends are the only judgement made here: its samples stand further apart than those ends in a coast, so a step judged from them is done late, and each wait counted from it later still. */
-  const lift = Number(launchUt);
+  const zero = Number(zeroUt);
   const cursor = Number(cursorUt);
   const doneAt = new Map<string, Value<"s">>(latched);
   const firedAt = new Map<number, Value<"s">>();
   const notKnown = new Set<string>();
   if (!spans) return { doneAt, notKnown, firedAt };
   const stated = new Map(spans.map((s) => [s.id, s]));
-  /* The game time the plan has come to: lift-off, then the end of each step done. */
-  let reached = lift;
+  /* The game time the plan has come to: its zero, then the end of each step done. */
+  let reached = zero;
   for (const step of plan.steps) {
     const alongside = step.kind === ACTION_GROUP_KIND;
     const own = doneAt.get(step.id);
     if (own !== undefined) {
-      if (!alongside) reached = lift + Number(own);
+      if (!alongside) reached = zero + Number(own);
       continue;
     }
     const span = stated.get(step.id);
@@ -454,7 +463,7 @@ function runProgress(
       if (alongside) continue;
       break;
     }
-    const at = value("s", Math.max(0, span.toUt - lift));
+    const at = value("s", Math.max(0, span.toUt - zero));
     doneAt.set(step.id, at);
     const group = actionGroupOf(step)?.group;
     if (group !== undefined && !firedAt.has(group)) firedAt.set(group, at);
