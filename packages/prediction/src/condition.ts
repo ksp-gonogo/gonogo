@@ -131,7 +131,7 @@ function landing(
   run: ConditionRun,
 ): PlanConditionResult {
   const end = run.outcome;
-  if (end.kind !== "impact") return run.error ? UNKNOWN : MISSED;
+  if (end.kind !== "impact") return stoppedShort(run) ? UNKNOWN : MISSED;
   const body = end.body ?? momentsOf(run).at(-1)?.body;
   if (c.body !== undefined) {
     if (body === undefined) return UNKNOWN;
@@ -193,6 +193,14 @@ export function closestApproach(
     : value("m/s", best);
 }
 
+/** Whether a run stopped before its flight was over, on an error or at its time limit. */
+function stoppedShort(run: ConditionRun): boolean {
+  return (
+    run.error !== undefined ||
+    (run.outcome.kind === "flying" && run.outcome.timeCapped === true)
+  );
+}
+
 const MISSED: PlanConditionResult = { kind: "missed" };
 const UNKNOWN: PlanConditionResult = { kind: "unknown" };
 
@@ -201,7 +209,8 @@ const UNKNOWN: PlanConditionResult = { kind: "unknown" };
  * for the condition's hold time where it has one, that it never does, or that
  * the run did not record what the condition reads. An altitude with a
  * direction counts only a crossing of it that way. A run that stopped on an
- * error and had not met the condition by then is unknown rather than missed.
+ * error, or was cut at its time limit, and had not met the condition by then is
+ * unknown rather than missed.
  * A landing is judged by the run's `touchdownLimit`. Used by the Flight Plan's contract objective rows on the main run.
  */
 export function evaluateCondition(
@@ -240,5 +249,5 @@ export function evaluateCondition(
     before = m;
     beforeHolds = now;
   }
-  return unsure || run.error ? UNKNOWN : MISSED;
+  return unsure || stoppedShort(run) ? UNKNOWN : MISSED;
 }

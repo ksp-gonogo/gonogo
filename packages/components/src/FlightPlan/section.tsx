@@ -11,6 +11,7 @@ import {
   usePlanningNeverEnds,
   usePlanningOutOfDate,
   usePlanningRun,
+  usePlanningRunCut,
   usePlanningSettleBurns,
   usePlanningSimulating,
   useTelemetry,
@@ -180,13 +181,20 @@ function useReportStatus(
   loss: { runs: number; of: number } | undefined,
   noPrediction: string | undefined,
   neverEnds: boolean,
+  runCut: boolean,
   pending: string | undefined,
   progress: string | undefined,
 ): void {
   const shown = !scored
     ? undefined
     : planningBadge(
-        planVerdict(scored.state, loss, noPrediction ?? false, neverEnds),
+        planVerdict(
+          scored.state,
+          loss,
+          noPrediction ?? false,
+          neverEnds,
+          runCut,
+        ),
         planning,
         noPrediction === undefined ? pending : undefined,
         progress,
@@ -291,6 +299,7 @@ function FlightPlanSectionBody({
   const loss = usePlanningControlLoss();
   const noPrediction = useNoPredictionLabel();
   const neverEnds = usePlanningNeverEnds();
+  const runCut = usePlanningRunCut();
   /* What the heading says beside the verdict, or in place of one while nothing of the plan as it stands has been predicted yet. */
   const { progress, pending } = usePlanningProgress(planning);
   useReportStatus(
@@ -300,6 +309,7 @@ function FlightPlanSectionBody({
     planning ? loss : undefined,
     noPrediction,
     planning && neverEnds,
+    planning && runCut,
     pending,
     progress,
   );

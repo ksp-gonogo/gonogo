@@ -252,6 +252,12 @@ export function stepBadge(
         tone: "nogo",
         figure: status.met > 0 ? shareOfRuns(status.met, status.of) : undefined,
       };
+    case "run-cut":
+      return {
+        label: RUN_CUT,
+        tone: "caution",
+        figure: status.met > 0 ? shareOfRuns(status.met, status.of) : undefined,
+      };
     default:
       return undefined;
   }
@@ -262,6 +268,9 @@ export const NOT_KNOWN_BADGE = { label: "Not known", tone: "neutral" } as const;
 
 /* A failing verdict is a forecast from Δv or from predicted runs, so it is worded as one. */
 const FAIL_LABEL = "Exp. fail at step";
+
+/** The verdict for a plan, or a step of one, that a prediction cut at its time limit never got to. */
+const RUN_CUT = "Run cut";
 
 /** The verdict for a plan flown as planned. */
 const ON_PLAN = "On plan";
@@ -276,6 +285,8 @@ export function planBadge(state: PlanState): { label: string; tone: Tone } {
       return { label: "Off plan", tone: "caution" };
     case "fails-at":
       return { label: `${FAIL_LABEL} ${state.step}`, tone: "nogo" };
+    case "run-cut":
+      return { label: RUN_CUT, tone: "caution" };
     case "unknown":
       return NOT_KNOWN_BADGE;
   }
@@ -293,6 +304,8 @@ export function planVerdict(
   noPrediction: boolean | string = false,
   /** True when the prediction's main run is a plan that can never end. */
   neverEnds = false,
+  /** True when the prediction's main run was cut at its time limit before a step of the plan. */
+  cut = false,
 ): { label: string; tone: Tone } {
   if (noPrediction)
     return {
@@ -305,6 +318,8 @@ export function planVerdict(
       tone: loss.runs >= loss.of ? "nogo" : "caution",
     };
   if (neverEnds) return { label: "Does not end", tone: "caution" };
+  if (cut && state.kind !== "fails-at")
+    return { label: RUN_CUT, tone: "caution" };
   return planBadge(state);
 }
 
@@ -374,12 +389,13 @@ export function simulatingLabel(simulating: {
 function endedAs(outcome: Extract<StepMiss, { outcome: unknown }>["outcome"]) {
   switch (outcome.kind) {
     case "impact":
-      return `came down at ${writeQuantity(value("m/s", outcome.speed), WHOLE)}${outcome.body ? ` on ${outcome.body}` : ""}`;
+      return `landed at ${writeQuantity(value("m/s", outcome.speed), WHOLE)}${outcome.body ? ` on ${outcome.body}` : ""}`;
     case "orbit":
       return Number.isFinite(outcome.apoapsis)
         ? `ended in orbit, periapsis ${writeQuantity(value("m", outcome.periapsis).in("km"))}`
         : "ended on an escape path";
     case "flying":
+      if (outcome.timeCapped) return "was cut at the time limit";
       return outcome.scriptRunning
         ? "ended with a script still running"
         : "was still flying when it ended";
@@ -445,6 +461,23 @@ export function likelyToFailTip(
   return "reason" in miss
     ? `${share}. ${name}: ${miss.reason}`
     : `${share}. ${name} ${endedAs(miss.outcome)}`;
+}
+
+/**
+ * Why a step reads as cut, as a badge's tip: that the main run was stopped at
+ * its time limit before the step was met, or how many of several runs met it
+ * and how many were stopped first.
+ */
+export function runCutTip(status: {
+  met: number;
+  of: number;
+  cut: number;
+  drawn?: true;
+}): string {
+  if (!status.drawn && status.of === 1)
+    return "Main run was cut at the time limit before this step was met";
+  const runs = status.of === 1 ? "run" : "runs";
+  return `Met in ${status.met} of ${status.of} ${status.drawn ? `drawn ${runs}` : runs}, ${status.cut} cut at the time limit before meeting it`;
 }
 
 /* What ends a wait, drawn beside its name: the time, the moment of the orbit, or the condition's own figure. */

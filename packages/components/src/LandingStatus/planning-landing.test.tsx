@@ -176,7 +176,16 @@ describe("why Landing in planning mode has no landing to show", () => {
   it("says no run comes down for a flight that stays up", () => {
     expect(
       planningLandingReason(ready, { run: 0, landed: 0, of: 3, descent: [] }),
-    ).toBe("No simulated run comes down");
+    ).toBe("No predicted run lands");
+    expect(
+      planningLandingReason(ready, {
+        run: 0,
+        landed: 0,
+        of: 1,
+        descent: [],
+        cut: true,
+      }),
+    ).toBe("Run cut at the time limit before landing");
   });
 });
 
@@ -288,7 +297,7 @@ describe("LandingStatus in planning mode", () => {
       "Longitude",
       "Time",
       "Speed",
-      "Comes down",
+      "Runs landing",
       "Speed spread",
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
@@ -342,7 +351,7 @@ describe("LandingStatus in planning mode", () => {
         expect(screen.getByText("On the pad: no flight planned")).toBeTruthy(),
       { timeout: 20_000 },
     );
-    expect(screen.queryByText("No simulated run comes down")).toBeNull();
+    expect(screen.queryByText("No predicted run lands")).toBeNull();
     expect(screen.queryByText("Landed: no flight ahead")).toBeNull();
     await act(async () => {
       stop?.();

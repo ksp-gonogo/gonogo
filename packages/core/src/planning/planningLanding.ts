@@ -63,6 +63,8 @@ export interface PlanningLanding {
    * - `"ground"`: landed or afloat
    */
   resting?: "pad" | "ground";
+  /** Present when the run was cut at its time limit while the craft was still flying, so whether it comes down is not known. */
+  cut?: true;
   /** How many of the drawn runs came down, of those flown so far. */
   landed: number;
   of: number;
@@ -149,6 +151,7 @@ export function summariseLanding(
     ...(end.kind === "resting"
       ? { resting: onPad ? ("pad" as const) : ("ground" as const) }
       : {}),
+    ...(end.kind === "flying" && end.timeCapped ? { cut: true as const } : {}),
     landed: down.length,
     of: drawn.length,
     timeSpread: spread(down.map((o) => o.t)),

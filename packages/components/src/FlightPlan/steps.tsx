@@ -45,6 +45,7 @@ import {
   missionClock,
   NOT_KNOWN_BADGE,
   progressToward,
+  runCutTip,
   stepBadge,
   stepName,
   stepTarget,
@@ -347,7 +348,9 @@ export function StepCard({
                                 centre !== 0,
                             ),
                           )
-                        : undefined
+                        : status.kind === "run-cut" && badge.label === "Run cut"
+                          ? runCutTip(status)
+                          : undefined
                     }
                     focusable
                   >

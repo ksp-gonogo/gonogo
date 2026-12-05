@@ -8,6 +8,7 @@ import {
   usePlanningControlLoss,
   usePlanningModelGaps,
   usePlanningNeverEnds,
+  usePlanningRunCut,
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
@@ -119,6 +120,7 @@ function FlightPlanTile({
   );
   const predicted = usePlanningControlLoss();
   const neverEnds = usePlanningNeverEnds();
+  const runCut = usePlanningRunCut();
   /* The prediction is of the plan applied to the craft, so a tile following another plan says nothing of it. */
   const loss = plan?.id === applied ? predicted : undefined;
   const reason = useNoPredictionReason();
@@ -217,6 +219,7 @@ function FlightPlanTile({
       loss,
       (plan.id === applied && noPredictionLabel) || false,
       plan.id === applied && neverEnds,
+      plan.id === applied && runCut,
     ),
     planning && plan.id === applied,
     noPredictionLabel === undefined ? pending : undefined,

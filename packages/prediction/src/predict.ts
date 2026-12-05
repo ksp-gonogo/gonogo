@@ -505,12 +505,14 @@ export function feasibilityOf(
     );
     const dvLeft = spread((s) => s.dvLeft);
     const dvUsed = spread((s) => s.dvUsed);
+    const cut = judged.filter((r) => cutBefore(r, step.id)).length;
     feasibility.push({
       stepId: step.id,
       of: judged.length,
       met: judged.filter((r) =>
         r.steps.some((s) => s.stepId === step.id && s.reachedAt !== undefined),
       ).length,
+      ...(cut > 0 ? { cut } : {}),
       ...(drawn ? { drawn: true as const } : {}),
       ...(judged.some((r) =>
         r.steps.some((s) => s.stepId === step.id && s.unknown),
@@ -524,4 +526,21 @@ export function feasibilityOf(
   }
 
   return feasibility;
+}
+
+/** Whether a run was stopped at its time limit before it met a step it has given no reason for missing. */
+function cutBefore(
+  run: Omit<PredictionRun, "samples">,
+  stepId: string,
+): boolean {
+  if (run.outcome.kind !== "flying" || !run.outcome.timeCapped) return false;
+  if (run.error !== undefined) return false;
+  if (run.steps.some((s) => s.stepId === stepId && s.reachedAt !== undefined))
+    return false;
+  return !run.events.some(
+    (e) =>
+      (e.kind === "note" || e.kind === "error") &&
+      e.step === stepId &&
+      !e.stalls,
+  );
 }

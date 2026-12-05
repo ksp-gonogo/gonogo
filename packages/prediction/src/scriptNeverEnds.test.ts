@@ -87,8 +87,17 @@ describe("a script that never ends", () => {
 
   it("holds its step for longer than an orbit while it may still go on", async () => {
     const run = await fly(inOrbit([script, wait(600)]), endless(true), 8_000);
-    expect(run.outcome).toMatchObject({ kind: "flying", scriptRunning: true });
+    expect(run.outcome).toMatchObject({
+      kind: "flying",
+      scriptRunning: true,
+      timeCapped: true,
+    });
     expect(run.outcome.t).toBeGreaterThan(3 * PERIOD);
+  });
+
+  it("is not said to be cut where the run ends before the time limit", async () => {
+    const run = await fly(inOrbit([script, wait(600)]), endless(false), 8_000);
+    expect(run.outcome).not.toHaveProperty("timeCapped");
   });
 
   it("is not cut short on a path that comes down", async () => {
@@ -119,6 +128,10 @@ describe("a script that never ends", () => {
 
   it("says nothing of a script where no step waits on it", async () => {
     const run = await fly(inOrbit([wait(600)]), endless(false), 300);
-    expect(run.outcome).toEqual({ kind: "flying", t: expect.any(Number) });
+    expect(run.outcome).toEqual({
+      kind: "flying",
+      t: expect.any(Number),
+      timeCapped: true,
+    });
   });
 });

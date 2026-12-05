@@ -215,3 +215,12 @@ describe("summariseLanding", () => {
     });
   });
 });
+
+describe("a run cut at the time limit", () => {
+  it("says the landing was cut off, where a craft still flying says nothing of it", () => {
+    const flying = run({ outcome: { kind: "flying", t: 60 } });
+    const cut = run({ outcome: { kind: "flying", t: 60, timeCapped: true } });
+    expect(summariseLanding(cut, [], NO_CHUTES).cut).toBe(true);
+    expect(summariseLanding(flying, [], NO_CHUTES)).not.toHaveProperty("cut");
+  });
+});

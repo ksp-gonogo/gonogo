@@ -8,6 +8,7 @@ import {
   needsAnyDv,
   planVerdict,
   progressToward,
+  runCutTip,
   stepBadge,
   stepName,
   stepTarget,
@@ -52,6 +53,47 @@ describe("a likely-to-fail step's badge", () => {
     expect(
       stepBadge({ kind: "likely-to-fail", met: 24, of: 96 } as never)?.figure,
     ).toMatch(/^25%$/);
+  });
+});
+
+describe("a step a cut run never got to", () => {
+  const status = { kind: "run-cut", met: 0, of: 1, cut: 1 } as const;
+
+  it("says the run was cut, as a caution rather than a failure", () => {
+    expect(stepBadge(status)).toMatchObject({
+      label: "Run cut",
+      tone: "caution",
+    });
+    expect(planVerdict({ kind: "run-cut" }, undefined).label).toBe("Run cut");
+  });
+
+  it("is the plan's verdict for a cut main run, unless a step already fails", () => {
+    expect(
+      planVerdict({ kind: "on-plan" }, undefined, false, false, true).label,
+    ).toBe("Run cut");
+    expect(
+      planVerdict({ kind: "fails-at", step: 2 }, undefined, false, false, true)
+        .tone,
+    ).toBe("nogo");
+  });
+
+  it("says why, counting the runs where there are several", () => {
+    expect(runCutTip(status)).toBe(
+      "Main run was cut at the time limit before this step was met",
+    );
+    expect(runCutTip({ met: 12, of: 96, cut: 60, drawn: true })).toBe(
+      "Met in 12 of 96 drawn runs, 60 cut at the time limit before meeting it",
+    );
+  });
+
+  it("names a cut run's end in a likely-to-fail step's tip", () => {
+    expect(
+      likelyToFailTip(
+        { met: 0, of: 1 },
+        { outcome: { kind: "flying", t: 200, timeCapped: true } },
+        0,
+      ),
+    ).toBe("Not met in the main run, which was cut at the time limit");
   });
 });
 

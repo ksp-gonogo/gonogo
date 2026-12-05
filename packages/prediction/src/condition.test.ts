@@ -312,3 +312,27 @@ describe("how near a run comes to a value condition", () => {
     expect(closestApproach(above(1, { body: "Mun" }), LOB)).toBeUndefined();
   });
 });
+
+describe("a run cut at the time limit", () => {
+  const cut = run([sample(0, 0), sample(10, 1_000)], {
+    outcome: { kind: "flying", t: 10, timeCapped: true },
+  });
+
+  it("leaves a condition it had not met unknown, where a whole run misses it", () => {
+    const high = above(50_000);
+    expect(evaluateCondition(high, cut)).toEqual({ kind: "unknown" });
+    expect(
+      evaluateCondition(high, run([sample(0, 0), sample(10, 1_000)])),
+    ).toEqual({ kind: "missed" });
+  });
+
+  it("leaves a landing unknown", () => {
+    expect(evaluateCondition({ kind: "landed" }, cut)).toEqual({
+      kind: "unknown",
+    });
+  });
+
+  it("still meets a condition it reached", () => {
+    expect(evaluateCondition(above(500), cut).kind).toBe("met");
+  });
+});

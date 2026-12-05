@@ -351,6 +351,30 @@ describe("scorePlan", () => {
       expect(state(0, 9).state).toEqual({ kind: "fails-at", step: 1 });
     });
 
+    const cut = (met: number, of: number, cutRuns: number) =>
+      scorePlan(
+        launch,
+        live({}),
+        progress,
+        new Map([["l1", { met, of, cut: cutRuns }]]),
+        true,
+      );
+
+    it("reads as a run that was cut where the runs short of it ran out of time", () => {
+      expect(cut(0, 1, 1).steps[0]?.status).toEqual({
+        kind: "run-cut",
+        met: 0,
+        of: 1,
+        cut: 1,
+      });
+      expect(cut(0, 1, 1).state).toEqual({ kind: "run-cut" });
+    });
+
+    it("is still expected to fail where half or more of the runs failed it outright", () => {
+      expect(cut(1, 9, 2).steps[0]?.status.kind).toBe("likely-to-fail");
+      expect(cut(1, 9, 4).steps[0]?.status.kind).toBe("run-cut");
+    });
+
     it("keeps no result where half or more got through it, as before", () => {
       expect(state(9, 9).steps[0]?.status.kind).toBe("unscored");
       expect(state(5, 9).steps[0]?.status.kind).toBe("unscored");

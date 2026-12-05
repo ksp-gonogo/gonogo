@@ -645,6 +645,8 @@ export type RunOutcome =
       t: number;
       /** Present when the run ended with a step still waiting on a script that had not finished. */
       scriptRunning?: true;
+      /** True when the run was stopped at its time limit with the craft still flying, so what it had not done by then is not known. Absent for a run that ended for any other reason. */
+      timeCapped?: true;
     }
   | {
       /** The craft was held at rest on the ground from a `resting` start and nothing in the run lifted it. */
@@ -926,6 +928,8 @@ export interface StepFeasibility {
   met: number;
   /** How many runs the count is taken over: the drawn runs that flew the plan, or the main run alone until any has. */
   of: number;
+  /** How many of the `of` runs were stopped at their time limit before they met the step, which says nothing of whether they would have. Absent when none was. */
+  cut?: number;
   /** True when `of` counts the drawn runs, which leave out the main run; absent when it counts the main run alone, or every run where a provider refused them all. */
   drawn?: true;
   /** True when a run does not know whether it met the step, because a resource it depends on stopped being known before the step ended. The step is then given no verdict. */

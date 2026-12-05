@@ -1476,14 +1476,32 @@ const NO_MODEL_GAPS: readonly PredictionGap[] = [];
 const NO_STEPS_REACHED: ReadonlySet<string> = new Set();
 
 /**
- * Whether a run ends still flying with a step it could fly not met, which is a
- * plan that can never end: it is flown to the limit of the flight and stops
- * there, with no fault of the run's own.
+ * Whether a run was cut at its time limit with a step it could fly not met and
+ * no reason given for it, so what the plan would have done there is not known.
+ */
+export function runCut(run: FramedRun): boolean {
+  if (run.outcome.kind !== "flying" || !run.outcome.timeCapped) return false;
+  if (run.error !== undefined) return false;
+  const reasons = stepReasons(run);
+  return run.steps.some(
+    (s) =>
+      s.covered &&
+      s.reachedAt === undefined &&
+      !s.unknown &&
+      !reasons.has(s.stepId),
+  );
+}
+
+/**
+ * Whether a run ends still flying with a step it could fly not met and no fault
+ * of the run's own, which is a plan that can never end. A run cut at its time
+ * limit ({@link runCut}) is not one: its plan may yet have ended.
  */
 export function neverEnds(run: FramedRun): boolean {
   return (
     run.outcome.kind === "flying" &&
     run.error === undefined &&
+    !runCut(run) &&
     run.steps.some((s) => s.covered && s.reachedAt === undefined && !s.unknown)
   );
 }
@@ -1573,6 +1591,16 @@ export function usePlanningNeverEnds(): boolean {
     if (run.status !== "ready") return false;
     const main = run.prediction.runs[run.prediction.centre];
     return main !== undefined && neverEnds(main);
+  }, [run]);
+}
+
+/** Whether the prediction's main run was cut at its time limit before a step of the plan. `false` without a prediction. */
+export function usePlanningRunCut(): boolean {
+  const { run } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return false;
+    const main = run.prediction.runs[run.prediction.centre];
+    return main !== undefined && runCut(main);
   }, [run]);
 }
 

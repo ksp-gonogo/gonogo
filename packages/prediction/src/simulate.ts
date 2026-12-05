@@ -3143,7 +3143,11 @@ async function flyOnce(
       outcome ??
         (flying?.resting && onPad
           ? { kind: "resting", t }
-          : { kind: "flying", t }),
+          : {
+              kind: "flying",
+              t,
+              ...(t >= maxTime ? { timeCapped: true } : {}),
+            }),
       error === undefined &&
         (run as Partial<LeftToScript>).heldOnScript !== undefined,
     ),

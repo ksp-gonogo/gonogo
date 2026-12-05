@@ -62,6 +62,8 @@ export interface PlanProgress {
 export interface PredictedStep {
   met: number;
   of: number;
+  /** How many of the `of` runs were cut at their time limit before they met the step. */
+  cut?: number;
   /** True when `of` counts the drawn runs, which leave out the main run, rather than the main run alone. */
   drawn?: true;
   /** True when a run does not know whether it met the step: no verdict is drawn for it. */
@@ -82,6 +84,7 @@ export type StepStatus =
   | { kind: "marginal" }
   | { kind: "short"; by: Value<"m/s"> }
   | { kind: "likely-to-fail"; met: number; of: number; drawn?: true }
+  | { kind: "run-cut"; met: number; of: number; cut: number; drawn?: true }
   | { kind: "unscored" };
 
 export interface ScoredStep {
@@ -108,6 +111,7 @@ export interface ScoredStep {
 export type PlanState =
   | { kind: "on-plan" }
   | { kind: "marginal" }
+  | { kind: "run-cut" }
   | { kind: "off-plan" }
   | { kind: "fails-at"; step: number }
   /** A step is not known, in the flight so far or in the prediction ahead, so the plan has no verdict. */
@@ -411,7 +415,7 @@ export function scorePlan(
       p.met / p.of < 0.5 &&
       (status.kind === "met" || status.kind === "marginal")
     ) {
-      status = likelyToFail(p);
+      status = underHalf(p);
     }
     /*
      * A take-off has no Δv of its own, so its state is the prediction's: met
@@ -428,7 +432,7 @@ export function scorePlan(
         p.met === p.of
           ? { kind: "met" }
           : p.met / p.of < 0.5
-            ? likelyToFail(p)
+            ? underHalf(p)
             : { kind: "marginal" };
     }
     /* A step with no Δv of its own that fewer than half the runs got through fails on the prediction alone. */
@@ -439,7 +443,7 @@ export function scorePlan(
       p.of > 0 &&
       p.met / p.of < 0.5
     ) {
-      status = likelyToFail(p);
+      status = underHalf(p);
     }
     // Enough Δv is not a step met: with a prediction in hand, a step none of its runs flew has no result.
     if (predicted !== undefined && p === undefined && status.kind === "met") {
@@ -535,7 +539,7 @@ function isLate(
   return due !== undefined && live.missionTime.compare(due) > 0;
 }
 
-/** The plan's state: the first step that fails, else a late intent, else a marginal step, else on plan. */
+/** The plan's state: the first step that fails, else a late intent, else a step a cut run never got to, else a step with no verdict, else a marginal step, else on plan. */
 function planState(steps: readonly ScoredStep[], unflown: boolean): PlanState {
   const failing = steps.findIndex(
     (s) =>
@@ -545,6 +549,8 @@ function planState(steps: readonly ScoredStep[], unflown: boolean): PlanState {
   );
   if (failing >= 0) return { kind: "fails-at", step: failing + 1 };
   if (steps.some((s) => s.flagged)) return { kind: "off-plan" };
+  if (steps.some((s) => s.status.kind === "run-cut"))
+    return { kind: "run-cut" };
   if (unflown || steps.some((s) => s.unknown)) return { kind: "unknown" };
   return steps.some((s) => s.status.kind === "marginal")
     ? { kind: "marginal" }
@@ -618,14 +624,21 @@ function stepRemaining(
   return through.minus(spent).max(0).min(own);
 }
 
-/** A step fewer than half the runs met, with the count those runs were taken over. */
-function likelyToFail(
+/**
+ * A step fewer than half the runs met, with the count those runs were taken
+ * over: likely to fail, unless the runs cut at their time limit before meeting
+ * it would make up the half, when it is not known to fail.
+ */
+function underHalf(
   p: PredictedStep,
-): Extract<StepStatus, { kind: "likely-to-fail" }> {
-  return {
-    kind: "likely-to-fail",
+): Extract<StepStatus, { kind: "likely-to-fail" | "run-cut" }> {
+  const counts = {
     met: p.met,
     of: p.of,
     ...(p.drawn ? { drawn: true as const } : {}),
   };
+  const cut = p.cut ?? 0;
+  return cut > 0 && (p.met + cut) / p.of >= 0.5
+    ? { kind: "run-cut", cut, ...counts }
+    : { kind: "likely-to-fail", ...counts };
 }

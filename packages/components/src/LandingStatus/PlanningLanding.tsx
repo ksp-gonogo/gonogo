@@ -32,7 +32,10 @@ export function planningLandingReason(
   if (run.status !== "ready" || !landing) return "No simulated run";
   if (landing.resting === "pad") return "On the pad: no flight planned";
   if (landing.resting === "ground") return "Landed: no flight ahead";
-  return landing.touchdown ? undefined : "No simulated run comes down";
+  if (landing.touchdown) return undefined;
+  return landing.cut
+    ? "Run cut at the time limit before landing"
+    : "No predicted run lands";
 }
 
 function Range({
@@ -70,7 +73,7 @@ const AWAITED = [
   "Longitude",
   "Time",
   "Speed",
-  "Comes down",
+  "Runs landing",
   "Time spread",
   "Speed spread",
 ] as const;
@@ -102,7 +105,7 @@ function Readouts({ landing }: Readonly<{ landing: PlanningLanding }>) {
           </DataLine>
         </>
       )}
-      <DataLine label="Comes down" aligned>
+      <DataLine label="Runs landing" aligned>
         {shareOfRuns(landing.landed, landing.of)}
       </DataLine>
       {timeSpread && (
