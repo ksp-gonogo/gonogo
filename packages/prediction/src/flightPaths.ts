@@ -35,8 +35,10 @@ const noAnswer = () => `${orbitsBySentence()} gave no answer for this path.`;
 const POINT_SPACING = 20;
 const FEWEST_POINTS = 16;
 const MOST_POINTS = 1_024;
-/** Milliseconds between two asks of a provider still working on a path, and the longest it is waited on. */
+/** Milliseconds before a provider still working on a path is first asked again, doubling to the most between two asks. */
 const ASK_AGAIN_MS = 500;
+const MOST_BETWEEN_ASKS_MS = 8_000;
+/** Milliseconds by the clock a path is asked for before it is given up on. */
 const LONGEST_WAIT_MS = 120_000;
 
 /** A path on the run's axes, or the provider's own words for why there is none. */
@@ -277,6 +279,8 @@ export class FlightPaths {
     private readonly system: SolarSystem,
     private readonly wait: (ms: number) => Promise<void> = (ms) =>
       new Promise((done) => setTimeout(done, ms)),
+    /** True once the flight asking is no longer wanted: a path still being worked out is then not asked for again. */
+    private readonly stopped: () => boolean = () => false,
   ) {}
 
   /** The path from `from` to run time `until`, about `from.body`. `analytic` accepts the provider's analytic answer, and `points` names which of the path's points to ask for. */
@@ -354,7 +358,12 @@ export class FlightPaths {
           }
         : {}),
     };
-    for (let waited = 0; ; waited += ASK_AGAIN_MS) {
+    const started = Date.now();
+    for (
+      let gap = ASK_AGAIN_MS;
+      ;
+      gap = Math.min(2 * gap, MOST_BETWEEN_ASKS_MS)
+    ) {
       const answer = await this.source
         .paths([ask])
         .then((replies) => replies?.[0])
@@ -376,9 +385,14 @@ export class FlightPaths {
           },
         };
       }
-      if (!answer.stillWorking || waited >= LONGEST_WAIT_MS)
+      if (
+        !answer.stillWorking ||
+        this.stopped() ||
+        Date.now() - started >= LONGEST_WAIT_MS
+      )
         return { kind: "refused", refusal: answer.refusal };
-      await this.wait(ASK_AGAIN_MS);
+      await this.wait(gap);
+      if (this.stopped()) return { kind: "refused", refusal: answer.refusal };
     }
   }
 }

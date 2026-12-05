@@ -971,7 +971,7 @@ async function flyOnce(
       }
     | undefined;
   const flightPaths = system
-    ? new FlightPaths(options.paths, system)
+    ? new FlightPaths(options.paths, system, undefined, options.cancelled)
     : undefined;
   /* Ends the run where it is, in the provider's own words. */
   let refusal: string | undefined;
