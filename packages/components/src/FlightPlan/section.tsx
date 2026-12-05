@@ -22,6 +22,7 @@ import {
   Situation,
   stillTrue,
   type Tone,
+  type Value,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -88,7 +89,13 @@ import {
   useUnreadablePlans,
 } from "./planStore";
 import { MoveStep, moveStep, StepList } from "./reorder";
-import { dvInHand, type PlanLive, type ScoredPlan, scorePlan } from "./scoring";
+import {
+  dvInHand,
+  type PlanLive,
+  type ScoredPlan,
+  scorePlan,
+  scoreToApply,
+} from "./scoring";
 import { stepKind } from "./stepKinds";
 import { StepCard } from "./steps";
 import { UnsupportedRun, useNoPredictionLabel } from "./unsupported";
@@ -597,7 +604,24 @@ function SaveSheet({
   );
 }
 
-/** Picks a saved plan and re-scores it against this craft, the first failing step expanded and the pinned steps at its head. */
+/** The Δv what is left of a plan needs, `undefined` where that is not known. With the craft's Δv unknown, it is the whole need of every step not yet ended */
+function stillNeeded(
+  plan: FlightPlan,
+  scored: ReturnType<typeof scoreToApply>,
+): Value<"m/s"> | undefined {
+  if (scored.left !== undefined) return scored.need;
+  const open = scored.steps.filter(
+    (s) => s.status.kind !== "done" && s.status.kind !== "failed",
+  );
+  return totalNeed({ ...plan, steps: open.map((s) => s.step) });
+}
+
+/**
+ * Picks a saved plan and re-scores it against this craft, the first failing
+ * step expanded and the pinned steps at its head. The plan applied to the craft
+ * keeps the steps it has flown as done, and Δv is asked only of what is left of
+ * it. Another saved plan is scored with no step done.
+ */
 export function ApplySheet({
   craft,
   pinned,
@@ -608,15 +632,15 @@ export function ApplySheet({
   onDone: () => void;
 }) {
   const plans = useFlightPlans();
+  const applied = useCraftPlanId();
   const [chosen, setChosen] = useState<string | undefined>(plans[0]?.id);
   const plan = withPinned(
     plans.find((p) => p.id === chosen),
     pinned,
   );
-  const { live, progress } = usePlanScore(plan, false).basis;
-  const scored = plan
-    ? scorePlan(plan, live, progress, undefined, true)
-    : undefined;
+  const flown = plan !== undefined && plan.id === applied;
+  const { live, progress } = usePlanScore(plan, flown).basis;
+  const scored = plan ? scoreToApply(plan, live, progress) : undefined;
   const firstFailing = scored?.steps.findIndex(
     (s) =>
       s.status.kind === "short" ||
@@ -654,7 +678,9 @@ export function ApplySheet({
             ))}
           </Stack>
           <DataLineGroup>
-            <DataLine label="Needs">{wholeFigure(totalNeed(plan))}</DataLine>
+            <DataLine label="Needs">
+              {wholeFigure(stillNeeded(plan, scored))}
+            </DataLine>
             <DataLine label="Has">{wholeFigure(dvInHand(live))}</DataLine>
           </DataLineGroup>
         </>

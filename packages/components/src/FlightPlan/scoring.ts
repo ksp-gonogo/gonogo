@@ -487,6 +487,37 @@ export function scorePlan(
   };
 }
 
+/**
+ * The steps of a plan as it would be applied now, with the Δv still needed and
+ * left. The steps are judged as the flight judges them, so one already ended
+ * stays done or failed and Δv is asked only of what is left, and the step being
+ * flown is also given a verdict from what it still needs. Used by the Apply
+ * plan sheet.
+ */
+export function scoreToApply(
+  plan: FlightPlan,
+  live: PlanLive,
+  progress: PlanProgress,
+): Pick<ScoredPlan, "steps" | "need" | "left"> {
+  const { steps, need, left, reserve } = scorePlan(plan, live, progress);
+  return {
+    need,
+    left,
+    steps: steps.map((s, i) => {
+      if (s.status.kind !== "current") return s;
+      /* An unknown need is an unknown Δv left, or a step behind this one that may or may not have spent its own */
+      if (left === undefined || need === undefined || s.step.needsDv == null)
+        return { ...s, status: { kind: "unscored" } };
+      const remaining = stepRemaining(plan, progress, live, i);
+      return {
+        ...s,
+        has: left,
+        status: budgetStatus(left.minus(remaining), remaining, reserve),
+      };
+    }),
+  };
+}
+
 /** Whether the manual step being flown has passed its target time without being marked done. */
 function isLate(
   plan: FlightPlan,
