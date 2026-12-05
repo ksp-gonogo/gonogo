@@ -7,12 +7,15 @@ namespace Sitrep.Transport
     /// (a dropped/failed send is fine, a fresher sample follows shortly); Response
     /// is reliable (command results, acks) and callers should treat a false return
     /// from <see cref="ITransportConnection.TrySend"/> as needing a retry/backoff,
-    /// not a silent drop.
+    /// not a silent drop. Control is reliable and small, and is written ahead of
+    /// every frame not yet started, behind only the one being written and any
+    /// earlier control frame.
     /// </summary>
     public enum SendClass
     {
         Telemetry,
         Response,
+        Control,
     }
 
     /// <summary>
@@ -69,6 +72,28 @@ namespace Sitrep.Transport
         /// a connection that has closed.
         /// </summary>
         void SendPromptly();
+    }
+
+    /// <summary>
+    /// A connection that says when it has written everything it was handed, so
+    /// a caller pacing its frames by <see cref="ITransportConnection.IsBusy"/>
+    /// hands over the next one at once rather than at its next poll.
+    /// </summary>
+    public interface ISendDrained
+    {
+        /// <summary>Raised on a socket thread each time the last handed-off frame finishes writing.</summary>
+        event Action Drained;
+    }
+
+    /// <summary>
+    /// A connection that knows the request target its peer opened it with
+    /// (the path and query of the WebSocket upgrade request), where a client
+    /// states what it can read.
+    /// </summary>
+    public interface IRequestTarget
+    {
+        /// <summary>The path and query of the opening request, such as <c>/?parts=1</c>. Empty when there was none.</summary>
+        string RequestTarget { get; }
     }
 
     /// <summary>

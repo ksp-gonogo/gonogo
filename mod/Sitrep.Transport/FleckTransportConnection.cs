@@ -12,7 +12,7 @@ namespace Sitrep.Transport
     /// transport seam. Nothing outside this file (and <see cref="FleckTransportListener"/>)
     /// should ever touch a <c>Sitrep.Vendor.Fleck</c> type directly.
     /// </summary>
-    internal sealed class FleckTransportConnection : ITransportConnection, IPromptSends
+    internal sealed class FleckTransportConnection : ITransportConnection, IPromptSends, ISendDrained, IRequestTarget
     {
         private readonly IWebSocketConnection _socket;
 
@@ -26,7 +26,16 @@ namespace Sitrep.Transport
         // _sendLock.
         private readonly object _sendLock = new object();
         private readonly Queue<byte[]> _sendQueue = new Queue<byte[]>();
+        private readonly Queue<byte[]> _controlQueue = new Queue<byte[]>();
         private bool _sending;
+
+        /// <summary>
+        /// The socket send buffer asked of the OS. A frame counts as written once
+        /// the kernel has taken it, and a control frame can only overtake what has
+        /// not been, so the kernel's own queue is time every control frame waits
+        /// behind. Left to grow, it reaches megabytes, seconds of a slow link.
+        /// </summary>
+        internal const int KernelSendBufferBytes = 256 * 1024;
 
         /// <summary>
         /// Bytes a peer may leave unwritten before it is dropped. A peer that has
@@ -70,6 +79,8 @@ namespace Sitrep.Transport
             _stallTimer = new Timer(_ => CheckSendStall(), null, Timeout.Infinite, Timeout.Infinite);
             _socket = socket ?? throw new ArgumentNullException(nameof(socket));
             Id = socket.ConnectionInfo.Id.ToString("N");
+            RequestTarget = socket.ConnectionInfo.Path ?? "";
+            BoundKernelSendBuffer();
 
             socket.OnMessage = message => Deliver(Encoding.UTF8.GetBytes(message));
             socket.OnBinary = Deliver;
@@ -107,6 +118,25 @@ namespace Sitrep.Transport
         }
 
         public string Id { get; }
+
+        public string RequestTarget { get; }
+
+        public event Action? Drained;
+
+        private void BoundKernelSendBuffer()
+        {
+            try
+            {
+                if (_socket is WebSocketConnection connection && connection.Socket != null)
+                {
+                    connection.Socket.SendBufferSize = KernelSendBufferBytes;
+                }
+            }
+            catch (Exception)
+            {
+                // A socket that refuses the option keeps the OS default, which only costs control frames time.
+            }
+        }
 
         // Early-message buffer (fixes a genuine drop race, not just a test
         // flake): Fleck wires OnMessage/OnBinary in this ctor, which runs
@@ -239,18 +269,17 @@ namespace Sitrep.Transport
 
             lock (_sendLock)
             {
-                if (_sendQueue.Count > 0 && _queuedBytes + bytes.Length > _maxQueuedBytes)
+                if (_sendQueue.Count + _controlQueue.Count > 0 && _queuedBytes + bytes.Length > _maxQueuedBytes)
                 {
                     overflowed = true;
                     queuedAtOverflow = _queuedBytes;
-                    _sendQueue.Clear();
-                    _queuedBytes = 0;
+                    ClearQueues();
                     shouldStartDrain = false;
                 }
                 else
                 {
                     _queuedBytes += bytes.Length;
-                    _sendQueue.Enqueue(bytes);
+                    (cls == SendClass.Control ? _controlQueue : _sendQueue).Enqueue(bytes);
                     shouldStartDrain = !_sending;
                     if (shouldStartDrain)
                     {
@@ -288,6 +317,14 @@ namespace Sitrep.Transport
             return true;
         }
 
+        /// <summary>Empties both queues. Called with <see cref="_sendLock"/> held.</summary>
+        private void ClearQueues()
+        {
+            _sendQueue.Clear();
+            _controlQueue.Clear();
+            _queuedBytes = 0;
+        }
+
         /// <summary>
         /// Sends exactly one queued buffer via the underlying socket, then, once
         /// that send's Task completes (success or fault), recurses to send the
@@ -296,18 +333,25 @@ namespace Sitrep.Transport
         /// </summary>
         private void DrainNext()
         {
-            byte[] next;
+            byte[]? next = null;
             lock (_sendLock)
             {
-                if (_sendQueue.Count == 0)
+                if (_controlQueue.Count == 0 && _sendQueue.Count == 0)
                 {
                     _sending = false;
                     _stallTimer.Change(Timeout.Infinite, Timeout.Infinite);
-                    return;
                 }
+                else
+                {
+                    next = _controlQueue.Count > 0 ? _controlQueue.Dequeue() : _sendQueue.Dequeue();
+                    _queuedBytes -= next.Length;
+                }
+            }
 
-                next = _sendQueue.Dequeue();
-                _queuedBytes -= next.Length;
+            if (next is null)
+            {
+                Drained?.Invoke();
+                return;
             }
 
             Task? sendTask;
@@ -332,8 +376,7 @@ namespace Sitrep.Transport
                 // unhandled-NRE bug this replaces).
                 lock (_sendLock)
                 {
-                    _sendQueue.Clear();
-                    _queuedBytes = 0;
+                    ClearQueues();
                     _sending = false;
                 }
 
@@ -374,8 +417,7 @@ namespace Sitrep.Transport
                 }
 
                 queued = _queuedBytes;
-                _sendQueue.Clear();
-                _queuedBytes = 0;
+                ClearQueues();
             }
 
             FleckLog.Warn(

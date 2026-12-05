@@ -100,6 +100,31 @@ namespace Sitrep.Contract.Serialization
         }
 
         /// <summary>
+        /// Frame one slice of a larger frame as a <see cref="BinaryLane.LaneFramePart"/>
+        /// frame: magic, lane, flags, then <paramref name="count"/> bytes of
+        /// <paramref name="frame"/> from <paramref name="offset"/>.
+        /// </summary>
+        /// <param name="frame">The whole frame being split.</param>
+        /// <param name="offset">Where this slice starts in <paramref name="frame"/>.</param>
+        /// <param name="count">How many bytes the slice holds.</param>
+        /// <param name="final">Whether this slice ends the frame.</param>
+        /// <returns>The part frame bytes.</returns>
+        public static byte[] WriteFramePart(byte[] frame, int offset, int count, bool final)
+        {
+            if (frame is null)
+            {
+                throw new ArgumentNullException(nameof(frame));
+            }
+
+            var part = new byte[BinaryLane.FramePartPrefixBytes + count];
+            part[0] = BinaryLane.Magic;
+            part[1] = BinaryLane.LaneFramePart;
+            part[2] = final ? BinaryLane.FramePartFinal : (byte)0;
+            Buffer.BlockCopy(frame, offset, part, BinaryLane.FramePartPrefixBytes, count);
+            return part;
+        }
+
+        /// <summary>
         /// Read a frame back. Returns false, with <paramref name="reason"/>
         /// naming what was wrong, for anything that is not a well-formed frame
         /// of a lane this build knows.

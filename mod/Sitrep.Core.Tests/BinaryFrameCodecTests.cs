@@ -304,5 +304,14 @@ namespace Sitrep.Core.Tests
                 perSegmentBatched < perSegmentUnbatched / 2.0,
                 $"batched {perSegmentBatched:F1} B/segment vs unbatched {perSegmentUnbatched} B/segment");
         }
+
+        [Fact]
+        public void AFramePartIsTheMagicTheLaneAFlagsByteThenItsSlice()
+        {
+            var frame = new byte[] { 0x7B, 0x22, 0x61, 0x22, 0x7D };
+
+            Assert.Equal(new byte[] { 0x9E, 0x02, 0x00, 0x22, 0x61 }, BinaryFrameCodec.WriteFramePart(frame, 1, 2, final: false));
+            Assert.Equal(new byte[] { 0x9E, 0x02, 0x01, 0x22, 0x7D }, BinaryFrameCodec.WriteFramePart(frame, 3, 2, final: true));
+        }
     }
 }

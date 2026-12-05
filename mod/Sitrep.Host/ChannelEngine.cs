@@ -13958,7 +13958,7 @@ namespace Sitrep.Host
                     {
                         // Reliable-ordered: rides the outbox's FIFO lane, never
                         // coalesced away: see Delivery's doc comment.
-                        session.Outbox.PublishReliable(bytes);
+                        session.Outbox.PublishReliable(bytes, topic);
                     }
                     else
                     {
@@ -14631,8 +14631,8 @@ namespace Sitrep.Host
                         HandleSetVantage(session, sv);
                         break;
                     case Ping ping:
-                        // Answered here, on the socket's own thread: it is the connection that is being asked after, and a busy Courier must not make a live one look dead.
-                        session.Outbox.PublishReliable(Encoding.UTF8.GetBytes(EnvelopeCodec.WritePong(new Pong { Nonce = ping.Nonce })));
+                        // Answered here, on the socket's own thread and ahead of every queued reply: it is the connection that is being asked after, and neither a busy Courier nor a backlog of large answers may make a live one look dead.
+                        session.Outbox.PublishControl(Encoding.UTF8.GetBytes(EnvelopeCodec.WritePong(new Pong { Nonce = ping.Nonce })));
                         break;
                     default:
                         /* Unreachable while ParseClientMessage returns only the
@@ -15471,9 +15471,25 @@ namespace Sitrep.Host
     {
         private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
 
+        /// <summary>
+        /// The size above which a reliable frame waits for an idle socket, and is
+        /// sent in parts of this size to a client that joins them. A frame
+        /// written whole holds back everything behind it, a pong included, for as
+        /// long as it takes to write: a few tens of milliseconds at this size on
+        /// a link of a megabyte or two a second.
+        /// </summary>
+        internal const int LargeFrameBytes = 64 * 1024;
+
         private readonly ITransportConnection _connection;
+        private readonly bool _joinsParts;
         private readonly ConcurrentDictionary<string, QueuedFrame> _latestByTopic = new ConcurrentDictionary<string, QueuedFrame>();
-        private readonly ConcurrentQueue<byte[]> _reliable = new ConcurrentQueue<byte[]>();
+        private readonly ConcurrentQueue<byte[]> _control = new ConcurrentQueue<byte[]>();
+        private readonly ConcurrentQueue<ReliableFrame> _reliable = new ConcurrentQueue<ReliableFrame>();
+
+        /* Reliable frames still queued, per topic. A lossy-latest frame for a topic
+           waits while any is, so it never overtakes an earlier frame of its own
+           topic that is held up behind a large one. */
+        private readonly ConcurrentDictionary<string, int> _reliableByTopic = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
         private readonly object _bulkLock = new object();
         private readonly LinkedList<KeyValuePair<string, byte[]>> _bulk = new LinkedList<KeyValuePair<string, byte[]>>();
         private readonly SemaphoreSlim _signal = new SemaphoreSlim(0, int.MaxValue);
@@ -15481,11 +15497,48 @@ namespace Sitrep.Host
         private volatile bool _stopping;
         private volatile bool _held;
 
+        /* Pump-thread only: the large frame being sent in parts, and how much of it has gone. */
+        private ReliableFrame? _splitting;
+        private int _splitOffset;
+
         public ChannelOutbox(ITransportConnection connection)
+            : this(connection, ClientJoinsParts(connection))
+        {
+        }
+
+        public ChannelOutbox(ITransportConnection connection, bool joinsParts)
         {
             _connection = connection;
+            _joinsParts = joinsParts;
+            if (connection is ISendDrained drained)
+            {
+                drained.Drained += () => _signal.Release();
+            }
             _pumpThread = new Thread(PumpLoop) { IsBackground = true, Name = "Sitrep-ChannelEngine-Outbox-" + connection.Id };
             _pumpThread.Start();
+        }
+
+        /// <summary>Whether <paramref name="connection"/> was opened with <see cref="BinaryLane.FramePartsQuery"/>=1 in its query.</summary>
+        internal static bool ClientJoinsParts(ITransportConnection connection)
+        {
+            var target = (connection as IRequestTarget)?.RequestTarget;
+            if (string.IsNullOrEmpty(target))
+            {
+                return false;
+            }
+            var query = target!.IndexOf('?');
+            if (query < 0)
+            {
+                return false;
+            }
+            foreach (var pair in target.Substring(query + 1).Split('&'))
+            {
+                if (pair == BinaryLane.FramePartsQuery + "=1")
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Courier-thread-only: publish the latest serialized telemetry frame for a topic. Never blocks. Coalesces, a later call before the pump drains replaces the earlier one.</summary>
@@ -15498,10 +15551,33 @@ namespace Sitrep.Host
             _signal.Release();
         }
 
-        /// <summary>Courier-thread-only: enqueue a reliable (never-dropped, never-coalesced) frame, acks, echoes, command responses, and reliable-ordered channel samples.</summary>
-        public void PublishReliable(byte[] payload)
+        /// <summary>
+        /// Any thread: enqueue a small frame that answers the connection itself,
+        /// such as a pong. It is written ahead of every queued frame the socket has
+        /// not started, so a backlog of replies never makes a live connection look
+        /// dead.
+        /// </summary>
+        public void PublishControl(byte[] payload)
         {
-            _reliable.Enqueue(payload);
+            _control.Enqueue(payload);
+            _signal.Release();
+        }
+
+        /// <summary>Courier-thread-only: enqueue a reliable (never-dropped, never-coalesced) frame, acks, echoes, command responses, and reliable-ordered channel samples.</summary>
+        public void PublishReliable(byte[] payload) => PublishReliable(payload, null);
+
+        /// <summary>
+        /// Courier-thread-only: as <see cref="PublishReliable(byte[])"/>, for a frame
+        /// of <paramref name="topic"/>. A lossy-latest frame of the same topic is not
+        /// sent until this one has been.
+        /// </summary>
+        public void PublishReliable(byte[] payload, string? topic)
+        {
+            if (topic != null)
+            {
+                _reliableByTopic.AddOrUpdate(topic, 1, (_, count) => count + 1);
+            }
+            _reliable.Enqueue(new ReliableFrame(payload, topic));
             _signal.Release();
         }
 
@@ -15561,8 +15637,7 @@ namespace Sitrep.Host
             {
                 return;
             }
-            _reliable.Enqueue(frame.Payload);
-            _signal.Release();
+            PublishReliable(frame.Payload, topic);
         }
 
         /// <summary>Test-only: whether a lossy-latest frame is currently queued (not yet pumped) for <paramref name="topic"/>. See <see cref="ChannelEngine.AnySessionHasQueuedFrames"/>.</summary>
@@ -15576,7 +15651,7 @@ namespace Sitrep.Host
         }
 
         /// <summary>Test-only: whether any frame, lossy-latest or reliable, is still waiting for the pump to hand it to the socket.</summary>
-        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty || HasBulk;
+        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty || !_control.IsEmpty || _splitting != null || HasBulk;
 
         private bool HasBulk
         {
@@ -15603,31 +15678,39 @@ namespace Sitrep.Host
             }
         }
 
+        private bool SocketIsBusy => !_stopping && _connection.IsBusy;
+
         private void PumpLoop()
         {
             while (true)
             {
                 _signal.Wait(PollInterval);
 
-                if (_stopping && _reliable.IsEmpty && _latestByTopic.IsEmpty && !HasBulk)
+                if (_stopping && _reliable.IsEmpty && _control.IsEmpty && _splitting == null && _latestByTopic.IsEmpty && !HasBulk)
                 {
                     return;
                 }
 
-                while (_reliable.TryDequeue(out var reliableMsg))
+                while (_control.TryDequeue(out var controlMsg))
                 {
-                    _connection.TrySend(new ArraySegment<byte>(reliableMsg), SendClass.Response);
+                    _connection.TrySend(new ArraySegment<byte>(controlMsg), SendClass.Control);
                 }
+
+                SendReliable();
 
                 // While the socket is still writing what it was given, the
                 // latest frames stay here and go on coalescing.
-                if (!_stopping && (_connection.IsBusy || _held))
+                if (SocketIsBusy)
                 {
                     continue;
                 }
 
-                foreach (var topic in _latestByTopic.Keys.ToArray())
+                foreach (var topic in _stopping || !_held ? _latestByTopic.Keys.ToArray() : Array.Empty<string>())
                 {
+                    if (_reliableByTopic.ContainsKey(topic))
+                    {
+                        continue;
+                    }
                     if (!_latestByTopic.TryRemove(topic, out var frame))
                     {
                         continue;
@@ -15636,6 +15719,13 @@ namespace Sitrep.Host
                     {
                         frame.OnSent?.Invoke();
                     }
+                }
+
+                /* One part per pass, behind the telemetry this pass sent, so the two take turns. */
+                if (_splitting != null)
+                {
+                    SendNextPart();
+                    continue;
                 }
 
                 /* One large frame per pass, and only to a socket that had written everything it was given. */
@@ -15648,11 +15738,101 @@ namespace Sitrep.Host
             }
         }
 
+        /// <summary>
+        /// Hands reliable frames to the socket in order. A small frame goes at
+        /// once. A large one waits until the socket has written everything before
+        /// it, then goes whole, or in parts to a client that joins them, and the
+        /// frames behind it wait their turn.
+        /// </summary>
+        private void SendReliable()
+        {
+            while (true)
+            {
+                if (_splitting != null)
+                {
+                    if (!_stopping)
+                    {
+                        return;
+                    }
+                    while (_splitting != null)
+                    {
+                        SendNextPart();
+                    }
+                }
+
+                if (!_reliable.TryPeek(out var next))
+                {
+                    return;
+                }
+                var large = next.Payload.Length > LargeFrameBytes;
+                if (large && SocketIsBusy)
+                {
+                    return;
+                }
+                _reliable.TryDequeue(out _);
+                if (large && _joinsParts)
+                {
+                    _splitting = next;
+                    _splitOffset = 0;
+                    return;
+                }
+                _connection.TrySend(new ArraySegment<byte>(next.Payload), SendClass.Response);
+                Sent(next);
+                if (large)
+                {
+                    return;
+                }
+            }
+        }
+
+        private void SendNextPart()
+        {
+            var frame = _splitting!;
+            var count = Math.Min(LargeFrameBytes, frame.Payload.Length - _splitOffset);
+            var final = _splitOffset + count == frame.Payload.Length;
+            _connection.TrySend(new ArraySegment<byte>(BinaryFrameCodec.WriteFramePart(frame.Payload, _splitOffset, count, final)), SendClass.Response);
+            _splitOffset += count;
+            if (final)
+            {
+                _splitting = null;
+                Sent(frame);
+            }
+        }
+
+        private void Sent(ReliableFrame frame)
+        {
+            if (frame.Topic == null)
+            {
+                return;
+            }
+            while (_reliableByTopic.TryGetValue(frame.Topic, out var count))
+            {
+                if (count <= 1
+                    ? ((ICollection<KeyValuePair<string, int>>)_reliableByTopic).Remove(new KeyValuePair<string, int>(frame.Topic, count))
+                    : _reliableByTopic.TryUpdate(frame.Topic, count - 1, count))
+                {
+                    return;
+                }
+            }
+        }
+
         /// <summary>Signals the pump thread to drain and exit, non-blocking, safe from any thread.</summary>
         public void Stop()
         {
             _stopping = true;
             _signal.Release();
+        }
+
+        private sealed class ReliableFrame
+        {
+            public ReliableFrame(byte[] payload, string? topic)
+            {
+                Payload = payload;
+                Topic = topic;
+            }
+
+            public byte[] Payload { get; }
+            public string? Topic { get; }
         }
 
         private sealed class QueuedFrame

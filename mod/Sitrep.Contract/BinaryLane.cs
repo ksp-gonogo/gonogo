@@ -69,6 +69,32 @@ namespace Sitrep.Contract
         public const int PrefixBytes = 4;
 
         /// <summary>
+        /// Second byte of a frame part: one slice of a larger frame, sent in order
+        /// with nothing of another split frame between its slices, so smaller
+        /// frames such as a <see cref="Pong"/> or a telemetry frame can travel
+        /// between them. A part frame is <see cref="Magic"/>, this lane byte, one
+        /// flags byte (<see cref="FramePartFinal"/>), then the slice. A client
+        /// joins the slices of every part up to and including the final one and
+        /// reads the result as the frame it would otherwise have received whole,
+        /// JSON or binary-lane. The server sends parts only to a connection whose
+        /// opening request named <see cref="FramePartsQuery"/>=1 in its query.
+        /// </summary>
+        public const byte LaneFramePart = 0x02;
+
+        /// <summary>Magic + lane + the flags byte of a frame part, before its slice.</summary>
+        public const int FramePartPrefixBytes = 3;
+
+        /// <summary>The flags bit that marks the last part of a frame.</summary>
+        public const byte FramePartFinal = 0x01;
+
+        /// <summary>
+        /// The query parameter a client sets to 1 on the WebSocket URL it opens
+        /// (<c>ws://host:8090/?parts=1</c>) to say it joins frame parts. A
+        /// connection that does not set it receives every frame whole.
+        /// </summary>
+        public const string FramePartsQuery = "parts";
+
+        /// <summary>
         /// The longest JSON header the 16-bit length field can express. The
         /// writer throws for a longer header rather than truncating it; a header
         /// holds only a topic, a <see cref="Meta"/> and the length table, so

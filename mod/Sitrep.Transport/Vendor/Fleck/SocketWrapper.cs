@@ -158,6 +158,12 @@ namespace Sitrep.Vendor.Fleck
             set { _socket.NoDelay = value; }
         }
 
+        public int SendBufferSize
+        {
+            get { return _socket.SendBufferSize; }
+            set { _socket.SendBufferSize = value; }
+        }
+
         public EndPoint LocalEndPoint
         {
             get { return _socket.LocalEndPoint; }

@@ -668,6 +668,33 @@ namespace Sitrep.Transport.Tests
             Assert.Equal(2, fakeSocket.Calls.Count);
         }
 
+        [Fact]
+        public void TrySend_ControlFrame_IsWrittenAheadOfEveryFrameNotYetStarted()
+        {
+            var fakeSocket = new ControllableWebSocketConnection();
+            var connection = CreateFleckTransportConnection(fakeSocket);
+            var drained = 0;
+            ((ISendDrained)connection).Drained += () => drained++;
+
+            connection.TrySend(new ArraySegment<byte>(Encoding.UTF8.GetBytes("reply-1")), SendClass.Response);
+            connection.TrySend(new ArraySegment<byte>(Encoding.UTF8.GetBytes("reply-2")), SendClass.Response);
+            connection.TrySend(new ArraySegment<byte>(Encoding.UTF8.GetBytes("reply-3")), SendClass.Response);
+            connection.TrySend(new ArraySegment<byte>(Encoding.UTF8.GetBytes("pong-1")), SendClass.Control);
+            connection.TrySend(new ArraySegment<byte>(Encoding.UTF8.GetBytes("pong-2")), SendClass.Control);
+
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.Equal(0, drained);
+                fakeSocket.CompleteNext();
+            }
+
+            Assert.Equal(
+                new[] { "reply-1", "pong-1", "pong-2", "reply-2", "reply-3" },
+                fakeSocket.Calls.Select(call => Encoding.UTF8.GetString(call)).ToArray());
+            Assert.Equal(1, drained);
+            Assert.False(connection.IsBusy);
+        }
+
         /// <summary>
         /// A fully controllable <see cref="IWebSocketConnection"/> fake: every
         /// <see cref="Send"/> call is recorded, and its returned <see cref="Task"/>

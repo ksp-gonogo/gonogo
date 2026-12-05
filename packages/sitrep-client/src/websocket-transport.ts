@@ -12,6 +12,11 @@ import {
   parseServerMessage,
   Staleness,
 } from "@ksp-gonogo/sitrep-sdk";
+import {
+  FramePartJoiner,
+  isFramePart,
+  withFramePartsQuery,
+} from "./frame-parts";
 import type {
   Transport,
   TransportStatus,
@@ -533,7 +538,7 @@ export class WebSocketTransport implements Transport {
 
     let ws: WebSocketLike;
     try {
-      ws = new this.WebSocketImpl(this.url);
+      ws = new this.WebSocketImpl(withFramePartsQuery(this.url));
     } catch {
       // Constructor threw synchronously (e.g. a malformed URL); treat it the same as a failed connection so the retry loop still governs.
       this.scheduleRetry();
@@ -579,11 +584,21 @@ export class WebSocketTransport implements Transport {
       }
       this.armSilenceWatch();
     });
+    const parts = new FramePartJoiner();
     ws.addEventListener("message", (event) => {
       if (this.ws !== ws) return;
       this.lastReceivedAt = this.now();
       this.armSilenceWatch();
-      this.handleMessage(event.data);
+      const data: unknown = event.data;
+      if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+        const bytes = frameBytes(data as ArrayBuffer | ArrayBufferView);
+        if (isFramePart(bytes)) {
+          const frame = parts.push(bytes);
+          if (frame !== null) this.handleMessage(frame);
+          return;
+        }
+      }
+      this.handleMessage(data);
     });
     // Both `close` and `error` route through the same drop handler. An `error`
     // that never fires `close` would otherwise strand the transport (Fix #2);

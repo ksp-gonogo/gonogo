@@ -205,7 +205,7 @@ namespace Sitrep.Host
             }
             else
             {
-                session.Outbox.PublishReliable(bytes);
+                session.Outbox.PublishReliable(bytes, topic);
             }
         }
 

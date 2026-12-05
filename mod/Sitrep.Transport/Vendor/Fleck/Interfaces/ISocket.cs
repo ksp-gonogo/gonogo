@@ -16,6 +16,7 @@ namespace Sitrep.Vendor.Fleck
         int RemotePort { get; }
         Stream Stream { get; }
         bool NoDelay { get; set; }
+        int SendBufferSize { get; set; }
         EndPoint LocalEndPoint { get; }
 
         Task<ISocket> Accept(Action<ISocket> callback, Action<Exception> error);

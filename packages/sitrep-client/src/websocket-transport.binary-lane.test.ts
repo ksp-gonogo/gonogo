@@ -131,13 +131,15 @@ function makeDrivableSocket() {
     Array<(event: { data: unknown }) => void>
   >();
   let deliver: (data: unknown) => void = () => {};
+  const urls: string[] = [];
 
   class DrivableSocket implements WebSocketLike {
     static readonly OPEN = 1;
     readyState = 1;
     binaryType = "blob";
     readonly sent: string[] = [];
-    constructor(_url: string) {
+    constructor(url: string) {
+      urls.push(url);
       deliver = (data) => {
         for (const l of listeners.get("message") ?? []) l({ data });
       };
@@ -172,6 +174,7 @@ function makeDrivableSocket() {
 
   return {
     ctor: DrivableSocket,
+    urls,
     deliver: (data: unknown) => deliver(data),
   };
 }
@@ -321,6 +324,81 @@ describe("WebSocketTransport on the binary lane", () => {
     expect(binaryFrames).toHaveLength(1);
     expect(binaryFrames[0].segments).toBe(0);
     expect(binaryFrames[0].byteLength).toBe(0);
+
+    transport.dispose();
+  });
+});
+
+/** `frame` cut into frame parts of at most `size` bytes each, the last one flagged final. */
+function partsOf(frame: Uint8Array, size: number): ArrayBuffer[] {
+  const parts: ArrayBuffer[] = [];
+  for (let offset = 0; offset < frame.length; offset += size) {
+    const slice = frame.subarray(offset, offset + size);
+    const part = new Uint8Array(3 + slice.length);
+    part[0] = 0x9e;
+    part[1] = 0x02;
+    part[2] = offset + size >= frame.length ? 0x01 : 0x00;
+    part.set(slice, 3);
+    parts.push(part.buffer);
+  }
+  return parts;
+}
+
+describe("WebSocketTransport joining frame parts", () => {
+  it("asks the mod for parts when it opens the socket", () => {
+    const { transport, socket } = mountTransport();
+
+    expect(socket.urls).toEqual(["ws://localhost:8090?parts=1"]);
+
+    transport.dispose();
+  });
+
+  it("joins a JSON frame sent in parts, with a whole frame between them", () => {
+    const { transport, socket, messages } = mountTransport();
+    const large = JSON.stringify({
+      type: "stream-data",
+      topic: "trackingStation.bodies",
+      payload: { names: Array.from({ length: 400 }, (_, i) => `body-${i}`) },
+      meta: makeMeta({ validAt: 1, deliveredAt: 1 }),
+    });
+    const small = JSON.stringify({
+      type: "stream-data",
+      topic: "vessel.flight",
+      payload: { altitudeAsl: 1 },
+      meta: makeMeta({ validAt: 1, deliveredAt: 1 }),
+    });
+    const [first, ...rest] = partsOf(utf8(large), 1024);
+    expect(rest.length).toBeGreaterThan(1);
+
+    socket.deliver(first);
+    socket.deliver(utf8(small).buffer);
+    for (const part of rest) socket.deliver(part);
+
+    expect(
+      messages.map((m) => (m.type === "stream-data" ? m.topic : m.type)),
+    ).toEqual(["vessel.flight", "trackingStation.bodies"]);
+    const joined = messages[1];
+    if (joined.type !== "stream-data") return;
+    expect(joined.payload).toEqual(JSON.parse(large).payload);
+
+    transport.dispose();
+  });
+
+  it("joins a binary-lane frame sent in parts", () => {
+    const fixture = caseNamed("batch-of-three");
+    const { transport, socket, messages } = mountTransport();
+
+    for (const part of partsOf(bytesOf(fixture.frameBase64), 5)) {
+      socket.deliver(part);
+    }
+
+    expect(messages).toHaveLength(1);
+    const message = messages[0];
+    expect(message.type).toBe("stream-binary");
+    if (message.type !== "stream-binary") return;
+    expect(
+      message.segments.map((s) => btoa(String.fromCharCode(...s))),
+    ).toEqual(fixture.segmentsBase64);
 
     transport.dispose();
   });

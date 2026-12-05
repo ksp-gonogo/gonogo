@@ -49,6 +49,7 @@ namespace Sitrep.Transport.Tests
             public int RemotePort => _inner.RemotePort;
             public Stream Stream => _inner.Stream;
             public bool NoDelay { get => _inner.NoDelay; set => _inner.NoDelay = value; }
+            public int SendBufferSize { get => _inner.SendBufferSize; set => _inner.SendBufferSize = value; }
             public EndPoint LocalEndPoint => _inner.LocalEndPoint;
             public Task Send(byte[] buffer, Action callback, Action<Exception> error) => _inner.Send(buffer, callback, error);
             public Task<int> Receive(byte[] buffer, Action<int> callback, Action<Exception> error, int offset = 0) => _inner.Receive(buffer, callback, error, offset);
