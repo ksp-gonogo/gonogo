@@ -55,6 +55,8 @@ export interface PlanningLanding {
   run: number;
   /** Absent when the run did not come down. */
   touchdown?: Touchdown;
+  /** True when the run was held at rest on the ground from its start to its end, so it has no flight to come down from. */
+  resting?: true;
   /** How many of the drawn runs came down, of those flown so far. */
   landed: number;
   of: number;
@@ -137,6 +139,7 @@ export function summariseLanding(
             speed: end.speed,
           }
         : undefined,
+    ...(end.kind === "resting" ? { resting: true as const } : {}),
     landed: down.length,
     of: drawn.length,
     timeSpread: spread(down.map((o) => o.t)),

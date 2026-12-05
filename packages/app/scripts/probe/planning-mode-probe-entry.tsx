@@ -416,6 +416,8 @@ interface Scene {
     body?: string;
     /** The orbit's height above that body, in metres, in place of 100 km. */
     altitude?: number;
+    /** The situation `vessel.identity` gives the craft, as the game's number for it, in place of the one the orbit has. A landed one holds the craft at rest. */
+    situation?: number;
   };
   /** Other screens planning by themselves, by name, as the host would list them. */
   others?: string[];
@@ -2089,6 +2091,10 @@ async function render(scene: Scene): Promise<void> {
           scene.integratedPlanner,
         )
     : undefined;
+  if (aloftWire && scene.flight?.situation !== undefined)
+    Object.assign(aloftWire["vessel.identity"] as object, {
+      situation: scene.flight.situation,
+    });
   storeScenePlan(scene, aloftWire);
   for (const [key, stored] of Object.entries(scene.storage ?? {}))
     localStorage.setItem(key, JSON.stringify(stored));

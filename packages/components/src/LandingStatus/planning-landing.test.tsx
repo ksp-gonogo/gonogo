@@ -271,4 +271,49 @@ describe("LandingStatus in planning mode", () => {
       stop = undefined;
     });
   }, 30_000);
+
+  it("says a craft that stays at rest is landed with no flight ahead", async () => {
+    await mount();
+    const atRest = (run: number) => ({
+      ...downRun(run, 0),
+      outcome: { kind: "resting", t: 60 },
+    });
+    await act(async () => {
+      setPredictionClient({
+        ...answering,
+        predict: async ({ onPartial }) => {
+          const prediction = {
+            runs: [atRest(0), atRest(1), atRest(2)],
+            centre: 0,
+            planned: 3,
+            aeroModel: "stock",
+            pilot: "plan",
+            feasibility: [],
+            gaps: [],
+          };
+          onPartial?.(prediction as never);
+          return prediction as never;
+        },
+      });
+      setPathSource(keplerSource);
+      setPlanningSteps([
+        {
+          id: "up",
+          kind: "launch",
+          inputs: { heading: 90, clearAltitude: 10_000 },
+        },
+      ]);
+      stop = startPlanning();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await waitFor(
+      () => expect(screen.getByText("Landed: no flight ahead")).toBeTruthy(),
+      { timeout: 20_000 },
+    );
+    expect(screen.queryByText("No simulated run comes down")).toBeNull();
+    await act(async () => {
+      stop?.();
+      stop = undefined;
+    });
+  }, 30_000);
 });
