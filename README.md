@@ -33,9 +33,9 @@ Every screen has a seat. A **station** is a screen at mission control, so it see
 
 <img src="docs/assets/planning.png" alt="Planning mode for a craft in the VAB: a Flight Plan of five steps, Ground Track with the predicted paths and landing zone, Atmosphere Profile, Vessel Schematic, a Graph of altitude with its predicted spread, and the Timeline partway through the flight" />
 
-Planning lets you try a flight before you launch it. Build a craft in the VAB or SPH and give it a Flight Plan, made of steps such as launch, wait, stage, fire an action group, burn at a maneuver node or run a kOS script. Gonogo simulates that flight many times with small differences, and your widgets show the predicted flight in place of live data: its path and likely landing on Ground Track, the Δv left at each step, when the craft can reach home, and where it comes down. Drag the Timeline to look at any moment of it.
+Planning mode is an optional extra that lets you test your craft against your mission plan. Build a craft in the VAB or SPH and give it a Flight Plan, made of steps such as launch, wait, stage, fire an action group, burn at a maneuver node, or with Uplinks eg run a kOS script or MechJeb Autopilot. Gonogo simulates that flight many times with small differences, and your widgets show the predicted flight in place of live data: its path and likely landing on Ground Track, the Δv left at each step, when the craft can reach home, and where it comes down. Drag the Timeline to look at any moment of it.
 
-Launch the craft and the plan goes with it, so you can follow your progress through the steps. A plan doesn't fly the craft for you: the only thing it sends to the game is a maneuver node, when you press Place node.
+The Planning mode's pane comes in widget form as well. The Flight Plan widget lets you follow your progress through the steps in the real launch. A plan doesn't fly the craft for you but acts as a smart checklist with some helpers for triggering action groups and placing maneuver nodes at the right moments.
 
 Uplinks add their own mods to the prediction. Kerbalism's life support, power and science, FAR's aerodynamics, RealAntennas' links, SCANsat's coverage, MechJeb's ascent guidance, Principia's n-body physics and kOS scripts are all simulated when their Uplinks are installed.
 
