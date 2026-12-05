@@ -1,3 +1,4 @@
+import type * as TS from "typescript";
 import type { TypeScript } from "./program";
 
 export type Severity = "error" | "warning";
@@ -152,4 +153,6 @@ export interface ClientScan {
   typeErrors: number;
   /** How many of the client's own source files the scan read. None means it looked in the wrong place. */
   sourceFiles: number;
+  /** The program the scan read, for a rule that reads the client's source itself. */
+  program?: TS.Program;
 }

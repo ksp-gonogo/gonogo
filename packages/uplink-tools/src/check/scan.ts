@@ -1284,6 +1284,7 @@ export function createScanner(
       augments,
       typeErrors,
       sourceFiles,
+      program,
     };
   };
 

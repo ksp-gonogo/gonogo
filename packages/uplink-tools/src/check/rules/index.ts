@@ -8,6 +8,7 @@ import { importsRules } from "./imports";
 import { manifestRules } from "./manifest";
 import { pageRules } from "./page";
 import { pluginRules } from "./plugin";
+import { reckoningRules } from "./reckoning";
 
 /** Groups `check` knows, in the order it reports them. A group with no rule yet is listed as skipped. */
 export const GROUPS = [
@@ -20,6 +21,7 @@ export const GROUPS = [
   "plugin",
   "actions",
   "commands",
+  "reckoning",
   "docs-prose",
 ] as const;
 
@@ -33,4 +35,5 @@ export const RULES: readonly Rule[] = [
   ...pluginRules,
   ...actionRules,
   ...commandRules,
+  ...reckoningRules,
 ];

@@ -2,15 +2,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import ts from "typescript";
 import {
-  arithmeticFindings,
-  callFindings,
   type DetectorId,
   type Finding,
   type ForwardPrimitive,
-  keplerSolverFindings,
-  unlistedForwardExports,
+  LEDGER_KINDS,
+  type LedgerKind,
+  reckoningDetectors,
 } from "../../uplink-tools/src/check/rules/reckoning/detectors";
 import { unknownCastScanRoots } from "./unknown-cast.scan";
+
+export { LEDGER_KINDS, type LedgerKind };
 
 /**
  * The scan behind `prediction-only.test.ts`: every value carried away from its
@@ -21,6 +22,13 @@ import { unknownCastScanRoots } from "./unknown-cast.scan";
  * Excluded from `tsconfig.build.json` with the other scans: this reaches for
  * `typescript`, which does not belong in core's published dist.
  */
+
+const {
+  arithmeticFindings,
+  callFindings,
+  keplerSolverFindings,
+  unlistedForwardExports,
+} = reckoningDetectors(ts);
 
 export const REPO_ROOT = join(import.meta.dirname, "..", "..", "..");
 
@@ -80,21 +88,6 @@ export const LOCAL_PRIMITIVES: readonly ForwardPrimitive[] = [
 /** Test code, stand-ins, fixtures and emitted files are not the app reckoning. */
 const OUTSIDE =
   /(\.test\.tsx?$|\.test-d\.tsx?$|\.stories\.tsx?$|\.probe\.tsx?$|\.scan\.ts$|\.debt\.ts$|\/test\/|\/testing\/|__fixtures__|__generated__|\/dist\/|\.d\.ts$|\/scripts\/|^packages\/(test-utils|storybook)\/)/;
-
-/**
- * What a ledger entry is. `reckoning` is a value carried outside the engine,
- * removed by the subtask it names. `what-if` solves something nobody has
- * flown and is listed so a new one shows. `clock` moves a clock rather than a
- * game value and stays.
- */
-export type LedgerKind = "reckoning" | "what-if" | "clock";
-
-/** The kinds a ledger entry may take. A kind is added here and nowhere else. */
-export const LEDGER_KINDS: readonly LedgerKind[] = [
-  "reckoning",
-  "what-if",
-  "clock",
-];
 
 export interface LedgerEntry {
   readonly detector: DetectorId;

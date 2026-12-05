@@ -47,6 +47,8 @@
  *     no earlier command needed one
  *   - a client import of `@ksp-gonogo/core`, which no author can install
  *   - the same import, which `check` must name as a private package
+ *   - a widget that scales a rate by a clock, which `check` must refuse as a
+ *     value carried forward outside the prediction engine
  *   - a contract property added after codegen, which `codegen --check` must see
  *   - the package's codegen folder removed, which `codegen` must refuse
  *   - a project that references the game with no KSP_ROOT, which must say so
@@ -519,7 +521,8 @@ if (!published) {
 /**
  * A scaffold has to pass the check its own docs send an author to. The check is
  * shown to see first: a widget importing a private package must be refused by
- * `imports/private-package`.
+ * `imports/private-package`, and one that scales a rate by a clock by
+ * `reckoning/prediction-only`.
  */
 function passesOwnCheck(clientDir, widgetFile) {
   must("uplink-tools check", "npx", ["uplink-tools", "check"], {
@@ -534,6 +537,26 @@ function passesOwnCheck(clientDir, widgetFile) {
     mustFail(
       "a client import of @ksp-gonogo/core, seen by check",
       /imports\/private-package/,
+      "npx",
+      ["uplink-tools", "check"],
+      { cwd: clientDir },
+    );
+  } finally {
+    writeFileSync(widgetFile, original);
+  }
+  // The rule is newer than the 1.0 tools, so a run against npm cannot hold them to it.
+  if (published) {
+    passesProcessChecks(clientDir, widgetFile);
+    return;
+  }
+  writeFileSync(
+    widgetFile,
+    `${original}\nexport function plantedAhead(drainRate: number, sinceMs: number): number {\n  return drainRate * ((Date.now() - sinceMs) / 1000);\n}\n`,
+  );
+  try {
+    mustFail(
+      "a widget that scales a rate by a clock, seen by check",
+      /reckoning\/prediction-only/,
       "npx",
       ["uplink-tools", "check"],
       { cwd: clientDir },
@@ -1853,5 +1876,5 @@ await plant("a plugin that announces no client", "unannounced", () => {
 console.log(
   `\n✓ scaffold-probe: from what this tree would publish as ${version}, an Uplink scaffolded outside ` +
     "the repo generates, typechecks, tests on both halves and releases, its plugin is found by the " +
-    "mod's scan, and the app loads the client it announces and draws the widget. Ten plants were seen.",
+    "mod's scan, and the app loads the client it announces and draws the widget. Eleven plants were seen.",
 );
