@@ -6,6 +6,7 @@ import { planPilot } from "./pilot/planPilot";
 import { predict } from "./predict";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
+import { inOrbit } from "./test/inOrbit";
 import { stockSystem } from "./test/system";
 import {
   coast,
@@ -313,7 +314,7 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
 
   it("ends the run where the craft goes into the air of a body it has no figures for, never flying it as airless", async () => {
     const withMunAir = (atmosphere: { depth?: number } | undefined) => {
-      const input = toMun(steps.capture, steps.land);
+      const input = inOrbit([steps.transfer, steps.capture, steps.land]);
       const system = stockSystem(UT);
       return {
         ...input,
@@ -344,11 +345,10 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
       const aboutMun = run.samples.filter((s) => s.body === "Mun");
       expect(aboutMun.every((s) => s.flight.altitudeAsl >= below)).toBe(true);
     }
-    /* Three flights to the Mun, which a shared two-core machine takes about a minute over. */
   });
 
   it("corrects every drawn run until the next correction is no smaller than the last, and meets the step in all of them", async () => {
-    const prediction = await predict(toMun(), {
+    const prediction = await predict(inOrbit([steps.transfer]), {
       paths: keplerPaths,
       batches: 1,
     });
@@ -381,7 +381,6 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
       of: 8,
       met: 8,
     });
-    /* Eight flights to the Mun, each needed, which a shared two-core machine takes over a minute for. */
   });
 });
 

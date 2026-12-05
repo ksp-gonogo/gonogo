@@ -5,7 +5,7 @@ import { add, length, scale as scaleV, sub, type Vec3, ZERO } from "./math";
 import { planPilot } from "./pilot/planPilot";
 import { type SimulateOptions, simulate } from "./simulate";
 import { stateOnCoast } from "./suppliedCoast";
-import { munCraft } from "./test/fixtures";
+import { inOrbit, ORBIT_RADIUS } from "./test/inOrbit";
 import { stockSystem } from "./test/system";
 import {
   coast as coastOn,
@@ -13,12 +13,7 @@ import {
   keplerPaths,
 } from "./testing/keplerPaths";
 import { planTransfer } from "./transfer";
-import type {
-  BurnSeed,
-  PlanStep,
-  PredictionInput,
-  SuppliedCoast,
-} from "./types";
+import type { BurnSeed, PredictionInput, SuppliedCoast } from "./types";
 
 const searchCoast = keplerCoast(
   (body) => stockSystem().bodies.find((b) => b.name === body)?.mu ?? 0,
@@ -26,39 +21,6 @@ const searchCoast = keplerCoast(
 
 const KERBIN_MU = 3_531_600_000_000;
 const UT = 77_560;
-const ORBIT_RADIUS = 600_000 + 100_000;
-/** The decoupler between the two stages of the fixture craft. */
-const DECOUPLER = "3575096243";
-
-/** The fixture craft's upper stage alone, in a circular 100 km orbit of Kerbin, its engine lit by the stage that dropped the lower one. */
-function inOrbit(steps: readonly PlanStep[]): PredictionInput {
-  const base = munCraft();
-  const below = new Set<string>([DECOUPLER]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const p of base.craft.parts)
-      if (p.parentId && below.has(p.parentId) && !below.has(p.id)) {
-        below.add(p.id);
-        grew = true;
-      }
-  }
-  const speed = Math.sqrt(KERBIN_MU / ORBIT_RADIUS);
-  return {
-    ...base,
-    craft: {
-      ...base.craft,
-      parts: base.craft.parts.filter((p) => !below.has(p.id)),
-    },
-    system: stockSystem(UT),
-    start: {
-      position: [ORBIT_RADIUS, 0, 0],
-      velocity: [0, speed, 0],
-      stage: 1,
-    },
-    plan: { steps },
-  };
-}
-
 const fly = (input: PredictionInput) =>
   simulate(input, {
     paths: keplerPaths,
