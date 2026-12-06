@@ -174,8 +174,8 @@ describe("everything planning asks the game on a start", () => {
       Array.from({ length: PATH_CALLERS }, (_, i) => i),
     );
 
-    /* Each body and path read twice, and the ground once for each batch of places. */
-    expect(game.sentAt).toHaveLength((BODIES + PATH_CALLERS * 2) * 2 + 6);
+    /* Each body read twice, the paths of every caller together in one request for each certification, read twice, and the ground once for each batch of places. */
+    expect(game.sentAt).toHaveLength(BODIES * 2 + 2 * 2 + 6);
     expect(mostInOneSecond(game.sentAt)).toBeLessThanOrEqual(
       GAME_ASKS_PER_SECOND,
     );

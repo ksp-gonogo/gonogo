@@ -36,6 +36,7 @@ import {
   statePathsReply,
 } from "./answeredRead";
 import { askPacer } from "./askPacer";
+import { mergedAsks } from "./mergedAsks";
 import { pairBodyAsks } from "./pairBodyAsks";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
 
@@ -189,8 +190,8 @@ function useGamePaths(): void {
   const store = useTelemetryStoreOptional();
   useEffect(() => {
     const refusalsLogged = new Set<string>();
-    /* One request carries one certification, so the asks that accept the analytic answer travel apart from those that do not. */
-    const askGroup = async (
+    /* One request carries one certification, so the asks that accept the analytic answer travel apart from those that do not. The turn is taken by the caller, once for all the asks sent together. */
+    const sendGroup = async (
       asks: readonly CoastAsk[],
       certification: PropagationCertification,
     ): Promise<readonly (CoastAnswer | undefined)[] | undefined> => {
@@ -199,10 +200,7 @@ function useGamePaths(): void {
         refusalsLogged,
         () =>
           answeredRead(
-            (args) =>
-              inTurn(store, () =>
-                pathsNow.current.dangerouslySendWithoutInput(args),
-              ),
+            (args) => pathsNow.current.dangerouslySendWithoutInput(args),
             () => pathsNow.current,
             statePathsReply,
             {
@@ -303,18 +301,25 @@ function useGamePaths(): void {
           } as BodyStatesRequest,
         ),
       );
+    /* The runs of every worker ask together, so the asks waiting for a turn travel in one request. */
+    const turn = async () => {
+      await streamOpen(store);
+      await gameTurn();
+    };
+    const askAnalytic = mergedAsks(turn, (asks: readonly CoastAsk[]) =>
+      sendGroup(asks, PropagationCertification.Unbounded),
+    );
+    const askAccurate = mergedAsks(turn, (asks: readonly CoastAsk[]) =>
+      sendGroup(asks, PropagationCertification.Unspecified),
+    );
     const pairedBodies = pairBodyAsks(readBodies);
     setPathSource({
       paths: async (asks) => {
         const analytic = asks.filter((ask) => ask.analytic);
         const accurate = asks.filter((ask) => !ask.analytic);
         const [fromAnalytic, fromAccurate] = await Promise.all([
-          analytic.length > 0
-            ? askGroup(analytic, PropagationCertification.Unbounded)
-            : [],
-          accurate.length > 0
-            ? askGroup(accurate, PropagationCertification.Unspecified)
-            : [],
+          analytic.length > 0 ? askAnalytic(analytic) : [],
+          accurate.length > 0 ? askAccurate(accurate) : [],
         ]);
         if (!fromAnalytic || !fromAccurate) return undefined;
         let a = 0;
