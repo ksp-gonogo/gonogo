@@ -19088,11 +19088,15 @@ components:
         mass:
           type: number
           x-sitrep-unit: t
-          description: The craft's total mass with every resource as stocked (tonnes).
+          description: |-
+            The craft's total mass with every resource as stocked and its assigned crew
+            aboard (tonnes).
         dryMass:
           type: number
           x-sitrep-unit: t
-          description: The craft's mass with every resource empty (tonnes).
+          description: |-
+            The craft's mass with every resource empty and its assigned crew aboard
+            (tonnes).
         centreOfMass:
           type:
             - object
@@ -31760,7 +31764,9 @@ components:
             - number
             - "null"
           x-sitrep-unit: t
-          description: "`Part.mass`: dry mass (tonnes). Null when it could not be read."
+          description: |-
+            `Part.mass`: dry mass (tonnes), including the kerbals in the part with what
+            their suits carry. Null when it could not be read.
         inverseStage:
           type:
             - number

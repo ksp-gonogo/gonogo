@@ -144,7 +144,7 @@ public class VesselPart
     /// </summary>
     public FairingShell? Fairing { get; set; }
 
-    /// <summary><c>Part.mass</c>: dry mass (tonnes). Null when it could not be read.</summary>
+    /// <summary><c>Part.mass</c>: dry mass (tonnes), including the kerbals in the part with what their suits carry. Null when it could not be read.</summary>
     [SitrepUnit(Units.Tonnes)]
     public double? DryMass { get; set; }
 
