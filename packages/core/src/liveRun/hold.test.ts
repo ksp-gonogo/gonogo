@@ -98,10 +98,6 @@ describe("the controls a live run holds", () => {
   it.each([
     ["the throttle is not read", { control: control({ throttle: undefined }) }],
     ["a fly-by-wire override", { control: control({ flyByWire: true }) }],
-    [
-      "steered by hand",
-      { control: control({ sas: false, pitch: value("1", 0.2) }) },
-    ],
     ["whether SAS is on", { control: control({ sas: null }) }],
     ["SAS target mode", { control: control({ sasMode: SasMode.Target }) }],
     ["the SAS mode is not read", { control: control({ sasMode: null }) }],
@@ -116,6 +112,19 @@ describe("the controls a live run holds", () => {
     ["the craft's pointing is not read", { attitude: undefined }],
   ] as const)("is not known when %s", (_name, over) => {
     expect(read(over as Partial<HoldReadings>)).toHaveProperty("notKnown");
+  });
+
+  it("takes the stick as released: a deflected stick holds the same as a centred one", () => {
+    const centred = read({});
+    const deflected = read({
+      control: control({
+        pitch: value("1", 0.2),
+        yaw: value("1", -0.4),
+        roll: value("1", 1),
+      }),
+    });
+    expect(deflected).toEqual(centred);
+    expect(deflected).not.toHaveProperty("notKnown");
   });
 
   it("stops where SAS is turned on with its mode not read", () => {
