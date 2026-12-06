@@ -195,6 +195,7 @@ export interface LiveRunEvent {
     | "apex"
     | "resource-unknown"
     | "resource-full"
+    | "resource-empty"
     | "condition";
   /** Game time, in seconds. */
   ut: number;
@@ -202,7 +203,7 @@ export interface LiveRunEvent {
   stage?: number;
   /** Metres above sea level, for the highest point. */
   altitude?: number;
-  /** The resource's name, for a resource whose amount stops being known or reaches all the craft can hold. */
+  /** The resource's name, for a resource whose amount stops being known or reaches all the craft can hold or none. */
   resource?: string;
   /** What the craft gains or loses, in the words a prediction model gave it, such as "Out of power", for a condition. */
   text?: string;
@@ -316,6 +317,17 @@ export function setLiveRun(run: LiveRun | undefined): void {
   current = run;
   generation++;
   bumpReckonerGeneration();
+  for (const listen of [...changeListeners]) listen();
+}
+
+const changeListeners = new Set<() => void>();
+
+/** Has `listen` called each time a live run is given or taken away, until the returned function is called. */
+export function onLiveRunChange(listen: () => void): () => void {
+  changeListeners.add(listen);
+  return () => {
+    changeListeners.delete(listen);
+  };
 }
 
 /** The live run that stands, or `undefined` when none has been flown from the readings yet. */

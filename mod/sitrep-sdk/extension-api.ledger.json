@@ -44473,6 +44473,22 @@
         "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
       },
       {
+        "key": "sitrep-sdk . ResourceCrossing",
+        "note": "An Uplink reads when each resource aboard first empties or fills along the prediction of the flight"
+      },
+      {
+        "key": "sitrep-sdk . ResourceCrossing#atUt",
+        "note": "An Uplink reads when each resource aboard first empties or fills along the prediction of the flight"
+      },
+      {
+        "key": "sitrep-sdk . ResourceCrossing#boundary",
+        "note": "An Uplink reads when each resource aboard first empties or fills along the prediction of the flight"
+      },
+      {
+        "key": "sitrep-sdk . ResourceCrossing#resource",
+        "note": "An Uplink reads when each resource aboard first empties or fills along the prediction of the flight"
+      },
+      {
         "key": "sitrep-sdk . SectionStatus",
         "note": "A mode section's state, shown beside its heading"
       },
@@ -45475,6 +45491,10 @@
       {
         "key": "sitrep-sdk . usePlanningResources",
         "note": "New: the predicted flight's resource series and marks, read by sections of planning mode's pane"
+      },
+      {
+        "key": "sitrep-sdk . useResourceCrossings",
+        "note": "An Uplink reads when each resource aboard first empties or fills along the prediction of the flight"
       },
       {
         "key": "sitrep-sdk . useScreenName",
@@ -50247,6 +50267,10 @@
       {
         "key": "sitrep-sdk ./spine onLiveRunAskedPast",
         "note": "Lets the controller that flies the live run learn a reading wanted a value past its end"
+      },
+      {
+        "key": "sitrep-sdk ./spine onLiveRunChange",
+        "note": "The first-party hook that follows the live run subscribes to it being given or taken away"
       },
       {
         "key": "sitrep-sdk ./spine onLiveRunRead",

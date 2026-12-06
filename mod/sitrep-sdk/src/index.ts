@@ -370,6 +370,10 @@ export {
   reckonableInputsOf,
   reckonableValuesOf,
 } from "./reckonability";
+export {
+  type ResourceCrossing,
+  useResourceCrossings,
+} from "./resource-crossings";
 // Offering a resource transfer: the one rule for what can be picked, and the hook widgets share.
 export * from "./resource-transfer";
 // Which Topics a client package has registered at runtime, and a subscription

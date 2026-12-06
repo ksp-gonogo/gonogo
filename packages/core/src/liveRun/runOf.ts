@@ -192,6 +192,32 @@ function filledAt(run: PredictionRun): [resource: string, t: number][] {
   return filled;
 }
 
+/**
+ * When each resource the models change that starts the run holding some first
+ * holds none, in seconds from the run's start, from the same series.
+ */
+function emptiedAt(run: PredictionRun): [resource: string, t: number][] {
+  const series = run.resources ?? [];
+  const lost = new Map(
+    (run.unknown ?? []).map((gone) => [gone.resource, gone.from]),
+  );
+  const emptied: [string, number][] = [];
+  for (const [name, first] of Object.entries(series[0]?.amounts ?? {})) {
+    if (first.max <= 0 || first.current <= first.max * FULL_WITHIN) continue;
+    const until = lost.get(name) ?? Number.POSITIVE_INFINITY;
+    const at = series.find((entry) => {
+      const held = entry.amounts[name];
+      return (
+        held !== undefined &&
+        held.max > 0 &&
+        held.current <= held.max * FULL_WITHIN
+      );
+    });
+    if (at && at.t < until) emptied.push([name, at.t]);
+  }
+  return emptied;
+}
+
 /** What the run predicts happens to the craft inside the span it is known over, in the order it happens. */
 function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
   const { run, baseUt } = made;
@@ -233,6 +259,13 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
             },
           ]
         : [],
+    ),
+    ...emptiedAt(run).map(
+      ([resource, t]): LiveRunEvent => ({
+        kind: "resource-empty",
+        ut: baseUt + t,
+        resource,
+      }),
     ),
     ...filledAt(run).map(
       ([resource, t]): LiveRunEvent => ({

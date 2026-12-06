@@ -1846,6 +1846,21 @@ describe("the live run's controller", () => {
     expect(full.ut).toBeLessThan(UT + 30);
   });
 
+  it("says when a store that is draining holds none", async () => {
+    mount();
+    hear({ craft: poweredCraft([powerRow("command", -4, false)]) });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const empty = liveRunNow()?.events?.find(
+      (e) => e.kind === "resource-empty",
+    );
+    expect(empty?.resource).toBe("ElectricCharge");
+    if (!empty) throw new Error("no resource-empty event");
+    const held = (ut: number) => liveRunNow()?.storeAt?.(ut, "ElectricCharge");
+    expect(held(empty.ut)).toBe(0);
+    expect(held(empty.ut - 1)).toBeGreaterThan(0);
+    expect(empty.ut).toBeCloseTo(UT + 2.5, 0);
+  });
+
   it("holds no attitude and takes no steering once the charge is gone", async () => {
     mount();
     hear({
