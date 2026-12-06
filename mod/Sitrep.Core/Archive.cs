@@ -236,12 +236,14 @@ namespace Sitrep.Core
                 return sample.Id;
             }
 
-            // Out-of-order record: insert to keep the list ascending by ValidAt.
-            var insertAt = list.Count;
-            while (insertAt > 0 && list[insertAt - 1].ValidAt > validAtUt)
-            {
-                insertAt--;
-            }
+            /*
+             * Out-of-order record: insert after every sample at or before this
+             * instant, keeping the list ascending by ValidAt. Searched by halves,
+             * because each further command centre that receives a craft's
+             * recording archives it again from its oldest sample, behind all the
+             * copies already there.
+             */
+            var insertAt = IndexAtOrBefore(list, validAtUt) + 1;
             list.Insert(insertAt, sample);
             return sample.Id;
         }

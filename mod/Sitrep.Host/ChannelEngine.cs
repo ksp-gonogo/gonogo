@@ -9276,7 +9276,7 @@ namespace Sitrep.Host
                     LogHostLimited(
                         "the clock's advance to UT " + _clock.Now().ToString("F0", CultureInfo.InvariantCulture)
                         + " stopped after " + _advanceFired + " callbacks and " + ms.ToString("F0", CultureInfo.InvariantCulture)
-                        + " ms with " + _clock.PendingCount + " still scheduled, the earliest for UT "
+                        + " ms with " + _clock.DueCount + " still due, the earliest for UT "
                         + _clock.NextDueUt.ToString("F0", CultureInfo.InvariantCulture) + "; the rest follows in later jobs",
                         "clock advance cut short");
                     if (!_clockCatchUpQueued)

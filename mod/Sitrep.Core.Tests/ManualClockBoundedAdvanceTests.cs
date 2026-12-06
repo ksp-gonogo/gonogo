@@ -112,5 +112,25 @@ namespace Sitrep.Core.Tests
             Assert.True(clock.AdvanceTo(5.0, () => false));
             Assert.Equal(new[] { 2 }, fired);
         }
+
+        [Fact]
+        public void OnlyWhatIsOwedNowIsCountedAsDue()
+        {
+            var clock = new ManualClock();
+            clock.Schedule(1.0, () => { });
+            clock.Schedule(2.0, () => { });
+            var cancel = clock.Schedule(3.0, () => { });
+            clock.Schedule(4.0, () => { });
+            clock.Schedule(5.0, () => { });
+            clock.Schedule(900.0, () => { });
+            cancel();
+            Assert.Equal(0, clock.DueCount);
+
+            Assert.False(clock.AdvanceTo(5.0, () => false));
+
+            Assert.Equal(3, clock.DueCount);
+            Assert.True(clock.AdvanceTo(5.0, () => true));
+            Assert.Equal(0, clock.DueCount);
+        }
     }
 }

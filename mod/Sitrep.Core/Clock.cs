@@ -91,6 +91,23 @@ namespace Sitrep.Core
         /// <summary>How many callbacks are scheduled, cancelled ones included until their time comes.</summary>
         internal int PendingCount => _pending.Count;
 
+        /// <summary>How many callbacks are owed now: scheduled for <see cref="Now"/> or earlier, not cancelled and not yet fired. Caller-thread only.</summary>
+        public int DueCount
+        {
+            get
+            {
+                var due = 0;
+                foreach (var callback in _pending)
+                {
+                    if (!callback.Cancelled && !(callback.AtUt > _currentUt))
+                    {
+                        due++;
+                    }
+                }
+                return due;
+            }
+        }
+
         private long _fired;
 
         /// <summary>How many callbacks have fired since the clock was made. Any thread.</summary>

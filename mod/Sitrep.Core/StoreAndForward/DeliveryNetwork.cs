@@ -222,6 +222,8 @@ namespace Sitrep.Core.StoreAndForward
         private readonly IClock _clock;
         private readonly SweepLinks _links;
         private readonly Dictionary<string, double> _spanSweepUt = new Dictionary<string, double>(StringComparer.Ordinal);
+        // The instant a landing last looked over everything each node holds, forgotten at every tick.
+        private readonly Dictionary<string, double> _landingSweepUt = new Dictionary<string, double>(StringComparer.Ordinal);
         // The instant a wake last looked over everything each node holds.
         private readonly Dictionary<string, double> _wakeSweepUt = new Dictionary<string, double>(StringComparer.Ordinal);
         // The instant news of each node last reached each centre.
@@ -528,6 +530,7 @@ namespace Sitrep.Core.StoreAndForward
                 lock (_gate)
                 {
                     Expire(nowUt);
+                    _landingSweepUt.Clear();
                     foreach (var collector in _collectors.Values.ToList())
                     {
                         collector.Tick(nowUt);
@@ -578,7 +581,14 @@ namespace Sitrep.Core.StoreAndForward
                 // the node holds; the rest of that instant's batch sends only itself.
                 var swept = _spanSweepUt.TryGetValue(node, out var sweptUt) && sweptUt == nowUt;
                 _spanSweepUt[node] = nowUt;
-                Depart(node, nowUt, swept ? held : null);
+                if (swept)
+                {
+                    Depart(node, nowUt, held);
+                }
+                else
+                {
+                    Depart(node, nowUt);
+                }
             }
         }
 
@@ -910,6 +920,7 @@ namespace Sitrep.Core.StoreAndForward
                 _senders.Clear();
                 _sentCommands.Clear();
                 _leftSender.Clear();
+                _landingSweepUt.Clear();
                 _wakeSweepUt.Clear();
                 _lastHeardUt.Clear();
                 ResetRetargets();
@@ -1381,7 +1392,10 @@ namespace Sitrep.Core.StoreAndForward
             Plan = cancel.Plan,
         };
 
-        private void Depart(string node, double nowUt, Held? only = null)
+        private void Depart(string node, double nowUt, Held only) => Depart(node, nowUt, held => ReferenceEquals(held, only));
+
+        /// <summary>Sends on whatever can leave <paramref name="node"/>, of the messages <paramref name="which"/> admits, or of everything it holds.</summary>
+        private void Depart(string node, double nowUt, Func<Held, bool>? which = null)
         {
             if (!_held.TryGetValue(node, out var list) || list.Count == 0)
             {
@@ -1390,7 +1404,7 @@ namespace Sitrep.Core.StoreAndForward
             _links.BeginSweep();
             try
             {
-                Depart(node, list, nowUt, only);
+                Depart(node, list, nowUt, which);
             }
             finally
             {
@@ -1398,9 +1412,9 @@ namespace Sitrep.Core.StoreAndForward
             }
         }
 
-        private void Depart(string node, List<Held> list, double nowUt, Held? only)
+        private void Depart(string node, List<Held> list, double nowUt, Func<Held, bool>? which)
         {
-            foreach (var held in only != null ? new List<Held> { only } : list.OrderBy(Order, InOrder).ToList())
+            foreach (var held in (which == null ? list : list.Where(which)).OrderBy(Order, InOrder).ToList())
             {
                 if (held.Away != null || nowUt < held.EligibleUt)
                 {
@@ -1794,9 +1808,28 @@ namespace Sitrep.Core.StoreAndForward
                     return;
                 }
                 Land(flight);
-                // Whatever landed may leave again at once: a relay forwarding on a live link holds nothing.
-                Depart(flight.To, flight.ArriveUt);
+                DepartAfterLanding(flight);
             }));
+        }
+
+        /// <summary>
+        /// Sends on whatever can leave the node a light has just landed at: a
+        /// relay forwarding on a live link holds nothing. The first landing at a
+        /// node in an instant looks over everything held there. A span landing
+        /// after it in the same instant changes nothing for the other spans, so
+        /// only it and the messages that are not spans are looked at, and a
+        /// history handed over as many spans costs one look for each of them.
+        /// </summary>
+        private void DepartAfterLanding(Flight flight)
+        {
+            var swept = _landingSweepUt.TryGetValue(flight.To, out var sweptUt) && sweptUt == flight.ArriveUt;
+            _landingSweepUt[flight.To] = flight.ArriveUt;
+            if (swept && flight.Message is SpanMessage landed)
+            {
+                Depart(flight.To, flight.ArriveUt, held => !(held.Message is SpanMessage) || ReferenceEquals(held.Message, landed));
+                return;
+            }
+            Depart(flight.To, flight.ArriveUt);
         }
 
         /// <summary>
