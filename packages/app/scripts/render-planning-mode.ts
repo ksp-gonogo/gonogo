@@ -804,6 +804,29 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  /* The flyby's Ground Track wide enough to carry its Follow switch, which is pressed, so the map is the one an operator following the craft sees. */
+  ...Object.fromEntries(
+    (
+      [
+        ["entering-mun-soi", { mark: "Enter Mun SOI", cursor: 60 }],
+        ["leaving-mun-soi", { mark: "Leave Mun SOI", cursor: 60 }],
+        ["touchdown", { cursor: 1_000_000 }],
+      ] as const
+    ).map(([moment, at]) => [
+      `mun-flyby-follow-${moment}`,
+      {
+        ...base,
+        ...at,
+        plan: "mun-flyby-and-back",
+        upperStageChute: true,
+        propellant: { "fuelTank.long": 8 },
+        thrust: { "liquidEngine2.v2": 3 },
+        timelineWait: 60,
+        follow: true,
+        tiles: [{ id: "ground-track", w: 1000, h: 400 }],
+      },
+    ]),
+  ),
   /* The same flyby with the two maps alone, large, for a clip of the whole run under RENDER_SWEEP. */
   "mun-flyby-journey": {
     ...base,
@@ -1866,6 +1889,13 @@ try {
     for (const name of (scene.clickButtons as string[] | undefined) ?? []) {
       await tab.getByRole("button", { name }).first().click();
       await tab.waitForTimeout(300);
+    }
+    if (scene.follow) {
+      const follow = tab.getByLabel("Follow").first();
+      if (await follow.count()) {
+        await follow.evaluate((el) => (el as HTMLElement).click());
+        await tab.waitForTimeout(1500);
+      }
     }
     if (typeof scene.clickButton === "string") {
       await tab
