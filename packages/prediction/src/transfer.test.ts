@@ -666,15 +666,19 @@ describe("a transfer burn that outlasts the stage it began on", () => {
     ),
   );
 
-  it("flies every run to the answer the search reached a try at a time, in fewer requests to the game", {
+  it("flies every run to the answer the search reached a try at a time, in fewer requests and points asked of the game", {
     timeout: 120_000,
   }, async () => {
     let requests = 0;
+    let points = 0;
     const prediction = await predict(input, {
       paths: {
-        paths: (asks) => {
+        paths: async (asks) => {
           requests++;
-          return keplerPaths.paths(asks);
+          const answers = await keplerPaths.paths(asks);
+          for (const a of answers ?? [])
+            if (a && a.kind !== "refused") points += a.states.length;
+          return answers;
         },
       },
       batches: 1,
@@ -692,6 +696,7 @@ describe("a transfer burn that outlasts the stage it began on", () => {
         expect(Math.abs(e.t - was.events[j][0])).toBeLessThan(0.1);
       });
     });
-    expect(requests).toBeLessThanOrEqual(316);
+    expect(requests).toBeLessThanOrEqual(328);
+    expect(points).toBeLessThanOrEqual(188_721);
   });
 });

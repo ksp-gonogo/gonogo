@@ -141,20 +141,31 @@ const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 const draw = (draws: Readonly<Record<string, number>>, id: string) =>
   draws[id] ?? 0;
 
-/** The aero model, the pilot and the draws of a prediction, with the way to fly any one of its runs. */
 /**
- * The text a prediction's runs are seeded from: its input, less the ground,
- * the provider's places, the game's numbering of the bodies and their air, so
- * the runs draw the same values with them as without them. A byte array is
- * written as its digest.
+ * The text a prediction's runs are seeded from: its craft, its body and its
+ * plan, with whatever else of its input holds from one game session to the
+ * next. Left out are the ground, the launch site's surveyed place, the air's
+ * table, the game time, the models, the provider's places and the game's
+ * numbering of the bodies, so the runs draw the same values whatever those
+ * hold. A byte array is written as its digest.
  */
 export function seedText(input: PredictionInput): string {
+  /*
+   * The game reads a launch site's place off its scene each time the scene
+   * loads and works the air's temperatures out from where the sun stands at
+   * that moment, and a model carries what its provider answered then. None of
+   * them comes back the same to the last digit in another game session.
+   */
   return JSON.stringify(
     {
       ...input,
       ground: undefined,
+      launch: undefined,
+      models: undefined,
+      body: { ...input.body, atmosphere: undefined },
       system: input.system && {
         ...input.system,
+        ut: undefined,
         ephemeris: undefined,
         bodies: input.system.bodies.map(
           ({ index: _index, atmosphere: _atmosphere, ...body }) => body,
@@ -165,6 +176,7 @@ export function seedText(input: PredictionInput): string {
   );
 }
 
+/** The aero model, the pilot and the draws of a prediction, with the way to fly any one of its runs. */
 function flights(input: PredictionInput, options: PredictOptions) {
   const aero = resolveAero(input.craft.aerodynamics, options.aero);
   if (!aero)
@@ -305,8 +317,8 @@ function flights(input: PredictionInput, options: PredictOptions) {
  * with a fresh pilot.
  *
  * The draws come from the sources' own distributions, so every drawn run is
- * as likely as every other and carries the weight 1. The same craft, body,
- * launch site and plan always give the same draws in the same order.
+ * as likely as every other and carries the weight 1. The same craft, body
+ * and plan always give the same draws in the same order, in any game session.
  *
  * The main run carries full samples and the drawn runs their tracks alone.
  * {@link flyRun} flies any one of them again with its samples.
