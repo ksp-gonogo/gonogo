@@ -89,6 +89,7 @@ namespace Sitrep.Host
             AngularDrag = SnapshotDict.GetDouble(raw, "angularDrag") ?? 0.0,
             CrashTolerance = SnapshotDict.GetDouble(raw, "crashTolerance"),
             BodyLiftMultiplier = SnapshotDict.GetDouble(raw, "bodyLiftMultiplier") ?? 0.0,
+            Thermal = Row(raw, "thermal") is { } thermal ? ReadThermal(thermal) : null,
             CentreOfMassOffset = SnapshotDict.GetVec3(raw, "centreOfMassOffset") ?? new Vec3(),
             CentreOfPressureOffset = SnapshotDict.GetVec3(raw, "centreOfPressureOffset") ?? new Vec3(),
             CentreOfLiftOffset = SnapshotDict.GetVec3(raw, "centreOfLiftOffset") ?? new Vec3(),
@@ -99,6 +100,7 @@ namespace Sitrep.Host
                 Name = SnapshotDict.GetString(r, "name") ?? "",
                 Density = SnapshotDict.GetDouble(r, "density") ?? 0.0,
                 DisplayName = SnapshotDict.GetString(r, "displayName"),
+                SpecificHeatCapacity = SnapshotDict.GetDouble(r, "specificHeatCapacity"),
             }).ToList(),
             StackAttachments = Rows(raw, "stackAttachments").Select(r => new EditorStackAttachment
             {
@@ -116,6 +118,59 @@ namespace Sitrep.Host
             LaunchClamp = SnapshotDict.GetBool(raw, "launchClamp") ?? false,
         };
 
+        /// <summary>A block missing any figure is no block: a zero in its place would read as a part that neither warms nor cools.</summary>
+        private static EditorPartThermal? ReadThermal(IDictionary<string, object?> raw)
+        {
+            var figures = new[]
+            {
+                "thermalMassModifier", "skinThermalMassModifier", "skinMassPerArea", "heatConductivity",
+                "skinInternalConductionMult", "skinSkinConductionMult", "heatConvectiveConstant",
+                "emissiveConstant", "absorptiveConstant",
+            }.Select(key => SnapshotDict.GetDouble(raw, key)).ToArray();
+            if (figures.Any(f => f == null))
+            {
+                return null;
+            }
+
+            return new EditorPartThermal
+            {
+                ThermalMassModifier = figures[0]!.Value,
+                SkinThermalMassModifier = figures[1]!.Value,
+                SkinMassPerArea = figures[2]!.Value,
+                HeatConductivity = figures[3]!.Value,
+                SkinInternalConductionMult = figures[4]!.Value,
+                SkinSkinConductionMult = figures[5]!.Value,
+                HeatConvectiveConstant = figures[6]!.Value,
+                EmissiveConstant = figures[7]!.Value,
+                AbsorptiveConstant = figures[8]!.Value,
+                ShieldedFromAirstream = SnapshotDict.GetBool(raw, "shieldedFromAirstream") ?? false,
+                Ablator = Row(raw, "ablator") is { } ablator ? ReadAblator(ablator) : null,
+            };
+        }
+
+        private static EditorAblator? ReadAblator(IDictionary<string, object?> raw)
+        {
+            var resource = SnapshotDict.GetString(raw, "resource");
+            var figures = new[] { "lossExp", "lossConst", "pyrolysisLossFactor", "ablationTempThresh", "reentryConductivity" }
+                .Select(key => SnapshotDict.GetDouble(raw, key)).ToArray();
+            if (string.IsNullOrEmpty(resource) || figures.Any(f => f == null))
+            {
+                return null;
+            }
+
+            return new EditorAblator
+            {
+                Resource = resource!,
+                LossExp = figures[0]!.Value,
+                LossConst = figures[1]!.Value,
+                PyrolysisLossFactor = figures[2]!.Value,
+                AblationTempThresh = figures[3]!.Value,
+                ReentryConductivity = figures[4]!.Value,
+                NodeName = SnapshotDict.GetString(raw, "nodeName"),
+                NodeDirection = SnapshotDict.GetVec3(raw, "nodeDirection"),
+            };
+        }
+
         /// <summary>A cube with other than six values for any face is no cube: a half-read one would shift every face after it.</summary>
         private static EditorDragCube? ReadCube(IDictionary<string, object?> raw)
         {
@@ -127,7 +182,17 @@ namespace Sitrep.Host
                 return null;
             }
 
-            return new EditorDragCube { Area = area.ToList(), Drag = drag.ToList(), Depth = depth.ToList() };
+            var center = SnapshotDict.GetDoubleArray(raw, "center");
+            var size = SnapshotDict.GetDoubleArray(raw, "size");
+            var boxed = center != null && size != null && center.Length == 3 && size.Length == 3;
+            return new EditorDragCube
+            {
+                Area = area.ToList(),
+                Drag = drag.ToList(),
+                Depth = depth.ToList(),
+                Center = boxed ? center!.ToList() : null,
+                Size = boxed ? size!.ToList() : null,
+            };
         }
 
         private static EditorEngine ReadEngine(IDictionary<string, object?> raw) => new EditorEngine
@@ -258,6 +323,9 @@ namespace Sitrep.Host
                 Altitude = altitude.Take(rows).ToList(),
                 Pressure = pressure.Take(rows).ToList(),
                 Temperature = temperature.Take(rows).ToList(),
+                ConvectionMultiplier = SnapshotDict.GetDouble(raw, "convectionMultiplier"),
+                ShockTemperatureMultiplier = SnapshotDict.GetDouble(raw, "shockTemperatureMultiplier"),
+                ReentryHeatScale = SnapshotDict.GetDouble(raw, "reentryHeatScale"),
             };
         }
 
@@ -304,6 +372,7 @@ namespace Sitrep.Host
             ["angularDrag"] = part.AngularDrag,
             ["crashTolerance"] = part.CrashTolerance,
             ["bodyLiftMultiplier"] = part.BodyLiftMultiplier,
+            ["thermal"] = part.Thermal != null ? ToWire(part.Thermal) : null,
             ["centreOfMassOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfMassOffset),
             ["centreOfPressureOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfPressureOffset),
             ["centreOfLiftOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfLiftOffset),
@@ -327,6 +396,8 @@ namespace Sitrep.Host
             ["area"] = new List<double>(cube.Area),
             ["drag"] = new List<double>(cube.Drag),
             ["depth"] = new List<double>(cube.Depth),
+            ["center"] = cube.Center != null ? new List<double>(cube.Center) : null,
+            ["size"] = cube.Size != null ? new List<double>(cube.Size) : null,
         };
 
         private static Dictionary<string, object?> ToWire(EditorResourceDensity resource) => new Dictionary<string, object?>
@@ -334,6 +405,34 @@ namespace Sitrep.Host
             ["name"] = resource.Name,
             ["density"] = resource.Density,
             ["displayName"] = resource.DisplayName,
+            ["specificHeatCapacity"] = resource.SpecificHeatCapacity,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorPartThermal thermal) => new Dictionary<string, object?>
+        {
+            ["thermalMassModifier"] = thermal.ThermalMassModifier,
+            ["skinThermalMassModifier"] = thermal.SkinThermalMassModifier,
+            ["skinMassPerArea"] = thermal.SkinMassPerArea,
+            ["heatConductivity"] = thermal.HeatConductivity,
+            ["skinInternalConductionMult"] = thermal.SkinInternalConductionMult,
+            ["skinSkinConductionMult"] = thermal.SkinSkinConductionMult,
+            ["heatConvectiveConstant"] = thermal.HeatConvectiveConstant,
+            ["emissiveConstant"] = thermal.EmissiveConstant,
+            ["absorptiveConstant"] = thermal.AbsorptiveConstant,
+            ["shieldedFromAirstream"] = thermal.ShieldedFromAirstream,
+            ["ablator"] = thermal.Ablator != null ? ToWire(thermal.Ablator) : null,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorAblator ablator) => new Dictionary<string, object?>
+        {
+            ["resource"] = ablator.Resource,
+            ["lossExp"] = ablator.LossExp,
+            ["lossConst"] = ablator.LossConst,
+            ["pyrolysisLossFactor"] = ablator.PyrolysisLossFactor,
+            ["ablationTempThresh"] = ablator.AblationTempThresh,
+            ["reentryConductivity"] = ablator.ReentryConductivity,
+            ["nodeName"] = ablator.NodeName,
+            ["nodeDirection"] = ablator.NodeDirection is { } d ? VesselPartsViewProvider.ToWire(d) : null,
         };
 
         private static Dictionary<string, object?> ToWire(EditorStackAttachment attachment) => new Dictionary<string, object?>
@@ -455,6 +554,9 @@ namespace Sitrep.Host
             ["altitude"] = new List<double>(air.Altitude),
             ["pressure"] = new List<double>(air.Pressure),
             ["temperature"] = new List<double>(air.Temperature),
+            ["convectionMultiplier"] = air.ConvectionMultiplier,
+            ["shockTemperatureMultiplier"] = air.ShockTemperatureMultiplier,
+            ["reentryHeatScale"] = air.ReentryHeatScale,
         };
     }
 }

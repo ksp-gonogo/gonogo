@@ -882,6 +882,18 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     targetTranslating: "flag",
     targetVesselPersistentId: "id",
   },
+  "EditorAblator": {
+    ablationTempThresh: "K",
+    lossConst: "1",
+    lossExp: "1",
+    "nodeDirection.x": "1",
+    "nodeDirection.y": "1",
+    "nodeDirection.z": "1",
+    nodeName: "text",
+    pyrolysisLossFactor: "1",
+    reentryConductivity: "1",
+    resource: "text",
+  },
   "EditorActionGroup": {
     group: "text",
     mask: "enum",
@@ -889,9 +901,12 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "EditorAtmosphere": {
     adiabaticIndex: "1",
     altitude: "m",
+    convectionMultiplier: "1",
     depth: "m",
     molarMass: "1",
     pressure: "kPa",
+    reentryHeatScale: "1",
+    shockTemperatureMultiplier: "1",
     temperature: "K",
   },
   "EditorCraft": {
@@ -915,8 +930,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "EditorDragCube": {
     area: "m²",
+    center: "m",
     depth: "m",
     drag: "1",
+    size: "m",
   },
   "EditorEngine": {
     accelerationSpeed: "1",
@@ -978,6 +995,18 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     launchClamp: "flag",
     rotation: "1",
   },
+  "EditorPartThermal": {
+    absorptiveConstant: "ratio",
+    emissiveConstant: "ratio",
+    heatConductivity: "1",
+    heatConvectiveConstant: "1",
+    shieldedFromAirstream: "flag",
+    skinInternalConductionMult: "1",
+    skinMassPerArea: "1",
+    skinSkinConductionMult: "1",
+    skinThermalMassModifier: "1",
+    thermalMassModifier: "1",
+  },
   "EditorParts": {
     revision: "count",
   },
@@ -1013,6 +1042,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     density: "t",
     displayName: "text",
     name: "text",
+    specificHeatCapacity: "1",
   },
   "EditorSolarPanel": {
     "normal.x": "1",
@@ -3690,7 +3720,11 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     reactionWheel: "EditorReactionWheel",
     resources: "EditorResourceDensity[]",
     stackAttachments: "EditorStackAttachment[]",
+    thermal: "EditorPartThermal",
     wheel: "EditorWheel",
+  },
+  "EditorPartThermal": {
+    ablator: "EditorAblator",
   },
   "EditorParts": {
     parts: "VesselPart[]",
@@ -5262,5 +5296,9 @@ export const GENERATED_CONTRACT_TAGS = {
     { topic: "vessel.target", field: "orbitRelativeVelocity", basis: "live-run", inputs: [ { topic: "vessel.orbit", path: "" } ] },
     { topic: "vessel.target", field: "relativePosition", basis: "live-run", inputs: [ { topic: "", path: "sceneTurn" }, { topic: "", path: "sceneTurnsBelow" } ] },
     { topic: "vessel.target", field: "relativeVelocity", basis: "live-run", inputs: [ { topic: "", path: "sceneTurn" }, { topic: "", path: "sceneTurnsBelow" } ] },
+    { topic: "vessel.thermal", field: "heatShieldFlux", basis: "live-run", inputs: [ { topic: "vessel.control", path: "" }, { topic: "vessel.parts", path: "" } ] },
+    { topic: "vessel.thermal", field: "heatShieldTemp", basis: "live-run", inputs: [ { topic: "vessel.control", path: "" }, { topic: "vessel.parts", path: "" } ] },
+    { topic: "vessel.thermal", field: "maxInternalTempRatio", basis: "live-run", inputs: [ { topic: "vessel.control", path: "" }, { topic: "vessel.parts", path: "" } ] },
+    { topic: "vessel.thermal", field: "maxSkinTempRatio", basis: "live-run", inputs: [ { topic: "vessel.control", path: "" }, { topic: "vessel.parts", path: "" } ] },
   ],
 } as const;

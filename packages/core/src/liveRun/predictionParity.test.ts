@@ -42,9 +42,13 @@ const PLANNING_ONLY: Readonly<Record<string, readonly string[]>> = {
 /** The columns the table reads that a live run does not carry: the craft's action groups are a fact of its readings, which the reckoning of `vessel.control` leaves as received. */
 const NOT_LIVE_YET: readonly RunColumn[] = ["actionGroups"];
 
-/** Columns of the table this flight has nothing to say for: it has no target, no route home and no turn onto the game's axes. */
+/** Columns of the table this flight has nothing to say for: it has no target, no route home, no turn onto the game's axes, and its recording carries no part's thermal figures. */
 const NOT_IN_THIS_FLIGHT: readonly RunColumn[] = [
   "delaySource",
+  "heatShieldFlux",
+  "heatShieldTemp",
+  "maxInternalTempRatio",
+  "maxSkinTempRatio",
   "oneWaySeconds",
   "position",
   "targetOrbitRelativePosition",

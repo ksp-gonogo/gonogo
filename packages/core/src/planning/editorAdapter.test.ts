@@ -245,6 +245,57 @@ describe("the editor Topics as the flight model's input", () => {
     expect("crashTolerance" in out[1]).toBe(false);
   });
 
+  it("carries a part's heating figures, and none for a part missing any of them", () => {
+    const { parts, physics } = editorReadings();
+    const [first, second, ...rest] = physics.parts;
+    const thermal = {
+      thermalMassModifier: 1,
+      skinThermalMassModifier: 1,
+      skinMassPerArea: 1,
+      heatConductivity: 0.12,
+      skinInternalConductionMult: 1,
+      skinSkinConductionMult: 0.5,
+      heatConvectiveConstant: 1,
+      emissiveConstant: 0.4,
+      absorptiveConstant: 0.25,
+      shieldedFromAirstream: false,
+      ablator: null,
+    };
+    const rows: typeof parts.parts = parts.parts.map((row, i) =>
+      i < 2
+        ? ({
+            ...row,
+            maxTemp: 2000,
+            skinMaxTemp: 2400,
+            currentTemp: 300,
+            skinTemp: 310,
+          } as never)
+        : row,
+    );
+    const edited = [
+      { ...first, thermal },
+      { ...second, thermal: { ...thermal, emissiveConstant: null } },
+      ...rest,
+    ] as never;
+
+    const flying = craftParts(rows, edited);
+    if (flying === "part-missing") throw new Error(flying);
+    expect(flying[0].thermal).toEqual({
+      ...thermal,
+      ablator: undefined,
+      maxTemp: 2000,
+      skinMaxTemp: 2400,
+      temperature: 300,
+      skinTemperature: 310,
+    });
+    expect(flying[1].thermal).toBeUndefined();
+
+    const editing = craftParts(rows, edited, false);
+    if (editing === "part-missing") throw new Error(editing);
+    expect(editing[0].thermal?.temperature).toBeUndefined();
+    expect(editing[0].thermal?.skinTemperature).toBeUndefined();
+  });
+
   it("predicts nothing while a part has no flight-model figures", () => {
     const { craft, parts, physics, launch, body } = editorReadings();
     expect(

@@ -882,3 +882,98 @@ describe("the craft a planned flight is about", () => {
     }
   });
 });
+
+describe("a predicted flight's heating", () => {
+  /* The stock figures for every part of the two-stage craft: its heat terms, and the box of each part's drag cube from the game's part database, by the part's title. */
+  const HEAT = {
+    thermalMassModifier: 1,
+    skinThermalMassModifier: 1,
+    skinMassPerArea: 1,
+    heatConductivity: 0.12,
+    skinInternalConductionMult: 1,
+    skinSkinConductionMult: 1,
+    heatConvectiveConstant: 1,
+    emissiveConstant: 0.4,
+    absorptiveConstant: 0.4,
+    shieldedFromAirstream: false,
+    ablator: null,
+  };
+  const BOXES: Record<string, { center: number[]; size: number[] }> = {
+    "Probodobodyne OKTO": { center: [0, 0, 0], size: [0.6866, 0.3848, 0.6866] },
+    "CX-4181 Scriptable Control System": {
+      center: [0, 0, 0],
+      size: [1.207, 0.35, 1.207],
+    },
+    "FL-T100 Fuel Tank": { center: [0, 0, 0], size: [1.25, 0.68, 1.25] },
+    'LV-909 "Terrier" Liquid Fuel Engine': {
+      center: [0, -0.4028, 0],
+      size: [1.269, 0.83, 1.269],
+    },
+    "TD-12 Decoupler": { center: [0, 0, 0], size: [1.25, 0.16, 1.25] },
+    "FL-T800 Fuel Tank": {
+      center: [0, -0.006252, 0],
+      size: [1.25, 3.818, 1.25],
+    },
+    'LV-T45 "Swivel" Liquid Fuel Engine': {
+      center: [0, 0.08432, 0],
+      size: [1.25, 1.631, 1.25],
+    },
+    "Z-100 Rechargeable Battery Pack": {
+      center: [0, 0.03356, -0.1084],
+      size: [0.2752, 0.4126, 0.2883],
+    },
+  };
+
+  const fly = async (boxed: boolean) => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const named = new Map(parts.parts.map((p) => [p.id, p.title]));
+    const heated = {
+      ...physics,
+      parts: physics.parts.map((p) => {
+        if (!p.dragCube) return p;
+        const box = BOXES[named.get(p.id) ?? ""];
+        return {
+          ...p,
+          thermal: HEAT,
+          dragCube: boxed && box ? { ...p.dragCube, ...box } : p.dragCube,
+        };
+      }),
+    } as typeof physics;
+    if (!launch.atmosphere) throw new Error("the pad has no air");
+    const air = {
+      ...launch,
+      atmosphere: {
+        ...launch.atmosphere,
+        convectionMultiplier: value("1", 1),
+        shockTemperatureMultiplier: value("1", 1),
+        reentryHeatScale: value("1", 1),
+      },
+    };
+    const input = predictionInput(craft, parts, heated, air, body, steps);
+    if (typeof input === "string") throw new Error(input);
+    const bodies: SystemBodies = {
+      ...BODIES,
+      solarLuminosity: value("W", 1360 * 4 * Math.PI * 13_599_840_256 ** 2),
+      spaceTemperature: value("K", 4),
+    };
+    const system = systemOf(bodies, 1_000);
+    const prediction = await predict(
+      { ...input, system: { ...system, ephemeris: conicPlaces(system) } },
+      { paths: keplerSource, batches: 0 },
+    );
+    if (!prediction) throw new Error("cancelled");
+    return prediction.runs[prediction.centre];
+  };
+
+  it("flies the stock craft to orbit with no part overheating", async () => {
+    const run = await fly(true);
+    expect(run.samples.some((s) => s.thermal)).toBe(true);
+    expect(run.events.filter((e) => e.text.endsWith("overheats"))).toEqual([]);
+  });
+
+  it("heats no part while a heated part's drag cube has no box", async () => {
+    const run = await fly(false);
+    expect(run.samples.some((s) => s.thermal)).toBe(false);
+  });
+});

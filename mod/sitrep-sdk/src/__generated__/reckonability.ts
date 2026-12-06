@@ -72,4 +72,5 @@ export const GENERATED_RECKONABLE_FIELDS = {
   "vessel.propulsion": ["availableThrust", "currentThrust", "dryMass", "massFlow", "totalMass"],
   "vessel.resources": ["resources"],
   "vessel.target": ["orbitRelativePosition", "orbitRelativeVelocity", "relativePosition", "relativeVelocity"],
+  "vessel.thermal": ["heatShieldFlux", "heatShieldTemp", "maxInternalTempRatio", "maxSkinTempRatio"],
 } as const satisfies Record<string, readonly string[]>;

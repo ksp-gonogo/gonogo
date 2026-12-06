@@ -92,7 +92,91 @@ const cube = (c: EditorDragCube): DragCube => ({
   area: six(c.area),
   drag: six(c.drag),
   depth: six(c.depth),
+  ...(c.center && c.size
+    ? { center: triple(c.center), size: triple(c.size) }
+    : {}),
 });
+
+const triple = (a: readonly unknown[]): Vec3 => [
+  num(a[0]) ?? 0,
+  num(a[1]) ?? 0,
+  num(a[2]) ?? 0,
+];
+
+type BodyThermalFigures = NonNullable<
+  PredictionSystem["bodies"][number]["thermal"]
+>;
+
+/**
+ * A body's heat figures as the flight model reads them, or `undefined` when
+ * the stream sent none or a figure the model needs is missing.
+ */
+function bodyThermalOf(
+  b: SystemBodies["bodies"][number],
+): BodyThermalFigures | undefined {
+  const t = b.thermal;
+  const radius = num(b.radius);
+  const rotationPeriod = num(b.rotationPeriod);
+  if (!t || radius === undefined || rotationPeriod === undefined)
+    return undefined;
+  const sea = num(t.seaLevelTemperature);
+  const keys = (
+    list: readonly {
+      inSlope: unknown;
+      outSlope: unknown;
+    }[],
+    at: (k: never) => unknown,
+    value: (k: never) => unknown,
+  ) =>
+    list.map((k) => ({
+      at: num(at(k as never)) ?? 0,
+      value: num(value(k as never)) ?? 0,
+      inSlope: num(k.inSlope) ?? 0,
+      outSlope: num(k.outSlope) ?? 0,
+    }));
+  const byAngle = (k: { angleDegrees: unknown }) => k.angleDegrees;
+  return {
+    radius,
+    emissivity: num(t.emissivity) ?? 0,
+    albedo: num(t.albedo) ?? 0,
+    solarDayLength: num(t.solarDayLength) ?? 0,
+    coreTemperatureOffset: num(t.coreTemperatureOffset) ?? 0,
+    rotationPeriod,
+    inclination: num(b.orbit?.inc) ?? 0,
+    ...(sea !== undefined
+      ? {
+          air: {
+            seaLevelTemperature: sea,
+            latitudeTemperatureBias: keys(
+              t.latitudeTemperatureBias,
+              byAngle,
+              (k: { temperature: unknown }) => k.temperature,
+            ),
+            latitudeTemperatureSunMult: keys(
+              t.latitudeTemperatureSunMult,
+              byAngle,
+              (k: { temperature: unknown }) => k.temperature,
+            ),
+            axialTemperatureSunBias: keys(
+              t.axialTemperatureSunBias,
+              byAngle,
+              (k: { temperature: unknown }) => k.temperature,
+            ),
+            axialTemperatureSunMult: keys(
+              t.axialTemperatureSunMult,
+              byAngle,
+              (k: { ratio: unknown }) => k.ratio,
+            ),
+            eccentricityTemperatureBias: keys(
+              t.eccentricityTemperatureBias,
+              (k: { share: unknown }) => k.share,
+              (k: { temperature: unknown }) => k.temperature,
+            ),
+          },
+        }
+      : {}),
+  };
+}
 
 /** The launch body's own figures, which the game lists with its bodies: metres, m³/s² and seconds per turn. */
 export interface LaunchBodyFigures {
@@ -202,8 +286,12 @@ export function relayCraftOf(
  */
 export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
   const named = new Map(bodies.bodies.map((b) => [b.index, b.name]));
+  const solarLuminosity = num(bodies.solarLuminosity);
+  const spaceTemperature = num(bodies.spaceTemperature);
   return {
     ut,
+    ...(solarLuminosity !== undefined ? { solarLuminosity } : {}),
+    ...(spaceTemperature !== undefined ? { spaceTemperature } : {}),
     bodies: bodies.bodies.flatMap((b) => {
       const radius = num(b.radius);
       const mu = num(b.gravParameter);
@@ -212,6 +300,7 @@ export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
       const own = num(b.orbit?.orbitGravParameter);
       const orbit =
         elements && own !== undefined ? { ...elements, mu: own } : elements;
+      const thermal = bodyThermalOf(b);
       const parent =
         b.parentIndex == null
           ? undefined
@@ -233,6 +322,7 @@ export function systemOf(bodies: SystemBodies, ut: number): PredictionSystem {
             ? { initialRotation: num(b.initialRotation) }
             : {}),
           ...(orbit ? { orbit } : {}),
+          ...(thermal ? { thermal } : {}),
           ...(b.atmosphere === null
             ? { atmosphere: null }
             : b.atmosphere
@@ -292,7 +382,7 @@ export function predictionInput(
   if (hangar && steps[0]?.kind !== "take-off") return "no-take-off";
   if (hangar && length === undefined) return "runway";
   if (parts.parts.length === 0) return "no-parts";
-  const out = craftParts(parts.parts, physics.parts);
+  const out = craftParts(parts.parts, physics.parts, false);
   if (out === "part-missing") return out;
   const inCraft = new Set(parts.parts.map((p) => p.id));
   const thrust = physics.parts.some(
@@ -429,7 +519,20 @@ export function atmosphereOf(
       pressure: air.pressure.map((x) => num(x) ?? 0),
       temperature: air.temperature.map((x) => num(x) ?? 0),
     },
+    ...heatScales(air),
   };
+}
+
+/* The air's heating multipliers, only when all three were heard, as the flight model heats parts with none missing. */
+function heatScales(air: EditorAtmosphere) {
+  const convectionMultiplier = num(air.convectionMultiplier);
+  const shockTemperatureMultiplier = num(air.shockTemperatureMultiplier);
+  const reentryHeatScale = num(air.reentryHeatScale);
+  return convectionMultiplier !== undefined &&
+    shockTemperatureMultiplier !== undefined &&
+    reentryHeatScale !== undefined
+    ? { convectionMultiplier, shockTemperatureMultiplier, reentryHeatScale }
+    : {};
 }
 
 /**
@@ -441,6 +544,8 @@ export function atmosphereOf(
 export function craftParts(
   rows: readonly VesselPart[],
   physics: readonly EditorPartPhysics[],
+  /* False in the editor, where a part's temperature is not the one it leaves the pad with. */
+  temperatures = true,
 ): CraftPart[] | "part-missing" {
   const byId = new Map(physics.map((p) => [p.id, p]));
   const out: CraftPart[] = [];
@@ -448,6 +553,9 @@ export function craftParts(
     const p = byId.get(row.id);
     if (!p) return "part-missing";
     const density = new Map(p.resources.map((r) => [r.name, num(r.density)]));
+    const heatCapacity = new Map(
+      p.resources.map((r) => [r.name, num(r.specificHeatCapacity)]),
+    );
     const q = p.rotation.map((c) => num(c) ?? 0);
     const rotation: Quat = [q[0], q[1], q[2], q[3] ?? 1];
     /* A part with several engine modules is one engine with several modes, and the first is the mode it starts in. */
@@ -473,6 +581,9 @@ export function craftParts(
         amount: num(r.amount) ?? 0,
         maxAmount: num(r.maxAmount) ?? 0,
         density: density.get(name) ?? 0,
+        ...(heatCapacity.get(name) !== undefined
+          ? { specificHeatCapacity: heatCapacity.get(name) }
+          : {}),
       })),
       crossfeed: p.crossfeed,
       ...(row.actionBindings.length > 0
@@ -484,6 +595,7 @@ export function craftParts(
           }
         : {}),
       dragCube: p.dragCube ? cube(p.dragCube) : undefined,
+      ...thermalOf(row, p, temperatures),
       ...(num(p.crashTolerance) !== undefined
         ? { crashTolerance: num(p.crashTolerance) }
         : {}),
@@ -582,6 +694,68 @@ export function craftParts(
     });
   }
   return out;
+}
+
+/**
+ * A part's heat figures as the flight model reads them, or nothing when the
+ * stream sent none or the part's temperature limits are missing.
+ */
+function thermalOf(
+  row: VesselPart,
+  p: EditorPartPhysics,
+  temperatures: boolean,
+): Pick<CraftPart, "thermal"> {
+  const t = p.thermal;
+  if (!t) return {};
+  /* A part missing any figure has no temperature in the run, rather than one worked from stock stand-ins. */
+  const figures = {
+    maxTemp: num(row.maxTemp),
+    skinMaxTemp: num(row.skinMaxTemp),
+    thermalMassModifier: num(t.thermalMassModifier),
+    skinThermalMassModifier: num(t.skinThermalMassModifier),
+    skinMassPerArea: num(t.skinMassPerArea),
+    heatConductivity: num(t.heatConductivity),
+    skinInternalConductionMult: num(t.skinInternalConductionMult),
+    skinSkinConductionMult: num(t.skinSkinConductionMult),
+    heatConvectiveConstant: num(t.heatConvectiveConstant),
+    emissiveConstant: num(t.emissiveConstant),
+    absorptiveConstant: num(t.absorptiveConstant),
+  };
+  if (!known(figures)) return {};
+  const a = t.ablator;
+  let ablator: NonNullable<CraftPart["thermal"]>["ablator"];
+  if (a) {
+    const shield = {
+      lossExp: num(a.lossExp),
+      lossConst: num(a.lossConst),
+      pyrolysisLossFactor: num(a.pyrolysisLossFactor),
+      ablationTempThresh: num(a.ablationTempThresh),
+      reentryConductivity: num(a.reentryConductivity),
+    };
+    if (!known(shield)) return {};
+    ablator = {
+      resource: a.resource,
+      ...shield,
+      ...(a.nodeDirection ? { nodeDirection: vec(a.nodeDirection) } : {}),
+    };
+  }
+  const temperature = temperatures ? num(row.currentTemp) : undefined;
+  const skinTemperature = temperatures ? num(row.skinTemp) : undefined;
+  return {
+    thermal: {
+      ...figures,
+      ...(temperature !== undefined ? { temperature } : {}),
+      ...(skinTemperature !== undefined ? { skinTemperature } : {}),
+      shieldedFromAirstream: t.shieldedFromAirstream,
+      ...(ablator ? { ablator } : {}),
+    },
+  };
+}
+
+function known<T extends Record<string, number | undefined>>(
+  figures: T,
+): figures is { [K in keyof T]: number } & T {
+  return Object.values(figures).every((v) => v !== undefined);
 }
 
 /**

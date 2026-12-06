@@ -353,6 +353,7 @@ export async function predict(
     gaps.push("action-groups");
   if (stock && input.craft.parts.some((p) => !p.dragCube && !p.liftingSurface))
     gaps.push("parts-without-drag");
+  if (input.craft.parts.some((p) => p.thermal)) gaps.push("heating");
 
   const runs: PredictionRun[] = [];
   const soFar = (): Prediction => ({

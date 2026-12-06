@@ -1840,9 +1840,10 @@ const ONE_MOMENT_SECONDS = 1;
 const ABOUT_ONE = /^[^:]+: (.+)$/;
 
 /**
- * One mark for each thing that happens to several at one moment, such as the
- * same loss for three crew: the words without who they are about, with the
- * count after them.
+ * One mark for each thing that happens to several at one moment, with the
+ * count after it: the same loss for three crew reads as the words without who
+ * they are about, and two parts of one kind that overheat together as the one
+ * label they share.
  */
 function counted(marks: readonly RunMark[]): PlanningResourceMark[] {
   const groups: {
@@ -1852,11 +1853,9 @@ function counted(marks: readonly RunMark[]): PlanningResourceMark[] {
   }[] = [];
   const out: (RunMark | (typeof groups)[number])[] = [];
   for (const mark of marks) {
-    const what = mark.consequence ? ABOUT_ONE.exec(mark.label)?.[1] : undefined;
-    if (what === undefined) {
-      out.push(mark);
-      continue;
-    }
+    const what =
+      (mark.consequence ? ABOUT_ONE.exec(mark.label)?.[1] : undefined) ??
+      mark.label;
     const group = groups.find(
       (g) =>
         g.what === what &&

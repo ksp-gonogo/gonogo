@@ -4587,6 +4587,11 @@ export interface EditorPartPhysics
 	/** The part's `bodyLiftMultiplier`. */
 	bodyLiftMultiplier: Value<"1">;
 	/**
+	* The figures the game heats and cools the part with. `null` when the game
+	* could not read them, never a block of zeros.
+	*/
+	thermal?: EditorPartThermal | null;
+	/**
 	* The part's centre of mass, as an offset from its origin (metres, in the
 	* part's frame).
 	*/
@@ -4664,6 +4669,16 @@ export interface EditorDragCube
 	drag: Value<"1">[];
 	/** The depth of each face (metres). Always six. */
 	depth: Value<"m">[];
+	/**
+	* The middle of the cube's box in the part's frame (metres), x, y, z. `null`
+	* when the game gave no box.
+	*/
+	center?: Value<"m">[] | null;
+	/**
+	* The size of the cube's box along the part's axes (metres), x, y, z. `null`
+	* when the game gave no box.
+	*/
+	size?: Value<"m">[] | null;
 }
 /**
 * One resource a part carries and how heavy a unit of it is.
@@ -4681,6 +4696,110 @@ export interface EditorResourceDensity
 	* "Electric Charge" for `ElectricCharge`. `null` where the game gives none.
 	*/
 	displayName?: string | null;
+	/**
+	* The heat one tonne of the resource takes to warm by one kelvin
+	* (`PartResourceDefinition.specificHeatCapacity`, kJ per tonne-kelvin). `null`
+	* when the capture carried none.
+	*/
+	specificHeatCapacity?: Value<"1"> | null;
+}
+/**
+* One part's thermal figures, in `EditorPartPhysics.thermal`, as the game's
+* own fields name them. The part's temperature limits and its present
+* temperatures are on `vessel.parts` and `editor.parts`.
+*
+* @category Editor
+*/
+export interface EditorPartThermal
+{
+	/** The part's `thermalMassModifier`, scaling the heat its body takes to warm. */
+	thermalMassModifier: Value<"1">;
+	/**
+	* The part's `skinThermalMassModifier`, scaling the heat its skin takes to
+	* warm.
+	*/
+	skinThermalMassModifier: Value<"1">;
+	/**
+	* The part's `skinMassPerArea`, the mass of skin over each square metre of its
+	* surface (kg).
+	*/
+	skinMassPerArea: Value<"1">;
+	/**
+	* The part's `heatConductivity`, scaling the heat that flows between its skin
+	* and its body.
+	*/
+	heatConductivity: Value<"1">;
+	/** The part's `skinInternalConductionMult`. */
+	skinInternalConductionMult: Value<"1">;
+	/**
+	* The part's `skinSkinConductionMult`, scaling the heat that flows between the
+	* skin facing the air and the skin behind it.
+	*/
+	skinSkinConductionMult: Value<"1">;
+	/**
+	* The part's `heatConvectiveConstant`, scaling the heat the air passing it
+	* carries in.
+	*/
+	heatConvectiveConstant: Value<"1">;
+	/** The part's `emissiveConstant`, how well its skin radiates heat, from 0 to 1. */
+	emissiveConstant: Value<"ratio">;
+	/**
+	* The part's `absorptiveConstant`, how much of the light falling on its skin
+	* it takes in, from 0 to 1.
+	*/
+	absorptiveConstant: Value<"ratio">;
+	/**
+	* Whether the part sits inside a fairing or cargo bay, out of the air and the
+	* light (`ShieldedFromAirstream`).
+	*/
+	shieldedFromAirstream: boolean;
+	/** The part's heat shield, or `null` for a part with none. */
+	ablator?: EditorAblator | null;
+}
+/**
+* A heat shield's figures, the part's `ModuleAblator`: it burns its ablative
+* resource away while its skin is hotter than
+* `EditorAblator.ablationTempThresh`, carrying the heat off with it.
+*
+* @category Editor
+*/
+export interface EditorAblator
+{
+	/** The resource the shield burns, by name (`ablativeResource`). */
+	resource: string;
+	/**
+	* The module's `lossExp`, the exponent of the burn rate's rise with
+	* temperature.
+	*/
+	lossExp: Value<"1">;
+	/** The module's `lossConst`, the scale of the burn rate. */
+	lossConst: Value<"1">;
+	/**
+	* The module's `pyrolysisLossFactor`, the heat each unit of burned resource
+	* carries off.
+	*/
+	pyrolysisLossFactor: Value<"1">;
+	/** The skin temperature the shield starts to burn at (`ablationTempThresh`). */
+	ablationTempThresh: Value<"K">;
+	/**
+	* The `heatConductivity` the part takes while its shield faces the air
+	* (`reentryConductivity`).
+	*/
+	reentryConductivity: Value<"1">;
+	/**
+	* The attach node that faces the air while nothing is attached there
+	* (`nodeName`), when the part's conductivity becomes
+	* `EditorAblator.reentryConductivity`. `null` when the module goes by its own
+	* downward face instead, facing the air while less than a tenth of that face
+	* is covered.
+	*/
+	nodeName?: string | null;
+	/**
+	* The outward direction of `EditorAblator.nodeName`'s node in the part's
+	* frame, as a unit vector, to match against the part's stack attachments.
+	* `null` when `EditorAblator.nodeName` is, or the part has no such node.
+	*/
+	nodeDirection?: Vec3Of<"1"> | null;
 }
 /**
 * A part attached at one of another part's stack nodes.
@@ -5060,6 +5179,21 @@ export interface EditorAtmosphere
 	pressure: Value<"kPa">[];
 	/** The air temperature at each altitude over the site as it is now (kelvin). */
 	temperature: Value<"K">[];
+	/**
+	* The body's `convectionMultiplier`, scaling the heat its air carries into a
+	* craft. `null` when the capture carried none.
+	*/
+	convectionMultiplier?: Value<"1"> | null;
+	/**
+	* The body's `shockTemperatureMultiplier`, scaling the temperature of the
+	* shock in front of a craft. `null` when the capture carried none.
+	*/
+	shockTemperatureMultiplier?: Value<"1"> | null;
+	/**
+	* The save's re-entry heating setting as a multiplier (1 at 100%), which
+	* scales the heat the air carries in. `null` when the capture carried none.
+	*/
+	reentryHeatScale?: Value<"1"> | null;
 }
 /**
 * One Topic sample as the mod sends it: the Topic id, its payload, and the

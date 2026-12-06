@@ -6,7 +6,6 @@ import {
   type CurveKey,
   evaluateCurve,
   type ThermalMoment,
-  vesselTemperature,
 } from "./thermal";
 
 /* The inputs and values of mod/Gonogo.KSP.Tests/Thermal/ThermalGoldenTests.cs, whose C# transcription of the game's functions computed them. */
@@ -156,33 +155,6 @@ describe("the game's heating of a craft near a body", () => {
     );
     close(eccentric?.emissive, 325.9399256849134);
     close(eccentric?.albedo, 303.14094077717766);
-  });
-
-  it("matches the golden temperature port in shadow and in sun", () => {
-    const craft = {
-      solarCrossSection: 4,
-      bodyCrossSection: 3.5,
-      surfaceArea: 26,
-      emissivity: 0.9,
-    };
-    const night = bodyThermalStats(
-      kerbin,
-      moment(unit(-0.5, 0.7, 0.4), 1_000_000, {
-        trueAnomalyDeg: 30,
-        eccentricity: 0,
-        share: 0.4,
-      }),
-    );
-    const day = bodyThermalStats(mun, moment(unit(0.8, 0.6, 0.1), 50_000));
-    if (!night || !day) throw new Error("no fluxes");
-    close(
-      vesselTemperature(craft, { solar: 0, ...night }, 4, SIGMA),
-      119.19259088929623,
-    );
-    close(
-      vesselTemperature(craft, { solar: 1360, ...day }, 4, SIGMA),
-      263.7181716443855,
-    );
   });
 
   it("does not know a body with air's heat without its orbit about the star", () => {

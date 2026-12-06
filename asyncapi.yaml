@@ -18961,6 +18961,79 @@ components:
         - const: 5
           title: Disabled
           description: The port is shut off and will not dock.
+    EditorAblator:
+      type: object
+      description: |-
+        A heat shield's figures, the part's `ModuleAblator`: it burns its ablative
+        resource away while its skin is hotter than
+        `EditorAblator.ablationTempThresh`, carrying the heat off with it.
+      required:
+        - resource
+        - lossExp
+        - lossConst
+        - pyrolysisLossFactor
+        - ablationTempThresh
+        - reentryConductivity
+      properties:
+        resource:
+          type: string
+          x-sitrep-unit: text
+          description: The resource the shield burns, by name (`ablativeResource`).
+        lossExp:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The module's `lossExp`, the exponent of the burn rate's rise with
+            temperature.
+        lossConst:
+          type: number
+          x-sitrep-unit: "1"
+          description: The module's `lossConst`, the scale of the burn rate.
+        pyrolysisLossFactor:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The module's `pyrolysisLossFactor`, the heat each unit of burned resource
+            carries off.
+        ablationTempThresh:
+          type: number
+          x-sitrep-unit: K
+          description: The skin temperature the shield starts to burn at (`ablationTempThresh`).
+        reentryConductivity:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The `heatConductivity` the part takes while its shield faces the air
+            (`reentryConductivity`).
+        nodeName:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The attach node that faces the air while nothing is attached there
+            (`nodeName`), when the part's conductivity becomes
+            `EditorAblator.reentryConductivity`. `null` when the module goes by its own
+            downward face instead, facing the air while less than a tenth of that face
+            is covered.
+        nodeDirection:
+          type:
+            - object
+            - "null"
+          description: |-
+            The outward direction of `EditorAblator.nodeName`'s node in the part's
+            frame, as a unit vector, to match against the part's stack attachments.
+            `null` when `EditorAblator.nodeName` is, or the part has no such node.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a6
+              type: number
+              x-sitrep-unit: "1"
+            y: *a6
+            z: *a6
     EditorActionGroup:
       type: object
       description: |-
@@ -19032,6 +19105,30 @@ components:
             type: number
             x-sitrep-unit: K
           description: The air temperature at each altitude over the site as it is now (kelvin).
+        convectionMultiplier:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: "1"
+          description: |-
+            The body's `convectionMultiplier`, scaling the heat its air carries into a
+            craft. `null` when the capture carried none.
+        shockTemperatureMultiplier:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: "1"
+          description: |-
+            The body's `shockTemperatureMultiplier`, scaling the temperature of the
+            shock in front of a craft. `null` when the capture carried none.
+        reentryHeatScale:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: "1"
+          description: |-
+            The save's re-entry heating setting as a multiplier (1 at 100%), which
+            scales the heat the air carries in. `null` when the capture carried none.
     EditorCraft:
       type: object
       description: |-
@@ -19110,11 +19207,11 @@ components:
             - y
             - z
           properties:
-            x: &a6
+            x: &a7
               type: number
               x-sitrep-unit: m
-            y: *a6
-            z: *a6
+            y: *a7
+            z: *a7
         dvReady:
           type: boolean
           x-sitrep-unit: flag
@@ -19235,6 +19332,26 @@ components:
             type: number
             x-sitrep-unit: m
           description: The depth of each face (metres). Always six.
+        center:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            x-sitrep-unit: m
+          description: |-
+            The middle of the cube's box in the part's frame (metres), x, y, z. `null`
+            when the game gave no box.
+        size:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            x-sitrep-unit: m
+          description: |-
+            The size of the cube's box along the part's axes (metres), x, y, z. `null`
+            when the game gave no box.
     EditorEngine:
       type: object
       description: One engine module of a part.
@@ -19290,11 +19407,11 @@ components:
             - y
             - z
           properties:
-            x: &a7
+            x: &a8
               type: number
               x-sitrep-unit: m
-            y: *a7
-            z: *a7
+            y: *a8
+            z: *a8
         thrustDirection:
           type: object
           description: The way the thrust pushes the craft, as a unit vector in the part's frame.
@@ -19303,11 +19420,11 @@ components:
             - y
             - z
           properties:
-            x: &a8
+            x: &a9
               type: number
               x-sitrep-unit: "1"
-            y: *a8
-            z: *a8
+            y: *a9
+            z: *a9
         atmCurve:
           type: array
           items:
@@ -19432,11 +19549,11 @@ components:
             - y
             - z
           properties:
-            x: &a9
+            x: &a10
               type: number
               x-sitrep-unit: "1"
-            y: *a9
-            z: *a9
+            y: *a10
+            z: *a10
         useInternalDragModel:
           type: boolean
           x-sitrep-unit: flag
@@ -19554,25 +19671,17 @@ components:
           type: number
           x-sitrep-unit: "1"
           description: The part's `bodyLiftMultiplier`.
+        thermal:
+          description: |-
+            The figures the game heats and cools the part with. `null` when the game
+            could not read them, never a block of zeros.
+          anyOf:
+            - $ref: "#/components/schemas/EditorPartThermal"
+            - type: "null"
         centreOfMassOffset:
           type: object
           description: |-
             The part's centre of mass, as an offset from its origin (metres, in the
-            part's frame).
-          required:
-            - x
-            - y
-            - z
-          properties:
-            x: &a10
-              type: number
-              x-sitrep-unit: m
-            y: *a10
-            z: *a10
-        centreOfPressureOffset:
-          type: object
-          description: |-
-            The part's centre of pressure, as an offset from its origin (metres, in the
             part's frame).
           required:
             - x
@@ -19584,10 +19693,10 @@ components:
               x-sitrep-unit: m
             y: *a11
             z: *a11
-        centreOfLiftOffset:
+        centreOfPressureOffset:
           type: object
           description: |-
-            The part's centre of lift, as an offset from its origin (metres, in the
+            The part's centre of pressure, as an offset from its origin (metres, in the
             part's frame).
           required:
             - x
@@ -19599,6 +19708,21 @@ components:
               x-sitrep-unit: m
             y: *a12
             z: *a12
+        centreOfLiftOffset:
+          type: object
+          description: |-
+            The part's centre of lift, as an offset from its origin (metres, in the
+            part's frame).
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a13
+              type: number
+              x-sitrep-unit: m
+            y: *a13
+            z: *a13
         dragCube:
           description: |-
             The part's drag cube as the game weights it for the part as it stands.
@@ -19678,6 +19802,83 @@ components:
           type: boolean
           x-sitrep-unit: flag
           description: Whether the part holds the craft on the pad until its stage fires.
+    EditorPartThermal:
+      type: object
+      description: |-
+        One part's thermal figures, in `EditorPartPhysics.thermal`, as the game's
+        own fields name them. The part's temperature limits and its present
+        temperatures are on `vessel.parts` and `editor.parts`.
+      required:
+        - thermalMassModifier
+        - skinThermalMassModifier
+        - skinMassPerArea
+        - heatConductivity
+        - skinInternalConductionMult
+        - skinSkinConductionMult
+        - heatConvectiveConstant
+        - emissiveConstant
+        - absorptiveConstant
+        - shieldedFromAirstream
+      properties:
+        thermalMassModifier:
+          type: number
+          x-sitrep-unit: "1"
+          description: The part's `thermalMassModifier`, scaling the heat its body takes to warm.
+        skinThermalMassModifier:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The part's `skinThermalMassModifier`, scaling the heat its skin takes to
+            warm.
+        skinMassPerArea:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The part's `skinMassPerArea`, the mass of skin over each square metre of its
+            surface (kg).
+        heatConductivity:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The part's `heatConductivity`, scaling the heat that flows between its skin
+            and its body.
+        skinInternalConductionMult:
+          type: number
+          x-sitrep-unit: "1"
+          description: The part's `skinInternalConductionMult`.
+        skinSkinConductionMult:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The part's `skinSkinConductionMult`, scaling the heat that flows between the
+            skin facing the air and the skin behind it.
+        heatConvectiveConstant:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The part's `heatConvectiveConstant`, scaling the heat the air passing it
+            carries in.
+        emissiveConstant:
+          type: number
+          x-sitrep-unit: ratio
+          description: The part's `emissiveConstant`, how well its skin radiates heat, from 0 to 1.
+        absorptiveConstant:
+          type: number
+          x-sitrep-unit: ratio
+          description: |-
+            The part's `absorptiveConstant`, how much of the light falling on its skin
+            it takes in, from 0 to 1.
+        shieldedFromAirstream:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the part sits inside a fairing or cargo bay, out of the air and the
+            light (`ShieldedFromAirstream`).
+        ablator:
+          description: The part's heat shield, or `null` for a part with none.
+          anyOf:
+            - $ref: "#/components/schemas/EditorAblator"
+            - type: "null"
     EditorParts:
       type: object
       description: |-
@@ -19932,6 +20133,15 @@ components:
           description: |-
             The resource's name as the game shows it, in the game's language, such as
             "Electric Charge" for `ElectricCharge`. `null` where the game gives none.
+        specificHeatCapacity:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: "1"
+          description: |-
+            The heat one tonne of the resource takes to warm by one kelvin
+            (`PartResourceDefinition.specificHeatCapacity`, kJ per tonne-kelvin). `null`
+            when the capture carried none.
     EditorSolarPanel:
       type: object
       description: |-
@@ -19967,11 +20177,11 @@ components:
             - y
             - z
           properties:
-            x: &a13
+            x: &a14
               type: number
               x-sitrep-unit: "1"
-            y: *a13
-            z: *a13
+            y: *a14
+            z: *a14
         sunCurve:
           type: array
           items:
@@ -19999,11 +20209,11 @@ components:
             - y
             - z
           properties:
-            x: &a14
+            x: &a15
               type: number
               x-sitrep-unit: "1"
-            y: *a14
-            z: *a14
+            y: *a15
+            z: *a15
     EditorWheel:
       type: object
       description: "A part's wheel: where it meets the ground and what it can brake with."
@@ -20024,11 +20234,11 @@ components:
             - y
             - z
           properties:
-            x: &a15
+            x: &a16
               type: number
               x-sitrep-unit: m
-            y: *a15
-            z: *a15
+            y: *a16
+            z: *a16
         brakeTorque:
           type:
             - number
@@ -20540,11 +20750,11 @@ components:
             - y
             - z
           properties:
-            x: &a16
+            x: &a17
               type: number
               x-sitrep-unit: m
-            y: *a16
-            z: *a16
+            y: *a17
+            z: *a17
         axis:
           type: object
           description: |-
@@ -20555,11 +20765,11 @@ components:
             - y
             - z
           properties:
-            x: &a17
+            x: &a18
               type: number
               x-sitrep-unit: "1"
-            y: *a17
-            z: *a17
+            y: *a18
+            z: *a18
         rings:
           type: array
           items:
@@ -24710,11 +24920,11 @@ components:
             - y
             - z
           properties:
-            x: &a18
+            x: &a19
               type: number
               x-sitrep-unit: m
-            y: *a18
-            z: *a18
+            y: *a19
+            z: *a19
         center:
           type:
             - object
@@ -24728,11 +24938,11 @@ components:
             - y
             - z
           properties:
-            x: &a19
+            x: &a20
               type: number
               x-sitrep-unit: m
-            y: *a19
-            z: *a19
+            y: *a20
+            z: *a20
     PartModuleState:
       type: object
       description: |-
@@ -31589,11 +31799,11 @@ components:
             - y
             - z
           properties:
-            x: &a20
+            x: &a21
               type: number
               x-sitrep-unit: m
-            y: *a20
-            z: *a20
+            y: *a21
+            z: *a21
         velocity:
           type: object
           description: |-
@@ -31604,11 +31814,11 @@ components:
             - y
             - z
           properties:
-            x: &a21
+            x: &a22
               type: number
               x-sitrep-unit: m/s
-            y: *a21
-            z: *a21
+            y: *a22
+            z: *a22
         frameRotating:
           type: boolean
           x-sitrep-unit: flag
@@ -31682,11 +31892,11 @@ components:
             - y
             - z
           properties:
-            x: &a22
+            x: &a23
               type: number
               x-sitrep-unit: m
-            y: *a22
-            z: *a22
+            y: *a23
+            z: *a23
         up:
           type:
             - object
@@ -31699,11 +31909,11 @@ components:
             - y
             - z
           properties:
-            x: &a23
+            x: &a24
               type: number
               x-sitrep-unit: "1"
-            y: *a23
-            z: *a23
+            y: *a24
+            z: *a24
         forward:
           type:
             - object
@@ -31718,11 +31928,11 @@ components:
             - y
             - z
           properties:
-            x: &a24
+            x: &a25
               type: number
               x-sitrep-unit: "1"
-            y: *a24
-            z: *a24
+            y: *a25
+            z: *a25
         bounds:
           description: The part's bounding box, in the part's own frame. Always present.
           allOf:
@@ -32250,11 +32460,11 @@ components:
             - y
             - z
           properties:
-            x: &a25
+            x: &a26
               type: number
               x-sitrep-unit: m
-            y: *a25
-            z: *a25
+            y: *a26
+            z: *a26
         relativeVelocity:
           type:
             - object
@@ -32268,11 +32478,11 @@ components:
             - y
             - z
           properties:
-            x: &a26
+            x: &a27
               type: number
               x-sitrep-unit: m/s
-            y: *a26
-            z: *a26
+            y: *a27
+            z: *a27
         orbitRelativePosition:
           type:
             - object
@@ -32289,11 +32499,11 @@ components:
             - y
             - z
           properties:
-            x: &a27
+            x: &a28
               type: number
               x-sitrep-unit: m
-            y: *a27
-            z: *a27
+            y: *a28
+            z: *a28
         orbitRelativeVelocity:
           type:
             - object
@@ -32309,11 +32519,11 @@ components:
             - y
             - z
           properties:
-            x: &a28
+            x: &a29
               type: number
               x-sitrep-unit: m/s
-            y: *a28
-            z: *a28
+            y: *a29
+            z: *a29
         sceneTurn:
           type:
             - number

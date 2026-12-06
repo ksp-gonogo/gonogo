@@ -72,5 +72,17 @@ export function instantOfSample(
     stageCount: s.dv.summary.stageCount,
     totalDvVac: s.dv.summary.totalDvVac,
     totalDvActual: s.dv.summary.totalDvActual,
+    ...(s.thermal
+      ? {
+          maxSkinTempRatio: s.thermal.maxSkinTempRatio,
+          maxInternalTempRatio: s.thermal.maxInternalTempRatio,
+          ...(s.thermal.heatShieldTemp !== undefined
+            ? {
+                heatShieldTemp: s.thermal.heatShieldTemp,
+                heatShieldFlux: s.thermal.heatShieldFlux,
+              }
+            : {}),
+        }
+      : {}),
   };
 }

@@ -3604,7 +3604,11 @@
       "partCount": [10],
       "stageCount": [1],
       "totalDvVac": [1569.4166204477847],
-      "totalDvActual": [1569.4166204477847]
+      "totalDvActual": [1569.4166204477847],
+      "maxSkinTempRatio": [null],
+      "maxInternalTempRatio": [null],
+      "heatShieldTemp": [null],
+      "heatShieldFlux": [null]
     },
     "resources": {
       "names": ["ElectricCharge", "LiquidFuel", "Oxidizer"],

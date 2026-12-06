@@ -861,6 +861,9 @@ export const ELEMENT_READERS: readonly {
       "atmosphere.temperature",
       "atmosphere.molarMass",
       "atmosphere.adiabaticIndex",
+      "atmosphere.convectionMultiplier",
+      "atmosphere.shockTemperatureMultiplier",
+      "atmosphere.reentryHeatScale",
     ],
   },
   {
@@ -876,6 +879,9 @@ export const ELEMENT_READERS: readonly {
       "atmosphere.temperature",
       "atmosphere.molarMass",
       "atmosphere.adiabaticIndex",
+      "atmosphere.convectionMultiplier",
+      "atmosphere.shockTemperatureMultiplier",
+      "atmosphere.reentryHeatScale",
     ],
   },
   {

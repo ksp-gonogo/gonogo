@@ -179,4 +179,26 @@ describe("what the Timeline marks of a run", () => {
       [900, "Val: crew lost, no Oxygen"],
     ]);
   });
+
+  it("counts two parts of one kind that overheat at one moment into one mark", () => {
+    const overheats = (t: number, title: string) => ({
+      t,
+      kind: "condition" as const,
+      text: `${title} overheats`,
+      critical: true as const,
+      tone: "no-go" as const,
+    });
+    expect(
+      drawn([
+        overheats(85.34, "Z-100 Rechargeable Battery Pack"),
+        overheats(85.4, "Z-100 Rechargeable Battery Pack"),
+        overheats(85.5, "Probodobodyne OKTO"),
+        overheats(400, "Z-100 Rechargeable Battery Pack"),
+      ]).map((m) => [m.ut, m.label, m.tone]),
+    ).toEqual([
+      [85.34, "Z-100 Rechargeable Battery Pack overheats (2)", "no-go"],
+      [85.5, "Probodobodyne OKTO overheats", "no-go"],
+      [400, "Z-100 Rechargeable Battery Pack overheats", "no-go"],
+    ]);
+  });
 });

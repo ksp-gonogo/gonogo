@@ -63,10 +63,12 @@ public class ThermalHottestPart
 public class VesselThermal
 {
     /// <summary>The highest skin-temperature ratio (<c>skinTemperature / skinMaxTemp</c>) of any part this tick; 1 is at the limit. Not necessarily <see cref="HottestPart"/>'s. Null when no part had a valid (&gt; 0) <c>skinMaxTemp</c>, never 0.</summary>
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     [SitrepUnit(Units.Ratio)]
     public double? MaxSkinTempRatio { get; set; }
 
     /// <summary>The highest internal-temperature ratio (<c>temperature / maxTemp</c>) of any part this tick, which is <see cref="HottestPart"/>'s; 1 is at the limit. Null when no part had a valid (&gt; 0) <c>maxTemp</c>, never 0.</summary>
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     [SitrepUnit(Units.Ratio)]
     public double? MaxInternalTempRatio { get; set; }
 
@@ -74,10 +76,12 @@ public class VesselThermal
     public ThermalHottestPart? HottestPart { get; set; }
 
     /// <summary>Hottest heat-shield part's internal temperature (K, raw: the part carrying a <c>ModuleAblator</c>, <c>Part.temperature</c>). Null when the vessel carries no ablative heat shield this tick.</summary>
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     [SitrepUnit(Units.Kelvin)]
     public double? HeatShieldTemp { get; set; }
 
     /// <summary>The same heat shield's ablative heat flux (<c>ModuleAblator.flux</c>, kW). Null when the vessel carries no ablative heat shield this tick.</summary>
+    [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     [SitrepUnit(Units.Kilowatts)]
     public double? HeatShieldFlux { get; set; }
 

@@ -5,8 +5,9 @@ import {
   type PilotLink as SourceLink,
 } from "@ksp-gonogo/sitrep-sdk";
 import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
+import { cubeBoxKnown } from "./aero/stock";
 import { biomeAt, biomeKnownAt } from "./biomeMap";
-import { airAt, KPA_PER_ATM, warmed } from "./body";
+import { type Air, airAt, KPA_PER_ATM, warmed } from "./body";
 import { orbitPeriod } from "./bodyTransfer";
 import { hasBounds, mergeBounds, modelsAt, modelsLinked } from "./bounded";
 import { closingRun } from "./closing";
@@ -31,6 +32,12 @@ import {
   rememberedPaths,
 } from "./flightPaths";
 import { type RollGeometry, rollGeometry } from "./ground";
+import {
+  HEATING,
+  HeatingModel,
+  type HeatingMoment,
+  solarAirFactor,
+} from "./heating";
 import { lastMomentBeforeLightChanges } from "./lightChange";
 import { LiveCraft } from "./liveCraft";
 import {
@@ -85,6 +92,7 @@ import type {
 } from "./providers";
 import { holdAttitude, newHold } from "./steering";
 import { closestOnCoast, stateOnCoast } from "./suppliedCoast";
+import { bodyThermalStats } from "./thermal";
 import { touchdownLimit } from "./touchdown";
 import type {
   Arrival,
@@ -575,6 +583,28 @@ async function flyOnce(
   /* The steps the flight waits for. An Action group step carries on, so no later step is held up by it. */
   const awaited = plan.steps.filter((s) => s.kind !== ACTION_GROUP_KIND);
   let live = new LiveCraft(craft, options.chutes);
+  /*
+   * Parts heat and cool only where the game's figures for it were all heard:
+   * the star's output, the temperature of space, the launch body's air
+   * multipliers when it has air, and the box of every heated part's drag cube,
+   * without which a part cannot be placed behind the shock of the parts ahead
+   * of it and would heat as if nothing shielded it.
+   */
+  const heatAir = home.atmosphere;
+  const solarLuminosity = input.system?.solarLuminosity;
+  const spaceTemperature = input.system?.spaceTemperature;
+  const heats =
+    system !== undefined &&
+    solarLuminosity !== undefined &&
+    spaceTemperature !== undefined &&
+    input.craft.parts.every((p) => !p.thermal || cubeBoxKnown(p)) &&
+    (!heatAir ||
+      (heatAir.convectionMultiplier !== undefined &&
+        heatAir.shockTemperatureMultiplier !== undefined &&
+        heatAir.reentryHeatScale !== undefined));
+  let heating = heats ? new HeatingModel() : undefined;
+  /* The game reads the star's light through the air against the home world's sea-level density, which the launch body stands in for. */
+  const homeDensity = heatAir ? airAt(home, 0).density : 1.225;
   if (flying) live.resumeAt(flying.stage);
   /*
    * A craft at rest whose plan opens with a launch, after any waits for a
@@ -684,6 +714,70 @@ async function flyOnce(
     const east = normalize(cross([0, 0, 1], up));
     const north = cross(up, east);
     return { up, east, north };
+  };
+  /** Where the craft is for a step of the heating, in the craft's frame. */
+  const heatingAt = (
+    airVel: Vec3,
+    air: Air,
+    mach: number,
+    up: Vec3,
+    altitude: number,
+  ): HeatingMoment => {
+    const toCraft = conjugate(attitude);
+    const space = spaceTemperature ?? 4;
+    const luminosity = solarLuminosity ?? 0;
+    const star = system?.star(body.name, pos, t);
+    const inHomeAir = body === home && heatAir && air.density > 0;
+    let sun: HeatingMoment["sun"];
+    if (star && !star.shadowed) {
+      const distance = star.distance - (system?.starRadius ?? 0);
+      let flux = luminosity / (4 * Math.PI * distance * distance);
+      if (inHomeAir)
+        flux *= solarAirFactor(
+          dot(star.direction, up),
+          air.density,
+          (body.radius / heatAir.depth) * -Math.log(1e-6),
+          homeDensity,
+        );
+      sun = { direction: rotate(toCraft, star.direction), flux };
+    }
+    const figures = system?.body(body.name)?.thermal;
+    const stats =
+      star && figures
+        ? bodyThermalStats(figures, {
+            sunDirection: star.direction,
+            up,
+            spinAxis: [0, 0, 1],
+            altitude,
+            starDistance: star.distance,
+            solarLuminosity: luminosity,
+            spaceTemperature: space,
+            stefanBoltzmann: HEATING.stefanBoltzmann,
+            starOrbit: system?.starOrbit(body.name, t),
+          })
+        : undefined;
+    return {
+      velocity: rotate(toCraft, airVel),
+      ...(inHomeAir
+        ? {
+            air: {
+              speed: length(airVel),
+              mach,
+              density: air.density,
+              temperature: air.temperature,
+              adiabaticIndex: heatAir.adiabaticIndex,
+              convectionMultiplier: heatAir.convectionMultiplier ?? 1,
+              shockTemperatureMultiplier:
+                heatAir.shockTemperatureMultiplier ?? 1,
+              reentryHeatScale: heatAir.reentryHeatScale ?? 1,
+            },
+          }
+        : {}),
+      ...(sun ? { sun } : {}),
+      down: rotate(toCraft, scale(up, -1)),
+      bodyFlux: stats ? stats.emissive + stats.albedo : 0,
+      spaceTemperature: space,
+    };
   };
   /* The craft stands on the pad with its root part's up along the local vertical. */
   const padAttitude = (p: Vec3): Quat => {
@@ -1210,7 +1304,16 @@ async function flyOnce(
     ],
     /* Copied together so the burn under way stays the same object as its entry in the list of burns. */
     state: deepCopy(
-      { live, models, hold, coast, burnFlown, coastSeeds, burnSeeds },
+      {
+        live,
+        models,
+        hold,
+        coast,
+        burnFlown,
+        coastSeeds,
+        burnSeeds,
+        heating,
+      },
       shared,
     ),
     run: run.snapshot ? run.snapshot() : deepCopy(run, shared),
@@ -1245,7 +1348,7 @@ async function flyOnce(
     for (const [id, read] of saved.nodeAhead) nodeAhead.set(id, read);
     ({ pushedSoFar, offPathAt } = saved);
     midCoast = undefined;
-    ({ live, models, hold, coast, burnFlown } = saved.state);
+    ({ live, models, hold, coast, burnFlown, heating } = saved.state);
     coastSeeds.splice(0, coastSeeds.length, ...saved.state.coastSeeds);
     burnSeeds.splice(0, burnSeeds.length, ...saved.state.burnSeeds);
     const [tracked, sampled, staged, met, grounded, profiled, opened, dvKept] =
@@ -2231,6 +2334,7 @@ async function flyOnce(
           angleOfAttack: signedAngle,
         },
         structure: { currentStage: live.stage, partCount: live.partCount },
+        ...(heating?.figures ? { thermal: heating.figures } : {}),
         resources: live.resourceTotals(),
         tanks: live.tanks(),
         dv: {
@@ -2735,6 +2839,25 @@ async function flyOnce(
         scale(pushedWorld, dt),
       );
       burnFlown.window.span += dt;
+    }
+    /* A coast holds the parts' temperatures where they were, as the run takes its long steps there. */
+    if (heating && !coasting) {
+      const heated = heating.step(
+        live.aeroParts(),
+        live.tanks(),
+        heatingAt(airVel, air, mach, up, here.altitude),
+        dt,
+      );
+      for (const a of heated.ablated) live.drain(a.partId, a.resource, a.units);
+      for (const p of heated.overheated)
+        groundEvents.push({
+          t,
+          kind: "condition",
+          text: `${p.title} overheats`,
+          critical: true,
+          /* The game destroys a part past either limit, so this is a failure, not a caution. */
+          tone: "no-go",
+        });
     }
     live.consume(burns, dt);
     pushedSoFar = add(pushedSoFar, scale(felt, dt));

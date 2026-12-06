@@ -454,6 +454,51 @@ export class SolarSystem {
     return { direction, distance, shadowed, light: (home / distance) ** 2 };
   }
 
+  /** The star's radius in metres, or `undefined` when the system has no star. */
+  get starRadius(): number | undefined {
+    return [...this.byName.values()].find((b) => !b.parent)?.radius;
+  }
+
+  /**
+   * Where the body `name`, or the planet it circles, is on its orbit about
+   * the star at run time `t`: its true anomaly in degrees, its eccentricity,
+   * and its distance between periapsis (0) and apoapsis (1). `undefined` for
+   * the star, or a body whose place is not known.
+   */
+  starOrbit(
+    name: string,
+    t: number,
+  ):
+    | { trueAnomalyDeg: number; eccentricity: number; share: number }
+    | undefined {
+    let at = this.byName.get(name);
+    while (at?.parent && this.byName.get(at.parent)?.parent)
+      at = this.byName.get(at.parent);
+    if (!at?.parent) return undefined;
+    const orbit = this.orbits.get(at.name);
+    const s = orbit && this.stateAbout(at.name, t);
+    if (!orbit || !s) return undefined;
+    const r = length(s.pos);
+    const ecc = orbit.ecc;
+    const periapsis = orbit.sma * (1 - ecc);
+    const apoapsis = orbit.sma * (1 + ecc);
+    let trueAnomaly = 0;
+    if (ecc > 0) {
+      const cos = Math.max(
+        -1,
+        Math.min(1, ((orbit.sma * (1 - ecc * ecc)) / r - 1) / ecc),
+      );
+      trueAnomaly = Math.acos(cos);
+      if (dot(s.pos, s.vel) < 0) trueAnomaly = 2 * Math.PI - trueAnomaly;
+    }
+    return {
+      trueAnomalyDeg: trueAnomaly / DEG,
+      eccentricity: ecc,
+      share:
+        apoapsis > periapsis ? (r - periapsis) / (apoapsis - periapsis) : 0,
+    };
+  }
+
   /** A craft's state about one body as a state about another, at run time `t`. */
   transform(s: State, from: string, to: string, t: number): State {
     const a = this.relativeToLaunch(from, t);

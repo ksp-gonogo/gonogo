@@ -89,10 +89,29 @@ const SUMMARY: Record<keyof Sample["dv"]["summary"], Published> = {
   totalDvActual: { column: "figures.totalDvActual" },
 };
 
+const THERMAL: Record<keyof NonNullable<Sample["thermal"]>, Published> = {
+  parts: {
+    not: "temperatures by part belong to vessel.parts, which the live run does not carry forward",
+  },
+  maxSkinTempRatio: { column: "figures.maxSkinTempRatio" },
+  maxInternalTempRatio: { column: "figures.maxInternalTempRatio" },
+  hottestPartId: {
+    not: "the hottest part is a part of vessel.parts, which the live run does not carry forward",
+  },
+  heatShieldTemp: { column: "figures.heatShieldTemp" },
+  heatShieldFlux: { column: "figures.heatShieldFlux" },
+};
+
 const SAMPLE: Record<
   Exclude<
     keyof Sample,
-    "flight" | "orbit" | "propulsion" | "control" | "attitude" | "structure"
+    | "flight"
+    | "orbit"
+    | "propulsion"
+    | "control"
+    | "attitude"
+    | "structure"
+    | "thermal"
   >,
   Published
 > = {
@@ -210,6 +229,7 @@ describe("what the live run sends of the run the engine flew", () => {
       ATTITUDE,
       STRUCTURE,
       SUMMARY,
+      THERMAL,
       SAMPLE,
     ].flatMap((group) => Object.entries(group));
     const absent = named
@@ -233,6 +253,7 @@ describe("what the live run sends of the run the engine flew", () => {
       control: CONTROL,
       attitude: ATTITUDE,
       structure: STRUCTURE,
+      thermal: THERMAL,
     };
     const unnamed: string[] = [];
     for (const [key, held] of Object.entries(sample)) {

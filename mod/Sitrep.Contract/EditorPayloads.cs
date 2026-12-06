@@ -299,6 +299,12 @@ public class EditorPartPhysics
     [SitrepUnit(Units.Dimensionless)]
     public double BodyLiftMultiplier { get; set; }
 
+    /// <summary>
+    /// The figures the game heats and cools the part with. <c>null</c> when the
+    /// game could not read them, never a block of zeros.
+    /// </summary>
+    public EditorPartThermal? Thermal { get; set; }
+
     /// <summary>The part's centre of mass, as an offset from its origin (metres, in the part's frame).</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.PartLocal)]
@@ -395,6 +401,14 @@ public class EditorDragCube
     /// <summary>The depth of each face (metres). Always six.</summary>
     [SitrepUnit(Units.Metres)]
     public List<double> Depth { get; set; } = new();
+
+    /// <summary>The middle of the cube's box in the part's frame (metres), x, y, z. <c>null</c> when the game gave no box.</summary>
+    [SitrepUnit(Units.Metres)]
+    public List<double>? Center { get; set; }
+
+    /// <summary>The size of the cube's box along the part's axes (metres), x, y, z. <c>null</c> when the game gave no box.</summary>
+    [SitrepUnit(Units.Metres)]
+    public List<double>? Size { get; set; }
 }
 
 /// <summary>One resource a part carries and how heavy a unit of it is.</summary>
@@ -416,6 +430,126 @@ public class EditorResourceDensity
     /// <summary>The resource's name as the game shows it, in the game's language, such as "Electric Charge" for <c>ElectricCharge</c>. <c>null</c> where the game gives none.</summary>
     [SitrepUnit(Units.Text)]
     public string? DisplayName { get; set; }
+
+    /// <summary>
+    /// The heat one tonne of the resource takes to warm by one kelvin
+    /// (<c>PartResourceDefinition.specificHeatCapacity</c>, kJ per tonne-kelvin).
+    /// <c>null</c> when the capture carried none.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? SpecificHeatCapacity { get; set; }
+}
+
+/// <summary>
+/// One part's thermal figures, in <see cref="EditorPartPhysics.Thermal"/>, as the
+/// game's own fields name them. The part's temperature limits and its present
+/// temperatures are on <c>vessel.parts</c> and <c>editor.parts</c>.
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorPartThermal
+{
+    /// <summary>The part's <c>thermalMassModifier</c>, scaling the heat its body takes to warm.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double ThermalMassModifier { get; set; }
+
+    /// <summary>The part's <c>skinThermalMassModifier</c>, scaling the heat its skin takes to warm.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double SkinThermalMassModifier { get; set; }
+
+    /// <summary>The part's <c>skinMassPerArea</c>, the mass of skin over each square metre of its surface (kg).</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double SkinMassPerArea { get; set; }
+
+    /// <summary>The part's <c>heatConductivity</c>, scaling the heat that flows between its skin and its body.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double HeatConductivity { get; set; }
+
+    /// <summary>The part's <c>skinInternalConductionMult</c>.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double SkinInternalConductionMult { get; set; }
+
+    /// <summary>The part's <c>skinSkinConductionMult</c>, scaling the heat that flows between the skin facing the air and the skin behind it.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double SkinSkinConductionMult { get; set; }
+
+    /// <summary>The part's <c>heatConvectiveConstant</c>, scaling the heat the air passing it carries in.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double HeatConvectiveConstant { get; set; }
+
+    /// <summary>The part's <c>emissiveConstant</c>, how well its skin radiates heat, from 0 to 1.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double EmissiveConstant { get; set; }
+
+    /// <summary>The part's <c>absorptiveConstant</c>, how much of the light falling on its skin it takes in, from 0 to 1.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double AbsorptiveConstant { get; set; }
+
+    /// <summary>Whether the part sits inside a fairing or cargo bay, out of the air and the light (<c>ShieldedFromAirstream</c>).</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool ShieldedFromAirstream { get; set; }
+
+    /// <summary>The part's heat shield, or <c>null</c> for a part with none.</summary>
+    public EditorAblator? Ablator { get; set; }
+}
+
+/// <summary>
+/// A heat shield's figures, the part's <c>ModuleAblator</c>: it burns its
+/// ablative resource away while its skin is hotter than
+/// <see cref="AblationTempThresh"/>, carrying the heat off with it.
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorAblator
+{
+    /// <summary>The resource the shield burns, by name (<c>ablativeResource</c>).</summary>
+    [SitrepUnit(Units.Text)]
+    public string Resource { get; set; } = "";
+
+    /// <summary>The module's <c>lossExp</c>, the exponent of the burn rate's rise with temperature.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double LossExp { get; set; }
+
+    /// <summary>The module's <c>lossConst</c>, the scale of the burn rate.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double LossConst { get; set; }
+
+    /// <summary>The module's <c>pyrolysisLossFactor</c>, the heat each unit of burned resource carries off.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double PyrolysisLossFactor { get; set; }
+
+    /// <summary>The skin temperature the shield starts to burn at (<c>ablationTempThresh</c>).</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double AblationTempThresh { get; set; }
+
+    /// <summary>The <c>heatConductivity</c> the part takes while its shield faces the air (<c>reentryConductivity</c>).</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double ReentryConductivity { get; set; }
+
+    /// <summary>
+    /// The attach node that faces the air while nothing is attached there
+    /// (<c>nodeName</c>), when the part's conductivity becomes
+    /// <see cref="ReentryConductivity"/>. <c>null</c> when the module goes by its
+    /// own downward face instead, facing the air while less than a tenth of that
+    /// face is covered.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? NodeName { get; set; }
+
+    /// <summary>
+    /// The outward direction of <see cref="NodeName"/>'s node in the part's frame,
+    /// as a unit vector, to match against the part's stack attachments.
+    /// <c>null</c> when <see cref="NodeName"/> is, or the part has no such node.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3? NodeDirection { get; set; }
 }
 
 /// <summary>A part attached at one of another part's stack nodes.</summary>
@@ -882,4 +1016,16 @@ public class EditorAtmosphere
     /// <summary>The air temperature at each altitude over the site as it is now (kelvin).</summary>
     [SitrepUnit(Units.Kelvin)]
     public List<double> Temperature { get; set; } = new();
+
+    /// <summary>The body's <c>convectionMultiplier</c>, scaling the heat its air carries into a craft. <c>null</c> when the capture carried none.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? ConvectionMultiplier { get; set; }
+
+    /// <summary>The body's <c>shockTemperatureMultiplier</c>, scaling the temperature of the shock in front of a craft. <c>null</c> when the capture carried none.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? ShockTemperatureMultiplier { get; set; }
+
+    /// <summary>The save's re-entry heating setting as a multiplier (1 at 100%), which scales the heat the air carries in. <c>null</c> when the capture carried none.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? ReentryHeatScale { get; set; }
 }

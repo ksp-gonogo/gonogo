@@ -5,33 +5,49 @@ namespace Gonogo.KSP
     /// <summary>One drag cube of a part as the game stores it: six values per figure, in face order +X, -X, +Y, -Y, +Z, -Z.</summary>
     internal readonly struct WeightedCube
     {
-        public WeightedCube(float weight, float[] area, float[] drag, float[] depth)
+        public WeightedCube(float weight, float[] area, float[] drag, float[] depth, float[]? center = null, float[]? size = null)
         {
             Weight = weight;
             Area = area;
             Drag = drag;
             Depth = depth;
+            Center = center;
+            Size = size;
         }
 
         public float Weight { get; }
         public float[] Area { get; }
         public float[] Drag { get; }
         public float[] Depth { get; }
+
+        /// <summary>The middle of the cube's box in the part's frame, x, y, z.</summary>
+        public float[]? Center { get; }
+
+        /// <summary>The size of the cube's box along the part's axes, x, y, z.</summary>
+        public float[]? Size { get; }
     }
 
     /// <summary>The blend of a part's drag cubes the game holds as its weighted cube.</summary>
     internal readonly struct BlendedCube
     {
-        public BlendedCube(float[] area, float[] drag, float[] depth)
+        public BlendedCube(float[] area, float[] drag, float[] depth, float[]? center = null, float[]? size = null)
         {
             Area = area;
             Drag = drag;
             Depth = depth;
+            Center = center;
+            Size = size;
         }
 
         public float[] Area { get; }
         public float[] Drag { get; }
         public float[] Depth { get; }
+
+        /// <summary>The weighted middle of the cubes' boxes, absent when any cube that took a share had none.</summary>
+        public float[]? Center { get; }
+
+        /// <summary>The weighted size of the cubes' boxes, absent when any cube that took a share had none.</summary>
+        public float[]? Size { get; }
     }
 
     /// <summary>The part's drag as the editor reports it: a cube, or the reason there is none.</summary>
@@ -89,6 +105,9 @@ namespace Gonogo.KSP
             var area = new float[6];
             var drag = new float[6];
             var depth = new float[6];
+            var center = new float[3];
+            var size = new float[3];
+            var boxed = true;
             var total = 0f;
             for (var index = cubes.Count - 1; index >= 0; index--)
             {
@@ -105,6 +124,18 @@ namespace Gonogo.KSP
                     drag[face] += cube.Drag[face] * cube.Weight;
                     depth[face] += cube.Depth[face] * cube.Weight;
                 }
+
+                if (cube.Center == null || cube.Size == null || cube.Center.Length != 3 || cube.Size.Length != 3)
+                {
+                    boxed = false;
+                    continue;
+                }
+
+                for (var axis = 0; axis < 3; axis++)
+                {
+                    center[axis] += cube.Center[axis] * cube.Weight;
+                    size[axis] += cube.Size[axis] * cube.Weight;
+                }
             }
 
             if (total == 0f)
@@ -120,7 +151,18 @@ namespace Gonogo.KSP
                 depth[face] *= scale;
             }
 
-            return new BlendedCube(area, drag, depth);
+            if (!boxed)
+            {
+                return new BlendedCube(area, drag, depth);
+            }
+
+            for (var axis = 0; axis < 3; axis++)
+            {
+                center[axis] *= scale;
+                size[axis] *= scale;
+            }
+
+            return new BlendedCube(area, drag, depth, center, size);
         }
 
         private static bool HasFaces(WeightedCube cube) =>

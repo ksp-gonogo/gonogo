@@ -217,6 +217,46 @@ namespace Gonogo.KSP
                 ["altitude"] = altitudes.ToArray(),
                 ["pressure"] = pressures.ToArray(),
                 ["temperature"] = temperatures.ToArray(),
+                ["convectionMultiplier"] = body.convectionMultiplier,
+                ["shockTemperatureMultiplier"] = body.shockTemperatureMultiplier,
+                ["reentryHeatScale"] = ReentryHeatScale(),
+            };
+        }
+
+        private static double? ReentryHeatScale()
+        {
+            var difficulty = HighLogic.CurrentGame?.Parameters?.Difficulty;
+            return difficulty != null ? (double)difficulty.ReentryHeatScale : (double?)null;
+        }
+
+        /* The game sets a negative absorptiveConstant to the emissiveConstant when the part starts, which an editor part has not done yet, so the same rule is applied here. */
+        private static Dictionary<string, object?> Thermal(Part part)
+        {
+            var absorptive = part.absorptiveConstant < 0 ? part.emissiveConstant : part.absorptiveConstant;
+            var ablator = part.Modules.GetModule<ModuleAblator>();
+            return new Dictionary<string, object?>
+            {
+                ["thermalMassModifier"] = part.thermalMassModifier,
+                ["skinThermalMassModifier"] = part.skinThermalMassModifier,
+                ["skinMassPerArea"] = part.skinMassPerArea,
+                ["heatConductivity"] = part.heatConductivity,
+                ["skinInternalConductionMult"] = part.skinInternalConductionMult,
+                ["skinSkinConductionMult"] = part.skinSkinConductionMult,
+                ["heatConvectiveConstant"] = part.heatConvectiveConstant,
+                ["emissiveConstant"] = part.emissiveConstant,
+                ["absorptiveConstant"] = absorptive,
+                ["shieldedFromAirstream"] = part.ShieldedFromAirstream,
+                ["ablator"] = ablator == null ? null : new Dictionary<string, object?>
+                {
+                    ["resource"] = ablator.ablativeResource,
+                    ["lossExp"] = ablator.lossExp,
+                    ["lossConst"] = ablator.lossConst,
+                    ["pyrolysisLossFactor"] = ablator.pyrolysisLossFactor,
+                    ["ablationTempThresh"] = ablator.ablationTempThresh,
+                    ["reentryConductivity"] = ablator.reentryConductivity,
+                    ["nodeName"] = ablator.useNode ? ablator.nodeName : null,
+                    ["nodeDirection"] = NodeDirection(part, ablator),
+                },
             };
         }
 
@@ -276,6 +316,13 @@ namespace Gonogo.KSP
 
         private static double[] Vec(Vector3 v) => new double[] { v.x, v.y, v.z };
 
+        private static double[]? NodeDirection(Part part, ModuleAblator ablator)
+        {
+            if (!ablator.useNode) return null;
+            var node = part.FindAttachNode(ablator.nodeName);
+            return node == null ? null : Vec(node.orientation.normalized);
+        }
+
         private static Dictionary<string, object?> PartRow(Part part, Quaternion inverseRoot, Func<Part, string> id)
         {
             var turn = inverseRoot * part.transform.rotation;
@@ -284,7 +331,7 @@ namespace Gonogo.KSP
             {
                 if (resource != null && resource.info != null)
                 {
-                    resources.Add(new Dictionary<string, object?> { ["name"] = resource.resourceName, ["density"] = (double)resource.info.density, ["displayName"] = resource.info.displayName });
+                    resources.Add(new Dictionary<string, object?> { ["name"] = resource.resourceName, ["density"] = (double)resource.info.density, ["displayName"] = resource.info.displayName, ["specificHeatCapacity"] = (double)resource.info.specificHeatCapacity });
                 }
             }
 
@@ -319,10 +366,11 @@ namespace Gonogo.KSP
                 ["angularDrag"] = (double)part.angularDrag,
                 ["crashTolerance"] = (double)part.crashTolerance,
                 ["bodyLiftMultiplier"] = (double)part.bodyLiftMultiplier,
+                ["thermal"] = Thermal(part),
                 ["centreOfMassOffset"] = Vec(part.CoMOffset),
                 ["centreOfPressureOffset"] = Vec(part.CoPOffset),
                 ["centreOfLiftOffset"] = Vec(part.CoLOffset),
-                ["dragCube"] = drag.Cube is { } blend ? Cube(blend.Area, blend.Drag, blend.Depth) : null,
+                ["dragCube"] = drag.Cube is { } blend ? Cube(blend.Area, blend.Drag, blend.Depth, blend.Center, blend.Size) : null,
                 ["dragModel"] = drag.Model,
                 ["resources"] = resources,
                 ["stackAttachments"] = attachments,
@@ -350,7 +398,7 @@ namespace Gonogo.KSP
             var list = new List<WeightedCube>();
             foreach (var cube in cubes.Cubes)
             {
-                list.Add(new WeightedCube(cube.Weight, cube.Area, cube.Drag, cube.Depth));
+                list.Add(new WeightedCube(cube.Weight, cube.Area, cube.Drag, cube.Depth, Axes(cube.Center), Axes(cube.Size)));
             }
 
             return DragCubeBlend.Resolve(part.dragModel.ToString().ToLowerInvariant(), cubes.None, cubes.Procedural, list, () => RenderedCube(cubes));
@@ -379,18 +427,27 @@ namespace Gonogo.KSP
                 any |= value != 0f;
             }
 
-            return any ? new BlendedCube(area, cubes.WeightedDrag, cubes.WeightedDepth) : (BlendedCube?)null;
+            return any ? new BlendedCube(area, cubes.WeightedDrag, cubes.WeightedDepth, Axes(cubes.WeightedCenter), Axes(cubes.WeightedSize)) : (BlendedCube?)null;
         }
 
-        private static Dictionary<string, object?>? Cube(float[]? area, float[]? drag, float[]? depth)
+        private static Dictionary<string, object?>? Cube(float[]? area, float[]? drag, float[]? depth, float[]? center = null, float[]? size = null)
         {
             if (area == null || drag == null || depth == null || area.Length != 6 || drag.Length != 6 || depth.Length != 6)
             {
                 return null;
             }
 
-            return new Dictionary<string, object?> { ["area"] = Doubles(area), ["drag"] = Doubles(drag), ["depth"] = Doubles(depth) };
+            var row = new Dictionary<string, object?> { ["area"] = Doubles(area), ["drag"] = Doubles(drag), ["depth"] = Doubles(depth) };
+            if (center != null && size != null && center.Length == 3 && size.Length == 3)
+            {
+                row["center"] = Doubles(center);
+                row["size"] = Doubles(size);
+            }
+
+            return row;
         }
+
+        private static float[] Axes(UnityEngine.Vector3 v) => new[] { v.x, v.y, v.z };
 
         private static double[] Doubles(float[] values)
         {
@@ -626,7 +683,7 @@ namespace Gonogo.KSP
         private static Dictionary<string, object?>? NamedCube(Part part, string name)
         {
             var cube = part.DragCubes?.GetCube(name);
-            return cube == null ? null : Cube(cube.Area, cube.Drag, cube.Depth);
+            return cube == null ? null : Cube(cube.Area, cube.Drag, cube.Depth, Axes(cube.Center), Axes(cube.Size));
         }
     }
 }

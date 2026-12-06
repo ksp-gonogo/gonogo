@@ -88,7 +88,6 @@ export const CONTRACT_READER_DEBT: Record<string, string> = {
   "field:time.calendar.kerbinTime": "no reader found",
   "field:vessel.inventory.stores": "no reader found",
   "field:vessel.physics.mode.mode": "no reader found",
-  "field:vessel.thermal.maxSkinTempRatio": "no reader found",
   "field:robotics.servos.traverseVelocity":
     "kept: unit follows the servo kind and is undeclared, so no widget can draw it honestly",
   "field:vessel.landing.outcome":

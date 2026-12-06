@@ -161,6 +161,29 @@ describe("ThermalStatusComponent", () => {
     expect(screen.queryByText(/max temperature/i)).toBeNull();
   });
 
+  it("takes the band from the skin ratio when the skin is nearer its limit than any part's insides", async () => {
+    const fixture = setupStreamFixture({
+      pinnedUt: 10,
+      suspendFrames: true,
+    });
+    renderThermal(fixture);
+    act(() => {
+      fixture.emit("vessel.thermal", {
+        hottestPart: {
+          name: "Z-100 Rechargeable Battery Pack",
+          skinTemp: 1190,
+          skinMaxTemp: 1200,
+        },
+        maxSkinTempRatio: 0.99,
+        maxInternalTempRatio: 0.4,
+        anyEnginesOverheating: false,
+      });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(visibleText(alert)).toMatch(/thermal critical/i);
+  });
+
   it("treats absolute-zero readings as missing data (no thermometer fitted)", async () => {
     const fixture = setupStreamFixture({
       pinnedUt: 10,

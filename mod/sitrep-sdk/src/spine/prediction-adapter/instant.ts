@@ -70,6 +70,14 @@ export interface RunInstant {
   stageCount?: number;
   totalDvVac?: number;
   totalDvActual?: number;
+  /** The highest of each part's skin temperature over its skin's limit. */
+  maxSkinTempRatio?: number;
+  /** The highest of each part's temperature over its limit. */
+  maxInternalTempRatio?: number;
+  /** The internal temperature of the heat shield whose insides are hottest, in kelvin. */
+  heatShieldTemp?: number;
+  /** The heat the hottest heat shield's ablator carries away, in kilowatts. */
+  heatShieldFlux?: number;
   /** The target's place and velocity relative to the craft in the craft's orbit frame. */
   targetOrbitRelativePosition?: Triple;
   targetOrbitRelativeVelocity?: Triple;

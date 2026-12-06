@@ -10,6 +10,7 @@ export const thermalTopics = defineTopicManifest({
     "vessel.thermal.hottestPart.skinTemp",
     "vessel.thermal.hottestPart.skinMaxTemp",
     "vessel.thermal.maxInternalTempRatio",
+    "vessel.thermal.maxSkinTempRatio",
     "vessel.thermal.hottestEngineTemp",
     "vessel.thermal.hottestEngineMaxTemp",
     "vessel.thermal.hottestEngineTempRatio",
@@ -48,7 +49,13 @@ export function useThermal(): ThermalState {
   const rawHottestName = thermal?.hottestPart?.name;
   const rawHottestTempK = thermal?.hottestPart?.skinTemp;
   const rawHottestMaxK = thermal?.hottestPart?.skinMaxTemp;
-  const rawHottestRatio = thermal?.maxInternalTempRatio;
+  /* KSP destroys a part that passes either its skin or its internal limit, and its own gauge shows the larger share, so the band does too. */
+  const skinIsWorse =
+    (thermal?.maxSkinTempRatio?.magnitude ?? -Infinity) >
+    (thermal?.maxInternalTempRatio?.magnitude ?? -Infinity);
+  const rawHottestRatio = skinIsWorse
+    ? thermal?.maxSkinTempRatio
+    : thermal?.maxInternalTempRatio;
 
   const rawEngineTempK = thermal?.hottestEngineTemp;
   const rawEngineMaxK = thermal?.hottestEngineMaxTemp;
@@ -79,7 +86,9 @@ export function useThermal(): ThermalState {
   // `null` is the sentinel guard's verdict; otherwise the meters draw readings so a held value is marked.
   const hottestRatioReading = hottestSentinel
     ? null
-    : thermalReading.maxInternalTempRatio;
+    : skinIsWorse
+      ? thermalReading.maxSkinTempRatio
+      : thermalReading.maxInternalTempRatio;
   const hottestTempReading = hottestSentinel
     ? undefined
     : thermalReading.hottestPart.skinTemp;

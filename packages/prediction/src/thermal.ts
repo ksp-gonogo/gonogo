@@ -231,44 +231,6 @@ export function bodyThermalStats(
   };
 }
 
-/** A craft's figures for `vesselTemperature`, as a life-support mod measures them from the craft's drag cubes. */
-export interface VesselThermalFigures {
-  /** The area the craft shows the star, in m². */
-  solarCrossSection: number;
-  /** The area the craft shows the body below, in m². */
-  bodyCrossSection: number;
-  /** The craft's whole surface, in m². */
-  surfaceArea: number;
-  /** How well the craft radiates, from 0 to 1. */
-  emissivity: number;
-}
-
-/**
- * The craft's temperature in kelvin, as a life-support mod's
- * `Sim.TemperatureWithGeometry` works it out: the sunlight, reflected light and
- * body heat it absorbs over its cross-sections, with the background it sits in,
- * radiated from its whole surface. `background` is the air's temperature inside
- * the air and the temperature of space outside it.
- */
-export function vesselTemperature(
-  craft: VesselThermalFigures,
-  fluxes: { solar: number; albedo: number; emissive: number },
-  background: number,
-  stefanBoltzmann: number,
-): number {
-  const absorbed =
-    fluxes.solar * craft.solarCrossSection +
-    fluxes.albedo * craft.bodyCrossSection +
-    fluxes.emissive * craft.bodyCrossSection;
-  const backgroundAbsorbed =
-    craft.emissivity * stefanBoltzmann * background ** 4 * craft.surfaceArea;
-  return (
-    ((absorbed + backgroundAbsorbed) /
-      (craft.emissivity * stefanBoltzmann * craft.surfaceArea)) **
-    0.25
-  );
-}
-
 const dot = (a: Vec3, b: Vec3): number =>
   a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const f = Math.fround;

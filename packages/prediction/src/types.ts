@@ -10,6 +10,7 @@ import type {
 import type { BiomeMap } from "./biomeMap";
 import type { CurveKey } from "./curve";
 import type { Quat, Vec3 } from "./math";
+import type { BodyThermalFigures } from "./thermal";
 
 /** Six numbers, one per face of a part's drag cube, in the game's order: +X, -X, +Y, -Y, +Z, -Z. */
 export type Six = readonly [number, number, number, number, number, number];
@@ -22,6 +23,10 @@ export interface DragCube {
   area: Six;
   drag: Six;
   depth: Six;
+  /** The middle of the cube's box in the part's frame, in metres. Absent when the game gave no box. */
+  center?: Vec3;
+  /** The size of the cube's box along the part's axes, in metres. Absent when the game gave no box. */
+  size?: Vec3;
 }
 
 export interface PartResource {
@@ -31,6 +36,58 @@ export interface PartResource {
   maxAmount: number;
   /** Tonnes per unit. */
   density: number;
+  /** The heat one tonne of it takes to warm by a kelvin, in kJ/(t·K). Absent when the game did not say. */
+  specificHeatCapacity?: number;
+}
+
+/**
+ * How a part takes and gives up heat, as the game's own part fields hold
+ * them. Temperatures are in kelvin and areas in m².
+ */
+export interface PartThermal {
+  /** The highest internal temperature the part survives. */
+  maxTemp: number;
+  /** The highest skin temperature the part survives. */
+  skinMaxTemp: number;
+  /** The part's internal temperature when the run starts. Absent for a craft in the editor, which starts at the air's temperature. */
+  temperature?: number;
+  /** The part's skin temperature when the run starts, absent as `temperature` is. */
+  skinTemperature?: number;
+  thermalMassModifier: number;
+  skinThermalMassModifier: number;
+  /** Tonnes of skin per 1000 m² of surface. */
+  skinMassPerArea: number;
+  heatConductivity: number;
+  skinInternalConductionMult: number;
+  skinSkinConductionMult: number;
+  heatConvectiveConstant: number;
+  /** How well the skin radiates, from 0 to 1. */
+  emissiveConstant: number;
+  /** How well the skin takes in sunlight and the body's heat, from 0 to 1. */
+  absorptiveConstant: number;
+  /** True for a part inside a fairing or cargo bay, which the air and light do not reach. */
+  shieldedFromAirstream: boolean;
+  /** The part's heat shield, absent for a part without one. */
+  ablator?: PartAblator;
+}
+
+/** A heat shield's ablator: the resource it burns off and how fast. */
+export interface PartAblator {
+  /** The resource burned, by name, one of the part's own. */
+  resource: string;
+  lossExp: number;
+  lossConst: number;
+  pyrolysisLossFactor: number;
+  /** The skin temperature the shield starts to burn at. */
+  ablationTempThresh: number;
+  /** The part's heat conductivity while the shield faces the air. */
+  reentryConductivity: number;
+  /**
+   * The outward direction, in the part's frame, of the attach node that faces
+   * the air while nothing is attached there. Absent for a shield that faces the
+   * air while more than a tenth of its downward face is uncovered.
+   */
+  nodeDirection?: Vec3;
 }
 
 export interface PartEngine {
@@ -166,6 +223,8 @@ export interface CraftPart {
   launchClamp?: boolean;
   parachute?: PartParachute;
   wheel?: PartWheel;
+  /** How the part heats and cools. Absent when the game did not give every figure, and the part then has no temperature in the run. */
+  thermal?: PartThermal;
 }
 
 /** The craft in the vehicle editor. */
@@ -208,6 +267,12 @@ export interface PredictionBody {
     table: AtmosphereTable;
     /** True when the air holds oxygen. Absent when the game did not say. */
     hasOxygen?: boolean;
+    /** The body's `convectionMultiplier`. Absent when the game did not say, and the run then predicts no heating. */
+    convectionMultiplier?: number;
+    /** The body's `shockTemperatureMultiplier`. Absent as `convectionMultiplier` is. */
+    shockTemperatureMultiplier?: number;
+    /** The save's re-entry heating setting, from 0 to 1. Absent as `convectionMultiplier` is. */
+    reentryHeatScale?: number;
   };
 }
 
@@ -271,6 +336,8 @@ export interface SystemBody {
    * about any other body with air ends its run there.
    */
   atmosphere?: { depth?: number } | null;
+  /** The heat the body gives off and the light it reflects, as the game works them out. Absent when the game did not give them. */
+  thermal?: BodyThermalFigures;
   /** The body's orbit about its parent: the mean anomaly in radians at `epoch`, a UT. */
   orbit?: {
     sma: number;
@@ -300,6 +367,10 @@ export interface PredictionSystem {
   ut: number;
   /** Every body, the launch body among them. */
   bodies: readonly SystemBody[];
+  /** The star's output the game heats craft with, in watts. Absent when the game did not give it, and the run then predicts no heating. */
+  solarLuminosity?: number;
+  /** The temperature of empty space, in kelvin. Absent as `solarLuminosity` is. */
+  spaceTemperature?: number;
   /** Where the propagation provider puts the bodies and other craft over the flight. A flight reads them from here. */
   ephemeris?: PredictionEphemeris;
 }
@@ -589,6 +660,26 @@ export interface PredictedSample {
     stages: readonly PredictedStageDv[];
     summary: { stageCount: number; totalDvVac: number; totalDvActual: number };
   };
+  /** The craft's temperatures. Absent when the run predicts no heating. */
+  thermal?: PredictedThermal;
+}
+
+/** The temperatures of a craft's parts at one moment, in kelvin. */
+export interface PredictedThermal {
+  /** Each part's internal and skin temperature, by part id, for the parts the game gave thermal figures for that are still on the craft. */
+  parts: Readonly<
+    Record<string, { temperature: number; skinTemperature: number }>
+  >;
+  /** The highest share of its skin limit any part's skin is at. */
+  maxSkinTempRatio: number;
+  /** The highest share of its internal limit any part is at. */
+  maxInternalTempRatio: number;
+  /** The part whose insides are nearest their limit, by id. */
+  hottestPartId: string;
+  /** The internal temperature of the heat shield whose insides are hottest. Absent when the craft has no heat shield. */
+  heatShieldTemp?: number;
+  /** The heat the hottest heat shield's ablator carries away, in kW. Absent as `heatShieldTemp` is. */
+  heatShieldFlux?: number;
 }
 
 /** A stage firing in a run: when, where, and the parts it lit and dropped by id. */
@@ -745,6 +836,7 @@ export type PilotEvent = SdkPilotEvent & {
  * - `"parts-without-drag"`: a part came with no drag figures of any kind, and flew as if the air did not touch it
  * - `"intake-air"`: a jet engine never runs short of intake air
  * - `"ground-handling"`: the roll is straight along the runway, with no steering, skids or uneven gear
+ * - `"heating"`: parts heat and cool on their own, with no heat passed between touching parts and none from their engines, and hold their temperatures through a coast out of the air. A part with no thermal figures or no drag cube has no temperature, and no part heats while any heated part's drag cube has no box
  */
 export type ModelGap =
   | "control-surfaces"
@@ -752,7 +844,8 @@ export type ModelGap =
   | "action-groups"
   | "parts-without-drag"
   | "intake-air"
-  | "ground-handling";
+  | "ground-handling"
+  | "heating";
 
 /**
  * What one run flies at in place of the model's own figures, each a multiple

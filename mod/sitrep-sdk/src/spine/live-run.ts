@@ -111,6 +111,10 @@ export const LIVE_RUN_FIGURES = [
   "stageCount",
   "totalDvVac",
   "totalDvActual",
+  "maxSkinTempRatio",
+  "maxInternalTempRatio",
+  "heatShieldTemp",
+  "heatShieldFlux",
 ] as const;
 
 /** One figure of {@link LIVE_RUN_FIGURES}. */
@@ -129,7 +133,8 @@ type NullableFigure = "timeToAp" | "timeToPe" | "angleOfAttack";
  * Degrees for `latitude`, `longitude`, `heading`, `pitch` and
  * `angleOfAttack`; metres a second for the speeds; kilopascals for
  * `dynamicPressureKPa`; kilograms a cubic metre for `atmDensity`; kelvin for
- * `atmosphericTemperature`; seconds for `timeToAp` and `timeToPe`; tonnes
+ * `atmosphericTemperature`, `heatShieldTemp`; kilowatts for
+ * `heatShieldFlux`; seconds for `timeToAp` and `timeToPe`; tonnes
  * for the masses and tonnes a second for `massFlow`; kilonewtons for the
  * thrusts; metres a second for the Δv totals.
  *

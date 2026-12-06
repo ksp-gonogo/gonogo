@@ -49749,6 +49749,14 @@
         "note": "New: one instant of a prediction run as columns (heading)"
       },
       {
+        "key": "sitrep-sdk ./spine RunInstant#heatShieldFlux?",
+        "note": "New: one instant of a prediction run as columns (heatShieldFlux), from the run's predicted heating"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#heatShieldTemp?",
+        "note": "New: one instant of a prediction run as columns (heatShieldTemp), from the run's predicted heating"
+      },
+      {
         "key": "sitrep-sdk ./spine RunInstant#inc?",
         "note": "New: one instant of a prediction run as columns (inc)"
       },
@@ -49771,6 +49779,14 @@
       {
         "key": "sitrep-sdk ./spine RunInstant#massFlow?",
         "note": "New: one instant of a prediction run as columns (massFlow)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#maxInternalTempRatio?",
+        "note": "New: one instant of a prediction run as columns (maxInternalTempRatio), from the run's predicted heating"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#maxSkinTempRatio?",
+        "note": "New: one instant of a prediction run as columns (maxSkinTempRatio), from the run's predicted heating"
       },
       {
         "key": "sitrep-sdk ./spine RunInstant#meanAnomalyAtEpoch?",

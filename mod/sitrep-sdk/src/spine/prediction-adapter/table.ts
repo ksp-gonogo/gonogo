@@ -77,6 +77,7 @@ export const PREDICTED_TOPICS = [
   "vessel.target",
   "vessel.dock",
   "comms.delay",
+  "vessel.thermal",
 ] as const;
 
 export type PredictedTopic = (typeof PREDICTED_TOPICS)[number];
@@ -262,6 +263,20 @@ export const PREDICTION_FIELDS: {
   "comms.delay": {
     oneWaySeconds: from("oneWaySeconds", "s"),
     source: from("delaySource"),
+    meta: META,
+  },
+  "vessel.thermal": {
+    maxSkinTempRatio: from("maxSkinTempRatio", "ratio"),
+    maxInternalTempRatio: from("maxInternalTempRatio", "ratio"),
+    hottestPart: not(
+      "the run states each part's temperatures on vessel.parts, and the hottest by its ratios here",
+    ),
+    heatShieldTemp: from("heatShieldTemp", "K"),
+    heatShieldFlux: from("heatShieldFlux", "kW"),
+    hottestEngineTemp: not("the run leaves out the heat engines make"),
+    hottestEngineMaxTemp: not("the run leaves out the heat engines make"),
+    hottestEngineTempRatio: not("the run leaves out the heat engines make"),
+    anyEnginesOverheating: not("the run leaves out the heat engines make"),
     meta: META,
   },
 };

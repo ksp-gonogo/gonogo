@@ -842,6 +842,18 @@
       "targetTranslating": "flag",
       "targetVesselPersistentId": "id"
     },
+    "EditorAblator": {
+      "ablationTempThresh": "K",
+      "lossConst": "1",
+      "lossExp": "1",
+      "nodeDirection.x": "1",
+      "nodeDirection.y": "1",
+      "nodeDirection.z": "1",
+      "nodeName": "text",
+      "pyrolysisLossFactor": "1",
+      "reentryConductivity": "1",
+      "resource": "text"
+    },
     "EditorActionGroup": {
       "group": "text",
       "mask": "enum"
@@ -849,9 +861,12 @@
     "EditorAtmosphere": {
       "adiabaticIndex": "1",
       "altitude": "m",
+      "convectionMultiplier": "1",
       "depth": "m",
       "molarMass": "1",
       "pressure": "kPa",
+      "reentryHeatScale": "1",
+      "shockTemperatureMultiplier": "1",
       "temperature": "K"
     },
     "EditorCraft": {
@@ -875,8 +890,10 @@
     },
     "EditorDragCube": {
       "area": "m²",
+      "center": "m",
       "depth": "m",
-      "drag": "1"
+      "drag": "1",
+      "size": "m"
     },
     "EditorEngine": {
       "accelerationSpeed": "1",
@@ -938,6 +955,18 @@
       "launchClamp": "flag",
       "rotation": "1"
     },
+    "EditorPartThermal": {
+      "absorptiveConstant": "ratio",
+      "emissiveConstant": "ratio",
+      "heatConductivity": "1",
+      "heatConvectiveConstant": "1",
+      "shieldedFromAirstream": "flag",
+      "skinInternalConductionMult": "1",
+      "skinMassPerArea": "1",
+      "skinSkinConductionMult": "1",
+      "skinThermalMassModifier": "1",
+      "thermalMassModifier": "1"
+    },
     "EditorParts": {
       "revision": "count"
     },
@@ -972,7 +1001,8 @@
     "EditorResourceDensity": {
       "density": "t",
       "displayName": "text",
-      "name": "text"
+      "name": "text",
+      "specificHeatCapacity": "1"
     },
     "EditorSolarPanel": {
       "normal.x": "1",
@@ -3616,7 +3646,11 @@
       "reactionWheel": "EditorReactionWheel",
       "resources": "EditorResourceDensity[]",
       "stackAttachments": "EditorStackAttachment[]",
+      "thermal": "EditorPartThermal",
       "wheel": "EditorWheel"
+    },
+    "EditorPartThermal": {
+      "ablator": "EditorAblator"
     },
     "EditorParts": {
       "parts": "VesselPart[]"

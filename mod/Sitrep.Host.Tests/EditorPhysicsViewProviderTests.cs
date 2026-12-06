@@ -14,7 +14,14 @@ namespace Sitrep.Host.Tests
     {
         private static double[] Six(double v) => Enumerable.Repeat(v, 6).ToArray();
 
-        private static Dictionary<string, object?> Cube() => new Dictionary<string, object?> { ["area"] = Six(1), ["drag"] = Six(0.5), ["depth"] = Six(2) };
+        private static Dictionary<string, object?> Cube() => new Dictionary<string, object?>
+        {
+            ["area"] = Six(1),
+            ["drag"] = Six(0.5),
+            ["depth"] = Six(2),
+            ["center"] = new[] { 0.0, 0.25, 0.0 },
+            ["size"] = new[] { 1.25, 1.5, 1.25 },
+        };
 
         private static Dictionary<string, object?> FullPart() => new Dictionary<string, object?>
         {
@@ -24,11 +31,12 @@ namespace Sitrep.Host.Tests
             ["angularDrag"] = 2.0,
             ["crashTolerance"] = 12.0,
             ["bodyLiftMultiplier"] = 1.0,
+            ["thermal"] = Thermal(),
             ["centreOfMassOffset"] = new double[] { 0, 0.1, 0 },
             ["centreOfPressureOffset"] = new double[] { 0, 0, 0 },
             ["centreOfLiftOffset"] = new double[] { 0, 0, 0 },
             ["dragCube"] = Cube(),
-            ["resources"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "LiquidFuel", ["density"] = 0.005, ["displayName"] = "Liquid Fuel" } },
+            ["resources"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "LiquidFuel", ["density"] = 0.005, ["displayName"] = "Liquid Fuel", ["specificHeatCapacity"] = 2010.0 } },
             ["stackAttachments"] = new List<object?> { new Dictionary<string, object?> { ["partId"] = "12", ["direction"] = new double[] { 0, -1, 0 } } },
             ["engines"] = new List<object?>
             {
@@ -113,6 +121,31 @@ namespace Sitrep.Host.Tests
             ["launchClamp"] = false,
         };
 
+        private static Dictionary<string, object?> Thermal() => new Dictionary<string, object?>
+        {
+            ["thermalMassModifier"] = 1.0,
+            ["skinThermalMassModifier"] = 1.0,
+            ["skinMassPerArea"] = 2.0,
+            ["heatConductivity"] = 0.001,
+            ["skinInternalConductionMult"] = 1.0,
+            ["skinSkinConductionMult"] = 1.0,
+            ["heatConvectiveConstant"] = 1.0,
+            ["emissiveConstant"] = 0.4,
+            ["absorptiveConstant"] = 0.25,
+            ["shieldedFromAirstream"] = false,
+            ["ablator"] = new Dictionary<string, object?>
+            {
+                ["resource"] = "Ablator",
+                ["lossExp"] = -10000.0,
+                ["lossConst"] = 20.0,
+                ["pyrolysisLossFactor"] = 10000.0,
+                ["ablationTempThresh"] = 500.0,
+                ["reentryConductivity"] = 0.01,
+                ["nodeName"] = "bottom",
+                ["nodeDirection"] = new[] { 0.0, -1.0, 0.0 },
+            },
+        };
+
         private static Dictionary<string, object?> Launch(bool air = true) => new Dictionary<string, object?>
         {
             ["siteName"] = "LaunchPad",
@@ -130,6 +163,9 @@ namespace Sitrep.Host.Tests
                     ["altitude"] = new double[] { 0, 1000, 70000 },
                     ["pressure"] = new double[] { 101.3, 89.9, 0 },
                     ["temperature"] = new double[] { 300, 290, 0 },
+                    ["convectionMultiplier"] = 1.0,
+                    ["shockTemperatureMultiplier"] = 1.0,
+                    ["reentryHeatScale"] = 1.0,
                 }
                 : null,
         };
@@ -149,6 +185,11 @@ namespace Sitrep.Host.Tests
             var part = Dict(Assert.Single((List<object?>)wire["parts"]!));
             AssertKeys(typeof(EditorPartPhysics), part);
             AssertKeys(typeof(EditorDragCube), Dict(part["dragCube"]));
+            var thermal = Dict(part["thermal"]);
+            AssertKeys(typeof(EditorPartThermal), thermal);
+            AssertKeys(typeof(EditorAblator), Dict(thermal["ablator"]));
+            Assert.Equal(0.25, thermal["absorptiveConstant"]);
+            Assert.Equal(2010.0, Dict(Assert.Single((List<object?>)part["resources"]!))["specificHeatCapacity"]);
             AssertKeys(typeof(EditorResourceDensity), Dict(Assert.Single((List<object?>)part["resources"]!)));
             Assert.Equal("Liquid Fuel", Dict(Assert.Single((List<object?>)part["resources"]!))["displayName"]);
             AssertKeys(typeof(EditorStackAttachment), Dict(Assert.Single((List<object?>)part["stackAttachments"]!)));
@@ -178,6 +219,24 @@ namespace Sitrep.Host.Tests
             var chute = Dict(part["parachute"]);
             AssertKeys(typeof(EditorParachute), chute);
             AssertKeys(typeof(EditorDragCube), Dict(chute["deployed"]));
+        }
+
+        [Fact]
+        public void AThermalBlockMissingAFigureIsNoBlock_NeverZeros()
+        {
+            var part = FullPart();
+            var thermal = Thermal();
+            thermal.Remove("skinMassPerArea");
+            part["thermal"] = thermal;
+            var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+            {
+                ["revision"] = 4,
+                ["rootPartId"] = "11",
+                ["aerodynamics"] = "stock",
+                ["parts"] = new List<object?> { part },
+            })!;
+
+            Assert.Null(Dict(Assert.Single((List<object?>)wire["parts"]!))["thermal"]);
         }
 
         [Fact]

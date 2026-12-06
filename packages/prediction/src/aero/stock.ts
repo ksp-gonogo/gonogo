@@ -46,7 +46,7 @@ import {
   WING_LIFT_MACH,
 } from "./stockPhysics";
 
-const FACES: readonly Vec3[] = [
+export const FACES: readonly Vec3[] = [
   [1, 0, 0],
   [-1, 0, 0],
   [0, 1, 0],
@@ -57,22 +57,34 @@ const FACES: readonly Vec3[] = [
 
 const clamp01 = (x: number) => clamp(x, 0, 1);
 
-function cubeOf(state: AeroPartState): DragCube | undefined {
+export function cubeOf(state: AeroPartState): DragCube | undefined {
   const chute = state.part.parachute;
   if (chute && state.parachute === "semi-deployed") return chute.semiDeployed;
   if (chute && state.parachute === "deployed") return chute.deployed;
   return state.part.dragCube;
 }
 
+/** The box a part's drag cube spans in the part's own frame, or `undefined` for a part with no cube or a cube the game gave no box for. */
+export function cubeBoxOf(
+  part: CraftPart,
+): { center: Vec3; size: Vec3 } | undefined {
+  const { center, size } = part.dragCube ?? {};
+  return center && size ? { center, size } : undefined;
+}
+
+/** True unless the part has a drag cube whose box the game left out. */
+export const cubeBoxKnown = (part: CraftPart): boolean =>
+  !part.dragCube || cubeBoxOf(part) !== undefined;
+
 /** The area of a cube that faces the direction, summed over its faces. */
-function facingArea(direction: Vec3, area: readonly number[]): number {
+export function facingArea(direction: Vec3, area: readonly number[]): number {
   let sum = 0;
   for (let i = 0; i < 6; i++)
     sum += area[i] * clamp01(dot(direction, FACES[i]));
   return sum;
 }
 
-interface Configured {
+export interface Configured {
   part: CraftPart;
   /** Each face's area left exposed by the parts stacked against it, and its coefficient once they are. */
   area: number[] | undefined;
@@ -84,7 +96,7 @@ interface Configured {
  * a face loses the area of the neighbour's face that meets it, and its drag
  * coefficient falls to what the exposed ring is left with.
  */
-function occlude(states: readonly AeroPartState[]): Configured[] {
+export function occlude(states: readonly AeroPartState[]): Configured[] {
   const cubes = new Map(states.map((s) => [s.part.id, cubeOf(s)]));
   const byId = new Map(states.map((s) => [s.part.id, s.part]));
   return states.map((state) => {
@@ -118,14 +130,14 @@ function occlude(states: readonly AeroPartState[]): Configured[] {
 }
 
 /** The game's drag curves read at one Mach number. */
-interface MachDrag {
+export interface MachDrag {
   side: number;
   tail: number;
   tip: number;
   mach: number;
 }
 
-const machDrag = (mach: number): MachDrag => ({
+export const machDrag = (mach: number): MachDrag => ({
   side: evaluate(DRAG_SURFACE, mach),
   tail: evaluate(DRAG_TAIL, mach),
   tip: evaluate(DRAG_TIP, mach),
@@ -133,7 +145,7 @@ const machDrag = (mach: number): MachDrag => ({
 });
 
 /** The game's mix of its tip, side and tail curves for a face, by how squarely it meets the air. */
-function faceCurve(along: number, curves: MachDrag): number {
+export function faceCurve(along: number, curves: MachDrag): number {
   const normalized = (along + 1) / 2;
   const { side, tail, tip } = curves;
   const mix =

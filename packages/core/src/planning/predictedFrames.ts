@@ -42,6 +42,7 @@ export const PLANNING_TOPICS = [
   "vessel.resources",
   "dv.stages",
   "dv.summary",
+  "vessel.thermal",
 ] as const;
 
 /** Metres between the pad and the height the game worked its Δv out for, within which its rows stand for the pad. */
@@ -449,7 +450,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     return series[seriesAt]?.t <= t ? series[seriesAt].parts : undefined;
   };
   const partsNow = (
-    s: Pick<PredictedSample, "t" | "tanks">,
+    s: Pick<PredictedSample, "t" | "tanks" | "thermal">,
     every = PARTS_EVERY,
   ) => {
     const fired = run.stages.filter((m) => m.t <= s.t);
@@ -466,10 +467,19 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
         .map(({ part, wire }) => {
           const held = s.tanks[part.id];
           const flow = flows?.[part.id];
+          const heat = s.thermal?.parts[part.id];
+          /* A part the run heats carries the temperatures the run gives it, in place of the editor's. */
+          const row = heat
+            ? {
+                ...predictedOf(wire),
+                currentTemp: heat.temperature,
+                skinTemp: heat.skinTemperature,
+              }
+            : predictedOf(wire);
           const lost = (name: string) =>
             (unknownFrom.get(name) ?? Number.POSITIVE_INFINITY) <= s.t;
           if (!held && !flow && !Object.keys(part.resources ?? {}).some(lost))
-            return predictedOf(wire);
+            return row;
           const resources: Record<
             string,
             Record<string, unknown>
@@ -487,7 +497,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
                 ...(resources[name] ?? { amount: null, maxAmount: null }),
                 flow: rate,
               };
-          return { ...predictedOf(wire), resources };
+          return { ...row, resources };
         }),
     });
   };
@@ -599,6 +609,8 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     emit("vessel.structure", s.t, predicted("vessel.structure", instant));
     emit("vessel.attitude", s.t, predicted("vessel.attitude", instant));
     emit("vessel.resources", s.t, predicted("vessel.resources", instant));
+    if (s.thermal)
+      emit("vessel.thermal", s.t, predicted("vessel.thermal", instant));
     if (s.t === 0 && padDv()) continue;
     emit("dv.stages", s.t, predicted("dv.stages", instant));
     emit("dv.summary", s.t, predicted("dv.summary", instant));
@@ -636,7 +648,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
       }),
     );
     partsNow(
-      { t: p.t, tanks },
+      { t: p.t, tanks, thermal: end.thermal },
       p === after[after.length - 1] ? 0 : COAST_PARTS_EVERY,
     );
   }

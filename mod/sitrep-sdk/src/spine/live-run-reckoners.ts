@@ -168,7 +168,9 @@ function registerLiveFlight(): void {
  * A Topic whose reading is one object: the fields the live run holds at the
  * instant shown, over the reading's own for every field the run does not hold.
  */
-function registerLiveFields(topic: "vessel.propulsion" | "dv.summary"): void {
+function registerLiveFields(
+  topic: "vessel.propulsion" | "dv.summary" | "vessel.thermal",
+): void {
   registerReckoner(topic, CORE_RECKONER_OWNER, {
     deps: [],
     reckon(point, _deps, frame) {
@@ -860,6 +862,7 @@ export function registerLiveRunReckoners(): void {
   registerLiveTruth();
   registerLiveFields("vessel.propulsion");
   registerLiveFields("dv.summary");
+  registerLiveFields("vessel.thermal");
   registerLiveResources();
   registerLiveStages();
   published.clear();

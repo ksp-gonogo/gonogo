@@ -44,6 +44,9 @@ export const GENERATED_TYPE_FRAMES = {
     relativePosition: { frame: "port-relative" },
     relativeVelocity: { frame: "port-relative" },
   },
+  "EditorAblator": {
+    nodeDirection: { frame: "part-local" },
+  },
   "EditorCraft": {
     centreOfMass: { frame: "vessel-local" },
   },
