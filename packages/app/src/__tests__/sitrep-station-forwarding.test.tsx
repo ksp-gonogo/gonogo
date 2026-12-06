@@ -164,7 +164,12 @@ vi.mock("peerjs", () => {
   return { default: FakePeer };
 });
 
-import { registerUplinkHandle, unregisterUplinkHandle } from "@ksp-gonogo/core";
+import { NavballComponent } from "@ksp-gonogo/components";
+import {
+  DashboardItemContext,
+  registerUplinkHandle,
+  unregisterUplinkHandle,
+} from "@ksp-gonogo/core";
 import {
   TelemetryClient,
   TelemetryProvider,
@@ -181,13 +186,15 @@ import { makeMeta, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HostJobs } from "../hosting/HostJobs";
 import { PeerClientProvider } from "../peer/PeerClientContext";
 import { PeerClientService } from "../peer/PeerClientService";
 import { PeerHostService } from "../peer/PeerHostService";
+import { getStationCredential } from "../peer/stationPeerId";
 import { PeerTransport } from "../telemetry/PeerTransport";
 import { SitrepPeerRelay } from "../telemetry/SitrepPeerRelay";
 import { SitrepTelemetryProvider } from "../telemetry/SitrepTelemetryProvider";
-import { approveStation } from "../test/approveStation";
+import { approveStation, testApprovals } from "../test/approveStation";
 import { REVERT_TO_EDITOR } from "./fixtures/revertToEditor";
 
 /**
@@ -372,6 +379,19 @@ async function waitForHostPeerId(peerHost: PeerHostService): Promise<void> {
  * test's station client un-rendered avoids ever mounting a second
  * `TelemetryProvider`.
  */
+function StationNavballApp({ clientSvc }: { clientSvc: PeerClientService }) {
+  const [telemetryClient] = useState(
+    () => new TelemetryClient(new PeerTransport(clientSvc)),
+  );
+  return (
+    <TelemetryProvider client={telemetryClient}>
+      <DashboardItemContext.Provider value={{ instanceId: "nav-station" }}>
+        <NavballComponent config={{}} id="nav-station" w={10} h={21} />
+      </DashboardItemContext.Provider>
+    </TelemetryProvider>
+  );
+}
+
 async function connectStationService(
   peerHost: PeerHostService,
 ): Promise<PeerClientService> {
@@ -997,6 +1017,77 @@ describe("station subscription intent reaches the mod", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("station-extra").textContent).toContain("7"),
+    );
+  });
+
+  it("a station's SAS press on its Navball reaches the host's command sink after the station was approved late and reconnected", async () => {
+    const { peerHost, hostTransport, hostClient } = setupHost();
+    hostTransport.setCommandHandler(() => ({ ok: true }));
+    /* Both screens mount in one process here, so the host's jobs connection is attached to keep the station's own client from being the one commands route through. */
+    const jobs = new HostJobs();
+    jobs.setClient(hostClient);
+    peerHost.attachHostJobs(jobs);
+    await peerHost.start();
+    await waitForHostPeerId(peerHost);
+
+    testApprovals().revoke(`id-${getStationCredential()}`);
+    const clientSvc = new PeerClientService();
+    render(<StationNavballApp clientSvc={clientSvc} />);
+    act(() => clientSvc.connect(peerHost.shareCode));
+    stationServices.push(clientSvc);
+    await waitFor(() => expect(clientSvc.getConnStatus()).toBe("connected"));
+    act(() => clientSvc.sendStationInfo("Station SC66"));
+    await waitFor(() => expect(clientSvc.getApproval()).toBe("pending"));
+    act(() => approveStation());
+    await waitFor(() => expect(clientSvc.getApproval()).toBe("approved"));
+
+    const control = {
+      sas: false,
+      sasMode: 0,
+      rcs: false,
+      precisionControl: false,
+      gear: false,
+      brakes: false,
+      lights: false,
+      throttle: 0,
+    };
+    const pastUt = Date.now() / 1000 - 10_000;
+    const emitFlight = (offset: number) => {
+      const at = { validAt: pastUt + offset, deliveredAt: pastUt + offset };
+      hostTransport.emitRaw({
+        type: "game-state",
+        state: "ready",
+        scene: "FLIGHT",
+        bootId: "run-a",
+        timelineEpoch: 0,
+      });
+      hostTransport.emit("comms.link", { connected: true }, at);
+      hostTransport.emit("comms.delay", { oneWaySeconds: 0, source: 1 }, at);
+      hostTransport.emit("vessel.control", control, at);
+    };
+    const sasButton = () => screen.getByRole("button", { name: /^SAS/ });
+
+    act(() => peerHost.closeAllConnections());
+    await waitFor(() =>
+      expect(clientSvc.getConnStatus()).not.toBe("connected"),
+    );
+    await waitFor(() => expect(clientSvc.getConnStatus()).toBe("connected"), {
+      timeout: 8000,
+    });
+    await emitUntilArrived(
+      () => emitFlight(1),
+      () => expect(sasButton()).toBeTruthy(),
+      8000,
+    );
+    expect(document.body.textContent).not.toMatch(/OFFLINE/);
+
+    act(() => {
+      sasButton().click();
+    });
+    await waitFor(() =>
+      expect(hostTransport.sentCommands.map((c) => c.command)).toContain(
+        "vessel.control.setSas",
+      ),
     );
   });
 
