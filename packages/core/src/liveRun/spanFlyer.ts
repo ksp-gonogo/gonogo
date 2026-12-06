@@ -1,10 +1,17 @@
+import { type PathSource, predict } from "@ksp-gonogo/prediction";
 import {
   type PendingEntry,
   type TopicId,
   type TopicPayload,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
-import type { SpanAsk, SpanFlyer } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type SpanAsk,
+  type SpanFlyer,
+  setSpanFlyer,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import { watchModels } from "../planning/planningRun";
+import { heldBodyPlaces } from "./bodyPlaces";
 import { ResidualEnvelope } from "./envelope";
 import { type FlyWith, flyFrom, type HeardState } from "./flyFrom";
 import { liveRunOf } from "./runOf";
@@ -108,5 +115,50 @@ export function spanFlyerOf(using: SpanFlyWith): SpanFlyer {
       envelope: new ResidualEnvelope(),
       generation: 0,
     });
+  };
+}
+
+/**
+ * Sets a span flyer that flies each span in this thread on `paths`, with the
+ * prediction models registered now and the aero models they name. Useful where
+ * spans are drawn with no live run flying beside them, such as a rendered
+ * fixture scene. `through` stands in front of the flyer, so a caller can see
+ * each span go out and come back. Returns a function that takes the flyer
+ * away again.
+ */
+export function flySpansOn(
+  paths: PathSource,
+  through: (flyer: SpanFlyer) => SpanFlyer = (flyer) => flyer,
+): () => void {
+  const models = watchModels(
+    () => () => {},
+    [],
+    () => {},
+  );
+  models.start();
+  let stopped = false;
+  const unset = setSpanFlyer(
+    through(
+      spanFlyerOf({
+        client: {
+          predict: async (request) =>
+            predict(request.input, {
+              paths: request.paths,
+              batches: request.batches,
+              maxTime: request.maxTime,
+            }),
+        },
+        paths: () => paths,
+        models: () => models.build(),
+        aeroOf: (aerodynamics) => models.aero(aerodynamics, undefined),
+        bodyPlaces: heldBodyPlaces(),
+        stopped: () => stopped,
+      }),
+    ),
+  );
+  return () => {
+    stopped = true;
+    unset();
+    models.stop();
   };
 }

@@ -1,4 +1,3 @@
-import { predict } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   type GapModel,
@@ -10,16 +9,13 @@ import { isValue, Quality, wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import {
   clearReckoners,
   registerCoreReckoners,
-  setSpanFlyer,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
-import { watchModels } from "../planning/planningRun";
-import { heldBodyPlaces } from "./bodyPlaces";
 import { kerbolBodies } from "./recording";
-import { spanFlyerOf } from "./spanFlyer";
+import { flySpansOn } from "./spanFlyer";
 
 const UT = 50_000;
 const KERBIN_RADIUS = 600_000;
@@ -196,41 +192,15 @@ function targetOf(wire: ReturnType<typeof craft>, at: number) {
 const magnitudes = (gap: GapModel | undefined) =>
   gap?.carried ? gap.v.map((v) => (isValue(v) ? v.magnitude : Number.NaN)) : [];
 
-let models: ReturnType<typeof watchModels>;
 let unset: () => void;
 
 beforeEach(() => {
   clearReckoners();
   registerCoreReckoners();
-  models = watchModels(
-    () => () => {},
-    [],
-    () => {},
-  );
-  models.start();
-  unset = setSpanFlyer(
-    spanFlyerOf({
-      client: {
-        predict: async (request) =>
-          predict(request.input, {
-            paths: request.paths,
-            batches: request.batches,
-            maxTime: request.maxTime,
-          }),
-      },
-      paths: () => keplerSource,
-      models: () => models.build(),
-      aeroOf: (aerodynamics) => models.aero(aerodynamics, undefined),
-      bodyPlaces: heldBodyPlaces(),
-      stopped: () => false,
-    }),
-  );
+  unset = flySpansOn(keplerSource);
 });
 
-afterEach(() => {
-  unset();
-  models.stop();
-});
+afterEach(() => unset());
 
 describe("a span between two recorded samples", () => {
   it("is drawn on the path the engine flies across periapsis, not the chord between its ends", async () => {
