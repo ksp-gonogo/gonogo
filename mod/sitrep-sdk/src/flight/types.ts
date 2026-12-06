@@ -168,6 +168,16 @@ export interface SeriesBridge {
   v: readonly number[];
   /** The kind of model that carried them. */
   basis: ReckoningBasis;
+  /**
+   * The lower end of how far each value in `v` may lie from the truth, in the
+   * units of `v`, one entry per point. `bandLo`, `bandHi` and `bandKind` come
+   * together: a bridge missing any of them has no band.
+   */
+  bandLo?: readonly number[];
+  /** The upper end, as `bandLo` gives the lower. */
+  bandHi?: readonly number[];
+  /** What `bandLo` and `bandHi` mean. See `UncertaintyBand`. */
+  bandKind?: BandKind;
 }
 
 /**

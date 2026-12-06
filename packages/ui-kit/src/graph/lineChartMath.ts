@@ -304,6 +304,28 @@ export function buildUncertaintyRegions(
   return out;
 }
 
+/** One uncertainty region per bridged gap that carries a band, over the model's own instants across the gap. */
+export function buildBridgeRegions(
+  bridges: readonly SeriesBridge[],
+  scaleX: (v: number) => number,
+  scaleY: (v: number) => number,
+): UncertaintyRegion[] {
+  const out: UncertaintyRegion[] = [];
+  for (const bridge of bridges) {
+    const { bandLo, bandHi, bandKind } = bridge;
+    if (!bandLo || !bandHi || bandKind === undefined) continue;
+    const d = buildBandPath(
+      [...bridge.t],
+      [...bandLo],
+      [...bandHi],
+      scaleX,
+      scaleY,
+    );
+    if (d !== "") out.push({ d, kind: bandKind });
+  }
+  return out;
+}
+
 /** Base-10 log scale; non-positive inputs clamp to the floor so a stray zero cannot produce -Infinity. */
 export function makeLogScale(
   domainMin: number,

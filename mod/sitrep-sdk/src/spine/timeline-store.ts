@@ -73,7 +73,8 @@ import {
   HeartbeatTracker,
   type HeartbeatTrackerOptions,
 } from "./heartbeat-tracker";
-import { liveRunGeneration } from "./live-run";
+import { liveRunGeneration, withSpanRun } from "./live-run";
+import { PREDICTED_TOPICS } from "./prediction-adapter";
 import {
   processorInputTopics,
   processorRuntimeFor,
@@ -104,6 +105,13 @@ import {
   spanModelStep,
 } from "./span-models";
 import { askingSpanPathsAhead, spanPathsVersion } from "./span-paths";
+import {
+  SPAN_RUN_TOPICS,
+  type SpanAsk,
+  spanFlyerSet,
+  spanRunFor,
+  spanRunsVersion,
+} from "./span-runs";
 import type { StreamStatusValue } from "./stream-status";
 import { worstStatus } from "./stream-status";
 import type { Certainty, ViewClock } from "./view-clock";
@@ -427,7 +435,28 @@ export type GapModel =
       readonly t: readonly number[];
       /** The model's answers at `t`, wrapped exactly as a reckoned tail's are. */
       readonly v: readonly unknown[];
+      /**
+       * How far either side of each answer in `v` the value may lie, in the
+       * answer's own unit: nothing where the span opens, growing in step with
+       * time to the difference between the run and the sample that closes the
+       * span. Absent where the model states no such difference.
+       */
+      readonly band?: readonly number[];
     };
+
+/** Counts the stores made, so each names its own spans. */
+let spanRunScopes = 0;
+
+/** The topics the prediction engine flies, whose spans are read off a run flown across them. */
+const ENGINE_TOPICS: ReadonlySet<string> = new Set(PREDICTED_TOPICS);
+
+/** A number's own magnitude, or a `Value`'s, or `undefined` for anything else. */
+function magnitudeOf(v: unknown): number | undefined {
+  if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
+  if (isValue(v) && typeof v.magnitude === "number")
+    return Number.isFinite(v.magnitude) ? v.magnitude : undefined;
+  return undefined;
+}
 
 /** The answer for a span wider than warp-free sampling that no model claims. */
 const UNCLAIMED: GapModel = { carried: false, unclaimed: true };
@@ -1108,6 +1137,8 @@ export class TimelineStore {
    * it was judged from. Weak, so a sample that leaves the buffer takes its
    * judgements with it.
    */
+  /** Names this store's spans apart from another store's, where the runs flown across them are held. */
+  private readonly spanRunScope = ++spanRunScopes;
   private readonly gapModels = new WeakMap<
     TimelinePoint<unknown>,
     Map<string, { readonly key: string; readonly answer: GapModel | undefined }>
@@ -2512,6 +2543,15 @@ export class TimelineStore {
     const parsed = this.resolveRawFieldSubtopic(topic);
     const rawTopic = parsed?.rawTopic ?? topic;
     const token = this.currentToken;
+    if (this.engineFlies(rawTopic)) {
+      return this.engineGapModel(
+        topic,
+        before,
+        after,
+        quantum > sampleInterval ? gap : Math.min(gap, quantum),
+        sampleInterval,
+      );
+    }
     /*
      * The quantum is the least the game's looks were apart, and a busy game
      * looks less often: at 50x a craft's altitude has arrived seventy seconds
@@ -2581,6 +2621,124 @@ export class TimelineStore {
     if (cached?.key === key) return cached.answer;
     const answer =
       this.computeGapModel(topic, before, after, span, quantum) ?? unclaimed;
+    byTopic.set(topic, { key, answer });
+    return answer;
+  }
+
+  /** Whether a span of `rawTopic` is read off a run the prediction engine flies across it. */
+  private engineFlies(rawTopic: string): boolean {
+    if (!ENGINE_TOPICS.has(rawTopic) || !spanFlyerSet()) return false;
+    return getReckoner(rawTopic)?.owner === CORE_RECKONER_OWNER;
+  }
+
+  /**
+   * The judgement on a span of a Topic the prediction engine flies: the run
+   * flown across it from the readings that stood when it opened, read the way
+   * the live run is read. A span no wider than the game's own sampling is left
+   * to the chart. One the engine is still flying, or cannot fly for want of the
+   * craft as it was then, is not carried, and neither is a field the run does
+   * not predict.
+   */
+  private engineGapModel(
+    topic: string,
+    before: TimelinePoint<unknown>,
+    after: TimelinePoint<unknown>,
+    span: number,
+    sampleInterval: number,
+  ): GapModel | undefined {
+    if (!(span > sampleInterval)) return undefined;
+    const parsed = this.resolveRawFieldSubtopic(topic);
+    const rawTopic = parsed?.rawTopic ?? topic;
+    const fieldPath = parsed?.fieldPath ?? [];
+    const token = this.currentToken;
+    if (this.activeCraftAt(token, rawTopic).sinceUt > before.validAt)
+      return UNCLAIMED;
+    const records = parsed
+      ? this.sampleRange<unknown>(rawTopic, before.validAt, after.validAt)
+      : undefined;
+    const opened = parsed
+      ? records?.find((point) => point.validAt === before.validAt)
+      : before;
+    const closed = parsed
+      ? records?.find((point) => point.validAt === after.validAt)
+      : after;
+    if (!opened || !closed || opened.payload === null) return undefined;
+    const epoch = this.clock.getEpoch();
+    const key = `${before.validAt}\0${after.validAt}\0${span}\0${epoch}\0${spanRunsVersion()}`;
+    let byTopic = this.gapModels.get(closed);
+    if (!byTopic) {
+      byTopic = new Map();
+      this.gapModels.set(closed, byTopic);
+    }
+    const cached = byTopic.get(topic);
+    if (cached?.key === key) return cached.answer;
+
+    const ask = (): SpanAsk => {
+      const readings: Record<string, TimelinePoint<unknown>> = {};
+      for (const input of SPAN_RUN_TOPICS) {
+        const point = this.sampleAsOf(input, before.validAt, token);
+        if (point && point.payload !== null) readings[input] = point;
+      }
+      return { fromUt: before.validAt, toUt: after.validAt, readings };
+    };
+    const run = spanRunFor(
+      `${this.spanRunScope}\0${epoch}\0${before.validAt}\0${after.validAt}`,
+      ask,
+    );
+    const answer = ((): GapModel => {
+      if (run === "asking" || run === undefined || run.notKnown !== undefined)
+        return { carried: false };
+      const answerAt = (at: number) =>
+        withSpanRun(run, () => {
+          const reckoned = this.registeredReckoning<unknown>(
+            rawTopic,
+            token,
+            opened,
+            "held",
+            at,
+          );
+          if (!reckoned || !("model" in reckoned)) return undefined;
+          const model = reckoned.model as TopicModel<unknown>;
+          const moved = model.modelled.find((entry) =>
+            coversPath(entry.path, fieldPath),
+          );
+          if (!moved) return undefined;
+          return {
+            basis: moved.basis,
+            value: walkFieldPath(model.reckon(at), fieldPath),
+          };
+        });
+      const from = after.validAt - span;
+      const inside = Array.from(
+        { length: GAP_MODEL_SAMPLES },
+        (_, k) => from + (span * (k + 1)) / (GAP_MODEL_SAMPLES + 1),
+      );
+      const opening = answerAt(from);
+      const closing = answerAt(after.validAt);
+      if (!opening || !closing) return { carried: false };
+      const v: unknown[] = [];
+      for (const at of inside) {
+        const answered = answerAt(at);
+        if (!answered) return { carried: false };
+        v.push(answered.value);
+      }
+      /* What the run missed the closing sample by, which the band reaches at the span's end. */
+      const predicted = magnitudeOf(closing.value);
+      const read = magnitudeOf(walkFieldPath(closed.payload, fieldPath));
+      const missed =
+        predicted !== undefined && read !== undefined
+          ? Math.abs(read - predicted)
+          : undefined;
+      return {
+        carried: true,
+        basis: opening.basis,
+        t: inside,
+        v,
+        ...(missed === undefined
+          ? {}
+          : { band: inside.map((at) => (missed * (at - from)) / span) }),
+      };
+    })();
     byTopic.set(topic, { key, answer });
     return answer;
   }

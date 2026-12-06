@@ -35,6 +35,7 @@ import { LimitCrossingMark } from "./LimitCrossingMark";
 import { isPast, type LimitSide, limitCrossings } from "./limitCrossings";
 import {
   buildBandPath,
+  buildBridgeRegions,
   buildPath,
   buildSegmentedPath,
   buildStepPath,
@@ -517,7 +518,11 @@ function seriesYValues(s: ChartSeries): number[] {
     if (run.bandLo && run.bandHi) out.push(...run.bandLo, ...run.bandHi);
   }
   if (s.data.spread) out.push(...s.data.spread.lo, ...s.data.spread.hi);
-  for (const bridge of s.data.bridges ?? []) out.push(...bridge.v);
+  for (const bridge of s.data.bridges ?? []) {
+    out.push(...bridge.v);
+    if (bridge.bandLo && bridge.bandHi)
+      out.push(...bridge.bandLo, ...bridge.bandHi);
+  }
   return out.filter(Number.isFinite);
 }
 
@@ -1107,6 +1112,7 @@ export function LineChart({
               scaleX,
               scaleY,
             ),
+            ...buildBridgeRegions(s.data.bridges ?? [], scaleX, scaleY),
           ],
           segments: buildSegmentedPath(
             s.data.x,
@@ -1437,7 +1443,10 @@ export function LineChart({
       (basis) =>
         `${s.label}: part of this trace is reckoned, ${reckoningBasisPhrase(basis)}, not measured`,
     );
-    if (runs.some((run) => run.bandLo && run.bandHi)) {
+    if (
+      runs.some((run) => run.bandLo && run.bandHi) ||
+      (s.data.bridges ?? []).some((bridge) => bridge.bandLo && bridge.bandHi)
+    ) {
       clauses.push(`${s.label}: ${BAND_CLAIM}`);
     }
     return clauses;

@@ -39,6 +39,7 @@ import {
   onLiveRunRead,
   publishedFigure,
   setLiveRun,
+  setSpanFlyer,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import type { ContactSweeper } from "../planning/contactSweeps";
@@ -75,6 +76,7 @@ import {
   placesApart,
   type RunMade,
 } from "./runOf";
+import { spanFlyerOf } from "./spanFlyer";
 
 /** What the live run needs of the page: the stream, a worker to fly in and the propagation provider. */
 export interface LiveRunContext {
@@ -1091,6 +1093,18 @@ export function startLiveRun(context: LiveRunContext): () => void {
   );
 
   models.start();
+  /* A span between two recorded samples is flown by the same engine, from the readings that stood when it opened. */
+  const unflySpans = setSpanFlyer(
+    spanFlyerOf({
+      client: context.client,
+      paths: context.paths,
+      ...(context.terrain ? { terrain: context.terrain } : {}),
+      models: () => models.build(),
+      aeroOf,
+      bodyPlaces,
+      stopped: () => stopped,
+    }),
+  );
   comms = followCommsModel(
     context.watch,
     () => void refreshDelay(),
@@ -1119,6 +1133,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     flights++;
     for (const release of releases) release();
     models.stop();
+    unflySpans();
     comms?.stop();
     unlistenPast();
     unlistenRead();
