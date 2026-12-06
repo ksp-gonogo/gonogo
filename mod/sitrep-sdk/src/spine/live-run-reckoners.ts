@@ -501,12 +501,53 @@ const isTriple = (v: unknown): v is Triple =>
   Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number");
 
 /**
+ * The own port's three axes after the craft has gone on turning for `seconds`
+ * at `turn`, a rotation vector in revolutions per minute about the scene axes.
+ * Without a turn the axes are as read.
+ */
+function turnedAxes(
+  axes: readonly [Triple, Triple, Triple],
+  turn: Triple | undefined,
+  seconds: number,
+): readonly [Triple, Triple, Triple] {
+  if (!turn) return axes;
+  const perSecond = (2 * Math.PI) / 60;
+  const w: Triple = [
+    turn[0] * perSecond,
+    turn[1] * perSecond,
+    turn[2] * perSecond,
+  ];
+  const rate = Math.hypot(w[0], w[1], w[2]);
+  if (rate === 0 || seconds <= 0) return axes;
+  const k: Triple = [w[0] / rate, w[1] / rate, w[2] / rate];
+  const angle = rate * seconds;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const rotate = (v: Triple): Triple => {
+    const kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+    const cross: Triple = [
+      k[1] * v[2] - k[2] * v[1],
+      k[2] * v[0] - k[0] * v[2],
+      k[0] * v[1] - k[1] * v[0],
+    ];
+    return [
+      v[0] * cos + cross[0] * sin + k[0] * kv * (1 - cos),
+      v[1] * cos + cross[1] * sin + k[1] * kv * (1 - cos),
+      v[2] * cos + cross[2] * sin + k[2] * kv * (1 - cos),
+    ];
+  };
+  return [rotate(axes[0]), rotate(axes[1]), rotate(axes[2])];
+}
+
+/**
  * `vessel.dock`'s position, velocity and distance between the two ports, in the
- * own port's axes, each craft's attitude and translation taken as they were
- * read, so a port that was turning goes on turning with the craft.
+ * own port's axes, each craft's translation taken as it was read and the own
+ * craft going on turning at the rate it was read turning.
  *
  * The reading's own figure, moved by how the live run moves the target between
- * the reading and the instant shown, turned into the port's axes. Not known
+ * the reading and the instant shown, turned into the port's axes as they have
+ * turned since the reading. The target's turn moves neither of the figures, as
+ * where its port sits about its centre of mass is not stated. Not known
  * where the run states no target place or the game gave no port axes.
  */
 function registerLiveDock(): void {
@@ -570,8 +611,14 @@ function registerLiveDock(): void {
        * since the reading, the move turned onto the own port's axes. A field
        * that is a length is the length of the position so moved.
        */
+      const turn = triple(payload.ownAngularVelocity);
       const moved = (ut: number) => {
         const at = instantOfLiveRun(run, ut);
+        const axes = turnedAxes(
+          [right, up, forward],
+          turn,
+          Math.max(0, ut - point.validAt),
+        );
         const out: Record<string, unknown> = {};
         for (const [field, row] of rows) {
           const from = readAt?.[row.column];
@@ -581,10 +628,24 @@ function registerLiveDock(): void {
           if (!isTriple(from) || !isTriple(to) || !start || !row.unit)
             return undefined;
           const d: Triple = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+          const scene: Triple = [
+            start[0] * right[0] +
+              start[1] * up[0] +
+              start[2] * forward[0] +
+              d[0],
+            start[0] * right[1] +
+              start[1] * up[1] +
+              start[2] * forward[1] +
+              d[1],
+            start[0] * right[2] +
+              start[1] * up[2] +
+              start[2] * forward[2] +
+              d[2],
+          ];
           const now: Triple = [
-            start[0] + along(right, d),
-            start[1] + along(up, d),
-            start[2] + along(forward, d),
+            along(axes[0], scene),
+            along(axes[1], scene),
+            along(axes[2], scene),
           ];
           out[field] =
             row.via === "own-port-length"
