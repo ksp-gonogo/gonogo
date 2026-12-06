@@ -216,7 +216,8 @@ export function TrackAnnotations({
         }))
       : []),
   ];
-  const flying = (forming?.paths ?? []).map((p) => ({
+  /* The paths being flown are about the body the prediction starts over, like its finished runs: on another body's map they would land on that body's ground. */
+  const flying = (overRunsBody ? (forming?.paths ?? []) : []).map((p) => ({
     main: p.main === true,
     path: p.places.map(({ latitude, longitude }) => ({
       lat: latitude,

@@ -103,6 +103,65 @@ describe("a prediction's runs over another body", () => {
   });
 });
 
+describe("a forming prediction's paths over another body", () => {
+  /** A map whose cursor is over the Mun, with a prediction still forming whose runs flew about Kerbin. */
+  function formingOver(at: number) {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    const places = (latitude: number) => [
+      { latitude: 0, longitude: -70 },
+      { latitude, longitude: -65 },
+    ];
+    const { container } = render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel"],
+            client: fixture.client,
+            store: fixture.store,
+            runs: () => [],
+            forming: {
+              superseded: false,
+              paths: [
+                { main: true, places: places(1) },
+                { places: places(2) },
+                { places: places(3) },
+              ],
+            },
+          }}
+        >
+          <TrackAnnotations
+            project={(lat, lon) => ({ x: lon, y: -lat })}
+            period={360}
+          />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    fixture.client.subscribe("vessel.identity", () => {});
+    act(() => {
+      emitAt(fixture, KERBIN, [KERBIN, MUN], 1);
+      emitAt(fixture, MUN, [KERBIN, MUN], 21);
+      fixture.scrubTo(at);
+    });
+    return container;
+  }
+
+  const drawn = (container: HTMLElement, kind: string) =>
+    container.querySelectorAll(`[data-track-line="${kind}"]`);
+
+  it("draws them over the body they flew about", () => {
+    const container = formingOver(10);
+    expect(drawn(container, "run")).toHaveLength(2);
+    expect(drawn(container, "main")).toHaveLength(1);
+  });
+
+  it("draws none over a body they did not fly about, whose map their places would land on", () => {
+    const container = formingOver(30);
+    expect(drawn(container, "run")).toHaveLength(0);
+    expect(drawn(container, "main")).toHaveLength(0);
+  });
+});
+
 describe("the landing heat across the map's seam", () => {
   it("is drawn the width of its square where the square crosses the antimeridian", () => {
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
