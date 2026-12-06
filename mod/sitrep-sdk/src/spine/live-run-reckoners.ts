@@ -605,7 +605,10 @@ function registerLiveDock(): void {
           declined: { reason: "input-absent", input: "relativePosition" },
         };
       const readAt = instantOfLiveRun(run, point.validAt);
-      const rows = answeredRows("vessel.dock");
+      const targetForward = triple(payload.targetPortForward);
+      const rows = answeredRows("vessel.dock").filter(
+        ([, row]) => row.via !== "port-alignment" || targetForward,
+      );
       /*
        * Each field is the reading's own figure moved by how its column moved
        * since the reading, the move turned onto the own port's axes. A field
@@ -621,6 +624,17 @@ function registerLiveDock(): void {
         );
         const out: Record<string, unknown> = {};
         for (const [field, row] of rows) {
+          if (row.via === "port-alignment") {
+            if (!targetForward || !row.unit) continue;
+            const [, , ownForward] = axes;
+            const [, , theirs] = turnedAxes(
+              [right, up, targetForward],
+              triple(payload.targetAngularVelocity),
+              Math.max(0, ut - point.validAt),
+            );
+            out[field] = dynamicValue(row.unit, along(ownForward, theirs));
+            continue;
+          }
           const from = readAt?.[row.column];
           const to = at?.[row.column];
           const start =

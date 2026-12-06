@@ -126,6 +126,8 @@ const SCENES: Record<string, RecordingScene> = {
       },
       relativePosition: { x: 0, y: 1_800, z: 1_000 },
       relativeVelocity: { x: 0, y: 0, z: 0 },
+      sceneTurn: 0,
+      sceneTurnsBelow: 0,
     },
   },
 };
