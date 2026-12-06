@@ -79,6 +79,11 @@ const MIXED: [string, string, Vote][] = [
   ["c", "Capcom", null],
 ];
 
+/** Ends a running countdown, whose 10 Hz redraw would otherwise tick after the test body returns. */
+function stopCountdown(service: GoNoGoHostService) {
+  act(() => service.reset());
+}
+
 async function openSettings() {
   fireEvent.click(await screen.findByRole("button", { name: /On go:/ }));
 }
@@ -123,20 +128,22 @@ describe("GO/NO-GO in the main screen's header", () => {
   });
 
   it("replaces the stations with the countdown once every station is GO", async () => {
-    mainHeader(
-      hostWith([
-        ["a", "Flight Director", "go"],
-        ["b", "Guidance", "go"],
-      ]),
-    );
+    const service = hostWith([
+      ["a", "Flight Director", "go"],
+      ["b", "Guidance", "go"],
+    ]);
+    mainHeader(service);
     expect(await screen.findByRole("timer")).toHaveTextContent(/^Stage in T −/);
     expect(screen.queryByText("Flight Director")).toBeNull();
+    stopCountdown(service);
   });
 
   it("reads a plain T-minus when nothing is chosen", async () => {
     pollSettings.update({ onGo: "none" });
-    mainHeader(hostWith([["a", "Flight Director", "go"]]));
+    const service = hostWith([["a", "Flight Director", "go"]]);
+    mainHeader(service);
     expect(await screen.findByRole("timer")).toHaveTextContent(/^T −/);
+    stopCountdown(service);
   });
 
   it("offers Stage first and Nothing last, and saves the choice", async () => {
@@ -159,9 +166,11 @@ describe("GO/NO-GO in the main screen's header", () => {
   });
 
   it("locks the choice while the countdown runs", async () => {
-    mainHeader(hostWith([["a", "Flight Director", "go"]]));
+    const service = hostWith([["a", "Flight Director", "go"]]);
+    mainHeader(service);
     await openSettings();
     expect(screen.getByLabelText("On go")).toBeDisabled();
+    stopCountdown(service);
   });
 
   it("sets the countdown length", async () => {
