@@ -106,4 +106,34 @@ describe("a path read a stretch at a time", () => {
     );
     expect(asked).toBeLessThanOrEqual(4 * instants.length);
   });
+
+  it("reads what the whole path reads where its points are asked from what another path read", async () => {
+    const instants = Array.from({ length: 40 }, (_, i) => 7 + (i * UNTIL) / 41);
+    const whole = flying();
+    const reader = new PathReader(start);
+    await reader.at(whole.state, UNTIL);
+    const first = new SteppedPath(start, UNTIL, flying().state);
+    await readThrough(
+      Object.assign((at: number) => first.at(at), {
+        readTo: (to: number) => first.readTo(to),
+      }),
+      (at) => instants.map((t) => at(t)),
+    );
+    const recalled = flying();
+    const path = new SteppedPath(start, UNTIL, recalled.state);
+    const along = Object.assign((at: number) => path.at(at), {
+      readTo: (to: number) => path.readTo(to),
+      foresee: () => path.recall(first.read),
+    });
+    const later = instants.map((t) => t + 30);
+    const read = await readThrough(along, (at) => later.map((t) => at(t)));
+
+    expect(read).toEqual(later.map((at) => reader.heldAt(at)));
+    const asked = recalled.asked.reduce(
+      (n, a) => n + (a.lastPoint ?? 0) - (a.firstPoint ?? 0) + 1,
+      0,
+    );
+    expect(asked).toBeLessThanOrEqual(10 * instants.length);
+    expect(recalled.asked.some((a) => a.lastPoint === 191)).toBe(false);
+  });
 });

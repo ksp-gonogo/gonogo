@@ -1458,6 +1458,8 @@ class PlanRun implements PilotRun, HearsTouchdown {
   }
 
   private coastReader(s: PilotState, analytic: boolean): CoastReader {
+    /* The path last read from the same run time to the same end, whose reads the next one's are asked from. */
+    let before: { t: number; until: number; path: SteppedPath } | undefined;
     return async (body, from, t, until, stepped) => {
       const start = { t, body, pos: from.pos, vel: from.vel };
       if (stepped) {
@@ -1465,11 +1467,21 @@ class PlanRun implements PilotRun, HearsTouchdown {
         const read = Object.assign((at: number) => path.at(at), {
           readTo: (to: number) => path.readTo(to),
         });
-        /* A correction's coast is mostly read within its first stretch, so an outline would cost it a second round trip. */
-        if (!analytic) return read;
+        if (analytic)
+          return Object.assign(read, {
+            foresee: (use: (along: (at: number) => State) => unknown) =>
+              path.foresee(use),
+          });
+        /*
+         * A correction's coast is mostly read within its first stretch, so an
+         * outline would cost it a second round trip. Its tries share a start
+         * time and an end, so each is asked from what the one before read.
+         */
+        const last =
+          before?.t === t && before.until === until ? before.path : undefined;
+        before = { t, until, path };
         return Object.assign(read, {
-          foresee: (use: (along: (at: number) => State) => unknown) =>
-            path.foresee(use),
+          foresee: () => path.recall(last ? [...last.read] : []),
         });
       }
       const reader = new PathReader(start, analytic);

@@ -159,6 +159,8 @@ const FIRST_STRETCH = 192;
 const OUTLINE_POINTS = 64;
 /** Points asked either side of each point a foreseen read falls between. */
 const FORESIGHT_MARGIN = 1;
+/** The same for points asked from what another path read. */
+const RECALL_MARGIN = 4;
 
 type PathPoint = { t: number; pos: Vec3; vel: Vec3 };
 /** How many times as many points as it holds a {@link SteppedPath} holds after each ask. */
@@ -177,6 +179,10 @@ export class SteppedPath {
   /* Points asked out of order, by their place among the path's points, once a search has been foreseen. */
   private readonly scattered = new Map<number, PathPoint>();
   private foreseen = false;
+  /* True where the points out of order were asked from what another path read, so a read they miss goes on from the start. */
+  private recalled = false;
+  /** The run times read along this path, in the order they were read. */
+  readonly read: number[] = [];
   private readonly until: number;
   private readonly points: number;
 
@@ -194,6 +200,7 @@ export class SteppedPath {
 
   /** The state at run time `t`. Throws {@link Unread} where it needs points not asked for yet. */
   at(t: number): State {
+    this.read.push(t);
     if (t <= this.start.t) return { pos: this.start.pos, vel: this.start.vel };
     const last = this.states.at(-1);
     if (!this.ended && (!last || t >= last.t)) return this.scatteredAt(t);
@@ -282,15 +289,35 @@ export class SteppedPath {
     } catch {
       return;
     }
+    await this.askAround(read, FORESIGHT_MARGIN);
+  }
+
+  /**
+   * Asks, in one go, the points either side of the run times another path on
+   * the same span and points read, for a search that reads much as it did, as
+   * the tries of a correction do. A read they miss goes on from the path's start.
+   */
+  async recall(read: readonly number[]): Promise<void> {
+    if (this.foreseen || this.states.length > 0 || read.length === 0) return;
+    this.recalled = true;
+    await this.askAround(read, RECALL_MARGIN);
+  }
+
+  /* Asks the points either side of each of the run times `read`; a path that ends short of one asked is read from its start. */
+  private async askAround(
+    read: readonly number[],
+    margin: number,
+  ): Promise<void> {
+    const ask = this.analytic ? this.state.askAnalytic : this.state.askPath;
+    if (!ask) return;
     this.foreseen = true;
-    const windows = this.windowsFor(read);
+    const windows = this.windowsFor(read, margin);
     const answers = await Promise.all(
       windows.map((w) => ask(this.start, this.until, w)),
     );
     for (const [n, answer] of answers.entries()) {
       if (answer.kind === "refused") throw new PathRefused(answer.refusal);
       const { first, last } = windows[n];
-      /* A path that ends short of a point asked is read from its start. */
       if (answer.path.states.length !== last - first + 1) {
         this.scattered.clear();
         this.foreseen = false;
@@ -302,13 +329,13 @@ export class SteppedPath {
   }
 
   /* The runs of points either side of each of the run times `read`, joined where they touch. */
-  private windowsFor(read: readonly number[]): PointWindow[] {
+  private windowsFor(read: readonly number[], margin: number): PointWindow[] {
     const final = this.points - 1;
     const wanted = new Set<number>();
     for (const at of read) {
       if (at <= this.start.t) continue;
       const i = this.placeOf(at);
-      for (let k = i - FORESIGHT_MARGIN; k <= i + 1 + FORESIGHT_MARGIN; k++)
+      for (let k = i - margin; k <= i + 1 + margin; k++)
         if (k >= 0 && k <= final && !this.scattered.has(k)) wanted.add(k);
     }
     const sorted = [...wanted].sort((a, b) => a - b);
@@ -323,10 +350,10 @@ export class SteppedPath {
 
   /** Asks for points until the path is held past run time `t` or to its end. Throws {@link PathRefused} on a refusal. */
   async readTo(t: number): Promise<void> {
-    if (this.foreseen && this.states.length === 0) {
+    if (this.foreseen && !this.recalled && this.states.length === 0) {
       const ask = this.analytic ? this.state.askAnalytic : this.state.askPath;
       if (!ask) throw new PathRefused(NO_PROVIDER);
-      const windows = this.windowsFor([t]);
+      const windows = this.windowsFor([t], FORESIGHT_MARGIN);
       const answers = await Promise.all(
         windows.map((w) => ask(this.start, this.until, w)),
       );

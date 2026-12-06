@@ -697,6 +697,6 @@ describe("a transfer burn that outlasts the stage it began on", () => {
       });
     });
     expect(requests).toBeLessThanOrEqual(328);
-    expect(points).toBeLessThanOrEqual(150_004);
+    expect(points).toBeLessThanOrEqual(103_573);
   });
 });
