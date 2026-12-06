@@ -3,9 +3,11 @@ import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   type CommsEnd,
   clearCommsModels,
+  clearPredictionModels,
   elementsFromState,
   PropagationHorizonKind,
   registerCommsModel,
+  registerPredictionModel,
   SasMode,
   SpeedDisplayMode,
   TrajectoryKind,
@@ -322,6 +324,68 @@ describe("the live run's controller", () => {
     hear({}, UT + 5);
     await new Promise((r) => setTimeout(r, 30));
     expect(predictions).toBe(flown);
+  });
+
+  describe("a model whose levels move with every reading", () => {
+    afterEach(() => clearPredictionModels());
+
+    /** A model whose levels are taken from a reading, as a crew's stress and its stores are. */
+    const levels = () =>
+      registerPredictionModel({
+        id: "test.crew",
+        deps: ["test.crew"],
+        build: (topics: Record<string, unknown>) => {
+          const level = topics["test.crew"];
+          if (typeof level !== "number") return undefined;
+          const model = {
+            id: "test.crew",
+            stores: [{ resource: "_data", capacity: 10, amount: level }],
+            conditions: [
+              {
+                id: "stress",
+                resource: "_stress",
+                atOrBelow: 1e18,
+                effects: [],
+                followedBy: {
+                  afterSeconds: 1000,
+                  startsAt: level,
+                  mark: "Stress",
+                },
+              },
+            ],
+          };
+          return { ...model, bounds: { least: model, most: model } };
+        },
+      } as never);
+
+    it("does not fly again for them", async () => {
+      levels();
+      mount();
+      h.say("test.crew", 0.1);
+      hear();
+      h.say("test.crew", 0.1);
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      await new Promise((r) => setTimeout(r, 30));
+      const flown = predictions;
+      for (let i = 1; i <= 4; i++) {
+        h.say("test.crew", 0.1 + i * 1e-4);
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      expect(predictions).toBe(flown);
+    });
+
+    it("flies again for a level that jumps", async () => {
+      levels();
+      mount();
+      h.say("test.crew", 0.1);
+      hear();
+      h.say("test.crew", 0.1);
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      await new Promise((r) => setTimeout(r, 30));
+      const flown = predictions;
+      h.say("test.crew", 0.6);
+      await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
+    });
   });
 
   describe("asking where the bodies are", () => {

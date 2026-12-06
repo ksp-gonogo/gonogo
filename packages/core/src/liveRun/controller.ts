@@ -11,6 +11,7 @@ import {
   SolarSystem,
   type Vec3,
 } from "@ksp-gonogo/prediction";
+import type { PredictionModel } from "@ksp-gonogo/sitrep-sdk";
 import {
   type CommsContacts,
   type CommsGroundStations,
@@ -199,6 +200,45 @@ const LEAST_MISS: Residuals = {
 /** The least miss of the craft's place on its orbit that flies the run again, in metres along the orbit. */
 const LEAST_PLACE_MISS = 1;
 
+/** The steps of a consequence's level, as a share of its arrival, that fly the run again. */
+const LEVEL_STEPS = 100;
+
+/**
+ * A model less what moves with every reading of a craft that is doing nothing
+ * new: the amounts its stores start with, and how far each consequence has
+ * built, held to whole steps so that a jump still counts.
+ */
+const flownAgainst = (model: PredictionModel): PredictionModel => ({
+  ...model,
+  ...(model.stores
+    ? { stores: model.stores.map(({ amount: _amount, ...rest }) => rest) }
+    : {}),
+  ...(model.conditions
+    ? {
+        conditions: model.conditions.map((c) =>
+          c.followedBy?.startsAt === undefined
+            ? c
+            : {
+                ...c,
+                followedBy: {
+                  ...c.followedBy,
+                  startsAt: Math.round(c.followedBy.startsAt * LEVEL_STEPS),
+                },
+              },
+        ),
+      }
+    : {}),
+  ...(model.bounds
+    ? {
+        bounds: {
+          least: flownAgainst(model.bounds.least),
+          most: flownAgainst(model.bounds.most),
+        },
+      }
+    : {}),
+  ...(model.linked ? { linked: flownAgainst(model.linked) } : {}),
+});
+
 /** The reading that lay outside the spread: the seconds the run had flown when it was taken, and each figure that was outside. */
 interface Missed {
   lead: number;
@@ -323,14 +363,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
     ]);
   };
 
-  /** The models the run flies with, less the amounts their stores start with, which change with every reading. */
-  const modelsKey = () =>
-    JSON.stringify(
-      models.build().map((m) => ({
-        ...m,
-        stores: m.stores?.map(({ amount: _amount, ...rest }) => rest),
-      })),
-    );
+  /** The models the run flies with, as far as a change to them flies the run again. */
+  const modelsKey = () => JSON.stringify(models.build().map(flownAgainst));
 
   const regimeOf = (altitude: number, throttle: number, rest: boolean) =>
     regimeFor(altitude, {
