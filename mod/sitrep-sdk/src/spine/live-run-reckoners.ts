@@ -504,8 +504,8 @@ const isTriple = (v: unknown): v is Triple =>
  * `vessel.dock`'s position, velocity and distance between the two ports, in the
  * own port's axes, where both craft hold their attitude so neither port turns.
  *
- * Both craft hold with SAS in stability assist and apply no translation, the
- * target is loaded, and the scene axes stand still over the span, so the
+ * Both craft hold with SAS in stability assist, the own craft's translation
+ * input is taken as released from the reading on, the target is loaded, and the scene axes stand still over the span, so the
  * ports keep their direction in them and only the line between the craft moves:
  * the reading's own figure, moved by how the live run moves the target between
  * the reading and the instant shown, turned into the port's axes. Any other
@@ -531,30 +531,6 @@ function registerLiveDock(): void {
             reason: "input-absent",
             input: "@vessel.control",
             note: "the craft's SAS state is not known, so how it holds its attitude is not",
-          },
-        };
-      if (
-        own.translationX == null ||
-        own.translationY == null ||
-        own.translationZ == null
-      )
-        return {
-          declined: {
-            reason: "input-absent",
-            input: "@vessel.control",
-            note: "the craft's translation input is not known",
-          },
-        };
-      if (
-        !own.translationX.isZero() ||
-        !own.translationY.isZero() ||
-        !own.translationZ.isZero()
-      )
-        return {
-          declined: {
-            reason: "model-inapplicable",
-            input: "@vessel.control",
-            note: "the craft is being translated with RCS, which the model does not follow",
           },
         };
       if (!own.sas || own.sasMode !== SasMode.StabilityAssist)

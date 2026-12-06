@@ -492,11 +492,14 @@ describe("vessel.dock, modelled by the live run", () => {
     });
   });
 
-  it("is not known when the craft is being translated", () => {
+  it("takes the craft's translation input as released, so a translating craft is answered", () => {
     setLiveRun(closing());
-    expect(
-      readDock({}, { ...holding, translationZ: value("1", 1) }).reckoning,
-    ).toMatchObject({ status: "declined" });
+    const { reckoning } = readDock(
+      {},
+      { ...holding, translationZ: value("1", 1) },
+    );
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
   });
 
   it("is not known where the scene axes turn with the body", () => {
