@@ -1049,6 +1049,15 @@ async function flyOnce(
     if (answer.kind === "refused") refusal ??= answer.refusal;
     return answer;
   };
+  const askOutline = async (
+    from: PathStart,
+    until: number,
+    count: number,
+  ): Promise<FlownPath> => {
+    if (refusal !== undefined || !flightPaths)
+      return { kind: "refused", refusal: refusal ?? NO_PROVIDER };
+    return flightPaths.coast(from, until, true, undefined, count);
+  };
   /* The craft's mass at the start of the last step flown. */
   let massNow = 0;
   /* The throttle the craft flew at last step, and the one it is held at while a model takes the throttle from the pilot. */
@@ -1688,6 +1697,7 @@ async function flyOnce(
       const state: PathedState = {
         askPath,
         askAnalytic,
+        askOutline,
         t,
         body: body.name,
         bodyMu: body.mu,

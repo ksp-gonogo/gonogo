@@ -48,6 +48,8 @@ export type CoastReader = (
 /** A coast's state at a run time, and for one held a stretch at a time, the way to read it further. */
 export type CoastAt = ((at: number) => State) & {
   readTo?: (t: number) => Promise<void>;
+  /** Asks ahead for what `use` will read, from the provider's analytic outline of the coast. */
+  foresee?: (use: (along: (at: number) => State) => unknown) => Promise<void>;
 };
 
 /**
@@ -59,6 +61,7 @@ export async function readThrough<T>(
   along: CoastAt,
   use: (along: CoastAt) => T,
 ): Promise<T> {
+  await along.foresee?.(use);
   for (;;) {
     try {
       return use(along);

@@ -73,6 +73,12 @@ export type PathedState = PilotState & {
     until: number,
     points?: PointWindow,
   ) => Promise<FlownPath>;
+  /** The provider's analytic answer spread over `count` points, which the flight does not hear a refusal from. */
+  askOutline?: (
+    from: PathStart,
+    until: number,
+    count: number,
+  ) => Promise<FlownPath>;
 };
 
 /** Thrown out of a search along a path the provider refused, with its words. */
@@ -149,6 +155,12 @@ export class Unread extends Error {
 
 /** The points a {@link SteppedPath} asks for first. */
 const FIRST_STRETCH = 192;
+/** The points of the analytic outline a {@link SteppedPath} foresees its reads from. */
+const OUTLINE_POINTS = 64;
+/** Points asked either side of each point a foreseen read falls between. */
+const FORESIGHT_MARGIN = 1;
+
+type PathPoint = { t: number; pos: Vec3; vel: Vec3 };
 /** How many times as many points as it holds a {@link SteppedPath} holds after each ask. */
 const STRETCH_GROWTH = 3;
 
@@ -160,8 +172,11 @@ const STRETCH_GROWTH = 3;
  * game only the points it read through.
  */
 export class SteppedPath {
-  private readonly states: { t: number; pos: Vec3; vel: Vec3 }[] = [];
+  private readonly states: PathPoint[] = [];
   private ended = false;
+  /* Points asked out of order, by their place among the path's points, once a search has been foreseen. */
+  private readonly scattered = new Map<number, PathPoint>();
+  private foreseen = false;
   private readonly until: number;
   private readonly points: number;
 
@@ -181,7 +196,7 @@ export class SteppedPath {
   at(t: number): State {
     if (t <= this.start.t) return { pos: this.start.pos, vel: this.start.vel };
     const last = this.states.at(-1);
-    if (!this.ended && (!last || t >= last.t)) throw new Unread(t);
+    if (!this.ended && (!last || t >= last.t)) return this.scatteredAt(t);
     const at = stateOnCoast(
       { t: this.start.t, body: this.start.body, states: this.states },
       t,
@@ -192,8 +207,142 @@ export class SteppedPath {
       : { pos: this.start.pos, vel: this.start.vel };
   }
 
+  /*
+   * A read from the points asked out of order, between the same two points a
+   * read of the whole path takes, so it gives the same state.
+   */
+  private scatteredAt(t: number): State {
+    const final = this.points - 1;
+    let i = Math.min(final, Math.max(0, this.placeOf(t)));
+    for (let tries = 0; tries < 3; tries++) {
+      const a = this.scattered.get(i);
+      if (a && a.t > t) {
+        i--;
+        continue;
+      }
+      if (i === final && a) {
+        if (t > a.t) return { pos: a.pos, vel: a.vel };
+        i--;
+        continue;
+      }
+      const b = this.scattered.get(i + 1);
+      if (b && b.t <= t && i + 1 < final) {
+        i++;
+        continue;
+      }
+      if (b && t > b.t) return { pos: b.pos, vel: b.vel };
+      if (!a || !b) break;
+      const at = stateOnCoast(
+        { t: this.start.t, body: this.start.body, states: [a, b] },
+        t,
+      );
+      if (at) return at;
+      break;
+    }
+    throw new Unread(t);
+  }
+
+  /* The place among the path's points of the last one at or before run time `t`, by their even spacing. */
+  private placeOf(t: number): number {
+    return Math.floor(
+      ((t - this.start.t) / (this.until - this.start.t)) * (this.points - 1),
+    );
+  }
+
+  /**
+   * Asks the provider's analytic outline of the path, runs `use` on it to see
+   * which run times it reads, and asks the points either side of each in one
+   * go, so `use` run on the path itself needs no stretch read from its start.
+   * Does nothing where the outline is refused.
+   */
+  async foresee(use: (along: (at: number) => State) => unknown): Promise<void> {
+    if (this.foreseen || this.states.length > 0) return;
+    const ask = this.analytic ? this.state.askAnalytic : this.state.askPath;
+    const outline = await this.state.askOutline?.(
+      this.start,
+      this.until,
+      OUTLINE_POINTS,
+    );
+    if (!ask || !outline || outline.kind === "refused") return;
+    const coast = { ...outline.path, t: this.start.t };
+    const ends = coast.states.at(-1);
+    const read: number[] = [];
+    try {
+      use((at) => {
+        read.push(at);
+        if (at <= this.start.t)
+          return { pos: this.start.pos, vel: this.start.vel };
+        return (
+          stateOnCoast(coast, at) ??
+          (ends
+            ? { pos: ends.pos, vel: ends.vel }
+            : { pos: this.start.pos, vel: this.start.vel })
+        );
+      });
+    } catch {
+      return;
+    }
+    this.foreseen = true;
+    const windows = this.windowsFor(read);
+    const answers = await Promise.all(
+      windows.map((w) => ask(this.start, this.until, w)),
+    );
+    for (const [n, answer] of answers.entries()) {
+      if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+      const { first, last } = windows[n];
+      /* A path that ends short of a point asked is read from its start. */
+      if (answer.path.states.length !== last - first + 1) {
+        this.scattered.clear();
+        this.foreseen = false;
+        return;
+      }
+      for (const [k, p] of answer.path.states.entries())
+        this.scattered.set(first + k, p);
+    }
+  }
+
+  /* The runs of points either side of each of the run times `read`, joined where they touch. */
+  private windowsFor(read: readonly number[]): PointWindow[] {
+    const final = this.points - 1;
+    const wanted = new Set<number>();
+    for (const at of read) {
+      if (at <= this.start.t) continue;
+      const i = this.placeOf(at);
+      for (let k = i - FORESIGHT_MARGIN; k <= i + 1 + FORESIGHT_MARGIN; k++)
+        if (k >= 0 && k <= final && !this.scattered.has(k)) wanted.add(k);
+    }
+    const sorted = [...wanted].sort((a, b) => a - b);
+    const windows: PointWindow[] = [];
+    for (const k of sorted) {
+      const open = windows.at(-1);
+      if (open && k === open.last + 1) open.last = k;
+      else windows.push({ first: k, last: k });
+    }
+    return windows;
+  }
+
   /** Asks for points until the path is held past run time `t` or to its end. Throws {@link PathRefused} on a refusal. */
   async readTo(t: number): Promise<void> {
+    if (this.foreseen && this.states.length === 0) {
+      const ask = this.analytic ? this.state.askAnalytic : this.state.askPath;
+      if (!ask) throw new PathRefused(NO_PROVIDER);
+      const windows = this.windowsFor([t]);
+      const answers = await Promise.all(
+        windows.map((w) => ask(this.start, this.until, w)),
+      );
+      let whole = windows.length > 0;
+      for (const [n, answer] of answers.entries()) {
+        if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+        const { first, last } = windows[n];
+        if (answer.path.states.length !== last - first + 1) whole = false;
+        else
+          for (const [k, p] of answer.path.states.entries())
+            this.scattered.set(first + k, p);
+      }
+      if (whole) return;
+      /* A read the outline did not foresee well enough is read on from the path's start. */
+      this.foreseen = false;
+    }
     while (!this.ended && !((this.states.at(-1)?.t ?? -Infinity) > t)) {
       const ask = this.analytic ? this.state.askAnalytic : this.state.askPath;
       if (!ask) throw new PathRefused(NO_PROVIDER);
@@ -289,12 +438,13 @@ export class FlightPaths {
     until: number,
     analytic = false,
     points?: PointWindow,
+    count?: number,
   ): Promise<FlownPath> {
     return this.ask(
       from,
       until,
       from.body,
-      spaced(until - from.t),
+      count ?? spaced(until - from.t),
       undefined,
       analytic,
       points,

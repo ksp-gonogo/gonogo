@@ -31,6 +31,8 @@ function flying() {
   );
   const state = {
     askPath: (from, until, points) => paths.coast(from, until, false, points),
+    askOutline: (from, until, count) =>
+      paths.coast(from, until, true, undefined, count),
   } as PathedState & PilotState;
   return { asked, state };
 }
@@ -79,5 +81,29 @@ describe("a path read a stretch at a time", () => {
       firstPoint: 0,
       lastPoint: 191,
     });
+  });
+
+  it("reads what the whole path reads where a search is foreseen from the outline, asking only the points around each read", async () => {
+    const whole = flying();
+    const reader = new PathReader(start);
+    await reader.at(whole.state, UNTIL);
+    const foreseen = flying();
+    const path = new SteppedPath(start, UNTIL, foreseen.state);
+    const instants = Array.from({ length: 40 }, (_, i) => 7 + (i * UNTIL) / 41);
+    const along = Object.assign((at: number) => path.at(at), {
+      readTo: (to: number) => path.readTo(to),
+      foresee: (use: Parameters<SteppedPath["foresee"]>[0]) =>
+        path.foresee(use),
+    });
+    const read = await readThrough(along, (at) => instants.map((t) => at(t)));
+
+    expect(read).toEqual(instants.map((at) => reader.heldAt(at)));
+    const [outline, ...points] = foreseen.asked;
+    expect(outline).toMatchObject({ maxPoints: 64, analytic: true });
+    const asked = points.reduce(
+      (n, a) => n + (a.lastPoint ?? 0) - (a.firstPoint ?? 0) + 1,
+      0,
+    );
+    expect(asked).toBeLessThanOrEqual(4 * instants.length);
   });
 });

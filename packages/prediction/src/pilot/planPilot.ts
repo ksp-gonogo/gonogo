@@ -1462,9 +1462,14 @@ class PlanRun implements PilotRun, HearsTouchdown {
       const start = { t, body, pos: from.pos, vel: from.vel };
       if (stepped) {
         const path = new SteppedPath(start, until, s as PathedState, analytic);
-        await path.readTo(t);
-        return Object.assign((at: number) => path.at(at), {
+        const read = Object.assign((at: number) => path.at(at), {
           readTo: (to: number) => path.readTo(to),
+        });
+        /* A correction's coast is mostly read within its first stretch, so an outline would cost it a second round trip. */
+        if (!analytic) return read;
+        return Object.assign(read, {
+          foresee: (use: (along: (at: number) => State) => unknown) =>
+            path.foresee(use),
         });
       }
       const reader = new PathReader(start, analytic);
