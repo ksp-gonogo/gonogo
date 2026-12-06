@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { SitrepSubscriptionSink } from "../peer/PeerHostService";
 import type { PeerMessage } from "../peer/protocol";
 import { asHostService } from "../test/peerFakes";
-import { SitrepPeerRelay } from "./SitrepPeerRelay";
+import { REPLAY_RUN_BYTES, SitrepPeerRelay } from "./SitrepPeerRelay";
 
 function makeMeta(overrides: Partial<Meta> = {}): Meta {
   return {
@@ -69,6 +69,9 @@ function makeFakeHost() {
     // `broadcasts` means: the frames the stations were sent.
     broadcastToVantage: (_vantage: string, msg: PeerMessage) => {
       broadcasts.push(msg);
+    },
+    broadcastToReaders: (_vantage: string, topic: string, msg: PeerMessage) => {
+      if (claims.has(topic)) broadcasts.push(msg);
     },
     sendToPeer: (peerId: string, msg: PeerMessage) => {
       sentToPeer.push({ peerId, msg });
@@ -578,6 +581,118 @@ describe("SitrepPeerRelay", () => {
         message: { type: "stream-binary", segments: [map] },
       },
     ]);
+
+    view.unmount();
+  });
+
+  it("answers a station subscribing a body's biome map after a quickload, from the map sent before it", async () => {
+    const peerHost = makeFakeHost();
+    const { transport, view } = renderRelay(peerHost);
+
+    act(() => peerHost.connectPeer("station-a"));
+    act(() => peerHost.claim("bodies.biomes.Kerbin"));
+    act(() => peerHost.claim("vessel.flight"));
+    await waitFor(() =>
+      expect(transport.isSubscribed("vessel.flight")).toBe(true),
+    );
+    const header = new Uint8Array([0x7b, 0x7d]);
+    act(() => {
+      transport.emitRaw({
+        type: "stream-binary",
+        topic: "bodies.biomes.Kerbin",
+        segments: [header],
+        meta: makeMeta({ timelineEpoch: 1 }),
+      });
+      transport.emit(
+        "vessel.flight",
+        { altitude: 5 },
+        { validAt: 2, timelineEpoch: 2 },
+      );
+    });
+
+    expect(peerHost.cachedFrames("bodies.biomes.Kerbin")).toMatchObject([
+      {
+        type: "sitrep-frame",
+        message: { type: "stream-binary", segments: [header] },
+      },
+    ]);
+
+    view.unmount();
+  });
+
+  it("sends a body's map as it arrives to the stations reading that body, and to no other", async () => {
+    const peerHost = makeFakeHost();
+    const { transport, view } = renderRelay(peerHost);
+    const maps = () =>
+      peerHost.broadcasts.filter(
+        (m) => m.type === "sitrep-frame" && m.message.type === "stream-binary",
+      );
+
+    act(() => peerHost.connectPeer("station-a"));
+    await waitFor(() =>
+      expect(transport.isSubscribed("system.uplinks")).toBe(true),
+    );
+    act(() =>
+      transport.emitRaw({
+        type: "stream-binary",
+        topic: "bodies.texture.Mun",
+        segments: [new Uint8Array([1])],
+        meta: makeMeta(),
+      }),
+    );
+    expect(maps()).toHaveLength(0);
+
+    act(() => peerHost.claim("bodies.texture.Kerbin"));
+    act(() =>
+      transport.emitRaw({
+        type: "stream-binary",
+        topic: "bodies.texture.Kerbin",
+        segments: [new Uint8Array([2])],
+        meta: makeMeta(),
+      }),
+    );
+    expect(maps()).toMatchObject([
+      { message: { topic: "bodies.texture.Kerbin" } },
+    ]);
+
+    view.unmount();
+  });
+
+  it("replays the newest megabyte of a Topic whose frames are large, and always its newest frame", async () => {
+    const peerHost = makeFakeHost();
+    const { transport, view } = renderRelay(peerHost);
+
+    act(() => peerHost.connectPeer("station-a"));
+    act(() => peerHost.claim("vessel.parts"));
+    act(() => peerHost.claim("terrain.grid.Kerbin"));
+    await waitFor(() =>
+      expect(transport.isSubscribed("vessel.parts")).toBe(true),
+    );
+    act(() => {
+      for (let validAt = 1; validAt <= 47; validAt++) {
+        transport.emit(
+          "vessel.parts",
+          { parts: "p".repeat(96_000) },
+          { validAt },
+        );
+      }
+      for (let validAt = 1; validAt <= 3; validAt++) {
+        transport.emit(
+          "terrain.grid.Kerbin",
+          { grid: "g".repeat(2 * REPLAY_RUN_BYTES) },
+          { validAt },
+        );
+      }
+    });
+    const validAts = (topic: string) =>
+      peerHost
+        .cachedFrames(topic)
+        .map((m) => (m as { message: { meta: Meta } }).message.meta.validAt);
+
+    const parts = validAts("vessel.parts");
+    expect(parts.at(-1)).toBe(47);
+    expect(parts).toHaveLength(11);
+    expect(validAts("terrain.grid.Kerbin")).toEqual([3]);
 
     view.unmount();
   });

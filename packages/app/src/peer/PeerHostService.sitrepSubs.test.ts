@@ -483,6 +483,46 @@ describe("a station that falls behind", () => {
   });
 });
 
+describe("a frame sent to a Topic's readers", () => {
+  afterEach(() => {
+    FakeHub.reset();
+    localStorageMock.clear();
+  });
+
+  it("goes to the stations reading that Topic and to no other", async () => {
+    const host = await startedHost();
+    host.attachSitrepSink(makeSink());
+    const reader = await connectStation(host, "station-reader");
+    const other = await connectStation(host, "station-other");
+    claim(reader, "bodies.texture.Kerbin");
+    claim(other, "bodies.texture.Mun");
+    reader.sent.length = 0;
+    other.sent.length = 0;
+
+    host.broadcastToReaders(HOST_SESSION, "bodies.texture.Kerbin", {
+      type: "sitrep-frame",
+      message: {
+        type: "stream-binary",
+        topic: "bodies.texture.Kerbin",
+        segments: [new Uint8Array([1])],
+        meta: makeMeta({ validAt: 1, deliveredAt: 1 }),
+      },
+    });
+
+    const maps = (conn: FakeConn) =>
+      conn.sent.filter(
+        (m) =>
+          typeof m === "object" &&
+          m !== null &&
+          Reflect.get(m, "type") === "sitrep-frame" &&
+          Reflect.get(Reflect.get(m, "message"), "type") === "stream-binary",
+      );
+    expect(maps(reader)).toHaveLength(1);
+    expect(maps(other)).toHaveLength(0);
+    host.stop();
+  });
+});
+
 describe("a subscribe replay of a long run", () => {
   afterEach(() => {
     vi.useRealTimers();

@@ -189,6 +189,24 @@ describe("SitrepVantageSessions", () => {
     f.view.unmount();
   });
 
+  it("answers a late subscriber of a body's map from the cache, since the session asks the mod for it once", () => {
+    const f = mount();
+    f.want([CRAFT]);
+    const map: ServerMessage = {
+      type: "stream-binary",
+      topic: "bodies.texture.Mun",
+      segments: [new Uint8Array([0x89, 0x50])],
+      meta: frame("vessel.orbit").meta,
+    };
+    f.frameListeners.get(CRAFT)?.(map);
+
+    expect(f.sinks.get(CRAFT)?.cachedFrames("bodies.texture.Mun")).toEqual([
+      { type: "sitrep-frame", message: map },
+    ]);
+
+    f.view.unmount();
+  });
+
   it("closes every session on unmount, so a torn-down host leaves no socket open", () => {
     const f = mount();
     f.want([CRAFT, RELAY]);

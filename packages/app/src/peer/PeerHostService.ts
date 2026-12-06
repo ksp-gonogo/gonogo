@@ -1765,6 +1765,15 @@ export class PeerHostService {
     }
   }
 
+  /** Sends `msg` to every connection reading `topic` from `vantage`, and to no other. */
+  broadcastToReaders(vantage: string, topic: string, msg: PeerMessage): void {
+    for (const conn of this.connections) {
+      if (this.vantageOf(conn) !== vantage) continue;
+      if (!this.sitrepSubs.get(conn)?.has(topic)) continue;
+      this.transmit(conn, msg);
+    }
+  }
+
   /** Every vantage some live connection is reading from, the host's own excluded. */
   requestedVantages(): string[] {
     const wanted = new Set<string>();

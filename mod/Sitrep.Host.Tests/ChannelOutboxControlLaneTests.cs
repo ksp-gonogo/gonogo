@@ -148,6 +148,98 @@ namespace Sitrep.Host.Tests
             }
         }
 
+        [Fact]
+        public void ABodyMapGoesInPartsSoNoWriteHoldsTheSocketForLong()
+        {
+            var link = new SlowLink(BytesPerSecond, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishBulk("bodies.texture.Kerbin", Reply('k', FiveMegabytes));
+
+                var frames = link.WaitForFrames(1);
+                Assert.Equal(FiveMegabytes, frames[0].Bytes.Length);
+                Assert.All(frames[0].Bytes, b => Assert.Equal((byte)'k', b));
+                Assert.All(link.Writes(), write => Assert.True(write.Length <= ChannelOutbox.LargeFrameBytes + BinaryLane.FramePartPrefixBytes, "one write of " + write.Length + " bytes"));
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
+        public void APongAndTelemetryArriveWhileABodyMapIsStillBeingSent()
+        {
+            var link = new SlowLink(BytesPerSecond, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishBulk("bodies.texture.Mun", Reply('m', FiveMegabytes));
+                link.WaitForWriteStarted();
+                outbox.PublishControl(Encoding.UTF8.GetBytes("pong"));
+                var reading = 0;
+                while (link.WaitForFrames(0).All(frame => frame.Bytes.Length != FiveMegabytes))
+                {
+                    outbox.PublishTelemetry("vessel.flight", Encoding.UTF8.GetBytes("reading-" + reading++));
+                    Thread.Sleep(20);
+                    Assert.True(reading < 1000, "the map never finished");
+                }
+
+                var frames = link.WaitForFrames(0);
+                var mapAt = frames.FindIndex(frame => frame.Bytes.Length == FiveMegabytes);
+                Assert.Equal("pong", frames[0].Text);
+                Assert.True(mapAt >= 6, "only " + mapAt + " frames arrived while the map was sent");
+                Assert.All(frames[mapAt].Bytes, b => Assert.Equal((byte)'m', b));
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
+        public void ALargeReplyAndABodyMapNeverMixTheirParts()
+        {
+            var link = new SlowLink(BytesPerSecond, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishBulk("bodies.texture.Kerbin", Reply('k', 1024 * 1024));
+                outbox.PublishBulk("bodies.texture.Mun", Reply('m', 1024 * 1024));
+                link.WaitForWriteStarted();
+                outbox.PublishReliable(Reply('r', 1024 * 1024));
+                outbox.PublishReliable(Encoding.UTF8.GetBytes("ack"));
+
+                var frames = link.WaitForFrames(4);
+                Assert.Equal(new[] { 1024 * 1024, 1024 * 1024, 3, 1024 * 1024 }, frames.Select(frame => frame.Bytes.Length).ToArray());
+                Assert.Equal(new[] { 'k', 'r', 'a', 'm' }, frames.Select(frame => (char)frame.Bytes[0]).ToArray());
+                Assert.All(frames.Where(frame => frame.Bytes.Length > 3), frame => Assert.All(frame.Bytes, b => Assert.Equal(frame.Bytes[0], b)));
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
+        public void ABodyMapGoesWholeToAClientThatTakesFramesWhole()
+        {
+            var link = new SlowLink(BytesPerSecond, "/");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishBulk("bodies.texture.Kerbin", Reply('k', 1024 * 1024));
+
+                link.WaitForFrames(1);
+                Assert.Equal(new[] { 1024 * 1024 }, link.Writes().Select(write => write.Length).ToArray());
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
         [Theory]
         [InlineData("/?parts=1", true)]
         [InlineData("/?vantage=ksc&parts=1", true)]

@@ -381,6 +381,56 @@ describe("WebSocketTransport joining frame parts", () => {
     transport.dispose();
   });
 
+  describe("a frame of megabytes on a link of 1 MB a second", () => {
+    const LINK_BYTES_PER_SECOND = 1_000_000;
+    const PART_BYTES = 64 * 1024;
+    const large = JSON.stringify({
+      type: "stream-data",
+      topic: "trackingStation.bodies",
+      payload: { map: "m".repeat(9_000_000) },
+      meta: makeMeta({ validAt: 1, deliveredAt: 1 }),
+    });
+
+    it("drops the socket as dead when the frame travels whole, since nothing arrives while it does", async () => {
+      vi.useFakeTimers();
+      const { transport } = mountTransport();
+      const drops: string[] = [];
+      transport.onDrop((info) => drops.push(info.cause));
+      transport.send({ type: "subscribe", topic: "trackingStation.bodies" });
+      const travelMs = (large.length / LINK_BYTES_PER_SECOND) * 1000;
+
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(travelMs).toBeGreaterThan(5_000);
+      expect(drops).toEqual(["probe-timeout"]);
+      transport.dispose();
+      vi.useRealTimers();
+    });
+
+    it("keeps the socket when the frame travels in parts, each one showing the link is alive", async () => {
+      vi.useFakeTimers();
+      const { transport, socket, messages } = mountTransport();
+      const drops: string[] = [];
+      transport.onDrop((info) => drops.push(info.cause));
+      transport.send({ type: "subscribe", topic: "trackingStation.bodies" });
+
+      for (const part of partsOf(utf8(large), PART_BYTES)) {
+        await vi.advanceTimersByTimeAsync(
+          (PART_BYTES / LINK_BYTES_PER_SECOND) * 1000,
+        );
+        socket.deliver(part);
+      }
+
+      expect(drops).toEqual([]);
+      expect(socket.urls).toHaveLength(1);
+      expect(
+        messages.map((m) => (m.type === "stream-data" ? m.topic : m.type)),
+      ).toEqual(["trackingStation.bodies"]);
+      transport.dispose();
+      vi.useRealTimers();
+    });
+  });
+
   it("joins a binary-lane frame sent in parts", () => {
     const fixture = caseNamed("batch-of-three");
     const { transport, socket, messages } = mountTransport();

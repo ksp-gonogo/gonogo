@@ -15517,9 +15517,17 @@ namespace Sitrep.Host
         private volatile bool _stopping;
         private volatile bool _held;
 
-        /* Pump-thread only: the large frame being sent in parts, and how much of it has gone. */
+        /*
+           Pump-thread only: the large frame being sent in parts, and how much of it
+           has gone. A client joins parts in one buffer, so the parts of one frame
+           go with no part of another between them: a second large frame, reliable
+           or bulk, starts only once this one has finished.
+        */
         private ReliableFrame? _splitting;
         private int _splitOffset;
+
+        /* Pump-thread only: whether the frame being sent in parts came from the bulk lane, which reliable frames small enough to go whole do not wait for. */
+        private bool _splittingBulk;
 
         public ChannelOutbox(ITransportConnection connection)
             : this(connection, ClientJoinsParts(connection))
@@ -15613,7 +15621,8 @@ namespace Sitrep.Host
         /// wait, such as a body's surface map. Never dropped or coalesced, sent in
         /// order, and each handed to the socket only once it has written
         /// everything before it, so a burst of them never piles up in the
-        /// socket's own queue past one frame.
+        /// socket's own queue past one frame. To a client that joins parts it
+        /// goes in parts, with telemetry, replies and pongs between them.
         /// </summary>
         public void PublishBulk(string topic, byte[] payload)
         {
@@ -15757,11 +15766,21 @@ namespace Sitrep.Host
 
                 /* One large frame per pass, and only to a socket that had written everything it was given. */
                 var bulk = TakeBulk();
-                if (bulk != null)
+                if (bulk == null)
+                {
+                    continue;
+                }
+                if (_joinsParts && bulk.Length > LargeFrameBytes)
+                {
+                    _splitting = new ReliableFrame(bulk, null);
+                    _splitOffset = 0;
+                    _splittingBulk = true;
+                }
+                else
                 {
                     _connection.TrySend(new ArraySegment<byte>(bulk), SendClass.Response);
-                    _signal.Release();
                 }
+                _signal.Release();
             }
         }
 
@@ -15769,22 +15788,23 @@ namespace Sitrep.Host
         /// Hands reliable frames to the socket in order. A small frame goes at
         /// once. A large one waits until the socket has written everything before
         /// it, then goes whole, or in parts to a client that joins them, and the
-        /// frames behind it wait their turn.
+        /// frames behind it wait their turn. While a bulk frame is going in parts,
+        /// small frames still go at once and a large one waits for its last part.
         /// </summary>
         private void SendReliable()
         {
             while (true)
             {
-                if (_splitting != null)
+                if (_splitting != null && _stopping)
                 {
-                    if (!_stopping)
-                    {
-                        return;
-                    }
                     while (_splitting != null)
                     {
                         SendNextPart();
                     }
+                }
+                if (_splitting != null && !_splittingBulk)
+                {
+                    return;
                 }
 
                 if (!_reliable.TryPeek(out var next))
@@ -15792,7 +15812,7 @@ namespace Sitrep.Host
                     return;
                 }
                 var large = next.Payload.Length > LargeFrameBytes;
-                if (large && SocketIsBusy)
+                if (large && (SocketIsBusy || _splitting != null))
                 {
                     return;
                 }
@@ -15801,6 +15821,7 @@ namespace Sitrep.Host
                 {
                     _splitting = next;
                     _splitOffset = 0;
+                    _splittingBulk = false;
                     return;
                 }
                 _connection.TrySend(new ArraySegment<byte>(next.Payload), SendClass.Response);

@@ -1,4 +1,4 @@
-import { PerfBudget } from "@ksp-gonogo/core";
+import { BIOME_TOPIC_PREFIX, PerfBudget } from "@ksp-gonogo/core";
 import { BODY_TEXTURE_TOPIC_PREFIX } from "@ksp-gonogo/data";
 import {
   readOneWaySeconds,
@@ -89,6 +89,45 @@ const SITREP_PEER_HISTORY_BUDGET = new PerfBudget({
 /** The most frames one history request is answered with, the newest of the range, so a reply stays a size the link carries. */
 const HISTORY_FRAMES_PER_REQUEST = 6000;
 
+/**
+ * The most of one Topic's run a station that subscribes it is replayed, as the
+ * payloads' JSON, beyond its newest frame. A minute of a Topic whose frames
+ * are a part list or a scan grid is megabytes of copies of one state, where a
+ * minute of a charted Topic's readings is well under this.
+ */
+export const REPLAY_RUN_BYTES = 1024 * 1024;
+
+const payloadSizes = new WeakMap<StreamData<unknown>, number>();
+
+function payloadBytes(frame: StreamData<unknown>): number {
+  let size = payloadSizes.get(frame);
+  if (size === undefined) {
+    size = JSON.stringify(frame.payload)?.length ?? 0;
+    payloadSizes.set(frame, size);
+  }
+  return size;
+}
+
+/** The newest frames of `run`, oldest first: its newest, and those before it while together they stay within `REPLAY_RUN_BYTES`. */
+function replayTail(run: StreamData<unknown>[]): StreamData<unknown>[] {
+  let from = run.length - 1;
+  let bytes = 0;
+  while (from > 0) {
+    bytes += payloadBytes(run[from - 1]);
+    if (bytes > REPLAY_RUN_BYTES) break;
+    from--;
+  }
+  return from <= 0 ? run : run.slice(from);
+}
+
+/** Whether `topic` carries a body's surface map or biome map, which describes the body and is the same on every timeline. */
+function isBodyMap(topic: string): boolean {
+  return (
+    topic.startsWith(BODY_TEXTURE_TOPIC_PREFIX) ||
+    topic.startsWith(BIOME_TOPIC_PREFIX)
+  );
+}
+
 /** Whether a frame's payload reports a measured one-way delay, rather than none. */
 function reportsOneWayDelay(message: ServerMessage | undefined): boolean {
   return (
@@ -151,7 +190,8 @@ function isCarriedFrame(message: ServerMessage): boolean {
  * (via `useTelemetryClientOptional()`: the same client instance
  * `SitrepTelemetryProvider` mounted, never a second connection to the mod)
  * and relays every `stream-data`/`stream-binary`/`event`/`game-state` frame it receives verbatim to every
- * connected station, wrapped in a `sitrep-frame` envelope. Architecturally a
+ * connected station, wrapped in a `sitrep-frame` envelope. A body's map is the
+ * exception: it goes only to the stations reading that body. Architecturally a
  * live sibling of `StreamRecorder` (`@ksp-gonogo/sitrep-client`): instead of
  * pushing frames into an array for later replay, it pushes them onto the
  * PeerJS wire.
@@ -182,7 +222,8 @@ function isCarriedFrame(message: ServerMessage): boolean {
  * cleared only when the client is rebuilt, so it stays useful across a
  * connect/disconnect gap. A newly connecting peer is sent `comms.delay` and the
  * game state alone (`sendToPeer`, never `broadcast`), and a station that
- * subscribes a topic the host was already holding is sent the tail, so it
+ * subscribes a topic the host was already holding is sent the tail, as much
+ * of it as fits `REPLAY_RUN_BYTES`, so it
  * does not sit blank on a low-rate topic that has not changed since it asked
  * and a chart starts with the trace the main screen drew. The station
  * discards a frame it has already ingested. A frame older than the one on
@@ -416,8 +457,11 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
          * the timeline before it, and a station's store refuses an epoch older
          * than the one it has taken from any other topic.
          */
-        const run = (cacheRef.current.get(topic) ?? []).filter(
-          (frame) => (frame.meta.timelineEpoch ?? 0) >= newestEpochRef.current,
+        const run = replayTail(
+          (cacheRef.current.get(topic) ?? []).filter(
+            (frame) =>
+              (frame.meta.timelineEpoch ?? 0) >= newestEpochRef.current,
+          ),
         );
         /*
          * A replay sends its first frame and its newest at once and the rest
@@ -434,13 +478,13 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
           ...(ack ? [ack] : []),
           ...run,
           /*
-           * A body's map describes the body, not the timeline, and the mod sends
-           * it once per subscription, so it is replayed from before a quickload
+           * A body's map describes the body, not the timeline, and this screen
+           * asks the mod for it once, so it is replayed from before a quickload
            * too. A station's store refuses the older epoch, but the map's own
            * subscriber is handed it all the same.
            */
           ...(binary &&
-          (binary.topic.startsWith(BODY_TEXTURE_TOPIC_PREFIX) ||
+          (isBodyMap(binary.topic) ||
             (binary.meta.timelineEpoch ?? 0) >= newestEpochRef.current)
             ? [binary]
             : []),
@@ -480,6 +524,17 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
         ? SITREP_PEER_RELAY_REPLAY_BUDGET
         : SITREP_PEER_RELAY_BUDGET
       ).record();
+      /*
+       * A body's map is megabytes, so it goes to the stations reading it and
+       * to no other. One that subscribes it later is answered from the cache.
+       */
+      if (message.type === "stream-binary" && isBodyMap(message.topic)) {
+        peerHost.broadcastToReaders(HOST_SESSION, message.topic, {
+          type: "sitrep-frame",
+          message,
+        } satisfies PeerMessage);
+        return;
+      }
       // To the connections reading from the HOST's session only. A peer that
       // asked to observe from somewhere else is served by the session at that
       // vantage, and handing it these frames as well would give it two views

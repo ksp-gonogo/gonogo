@@ -127,6 +127,32 @@ describe("a body's map over the Sitrep stream", () => {
     expect(new Uint8Array(await blobs[0].arrayBuffer())).toEqual(png);
   });
 
+  it("keeps a map it has for the session: a new connection asks only for the map still missing", async () => {
+    const opened = connections();
+    render(
+      <SitrepTelemetryProvider enabled host="localhost" port={8090}>
+        <MapProbe body="Mun" />
+        <MapProbe body="Kerbin" />
+      </SitrepTelemetryProvider>,
+    );
+    await waitFor(() =>
+      expect(opened[0]?.subscribed).toContain(bodyTextureTopic("Kerbin")),
+    );
+    opened[0].client.send(
+      binaryFrame(bodyTextureTopic("Mun"), [new Uint8Array([0x89, 0x50])]),
+    );
+    expect(await screen.findByText("map:blob:1")).toBeTruthy();
+
+    opened[0].client.close();
+
+    await waitFor(
+      () => expect(opened[1]?.subscribed).toContain(bodyTextureTopic("Kerbin")),
+      { timeout: 10_000 },
+    );
+    expect(opened[1].subscribed).not.toContain(bodyTextureTopic("Mun"));
+    expect(screen.getByText("map:blob:1")).toBeTruthy();
+  }, 15_000);
+
   it("serves no map when the mod says the body has none", async () => {
     const opened = connections();
     render(

@@ -481,6 +481,17 @@ function stampedAsSent(
   return { ...applied, meta: incoming.meta };
 }
 
+/**
+ * The namespaces of a body's surface map and biome map. The mod sends one once
+ * per subscription and it is the same for as long as the game runs, megabytes
+ * of it, so the client holds it and never asks for it twice.
+ */
+const HELD_ONCE_PREFIXES = ["bodies.texture.", "bodies.biomes."];
+
+function isHeldOnce(topic: string): boolean {
+  return HELD_ONCE_PREFIXES.some((prefix) => topic.startsWith(prefix));
+}
+
 export class TelemetryClient {
   private readonly transport: Transport;
   private readonly clock: Clock;
@@ -492,6 +503,13 @@ export class TelemetryClient {
   /** The subscription to `system.dataRates` held while any claim is live, so a store attached to this client learns each fast Topic's rate. */
   private releaseRateReport: (() => void) | null = null;
   private readonly lastValues = new Map<string, unknown>();
+  /*
+   * The held-once Topics whose value has arrived. Each is unsubscribed on the
+   * wire the moment it does, so a transport that subscribes its Topics again on
+   * every connection does not fetch it again, and its `lastValues` entry stays
+   * after its last subscriber leaves, so the next one is answered from it.
+   */
+  private readonly heldOnce = new Set<string>();
   /** The last payload this connection delivered of each Topic with fields sent only on change, which a later frame's unchanged fields are taken from. */
   private readonly lastDeliveredWithHeldFields = new Map<string, unknown>();
   /** The `Meta` of the frame that carried each topic's `lastValues` entry, so a value replayed on subscribe says which sample it is. */
@@ -717,7 +735,11 @@ export class TelemetryClient {
         // The transports re-send their whole subscription set on every connect,
         // and the mod's session (with its ack bookkeeping) is new, so every
         // still-subscribed topic needs a fresh window against it.
-        this.ownership.handleConnected(this.subscribers.keys());
+        this.ownership.handleConnected(
+          [...this.subscribers.keys()].filter(
+            (topic) => !this.heldOnce.has(topic),
+          ),
+        );
         return;
       }
       // A subscribe whose ack was still in flight when the link dropped must not mature into a verdict while nothing can answer.
@@ -1080,6 +1102,7 @@ export class TelemetryClient {
     this.transport.send({ type: "set-vantage", centreId });
     // Re-point existing subscriptions at the new vantage: the server reads the selected vantage at subscribe time, so an active topic must re-subscribe.
     for (const topic of this.subscribers.keys()) {
+      if (this.heldOnce.has(topic)) continue;
       this.transport.send({ type: "unsubscribe", topic });
       this.sentTiers.delete(topic);
       this.transport.send({ type: "subscribe", topic });
@@ -1173,9 +1196,11 @@ export class TelemetryClient {
     if (!subs) {
       subs = new Set();
       this.subscribers.set(topic, subs);
-      this.transport.send({ type: "subscribe", topic });
-      this.ownership?.noteSubscribeSent(topic);
-      this.syncRate(topic);
+      if (!this.heldOnce.has(topic)) {
+        this.transport.send({ type: "subscribe", topic });
+        this.ownership?.noteSubscribeSent(topic);
+        this.syncRate(topic);
+      }
     }
     const sub: Subscription = { cb };
     subs.add(sub);
@@ -1194,6 +1219,7 @@ export class TelemetryClient {
       current.delete(sub);
       if (current.size === 0) {
         this.subscribers.delete(topic);
+        if (this.heldOnce.has(topic)) return;
         this.lastValues.delete(topic);
         this.lastMetas.delete(topic);
         this.lastPoints.delete(topic);
@@ -1733,8 +1759,10 @@ export class TelemetryClient {
     this.ownership?.dispose();
 
     for (const topic of this.subscribers.keys()) {
+      if (this.heldOnce.has(topic)) continue;
       this.transport.send({ type: "unsubscribe", topic });
     }
+    this.heldOnce.clear();
 
     for (const [requestId, pending] of this.commands) {
       pending.cancelLossTimer?.();
@@ -1948,6 +1976,7 @@ export class TelemetryClient {
         message.meta,
         replayed,
       );
+      this.holdOnce(message.topic);
       return;
     }
     if (message.type !== "stream-data") return;
@@ -1957,6 +1986,17 @@ export class TelemetryClient {
       message.meta,
       replayed,
     );
+  }
+
+  /** Lets a held-once Topic go on the wire now that its value is here, and keeps the value. */
+  private holdOnce(topic: string): void {
+    if (!isHeldOnce(topic) || this.heldOnce.has(topic)) return;
+    if (!this.lastValues.has(topic)) return;
+    this.heldOnce.add(topic);
+    if (!this.subscribers.has(topic)) return;
+    this.sentTiers.delete(topic);
+    this.transport.send({ type: "unsubscribe", topic });
+    this.ownership?.noteReleased(topic);
   }
 
   /** Whether a sample is at least as new as the newest this topic has surfaced, recording it when it is. */
