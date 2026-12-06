@@ -1,6 +1,7 @@
 import {
   ACTION_GROUP_KIND,
   type AeroRef,
+  type Arrival,
   actionGroupOf,
   type Balance,
   balanceOf,
@@ -1288,6 +1289,15 @@ export function usePlanningStepOrbit(
       run.prediction.runs[0];
     return reading && stepOrbitIn(reading, startUt, stepId);
   }, [run, centre, startUt, stepId]);
+}
+
+/** The arrival at the body the plan transfers to, in the run the planning tiles read. `undefined` without a ready prediction, and for a run that has not entered that body's sphere of influence. */
+export function usePlanningArrival(): Arrival | undefined {
+  const { run, centre } = usePlanningState();
+  if (run.status !== "ready") return undefined;
+  const reading =
+    run.prediction.runs.find((r) => r.run === centre) ?? run.prediction.runs[0];
+  return reading?.arrival;
 }
 
 /** {@link engineRefusals} of the run the planning tiles read. Empty without a ready prediction. */

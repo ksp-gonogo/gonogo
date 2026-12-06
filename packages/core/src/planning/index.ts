@@ -119,6 +119,7 @@ export {
   type TerrainSource,
   takePlanningShared,
   usePlanningApexAltitude,
+  usePlanningArrival,
   usePlanningBalance,
   usePlanningCentre,
   usePlanningContacts,
