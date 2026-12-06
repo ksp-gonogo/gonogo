@@ -259,7 +259,9 @@ export const PREDICTION_FIELDS: {
     targetSasMode: not(OBSERVED),
     targetTranslating: not(OBSERVED),
     ownAngularVelocity: not(OBSERVED),
-    targetAngularVelocity: not(OBSERVED),
+    targetAngularVelocity: not(
+      "where the target's port sits about its centre of mass is not stated, so its turn moves no figure",
+    ),
     meta: META,
   },
   "comms.delay": {

@@ -460,6 +460,24 @@ describe("vessel.dock, modelled by the live run", () => {
     );
   });
 
+  it("goes on turning the own port at the rate it was read turning, so the figures follow its axes", () => {
+    setLiveRun(closing());
+    /* A quarter turn about the scene's second axis over the 50 s: 0.3 revolutions a minute, right-handed. */
+    const { reckoning } = readDock({
+      ownAngularVelocity: {
+        x: value("rpm", 0),
+        y: value("rpm", 0.3),
+        z: value("rpm", 0),
+      },
+    });
+    if (reckoning.status !== "available") throw new Error("not available");
+    /* The scene offset is (51, 2, -20). The port's docking axis has swung onto the first scene axis, so the range along it is 51. */
+    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(51);
+    expect(reckoning.value.distance.magnitude).toBeCloseTo(
+      Math.hypot(51, 2, 20),
+    );
+  });
+
   it("turns the movement into the port's axes when the port does not face the scene's axes", () => {
     setLiveRun(closing());
     /* The port faces the first scene axis, so the drift along it is now along the docking axis. */
