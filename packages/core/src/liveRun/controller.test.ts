@@ -1,11 +1,18 @@
-import { type PredictionInput, predict } from "@ksp-gonogo/prediction";
+import {
+  type PredictionInput,
+  type PredictionRequest,
+  predict,
+  stockAero,
+} from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   type CommsEnd,
+  clearAeroModels,
   clearCommsModels,
   clearPredictionModels,
   elementsFromState,
   PropagationHorizonKind,
+  registerAeroModel,
   registerCommsModel,
   registerPredictionModel,
   SasMode,
@@ -116,6 +123,8 @@ let readerArrived: () => void;
 
 /** What the controller last asked the worker to fly. */
 let lastInput: PredictionInput | undefined;
+/** The aero model the controller last handed the worker. */
+let lastAero: PredictionRequest["aero"];
 
 function mount(
   terrain?: LiveRunContext["terrain"],
@@ -140,7 +149,15 @@ function mount(
       predict: async (request) => {
         predictions += 1;
         lastInput = request.input;
+        lastAero = request.aero;
         return predict(request.input, {
+          /* The worker loads the module a request names; here the game's own air stands in under that model's id. */
+          ...(request.aero
+            ? {
+                aero: { ...stockAero, id: request.input.craft.aerodynamics },
+                aeroData: request.aero.data,
+              }
+            : {}),
           paths: request.paths,
           batches: request.batches,
           maxTime: request.maxTime,
@@ -544,6 +561,58 @@ describe("the live run's controller", () => {
     await vi.waitFor(() =>
       expect(liveRunNow()?.notKnown).toContain("no aero model"),
     );
+  });
+
+  describe("a craft the game flies with a mod's aerodynamics", () => {
+    const registerFar = () =>
+      registerAeroModel({
+        id: "far",
+        module: { url: "blob:far", export: "far" },
+        deps: ["aero.editorTables" as never],
+        data: ((topics: Record<string, unknown>) =>
+          topics["aero.editorTables"]
+            ? { value: topics["aero.editorTables"] }
+            : null) as never,
+      });
+    const hearFar = () => {
+      hear();
+      h.say(
+        "vessel.flightModel",
+        Object.assign({}, craft()["vessel.flightModel"], {
+          aerodynamics: "far",
+        }),
+      );
+    };
+
+    afterEach(() => clearAeroModels());
+
+    it("flies it by the aero model registered for it, with that model's data", async () => {
+      registerFar();
+      mount();
+      h.say("aero.editorTables", { tables: "first" });
+      hearFar();
+      await vi.waitFor(() =>
+        expect(lastAero?.data).toEqual({ tables: "first" }),
+      );
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      expect(liveRunNow()?.notKnown).toBeUndefined();
+      expect(lastAero?.module).toEqual({ url: "blob:far", export: "far" });
+    });
+
+    it("is not known until the model's data arrives, and flies again when the data changes", async () => {
+      registerFar();
+      mount();
+      hearFar();
+      await vi.waitFor(() =>
+        expect(liveRunNow()?.notKnown).toContain("no aero model"),
+      );
+      h.say("aero.editorTables", { tables: "first" });
+      await vi.waitFor(() => expect(liveRunNow()?.notKnown).toBeUndefined());
+      h.say("aero.editorTables", { tables: "second" });
+      await vi.waitFor(() =>
+        expect(lastAero?.data).toEqual({ tables: "second" }),
+      );
+    });
   });
 
   it("flies again for a reading that misses by more than the run has missed before, once a newer orbit reading is in", async () => {

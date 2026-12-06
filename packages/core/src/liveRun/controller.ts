@@ -360,11 +360,15 @@ export function startLiveRun(context: LiveRunContext): () => void {
       heard.target?.bodyIndex,
       flight === undefined,
       modelsKey(),
+      aeroOf(model.aerodynamics),
     ]);
   };
 
   /** The models the run flies with, as far as a change to them flies the run again. */
   const modelsKey = () => JSON.stringify(models.build().map(flownAgainst));
+
+  /** The aero model a craft the game flies with `aerodynamics` is flown by, chosen as Planning chooses it. A flight has no editor revision for the model's data to match. */
+  const aeroOf = (aerodynamics: string) => models.aero(aerodynamics, undefined);
 
   const regimeOf = (altitude: number, throttle: number, rest: boolean) =>
     regimeFor(altitude, {
@@ -634,7 +638,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
           made === "no-body" ? reasons.bodyUnlisted : reasons.partsUnlisted,
         ),
       );
-    if (made.input.craft.aerodynamics !== "stock")
+    const aero = aeroOf(made.input.craft.aerodynamics);
+    if (aero.kind === "none" || aero.kind === "waiting")
       return publish(none(base, reasons.aeroUnset));
 
     const about = bodies.bodies.find(
@@ -749,6 +754,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
           ...input,
           ...(ground === undefined ? {} : { ground: [ground] }),
         },
+        ...(aero.kind === "ready" ? { aero: aero.aero } : {}),
         paths,
         batches: 0,
         maxTime: span.seconds,
