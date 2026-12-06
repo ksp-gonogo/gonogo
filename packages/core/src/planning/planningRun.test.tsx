@@ -2088,6 +2088,38 @@ describe("the planning mode's source in flight", () => {
     await act(async () => clearAeroModels());
   });
 
+  it("predicts once an aero model's data arrives after the craft, and again when the data changes", async () => {
+    clearAeroModels();
+    registerAeroModel({
+      id: "test-far",
+      module: { url: "blob:test-far", export: "far" },
+      deps: ["test.aeroTables" as never],
+      data: (topics) => {
+        const tables = (topics as Record<string, unknown>)["test.aeroTables"];
+        return tables ? { value: tables } : null;
+      },
+    });
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    await flown(client as never, () => flying(host as never, underFar()));
+    expect(requests).toHaveLength(0);
+    expect(screen.getByTestId("status").textContent).toBe("unsupported");
+
+    await flown(client as never, () =>
+      host?.say("test.aeroTables", { built: 1 }),
+    );
+    expect(requests.at(-1)?.aero?.data).toEqual({ built: 1 });
+
+    await flown(client as never, () =>
+      host?.say("test.aeroTables", { built: 2 }),
+    );
+    expect(requests.at(-1)?.aero?.data).toEqual({ built: 2 });
+    await act(async () => clearAeroModels());
+  });
+
   it("says no aero model flies the craft when none is registered for its aerodynamics", async () => {
     clearAeroModels();
     host = started("Flight");

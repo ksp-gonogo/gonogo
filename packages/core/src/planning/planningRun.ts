@@ -3923,7 +3923,10 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     const biomeMaps = biomes.maps(named);
     const biomeKnown = biomeKnowledge.known(named);
     const resting = atRest(identity.situation);
+    const aeroChoice = models.aero(model.aerodynamics, undefined);
     const next = JSON.stringify([
+      /* Whether an aero model can fly the craft yet and the data it flies it by, so data that arrives or is rebuilt flies it again. */
+      aeroChoice,
       mapsKey(biomeMaps),
       knownKey(biomeKnown),
       identity.vesselId,
@@ -4045,7 +4048,6 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       round.say({ status: "none" });
       return;
     }
-    const aeroChoice = models.aero(made.input.craft.aerodynamics, undefined);
     if (aeroChoice.kind === "none" || aeroChoice.kind === "waiting") {
       round.say({
         status: "unsupported",
