@@ -1406,14 +1406,7 @@ export class PeerHostService {
       type: "planners",
       planners: this.getPlanners(),
     } satisfies PeerMessage);
-    /* Whole, since the station holds nothing yet, and in turn behind any layer still being sent. */
-    const whole = this.modeLayer;
-    this.sendLayer(
-      { type: "mode-layer", layer: whole },
-      (msg) => conn.send(msg),
-      () => 1,
-      false,
-    );
+    this.sendHeldLayer(conn);
     conn.send({
       type: "host-uplinks",
       uplinks: this.runningUplinks,
@@ -2285,6 +2278,10 @@ export class PeerHostService {
     }
   }
 
+  /* The layer every station holds, which the next one sent is a change to. */
+  private sentLayer: ModeLayer | null = null;
+  private layerDue = false;
+
   /**
    * Record what the dashboard's mode shows and send every station what of it they do not hold yet.
    * Called by the main screen whenever its mode's source supplies it again,
@@ -2292,29 +2289,54 @@ export class PeerHostService {
    */
   setModeLayer(layer: ModeLayer | null): void {
     if (this.modeLayer === layer) return;
-    const before = this.modeLayer;
     this.modeLayer = layer;
+    /* One send waits at a time and takes whatever is latest when its turn comes, so layers set faster than they can go out are merged. */
+    if (this.layerDue) return;
+    this.layerDue = true;
+    this.layerQueue = this.layerQueue.then(() => this.sendLatestLayer());
+  }
+
+  private async sendLatestLayer(): Promise<void> {
+    this.layerDue = false;
+    const held = this.sentLayer;
+    const layer = this.modeLayer;
+    if (held === layer) return;
     /* Every station holds the layer sent last, so only what has changed since goes out: a batch of a prediction's runs is sent as those runs alone. A station that joins later is sent the whole layer. */
-    if (!layer) {
-      this.sendLayer(
-        { type: "mode-layer", layer },
-        (msg) => this.broadcast(msg),
-        () => this.connections.size,
-        true,
-      );
-      return;
-    }
-    const delta = layerDelta(before, layer);
-    this.sendLayer(
-      {
-        type: "mode-layer",
-        layer: delta.layer,
-        ...(delta.reuse ? { reuse: delta.reuse } : {}),
-      },
+    const delta = layer ? layerDelta(held, layer) : undefined;
+    const sent = await this.sendLayer(
+      delta
+        ? {
+            type: "mode-layer",
+            layer: delta.layer,
+            ...(delta.reuse ? { reuse: delta.reuse } : {}),
+          }
+        : { type: "mode-layer", layer: null },
+      layer,
       (msg) => this.broadcast(msg),
       () => this.connections.size,
       true,
     );
+    if (sent) this.sentLayer = layer;
+  }
+
+  /** The whole layer, to a station that has just joined, in its turn among the layers going out. */
+  private sendHeldLayer(conn: StationLink): void {
+    this.layerQueue = this.layerQueue.then(async () => {
+      const layer = this.sentLayer;
+      await this.sendLayer(
+        { type: "mode-layer", layer },
+        layer,
+        (msg) => conn.send(msg),
+        () => 1,
+        false,
+      );
+    });
+  }
+
+  /* Whether the mode has left the entry `layer` is of, which no station has a use for from then on. */
+  private isOvertaken(layer: ModeLayer): boolean {
+    const now = this.modeLayer;
+    return !now || now.mode !== layer.mode || now.entry !== layer.entry;
   }
 
   /*
@@ -2322,7 +2344,10 @@ export class PeerHostService {
    * takes a moment and a later layer must not overtake an earlier one. Each is
    * gzipped where this browser can and sent in small pieces, each piece only
    * once everything this host has sent in the last second, the live Topics it
-   * relays included, leaves room for it under LAYER_CEILING_BYTES.
+   * relays included, leaves room for it under LAYER_CEILING_BYTES. A layer of
+   * an entry the mode has left is dropped between two pieces, so the new
+   * entry's layer is not kept waiting behind it; a station starts again at the
+   * next first piece.
    */
   private layerQueue: Promise<void> = Promise.resolve();
 
@@ -2344,50 +2369,54 @@ export class PeerHostService {
     return this.sentLately.total(this.layerNow());
   }
 
-  private sendLayer(
+  /** Resolves to false when the layer was dropped before a station had all of it. */
+  private async sendLayer(
     message: Extract<PeerMessage, { type: "mode-layer" }>,
+    /** The whole layer `message` is, or is a change to. */
+    layer: ModeLayer | null,
     send: (msg: PeerMessage) => void,
     recipients: () => number,
     /** True when `send` is the broadcast, which counts what it sends itself. */
     counted: boolean,
-  ): void {
-    this.layerQueue = this.layerQueue.then(async () => {
-      const to = recipients();
-      if (!message.layer || to === 0 || !canPack()) {
-        send(message);
-        return;
+  ): Promise<boolean> {
+    const to = recipients();
+    if (!message.layer || to === 0 || !canPack()) {
+      send(message);
+      return true;
+    }
+    let gz: Uint8Array;
+    try {
+      gz = await pack(message);
+    } catch {
+      send(message);
+      return true;
+    }
+    const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
+    for (const [index, piece] of cut.entries()) {
+      const bytes = piece.byteLength * to;
+      /* A host whose other sending never leaves room still sends the layer, late, not never. */
+      let waited = 0;
+      while (
+        !(layer && this.isOvertaken(layer)) &&
+        this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
+        waited < LAYER_LONGEST_WAIT_MS
+      ) {
+        await this.layerPause(PACING_LOOK_MS);
+        waited += PACING_LOOK_MS;
       }
-      let gz: Uint8Array;
-      try {
-        gz = await pack(message);
-      } catch {
-        send(message);
-        return;
-      }
-      const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
-      for (const [index, piece] of cut.entries()) {
-        const bytes = piece.byteLength * to;
-        /* A host whose other sending never leaves room still sends the layer, late, not never. */
-        let waited = 0;
-        while (
-          this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
-          waited < LAYER_LONGEST_WAIT_MS
-        ) {
-          await this.layerPause(PACING_LOOK_MS);
-          waited += PACING_LOOK_MS;
-        }
-        send(
-          cut.length === 1
-            ? { type: "mode-layer-packed", gz: piece }
-            : {
-                type: "mode-layer-packed",
-                gz: piece,
-                part: { index, of: cut.length },
-              },
-        );
-        if (!counted) this.noteSent(bytes);
-      }
-    });
+      if (layer && this.isOvertaken(layer)) return false;
+      send(
+        cut.length === 1
+          ? { type: "mode-layer-packed", gz: piece }
+          : {
+              type: "mode-layer-packed",
+              gz: piece,
+              part: { index, of: cut.length },
+            },
+      );
+      if (!counted) this.noteSent(bytes);
+    }
+    return true;
   }
 
   /** Every screen planning by itself, the host as `"host"` and each station by its stationKey. */

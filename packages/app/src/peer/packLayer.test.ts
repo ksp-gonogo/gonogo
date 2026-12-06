@@ -255,11 +255,13 @@ describe("the host sending a mode's layer to a station", () => {
     host.broadcast(relayed("editor.physics", 30_700));
     /* The prediction's main run, then the host's pick of another run for the tiles, then a batch of runs. */
     host.setModeLayer(layers[0]);
+    await host["layerQueue"];
     host.setModeLayer({
       ...layers[0],
       revision: 2,
       frames: [...layers[0].frames],
     });
+    await host["layerQueue"];
     host.setModeLayer({ ...layers[1], revision: 2 });
     await vi.waitFor(() => expect(getModeLayer()?.runs).toHaveLength(8), {
       timeout: 30_000,
@@ -313,6 +315,65 @@ describe("the host sending a mode's layer to a station", () => {
     expect(crowded.now()).toBeGreaterThan(5_000);
   }, 60_000);
 
+  /*
+   * A station's pane waits until it holds a layer of the entry the mode is in.
+   * Layers of an earlier entry are of no use to it, so the time to that first
+   * layer must not grow with how many of them were set. The bound is the
+   * layer's own time under the ceiling, about 3.5 s, and one full window.
+   */
+  const LONGEST_FOR_A_NEW_ENTRY_MS = 5_000;
+
+  it("gives a station the first layer of a new entry without sending the earlier entry's layers still waiting", async () => {
+    const { layers } = await firstLayer(orbiter(), [up, orbit]);
+    const { host, worstSecond, now, advance } = joinedUp();
+    host.layerPause = async (ms) => {
+      advance(ms);
+      host.broadcast(relayed("vessel.flight", (20_000 * ms) / 1_000));
+    };
+    for (const revision of [1, 2, 3, 4])
+      host.setModeLayer({
+        ...layers[0],
+        revision,
+        frames: [...layers[0].frames],
+      });
+    host.setModeLayer(null);
+    host.setModeLayer({ ...layers[0], entry: 2 });
+    await vi.waitFor(() => expect(getModeLayer()?.entry).toBe(2), {
+      timeout: 30_000,
+    });
+    expect(now()).toBeLessThan(LONGEST_FOR_A_NEW_ENTRY_MS);
+    expect(worstSecond()).toBeLessThan(BUDGET);
+  }, 60_000);
+
+  it("leaves off a layer part way through its pieces once the mode is in a new entry", async () => {
+    const { layers } = await firstLayer(orbiter(), [up, orbit]);
+    const { host, sent, worstSecond, now, advance } = joinedUp();
+    let entered: number | undefined;
+    host.layerPause = async (ms) => {
+      advance(ms);
+      host.broadcast(relayed("vessel.flight", (20_000 * ms) / 1_000));
+      if (entered !== undefined) return;
+      entered = now();
+      host.setModeLayer(null);
+      host.setModeLayer({ ...layers[0], entry: 2 });
+    };
+    host.setModeLayer(layers[0]);
+    await vi.waitFor(() => expect(getModeLayer()?.entry).toBe(2), {
+      timeout: 30_000,
+    });
+    const took = now() - (entered ?? 0);
+    expect(took).toBeLessThan(LONGEST_FOR_A_NEW_ENTRY_MS);
+    expect(worstSecond()).toBeLessThan(BUDGET);
+    const pieceCount = pieces(
+      await pack({ type: "mode-layer", layer: layers[0] }),
+      LAYER_PIECE_BYTES,
+    ).length;
+    expect(
+      sent.filter((s) => s.kind === "mode-layer-packed").length,
+    ).toBeLessThan(pieceCount * 2);
+    expect(getModeLayer()?.frames).toEqual(layers[0].frames);
+  }, 60_000);
+
   it("gives a station a layer it replays from its summary, its frames as the host stamped them before, through a batch that leaves the frames out", async () => {
     const { run, layers } = await firstLayer(JSON.parse(SCRIPTED), [up]);
     const craft = wrapTopicPayload<EditorCraft>(
@@ -335,6 +396,7 @@ describe("the host sending a mode's layer to a station", () => {
     const quiet = joinedUp();
     quiet.host.layerPause = async (ms) => quiet.advance(ms);
     quiet.host.setModeLayer(layer);
+    await quiet.host["layerQueue"];
     quiet.host.setModeLayer({ ...layers[1], ...layer, runs: layers[1].runs });
     await vi.waitFor(() => expect(getModeLayer()?.runs).toHaveLength(8), {
       timeout: 30_000,
