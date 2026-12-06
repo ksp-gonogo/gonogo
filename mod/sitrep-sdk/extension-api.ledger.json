@@ -41187,6 +41187,10 @@
         "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       },
       {
+        "key": "sitrep-sdk ./testing TimelineStore#sampleInterpolated",
+        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
+      },
+      {
         "key": "sitrep-sdk ./testing ~BandKind",
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
       },
@@ -54551,8 +54555,20 @@
         "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
       },
       {
+        "key": "sitrep-sdk ./spine TimelineStore#sampleInterpolated",
+        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
+      },
+      {
+        "key": "sitrep-sdk ./spine advanceByVelocity",
+        "note": "Removed: a craft is carried between samples by the prediction engine, not on its last velocity"
+      },
+      {
         "key": "sitrep-sdk ./spine getReplaySessionController",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./spine lerpPayload",
+        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
       },
       {
         "key": "sitrep-sdk ./spine readingFrom",

@@ -496,11 +496,7 @@ export type {
   ReckonedSample,
   TimelineStoreOptions,
 } from "./timeline-store";
-export {
-  type GameStatus,
-  lerpPayload,
-  TimelineStore,
-} from "./timeline-store";
+export { type GameStatus, TimelineStore } from "./timeline-store";
 export {
   type TrackedVesselLink,
   useTrackedVesselLink,
