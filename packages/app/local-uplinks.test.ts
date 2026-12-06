@@ -11,11 +11,10 @@ const sha = (text: string) =>
   `sha256-${createHash("sha256").update(text).digest("hex")}`;
 
 const scratch: string[] = [];
-/** The worker is starved on a loaded run, so the 10 s default hook budget expires on a removal that takes microseconds alone. */
 afterEach(() => {
   for (const dir of scratch.splice(0))
     rmSync(dir, { recursive: true, force: true });
-}, 60_000);
+});
 
 /** An Uplink checkout: `uplink.json` at the root, the client one level below. */
 function checkout(id = "fixture") {
