@@ -10,9 +10,12 @@ import { liveRunNow, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PeerClientService } from "./PeerClientService";
 import { PeerHostService } from "./PeerHostService";
+import * as packLayer from "./packLayer";
 import { canPack, pack } from "./packLayer";
 import type { PeerMessage } from "./protocol";
 import type { StationLink } from "./stationLink";
+
+const packFor = pack;
 
 /** A descent of a craft to the ground as the host relays it: a sample every half second, at the precision a run carries. */
 function descent(generation = 1): RelayedRun {
@@ -55,6 +58,7 @@ function descent(generation = 1): RelayedRun {
 
 describe("the host sending the live run to a station", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     setLiveRun(undefined);
     for (const budget of PerfBudget.getAll()) budget.reset();
   });
@@ -304,6 +308,16 @@ describe("the host sending the live run to a station", () => {
         takeTail(piece);
         took.push({ run: piece.tail, piece: piece.index });
       };
+      /* A piece is packed with real asynchronous compression, so the clock must not step while one is being packed or the pieces bunch up behind it. */
+      let packing = 0;
+      vi.spyOn(packLayer, "pack").mockImplementation(async (content) => {
+        packing++;
+        try {
+          return await packFor(content);
+        } finally {
+          packing--;
+        }
+      });
       const held = (): RelayedRun | null => station["heldRun"];
       const whole = (): boolean =>
         station["heldRun"] !== null && station["arrivingRun"] === null;
@@ -325,7 +339,9 @@ describe("the host sending the live run to a station", () => {
       const pass = async (ms: number) => {
         for (let gone = 0; gone < ms; gone += 250) {
           clock.now += 250;
-          await new Promise((r) => setTimeout(r, 0));
+          do {
+            await new Promise((r) => setTimeout(r, 0));
+          } while (packing > 0);
         }
       };
       /** Lets the clock run until the station holds a whole run, every piece of it landed. */
