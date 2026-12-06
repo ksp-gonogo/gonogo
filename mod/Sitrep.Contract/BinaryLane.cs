@@ -59,7 +59,7 @@ namespace Sitrep.Contract
         public const byte Magic = 0x9E;
 
         /// <summary>
-        /// Second byte of a stream-binary frame. A decoder that
+        /// Second byte: which binary lane, and the only lane defined. A decoder that
         /// meets a lane byte it does not know refuses the frame, naming the
         /// byte, and never falls back to reading it as text.
         /// </summary>
@@ -93,34 +93,6 @@ namespace Sitrep.Contract
         /// connection that does not set it receives every frame whole.
         /// </summary>
         public const string FramePartsQuery = "parts";
-
-        /// <summary>
-        /// Second byte of a packed reply: a <c>command-response</c> for
-        /// <c>system.trajectory.fromState</c> whose path points travel as numbers
-        /// rather than JSON. The frame is <see cref="Magic"/>, this lane byte, a
-        /// big-endian u32 length H, H bytes of the envelope's UTF-8 JSON, then the
-        /// points. In the JSON, a packed path's <c>states</c> is
-        /// <c>{"packedStates":n}</c>, and its n points follow the JSON in the order
-        /// the paths appear, each point <see cref="PackedStateDoubles"/>
-        /// little-endian IEEE-754 doubles: <c>ut, x, y, z, vx, vy, vz</c>. A path
-        /// with a non-finite value or an orientation stays a JSON array. The server
-        /// sends this lane only to a connection whose opening request named
-        /// <see cref="PackedStatesQuery"/>=1 in its query.
-        /// </summary>
-        public const byte LanePackedReply = 0x03;
-
-        /// <summary>Magic, lane and the four length bytes of a packed reply, before its JSON.</summary>
-        public const int PackedReplyPrefixBytes = 6;
-
-        /// <summary>How many doubles one packed point holds.</summary>
-        public const int PackedStateDoubles = 7;
-
-        /// <summary>
-        /// The query parameter a client sets to 1 on the WebSocket URL it opens to
-        /// say it reads packed replies. A connection that does not set it receives
-        /// every reply as JSON.
-        /// </summary>
-        public const string PackedStatesQuery = "packed";
 
         /// <summary>
         /// The longest JSON header the 16-bit length field can express. The

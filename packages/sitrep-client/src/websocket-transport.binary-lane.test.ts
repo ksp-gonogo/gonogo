@@ -39,15 +39,18 @@ interface FixtureCase {
  * `import.meta.url`: this suite runs under jsdom, where `import.meta.url` is
  * an `http:` URL and `fileURLToPath` refuses it.
  */
-function fixturePath(file = "binary-frame.json"): string {
+function fixturePath(): string {
   let directory = process.cwd();
   for (;;) {
-    const candidate = resolve(directory, "mod/golden-fixtures", file);
+    const candidate = resolve(
+      directory,
+      "mod/golden-fixtures/binary-frame.json",
+    );
     if (existsSync(candidate)) return candidate;
     const parent = dirname(directory);
     if (parent === directory) {
       throw new Error(
-        `could not find mod/golden-fixtures/${file} walking up from ${process.cwd()}`,
+        `could not find mod/golden-fixtures/binary-frame.json walking up from ${process.cwd()}`,
       );
     }
     directory = parent;
@@ -345,7 +348,7 @@ describe("WebSocketTransport joining frame parts", () => {
   it("asks the mod for parts when it opens the socket", () => {
     const { transport, socket } = mountTransport();
 
-    expect(socket.urls).toEqual(["ws://localhost:8090?parts=1&packed=1"]);
+    expect(socket.urls).toEqual(["ws://localhost:8090?parts=1"]);
 
     transport.dispose();
   });
@@ -398,54 +401,5 @@ describe("WebSocketTransport joining frame parts", () => {
     ).toEqual(fixture.segmentsBase64);
 
     transport.dispose();
-  });
-});
-
-/* The mod's own bytes for one `system.trajectory.fromState` reply in both forms, written by PackedPathReplyTests. */
-const replyForms = readReplyForms(
-  JSON.parse(readFileSync(fixturePath("packed-reply.json"), "utf8")),
-);
-
-function readReplyForms(read: unknown): { json: string; packed: string } {
-  if (
-    typeof read === "object" &&
-    read !== null &&
-    "json" in read &&
-    typeof read.json === "string" &&
-    "packed" in read &&
-    typeof read.packed === "string"
-  )
-    return { json: read.json, packed: read.packed };
-  throw new Error("packed-reply.json does not hold both forms of a reply");
-}
-
-function delivered(...frames: unknown[]) {
-  const { transport, socket, messages } = mountTransport();
-  for (const frame of frames) socket.deliver(frame);
-  transport.dispose();
-  return messages;
-}
-
-describe("WebSocketTransport reading a packed reply", () => {
-  const packed = bytesOf(replyForms.packed);
-  const json = delivered(bytesOf(replyForms.json).buffer);
-
-  it("delivers the message the JSON form delivers, value for value", () => {
-    expect(json).toHaveLength(1);
-    expect(delivered(packed.slice().buffer)).toStrictEqual(json);
-  });
-
-  it("reads one sent in parts", () => {
-    expect(delivered(...partsOf(packed, 100))).toStrictEqual(json);
-  });
-
-  it("drops one cut short, and says so", () => {
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    expect(delivered(packed.slice(0, -8).buffer)).toEqual([]);
-    expect(warned).toHaveBeenCalledWith(
-      expect.stringContaining("fewer points than it names"),
-    );
-    warned.mockRestore();
   });
 });

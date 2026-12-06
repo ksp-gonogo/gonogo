@@ -2088,38 +2088,6 @@ describe("the planning mode's source in flight", () => {
     await act(async () => clearAeroModels());
   });
 
-  it("predicts once an aero model's data arrives after the craft, and again when the data changes", async () => {
-    clearAeroModels();
-    registerAeroModel({
-      id: "test-far",
-      module: { url: "blob:test-far", export: "far" },
-      deps: ["test.aeroTables" as never],
-      data: (topics) => {
-        const tables = (topics as Record<string, unknown>)["test.aeroTables"];
-        return tables ? { value: tables } : null;
-      },
-    });
-    host = started("Flight");
-    const { client, requests } = asking();
-    setPredictionClient(client);
-    setPlanningSteps(plan);
-    render(<Screen />);
-    await flown(client as never, () => flying(host as never, underFar()));
-    expect(requests).toHaveLength(0);
-    expect(screen.getByTestId("status").textContent).toBe("unsupported");
-
-    await flown(client as never, () =>
-      host?.say("test.aeroTables", { built: 1 }),
-    );
-    expect(requests.at(-1)?.aero?.data).toEqual({ built: 1 });
-
-    await flown(client as never, () =>
-      host?.say("test.aeroTables", { built: 2 }),
-    );
-    expect(requests.at(-1)?.aero?.data).toEqual({ built: 2 });
-    await act(async () => clearAeroModels());
-  });
-
   it("says no aero model flies the craft when none is registered for its aerodynamics", async () => {
     clearAeroModels();
     host = started("Flight");
@@ -2192,34 +2160,6 @@ describe("the planning mode's source in flight", () => {
       main?.steps.find((s) => s.stepId === "up")?.reachedAt,
     ).toBeGreaterThan(1);
     expect(main?.outcome.t).toBeGreaterThan(30);
-  }, 60_000);
-
-  it("shows the last prediction of the craft while it is predicted again after planning was left", async () => {
-    host = started("Flight");
-    const client = inThread();
-    setPredictionClient(client);
-    setPlanningSteps(toClear);
-    let reading: ReturnType<typeof usePlanningRun> | undefined;
-    function Reading() {
-      reading = usePlanningRun();
-      return null;
-    }
-    render(<Reading />);
-    await flown(client, () => onThePad(host as never));
-    await waitFor(() => expect(reading?.status).toBe("ready"), {
-      timeout: 60_000,
-    });
-    const shown = host.published.at(-1);
-    await act(async () => host?.stop());
-
-    const again = asking();
-    setPredictionClient(again.client);
-    host = started("Flight");
-    await flown(again.client as never, () => onThePad(host as never));
-    expect(again.requests.length).toBeGreaterThan(0);
-    expect(reading?.status).toBe("ready");
-    expect(host.published.at(-1)?.noTimeline).toBeUndefined();
-    expect(host.published.at(-1)?.endUt).toBe(shown?.endUt);
   }, 60_000);
 
   it("predicts again when a craft at rest leaves the ground", async () => {

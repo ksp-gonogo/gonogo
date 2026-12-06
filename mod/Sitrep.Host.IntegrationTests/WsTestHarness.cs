@@ -241,11 +241,11 @@ namespace Sitrep.Host.IntegrationTests
             /// <summary>What ended the receive pump, when that was anything but this client's own disposal or the server closing the socket.</summary>
             private volatile Exception? _pumpFault;
 
-            public static async Task<TestClient> ConnectAsync(int port, TimeSpan timeout, string query = "")
+            public static async Task<TestClient> ConnectAsync(int port, TimeSpan timeout)
             {
                 var client = new TestClient();
                 using var connectCts = new CancellationTokenSource(timeout);
-                await client._socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/{query}"), connectCts.Token);
+                await client._socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), connectCts.Token);
                 client._pumpThread = new Thread(client.PumpLoop)
                 {
                     IsBackground = true,
