@@ -395,7 +395,7 @@ namespace Gonogo.KSP
             host.AddChannelSource(VesselViewProvider.SurfaceTopic, VesselViewProvider.BuildSurfaceWire);
             host.AddChannelSource(VesselViewProvider.LandingTopic, VesselViewProvider.BuildLandingWire);
             host.AddChannelSource(VesselViewProvider.LightTopic, VesselViewProvider.BuildLightWire);
-            host.AddChannelSource(VesselPartsViewProvider.PartsTopic, VesselPartsViewProvider.BuildPartsWire);
+            host.AddChannelSource(VesselPartsViewProvider.PartsTopic, new VesselPartsHold().BuildWire);
             host.AddChannelSource(StageDeltaVViewProvider.StagesTopic, StageDeltaVViewProvider.BuildStages);
             host.AddChannelSource(StageDeltaVViewProvider.SummaryTopic, StageDeltaVViewProvider.BuildSummary);
 
