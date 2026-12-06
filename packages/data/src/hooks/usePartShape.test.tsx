@@ -100,4 +100,69 @@ describe("usePartShape", () => {
       expect(screen.getByText("meshes:1 triangles:2")).toBeTruthy(),
     );
   });
+
+  it("keeps a shape for the session: a remount shows it without asking the mod again", async () => {
+    const t = new StubTransport();
+    const client = new TelemetryClient(t);
+    const topic = partShapeTopic("liquidEngine2");
+    const mount = () =>
+      render(
+        <TelemetryProvider client={client}>
+          <ShapeProbe shapeKey="liquidEngine2" />
+        </TelemetryProvider>,
+      );
+    const first = mount();
+    act(() => {
+      t.emit(topic, WIRE);
+    });
+    await waitFor(() =>
+      expect(screen.getByText("meshes:1 triangles:2")).toBeTruthy(),
+    );
+    expect(t.isSubscribed(topic)).toBe(false);
+
+    first.unmount();
+    act(() => {
+      t.emit("vessel.flight", { altitudeAsl: 1 }, { validAt: 500 });
+    });
+    const second = mount();
+
+    await waitFor(() =>
+      expect(screen.getByText("meshes:1 triangles:2")).toBeTruthy(),
+    );
+    expect(t.isSubscribed(topic)).toBe(false);
+    second.unmount();
+  });
+
+  it("asks for a shape again after a quickload, and shows the one the mod sends on the new timeline", async () => {
+    const t = new StubTransport();
+    const client = new TelemetryClient(t);
+    const topic = partShapeTopic("liquidEngine2");
+    const view = render(
+      <TelemetryProvider client={client}>
+        <ShapeProbe shapeKey="liquidEngine2" />
+      </TelemetryProvider>,
+    );
+    client.subscribe("vessel.flight", () => {});
+    act(() => {
+      t.emit(topic, WIRE, { timelineEpoch: 1 });
+    });
+    await waitFor(() =>
+      expect(screen.getByText("meshes:1 triangles:2")).toBeTruthy(),
+    );
+    expect(t.isSubscribed(topic)).toBe(false);
+
+    act(() => {
+      t.emit("vessel.flight", { altitudeAsl: 1 }, { timelineEpoch: 2 });
+    });
+    expect(t.isSubscribed(topic)).toBe(true);
+    act(() => {
+      t.emit(topic, WIRE, { timelineEpoch: 2 });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText("meshes:1 triangles:2")).toBeTruthy(),
+    );
+    expect(t.isSubscribed(topic)).toBe(false);
+    view.unmount();
+  });
 });
