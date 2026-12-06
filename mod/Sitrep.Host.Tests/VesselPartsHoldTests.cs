@@ -100,6 +100,61 @@ namespace Sitrep.Host.Tests
             Assert.Equal(2, Sends(new[] { Craft(290, before), Craft(290, after) }));
         }
 
+        private static KspSnapshot Posed(double shift, double ring = 1.25, double pivot = 0.5)
+        {
+            var craft = Craft(290, 150);
+            var vessel = (Dictionary<string, object?>)craft.Values["vessel"]!;
+            var part = (Dictionary<string, object?>)((List<object?>)vessel["topology"]!)[0]!;
+            part["shape"] = "launchClamp1";
+            part["shapePoses"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["mesh"] = "tower",
+                    ["shown"] = true,
+                    ["transform"] = new double[] { 1, 0, 0, 0, 0, 1, 0, -3.2 + shift, 0, 0, 1, 0 },
+                },
+            };
+            part["fairing"] = new Dictionary<string, object?>
+            {
+                ["pivot"] = new double[] { 0, pivot, 0 },
+                ["axis"] = new double[] { 0, 1, 0 },
+                ["rings"] = new double[] { 0, ring, 2, 0.4 },
+            };
+            return craft;
+        }
+
+        [Fact]
+        public void ACraftAtRestWithAMovedMeshAndAFairingIsSentOnce()
+        {
+            var ticks = new List<KspSnapshot>();
+            for (var i = 0; i < 60; i++)
+            {
+                ticks.Add(Posed(i % 2 == 0 ? 0 : 1e-4, 1.25, 0.5 + 1e-6 * (i % 3)));
+            }
+
+            Assert.Equal(1, Sends(ticks));
+        }
+
+        [Theory]
+        [InlineData(0.01, 1.25, 0.5)]
+        [InlineData(0.0, 1.3, 0.5)]
+        [InlineData(0.0, 1.25, 0.51)]
+        public void AMeshThatMovesOrAFairingThatChangesIsSentAtOnce(double shift, double ring, double pivot)
+        {
+            Assert.Equal(2, Sends(new[] { Posed(0), Posed(shift, ring, pivot) }));
+        }
+
+        [Fact]
+        public void AMeshGoingBackToItsRestPlaceIsSent()
+        {
+            var back = Posed(0);
+            var vessel = (Dictionary<string, object?>)back.Values["vessel"]!;
+            ((Dictionary<string, object?>)((List<object?>)vessel["topology"]!)[0]!)["shapePoses"] = null;
+
+            Assert.Equal(2, Sends(new[] { Posed(0), back }));
+        }
+
         [Fact]
         public void ACraftGoneIsSentAndNotHeld()
         {

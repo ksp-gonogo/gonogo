@@ -9,8 +9,10 @@ namespace Sitrep.Host
     /// until some part reading moves from it by more than that reading's
     /// resolution, so a craft doing nothing new sends no new part tree. Part
     /// temperatures resolve to 1 K, resource amounts to 0.01 units or a ten
-    /// thousandth of the tank, and flows to one percent. A tank reaching empty or
-    /// full, a flow starting or stopping, and any other difference are sent at once.
+    /// thousandth of the tank, flows to one percent, and a coordinate (a place,
+    /// a size, a direction, an element of a moved mesh's matrix or of a fairing's
+    /// rings) to 0.2 mm. A tank reaching empty or full, a flow starting or
+    /// stopping, and any other difference are sent at once.
     /// </summary>
     public sealed class VesselPartsHold
     {
@@ -19,6 +21,9 @@ namespace Sitrep.Host
         private const double AmountShareOfTank = 1e-4;
         private const double FlowShare = 0.01;
         private const double FlowResolution = 1e-4;
+
+        /* Metres, or unitless in a direction or a matrix. A mesh's matrix is rounded to 1e-4 where it is read, so a reading on a rounding edge steps by that much with nothing moving. */
+        private const double CoordinateResolution = 2e-4;
 
         private object? _held;
 
@@ -73,10 +78,32 @@ namespace Sitrep.Host
                 return true;
             }
 
+            if (held is IList<double> numbers)
+            {
+                if (next is not IList<double> others || numbers.Count != others.Count)
+                {
+                    return false;
+                }
+
+                for (var i = 0; i < numbers.Count; i++)
+                {
+                    if (!(Math.Abs(others[i] - numbers[i]) < CoordinateResolution))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
             if (held is double from && next is double to)
             {
                 switch (key)
                 {
+                    case "x":
+                    case "y":
+                    case "z":
+                        return Math.Abs(to - from) < CoordinateResolution;
                     case "currentTemp":
                     case "skinTemp":
                         return Math.Abs(to - from) < TemperatureResolutionKelvin;
