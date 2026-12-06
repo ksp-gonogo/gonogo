@@ -341,6 +341,26 @@ const START: State = {
 };
 let state: State = START;
 
+/** A finished prediction of the flying craft, held while nothing flies planning. */
+interface Parked {
+  /** The craft, its launch and the plan it was flown for. */
+  of: string;
+  baseUt: number;
+  state: Partial<State>;
+  output: ModeSourceOutput;
+  resources: PlanningResources | undefined;
+  pilotEvents: readonly PlanningPilotEvent[] | undefined;
+}
+let parked: Parked | undefined;
+
+const parkedFor = (identity: FlightHeard["identity"]) =>
+  JSON.stringify([
+    identity?.vesselId,
+    num(identity?.launchUt),
+    state.steps,
+    state.firstStep,
+  ]);
+
 /** How long the craft and plan must stand unchanged, in milliseconds, before a new prediction is flown for them while another is on show or flying. */
 export const PLANNING_SETTLE_MS = 500;
 let settleMs = PLANNING_SETTLE_MS;
@@ -3885,6 +3905,22 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   const biomes = watchBiomes(watch, () => look());
   const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
 
+  /*
+   * The prediction held from the last time planning flew this craft stands
+   * until the new one replaces it. A game time before the one it started at
+   * means a game was loaded, and it is let go.
+   */
+  const unpark = (identity: FlightHeard["identity"], orbitAt: number) => {
+    const held = parked;
+    parked = undefined;
+    if (!held || held.of !== parkedFor(identity) || orbitAt < held.baseUt)
+      return;
+    set(held.state);
+    setPlanningResources(held.resources);
+    setPlanningPilotEvents(held.pilotEvents);
+    publish(held.output);
+  };
+
   const look = () => {
     if (stopped) return;
     const { orbit, orbitAt, parts, model, structure, bodies, identity } = heard;
@@ -3909,6 +3945,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       return;
     /* The craft's identity names it in the predicted frames, and a plan applied to it is found by that name. */
     if (!bodies || !identity) return;
+    if (parked) unpark(identity, orbitAt);
     const vessels = targetVesselsOf(heard.catalog, bodies, steps);
     noteSettles(models.build());
     const named = modelsNameBiomes(models.build())
@@ -4127,6 +4164,24 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     resay = undefined;
     endRound?.();
     for (const release of releases) release();
+    if (state.run.status === "ready" && onShow && !onShow.forming)
+      parked = {
+        of: parkedFor(heard.identity),
+        baseUt: state.startUt,
+        state: {
+          run: state.run,
+          gaps: state.gaps,
+          coastGaps: state.coastGaps,
+          centre: state.centre,
+          landing: state.landing,
+          startUt: state.startUt,
+          contacts: state.contacts,
+          flownFor: state.flownFor,
+        },
+        output: onShow,
+        resources,
+        pilotEvents,
+      };
     set({
       run: { status: "none" },
       gaps: NO_GAPS,
@@ -4240,6 +4295,7 @@ registerModeSource(PLANNING_MODE, { start });
 
 /** Puts planning mode back as it starts, for a test. */
 export function resetPlanningRun(): void {
+  parked = undefined;
   client = undefined;
   terrain = undefined;
   groundUnder = relayGround(undefined);
