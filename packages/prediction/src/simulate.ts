@@ -408,6 +408,48 @@ function lastOrbitEnd(
   return t + 2 * Math.PI * Math.sqrt((orbit.sma * orbit.sma * orbit.sma) / mu);
 }
 
+/** Seconds a step waits on a script that is still running, while the craft coasts about one body on a closed orbit clear of the air, before the run ends. One orbit where that is longer. */
+export const SCRIPT_WAIT_LIMIT = 6 * 3_600;
+
+/** A step waiting on a running script, and since when the craft has coasted through the wait about one body. */
+interface ScriptWait {
+  step: string;
+  body: string;
+  since: number;
+}
+
+/* The wait on a running script as of this look, begun again by thrust, by another body, or by leaving a closed orbit clear of the air. */
+function scriptWaitAt(
+  was: ScriptWait | undefined,
+  step: string | undefined,
+  at: {
+    t: number;
+    body: string;
+    thrusting: boolean;
+    orbit: ReturnType<typeof orbitOf>;
+    depth: number;
+  },
+): ScriptWait | undefined {
+  const { t, body, thrusting, orbit, depth } = at;
+  if (step === undefined || thrusting) return undefined;
+  if (orbit.ecc >= 1 || orbit.periapsis <= depth) return undefined;
+  return was?.step === step && was.body === body
+    ? was
+    : { step, body, since: t };
+}
+
+const waitedOut = (wait: ScriptWait, t: number, sma: number, mu: number) =>
+  t - wait.since >= Math.max(SCRIPT_WAIT_LIMIT, orbitPeriod(sma, mu));
+
+/* A run that ends in the air or in space with a step still waited on from a running script says so. */
+const scriptStillRunning = (
+  outcome: RunOutcome,
+  waiting: boolean,
+): RunOutcome =>
+  waiting && outcome.kind === "flying"
+    ? { ...outcome, scriptRunning: true }
+    : outcome;
+
 /** Seconds of flight between two reports a run makes of how far it has flown. */
 export const FLOWN_EVERY = 5;
 
@@ -1138,7 +1180,7 @@ async function flyOnce(
       rollUp,
     },
     ...{ maxPitchUp, tailStruck, fastFor, travelled, nextProfile },
-    ...{ flownThrottle, heldThrottle, lastOrbitTo },
+    ...{ flownThrottle, heldThrottle, lastOrbitTo, scriptWait },
     ...{ liftedAt, liftedSpeed, liftOffSpeed, massNow },
     effects: new Set(effects),
     aims: new Map(aims),
@@ -1188,7 +1230,7 @@ async function flyOnce(
     ({ rolling, along, groundSpeed, pitchUp, pitchRate } = saved);
     ({ pivot, ahead, rollUp, maxPitchUp, tailStruck } = saved);
     ({ fastFor, travelled, nextProfile, liftedAt } = saved);
-    ({ flownThrottle, heldThrottle, lastOrbitTo } = saved);
+    ({ flownThrottle, heldThrottle, lastOrbitTo, scriptWait } = saved);
     ({ liftedSpeed, liftOffSpeed, massNow } = saved);
     nodeAhead.clear();
     for (const [id, read] of saved.nodeAhead) nodeAhead.set(id, read);
@@ -1442,6 +1484,7 @@ async function flyOnce(
   let followed = false;
   /* When a run left to a script alone ends, if it has not by then. */
   let lastOrbitTo: number | undefined;
+  let scriptWait: ScriptWait | undefined;
   /* A millisecond: an epoch closer than this to the run's start is the same moment. */
   const SAME_INSTANT = 1e-3;
   const uncarried =
@@ -1618,6 +1661,16 @@ async function flyOnce(
       (run as Partial<LeftToScript>).leftToScript === true,
       { t, orbit, depth, mu: body.mu },
     );
+    scriptWait = scriptWaitAt(
+      scriptWait,
+      (run as Partial<LeftToScript>).heldOnScript,
+      { t, body: body.name, thrusting, orbit, depth },
+    );
+    if (scriptWait && waitedOut(scriptWait, t, orbit.sma, body.mu)) {
+      outcome = { kind: "flying", t };
+      if (await rewound()) continue;
+      break;
+    }
     let looked: PathedState | undefined;
     let stagedNow = false;
     if (t >= nextAsk && !run.finished && !run.error && controlled) {
@@ -3076,11 +3129,14 @@ async function flyOnce(
     stages,
     ...(parachutes.length > 0 ? { parachutes } : {}),
     apex,
-    outcome:
+    outcome: scriptStillRunning(
       outcome ??
-      (flying?.resting && onPad
-        ? { kind: "resting", t }
-        : { kind: "flying", t }),
+        (flying?.resting && onPad
+          ? { kind: "resting", t }
+          : { kind: "flying", t }),
+      error === undefined &&
+        (run as Partial<LeftToScript>).heldOnScript !== undefined,
+    ),
     steps: plan.steps.map((step, i) => {
       /* A step flown while a model takes the craft's controls away is not met: the flight did not do what the plan asked of it. A launch is the exception: it asks for a height, which an unsteered craft under thrust still reaches, and the steps after it carry what needs steering. */
       const [before] = plan.steps

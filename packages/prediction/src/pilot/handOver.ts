@@ -110,6 +110,8 @@ export interface LeftToScript {
   readonly leftToScript: boolean;
   /** True where the plan is stalled on the script's and no script is going to stage, so a craft at rest on the ground stays there. */
   readonly stuck: boolean;
+  /** The step still to be met while a script that may yet go on holds the plan at it, or keeps from the plan's pilot a control that step needs. */
+  readonly heldOnScript: string | undefined;
 }
 
 class Scheduled implements PilotRun, LeftToScript {
@@ -221,16 +223,36 @@ class Scheduled implements PilotRun, LeftToScript {
     return planDone && (!this.alongside || this.lead.finished);
   }
 
-  get leftToScript(): boolean {
-    if (!this.alongside || this.lead.finished || this.lead.error !== undefined)
-      return false;
-    /* Core follows an orbit on after the plan's last step, which is no step of the plan's. */
-    const current = this.segments.find(
+  private get scriptRuns(): boolean {
+    return (
+      this.alongside && !this.lead.finished && this.lead.error === undefined
+    );
+  }
+
+  /* The stretch with a step still to be met. Core follows an orbit on after the plan's last step, which is no step of the plan's. */
+  private get unmet(): Segment | undefined {
+    return this.segments.find(
       (s) => !this.done(s) && !s.ids.every((id) => this.reached.has(id)),
     );
+  }
+
+  private blockedByScript(segment: Segment): boolean {
+    return segment.kind === "lead" || this.stoodOff;
+  }
+
+  get leftToScript(): boolean {
+    if (!this.scriptRuns) return false;
+    const current = this.unmet;
     if (current === undefined) return true;
-    const blocked = current.kind === "lead" || this.stoodOff;
-    return blocked && this.lead.stalled === true;
+    return this.blockedByScript(current) && this.lead.stalled === true;
+  }
+
+  get heldOnScript(): string | undefined {
+    if (!this.scriptRuns || this.lead.stalled === true) return undefined;
+    const current = this.unmet;
+    if (current === undefined || !this.blockedByScript(current))
+      return undefined;
+    return current.ids.find((id) => !this.reached.has(id));
   }
 
   get stuck(): boolean {

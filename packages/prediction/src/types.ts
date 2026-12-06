@@ -638,7 +638,12 @@ export type RunOutcome =
       /** Degrees. */
       inclination: number;
     }
-  | { kind: "flying"; t: number }
+  | {
+      kind: "flying";
+      t: number;
+      /** Present when the run ended with a step still waiting on a script that had not finished. */
+      scriptRunning?: true;
+    }
   | {
       /** The craft was held at rest on the ground from a `resting` start and nothing in the run lifted it. */
       kind: "resting";

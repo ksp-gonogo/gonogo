@@ -382,7 +382,9 @@ function endedAs(outcome: Extract<StepMiss, { outcome: unknown }>["outcome"]) {
         ? `ended in orbit, periapsis ${writeQuantity(value("m", outcome.periapsis).in("km"))}`
         : "ended on an escape path";
     case "flying":
-      return "was still flying when it ended";
+      return outcome.scriptRunning
+        ? "ended with a script still running"
+        : "was still flying when it ended";
     case "resting":
       return "never left the ground";
     case "off-runway":
