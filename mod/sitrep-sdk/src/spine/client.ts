@@ -482,11 +482,25 @@ function stampedAsSent(
 }
 
 /**
- * The namespaces of a body's surface map and biome map. The mod sends one once
- * per subscription and it is the same for as long as the game runs, megabytes
- * of it, so the client holds it and never asks for it twice.
+ * The namespaces the mod keeps one value in per Topic for as long as the game
+ * runs: a body's surface map, its biome map, and the shape of one kind of
+ * part. The mod sends the value once per subscription and it never changes, so
+ * the client holds it and does not ask for it again on a new connection, a
+ * new reader or a change of command centre.
  */
-const HELD_ONCE_PREFIXES = ["bodies.texture.", "bodies.biomes."];
+const HELD_ONCE_PREFIXES = [
+  "bodies.texture.",
+  "bodies.biomes.",
+  "parts.shape.",
+];
+
+/**
+ * The held-once namespaces read through a store. A store drops a reading from
+ * the timeline before a quickload, and the mod sends its kept values again on
+ * the new one, so these are asked for once more when the timeline changes. The
+ * body maps are handed straight to their readers and stay.
+ */
+const ASKED_AGAIN_ON_A_NEW_TIMELINE = ["parts.shape."];
 
 function isHeldOnce(topic: string): boolean {
   return HELD_ONCE_PREFIXES.some((prefix) => topic.startsWith(prefix));
@@ -510,6 +524,8 @@ export class TelemetryClient {
    * after its last subscriber leaves, so the next one is answered from it.
    */
   private readonly heldOnce = new Set<string>();
+  /** The newest timeline any frame has named, which held-once values read through a store are held for. */
+  private heldOnceEpoch = 0;
   /** The last payload this connection delivered of each Topic with fields sent only on change, which a later frame's unchanged fields are taken from. */
   private readonly lastDeliveredWithHeldFields = new Map<string, unknown>();
   /** The `Meta` of the frame that carried each topic's `lastValues` entry, so a value replayed on subscribe says which sample it is. */
@@ -1980,12 +1996,14 @@ export class TelemetryClient {
       return;
     }
     if (message.type !== "stream-data") return;
+    this.askAgainOnANewTimeline(message.meta);
     this.ingestTopicPayload(
       message.topic,
       message.payload,
       message.meta,
       replayed,
     );
+    this.holdOnce(message.topic);
   }
 
   /** Lets a held-once Topic go on the wire now that its value is here, and keeps the value. */
@@ -1997,6 +2015,34 @@ export class TelemetryClient {
     this.sentTiers.delete(topic);
     this.transport.send({ type: "unsubscribe", topic });
     this.ownership?.noteReleased(topic);
+  }
+
+  /**
+   * On the first frame of a newer timeline, lets go of every held-once value
+   * read through a store: one with a reader is subscribed again, so the mod
+   * sends it on the new timeline, and one with none is asked for by its next
+   * reader.
+   */
+  private askAgainOnANewTimeline(meta: Meta): void {
+    const epoch = meta.timelineEpoch ?? 0;
+    if (epoch <= this.heldOnceEpoch) return;
+    this.heldOnceEpoch = epoch;
+    for (const topic of [...this.heldOnce]) {
+      if (!ASKED_AGAIN_ON_A_NEW_TIMELINE.some((p) => topic.startsWith(p))) {
+        continue;
+      }
+      this.heldOnce.delete(topic);
+      if (this.subscribers.has(topic)) {
+        this.transport.send({ type: "subscribe", topic });
+        this.ownership?.noteSubscribeSent(topic);
+        this.syncRate(topic);
+        continue;
+      }
+      this.lastValues.delete(topic);
+      this.lastMetas.delete(topic);
+      this.lastPoints.delete(topic);
+      this.newestRaw.delete(topic);
+    }
   }
 
   /** Whether a sample is at least as new as the newest this topic has surfaced, recording it when it is. */

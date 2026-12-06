@@ -52,6 +52,16 @@ function map(topic: string, png: Uint8Array): ServerMessage {
   };
 }
 
+/** A JSON reading of `topic` on the timeline numbered `timelineEpoch`. */
+function reading(topic: string, timelineEpoch: number): ServerMessage {
+  return {
+    type: "stream-data",
+    topic,
+    payload: { name: topic },
+    meta: makeMeta({ validAt: 10, timelineEpoch }),
+  };
+}
+
 const KERBIN = "bodies.texture.Kerbin";
 const BIOMES = "bodies.biomes.Kerbin";
 
@@ -140,6 +150,21 @@ describe("a body's map, which the mod sends once and which never changes while t
     client.dispose();
   });
 
+  it("stays held across a quickload, with nothing asked of the mod", () => {
+    const transport = new RecordingTransport();
+    const client = new TelemetryClient(transport);
+    const png = new Uint8Array([1]);
+
+    client.subscribe(KERBIN, () => {});
+    client.subscribe("vessel.flight", () => {});
+    transport.deliver(map(KERBIN, png));
+    transport.deliver(reading("vessel.flight", 2));
+
+    expect(transport.wire(KERBIN)).toEqual(["subscribe", "unsubscribe"]);
+    expect(client.getValue(KERBIN)).toEqual([png]);
+    client.dispose();
+  });
+
   it("leaves every other Topic subscribed after its first frame", () => {
     const transport = new RecordingTransport();
     const client = new TelemetryClient(transport);
@@ -148,6 +173,70 @@ describe("a body's map, which the mod sends once and which never changes while t
     transport.deliver(map("commcast.radio", new Uint8Array([1])));
 
     expect(transport.wire("commcast.radio")).toEqual(["subscribe"]);
+    client.dispose();
+  });
+});
+
+describe("the shape of a kind of part, which the mod sends once and which a store reads", () => {
+  const SHAPE = "parts.shape.fuelTank";
+
+  it("is let go on the wire as soon as it arrives and answers a later reader from the copy held", () => {
+    const transport = new RecordingTransport();
+    const client = new TelemetryClient(transport);
+
+    const leave = client.subscribe(SHAPE, () => {});
+    transport.deliver(reading(SHAPE, 1));
+    leave();
+    const heard = vi.fn();
+    client.subscribe(SHAPE, heard);
+
+    expect(heard).toHaveBeenCalledOnce();
+    expect(transport.wire(SHAPE)).toEqual(["subscribe", "unsubscribe"]);
+    client.dispose();
+  });
+
+  it("is asked for again by its reader when a quickload starts a new timeline, once", () => {
+    const transport = new RecordingTransport();
+    const client = new TelemetryClient(transport);
+
+    client.subscribe(SHAPE, () => {});
+    client.subscribe("vessel.flight", () => {});
+    transport.deliver(reading(SHAPE, 1));
+    transport.deliver(reading("vessel.flight", 2));
+    transport.deliver(reading("vessel.flight", 2));
+    expect(transport.wire(SHAPE)).toEqual([
+      "subscribe",
+      "unsubscribe",
+      "subscribe",
+    ]);
+
+    transport.deliver(reading(SHAPE, 2));
+    expect(transport.wire(SHAPE)).toEqual([
+      "subscribe",
+      "unsubscribe",
+      "subscribe",
+      "unsubscribe",
+    ]);
+    client.dispose();
+  });
+
+  it("is forgotten on a new timeline when nothing reads it, so its next reader asks the mod", () => {
+    const transport = new RecordingTransport();
+    const client = new TelemetryClient(transport);
+
+    client.subscribe(SHAPE, () => {})();
+    const leave = client.subscribe(SHAPE, () => {});
+    transport.deliver(reading(SHAPE, 1));
+    leave();
+    client.subscribe("vessel.flight", () => {});
+    transport.deliver(reading("vessel.flight", 2));
+    expect(client.getValue(SHAPE)).toBeUndefined();
+
+    client.subscribe(SHAPE, () => {});
+    expect(transport.wire(SHAPE).slice(-1)).toEqual(["subscribe"]);
+    expect(transport.wire(SHAPE).filter((m) => m === "subscribe")).toHaveLength(
+      3,
+    );
     client.dispose();
   });
 });
