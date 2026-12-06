@@ -14714,6 +14714,14 @@ export interface DockAlignment
 	*/
 	targetTranslating?: boolean | null;
 	/**
+	* The targeted port's docking axis (its forward) as a unit vector in the
+	* game's scene axes, as `DockAlignment.ownPortForward` gives the own port's.
+	* With it and `DockAlignment.forwardDot` the angle between the two ports can
+	* be followed as the craft turn. Null only when the targeted port's transform
+	* was unavailable this tick.
+	*/
+	targetPortForward?: Vec3Of<"1"> | null;
+	/**
 	* How the own craft turns, as a rotation vector in the game's scene axes (the
 	* axes `DockAlignment.ownPortRight` is given in): its direction is the axis of
 	* the turn by the right-hand rule and its length the turn rate, in revolutions
