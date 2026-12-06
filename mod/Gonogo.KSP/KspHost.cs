@@ -3304,7 +3304,23 @@ namespace Gonogo.KSP
                 ["targetSasOn"] = targetLoaded ? (bool?)targetPort.vessel.ActionGroups[KSPActionGroup.SAS] : null,
                 ["targetSasMode"] = targetLoaded && targetPort.vessel.Autopilot != null ? targetPort.vessel.Autopilot.Mode.ToString() : null,
                 ["targetTranslating"] = targetLoaded ? (bool?)DockingModel.AnyTranslation(targetPort.vessel.ctrlState.X, targetPort.vessel.ctrlState.Y, targetPort.vessel.ctrlState.Z) : null,
+                ["ownAngularVelocity"] = TurnRate(vessel),
+                ["targetAngularVelocity"] = targetLoaded ? TurnRate(targetPort.vessel) : null,
             };
+        }
+
+        /// <summary>The vessel's turn in the scene axes as a rotation vector in revolutions per minute, from its root part's body. Null where the body is not there.</summary>
+        private static double[]? TurnRate(Vessel vessel)
+        {
+            var body = vessel != null && vessel.rootPart != null ? vessel.rootPart.rb : null;
+            if (body == null)
+            {
+                return null;
+            }
+
+            var perMinute = 60.0 / (2.0 * Math.PI);
+            var w = body.angularVelocity;
+            return new double[] { w.x * perMinute, w.y * perMinute, w.z * perMinute };
         }
 
         private static double[] SceneAxis(Vector3 v) => new double[] { v.x, v.y, v.z };

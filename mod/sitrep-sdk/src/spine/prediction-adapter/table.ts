@@ -258,6 +258,8 @@ export const PREDICTION_FIELDS: {
     targetSasOn: not(OBSERVED),
     targetSasMode: not(OBSERVED),
     targetTranslating: not(OBSERVED),
+    ownAngularVelocity: not(OBSERVED),
+    targetAngularVelocity: not(OBSERVED),
     meta: META,
   },
   "comms.delay": {

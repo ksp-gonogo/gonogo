@@ -2698,6 +2698,27 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void BuildDockCarriesHowEachCraftTurns()
+        {
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                dock: new Dictionary<string, object?>
+                {
+                    ["relativePosition"] = new[] { 1.0, 2.0, 3.0 },
+                    ["relativeVelocity"] = new[] { 0.1, 0.2, 0.3 },
+                    ["distance"] = 3.74,
+                    ["ownAngularVelocity"] = new[] { 0.0, 1.5, 0.0 },
+                    ["targetAngularVelocity"] = new[] { 2.0, 0.0, -0.5 },
+                });
+
+            var dock = VesselViewProvider.BuildDock(snapshot);
+
+            Assert.Equal(1.5, dock!.OwnAngularVelocity!.Y);
+            Assert.Equal(2.0, dock.TargetAngularVelocity!.X);
+            Assert.Equal(-0.5, dock.TargetAngularVelocity.Z);
+        }
+
+        [Fact]
         public void BuildDockLeavesTheTargetsTurnReadsNullWhenTheGameDidNotReportThem()
         {
             var snapshot = SnapshotWith(
@@ -2716,6 +2737,8 @@ namespace Sitrep.Host.Tests
             Assert.Null(dock.TargetSasOn);
             Assert.Null(dock.TargetSasMode);
             Assert.Null(dock.OwnPortForward);
+            Assert.Null(dock.OwnAngularVelocity);
+            Assert.Null(dock.TargetAngularVelocity);
         }
 
         [Fact]
