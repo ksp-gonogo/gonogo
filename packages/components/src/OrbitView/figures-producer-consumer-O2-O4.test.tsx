@@ -73,6 +73,7 @@ describe("Orbit View figures: a craft under physics keeps every figure", () => {
     countdowns: { timeToAp?: number; timeToPe?: number },
     sampleUt: number,
     viewUt: number,
+    engines: number | undefined = undefined,
   ) {
     registerStockBodies();
     const stream = setupStreamFixture({
@@ -105,6 +106,8 @@ describe("Orbit View figures: a craft under physics keeps every figure", () => {
         },
         { quality: Quality.Loaded, validAt: sampleUt },
       );
+      if (engines !== undefined)
+        stream.emit("vessel.propulsion", { currentThrust: engines });
       stream.emit("vessel.identity", {
         vesselId: "v1",
         name: "Loaded Ship",
@@ -144,16 +147,14 @@ describe("Orbit View figures: a craft under physics keeps every figure", () => {
     expect(getValueCell(container, "t-Pe")).toBe("30min");
   });
 
-  it("runs them down by the view time elapsed since the sample", async () => {
-    // Sampled at UT 40, viewed at UT 100: both apsides are a minute nearer.
-    const container = await renderLoaded(
-      { timeToAp: 900, timeToPe: 1800 },
-      40,
-      100,
-    );
+  it("counts them from the conic at the view time, a minute past the sample, while the engines are off", async () => {
+    // Sampled at UT 40 at periapsis and viewed at UT 100: the apoapsis is half a period less a minute away.
+    const container = await renderLoaded({}, 40, 100, 0);
 
-    await waitFor(() => expect(getValueCell(container, "t-Ap")).toBe("14min"));
-    expect(getValueCell(container, "t-Pe")).toBe("29min");
+    await waitFor(() =>
+      expect(getValueCell(container, "t-Ap")).toBe("14min 40s"),
+    );
+    expect(getValueCell(container, "t-Pe")).toBe("30min 21s");
   });
 
   it("dashes the countdowns of a sample that carries none", async () => {

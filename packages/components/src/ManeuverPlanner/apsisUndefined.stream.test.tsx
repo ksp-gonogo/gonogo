@@ -7,7 +7,7 @@ import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ManeuverPlannerComponent } from "./index";
 
-/** Where the craft is under physics, KSP's own countdown to apoapsis is what the planner reads, so a near-circular orbit that scatters it sample to sample has no apsis to burn at. */
+/** Each sample is stamped with the instant the view is pinned at, so the countdown is the game's own at that instant and nothing carries it forward. Where the craft is under physics, KSP's own countdown to apoapsis is what the planner reads, so a near-circular orbit that scatters it sample to sample has no apsis to burn at. */
 
 function mount() {
   const fixture = setupStreamFixture({ pinnedUt: 90_000, suspendFrames: true });
@@ -49,7 +49,7 @@ function sample(
         timeToPe,
         horizon: ANALYTIC_UNBOUNDED_HORIZON,
       },
-      { quality: Quality.Loaded },
+      { quality: Quality.Loaded, validAt: 90_000 },
     );
   });
 }
