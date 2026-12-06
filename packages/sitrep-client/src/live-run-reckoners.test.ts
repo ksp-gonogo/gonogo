@@ -431,6 +431,7 @@ describe("vessel.dock, modelled by the live run", () => {
       relativePosition: { z: { magnitude: number } };
       relativeVelocity: { z: { magnitude: number } };
       distance: { magnitude: number };
+      forwardDot: { magnitude: number };
     }>("vessel.dock");
   }
 
@@ -486,8 +487,7 @@ describe("vessel.dock, modelled by the live run", () => {
       ...over,
     });
     if (reckoning.status !== "available") throw new Error("not available");
-    return (reckoning.value as unknown as { forwardDot: { magnitude: number } })
-      .forwardDot.magnitude;
+    return reckoning.value.forwardDot.magnitude;
   };
 
   /* A quarter turn about the scene's second axis over the 50 s the reading is shown at. */
