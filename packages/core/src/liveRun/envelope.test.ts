@@ -1,3 +1,4 @@
+import { publishedFigure } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
 import { ResidualEnvelope } from "./envelope";
 
@@ -105,5 +106,18 @@ describe("the measured spread of a live run", () => {
     envelope.record("air", 2, { altitudeAsl: 5 });
     envelope.clear();
     expect(envelope.spreadAt("air", 9)).toBeUndefined();
+  });
+
+  it("keeps the miss of a published field beside the figures of the run, by the field", () => {
+    const envelope = new ResidualEnvelope();
+    const figure = publishedFigure("science.lab", "storedScience");
+    envelope.record("coast", 10, { altitudeAsl: 2, [figure]: 0.05 });
+    envelope.record("coast", 30, { [figure]: 0.2 });
+    expect(envelope.spreadAt("coast", 20)).toEqual({
+      altitudeAsl: 2,
+      [figure]: 0.05,
+    });
+    expect(envelope.spreadAt("coast", 30)?.[figure]).toBe(0.2);
+    expect(envelope.export()[`coast\0${figure}`]).toHaveLength(2);
   });
 });

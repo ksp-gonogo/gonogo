@@ -34,10 +34,12 @@ import {
   type VesselTarget,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
+import { getPredictionModels } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
   type LiveRunState,
   onLiveRunAskedPast,
   onLiveRunRead,
+  publishedFigure,
   setLiveRun,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
@@ -271,6 +273,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     context.watch,
     TOPICS.map(([topic]) => topic),
     () => look(),
+    (topic, payload, validAt) => measurePublished(topic, payload, validAt),
   );
   let key: string | undefined;
   let craft: string | undefined;
@@ -571,7 +574,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ? {
             leadSeconds: outside.lead,
             outside: outside.figures.map((o) => {
-              const unit = FIGURE_UNITS[o.figure];
+              const unit =
+                FIGURE_UNITS[o.figure as keyof typeof FIGURE_UNITS] ?? "1";
               return {
                 figure: o.figure,
                 miss: writeQuantity(dynamicValue(unit, o.miss)),
@@ -995,6 +999,60 @@ export function startLiveRun(context: LiveRunContext): () => void {
       context.onRun?.(run);
     }
     return figures.length > 0 ? { lead, figures } : undefined;
+  };
+
+  /**
+   * Notes how far the run's store has been from each field a prediction model
+   * publishes of `topic`, for every entry of a list payload together. It
+   * measures and nothing more: a published field that misses never flies the
+   * run again.
+   */
+  const measurePublished = (
+    topic: string,
+    payload: unknown,
+    validAt: number | undefined,
+  ) => {
+    const rows = getPredictionModels().flatMap((model) =>
+      (model.publishes ?? []).filter((row) => row.topic === topic),
+    );
+    if (rows.length === 0 || payload == null) return;
+    const entries = Array.isArray(payload) ? payload : [payload];
+    const regime = regimeOf(
+      num(heard.flight?.altitudeAsl) ?? 0,
+      num(heard.control?.throttle) ?? 0,
+      AT_REST.has(Number(heard.identity?.situation)),
+    );
+    measure(
+      validAt,
+      () => {
+        const out: Record<string, number> = {};
+        for (const row of rows) {
+          for (const entry of entries as Record<string, unknown>[]) {
+            const name =
+              row.entryKey === undefined ? "" : entry?.[row.entryKey];
+            if (typeof name !== "string" || validAt === undefined) continue;
+            const field = entry?.[row.field];
+            const read = num(
+              typeof field === "object" &&
+                field !== null &&
+                "in" in field &&
+                typeof field.in === "function"
+                ? field.in(row.unit)
+                : field,
+            );
+            const modelled = current?.storeAt?.(
+              validAt,
+              typeof row.store === "function" ? row.store(name) : row.store,
+            );
+            if (read === undefined || modelled === undefined) continue;
+            const figure = publishedFigure(topic, row.field);
+            out[figure] = Math.max(out[figure] ?? 0, Math.abs(read - modelled));
+          }
+        }
+        return out as Residuals;
+      },
+      regime,
+    );
   };
 
   /**

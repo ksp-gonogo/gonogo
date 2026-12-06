@@ -455,7 +455,16 @@ export const FIGURES = [
   "labData",
 ] as const;
 
-export type Figure = (typeof FIGURES)[number];
+/** The figure of one field a prediction model publishes of a Topic: how far the run's amount has been from the amount read there. */
+export type PublishedFigure = `published:${string}`;
+
+export type Figure = (typeof FIGURES)[number] | PublishedFigure;
+
+/** The figure that measures how far the run misses `field` of `topic`, for every entry of a list payload together. */
+export const publishedFigure = (
+  topic: string,
+  field: string,
+): PublishedFigure => `published:${topic}:${field}`;
 
 /** The most each figure has differed so far at a lead time or nearer. A figure with no measurement is absent. */
 export type Spread = Readonly<Partial<Record<Figure, number>>>;
@@ -495,12 +504,15 @@ export function spreadOf(
   lead: number,
 ): Spread | undefined {
   const out: Partial<Record<Figure, number>> = {};
-  for (const figure of FIGURES) {
-    const kept = steps[`${regime}\0${figure}`];
-    if (!kept) continue;
+  const prefix = `${regime}\0`;
+  for (const [key, kept] of Object.entries(steps)) {
+    if (!key.startsWith(prefix)) continue;
     const nearer = kept.filter((s) => s.lead <= lead);
     if (nearer.length === 0) continue;
-    out[figure] = nearer.reduce((m, s) => Math.max(m, s.residual), 0);
+    out[key.slice(prefix.length) as Figure] = nearer.reduce(
+      (m, s) => Math.max(m, s.residual),
+      0,
+    );
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

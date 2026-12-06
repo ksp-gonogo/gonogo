@@ -1,5 +1,5 @@
 import {
-  FIGURES,
+  type FIGURES,
   type Figure,
   type RegimeInputs,
   type Spread,
@@ -28,14 +28,15 @@ export interface Outside {
 }
 
 /** The unit each figure's misses and spreads are in. */
-export const FIGURE_UNITS: Readonly<Record<Figure, string>> = {
-  altitudeAsl: "m",
-  orbitalSpeed: "m/s",
-  meanAnomalyAtEpoch: "rad",
-  orbitRelativePosition: "m",
-  orbitRelativeVelocity: "m/s",
-  labData: "Mit",
-};
+export const FIGURE_UNITS: Readonly<Record<(typeof FIGURES)[number], string>> =
+  {
+    altitudeAsl: "m",
+    orbitalSpeed: "m/s",
+    meanAnomalyAtEpoch: "rad",
+    orbitRelativePosition: "m",
+    orbitRelativeVelocity: "m/s",
+    labData: "Mit",
+  };
 
 /** How far each figure of a reading lay from the run at its instant, in the figure's own unit. */
 export type Residuals = Readonly<Partial<Record<Figure, number>>>;
@@ -56,8 +57,8 @@ export class ResidualEnvelope {
 
   /** Notes one reading's differences, `lead` seconds after the run it was compared with began. */
   record(regime: string, lead: number, residuals: Residuals): void {
-    for (const figure of FIGURES) {
-      const residual = residuals[figure];
+    for (const [name, residual] of Object.entries(residuals)) {
+      const figure = name as Figure;
       if (residual === undefined || !Number.isFinite(residual)) continue;
       const key = `${regime}\0${figure}`;
       const kept = this.steps.get(key) ?? [];
@@ -99,7 +100,7 @@ export class ResidualEnvelope {
   ): Outside[] {
     const spread = this.spreadAt(regime, lead);
     if (!spread) return [];
-    return FIGURES.flatMap((figure) => {
+    return (Object.keys(residuals) as Figure[]).flatMap((figure) => {
       const band = spread[figure];
       const residual = residuals[figure];
       const allowed = unsure[figure] ?? 0;

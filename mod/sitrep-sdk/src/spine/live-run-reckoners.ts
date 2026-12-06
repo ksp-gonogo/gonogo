@@ -14,6 +14,7 @@ import {
   liveRunForReading,
   noteLiveRunAskedPast,
 } from "./live-run";
+import { publishedFigure } from "./live-run-relay";
 import {
   instantOfLiveRun,
   type RunInstant,
@@ -805,6 +806,27 @@ function registerPublished(topic: TopicId, owner: string): void {
             (out, row) => set(row.field, out, row.field),
             payload,
           );
+        },
+        bandAt: (ut) => {
+          const spread = run.spreadAt(ut) as
+            | Readonly<Record<string, number | undefined>>
+            | undefined;
+          if (!spread) return undefined;
+          const now = held(ut);
+          const bands: Record<string, UncertaintyBand | undefined> = {};
+          for (const path of modelled) {
+            const at = now.get(path);
+            if (at === undefined) continue;
+            const half = spread[publishedFigure(topic, at.row.field)];
+            if (half === undefined) continue;
+            bands[path] = {
+              value: dynamicValue(at.row.unit, at.at),
+              lo: dynamicValue(at.row.unit, at.at - half),
+              hi: dynamicValue(at.row.unit, at.at + half),
+              kind: "measured",
+            };
+          }
+          return Object.keys(bands).length === 0 ? undefined : bands;
         },
       };
     },

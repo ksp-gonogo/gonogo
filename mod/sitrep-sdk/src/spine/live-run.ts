@@ -227,6 +227,8 @@ export interface LiveRunSpread {
   orbitRelativePosition?: number;
   /** Metres a second. */
   orbitRelativeVelocity?: number;
+  /** The amount of a published field, in the field's unit: how far the run's store has been from what was read, by `published:<topic>:<field>`. */
+  [published: `published:${string}`]: number | undefined;
 }
 
 /**

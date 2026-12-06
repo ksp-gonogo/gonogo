@@ -3189,6 +3189,12 @@ export function watchModels(
   watch: ModeSourceContext["watch"],
   own: readonly string[],
   onChange: () => void,
+  /** Called with each current reading of a watched Topic, beside the change it makes. */
+  onReading?: (
+    topic: string,
+    payload: unknown,
+    validAt: number | undefined,
+  ) => void,
 ) {
   const topics = new Map<string, unknown>();
   const watches = new Map<string, () => void>();
@@ -3208,7 +3214,7 @@ export function watchModels(
         if (watches.has(topic) || own.includes(topic)) continue;
         watches.set(
           topic,
-          watch(topic, (payload, _validAt, current) => {
+          watch(topic, (payload, validAt, current) => {
             if (!current) return;
             topics.set(
               topic,
@@ -3216,6 +3222,7 @@ export function watchModels(
                 ? undefined
                 : wrapTopicPayload(topic as never, payload as never),
             );
+            onReading?.(topic, topics.get(topic), validAt);
             onChange();
           }),
         );

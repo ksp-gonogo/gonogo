@@ -49325,6 +49325,10 @@
         "note": "The measured difference between a live run's figures and the readings, per figure"
       },
       {
+        "key": "sitrep-sdk ./spine LiveRunSpread#[`published:${string}`]",
+        "note": "The run measures its own miss for each field a prediction model publishes, beside the flight figures"
+      },
+      {
         "key": "sitrep-sdk ./spine LiveRunSpread#altitudeAsl?",
         "note": "The measured difference between a live run's figures and the readings, per figure"
       },
@@ -49579,6 +49583,10 @@
       {
         "key": "sitrep-sdk ./spine ProviderOrbitSolver#solve",
         "note": "one orbit solved at one instant at a time by the propagation provider, for a service that cannot use a hook"
+      },
+      {
+        "key": "sitrep-sdk ./spine PublishedFigure",
+        "note": "The figure a run measures a published field by"
       },
       {
         "key": "sitrep-sdk ./spine ReckonerFrame#fromCatalog?",
@@ -50307,6 +50315,10 @@
       {
         "key": "sitrep-sdk ./spine pressureFromProfile",
         "note": "Air pressure at an altitude from a body's profile, moved here from the app"
+      },
+      {
+        "key": "sitrep-sdk ./spine publishedFigure",
+        "note": "Names the figure a run measures a published field by"
       },
       {
         "key": "sitrep-sdk ./spine readingFields",
@@ -51795,6 +51807,10 @@
       {
         "key": "sitrep-sdk ./testing ~LiveRunSpread",
         "note": "reachable from the testing entry through the type orbitLiveRun returns"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunSpread#[`published:${string}`]",
+        "note": "The run measures its own miss for each field a prediction model publishes, beside the flight figures"
       },
       {
         "key": "sitrep-sdk ./testing ~LiveRunSpread#altitudeAsl?",
