@@ -59,7 +59,6 @@ export const LOCAL_PRIMITIVES: readonly ForwardPrimitive[] = [
     name: "useLastKnownTrajectory",
     module: `${C}/shared/useLastKnownTrajectory`,
   },
-  { name: "carryForward", module: `${C}/shared/dockAngles` },
   { name: "timeToPeriapsis", module: `${C}/Rendezvous/geometry/encounter` },
   { name: "trueAnomalyAt", module: `${C}/Rendezvous/geometry/encounter` },
   { name: "craftOnPatch", module: `${C}/Rendezvous/geometry/encounter` },

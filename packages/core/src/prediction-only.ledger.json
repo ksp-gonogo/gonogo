@@ -635,15 +635,6 @@
     },
     {
       "detector": "R3",
-      "file": "packages/components/src/Rendezvous/useRendezvousReading.ts",
-      "symbol": "useRendezvousReading",
-      "kind": "reckoning",
-      "row": "W31",
-      "subtask": "S8",
-      "note": "Carries the dock position each frame"
-    },
-    {
-      "detector": "R3",
       "file": "packages/components/src/TrackingStation/index.tsx",
       "symbol": "TrackingStationComponent",
       "kind": "reckoning",
@@ -668,15 +659,6 @@
       "row": "H28",
       "subtask": "none",
       "note": "Body states for transfer searches"
-    },
-    {
-      "detector": "R4",
-      "file": "packages/components/src/shared/dockAngles.ts",
-      "symbol": "carryForward",
-      "kind": "reckoning",
-      "row": "W29",
-      "subtask": "S8",
-      "note": "Carries a dock position on its velocity by the sample age"
     },
     {
       "detector": "R3",

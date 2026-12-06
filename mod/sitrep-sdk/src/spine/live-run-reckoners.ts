@@ -1,4 +1,4 @@
-import { CommsDelaySource, SasMode } from "../__generated__/contract";
+import { CommsDelaySource } from "../__generated__/contract";
 import {
   getPredictionModels,
   onPredictionModelsChange,
@@ -502,92 +502,23 @@ const isTriple = (v: unknown): v is Triple =>
 
 /**
  * `vessel.dock`'s position, velocity and distance between the two ports, in the
- * own port's axes, where both craft hold their attitude so neither port turns.
+ * own port's axes, each craft's attitude and translation taken as they were
+ * read, so a port that was turning goes on turning with the craft.
  *
- * Both craft hold with SAS in stability assist, the own craft's translation
- * input is taken as released from the reading on, the target is loaded, and the scene axes stand still over the span, so the
- * ports keep their direction in them and only the line between the craft moves:
- * the reading's own figure, moved by how the live run moves the target between
- * the reading and the instant shown, turned into the port's axes. Any other
- * state of either craft is not known, with the one reason that applies.
+ * The reading's own figure, moved by how the live run moves the target between
+ * the reading and the instant shown, turned into the port's axes. Not known
+ * where the run states no target place or the game gave no port axes.
  */
 function registerLiveDock(): void {
   registerReckoner("vessel.dock", CORE_RECKONER_OWNER, {
-    deps: [{ reading: "vessel.control" }],
-    reckon(point, [control], frame) {
+    deps: [],
+    reckon(point, _deps, frame) {
       const payload = point.payload;
       if (payload == null)
         return { declined: { reason: "input-absent", input: "@vessel.dock" } };
       const answer = runFor(frame.reckonUt);
       if ("declined" in answer) return answer;
       const { run } = answer;
-      const own =
-        control.state === "observed" || control.state === "held"
-          ? control.value
-          : undefined;
-      if (own == null || own.sas == null || own.sasMode == null)
-        return {
-          declined: {
-            reason: "input-absent",
-            input: "@vessel.control",
-            note: "the craft's SAS state is not known, so how it holds its attitude is not",
-          },
-        };
-      if (!own.sas || own.sasMode !== SasMode.StabilityAssist)
-        return {
-          declined: {
-            reason: "model-inapplicable",
-            input: "@vessel.control",
-            note: "the craft is not holding its attitude with SAS in stability assist, so the way its port faces over time is not modelled",
-          },
-        };
-      if (payload.targetLoaded == null)
-        return {
-          declined: {
-            reason: "input-absent",
-            input: "targetLoaded",
-            note: "the game did not say whether the target is loaded",
-          },
-        };
-      if (!payload.targetLoaded)
-        return {
-          declined: {
-            reason: "model-inapplicable",
-            input: "targetLoaded",
-            note: "the target is not loaded, so its attitude is not simulated",
-          },
-        };
-      if (
-        payload.targetSasOn == null ||
-        payload.targetSasMode == null ||
-        payload.targetTranslating == null
-      )
-        return {
-          declined: {
-            reason: "input-absent",
-            input: "targetSasOn",
-            note: "the game did not report how the target holds its attitude",
-          },
-        };
-      if (payload.targetTranslating)
-        return {
-          declined: {
-            reason: "model-inapplicable",
-            input: "targetTranslating",
-            note: "the target is being translated with RCS, which the model does not follow",
-          },
-        };
-      if (
-        !payload.targetSasOn ||
-        payload.targetSasMode !== SasMode.StabilityAssist
-      )
-        return {
-          declined: {
-            reason: "model-inapplicable",
-            input: "targetSasMode",
-            note: "the target is not holding its attitude with SAS in stability assist, so the way its port faces over time is not modelled",
-          },
-        };
       const right = triple(payload.ownPortRight);
       const up = triple(payload.ownPortUp);
       const forward = triple(payload.ownPortForward);
@@ -622,14 +553,6 @@ function registerLiveDock(): void {
             note:
               run.targetEndReason ??
               "the live run does not state the target in the scene axes",
-          },
-        };
-      if (!read.sceneStill || !here.sceneStill)
-        return {
-          declined: {
-            reason: "model-inapplicable",
-            input: LIVE_RUN_INPUT,
-            note: "the scene axes turn with the body at this height, so a port holding its direction does not hold it in them",
           },
         };
       const base: Readonly<Record<string, Triple | undefined>> = {

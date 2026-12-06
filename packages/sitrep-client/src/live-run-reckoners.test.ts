@@ -473,23 +473,30 @@ describe("vessel.dock, modelled by the live run", () => {
   });
 
   it.each([
-    ["the target is not loaded", { targetLoaded: false }],
-    ["the target is not holding with SAS", { targetSasOn: false }],
-    ["the target is in another SAS mode", { targetSasMode: 1 }],
-    ["the target is being translated", { targetTranslating: true }],
-    ["the game did not say if the target is loaded", { targetLoaded: null }],
     ["the own port's axes were not given", { ownPortForward: null }],
   ])("is not known when %s", (_name, over) => {
     setLiveRun(closing());
     expect(readDock(over).reckoning).toMatchObject({ status: "declined" });
   });
 
-  it("is not known when the craft is not holding its attitude", () => {
+  it.each([
+    ["the target is not loaded", { targetLoaded: false }],
+    ["the target is not holding with SAS", { targetSasOn: false }],
+    ["the target is in another SAS mode", { targetSasMode: 1 }],
+    ["the target is being translated", { targetTranslating: true }],
+    ["the game did not say if the target is loaded", { targetLoaded: null }],
+  ])("carries the target forward as last seen when %s", (_name, over) => {
     setLiveRun(closing());
-    expect(readDock({}, { ...holding, sasMode: 1 }).reckoning).toMatchObject({
-      status: "declined",
-      declined: { reason: "model-inapplicable" },
-    });
+    const { reckoning } = readDock(over);
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
+  });
+
+  it("carries the figures forward when the craft is not holding its attitude", () => {
+    setLiveRun(closing());
+    const { reckoning } = readDock({}, { ...holding, sasMode: 1 });
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
   });
 
   it("takes the craft's translation input as released, so a translating craft is answered", () => {
@@ -502,7 +509,7 @@ describe("vessel.dock, modelled by the live run", () => {
     expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
   });
 
-  it("is not known where the scene axes turn with the body", () => {
+  it("answers where the scene axes turn with the body, moving the figure by the run's own placement", () => {
     setLiveRun(
       closing({
         targetAt: (ut) => ({
@@ -514,10 +521,9 @@ describe("vessel.dock, modelled by the live run", () => {
         }),
       }),
     );
-    expect(readDock().reckoning).toMatchObject({
-      status: "declined",
-      declined: { reason: "model-inapplicable" },
-    });
+    const { reckoning } = readDock();
+    if (reckoning.status !== "available") throw new Error("not available");
+    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
   });
 
   it("is not known when there is no live run", () => {
