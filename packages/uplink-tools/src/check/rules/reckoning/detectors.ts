@@ -93,7 +93,6 @@ export const FORWARD_PRIMITIVES: readonly ForwardPrimitive[] = [
   },
   { name: "catalogOrbitPoint", module: `${SPINE}/catalog-fallback` },
   { name: "departureAt", module: `${SPINE}/departure-reckoning` },
-  { name: "solveSelfOrbit", module: `${SPINE}/orbital-solve` },
   { name: "solveOrbitViaProvider", module: `${SPINE}/orbital-solve` },
   { name: "useOrbitSolveAt", module: `${SPINE}/use-orbit-solve-at` },
   { name: "useOrbitStates", module: `${SPINE}/orbit-states` },
@@ -136,6 +135,8 @@ export const NOT_FORWARD_PRIMITIVES: Readonly<Record<string, string>> = {
     "Reads an orbit's figures at its elements' own epoch; nothing moves in time",
   [`${SPINE}/orbital-solve#solveOrbitOfState`]:
     "Reads the orbit a place and velocity describe at their own instant",
+  [`${SPINE}/orbital-solve#solveSelfOrbit`]:
+    "Reads an orbit's figures at its elements' own epoch, with the countdowns the sample states at that instant; nothing moves in time",
   [`${SPINE}/orbital-solve#solveOrbitStatedAt`]:
     "Reads elements at their own epoch, or the live run's elements at the instant asked",
 };

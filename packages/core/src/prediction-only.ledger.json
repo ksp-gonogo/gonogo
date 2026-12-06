@@ -82,15 +82,6 @@
       "note": "Places a comms peer at a time by Kepler"
     },
     {
-      "detector": "R3",
-      "file": "mod/sitrep-sdk/src/spine/context.tsx",
-      "symbol": "getOrbitSolve",
-      "kind": "reckoning",
-      "row": "H15",
-      "subtask": "S8",
-      "note": "Apsis countdowns carried by hand"
-    },
-    {
       "detector": "R1",
       "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
       "symbol": "conicFlightModel",
@@ -722,15 +713,6 @@
       "row": "W59",
       "subtask": "none",
       "note": "Wait to the next transfer window from the phase rate"
-    },
-    {
-      "detector": "R3",
-      "file": "packages/core/src/hooks/useOrbitSolve.ts",
-      "symbol": "useOrbitSolve",
-      "kind": "reckoning",
-      "row": "H15",
-      "subtask": "S8",
-      "note": "Apsis countdowns carried by hand"
     }
   ]
 }
