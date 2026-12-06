@@ -107,6 +107,9 @@ function solverInput(v: Quantityish): number | undefined {
   return magnitudeOf(v) ?? undefined;
 }
 
+/** What a firing trigger's burn is planned from, read on demand when it fires. */
+const PLAN_TOPICS = ["vessel.orbit", "vessel.target", "trackingStation.bodies"];
+
 /** The part of the peer host this service uses: the trigger requests it hears and the snapshots it sends. */
 export type ManeuverTriggerPeerHost = Pick<
   PeerHostService,
@@ -132,6 +135,8 @@ export class ManeuverTriggerHostService implements ManeuverTriggerService {
    * happens to show it, and a condition on a field nothing shows never fires.
    */
   private holds = new Map<string, () => void>();
+  /** The subscriptions to what a firing trigger plans from, held while any trigger waits. */
+  private planHolds: Array<() => void> = [];
   private vesselUnsub: (() => void) | null = null;
   /** Every peer subscription this service holds, released on dispose so a replaced service stops hearing stations. */
   private peerUnsubs: Array<() => void> = [];
@@ -177,6 +182,7 @@ export class ManeuverTriggerHostService implements ManeuverTriggerService {
     this.peerUnsubs = [];
     for (const release of this.holds.values()) release();
     this.holds.clear();
+    this.releasePlanHolds();
     this.listeners.clear();
   }
 
@@ -347,7 +353,23 @@ export class ManeuverTriggerHostService implements ManeuverTriggerService {
     }
   }
 
-  /** Hold the Topic of every trigger still waiting on its condition, and let go of the rest. */
+  private releasePlanHolds(): void {
+    for (const release of this.planHolds) release();
+    this.planHolds = [];
+  }
+
+  private syncPlanHolds(wanted: boolean): void {
+    if (!wanted) {
+      this.releasePlanHolds();
+      return;
+    }
+    if (this.planHolds.length > 0) return;
+    this.planHolds = PLAN_TOPICS.map((topic) =>
+      holdActiveTopicRead(topic, "maneuver-trigger"),
+    );
+  }
+
+  /** Hold the Topic of every trigger still waiting on its condition, and what its burn is planned from, and let go of the rest. */
   private syncHolds(): void {
     const waiting = new Map(
       this.triggers.filter((t) => !t.failure && !t.sent).map((t) => [t.id, t]),
@@ -363,6 +385,7 @@ export class ManeuverTriggerHostService implements ManeuverTriggerService {
       if (topic === undefined) continue;
       this.holds.set(id, holdActiveTopicRead(topic, "maneuver-trigger"));
     }
+    this.syncPlanHolds(waiting.size > 0);
   }
 
   /**

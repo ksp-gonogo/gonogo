@@ -5,11 +5,7 @@ import {
   type Transport,
   WebSocketTransport,
 } from "@ksp-gonogo/sitrep-client";
-import type {
-  DataRateTier,
-  ServerMessage,
-  StreamData,
-} from "@ksp-gonogo/sitrep-sdk";
+import type { DataRateTier, ServerMessage } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useSyncExternalStore } from "react";
 import { isTransmission } from "../commcast/topics";
 import {
@@ -55,7 +51,12 @@ const SITREP_VANTAGE_REPLAY_BUDGET = new PerfBudget({
   unit: "frames",
 });
 
-function isStreamFrame(message: ServerMessage): boolean {
+type StreamFrame = Extract<
+  ServerMessage,
+  { type: "stream-data" | "stream-binary" }
+>;
+
+function isStreamFrame(message: ServerMessage): message is StreamFrame {
   return message.type === "stream-data" || message.type === "stream-binary";
 }
 
@@ -187,12 +188,10 @@ export function SitrepVantageSessions({
        * mod's next emission, which on a low-rate topic can be never. The host's
        * own relay keeps one for the same reason.
        */
-      const cache = new Map<string, StreamData<unknown>>();
+      const cache = new Map<string, StreamFrame>();
       const detachRaw = client.onRawMessage((message) => {
         if (!isStreamFrame(message)) return;
-        if (message.type === "stream-data" && !isTransmission(message)) {
-          cache.set(message.topic, message);
-        }
+        if (!isTransmission(message)) cache.set(message.topic, message);
         peerHost.broadcastToVantage(vantage, {
           type: "sitrep-frame",
           message,

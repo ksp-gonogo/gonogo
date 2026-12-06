@@ -130,6 +130,7 @@ async function hostWithStation() {
   conn.emit("open");
   approveConnection(conn);
   await Promise.resolve();
+  conn.emit("data", { type: "sitrep-subscribe", topic: bodiesFrame().topic });
   conn.sent.length = 0;
   return { host, conn };
 }

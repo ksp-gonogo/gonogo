@@ -962,13 +962,14 @@ describe("station subscription intent reaches the mod", () => {
   function setupHost(): {
     peerHost: PeerHostService;
     hostTransport: StubTransport;
+    hostClient: TelemetryClient;
   } {
     const hostTransport = new StubTransport();
     const hostClient = new TelemetryClient(hostTransport);
     const peerHost = new PeerHostService();
     hostServices.push(peerHost);
     render(<HostApp client={hostClient} peerHost={peerHost} />);
-    return { peerHost, hostTransport };
+    return { peerHost, hostTransport, hostClient };
   }
 
   const UPLINK_TOPIC = "thirdparty.readout";
@@ -1019,6 +1020,78 @@ describe("station subscription intent reaches the mod", () => {
     );
     // The host's own reads are untouched by a station leaving.
     expect(hostTransport.isSubscribed("vessel.orbit")).toBe(true);
+  });
+
+  it("sends a station the frames of the topics its widgets read, and of no other", async () => {
+    const { peerHost, hostTransport, hostClient } = setupHost();
+    await peerHost.start();
+    await waitForHostPeerId(peerHost);
+
+    const first = `${UPLINK_DOMAIN}.first`;
+    const second = `${UPLINK_DOMAIN}.second`;
+    const busy = `${UPLINK_DOMAIN}.busy`;
+    // The host reads all three itself, so each reaches its stream whatever a station asks for.
+    const releases = [first, second, busy].map((topic) =>
+      hostClient.subscribe(topic, () => {}),
+    );
+
+    const clientSvc = new PeerClientService();
+    stationServices.push(clientSvc);
+    const received: string[] = [];
+    clientSvc.onSitrepFrame((message) => {
+      if (message.type === "stream-data") received.push(message.topic);
+    });
+    const telemetryClient = new TelemetryClient(new PeerTransport(clientSvc));
+    const station = (topics: readonly string[]) => (
+      <TelemetryProvider client={telemetryClient}>
+        <FrameSink />
+        {topics.map((topic) => (
+          <Probe key={topic} testId={topic} topic={topic} />
+        ))}
+      </TelemetryProvider>
+    );
+    const view = render(station([first]));
+    approveStation();
+    act(() => clientSvc.connect(peerHost.shareCode));
+    await waitFor(() => expect(clientSvc.getConnStatus()).toBe("connected"));
+    await waitFor(() => expect(hostTransport.isSubscribed(first)).toBe(true));
+    /* Read by the station's own store and client, with no widget naming them. */
+    for (const topic of [
+      "comms.link",
+      "system.dataRates",
+      "ksp.activeVessel",
+    ]) {
+      await waitFor(() => expect(hostTransport.isSubscribed(topic)).toBe(true));
+    }
+
+    let at = Date.now() / 1000 - 10_000;
+    const emitAll = () => {
+      at += 1;
+      for (const topic of [busy, second, first]) {
+        hostTransport.emit(topic, { at }, { validAt: at, deliveredAt: at });
+      }
+    };
+    await emitUntilArrived(
+      emitAll,
+      () => expect(received).toContain(first),
+      5_000,
+    );
+    expect(received).not.toContain(busy);
+    expect(received).not.toContain(second);
+
+    view.rerender(station([first, second]));
+    await waitFor(() =>
+      expect(screen.getByTestId(second).textContent).not.toBe("blank"),
+    );
+    received.length = 0;
+    await emitUntilArrived(
+      emitAll,
+      () => expect(received).toContain(second),
+      5_000,
+    );
+    expect(received).not.toContain(busy);
+
+    for (const release of releases) release();
   });
 
   it("delivers a topic the host was ALREADY holding when the station asked", async () => {

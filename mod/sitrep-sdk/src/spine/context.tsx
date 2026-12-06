@@ -313,6 +313,20 @@ export function TelemetryProvider({
    * that draws no delay readout.
    */
   useEffect(() => client.subscribe("comms.delay", () => {}), [client]);
+  /*
+   * Read by the store and the client themselves, with no widget naming them:
+   * `comms.link` grades a reading taken before the link was lost,
+   * `system.dataRates` sizes the history kept for a fast Topic, and
+   * `ksp.activeVessel` names the craft a command was sent at.
+   */
+  useEffect(() => {
+    const releases = ["comms.link", "system.dataRates", "ksp.activeVessel"].map(
+      (topic) => client.subscribe(topic, () => {}),
+    );
+    return () => {
+      for (const release of releases) release();
+    };
+  }, [client]);
   /* The view clock extrapolates game time at the game's own rate: a pause stands it still, and warp carries it forward as fast as the game goes. */
   useEffect(() => {
     if (!warp) return;

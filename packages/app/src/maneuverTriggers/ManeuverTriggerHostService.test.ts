@@ -92,6 +92,7 @@ function buildOrbitStoreFixture(pinnedUt: number) {
     calls,
     /** Lets go of this fixture's own `vessel.orbit` subscription, as a widget does when it leaves the dashboard. */
     dropOrbitReader,
+    isSubscribed: (topic: string) => transport.isSubscribed(topic),
     /** What the mod answers every command with from here on. */
     answerWith(result: unknown): void {
       answer = result;
@@ -647,6 +648,24 @@ describe("ManeuverTriggerHostService", () => {
       "vessel.maneuver.add",
     ]);
     expect(svc.snapshot().triggers).toHaveLength(0);
+  });
+
+  it("subscribes what a burn is planned from while a trigger waits, and lets go after", () => {
+    const svc = makeService();
+    const storeFixture = seedKerbinOrbit();
+    expect(storeFixture.isSubscribed("vessel.target")).toBe(false);
+
+    svc.arm({
+      dataKey: "vessel.orbit.sma",
+      op: ">=",
+      value: 750_000,
+      inputs: FROZEN,
+    });
+    expect(storeFixture.isSubscribed("vessel.target")).toBe(true);
+
+    svc.cancel(svc.snapshot().triggers[0].id);
+    svc.dispose();
+    expect(storeFixture.isSubscribed("vessel.target")).toBe(false);
   });
 
   it("fires a trigger armed while its condition is false, once the condition becomes true", async () => {

@@ -1738,7 +1738,8 @@ export class PeerHostService {
   }
 
   /**
-   * Send `msg` only to the connections reading from `vantage`.
+   * Send `msg` only to the connections reading from `vantage`, and a relayed
+   * frame of a Topic only to those of them that subscribe it.
    *
    * Broadcasting `msg` to every connection would be a lie, and an expensive
    * one: a station at the ground would be handed a pilot's live frames for
@@ -1746,8 +1747,15 @@ export class PeerHostService {
    * what delay it travelled under.
    */
   broadcastToVantage(vantage: string, msg: PeerMessage): void {
+    const topic =
+      msg.type === "sitrep-frame" && "topic" in msg.message
+        ? msg.message.topic
+        : undefined;
     for (const conn of this.connections) {
       if (this.vantageOf(conn) !== vantage) continue;
+      if (topic !== undefined && !this.sitrepSubs.get(conn)?.has(topic)) {
+        continue;
+      }
       this.transmit(conn, msg);
     }
   }

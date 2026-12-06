@@ -257,7 +257,7 @@ describe("SitrepPeerRelay", () => {
     view.unmount();
   });
 
-  it("backfills the latest cached frame to a newly-connecting station via sendToPeer, never broadcast", async () => {
+  it("tells a newly-connecting station comms.delay and no other cached topic, via sendToPeer, never broadcast", async () => {
     const peerHost = makeFakeHost();
     const { transport, view } = renderRelay(peerHost);
 
@@ -273,30 +273,26 @@ describe("SitrepPeerRelay", () => {
         { apoapsis: 42 },
         { validAt: 1, deliveredAt: 1 },
       );
+      transport.emit(
+        "comms.delay",
+        { oneWaySeconds: 4 },
+        { validAt: 1, deliveredAt: 1 },
+      );
     });
     await waitFor(() => expect(peerHost.broadcasts.length).toBeGreaterThan(0));
     const broadcastCountBeforeSecondConnect = peerHost.broadcasts.length;
 
     act(() => peerHost.connectPeer("station-b"));
 
-    await waitFor(() =>
-      expect(
-        peerHost.sentToPeer.some(
-          (e) => e.peerId === "station-b" && e.msg.type === "sitrep-frame",
-        ),
-      ).toBe(true),
-    );
-    const backfill = peerHost.sentToPeer.find(
-      (e) => e.peerId === "station-b" && e.msg.type === "sitrep-frame",
-    );
-    expect(backfill?.msg).toMatchObject({
-      type: "sitrep-frame",
-      message: {
-        type: "stream-data",
-        topic: "vessel.orbit",
-        payload: { apoapsis: 42 },
-      },
-    });
+    const topicsSent = () =>
+      peerHost.sentToPeer.flatMap((e) =>
+        e.peerId === "station-b" &&
+        e.msg.type === "sitrep-frame" &&
+        e.msg.message.type === "stream-data"
+          ? [e.msg.message.topic]
+          : [],
+      );
+    await waitFor(() => expect(topicsSent()).toEqual(["comms.delay"]));
     // The backfill is a per-connection send, never a second broadcast.
     expect(peerHost.broadcasts.length).toBe(broadcastCountBeforeSecondConnect);
 

@@ -173,14 +173,17 @@ function isCarriedFrame(message: ServerMessage): boolean {
  * that refcount when a station leaves without saying so is
  * `PeerHostService.reconcileSitrepSubs` plus the host's ICE liveness detector.
  *
+ * A station is sent a Topic's frames only while it subscribes that Topic
+ * (`PeerHostService.broadcastToVantage`).
+ *
  * Backfill: keeps its own short tail of the last `RELAY_TAIL_PER_TOPIC`
  * seconds per topic (the main screen's timeline is the one full run, which a
  * station asks for over `sitrep-history-request`), filled from mount rather than from the first station's arrival, and
  * cleared only when the client is rebuilt, so it stays useful across a
- * connect/disconnect gap. A newly connecting peer is sent the newest frame of
- * each topic alone (`sendToPeer`, never `broadcast`), and a station that
- * subscribes a topic the host was already holding is sent the tail, so
- * neither sits blank on a low-rate topic that has not changed since it asked
+ * connect/disconnect gap. A newly connecting peer is sent `comms.delay` and the
+ * game state alone (`sendToPeer`, never `broadcast`), and a station that
+ * subscribes a topic the host was already holding is sent the tail, so it
+ * does not sit blank on a low-rate topic that has not changed since it asked
  * and a chart starts with the trace the main screen drew. The station
  * discards a frame it has already ingested. A frame older than the one on
  * screen drops the fields only the sample on screen is read for
@@ -271,50 +274,30 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
     };
   }, [peerHost, store]);
 
-  // Per-connection backfill, independent of the `hasConnections` gating below:
-  // whatever the host has seen so far is replayed to the arriving connection
-  // alone, so a station joining mid-flight is not blank on a topic that last
-  // changed before it got here.
+  /*
+   * What an arriving connection is told before it has subscribed anything,
+   * independent of the `hasConnections` gating below. Every other cached frame
+   * waits for the station to subscribe its Topic.
+   */
   useEffect(() => {
     return peerHost.onPeerConnect((peerId) => {
-      for (const ack of acksRef.current.values()) {
+      const send = (message: ServerMessage) =>
         peerHost.sendToPeer(peerId, {
           type: "sitrep-frame",
-          message: ack,
+          message,
         } satisfies PeerMessage);
-      }
       /*
-       * Through a blackout the newest `comms.delay` reports no delay, and the
-       * station reads a clock before the replay it asks for has arrived. The
-       * last measured figure goes first, and `comms.delay` goes ahead of every
-       * other topic, so that first reading is already the delayed one.
+       * A station's clock is set by `comms.delay`. Through a blackout the
+       * newest sample reports no delay, so the last measured figure goes first.
        */
-      const runs = [...cacheRef.current.entries()].sort(
-        ([a], [b]) => Number(b === "comms.delay") - Number(a === "comms.delay"),
-      );
-      for (const [, run] of runs) {
-        const newest = run[run.length - 1];
-        if (!newest) continue;
-        if (newest.type === "stream-data" && newest.topic === "comms.delay") {
-          const figure = [...run].reverse().find(reportsOneWayDelay);
-          if (figure && figure !== newest) {
-            peerHost.sendToPeer(peerId, {
-              type: "sitrep-frame",
-              message: figure,
-            } satisfies PeerMessage);
-          }
-        }
-        peerHost.sendToPeer(peerId, {
-          type: "sitrep-frame",
-          message: newest,
-        } satisfies PeerMessage);
+      const run = cacheRef.current.get("comms.delay") ?? [];
+      const newest = run[run.length - 1];
+      if (newest) {
+        const figure = [...run].reverse().find(reportsOneWayDelay);
+        if (figure && figure !== newest) send(figure);
+        send(newest);
       }
-      if (gameStateRef.current) {
-        peerHost.sendToPeer(peerId, {
-          type: "sitrep-frame",
-          message: gameStateRef.current,
-        } satisfies PeerMessage);
-      }
+      if (gameStateRef.current) send(gameStateRef.current);
     });
   }, [peerHost]);
 

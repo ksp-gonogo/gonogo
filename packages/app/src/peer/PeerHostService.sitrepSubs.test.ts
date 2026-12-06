@@ -428,6 +428,10 @@ describe("a station that falls behind", () => {
     const quick = await connectStation(host, "station-quick");
     Object.assign(slow, { dataChannel: { bufferedAmount: 400_000 } });
     Object.assign(quick, { dataChannel: { bufferedAmount: 0 } });
+    for (const conn of [slow, quick]) {
+      claim(conn, "vessel.landing");
+      claim(conn, "vessel.flight");
+    }
 
     vi.advanceTimersByTime(1_000);
     slow.sent.length = 0;
@@ -463,6 +467,7 @@ describe("a station that falls behind", () => {
       frameMs: 400,
       backlogMs: 0,
     });
+    claim(conn, "vessel.landing");
 
     vi.advanceTimersByTime(1_000);
     conn.sent.length = 0;
