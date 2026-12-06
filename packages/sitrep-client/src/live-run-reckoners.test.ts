@@ -478,6 +478,44 @@ describe("vessel.dock, modelled by the live run", () => {
     );
   });
 
+  const angleBetweenPorts = (over: Record<string, unknown>) => {
+    setLiveRun(closing());
+    const { reckoning } = readDock({
+      targetPortForward: axis(0, 0, -1),
+      forwardDot: value("1", -1),
+      ...over,
+    });
+    if (reckoning.status !== "available") throw new Error("not available");
+    return (reckoning.value as unknown as { forwardDot: { magnitude: number } })
+      .forwardDot.magnitude;
+  };
+
+  /* A quarter turn about the scene's second axis over the 50 s the reading is shown at. */
+  const quarterTurn = {
+    x: value("rpm", 0),
+    y: value("rpm", 0.3),
+    z: value("rpm", 0),
+  };
+
+  it("keeps ports facing head-on facing head-on while neither craft turns", () => {
+    expect(angleBetweenPorts({})).toBeCloseTo(-1);
+  });
+
+  it("follows the target turning away from the own port's axis", () => {
+    expect(
+      angleBetweenPorts({ targetAngularVelocity: quarterTurn }),
+    ).toBeCloseTo(0);
+  });
+
+  it("keeps the ports head-on when both craft turn alike", () => {
+    expect(
+      angleBetweenPorts({
+        targetAngularVelocity: quarterTurn,
+        ownAngularVelocity: quarterTurn,
+      }),
+    ).toBeCloseTo(-1);
+  });
+
   it("turns the movement into the port's axes when the port does not face the scene's axes", () => {
     setLiveRun(closing());
     /* The port faces the first scene axis, so the drift along it is now along the docking axis. */

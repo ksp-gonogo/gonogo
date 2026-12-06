@@ -67,28 +67,30 @@ public class DockAlignment
     /// <c>atan(x / z)</c> and <c>atan(y / z)</c>.</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.PortRelative)]
-    // Modelled by the live run from both craft's paths where both hold their attitude, and the scene axes stand still.
-    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
+    // Modelled by the live run from both craft's paths, the own port going on turning at the rate it was read turning.
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "ownAngularVelocity")]
     public Vec3 RelativePosition { get; set; } = new();
 
     /// <summary>The target port's velocity relative to the own port, m/s, in the own port's axes like
     /// <see cref="RelativePosition"/>.</summary>
     [SitrepUnit(Units.MetresPerSecond)]
     [SitrepFrame(Frames.PortRelative)]
-    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "ownAngularVelocity")]
     public Vec3 RelativeVelocity { get; set; } = new();
 
     /// <summary>Metres: <see cref="RelativePosition"/>'s magnitude, provided
     /// directly so a widget does not have to derive it every frame.</summary>
     [SitrepUnit(Units.Metres)]
     // The magnitude of the modelled separation, so it needs the same inputs as the vector.
-    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "ownAngularVelocity")]
     public double Distance { get; set; }
 
     /// <summary>Dot product of the own port's and target port's forward
     /// vectors, -1..1: -1 facing head-on, +1 pointing the same way. Null only
     /// when either port's transform was unavailable this tick.</summary>
     [SitrepUnit(Units.Dimensionless)]
+    // Each port's docking axis turned on at the rate its craft was read turning.
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortForward", "targetPortForward", "ownAngularVelocity", "targetAngularVelocity")]
     public double? ForwardDot { get; set; }
 
     /// <summary>The active vessel's own docking port the alignment is measured from: the one nearest the
