@@ -243,7 +243,7 @@ const NODE_NEARLY_FLOWN = 5;
  * is not tens of thousands of samples and a pass close over a body is still
  * drawn smoothly.
  */
-const COAST_SAMPLE_LIMIT = 60;
+export const COAST_SAMPLE_LIMIT = 60;
 
 /** The share of a wheel's load that resists the craft's roll, before a run draws its own. */
 const ROLLING_RESISTANCE = 0.015;

@@ -1,4 +1,5 @@
 import {
+  COAST_SAMPLE_LIMIT,
   carryStart,
   loadEphemeris,
   type PathSource,
@@ -200,6 +201,16 @@ export async function flyFrom(
         })
       : spanTo(ask.until, base, hold.cap);
   if ("notKnown" in span) return none(span.notKnown);
+  /*
+   * The engine samples a coast at most a minute apart and does not sample the
+   * moment a run is capped, so a run asked to reach a time is flown a sample's
+   * spacing past it and cut there: its last stretch is then drawn between two
+   * samples rather than held at the last one.
+   */
+  const pastAsked =
+    ask.until !== undefined && span.reason === reasons.timeAsked
+      ? COAST_SAMPLE_LIMIT
+      : 0;
 
   const paths = using.paths;
   if (!paths) return none(reasons.noProvider);
@@ -251,8 +262,9 @@ export async function flyFrom(
     const ephemeris = await loadEphemeris(
       asking,
       paths,
-      span.seconds,
-      (system) => using.bodyPlaces(placesKey, system, paths, span.seconds),
+      span.seconds + pastAsked,
+      (system) =>
+        using.bodyPlaces(placesKey, system, paths, span.seconds + pastAsked),
     );
     return asking.system
       ? { ...asking, system: { ...asking.system, ephemeris } }
@@ -293,7 +305,7 @@ export async function flyFrom(
       ...(aero.kind === "ready" ? { aero: aero.aero } : {}),
       paths,
       batches: 0,
-      maxTime: span.seconds,
+      maxTime: span.seconds + pastAsked,
     });
     if (answer)
       leftOut = [...(answer.modelGaps ?? []), ...(answer.aeroGaps ?? [])].map(
@@ -360,29 +372,36 @@ export async function flyFrom(
   };
   const give = (
     run: PredictionRun,
-    cut?: { t: number; reason: string },
-  ): FlownFrom => ({
-    made: {
-      run,
-      baseUt: base,
-      spanReason: span.reason,
-      spanBound: run.outcome.kind === "flying",
-      gaps: leftOut,
-      indexOfBody: indexOf,
-      regime: {
-        depth: num(model.atmosphere?.depth) ?? 0,
-        throttle: hold.throttle,
-        resting,
+    cutAt?: { t: number; reason: string },
+  ): FlownFrom => {
+    const cut =
+      cutAt ??
+      (pastAsked > 0 && run.outcome.t > span.seconds
+        ? { t: span.seconds, reason: span.reason }
+        : undefined);
+    return {
+      made: {
+        run,
+        baseUt: base,
+        spanReason: span.reason,
+        spanBound: run.outcome.kind === "flying",
+        gaps: leftOut,
+        indexOfBody: indexOf,
+        regime: {
+          depth: num(model.atmosphere?.depth) ?? 0,
+          throttle: hold.throttle,
+          resting,
+        },
+        ...(cut ? { cut } : {}),
+        ...targetOf(run),
+        ...storesFor(run),
+        ...gameAxes(),
       },
-      ...(cut ? { cut } : {}),
-      ...targetOf(run),
-      ...storesFor(run),
-      ...gameAxes(),
-    },
-    input,
-    paths,
-    seconds: span.seconds,
-  });
+      input,
+      paths,
+      seconds: span.seconds,
+    };
+  };
 
   let run: Awaited<ReturnType<typeof flown>>;
   try {

@@ -2098,6 +2098,20 @@ describe("a flight from a stated state", () => {
     );
   });
 
+  it("is drawn to the time it is asked to reach, not held at its last sample before it", async () => {
+    const whole = flownOf(await flyFrom(stated(), {}, using()));
+    const run = flownOf(await flyFrom(stated(), { until: UT + 472 }, using()));
+    expect(run.endUt).toBeCloseTo(UT + 472, 3);
+    expect(run.stateAt(UT + 473)).toBeUndefined();
+    /* On a circular orbit only the place shows a held sample: the craft moves over two kilometres a second. */
+    for (const at of [UT + 430, UT + 460, UT + 472]) {
+      const here = run.stateAt(at)?.position;
+      const there = whole.stateAt(at)?.position;
+      if (!here || !there) throw new Error(`no place at ${at - UT}`);
+      expect(Math.hypot(...here.map((v, k) => v - there[k]))).toBeLessThan(1);
+    }
+  });
+
   it("is not known while a pilot steers by hand, unless the controls are taken as released, when the craft coasts", async () => {
     const steered = stated({ control: control({ flyByWire: true }) });
     expect(await flyFrom(steered, {}, using())).toEqual({
