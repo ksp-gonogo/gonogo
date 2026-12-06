@@ -261,6 +261,52 @@ describe("the main screen flies the plan's prediction for every seat", () => {
   }, 90_000);
 });
 
+describe("the main screen counts what it sends of the planning run", () => {
+  const settled = (host: PeerHostService) =>
+    // biome-ignore lint/complexity/useLiteralKeys: the host's queue of shares is private, and a string key is how a test reaches it
+    host["shareQueue"];
+  const counted = (host: PeerHostService) =>
+    // biome-ignore lint/complexity/useLiteralKeys: the host's counter is private, and a string key is how a test reaches it
+    host["shareMeter"].flush();
+
+  it("counts no send for a run that has not changed", async () => {
+    resetPlanningRun();
+    const { host } = joinedUp();
+    host.setPlanningShare(getPlanningShared());
+    await settled(host);
+    expect(counted(host).sends).toBe(1);
+
+    for (let i = 0; i < 20; i++) {
+      host.setPlanningShare({ ...getPlanningShared() });
+      await settled(host);
+    }
+    expect(counted(host)).toEqual({ sends: 0, bytes: 0, kinds: [] });
+  });
+
+  it("names the fields of a change, and a whole run a station asks for", async () => {
+    resetPlanningRun();
+    const { host, station } = joinedUp();
+    host.setPlanningShare(getPlanningShared());
+    await settled(host);
+    counted(host);
+
+    host.setPlanningShare({ ...getPlanningShared(), pilotEvents: [] });
+    await settled(host);
+    // biome-ignore lint/complexity/useLiteralKeys: the station's link is private, and a string key is how a test reaches it
+    station["conn"]?.send({ type: "planning-share-ask" });
+    await settled(host);
+    const { kinds, bytes } = counted(host);
+    expect(kinds.map((k) => [k.via, k.why, k.fields, k.sends])).toEqual(
+      expect.arrayContaining([
+        ["sendLatestShare", undefined, "pilotEvents", 1],
+        ["sendHeldShare", "asked", "whole", 1],
+      ]),
+    );
+    expect(kinds).toHaveLength(2);
+    expect(bytes).toBeGreaterThan(0);
+  });
+});
+
 describe("a station plans through the main screen", () => {
   /** A station's link to a main screen that holds `share`, which keeps what the station sends it. */
   function linkHolding(share: PlanningShared) {

@@ -85,6 +85,7 @@ import {
   stationsSocketUrl,
 } from "./relayAddress";
 import { runPatch } from "./runPatch";
+import { ShareMeter } from "./ShareMeter";
 import { SentOnChange } from "./sentOnChange";
 import type { StationLink } from "./stationLink";
 import { StationPacer } from "./stationPace";
@@ -863,6 +864,9 @@ export class PeerHostService {
   // PeerJS open and stops in stop().
   private analyticsPosted = false;
   private readonly deliveryMeter = new DeliveryMeter("host");
+  private readonly shareMeter = new ShareMeter(
+    () => this.planningShare !== null,
+  );
   private readonly relayRegistration = new RelayRegistration({
     getHostId: () => this.shareCode,
     getConsent: () => this.analyticsConsent,
@@ -896,6 +900,7 @@ export class PeerHostService {
     this.slot = this.generation % HOST_PEER_SLOTS;
     this.slotsRefused = 0;
     this.deliveryMeter.start();
+    this.shareMeter.start();
     // Stamp the log identity before anything that can fail, errors fired
     // pre-`open` (unavailable-id, a broker that never answers) otherwise
     // ship to Axiom with role "unknown" and no device id. `open` re-stamps
@@ -1422,7 +1427,7 @@ export class PeerHostService {
       } satisfies PeerMessage);
     }
     this.sendHeldRun(conn);
-    this.sendHeldShare(conn);
+    this.sendHeldShare(conn, "joined");
     // Missions have no live "currently recording" concept: a mission only
     // exists once StreamRecorder finishes and saveMission is called, so
     // there is never an in-progress flight to report. Send a
@@ -2211,7 +2216,7 @@ export class PeerHostService {
     const { frames, ...rest } = delta?.output?.set ?? {};
     const split =
       delta?.output && frames !== undefined && Object.keys(rest).length > 0;
-    await this.sendShareMessage(
+    let bytes = await this.sendShareMessage(
       {
         type: "planning-share",
         seq,
@@ -2228,18 +2233,20 @@ export class PeerHostService {
       everyone,
       true,
     );
-    if (!split || everyone() === 0) return;
-    await this.sendShareMessage(
-      {
-        type: "planning-share",
-        seq,
-        base: seq,
-        delta: planningToWire({ output: { set: { frames } } }),
-      },
-      broadcast,
-      everyone,
-      true,
-    );
+    if (split && everyone() > 0)
+      bytes += await this.sendShareMessage(
+        {
+          type: "planning-share",
+          seq,
+          base: seq,
+          delta: planningToWire({ output: { set: { frames } } }),
+        },
+        broadcast,
+        everyone,
+        true,
+      );
+    if (bytes > 0)
+      this.shareMeter.record({ via: "sendLatestShare" }, delta ?? null, bytes);
   }
 
   /**
@@ -2248,7 +2255,7 @@ export class PeerHostService {
    * the rest, so the station has the Timeline and the predicted paths while
    * they are still on their way.
    */
-  private sendHeldShare(conn: StationLink): void {
+  private sendHeldShare(conn: StationLink, why: "joined" | "asked"): void {
     this.shareQueue = this.shareQueue.then(async () => {
       const share = this.sentShare;
       if (!share || !this.connections.has(conn)) return;
@@ -2258,7 +2265,7 @@ export class PeerHostService {
       const { frames, ...rest } = set ?? {};
       const send = (msg: PeerMessage) => conn.send(msg);
       const held = () => (this.connections.has(conn) ? 1 : 0);
-      await this.sendShareMessage(
+      let bytes = await this.sendShareMessage(
         {
           type: "planning-share",
           seq,
@@ -2270,29 +2277,35 @@ export class PeerHostService {
         held,
         false,
       );
-      if (!frames || !this.connections.has(conn)) return;
-      await this.sendShareMessage(
-        {
-          type: "planning-share",
-          seq,
-          base: seq,
-          delta: planningToWire({ output: { set: { frames } } }),
-        },
-        send,
-        held,
-        false,
-      );
+      if (frames && this.connections.has(conn))
+        bytes += await this.sendShareMessage(
+          {
+            type: "planning-share",
+            seq,
+            base: seq,
+            delta: planningToWire({ output: { set: { frames } } }),
+          },
+          send,
+          held,
+          false,
+        );
+      if (bytes > 0)
+        this.shareMeter.record(
+          { via: "sendHeldShare", why },
+          whole ?? null,
+          bytes,
+        );
     });
   }
 
-  /** Sends `plain` packed where this browser can, as itself where it cannot, each piece once the planning run's own budget has room for it. */
+  /** Sends `plain` packed where this browser can, as itself where it cannot, each piece once the planning run's own budget has room for it. Resolves with the bytes sent, over every recipient. */
   private async sendShareMessage(
     plain: Extract<PeerMessage, { type: "planning-share" }>,
     send: (msg: PeerMessage) => void,
     recipients: () => number,
     /** True when `send` is the broadcast, which counts what it sends itself. */
     counted: boolean,
-  ): Promise<void> {
+  ): Promise<number> {
     let gz: Uint8Array | undefined;
     if (plain.delta !== null && canPack()) {
       try {
@@ -2302,12 +2315,14 @@ export class PeerHostService {
       }
     }
     const to = recipients();
-    if (to === 0) return;
+    if (to === 0) return 0;
     if (!gz) {
-      PLANNING_BYTES_BUDGET.record(JSON.stringify(plain).length * to);
+      const bytes = JSON.stringify(plain).length * to;
+      PLANNING_BYTES_BUDGET.record(bytes);
       send(plain);
-      return;
+      return bytes;
     }
+    let sent = 0;
     const cut = pieces(gz, Math.floor(LAYER_PIECE_BYTES / to));
     for (const [index, piece] of cut.entries()) {
       const bytes = piece.byteLength * to;
@@ -2323,7 +2338,8 @@ export class PeerHostService {
         waited += PACING_LOOK_MS;
       }
       /* A station that left, or a host that stopped, while the pieces before this one went is sent no more of it. */
-      if (recipients() === 0) return;
+      if (recipients() === 0) return sent;
+      sent += bytes;
       PLANNING_BYTES_BUDGET.record(bytes);
       this.sharesSentLately.note(bytes, this.layerNow());
       send(
@@ -2337,6 +2353,7 @@ export class PeerHostService {
       );
       if (!counted) this.noteSent(bytes);
     }
+    return sent;
   }
 
   /* The layer every station holds, which the next one sent is a change to. */
@@ -3025,7 +3042,7 @@ export class PeerHostService {
         centre: msg.centre,
       });
     },
-    "planning-share-ask": (_msg, conn) => this.sendHeldShare(conn),
+    "planning-share-ask": (_msg, conn) => this.sendHeldShare(conn, "asked"),
     "planning-input": (msg, conn) => {
       const seat: Seat = this.connSeat.get(conn) ?? "mission-control";
       if (
@@ -4244,6 +4261,7 @@ export class PeerHostService {
   stop() {
     this.running = false;
     this.deliveryMeter.stop();
+    this.shareMeter.stop();
     this.flightListChangeUnsub?.();
     this.flightListChangeUnsub = null;
     this.endpoint.stop();
