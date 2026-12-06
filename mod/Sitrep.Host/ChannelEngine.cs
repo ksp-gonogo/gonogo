@@ -7827,7 +7827,7 @@ namespace Sitrep.Host
             };
 
         /// <summary>The from-state paths reply's wire shape, named so the coverage gate can read it.</summary>
-        private static Dictionary<string, object?> ToWire(StatePathsReply reply) =>
+        internal static Dictionary<string, object?> ToWire(StatePathsReply reply) =>
             new Dictionary<string, object?>
             {
                 ["paths"] = reply.Paths.Select(ToWire).ToList<object?>(),
@@ -7840,7 +7840,7 @@ namespace Sitrep.Host
                 ["solved"] = path.Solved,
                 ["kind"] = (int)path.Kind,
                 ["centreBodyIndex"] = path.CentreBodyIndex,
-                ["states"] = path.States.Select(ToWire).ToList<object?>(),
+                ["states"] = new PathPoints(path.States, path.States.Select(ToWire).Cast<object?>()),
                 ["reachedUt"] = path.ReachedUt,
                 ["stillWorking"] = path.StillWorking,
                 ["refusal"] = path.Refusal,
@@ -7871,7 +7871,7 @@ namespace Sitrep.Host
             return wire;
         }
 
-        private static Dictionary<string, object?> ToWire(BodyState state)
+        internal static Dictionary<string, object?> ToWire(BodyState state)
         {
             var wire = new Dictionary<string, object?>
             {
@@ -14548,7 +14548,7 @@ namespace Sitrep.Host
                 string.IsNullOrEmpty(override_) ? home : override_!,
                 result =>
             {
-                Reply(req.RequestId, session, home, ResponseFrame(req.RequestId, req.Command, home, req.SentAt, result), terminal: true);
+                Reply(req.RequestId, session, home, ResponseFrame(req.RequestId, req.Command, home, req.SentAt, result, session.Outbox.ReadsPackedStates), terminal: true);
             }, req.Label, req.Topic, onRefused: (code, reason) =>
             {
                 // The dispatch never reached a handler (unknown
@@ -15524,7 +15524,11 @@ namespace Sitrep.Host
         public ChannelOutbox(ITransportConnection connection)
             : this(connection, ClientJoinsParts(connection))
         {
+            ReadsPackedStates = ClientAsksFor(connection, BinaryLane.PackedStatesQuery);
         }
+
+        /// <summary>Whether this connection was opened with <see cref="BinaryLane.PackedStatesQuery"/>=1 in its query.</summary>
+        public bool ReadsPackedStates { get; }
 
         public ChannelOutbox(ITransportConnection connection, bool joinsParts)
         {
@@ -15539,7 +15543,10 @@ namespace Sitrep.Host
         }
 
         /// <summary>Whether <paramref name="connection"/> was opened with <see cref="BinaryLane.FramePartsQuery"/>=1 in its query.</summary>
-        internal static bool ClientJoinsParts(ITransportConnection connection)
+        internal static bool ClientJoinsParts(ITransportConnection connection) =>
+            ClientAsksFor(connection, BinaryLane.FramePartsQuery);
+
+        private static bool ClientAsksFor(ITransportConnection connection, string parameter)
         {
             var target = (connection as IRequestTarget)?.RequestTarget;
             if (string.IsNullOrEmpty(target))
@@ -15553,7 +15560,7 @@ namespace Sitrep.Host
             }
             foreach (var pair in target.Substring(query + 1).Split('&'))
             {
-                if (pair == BinaryLane.FramePartsQuery + "=1")
+                if (pair == parameter + "=1")
                 {
                     return true;
                 }

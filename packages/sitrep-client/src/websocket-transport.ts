@@ -17,6 +17,11 @@ import {
   isFramePart,
   withFramePartsQuery,
 } from "./frame-parts";
+import {
+  isPackedReply,
+  readPackedReply,
+  withPackedStatesQuery,
+} from "./packed-reply";
 import type {
   Transport,
   TransportStatus,
@@ -227,6 +232,7 @@ const FRAME_TEXT_DECODER = new TextDecoder();
  */
 type DecodedFrame =
   | { lane: "text"; text: string }
+  | { lane: "packed"; message: ServerMessage }
   | { lane: "binary"; message: StreamBinaryMessage }
   | { lane: "unreadable"; reason: string };
 
@@ -255,6 +261,13 @@ function decodeFrame(data: unknown): DecodedFrame | null {
 
   if (!isBinaryFrame(bytes)) {
     return { lane: "text", text: FRAME_TEXT_DECODER.decode(bytes) };
+  }
+
+  if (isPackedReply(bytes)) {
+    const reply = readPackedReply(bytes, FRAME_TEXT_DECODER);
+    return reply.ok
+      ? { lane: "packed", message: reply.message }
+      : { lane: "unreadable", reason: reply.reason };
   }
 
   const decoded = decodeBinaryFrame(bytes);
@@ -538,7 +551,9 @@ export class WebSocketTransport implements Transport {
 
     let ws: WebSocketLike;
     try {
-      ws = new this.WebSocketImpl(withFramePartsQuery(this.url));
+      ws = new this.WebSocketImpl(
+        withPackedStatesQuery(withFramePartsQuery(this.url)),
+      );
     } catch {
       // Constructor threw synchronously (e.g. a malformed URL); treat it the same as a failed connection so the retry loop still governs.
       this.scheduleRetry();
@@ -794,6 +809,11 @@ export class WebSocketTransport implements Transport {
 
     if (frame.lane === "binary") {
       this.handleBinaryFrame(frame.message);
+      return;
+    }
+
+    if (frame.lane === "packed") {
+      this.deliver(frame.message);
       return;
     }
 
