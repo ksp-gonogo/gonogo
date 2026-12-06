@@ -74,7 +74,8 @@ namespace Gonogo.KSP
     /// <summary>
     /// Decides on each main-thread tick whether the craft on the editor floor is
     /// read, so the craft is read after an edit and not every frame, and says when
-    /// it has gone. Edit events are reported through <see cref="EditEvent"/>.
+    /// it has gone. A craft that reads as the one last published is not published
+    /// again. Edit events are reported through <see cref="EditEvent"/>.
     /// </summary>
     internal sealed class EditorSampler
     {
@@ -89,6 +90,9 @@ namespace Gonogo.KSP
         private string? _builtSite;
         private string? _builtName;
         private EditorSample? _held;
+        private string? _raisedBy;
+        private int _unchangedReads;
+        private bool _unchangedLogged;
         private IDictionary<string, object?>? _heldLaunch;
         private readonly ConcurrentDictionary<string, byte> _owed = new ConcurrentDictionary<string, byte>();
 
@@ -107,8 +111,12 @@ namespace Gonogo.KSP
         /// </summary>
         public void Subscribed(string topic) => _owed[topic] = 0;
 
-        /// <summary>The game reported an edit.</summary>
-        public void EditEvent() => _revision.EditEvent(_floor.Clock);
+        /// <summary>The game reported an edit, through the event named <paramref name="raisedBy"/>.</summary>
+        public void EditEvent(string? raisedBy = null)
+        {
+            _raisedBy = raisedBy;
+            _revision.EditEvent(_floor.Clock);
+        }
 
         /// <summary>
         /// MAIN-THREAD: a sample to publish, or null when nothing is due. The
@@ -183,9 +191,17 @@ namespace Gonogo.KSP
                 return null;
             }
 
-            _revision.Built();
             _builtDvReady = dvReady;
             _builtName = name;
+            if (_held != null && SameCraft(read, _held))
+            {
+                _revision.Unchanged();
+                NoteUnchanged();
+                return Told(siteChanged ? LaunchOnly(ut, site) : null, isSubscribed) ?? Retell(ut, isSubscribed);
+            }
+
+            _unchangedReads = 0;
+            _revision.Built();
             var sample = new EditorSample { Ut = ut, Open = true, Craft = read.Craft, Parts = read.Parts, Physics = read.Physics };
             if (siteChanged)
             {
@@ -197,8 +213,58 @@ namespace Gonogo.KSP
             return Told(sample, isSubscribed);
         }
 
+        /*
+         * The game and other mods raise edit events for a craft nothing was done
+         * to, some of them once a second for as long as the editor is open. A
+         * revision is what a reader starts its work again for, so it stands for
+         * a craft that reads differently and not for an event.
+         */
+        private static bool SameCraft(EditorRead read, EditorSample held) =>
+            SameBut(read.Craft, held.Craft) && SameBut(read.Parts, held.Parts) && SameBut(read.Physics, held.Physics);
+
+        /* Each of the three carries the revision it was read for, which is the one field that differs between two reads of one craft. */
+        private static bool SameBut(IDictionary<string, object?> read, IDictionary<string, object?>? held)
+        {
+            if (held == null || read.Count != held.Count)
+            {
+                return false;
+            }
+
+            foreach (var entry in read)
+            {
+                if (!held.TryGetValue(entry.Key, out var was))
+                {
+                    return false;
+                }
+
+                if (entry.Key != "revision" && !Sitrep.Core.StructuralEquality.Equal(was, entry.Value))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>How many reads in a row find the craft unchanged before the log names the event that asked for them.</summary>
+        internal const int UnchangedReadsLogged = 10;
+
+        private void NoteUnchanged()
+        {
+            _unchangedReads++;
+            if (_unchangedReads != UnchangedReadsLogged || _unchangedLogged)
+            {
+                return;
+            }
+
+            _unchangedLogged = true;
+            _log("the game reported " + UnchangedReadsLogged + " edits in a row that left the craft in the editor as it was, the last through " + (_raisedBy ?? "no edit event") + "; the craft is read for each and published for none");
+        }
+
         private EditorSample? Leave(double ut, Func<string, bool>? isSubscribed)
         {
+            _unchangedReads = 0;
+            _unchangedLogged = false;
             _wasOpen = false;
             _builtSite = null;
             _builtName = null;

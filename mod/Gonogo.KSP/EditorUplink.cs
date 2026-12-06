@@ -185,22 +185,28 @@ namespace Gonogo.KSP
             /* The game's modified event comes with its backup, which a part dropped by some routes reaches before the craft has the part, so the part's own event says the craft changed once it has. */
             GameEvents.onEditorPartEvent.Add(OnPartEvent);
             /* An undo or a redo rebuilds the craft and gives every part a new persistent id. */
-            GameEvents.onEditorUndo.Add(OnShipModified);
-            GameEvents.onEditorRedo.Add(OnShipModified);
-            GameEvents.StageManager.OnGUIStageSequenceModified.Add(OnRestart);
+            GameEvents.onEditorUndo.Add(OnUndo);
+            GameEvents.onEditorRedo.Add(OnRedo);
+            GameEvents.StageManager.OnGUIStageSequenceModified.Add(OnStageSequenceModified);
         }
 
-        private void OnShipModified(ShipConstruct ship) => _sampler?.EditEvent();
+        private void OnShipModified(ShipConstruct ship) => _sampler?.EditEvent("onEditorShipModified");
 
-        private void OnCrewModified(VesselCrewManifest manifest) => _sampler?.EditEvent();
+        private void OnUndo(ShipConstruct ship) => _sampler?.EditEvent("onEditorUndo");
 
-        private void OnRestart() => _sampler?.EditEvent();
+        private void OnRedo(ShipConstruct ship) => _sampler?.EditEvent("onEditorRedo");
+
+        private void OnCrewModified(VesselCrewManifest manifest) => _sampler?.EditEvent("onEditorShipCrewModified");
+
+        private void OnRestart() => _sampler?.EditEvent("onEditorRestart");
+
+        private void OnStageSequenceModified() => _sampler?.EditEvent("OnGUIStageSequenceModified");
 
         private void OnPartEvent(ConstructionEventType type, Part part)
         {
             if (type == ConstructionEventType.PartAttached || type == ConstructionEventType.PartDetached || type == ConstructionEventType.PartDeleted)
             {
-                _sampler?.EditEvent();
+                _sampler?.EditEvent("onEditorPartEvent " + type);
             }
         }
     }

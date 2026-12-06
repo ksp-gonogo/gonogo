@@ -107,6 +107,13 @@ namespace Sitrep.Host
             Republish = false;
         }
 
+        /// <summary>The craft was read and is the craft last published: nothing is waiting and the revision stays where it is.</summary>
+        public void Unchanged()
+        {
+            Dirty = false;
+            Republish = false;
+        }
+
         /// <summary>The read failed: leave every flag as it is and try again after the debounce.</summary>
         public void Failed(double now) => _lastActivityAt = now;
     }

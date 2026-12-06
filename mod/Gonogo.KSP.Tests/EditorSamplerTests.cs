@@ -28,6 +28,37 @@ namespace Gonogo.KSP.Tests
             public int Session = 1;
             public bool LaunchFails;
 
+            /* A read after an edit differs from the one before it unless this is cleared, as an edit that changed nothing reads. */
+            public bool EditsChangeTheCraft = true;
+
+            /* The kerbals' weight by the id of the part they sit in. When set, the craft is read as a pod and a tank, every list, row and array built again for each read as the game's floor builds them. */
+            public Dictionary<string, double>? Crew;
+
+            private EditorRead Crewed(int revision, bool dvReady)
+            {
+                var rows = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["id"] = "pod", ["dryMass"] = 2.6, ["position"] = new double[] { 0, 1.5, 0 }, ["modules"] = new List<object?> { "ModuleCommand" } },
+                    new Dictionary<string, object?> { ["id"] = "tank", ["dryMass"] = 0.5, ["position"] = new double[] { 0, 0, 0 }, ["modules"] = new List<object?>() },
+                };
+                var craft = new Dictionary<string, object?>
+                {
+                    ["revision"] = revision,
+                    ["dvReady"] = dvReady,
+                    ["name"] = Name,
+                    ["mass"] = 7.1,
+                    ["dryMass"] = 3.1,
+                    ["centreOfMass"] = new double[] { 0, 0.4, 0 },
+                };
+                EditorCrewMass.Add(craft, rows, Crew!);
+                return new EditorRead
+                {
+                    Craft = craft,
+                    Parts = new Dictionary<string, object?> { ["revision"] = revision, ["parts"] = rows },
+                    Physics = new Dictionary<string, object?> { ["revision"] = revision, ["parts"] = new List<object?> { new Dictionary<string, object?> { ["id"] = "pod", ["crewCapacity"] = 3 } } },
+                };
+            }
+
             bool IEditorFloor.IsOpen => IsOpen;
             int IEditorFloor.Session => Session;
             double IEditorFloor.Clock => Clock;
@@ -62,10 +93,19 @@ namespace Gonogo.KSP.Tests
                     throw new InvalidOperationException("the craft was torn");
                 }
 
+                if (Crew != null)
+                {
+                    return Crewed(revision, dvReady);
+                }
+
                 return new EditorRead
                 {
                     Craft = new Dictionary<string, object?> { ["revision"] = revision, ["dvReady"] = dvReady, ["name"] = Name },
-                    Parts = new Dictionary<string, object?> { ["revision"] = revision, ["parts"] = new List<object?>() },
+                    Parts = new Dictionary<string, object?>
+                    {
+                        ["revision"] = revision,
+                        ["parts"] = new List<object?> { new Dictionary<string, object?> { ["mass"] = EditsChangeTheCraft ? Reads : 1 } },
+                    },
                     Physics = new Dictionary<string, object?> { ["revision"] = revision },
                 };
             }
@@ -500,6 +540,123 @@ namespace Gonogo.KSP.Tests
 
             Assert.False(told!.Open);
             Assert.Equal(new HashSet<string> { "editor.craft" }, told.Only);
+        }
+
+        /* One edit event and the read that follows it, once the debounce has passed. */
+        private static EditorSample? Edit(FakeFloor floor, EditorSampler sampler, double at, string? raisedBy = null)
+        {
+            floor.Clock = at;
+            sampler.EditEvent(raisedBy);
+            floor.Clock = at + 0.5;
+            return sampler.Capture(at);
+        }
+
+        [Fact]
+        public void AnEditEventThatChangedNothingPublishesNothingAndKeepsTheRevision()
+        {
+            var (floor, sampler) = Opened();
+            floor.EditsChangeTheCraft = false;
+            Settle(floor, sampler, 1);
+
+            var published = 0;
+            for (var second = 0; second < 180; second++)
+            {
+                if (Edit(floor, sampler, 5 + second) != null)
+                {
+                    published++;
+                }
+            }
+
+            Assert.Equal(0, published);
+            Assert.Equal(1, sampler.Revision);
+            Assert.Equal(181, floor.Reads);
+        }
+
+        [Fact]
+        public void ACrewedCraftWhoseCrewEventsChangeNothingIsPublishedOnce()
+        {
+            var (floor, sampler) = Opened();
+            floor.Crew = new Dictionary<string, double> { ["pod"] = 0.28 };
+            var first = Settle(floor, sampler, 1);
+
+            var published = 0;
+            for (var second = 0; second < 262; second++)
+            {
+                /* The seats are read into a new table for every read, in whatever order the game lists them. */
+                floor.Crew = new Dictionary<string, double> { ["pod"] = 0.28 };
+                if (Edit(floor, sampler, 5 + second, "onEditorShipCrewModified") != null)
+                {
+                    published++;
+                }
+            }
+
+            Assert.Equal(2.88, ((Dictionary<string, object?>)((List<object?>)first!.Parts!["parts"]!)[0]!)["dryMass"]);
+            Assert.Equal(0, published);
+            Assert.Equal(1, sampler.Revision);
+        }
+
+        [Fact]
+        public void AKerbalMovedToAnotherPartStepsTheRevision()
+        {
+            var (floor, sampler) = Opened();
+            floor.Crew = new Dictionary<string, double> { ["pod"] = 0.28 };
+            Settle(floor, sampler, 1);
+            Edit(floor, sampler, 5, "onEditorShipCrewModified");
+
+            floor.Crew = new Dictionary<string, double> { ["tank"] = 0.28 };
+            var sample = Edit(floor, sampler, 6, "onEditorShipCrewModified");
+
+            Assert.Equal(2, sample!.Craft!["revision"]);
+        }
+
+        [Fact]
+        public void AnEditThatChangesTheCraftAfterOnesThatDidNotStepsTheRevisionOnce()
+        {
+            var (floor, sampler) = Opened();
+            floor.EditsChangeTheCraft = false;
+            Settle(floor, sampler, 1);
+            Edit(floor, sampler, 5);
+            Edit(floor, sampler, 6);
+
+            floor.EditsChangeTheCraft = true;
+            var sample = Edit(floor, sampler, 7);
+
+            Assert.Equal(2, sample!.Craft!["revision"]);
+            Assert.Equal(2, sample.Parts!["revision"]);
+            Assert.Equal(2, sample.Physics!["revision"]);
+        }
+
+        [Fact]
+        public void ASubscriberAfterAnEditThatChangedNothingIsStillToldTheCraft()
+        {
+            var (floor, sampler) = Opened();
+            floor.EditsChangeTheCraft = false;
+            Settle(floor, sampler, 1);
+            floor.Clock = 5;
+            sampler.EditEvent();
+            floor.Clock = 5.5;
+
+            var told = sampler.Capture(5, Subscribed("editor.parts"));
+
+            Assert.Equal(new HashSet<string> { "editor.parts" }, told!.Only);
+            Assert.Equal(1, told.Parts!["revision"]);
+        }
+
+        [Fact]
+        public void EditEventsThatKeepChangingNothingAreLoggedOnceWithTheEventThatRaisedThem()
+        {
+            var floor = new FakeFloor { EditsChangeTheCraft = false };
+            var log = new List<string>();
+            var sampler = new EditorSampler(floor, log.Add);
+            Settle(floor, sampler, 1);
+
+            for (var second = 0; second < 60; second++)
+            {
+                Edit(floor, sampler, 5 + second, "onEditorShipModified");
+            }
+
+            Assert.Single(log);
+            Assert.Contains("onEditorShipModified", log[0]);
         }
     }
 }
