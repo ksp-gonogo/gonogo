@@ -222,15 +222,19 @@ describe("the main screen flies the plan's prediction for every seat", () => {
       await client.idle();
     });
     await waitFor(
-      () => expect(readyRuns(station.getPlanningShare())).toBe(RUNS),
+      () => {
+        expect(readyRuns(station.getPlanningShare())).toBe(RUNS);
+        expect(station.getPlanningShare()?.state.landing).toEqual(
+          getPlanningShared().state.landing,
+        );
+      },
       { timeout: 15_000 },
     );
     expect(flights.count).toBe(1);
     const held = station.getPlanningShare();
     expect(held?.state.predicts).toBe(true);
-    expect(held?.state.landing).toEqual(getPlanningShared().state.landing);
-    /* No station plans by itself, so each shows the mode layer this screen relays and is not sent the source's output. */
-    expect(held?.output).toBeUndefined();
+    /* A station holds the source's output too, so it has it the moment it plans by itself. */
+    expect(held?.output?.endUt).toBe(getPlanningShared().output?.endUt);
 
     /* A station turns the launch east: the main screen flies the plan again, once, and the station is sent the run for it. */
     act(() =>
@@ -296,6 +300,10 @@ describe("a station plans through the main screen", () => {
         expect(readyRuns(station.getPlanningShare())).toBe(RUNS);
         expect(station.getPlanningShare()?.output?.endUt).toBeGreaterThan(
           PAD_UT,
+        );
+        /* The frames follow the rest of the output, and the tiles read the run from them. */
+        expect(station.getPlanningShare()?.output?.frames?.length).toBe(
+          getPlanningShared().output?.frames?.length,
         );
       },
       { timeout: 30_000 },
@@ -387,5 +395,239 @@ describe("a station plans through the main screen", () => {
       exitScreenMode();
     });
     await act(async () => {});
+  }, 90_000);
+});
+
+describe("a station is sent the main screen's finished prediction, not the work", () => {
+  /** A station joining `host` now, as one approved after the prediction was flown, with what the host sends it of planning counted in bytes. */
+  function joinLate(host: PeerHostService) {
+    const station = new PeerClientService();
+    const received = { bytes: 0 };
+    const connection: StationLink = {
+      peer: "station-b",
+      open: true,
+      close: () => {},
+      on: () => undefined,
+      send: (message: PeerMessage) => {
+        if (message.type.startsWith("planning-share"))
+          received.bytes +=
+            "gz" in message && message.gz instanceof Uint8Array
+              ? message.gz.byteLength
+              : JSON.stringify(message).length;
+        // biome-ignore lint/complexity/useLiteralKeys: the station's intake is private, and a string key is how a test reaches it
+        station["handleMessage"](message);
+      },
+    };
+    // biome-ignore lint/complexity/useLiteralKeys: the station's link is private, and a string key is how a test reaches it
+    station["conn"] = {
+      peer: "host-peer",
+      open: true,
+      close: () => {},
+      on: () => undefined,
+      send: (message: PeerMessage) =>
+        // biome-ignore lint/complexity/useLiteralKeys: the host's intake is private, and a string key is how a test reaches it
+        host["handleIncoming"](JSON.parse(JSON.stringify(message)), connection),
+    } satisfies StationLink;
+    // biome-ignore lint/complexity/useLiteralKeys: approval is private, and a string key is how a test reaches it
+    host["waiting"].add(connection);
+    // biome-ignore lint/complexity/useLiteralKeys: approval is private, and a string key is how a test reaches it
+    host["admit"](connection);
+    return { station, received };
+  }
+
+  /**
+   * The main screen planning by itself in the vehicle editor, with a station
+   * joined. With `held`, every prediction the main screen asks for keeps
+   * flying until `release` is called, its runs forming in the meantime. With
+   * `dashboard`, the whole dashboard plans there, as the mod states it.
+   */
+  async function planningOnTheMainScreen({
+    held,
+    dashboard = false,
+  }: {
+    held: boolean;
+    dashboard?: boolean;
+  }) {
+    const fixture = setupStreamFixture({ pinnedUt: PAD_UT + 60 });
+    const { host, station } = joinedUp();
+    const { client: flier } = counted();
+    let release = () => {};
+    const released = new Promise<void>((r) => {
+      release = r;
+    });
+    const client = held
+      ? {
+          ...flier,
+          /* The main run is handed on at once, and every batch of runs after it once released. */
+          predict: ((request: Parameters<PredictionClient["predict"]>[0]) => {
+            const { onPartial } = request;
+            let first = true;
+            return flier
+              .predict({
+                ...request,
+                onPartial:
+                  onPartial &&
+                  ((partial: never) => {
+                    if (first) {
+                      first = false;
+                      onPartial(partial);
+                    } else void released.then(() => onPartial(partial));
+                  }),
+              } as never)
+              .then(async (p) => {
+                await released;
+                return p;
+              });
+          }) as PredictionClient["predict"],
+        }
+      : flier;
+    setPathSource(keplerSource);
+    setPlanningSteps(STEPS);
+    const view = render(
+      <fixture.Provider>
+        <ModeHost relay={host} />
+        <PlanningHost host={host} />
+        <ModeLayerProvider>
+          <Tile />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      setPredictionClient(client);
+      if (!dashboard)
+        enterScreenMode({
+          mode: "planning",
+          name: "Planning",
+          answers: "craft",
+          modelled: true,
+        });
+    });
+    await enterEditor(fixture, { dashboard });
+    const done = async () => {
+      release();
+      view.unmount();
+      host.stop();
+      await act(async () => {});
+    };
+    return { host, station, client: flier, release, done };
+  }
+
+  /** The main screen planning by itself with the prediction flown and finished, and a station joined before it was. */
+  async function finishedOnTheMainScreen({ dashboard = false } = {}) {
+    const { host, station, client, done } = await planningOnTheMainScreen({
+      held: false,
+      dashboard,
+    });
+    await act(async () => {
+      await client.idle();
+    });
+    await waitFor(
+      () => {
+        expect(readyRuns(getPlanningShared())).toBe(RUNS);
+        expect(getPlanningShared().output?.forming).toBeUndefined();
+        expect(station.getPlanningShare()?.state.run.status).toBe("ready");
+      },
+      { timeout: 30_000 },
+    );
+    /* Until the main screen has sent all it had to of planning, and the second its pacing counts back over has passed. */
+    await act(async () => {
+      for (;;) {
+        // biome-ignore lint/complexity/useLiteralKeys: the host's queue of shares is private, and a string key is how a test reaches it
+        const queued: Promise<void> = host["shareQueue"];
+        await queued;
+        // biome-ignore lint/complexity/useLiteralKeys: as above
+        if (host["shareQueue"] === queued) break;
+      }
+      await new Promise((r) => setTimeout(r, 1_200));
+    });
+    return { host, station, done };
+  }
+
+  it("holds the prediction as it forms, as the main screen shows it", async () => {
+    const { station, done } = await planningOnTheMainScreen({ held: true });
+    await waitFor(
+      () => {
+        const shown = getPlanningShared().output;
+        expect(shown?.forming).toBeDefined();
+        const held = station.getPlanningShare()?.output;
+        expect(held?.forming).toBeDefined();
+        expect(held?.endUt).toBe(shown?.endUt);
+        expect(held?.runs?.length).toBe(shown?.runs?.length);
+      },
+      { timeout: 30_000 },
+    );
+    await done();
+  }, 90_000);
+
+  it("holds it within a second of joining, the Timeline's range and the drawn runs first", async () => {
+    const { host, done } = await finishedOnTheMainScreen();
+    const shown = getPlanningShared().output;
+
+    const joinedAt = performance.now();
+    const { station: late, received } = joinLate(host);
+    await waitFor(
+      () => {
+        const output = late.getPlanningShare()?.output;
+        expect(output?.endUt).toBe(shown?.endUt);
+        expect(output?.runs?.length).toBe(shown?.runs?.length);
+        expect(readyRuns(late.getPlanningShare())).toBe(RUNS);
+      },
+      { timeout: 1_000, interval: 10 },
+    );
+    expect(performance.now() - joinedAt).toBeLessThan(1_000);
+
+    /* The stamped values follow, and the station then holds what the main screen shows. */
+    await waitFor(
+      () =>
+        expect(late.getPlanningShare()?.output?.frames?.length).toBe(
+          shown?.frames?.length,
+        ),
+      { timeout: 10_000 },
+    );
+    expect(late.getPlanningShare()?.output?.forming).toBeUndefined();
+    console.info(
+      `[planning-share] bytes a joining station receives for one finished prediction: ${received.bytes}`,
+    );
+    await done();
+  }, 90_000);
+
+  it("shows the main screen's prediction soon after a station's first press, the whole dashboard planning there", async () => {
+    const { host, done } = await finishedOnTheMainScreen({ dashboard: true });
+    const shown = getPlanningShared().output;
+    const { station: late, received } = joinLate(host);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1_500));
+    });
+    const before = received.bytes;
+
+    const pressedAt = performance.now();
+    act(() => late.setPlanning("Station B"));
+    await waitFor(
+      () => {
+        const output = late.getPlanningShare()?.output;
+        expect(output?.endUt).toBe(shown?.endUt);
+        expect(output?.runs?.length).toBe(shown?.runs?.length);
+      },
+      { timeout: 30_000 },
+    );
+    const took = performance.now() - pressedAt;
+    console.info(
+      `[planning-share] first press: shown after ${Math.round(took)} ms, ${received.bytes - before} bytes after the press, ${before} before it`,
+    );
+    expect(took).toBeLessThan(1_000);
+    await done();
+  }, 90_000);
+
+  it("is held by a station before it presses Plan, so pressing Plan sends none of it again", async () => {
+    const { station, done } = await finishedOnTheMainScreen();
+    const held = station.getPlanningShare()?.output;
+    expect(held?.endUt).toBe(getPlanningShared().output?.endUt);
+
+    act(() => station.setPlanning("Station A"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1_500));
+    });
+    expect(station.getPlanningShare()?.output).toBe(held);
+    await done();
   }, 90_000);
 });

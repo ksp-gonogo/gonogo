@@ -2196,32 +2196,82 @@ export class PeerHostService {
     const base = this.shareSeq;
     this.shareSeq += 1;
     if (this.connections.size === 0) return;
+    const seq = this.shareSeq;
+    const broadcast = (msg: PeerMessage) => this.broadcast(msg);
+    const everyone = () => this.connections.size;
+    /* The output's frames, most of a new result's size, follow the rest of the change, so a station has the Timeline and the runs while they are on their way. */
+    const { frames, ...rest } = delta?.output?.set ?? {};
+    const split =
+      delta?.output && frames !== undefined && Object.keys(rest).length > 0;
     await this.sendShareMessage(
       {
         type: "planning-share",
-        seq: this.shareSeq,
+        seq,
         base,
-        delta: delta && planningToWire(delta),
+        delta:
+          delta &&
+          planningToWire(
+            split && delta.output
+              ? { ...delta, output: { ...delta.output, set: rest } }
+              : delta,
+          ),
       },
-      (msg) => this.broadcast(msg),
-      () => this.connections.size,
+      broadcast,
+      everyone,
+      true,
+    );
+    if (!split || everyone() === 0) return;
+    await this.sendShareMessage(
+      {
+        type: "planning-share",
+        seq,
+        base: seq,
+        delta: planningToWire({ output: { set: { frames } } }),
+      },
+      broadcast,
+      everyone,
       true,
     );
   }
 
-  /** The whole share, to a station that has just joined or asked, in its turn among the shares going out. */
+  /**
+   * The whole share, to a station that has just joined or asked, in its turn
+   * among the shares going out. The output's frames, most of its size, follow
+   * the rest, so the station has the Timeline and the predicted paths while
+   * they are still on their way.
+   */
   private sendHeldShare(conn: StationLink): void {
     this.shareQueue = this.shareQueue.then(async () => {
       const share = this.sentShare;
       if (!share || !this.connections.has(conn)) return;
+      const seq = this.shareSeq;
+      const whole = planningShareDelta(undefined, share);
+      const set = whole?.output ? whole.output.set : undefined;
+      const { frames, ...rest } = set ?? {};
+      const send = (msg: PeerMessage) => conn.send(msg);
+      const held = () => (this.connections.has(conn) ? 1 : 0);
       await this.sendShareMessage(
         {
           type: "planning-share",
-          seq: this.shareSeq,
-          delta: planningToWire(planningShareDelta(undefined, share)),
+          seq,
+          delta: planningToWire(
+            frames && whole ? { ...whole, output: { set: rest } } : whole,
+          ),
         },
-        (msg) => conn.send(msg),
-        () => 1,
+        send,
+        held,
+        false,
+      );
+      if (!frames || !this.connections.has(conn)) return;
+      await this.sendShareMessage(
+        {
+          type: "planning-share",
+          seq,
+          base: seq,
+          delta: planningToWire({ output: { set: { frames } } }),
+        },
+        send,
+        held,
         false,
       );
     });
@@ -2255,14 +2305,17 @@ export class PeerHostService {
       const bytes = piece.byteLength * to;
       let waited = 0;
       while (
-        this.sharesSentLately.total(this.layerNow()) + bytes >
+        recipients() > 0 &&
+        (this.sharesSentLately.total(this.layerNow()) + bytes >
           PLANNING_CEILING_BYTES ||
-        (this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
-          waited < LAYER_LONGEST_WAIT_MS)
+          (this.sentInTheWindow() + bytes > LAYER_CEILING_BYTES &&
+            waited < LAYER_LONGEST_WAIT_MS))
       ) {
         await this.layerPause(PACING_LOOK_MS);
         waited += PACING_LOOK_MS;
       }
+      /* A station that left, or a host that stopped, while the pieces before this one went is sent no more of it. */
+      if (recipients() === 0) return;
       PLANNING_BYTES_BUDGET.record(bytes);
       this.sharesSentLately.note(bytes, this.layerNow());
       send(

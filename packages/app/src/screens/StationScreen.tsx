@@ -2,7 +2,6 @@ import {
   ManeuverTriggerProvider,
   WarpIntentProvider,
 } from "@ksp-gonogo/components";
-import type { ModeDefinition } from "@ksp-gonogo/core";
 import { ScreenProvider } from "@ksp-gonogo/core";
 import { CoverageMaskCacheProvider, FlightsFab } from "@ksp-gonogo/data";
 import { debugPeer } from "@ksp-gonogo/logger";
@@ -455,11 +454,7 @@ export function StationScreen({ code }: { code: string }) {
                                       />
                                       <StationUplinkLoader>
                                         <RootProviders screen="station">
-                                          <ModeFrame
-                                            titleFor={modeTitle}
-                                            ownPlace
-                                            layered={false}
-                                          >
+                                          <ModeFrame ownPlace layered={false}>
                                             <ClearOfPane>
                                               <ProfileDashboardProvider
                                                 value={controller}
@@ -600,9 +595,6 @@ function StationWakeLockBridge() {
   useStationWakeLock(true);
   return null;
 }
-
-/** A station names a mode's pane by the mode, having no craft of its own to name it by. */
-const modeTitle = (mode: ModeDefinition) => mode.name;
 
 const Layout = styled.div`
   padding: var(--gutter-screen);

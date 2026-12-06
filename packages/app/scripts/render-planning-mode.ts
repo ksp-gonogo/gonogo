@@ -875,6 +875,17 @@ const SCENES: Record<string, Record<string, unknown>> = {
       ],
     ]),
   ),
+  ...Object.fromEntries(
+    (["before", "after"] as const).map((as) => [
+      `station-plans-${as}`,
+      {
+        ...base,
+        tiles: flightTiles,
+        flight: { planning: true, node: true },
+        station: as,
+      },
+    ]),
+  ),
   "flight-wide-planning-on-after-the-burn": {
     ...base,
     tiles: flightTiles,

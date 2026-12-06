@@ -6,9 +6,11 @@ import {
   getAugmentsForSlot,
   getComponent,
   getModes,
+  getPlanningShared,
   registerAugment,
   registerDataSource,
   registerStockBodies,
+  resetPlanningRun,
   ScreenProvider,
   setContactSweeper,
   setPathSource,
@@ -93,6 +95,7 @@ import { MissionBanner } from "../../src/components/MissionBanner";
 import { ModeFrame } from "../../src/components/ModePane/ModeFrame";
 import { ClearOfPane } from "../../src/components/ModePane/TileRegion";
 import { PlanFlightButton } from "../../src/components/PlanFlightButton";
+import { followHostPlanning } from "../../src/hosting/planningShare";
 import { MissionProfilesProvider } from "../../src/missionProfiles/MissionProfilesContext";
 import { MissionProfilesModal } from "../../src/missionProfiles/MissionProfilesModal";
 import { MissionProfilesService } from "../../src/missionProfiles/MissionProfilesService";
@@ -219,6 +222,13 @@ interface Tile {
 }
 
 interface Scene {
+  /**
+   * Draws the screen again as a station that has pressed Plan, following the
+   * share of the prediction this page flew: `"before"` holds the share without
+   * the source's output and titles the pane by the mode's name, `"after"` holds
+   * the whole share and titles the pane as every screen does.
+   */
+  station?: "before" | "after";
   /** False draws planning mode as it is with nothing predicting. */
   wired: boolean;
   /** False leaves out the craft's flight-model figures, as a game without them sends. */
@@ -1769,6 +1779,7 @@ let release: (() => void) | undefined;
 let nodeAt: number | undefined;
 
 let root: Root | undefined;
+let unfollowHost: (() => void) | undefined;
 
 /** Stores the plan a scene opens with, so the Flight Plan reads it as it would a saved one. */
 /** The to-orbit plan ending with a Maneuver step, on the flight's node when the scene places it. */
@@ -1948,6 +1959,8 @@ async function render(scene: Scene): Promise<void> {
   const host = document.getElementById("root");
   if (!host) throw new Error("#root missing");
   root?.unmount();
+  unfollowHost?.();
+  unfollowHost = undefined;
   exitScreenMode();
   setPlanningFrom(undefined);
   release?.();
@@ -2265,8 +2278,8 @@ async function render(scene: Scene): Promise<void> {
       name.parentElement.insertBefore(shell, name.nextSibling);
     }, 100);
   }
-  root = createRoot(host);
-  root.render(
+  let asStation: Scene["station"];
+  const tree = () => (
     <ThemeHost>
       <DomainAvailabilityContext.Provider value={domains}>
         <ScreenProvider value="main">
@@ -2291,16 +2304,21 @@ async function render(scene: Scene): Promise<void> {
                     }}
                   >
                     <ModeFrame
-                      titleFor={() =>
-                        scene.flight
-                          ? "Two Stage"
-                          : scene.title
-                            ? scene.title
-                            : scene.craft
-                              ? scene.craft
-                              : scene.plane
-                                ? "Test plane"
-                                : baseEditor.craft.name
+                      titleFor={
+                        asStation === "after"
+                          ? undefined
+                          : asStation === "before"
+                            ? (mode) => mode.name
+                            : () =>
+                                scene.flight
+                                  ? "Two Stage"
+                                  : scene.title
+                                    ? scene.title
+                                    : scene.craft
+                                      ? scene.craft
+                                      : scene.plane
+                                        ? "Test plane"
+                                        : baseEditor.craft.name
                       }
                     >
                       {scene.flight ? (
@@ -2340,8 +2358,10 @@ async function render(scene: Scene): Promise<void> {
           </ModalProvider>
         </ScreenProvider>
       </DomainAvailabilityContext.Provider>
-    </ThemeHost>,
+    </ThemeHost>
   );
+  root = createRoot(host);
+  root.render(tree());
   await new Promise((r) => setTimeout(r, 50));
 
   const aloft = scene.flight;
@@ -2779,6 +2799,23 @@ async function render(scene: Scene): Promise<void> {
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   }
   await new Promise((r) => setTimeout(r, 300));
+  if (scene.station) {
+    const flown = getPlanningShared();
+    const held =
+      scene.station === "before" ? { ...flown, output: undefined } : flown;
+    root?.unmount();
+    resetPlanningRun();
+    unfollowHost = followHostPlanning({
+      getPlanningShare: () => held,
+      onPlanningShare: () => () => {},
+      sendPlanningInput: () => {},
+      onConnectionStatus: () => () => {},
+    });
+    asStation = scene.station;
+    root = createRoot(host);
+    root.render(tree());
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
   await new Promise((r) =>
     requestAnimationFrame(() => requestAnimationFrame(r)),
   );

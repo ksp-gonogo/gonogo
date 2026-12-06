@@ -22,8 +22,7 @@ import {
   SerialPortRecoveryWatcher,
 } from "@ksp-gonogo/serial";
 import type { Transport } from "@ksp-gonogo/sitrep-client";
-import type { ModeDefinition } from "@ksp-gonogo/sitrep-sdk";
-import { RootProviders, stillTrue, useTelemetry } from "@ksp-gonogo/sitrep-sdk";
+import { RootProviders } from "@ksp-gonogo/sitrep-sdk";
 import {
   BannerStack,
   FabClusterProvider,
@@ -591,18 +590,6 @@ function MainDashboard({
   inviteCode?: string;
 }) {
   const { scene, inFlight, hasGameSignal } = useGameContext();
-  const vesselName = stillTrue(
-    useTelemetry("vessel.identity"),
-    undefined,
-  )?.name;
-  const titleFor = (mode: ModeDefinition) =>
-    mode.id === "live"
-      ? (vesselName ?? "Vessel")
-      : mode.id === "planning"
-        ? inFlight
-          ? (vesselName ?? "Vessel")
-          : "Editor"
-        : mode.name;
   const plannerLink = useMemo(
     () =>
       hosting
@@ -640,7 +627,7 @@ function MainDashboard({
             {/* The hosting screen runs every mode in its host; a screen that joined runs only one it entered by itself. */}
             {hosting ? null : <ModeHost ownOnly />}
             {/* Round the header as well as the tiles, so in a replay the header names the recorded craft and its delay, as the tiles show them. */}
-            <ModeFrame titleFor={titleFor} ownPlace={!hosting}>
+            <ModeFrame ownPlace={!hosting}>
               <MissionBanner
                 centre={<PollCentre screen={screen} hosting={hosting} />}
                 centreControls={
