@@ -49769,6 +49769,10 @@
         "note": "New: one instant of a prediction run as columns (partCount)"
       },
       {
+        "key": "sitrep-sdk ./spine RunInstant#parts?",
+        "note": "A run's instant gains the parts still on the craft, so vessel.parts is answered from the run"
+      },
+      {
         "key": "sitrep-sdk ./spine RunInstant#pitch?",
         "note": "New: one instant of a prediction run as columns (pitch)"
       },
@@ -49791,6 +49795,10 @@
       {
         "key": "sitrep-sdk ./spine RunInstant#rollInput?",
         "note": "New: one instant of a prediction run as columns (rollInput)"
+      },
+      {
+        "key": "sitrep-sdk ./spine RunInstant#situation?",
+        "note": "A run's instant gains the craft's situation, so vessel.identity is answered from the run"
       },
       {
         "key": "sitrep-sdk ./spine RunInstant#sma?",

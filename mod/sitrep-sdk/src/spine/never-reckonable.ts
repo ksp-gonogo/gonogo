@@ -113,9 +113,7 @@ export const NEVER_RECKONABLE = [
   "spaceCenter.partsAvailable",
   "robotics.available",
 
-  // -- Identity, roster and crew. A name does not propagate, and a crew list
-  // changes by event rather than continuously.
-  "vessel.identity",
+  // -- Roster and crew. A crew list changes by event rather than continuously.
   "vessel.crew",
   "commandCentre.roster",
   "commandCentre.unreachable",
@@ -128,12 +126,6 @@ export const NEVER_RECKONABLE = [
   "career.mode",
   "ksp.revertAvailability",
   "flight.current",
-
-  // -- A vessel's parts change by event (a decoupler, a dock), so between
-  // events they are exact. They stay listed until the prediction field table
-  // has rows for them, because a Topic the table does not cover has no
-  // producer for the reckoning its type would promise.
-  "vessel.parts",
 
   // -- Ground-side bookkeeping about our own commands and links, which is observed or it is nothing.
   "comms.control",
@@ -189,6 +181,7 @@ export const NEVER_RECKONABLE = [
  * fails on either.
  */
 export const NEVER_RECKONABLE_FIELDS = {
+  "vessel.identity": ["vesselId", "name", "vesselType"],
   "vessel.control": [
     "sas",
     "sasAvailable",

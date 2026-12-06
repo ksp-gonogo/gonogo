@@ -316,8 +316,14 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
       vesselId: flying?.vesselId ?? PLANNING_VESSEL_ID,
       name: craft.name,
       vesselType: VesselType.Ship,
-      situation,
-      parentBodyIndex,
+      parentBodyIndex: null,
+      ...predicted("vessel.identity", {
+        ut: baseUt + t,
+        situation,
+        ...(parentBodyIndex === null
+          ? {}
+          : { referenceBodyIndex: parentBodyIndex }),
+      }),
       launchUt: flying
         ? flying.launchUt
         : liftOff !== undefined && t > liftOff
@@ -366,7 +372,14 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     });
 
   const rows = parts.parts.map((part) => ({ part, wire: toWire(part) }));
-  emit("vessel.parts", 0, { parts: rows.map((row) => row.wire) });
+  emit(
+    "vessel.parts",
+    0,
+    predicted("vessel.parts", {
+      ut: baseUt,
+      parts: rows.map((row) => row.wire),
+    }),
+  );
 
   const topics = flying
     ? [...PLANNING_TOPICS, "vessel.maneuver", "ksp.activeVessel"]
@@ -460,36 +473,39 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     if (!staged && s.t - partsAt < every) return;
     partsAt = s.t;
     const flows = flowsAt(s.t);
-    emit("vessel.parts", s.t, {
-      parts: rows
-        .filter((row) => !gone.has(row.part.id))
-        .map(({ part, wire }) => {
-          const held = s.tanks[part.id];
-          const flow = flows?.[part.id];
-          const lost = (name: string) =>
-            (unknownFrom.get(name) ?? Number.POSITIVE_INFINITY) <= s.t;
-          if (!held && !flow && !Object.keys(part.resources ?? {}).some(lost))
-            return predictedOf(wire);
-          const resources: Record<
-            string,
-            Record<string, unknown>
-          > = Object.fromEntries(
-            Object.entries(part.resources ?? {}).map(([name, r]) => [
-              name,
-              lost(name)
-                ? { ...toWire(r), amount: null }
-                : { ...toWire(r), amount: held?.[name] ?? num(r.amount) },
-            ]),
-          );
-          for (const [name, rate] of Object.entries(flow ?? {}))
-            if (!lost(name))
-              resources[name] = {
-                ...(resources[name] ?? { amount: null, maxAmount: null }),
-                flow: rate,
-              };
-          return { ...predictedOf(wire), resources };
-        }),
-    });
+    const survivors = rows
+      .filter((row) => !gone.has(row.part.id))
+      .map(({ part, wire }) => {
+        const held = s.tanks[part.id];
+        const flow = flows?.[part.id];
+        const lost = (name: string) =>
+          (unknownFrom.get(name) ?? Number.POSITIVE_INFINITY) <= s.t;
+        if (!held && !flow && !Object.keys(part.resources ?? {}).some(lost))
+          return predictedOf(wire);
+        const resources: Record<
+          string,
+          Record<string, unknown>
+        > = Object.fromEntries(
+          Object.entries(part.resources ?? {}).map(([name, r]) => [
+            name,
+            lost(name)
+              ? { ...toWire(r), amount: null }
+              : { ...toWire(r), amount: held?.[name] ?? num(r.amount) },
+          ]),
+        );
+        for (const [name, rate] of Object.entries(flow ?? {}))
+          if (!lost(name))
+            resources[name] = {
+              ...(resources[name] ?? { amount: null, maxAmount: null }),
+              flow: rate,
+            };
+        return { ...predictedOf(wire), resources };
+      });
+    emit(
+      "vessel.parts",
+      s.t,
+      predicted("vessel.parts", { ut: baseUt + s.t, parts: survivors }),
+    );
   };
 
   const indexOf = new Map(
