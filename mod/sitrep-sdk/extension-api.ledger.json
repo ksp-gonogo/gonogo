@@ -49521,6 +49521,10 @@
         "note": "marks a placed target whose scene axes stand still over the run"
       },
       {
+        "key": "sitrep-sdk ./spine NEVER_RECKONABLE_FIELDS",
+        "note": "The fields of a Topic that can never be predicted although the rest of it can, such as the commanded state of vessel.control"
+      },
+      {
         "key": "sitrep-sdk ./spine ORBIT_STATES_ASKS",
         "note": "The budget for useOrbitStates' asks of the provider"
       },
@@ -54265,6 +54269,10 @@
       {
         "key": "sitrep-sdk ./spine DelayAuthority#observeEpoch",
         "note": "New method on DelayAuthority: tells it the timeline epoch of each frame so a revert with no craft drops the old craft's signal delay"
+      },
+      {
+        "key": "sitrep-sdk ./spine NEVER_RECKONABLE",
+        "note": "NEVER_RECKONABLE no longer lists vessel.attitude, vessel.control or vessel.structure, so useTelemetry reads them as a TopicReading with a reckoning rather than an UnmodelledReading"
       },
       {
         "key": "sitrep-sdk ./spine Reckoning",

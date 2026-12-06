@@ -1,4 +1,10 @@
 import { reckonableValuesOf, TOPIC_IDS } from "@ksp-gonogo/sitrep-sdk";
+import {
+  isPredictedTopic,
+  NEVER_RECKONABLE_FIELDS,
+  PREDICTION_FIELDS,
+  type PredictionFieldRow,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
 import { isNeverReckonable, NEVER_RECKONABLE } from "./never-reckonable";
 import { getReckoner } from "./reckoners";
@@ -58,5 +64,50 @@ describe("the never-reckonable declaration", () => {
       expect(isNeverReckonable(topic)).toBe(true);
     }
     expect(isNeverReckonable("vessel.orbit")).toBe(false);
+  });
+
+  it("lists no whole Topic the prediction field table answers fields of", () => {
+    const contradictory = NEVER_RECKONABLE.filter(isPredictedTopic);
+    expect(contradictory).toEqual([]);
+  });
+
+  it("lists a field only where the prediction field table gives it no column", () => {
+    const fields = NEVER_RECKONABLE_FIELDS as Readonly<
+      Record<string, readonly string[]>
+    >;
+    const answered: string[] = [];
+    const unrowed: string[] = [];
+    for (const [topic, listed] of Object.entries(fields)) {
+      if (!isPredictedTopic(topic)) {
+        unrowed.push(topic);
+        continue;
+      }
+      const rows = PREDICTION_FIELDS[topic] as Readonly<
+        Record<string, PredictionFieldRow>
+      >;
+      for (const field of listed) {
+        const row = rows[field];
+        if (row === undefined) unrowed.push(`${topic}.${field}`);
+        if (row !== undefined && "column" in row)
+          answered.push(`${topic}.${field}`);
+      }
+    }
+    expect(answered).toEqual([]);
+    expect(unrowed).toEqual([]);
+  });
+
+  it("leaves a Topic listed by field with at least one field a run answers", () => {
+    /*
+     * A Topic whose every field is listed would belong in NEVER_RECKONABLE,
+     * which is what narrows its reading type.
+     */
+    for (const topic of Object.keys(NEVER_RECKONABLE_FIELDS)) {
+      if (!isPredictedTopic(topic)) continue;
+      const rows = Object.values<PredictionFieldRow>(PREDICTION_FIELDS[topic]);
+      expect(
+        rows.some((row) => "column" in row),
+        topic,
+      ).toBe(true);
+    }
   });
 });
