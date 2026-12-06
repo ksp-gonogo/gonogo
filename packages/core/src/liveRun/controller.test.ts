@@ -19,6 +19,7 @@ import {
   SpeedDisplayMode,
   TrajectoryKind,
   value,
+  wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   labDataStore,
@@ -31,12 +32,16 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
+import { watchModels } from "../planning/planningRun";
 import { inThreadContactSweeper } from "../test/helpers";
+import { heldBodyPlaces } from "./bodyPlaces";
 import { type LiveRunContext, startLiveRun } from "./controller";
+import { ResidualEnvelope } from "./envelope";
+import { type FlyWith, flyFrom, type HeardState } from "./flyFrom";
 import { registerLabModel } from "./labModel";
 import { kerbolBodies } from "./recording";
 import { runFromRelay } from "./relay";
-import type { LiveRunFlown } from "./runOf";
+import { type LiveRunFlown, liveRunOf } from "./runOf";
 
 const UT = 50_000;
 
@@ -2013,3 +2018,99 @@ describe("the live run's controller", () => {
 });
 
 void value;
+
+describe("a flight from a stated state", () => {
+  /** The craft as the controller hears it, typed as the stream hands it over. */
+  const stated = (over: { control?: unknown } = {}): HeardState => {
+    const wire = craft();
+    const typed = <T>(topic: string, payload: unknown) =>
+      wrapTopicPayload(topic as never, payload as never) as T;
+    return {
+      orbit: typed("vessel.orbit", wire["vessel.orbit"]),
+      orbitAt: UT,
+      flight: typed("vessel.flight", {
+        ...FLIGHT,
+        altitudeTerrain: FLIGHT.altitudeAsl,
+      }),
+      parts: typed("vessel.parts", wire["vessel.parts"]),
+      model: typed("vessel.flightModel", wire["vessel.flightModel"]),
+      structure: typed("vessel.structure", wire["vessel.structure"]),
+      identity: typed("vessel.identity", wire["vessel.identity"]),
+      bodies: typed("trackingStation.bodies", bodies()),
+      control: typed("vessel.control", over.control ?? control()),
+      attitude: typed("vessel.attitude", { heading: 90, pitch: 0, roll: 0 }),
+      pending: [],
+      stages: typed("dv.stages", [{ stage: 0, burnTime: 60 }]),
+    };
+  };
+
+  let models: ReturnType<typeof watchModels>;
+  beforeEach(() => {
+    models = watchModels(h.watch, [], () => {});
+    models.start();
+  });
+  afterEach(() => models.stop());
+
+  const using = (): FlyWith => ({
+    client: {
+      predict: async (request) =>
+        predict(request.input, {
+          paths: request.paths,
+          batches: request.batches,
+          maxTime: request.maxTime,
+        }),
+    },
+    paths: keplerSource,
+    models: models.build(),
+    aeroOf: (aerodynamics) => models.aero(aerodynamics, undefined),
+    bodyPlaces: heldBodyPlaces(),
+    stale: () => false,
+  });
+
+  const flownOf = (answer: Awaited<ReturnType<typeof flyFrom>>) => {
+    if (!answer || "notKnown" in answer)
+      throw new Error(`no run: ${answer?.notKnown}`);
+    return liveRunOf({
+      ...answer.made,
+      envelope: new ResidualEnvelope(),
+      generation: 1,
+    });
+  };
+
+  it("is the live run, flown from the readings the live run was flown from", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const live = liveRunNow();
+    const run = flownOf(await flyFrom(stated(), {}, using()));
+    expect(run.endUt).toBe(live?.endUt);
+    expect(run.endReason).toBe(live?.endReason);
+    for (const at of [UT, UT + 300, UT + 1200, (live?.endUt ?? UT) - 1])
+      expect(run.stateAt(at)).toEqual(live?.stateAt(at));
+  });
+
+  it("flies to the time it is asked to reach", async () => {
+    const run = flownOf(await flyFrom(stated(), { until: UT + 900 }, using()));
+    expect(run.endUt).toBeCloseTo(UT + 900, 3);
+    expect(run.stateAt(UT + 600)?.altitudeAsl).toBeCloseTo(
+      700_000 - KERBIN_RADIUS,
+      -2,
+    );
+  });
+
+  it("is not known while a pilot steers by hand, unless the controls are taken as released, when the craft coasts", async () => {
+    const steered = stated({ control: control({ flyByWire: true }) });
+    expect(await flyFrom(steered, {}, using())).toEqual({
+      notKnown: "a fly-by-wire override is steering the craft",
+      baseUt: UT,
+    });
+    const run = flownOf(
+      await flyFrom(steered, { unknownControls: "released" }, using()),
+    );
+    const coasting = flownOf(await flyFrom(stated(), {}, using()));
+    expect(run.stateAt(UT + 600)?.altitudeAsl).toBeCloseTo(
+      coasting.stateAt(UT + 600)?.altitudeAsl ?? 0,
+      0,
+    );
+  });
+});
