@@ -647,4 +647,51 @@ describe("a transfer burn that outlasts the stage it began on", () => {
     expect(run.outcome.periapsis).toBeGreaterThan(10_000);
     expect(run.outcome.periapsis).toBeLessThan(20_000);
   });
+
+  /*
+   * The answer the main run and the first batch of drawn runs reach, as the
+   * search that asks the game for one try at a time reached it: each run's
+   * burns, its encounter and its periapsis at the Mun. Asking fewer or more
+   * tries at once must not move any of it.
+   */
+  const answer: {
+    kind: string;
+    body: string;
+    periapsis: number;
+    events: [number, string][];
+  }[] = JSON.parse(
+    readFileSync(
+      new URL("./__fixtures__/kerbal-x-mun.answer.json", import.meta.url),
+      "utf8",
+    ),
+  );
+
+  it("flies every run to the answer the search reached a try at a time, in fewer requests to the game", {
+    timeout: 120_000,
+  }, async () => {
+    let requests = 0;
+    const prediction = await predict(input, {
+      paths: {
+        paths: (asks) => {
+          requests++;
+          return keplerPaths.paths(asks);
+        },
+      },
+      batches: 1,
+    });
+    const runs = prediction?.runs ?? [];
+    expect(runs).toHaveLength(answer.length);
+    runs.forEach((run, i) => {
+      const was = answer[i];
+      expect(run.outcome).toMatchObject({ kind: was.kind, body: was.body });
+      if (run.outcome.kind !== "orbit") return;
+      expect(Math.abs(run.outcome.periapsis - was.periapsis)).toBeLessThan(1);
+      const events = run.events.filter((e) => e.kind !== "stage");
+      expect(events.map((e) => e.text)).toEqual(was.events.map(([, t]) => t));
+      events.forEach((e, j) => {
+        expect(Math.abs(e.t - was.events[j][0])).toBeLessThan(0.1);
+      });
+    });
+    expect(requests).toBeLessThanOrEqual(316);
+  });
 });

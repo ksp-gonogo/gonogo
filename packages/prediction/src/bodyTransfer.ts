@@ -826,11 +826,37 @@ function* aimThroughSphere(
     near = next;
   }
   if (!far) return null;
-  for (let i = 0; i < narrowing; i++) {
-    const mid: Pass | null = yield* pass((near.k + far.k) / 2);
+  /*
+   * Each pass is a path asked of the provider, so the bracket is closed by
+   * the Illinois form of false position rather than by halves: it keeps the
+   * bracket as halving does, and on a miss as smooth as this one it reaches
+   * the width `narrowing` halvings would in a handful of passes.
+   */
+  const finest = Math.abs(far.k - near.k) / 2 ** narrowing;
+  let nearMiss = near.miss;
+  let farMiss = far.miss;
+  let side = 0;
+  for (let i = 0; i < narrowing && Math.abs(far.k - near.k) > finest; i++) {
+    const k: number =
+      nearMiss === farMiss
+        ? (near.k + far.k) / 2
+        : (near.k * farMiss - far.k * nearMiss) / (farMiss - nearMiss);
+    const mid: Pass | null = yield* pass(k);
     if (!mid) break;
-    if (mid.miss * near.miss <= 0) far = mid;
-    else near = mid;
+    if (mid.miss === 0) return mid;
+    const moved = Math.min(Math.abs(k - near.k), Math.abs(k - far.k));
+    if (mid.miss * near.miss <= 0) {
+      far = mid;
+      farMiss = mid.miss;
+      if (side === -1) nearMiss /= 2;
+      side = -1;
+    } else {
+      near = mid;
+      nearMiss = mid.miss;
+      if (side === 1) farMiss /= 2;
+      side = 1;
+    }
+    if (moved <= finest) break;
   }
   return Math.abs(near.miss) <= Math.abs(far.miss) ? near : far;
 }

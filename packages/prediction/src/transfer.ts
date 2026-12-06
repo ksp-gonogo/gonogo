@@ -282,11 +282,11 @@ export async function planCorrection(
     );
   const NUDGE = 0.25;
   const LONGEST_STRIDE = 5;
-  const atZero = await miss(0);
+  /* Each miss is a path asked of the game, so the two first ones go together. */
+  let nudgedBy = NUDGE;
+  let [atZero, nudged] = await Promise.all([miss(0), miss(nudgedBy)]);
   if (atZero === undefined) return undefined;
   if (atZero === 0) return { dv: 0, missPerDv: 0, miss: 0, resolution: 0 };
-  let nudgedBy = NUDGE;
-  let nudged = await miss(nudgedBy);
   if (nudged === undefined) {
     nudgedBy = -NUDGE;
     nudged = await miss(nudgedBy);
@@ -422,8 +422,10 @@ export async function planPlaneCorrection(
   for (let i = 0; i < 60 && now; i++) {
     if (Math.abs(now.across) < 100 && Math.abs(now.out) < 1_000)
       return { along: a, normal: n };
-    const byA = await misses(a + NUDGE, n);
-    const byN = await misses(a, n + NUDGE);
+    const [byA, byN] = await Promise.all([
+      misses(a + NUDGE, n),
+      misses(a, n + NUDGE),
+    ]);
     if (!byA || !byN) return undefined;
     const j11 = (byA.across - now.across) / NUDGE;
     const j21 = (byA.out - now.out) / NUDGE;

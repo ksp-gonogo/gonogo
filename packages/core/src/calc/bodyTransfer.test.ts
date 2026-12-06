@@ -319,6 +319,28 @@ describe("transfer to a moon", () => {
     );
   });
 
+  it("asks the provider for a dozen candidate paths at most, each a round trip to the game", async () => {
+    const craft = craftOrbit(0);
+    const encounter = providerEncounter(KERBIN_MU);
+    let asked = 0;
+    const plan = await planMoonTransferOn(
+      {
+        mu: KERBIN_MU,
+        craftPeriod: periodOf(craft),
+        nowUt: NOW,
+        moon: MUN_BODY,
+        periapsisAltitude: 100_000,
+      },
+      providerPath(craft),
+      (ask) => {
+        asked++;
+        return encounter(ask);
+      },
+    );
+    expect(Math.abs((plan?.periapsisAltitude ?? 0) - 100_000)).toBeLessThan(10);
+    expect(asked).toBeLessThanOrEqual(12);
+  });
+
   it("reaches the Mun's sphere of influence once Kerbin's and the Mun's gravity both act", async () => {
     const craft = craftOrbit(0);
     const plan = await moonPlan(MUN_BODY, craft);
