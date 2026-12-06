@@ -147,6 +147,21 @@ public class DockAlignment
     [SitrepUnit(Units.Flag)]
     public bool? TargetTranslating { get; set; }
 
+    /// <summary>How the own craft turns, as a rotation vector in the game's scene axes (the axes
+    /// <see cref="OwnPortRight"/> is given in): its direction is the axis of the turn by the right-hand rule and its
+    /// length the turn rate, in revolutions per minute. With the own port's axes it gives how the port's facing is
+    /// changing. Null only when the game did not report the craft's turn this tick.</summary>
+    [SitrepUnit(Units.Rpm)]
+    [SitrepFrame(Frames.SubjectRelative)]
+    public Vec3? OwnAngularVelocity { get; set; }
+
+    /// <summary>How the targeted port's vessel turns, as <see cref="OwnAngularVelocity"/> gives it for the own craft.
+    /// Null when that vessel is not loaded, since an unloaded vessel does not turn in the game's physics, or when the game did not
+    /// report it.</summary>
+    [SitrepUnit(Units.Rpm)]
+    [SitrepFrame(Frames.SubjectRelative)]
+    public Vec3? TargetAngularVelocity { get; set; }
+
     /// <summary>The payload's provenance (<c>"vessel:&lt;guid&gt;"</c>).</summary>
     public PayloadMeta Meta { get; set; } = new();
 }
