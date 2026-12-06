@@ -4,15 +4,9 @@ import {
   installActGateStretch,
   installBodyEphemerisStandIn,
   installDomStubs,
-  registerLegacyCommsDelayReckoner,
-  registerLegacyDockReckoner,
-  registerLegacyFlightReckoner,
-  registerLegacyLabReckoner,
-  registerLegacyOrbitReckoner,
-  registerLegacyTargetReckoner,
-  registerTargetRosterReckoner,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
+import { registerLegacyReckoners } from "./legacyReckoners";
 import { muteFixtureEmits } from "./setupStreamFixture";
 
 /*
@@ -20,13 +14,7 @@ import { muteFixtureEmits } from "./setupStreamFixture";
  * and vessel.orbit through the store, as they were written to, not the live
  * run, which needs a worker and a provider the suites do not mount.
  */
-registerLegacyFlightReckoner();
-registerLegacyOrbitReckoner();
-registerLegacyTargetReckoner();
-registerLegacyDockReckoner();
-registerLegacyLabReckoner();
-registerLegacyCommsDelayReckoner();
-registerTargetRosterReckoner();
+registerLegacyReckoners();
 
 installDomStubs();
 
