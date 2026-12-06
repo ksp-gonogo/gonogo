@@ -1,6 +1,9 @@
+import type { TopicPayload } from "../topics";
+import type { PredictedTopic } from "./prediction-adapter/table";
+
 /**
- * The Topics that can never carry a forward model, such as `vessel.attitude` and
- * `vessel.control`. Useful for telling the operator's screen that a reading of one
+ * The Topics that can never carry a forward model, such as `time.warp` and
+ * `vessel.crew`. Useful for telling the operator's screen that a reading of one
  * is always the last observed value and is never advanced. Used by
  * `useTelemetry` to narrow its return type: a read of one is typed
  * `UnmodelledReading`, which has no `reckoning: "available"` member, so a caller
@@ -77,15 +80,10 @@ export const NEVER_RECKONABLE = [
    */
   // ── Unmodellable: no model can exist, permanently ──────────────────────────
 
-  // -- Attitude, and anything an autopilot moves on its own. `Navball` reached
-  // this independently and is right: for an alignment reticle the honest
-  // response to a non-observed reading is to draw something else.
-  "vessel.attitude",
-
   // -- Command echo. Not a forward model at all: a commanded state belongs
   // beside a reading rather than inside it, and folding it in would put two
-  // clocks in one type.
-  "vessel.control",
+  // clocks in one type. `vessel.control` is partly echo and partly the inputs a
+  // run steers with, so it is listed by field in `NEVER_RECKONABLE_FIELDS`.
   "time.warp",
   "robotics.servos",
 
@@ -131,10 +129,10 @@ export const NEVER_RECKONABLE = [
   "ksp.revertAvailability",
   "flight.current",
 
-  // -- Structure. A vessel's parts and staging change by event (a decoupler, a
-  // dock), so between events they are exact and across one no model would have
-  // predicted it.
-  "vessel.structure",
+  // -- A vessel's parts change by event (a decoupler, a dock), so between
+  // events they are exact. They stay listed until the prediction field table
+  // has rows for them, because a Topic the table does not cover has no
+  // producer for the reckoning its type would promise.
   "vessel.parts",
 
   // -- Ground-side bookkeeping about our own commands and links, which is observed or it is nothing.
@@ -176,6 +174,41 @@ export const NEVER_RECKONABLE = [
   // earned an exemption yet. An entry needs evidence of a real per-frame cost,
   // named in its comment.
 ] as const satisfies readonly string[];
+
+/**
+ * The fields of a Topic that can never be predicted although the rest of it
+ * can, such as the commanded state of `vessel.control` (SAS, gear) beside its
+ * throttle and steering inputs. Useful for telling the operator's screen that a
+ * field is always the last observed value. A Topic with some of its fields
+ * here reads through `useTelemetry` as a `TopicReading`, with these fields
+ * standing as observed inside `reckoning.value`; only a Topic whose every field
+ * is unmodellable narrows to `UnmodelledReading`.
+ *
+ * Each field named here must be a field the prediction field table gives no
+ * column, and a field the table answers cannot be listed; `never-reckonable.test.ts`
+ * fails on either.
+ */
+export const NEVER_RECKONABLE_FIELDS = {
+  "vessel.control": [
+    "sas",
+    "sasAvailable",
+    "sasUnavailableReason",
+    "sasMode",
+    "speedMode",
+    "sasModesAvailable",
+    "rcs",
+    "gear",
+    "brakes",
+    "lights",
+    "abort",
+    "precisionControl",
+    "flyByWire",
+  ],
+} as const satisfies {
+  readonly [Topic in PredictedTopic]?: readonly (keyof NonNullable<
+    TopicPayload<Topic>
+  >)[];
+};
 
 /**
  * A Topic declared unmodellable: the union of the names in

@@ -997,7 +997,6 @@ export const ALLOWLIST: Record<ModToken, ModAllowlist> = {
        * type, import, topic or field is referenced, and the verdict data
        * itself lives in a sibling .json this scan never reads.
        */
-      "packages/core/src/reckoning-candidates.test.ts",
       /*
        * The source-attributed currency events name Kerbalism in PROSE ONLY, to
        * record why the science-credit event is a core type rather than a
