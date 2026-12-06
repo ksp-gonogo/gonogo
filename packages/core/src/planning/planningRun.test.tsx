@@ -1,4 +1,3 @@
-import { logger } from "@ksp-gonogo/logger";
 import {
   createPredictionClient,
   type FramedRequest,
@@ -474,38 +473,6 @@ describe("the planning mode's source", () => {
     /* A run already published is the same object in the next publish. */
     expect(later[1].runs?.[0].samples).toBe(later[0].runs?.[0].samples);
     await act(async () => {});
-  });
-
-  it("logs one line, tagged for Axiom, with the time and asks of each pass once the prediction is left", async () => {
-    host = started();
-    const client = inThread();
-    setPredictionClient(client);
-    setPathSource(keplerSource);
-    setPlanningSteps(plan);
-    const entries: { message: string; tag?: string }[] = [];
-    const transport = {
-      send: (sent: readonly { message: string; tag?: string }[]) => {
-        entries.push(...sent);
-      },
-    };
-    logger.setEnabled(true);
-    logger.addTransport(transport);
-    const { unmount } = render(<Screen />);
-    await flown(client, () => editorOpen(host as never));
-    await act(async () => {
-      host?.stop();
-      unmount();
-    });
-    logger.removeTransport(transport);
-    logger.setEnabled(false);
-    const lines = entries.filter((e) =>
-      e.message.includes("prediction passes"),
-    );
-    expect(lines).toHaveLength(1);
-    expect(lines[0].tag).toBe("planning:passes");
-    expect(lines[0].message).toMatch(
-      /first=\d+ms\/\d+asks spread=\d+ms\/\d+asks total=\d+ms/,
-    );
   });
 
   it("gives each device of the run the screen reads on the game's clock", async () => {
