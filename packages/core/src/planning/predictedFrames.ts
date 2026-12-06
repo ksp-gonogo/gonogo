@@ -40,6 +40,9 @@ export const PLANNING_TOPICS = [
 /** Metres between the pad and the height the game worked its Δv out for, within which its rows stand for the pad. */
 const PAD_ALTITUDE_SLACK = 1_000;
 
+/** The surface speed, in m/s, under which a craft that began on the pad has not left it. */
+const PAD_AT_REST_SPEED = 0.1;
+
 /** Seconds between two sendings of the craft's parts through a predicted flight, when no stage fires sooner. */
 const PARTS_EVERY = 5;
 /** Seconds between two sendings of the craft's parts while it coasts past the end of the flight. */
@@ -506,7 +509,10 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
   let stagesSeen = 0;
   let framedAt = Number.NEGATIVE_INFINITY;
   let last: string | undefined;
+  /* A flying craft that starts on the pad is still before launch until the run moves it, which a plan with no launch never does. */
+  let waiting = flying?.situation === Situation.PreLaunch;
   for (const s of run.samples) {
+    waiting &&= s.flight.surfaceSpeed < PAD_AT_REST_SPEED;
     const home = body === undefined || s.body === body.name;
     const bodyIndex = home
       ? (body?.index ?? null)
@@ -516,7 +522,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     const leaving = s.orbit.ecc >= 1 && !(s.orbit.sma > 0);
     const air = home ? (body?.atmosphereDepth ?? 0) : atmosphereOf.get(s.body);
     const situation =
-      !flying && (liftOff === undefined || s.t <= liftOff)
+      waiting || (!flying && (liftOff === undefined || s.t <= liftOff))
         ? Situation.PreLaunch
         : inAir
           ? Situation.Flying

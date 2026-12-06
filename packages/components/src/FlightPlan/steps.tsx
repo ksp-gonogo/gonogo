@@ -511,20 +511,18 @@ function StepProgress({
       );
     }
     case "transfer": {
-      const to = textOf(step, "to");
-      if (to === undefined) return null;
+      if (textOf(step, "to") === undefined) return null;
       return (
         <DataLineGroup>
-          <DataLine label="Body">{`${live.body ?? NULL_DISPLAY} of ${to}`}</DataLine>
+          <DataLine label="Body">{live.body ?? NULL_DISPLAY}</DataLine>
         </DataLineGroup>
       );
     }
     case "land": {
-      const on = textOf(step, "on");
-      if (on === undefined) return null;
+      if (textOf(step, "on") === undefined) return null;
       return (
         <DataLineGroup>
-          <DataLine label="Body">{`${live.body ?? NULL_DISPLAY} of ${on}`}</DataLine>
+          <DataLine label="Body">{live.body ?? NULL_DISPLAY}</DataLine>
           <DataLine label="Landed">
             {live.landed === undefined
               ? NULL_DISPLAY

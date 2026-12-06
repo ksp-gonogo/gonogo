@@ -187,6 +187,48 @@ describe("a predicted flight as Topic frames", () => {
     ]);
   }, 60_000);
 
+  it.each([
+    ["with no step to fly", [], [Situation.PreLaunch]],
+    [
+      "until its launch moves it",
+      steps,
+      [Situation.PreLaunch, Situation.Flying],
+    ],
+  ])(
+    "keeps a craft waiting on the pad before launch %s",
+    async (_how, flown, opening) => {
+      const { craft, parts, physics, launch, body } =
+        editorReadings("editor-two-stage");
+      const input = predictionInput(craft, parts, physics, launch, body, flown);
+      if (typeof input === "string") throw new Error(input);
+      const prediction = await predict(input, {
+        paths: keplerSource,
+        batches: 0,
+      });
+      if (!prediction) throw new Error("cancelled");
+      const situations = planningFrames({
+        baseUt: 1_000,
+        craft,
+        parts,
+        body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+        run: prediction.runs[prediction.centre],
+        steps: flown,
+        flying: {
+          vesselId: "v1",
+          launchUt: null,
+          situation: Situation.PreLaunch,
+          nodes: [],
+          planner: null,
+        },
+      })
+        .frames.map((f): Frame => JSON.parse(f))
+        .filter((f) => f.topic === "vessel.identity")
+        .map((f) => f.payload.situation);
+      expect(situations.slice(0, opening.length)).toEqual(opening);
+    },
+    60_000,
+  );
+
   it("leaves the reference body out of vessel.orbit while it is not known, as the contract has no null for it", async () => {
     const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");

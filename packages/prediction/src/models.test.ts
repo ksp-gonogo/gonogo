@@ -960,6 +960,36 @@ describe("a model's processes and consequences", () => {
     expect(rates.at(-1)).toBeCloseTo(0, 9);
   });
 
+  it("does not mark a store empty since the start as run out, and still marks what follows", () => {
+    const run = new ModelRun(
+      [
+        {
+          id: "test.empty",
+          processes: [
+            { partId: PROBE, inputs: { Nitrogen: 1 }, outputs: {}, dumps: [] },
+          ],
+          conditions: [
+            {
+              id: "out.Nitrogen",
+              resource: "Nitrogen",
+              atOrBelow: 0,
+              effects: [],
+              mark: "Nitrogen out",
+              followedBy: { afterSeconds: 30, mark: "Later" },
+            },
+          ],
+        },
+      ],
+      munCraft().craft.parts,
+      undefined,
+      true,
+    );
+    const live = new LiveCraft(munCraft().craft);
+    for (let t = 0; t <= 100; t += 50)
+      run.advance(live, step({ t }), t === 0 ? 0 : 50);
+    expect(run.events.map((e) => e.text)).toEqual(["Later"]);
+  });
+
   it("marks a consequence the stated time after its condition begins, once", () => {
     const { run, live } = flown();
     let t = 0;

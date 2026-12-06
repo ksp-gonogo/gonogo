@@ -145,7 +145,8 @@ describe("the current step's progress toward its goal", () => {
         live={{ body: "Kerbin", landed: false } as PlanLive}
       />,
     );
-    expect(screen.getByText("Kerbin of Mun")).not.toBeNull();
+    expect(screen.getByText("Kerbin")).not.toBeNull();
+    expect(screen.queryByText(/ of Mun/)).toBeNull();
     expect(screen.getByText("No")).not.toBeNull();
   });
 

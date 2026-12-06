@@ -378,6 +378,8 @@ export class ModelRun {
   /* The resources the models change, and the conditions that hold now with whether a part keeps control under each. */
   private readonly tracked: string[];
   private readonly kept = new Set<string>();
+  /* The resources the craft has held any of in this run, which are the only ones it can run out of. */
+  private readonly stocked = new Set<string>();
   /** The resources whose amount is not known, and the moment each stopped being: a device that a rate or process on it depends on has no known state. */
   private readonly unknownSince = new Map<string, number>();
   /* The series as recorded: kept to its turns, or whole for a test that needs every second of it. */
@@ -1039,6 +1041,9 @@ export class ModelRun {
         c.supplyBelow === undefined ||
         (take > 0 && (made.get(c.resource) ?? 0) < c.supplyBelow * take);
       const level = live.amountOf(c.resource);
+      if (level > 1e-9) this.stocked.add(c.resource);
+      /* A store empty since the run began has nothing to run out of, so reaching empty is not marked. */
+      const neverStocked = c.atOrBelow <= 0 && !this.stocked.has(c.resource);
       const holds =
         short &&
         level <= c.atOrBelow + 1e-9 &&
@@ -1069,7 +1074,7 @@ export class ModelRun {
       if (holds) {
         this.active.add(c.id);
         this.since.set(c.id, step.t);
-        if (c.mark)
+        if (c.mark && !neverStocked)
           this.events.push({
             t: step.t,
             kind: "condition",
