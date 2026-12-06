@@ -188,6 +188,8 @@ export function useLandingModel(): LandingModel {
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value
       : undefined;
+  // The run's Δv left at the instant shown, over the observed summary where a run answers.
+  const dvSummary = describeReckonable(useTelemetry("dv.summary"));
   // gonogo:reads crash.hasRecent, crash.lastCrash, vessel.identity, vessel.flight
   const crash = useCrashEnding();
   const commsDelayReading = useTelemetry("comms.delay");
@@ -288,11 +290,13 @@ export function useLandingModel(): LandingModel {
     solution.bestSpeedAtImpact != null &&
     solution.bestSpeedAtImpact > 0.5;
 
-  const availableDv = budget?.totalActual ?? budget?.totalVac ?? undefined;
+  const availableActual = dvSummary?.totalDvActual ?? budget?.totalActual;
+  const availableDv =
+    availableActual ?? dvSummary?.totalDvVac ?? budget?.totalVac ?? undefined;
   const availableDvBasis =
     availableDv === undefined
       ? undefined
-      : budget?.totalActual != null
+      : availableActual != null
         ? "ACT"
         : "VAC";
   const requiredDv = solution.burnDeltaV;
