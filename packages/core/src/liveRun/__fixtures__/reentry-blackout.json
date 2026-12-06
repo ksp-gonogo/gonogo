@@ -1,0 +1,2165 @@
+{
+  "ut": 350009306.7,
+  "topics": {
+    "trackingStation.bodies": {
+      "bodies": [
+        {
+          "name": "Sun",
+          "index": 0,
+          "parentIndex": null,
+          "radius": 261600000,
+          "orbit": null,
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 1172332794832490500,
+          "mass": 1.7565459131932647e28,
+          "surfaceGravity": 1.7468465610013681,
+          "hillSphere": null,
+          "sphereOfInfluence": null,
+          "rotationPeriod": 432000,
+          "initialRotation": 0,
+          "tidallyLocked": false,
+          "hasOcean": false,
+          "highestTerrain": null,
+          "description": "#autoLOC_910002",
+          "isHome": false,
+          "visited": true,
+          "atmosphere": {
+            "depth": 600000,
+            "hasOxygen": false,
+            "seaLevelPressure": 16,
+            "pressureAltitudes": [
+              0, 1091, 2182, 4364, 5455, 6546, 7637, 8182, 8728, 9273, 9546,
+              9819, 10091, 10364, 10500, 10637, 10910, 12001, 13092, 17456,
+              34913, 69826, 139653, 209480, 279307, 314220, 349133, 357861,
+              366589, 384046, 401503, 418960, 436416, 453873, 471330, 488787,
+              497515, 506243, 514971, 523700, 532428, 536792, 541157, 545521,
+              549885, 554249, 556431, 558614
+            ],
+            "pressures": [
+              16, 15.3453, 13.7028, 9.3843, 7.59055, 5.82376, 4.04912, 3.19255,
+              2.37197, 1.60354, 1.24176, 0.897628, 0.58216, 0.388171, 0.337388,
+              0.309826, 0.296488, 0.274329, 0.264235, 0.258604, 0.245099,
+              0.222675, 0.19117, 0.167942, 0.141573, 0.123644, 0.100648,
+              0.0925669, 0.0816106, 0.0570464, 0.0389494, 0.0280603, 0.0194119,
+              0.0127463, 0.00780725, 0.00433768, 0.00307374, 0.0020808,
+              0.00132675, 0.000779435, 0.000406854, 0.000276033, 0.00017681,
+              0.000105228, 5.72391e-5, 2.88375e-5, 2.07238e-5, 1.60001e-5
+            ]
+          },
+          "thermal": null
+        },
+        {
+          "name": "Kerbin",
+          "index": 1,
+          "parentIndex": 0,
+          "radius": 600000,
+          "orbit": {
+            "sma": 13599840256,
+            "ecc": 0,
+            "inc": 0,
+            "lan": 0,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 3.14000010490417,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 3531599999999.9995,
+          "mass": 5.2915158343921546e22,
+          "surfaceGravity": 1.0003416049313476,
+          "hillSphere": 196414707.77848035,
+          "sphereOfInfluence": 84159286.47963049,
+          "rotationPeriod": 21549.425183089825,
+          "initialRotation": 90,
+          "tidallyLocked": false,
+          "hasOcean": true,
+          "highestTerrain": 8735,
+          "description": "#autoLOC_900101",
+          "isHome": true,
+          "visited": true,
+          "atmosphere": {
+            "depth": 70000,
+            "hasOxygen": true,
+            "seaLevelPressure": 101.324996948242,
+            "pressureAltitudes": [
+              0, 2133, 4266, 6399, 8532, 17064, 25596, 29862, 34129, 38395,
+              42661, 46927, 51193, 55459, 59725, 61858, 62924, 63991, 65057,
+              65590, 66124, 66657, 67191, 67457, 67724, 67991, 68258
+            ],
+            "pressures": [
+              101.325, 73.1459, 51.6935, 35.6579, 23.9199, 4.49117, 0.886796,
+              0.411128, 0.201564, 0.100861, 0.052641, 0.0262282, 0.0125914,
+              0.00577005, 0.0025164, 0.00163884, 0.00130727, 0.000995516,
+              0.000709309, 0.000578786, 0.000458092, 0.000348925, 0.000252127,
+              0.000208994, 0.000169306, 0.000133389, 0.000101399
+            ]
+          },
+          "thermal": {
+            "emissivity": 0.65,
+            "albedo": 0.35,
+            "solarDayLength": 21599.999999999996,
+            "coreTemperatureOffset": 0,
+            "seaLevelTemperature": 288.1499938964844,
+            "latitudeTemperatureBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 17,
+                "inSlope": 0,
+                "outSlope": -0.33164939284324646
+              },
+              {
+                "angleDegrees": 10,
+                "temperature": 12,
+                "inSlope": -0.6499999761581421,
+                "outSlope": -0.6499999761581421
+              },
+              {
+                "angleDegrees": 18,
+                "temperature": 6.363709926605225,
+                "inSlope": -0.45023131370544434,
+                "outSlope": -0.45023131370544434
+              },
+              {
+                "angleDegrees": 30,
+                "temperature": 0,
+                "inSlope": -1.2999999523162842,
+                "outSlope": -1.2999999523162842
+              },
+              {
+                "angleDegrees": 35,
+                "temperature": -10,
+                "inSlope": -1.649999976158142,
+                "outSlope": -1.649999976158142
+              },
+              {
+                "angleDegrees": 45,
+                "temperature": -23,
+                "inSlope": -1.0499999523162842,
+                "outSlope": -1.0499999523162842
+              },
+              {
+                "angleDegrees": 55,
+                "temperature": -31,
+                "inSlope": -0.6000000238418579,
+                "outSlope": -0.6000000238418579
+              },
+              {
+                "angleDegrees": 70,
+                "temperature": -37,
+                "inSlope": -0.6689382791519165,
+                "outSlope": -0.6689382791519165
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": -50,
+                "inSlope": -0.02418367937207222,
+                "outSlope": 0
+              }
+            ],
+            "latitudeTemperatureSunMult": [
+              {
+                "angleDegrees": 0,
+                "temperature": 9,
+                "inSlope": 0,
+                "outSlope": 0.15549840033054352
+              },
+              {
+                "angleDegrees": 40,
+                "temperature": 14.199999809265137,
+                "inSlope": 0.08154097199440002,
+                "outSlope": 0.08154097199440002
+              },
+              {
+                "angleDegrees": 55,
+                "temperature": 14.899999618530273,
+                "inSlope": -0.006055089179426432,
+                "outSlope": -0.006055089179426432
+              },
+              {
+                "angleDegrees": 68,
+                "temperature": 12.165180206298828,
+                "inSlope": -0.27109119296073914,
+                "outSlope": -0.27109119296073914
+              },
+              {
+                "angleDegrees": 76,
+                "temperature": 8.582908630371094,
+                "inSlope": -0.6021729111671448,
+                "outSlope": -0.6021729111671448
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": 5,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 0,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunMult": [
+              { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+            ],
+            "eccentricityTemperatureBias": [
+              { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+            ]
+          }
+        },
+        {
+          "name": "Mun",
+          "index": 2,
+          "parentIndex": 1,
+          "radius": 200000,
+          "orbit": {
+            "sma": 12000000,
+            "ecc": 0,
+            "inc": 0,
+            "lan": 0,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 1.70000004768372,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 65138397520.78069,
+          "mass": 975990661196459900000,
+          "surfaceGravity": 0.1660567000983534,
+          "hillSphere": 3170563.3375711604,
+          "sphereOfInfluence": 2429559.1165647474,
+          "rotationPeriod": 138984.37657447575,
+          "initialRotation": 230,
+          "tidallyLocked": true,
+          "hasOcean": false,
+          "highestTerrain": 8300,
+          "description": "#autoLOC_900090",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.9,
+            "albedo": 0.1,
+            "solarDayLength": 141115.38529617633,
+            "coreTemperatureOffset": 5,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Minmus",
+          "index": 3,
+          "parentIndex": 1,
+          "radius": 60000,
+          "orbit": {
+            "sma": 47000000,
+            "ecc": 0,
+            "inc": 6,
+            "lan": 78,
+            "argPe": 38,
+            "meanAnomalyAtEpoch": 0.899999976158142,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 1765800026.3124719,
+          "mass": 26457579566209450000,
+          "surfaceGravity": 0.05001708099187999,
+          "hillSphere": 3730392.4906543302,
+          "sphereOfInfluence": 2247428.3879023045,
+          "rotationPeriod": 40400,
+          "initialRotation": 230,
+          "tidallyLocked": false,
+          "hasOcean": false,
+          "highestTerrain": 6000,
+          "description": "#autoLOC_900088",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.7,
+            "albedo": 0.5,
+            "solarDayLength": 40578.12225694688,
+            "coreTemperatureOffset": 1,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Moho",
+          "index": 4,
+          "parentIndex": 0,
+          "radius": 250000,
+          "orbit": {
+            "sma": 5263138304,
+            "ecc": 0.200000002980232,
+            "inc": 7,
+            "lan": 70,
+            "argPe": 15,
+            "meanAnomalyAtEpoch": 3.14000010490417,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 168609378654.5095,
+          "mass": 2.526331399301619e21,
+          "surfaceGravity": 0.2750939473186207,
+          "hillSphere": 22060314.815546606,
+          "sphereOfInfluence": 9646663.023328105,
+          "rotationPeriod": 1210000,
+          "initialRotation": 190,
+          "tidallyLocked": false,
+          "hasOcean": false,
+          "highestTerrain": 8200,
+          "description": "#autoLOC_900105",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.9,
+            "albedo": 0.1,
+            "solarDayLength": 2665723.447483562,
+            "coreTemperatureOffset": 0,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Eve",
+          "index": 5,
+          "parentIndex": 0,
+          "radius": 700000,
+          "orbit": {
+            "sma": 9832684544,
+            "ecc": 0.00999999977648258,
+            "inc": 2.09999990463257,
+            "lan": 15,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 3.14000010490417,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 8171730229210.872,
+          "mass": 1.2243980038014036e23,
+          "surfaceGravity": 1.7005807760832998,
+          "hillSphere": 185949494.96597227,
+          "sphereOfInfluence": 85109364.73824407,
+          "rotationPeriod": 80500,
+          "initialRotation": 0,
+          "tidallyLocked": false,
+          "hasOcean": true,
+          "highestTerrain": 9000,
+          "description": "#autoLOC_900103",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": {
+            "depth": 90000,
+            "hasOxygen": false,
+            "seaLevelPressure": 506.625,
+            "pressureAltitudes": [
+              0, 5159, 7738, 10318, 12897, 15477, 18057, 20637, 23216, 25796,
+              28375, 29665, 30955, 32244, 33534, 36114, 37404, 38694, 39339,
+              39984, 41274, 42563, 43853, 45143, 45788, 46433, 47077, 47722,
+              49012, 49334, 49657, 49979, 50302, 51592, 56751, 59331, 61911,
+              67070, 69650, 72230, 77389, 79969, 81259, 82549
+            ],
+            "pressures": [
+              506.625, 311.189, 236.364, 175.242, 126.729, 89.5966, 61.0883,
+              39.6788, 24.8179, 15.8273, 10.4207, 8.61936, 7.29512, 6.35485,
+              5.70338, 4.89436, 4.54927, 4.11877, 3.84219, 3.50908, 2.80045,
+              2.15142, 1.57214, 1.07425, 0.859319, 0.668907, 0.504645, 0.367412,
+              0.180427, 0.152956, 0.133456, 0.122221, 0.115781, 0.0930384,
+              0.0387186, 0.0256532, 0.0166376, 0.00694422, 0.0046019,
+              0.00297486, 0.00124607, 0.000824775, 0.000656766, 0.000506668
+            ]
+          },
+          "thermal": {
+            "emissivity": 0.550000011920929,
+            "albedo": 0.44999998807907104,
+            "solarDayLength": 81661.85668114587,
+            "coreTemperatureOffset": 0,
+            "seaLevelTemperature": 420,
+            "latitudeTemperatureBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 0,
+                "inSlope": 0,
+                "outSlope": -0.11524839699268341
+              },
+              {
+                "angleDegrees": 30,
+                "temperature": -15,
+                "inSlope": -1.1275990009307861,
+                "outSlope": -1.1275990009307861
+              },
+              {
+                "angleDegrees": 55,
+                "temperature": -30,
+                "inSlope": -0.6000000238418579,
+                "outSlope": -0.6000000238418579
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": -60,
+                "inSlope": -0.02418367937207222,
+                "outSlope": 0
+              }
+            ],
+            "latitudeTemperatureSunMult": [
+              {
+                "angleDegrees": 0,
+                "temperature": 9,
+                "inSlope": 0,
+                "outSlope": 0
+              },
+              {
+                "angleDegrees": 40,
+                "temperature": 11,
+                "inSlope": 0.06693069636821747,
+                "outSlope": 0.06693069636821747
+              },
+              {
+                "angleDegrees": 65,
+                "temperature": 12,
+                "inSlope": 0,
+                "outSlope": 0
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": 8,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 0,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunMult": [
+              { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+            ],
+            "eccentricityTemperatureBias": [
+              { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+            ]
+          }
+        },
+        {
+          "name": "Duna",
+          "index": 6,
+          "parentIndex": 0,
+          "radius": 320000,
+          "orbit": {
+            "sma": 20726155264,
+            "ecc": 0.0509999990463257,
+            "inc": 0.0599999986588955,
+            "lan": 135.5,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 3.14000010490417,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 301363211975.0977,
+          "mass": 4.5154270247749157e21,
+          "surfaceGravity": 0.30010249340440553,
+          "hillSphere": 125063736.74833646,
+          "sphereOfInfluence": 47921949.369738035,
+          "rotationPeriod": 65517.859375,
+          "initialRotation": 90,
+          "tidallyLocked": false,
+          "hasOcean": false,
+          "highestTerrain": 10500,
+          "description": "#autoLOC_900100",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": {
+            "depth": 50000,
+            "hasOxygen": false,
+            "seaLevelPressure": 6.755000114440918,
+            "pressureAltitudes": [
+              0, 3084, 6169, 9254, 12339, 13881, 15424, 18509, 20051, 21594,
+              24679, 27764, 29306, 30849, 33934, 34705, 35476, 37019, 38561,
+              40104, 41646, 42417, 43189, 43960, 44731, 45502, 46274, 46659,
+              47045, 47430, 47816, 48201, 48394, 48587, 48780, 48973, 49069,
+              49166, 49262, 49359
+            ],
+            "pressures": [
+              6.755, 4.79492, 3.22382, 2.03037, 1.20184, 0.900126, 0.65506,
+              0.326686, 0.238855, 0.180578, 0.0980653, 0.0511939, 0.037493,
+              0.028334, 0.017856, 0.015809, 0.0137119, 0.0100436, 0.0070934,
+              0.00478023, 0.00303013, 0.00234155, 0.00176377, 0.00128866,
+              0.000905791, 0.000605536, 0.000378024, 0.000288907, 0.000214216,
+              0.000153136, 0.000104151, 6.63102e-5, 5.11063e-5, 3.8214e-5,
+              2.74833e-5, 1.87652e-5, 1.51284e-5, 1.19051e-5, 9.13907e-6,
+              6.75675e-6
+            ]
+          },
+          "thermal": {
+            "emissivity": 0.8299999833106995,
+            "albedo": 0.17000000178813934,
+            "solarDayLength": 65766.70686431094,
+            "coreTemperatureOffset": 0,
+            "seaLevelTemperature": 233,
+            "latitudeTemperatureBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 20,
+                "inSlope": 0,
+                "outSlope": -0.09571640193462372
+              },
+              {
+                "angleDegrees": 50,
+                "temperature": 0,
+                "inSlope": -0.9502779841423035,
+                "outSlope": -0.9502779841423035
+              },
+              {
+                "angleDegrees": 70,
+                "temperature": -30,
+                "inSlope": -1.9557039737701416,
+                "outSlope": -1.9557039737701416
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": -50,
+                "inSlope": -0.02418367937207222,
+                "outSlope": 0
+              }
+            ],
+            "latitudeTemperatureSunMult": [
+              {
+                "angleDegrees": 0,
+                "temperature": 18,
+                "inSlope": 0,
+                "outSlope": 0.06497125327587128
+              },
+              {
+                "angleDegrees": 40,
+                "temperature": 25,
+                "inSlope": 0,
+                "outSlope": 0
+              },
+              {
+                "angleDegrees": 65,
+                "temperature": 20,
+                "inSlope": -0.5202533006668091,
+                "outSlope": -0.5202533006668091
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": 5,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 0,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunMult": [
+              { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+            ],
+            "eccentricityTemperatureBias": [
+              { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+            ]
+          }
+        },
+        {
+          "name": "Ike",
+          "index": 7,
+          "parentIndex": 6,
+          "radius": 130000,
+          "orbit": {
+            "sma": 3200000,
+            "ecc": 0.0299999993294477,
+            "inc": 0.200000002980232,
+            "lan": 0,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 1.70000004768372,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 18568368573.14401,
+          "mass": 278216152235873830000,
+          "surfaceGravity": 0.11203826321056089,
+          "hillSphere": 1225978.5834331543,
+          "sphereOfInfluence": 1049598.939311619,
+          "rotationPeriod": 65517.86213480807,
+          "initialRotation": 0,
+          "tidallyLocked": true,
+          "hasOcean": false,
+          "highestTerrain": 13700,
+          "description": "#autoLOC_900086",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.86,
+            "albedo": 0.14,
+            "solarDayLength": 65766.70964512322,
+            "coreTemperatureOffset": 2,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Jool",
+          "index": 8,
+          "parentIndex": 0,
+          "radius": 6000000,
+          "orbit": {
+            "sma": 68773560320,
+            "ecc": 0.0500000007450581,
+            "inc": 1.30400002002716,
+            "lan": 52,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 0.100000001490116,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 282528004209995.25,
+          "mass": 4.2332127305935086e24,
+          "surfaceGravity": 0.8002732958700793,
+          "hillSphere": 4065824625.343581,
+          "sphereOfInfluence": 2455985185.423469,
+          "rotationPeriod": 36000,
+          "initialRotation": 0,
+          "tidallyLocked": false,
+          "hasOcean": false,
+          "highestTerrain": null,
+          "description": "#autoLOC_900096",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": {
+            "depth": 200000,
+            "hasOxygen": false,
+            "seaLevelPressure": 1519.875,
+            "pressureAltitudes": [
+              0, 5902, 8853, 11804, 14755, 17706, 20657, 23609, 29511, 35413,
+              47218, 59022, 70827, 82632, 94437, 106241, 112143, 118046, 120997,
+              123948, 129851, 135753, 141656, 147558, 149033, 150509, 153460,
+              156411, 157886, 159362, 160837, 162313, 163789, 165265, 168216,
+              168953, 169691, 171167, 174118, 177070, 180021, 182972, 184447,
+              185923, 187399, 188875
+            ],
+            "pressures": [
+              5066.25, 2344.21, 1691.88, 1300.54, 1033.28, 859.043, 754.241,
+              695.244, 620.669, 539.93, 401.56, 291.049, 204.811, 139.283,
+              90.8957, 56.0806, 42.6452, 31.2612, 26.2007, 21.4911, 13.6953,
+              8.1229, 4.47052, 2.43818, 2.1479, 1.93068, 1.53186, 1.15051,
+              0.971722, 0.803523, 0.64825, 0.507806, 0.384416, 0.280193,
+              0.137741, 0.117419, 0.103706, 0.0887643, 0.0641749, 0.0446,
+              0.0294796, 0.018233, 0.0138845, 0.0102868, 0.00737136, 0.00506644
+            ]
+          },
+          "thermal": {
+            "emissivity": 0.48,
+            "albedo": 0.52,
+            "solarDayLength": 36012.387045614894,
+            "coreTemperatureOffset": 80,
+            "seaLevelTemperature": 200,
+            "latitudeTemperatureBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 30,
+                "inSlope": 0,
+                "outSlope": -0.09571640193462372
+              },
+              {
+                "angleDegrees": 50,
+                "temperature": 10,
+                "inSlope": -0.9502779841423035,
+                "outSlope": -0.9502779841423035
+              },
+              {
+                "angleDegrees": 70,
+                "temperature": -20,
+                "inSlope": -1.9557039737701416,
+                "outSlope": -1.9557039737701416
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": -40,
+                "inSlope": -0.02418367937207222,
+                "outSlope": 0
+              }
+            ],
+            "latitudeTemperatureSunMult": [
+              {
+                "angleDegrees": 0,
+                "temperature": 9,
+                "inSlope": 0,
+                "outSlope": 0.02746097929775715
+              },
+              {
+                "angleDegrees": 40,
+                "temperature": 12,
+                "inSlope": 0.2295445054769516,
+                "outSlope": 0.2295445054769516
+              },
+              {
+                "angleDegrees": 65,
+                "temperature": 18,
+                "inSlope": 0,
+                "outSlope": 0
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": 5,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 0,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunMult": [
+              { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+            ],
+            "eccentricityTemperatureBias": [
+              { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+            ]
+          }
+        },
+        {
+          "name": "Laythe",
+          "index": 9,
+          "parentIndex": 8,
+          "radius": 500000,
+          "orbit": {
+            "sma": 27184000,
+            "ecc": 0,
+            "inc": 0,
+            "lan": 0,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 3.14000010490417,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 1962000029236.0781,
+          "mass": 2.9397310629121586e22,
+          "surfaceGravity": 0.8002732958700793,
+          "hillSphere": 5186318.661594963,
+          "sphereOfInfluence": 3723645.8111330215,
+          "rotationPeriod": 52980.87905937958,
+          "initialRotation": 90,
+          "tidallyLocked": true,
+          "hasOcean": true,
+          "highestTerrain": 7900,
+          "description": "#autoLOC_900084",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": {
+            "depth": 50000,
+            "hasOxygen": true,
+            "seaLevelPressure": 60.795,
+            "pressureAltitudes": [
+              0, 1558, 3117, 6234, 12469, 15586, 18704, 24939, 28056, 29614,
+              31173, 34290, 37408, 38966, 40525, 42084, 42863, 43643, 44422,
+              45201, 45980, 46370, 46760, 47149, 47539, 47929, 48124, 48319,
+              48513, 48708, 48903, 49098, 49195, 49293, 49390, 49488, 49536,
+              49585, 49634, 49683, 49731, 49780, 49804, 49829, 49853, 49878
+            ],
+            "pressures": [
+              60.795, 52.3545, 43.811, 29.4341, 12.8606, 8.66699, 5.58558,
+              2.69015, 1.8984, 1.58224, 1.27908, 0.830576, 0.556627, 0.436854,
+              0.328455, 0.233677, 0.191742, 0.153546, 0.119316, 0.0891277,
+              0.0631099, 0.051691, 0.0413656, 0.0321719, 0.0240789, 0.0171276,
+              0.0140851, 0.011334, 0.00888836, 0.00672477, 0.00485867,
+              0.00329208, 0.00262493, 0.00202692, 0.00151056, 0.00106537,
+              0.000875413, 0.000700653, 0.000545323, 0.000409305, 0.000294924,
+              0.000197411, 0.00015676, 0.000119328, 8.82745e-5, 6.08563e-5
+            ]
+          },
+          "thermal": {
+            "emissivity": 0.7,
+            "albedo": 0.3,
+            "solarDayLength": 53007.71220252364,
+            "coreTemperatureOffset": 80,
+            "seaLevelTemperature": 277,
+            "latitudeTemperatureBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 5,
+                "inSlope": 0,
+                "outSlope": -0.04354425147175789
+              },
+              {
+                "angleDegrees": 50,
+                "temperature": 1,
+                "inSlope": -0.21320000290870667,
+                "outSlope": -0.21320000290870667
+              },
+              {
+                "angleDegrees": 70,
+                "temperature": -10,
+                "inSlope": -1.128970980644226,
+                "outSlope": -1.128970980644226
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": -30,
+                "inSlope": -0.02418367937207222,
+                "outSlope": 0
+              }
+            ],
+            "latitudeTemperatureSunMult": [
+              {
+                "angleDegrees": 0,
+                "temperature": 6,
+                "inSlope": 0,
+                "outSlope": 0.02746097929775715
+              },
+              {
+                "angleDegrees": 40,
+                "temperature": 9,
+                "inSlope": 0.20940549671649933,
+                "outSlope": 0.20940549671649933
+              },
+              {
+                "angleDegrees": 65,
+                "temperature": 11,
+                "inSlope": 0,
+                "outSlope": 0
+              },
+              {
+                "angleDegrees": 90,
+                "temperature": 2,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunBias": [
+              {
+                "angleDegrees": 0,
+                "temperature": 0,
+                "inSlope": 0,
+                "outSlope": 0
+              }
+            ],
+            "axialTemperatureSunMult": [
+              { "angleDegrees": 0, "ratio": 0, "inSlope": 0, "outSlope": 0 }
+            ],
+            "eccentricityTemperatureBias": [
+              { "share": 0, "temperature": 0, "inSlope": 0, "outSlope": 0 }
+            ]
+          }
+        },
+        {
+          "name": "Vall",
+          "index": 10,
+          "parentIndex": 8,
+          "radius": 300000,
+          "orbit": {
+            "sma": 43152000,
+            "ecc": 0,
+            "inc": 0,
+            "lan": 0,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 0.899999976158142,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 207481499473.75098,
+          "mass": 3.1087655448204243e21,
+          "surfaceGravity": 0.23508027656261707,
+          "hillSphere": 3893201.552624355,
+          "sphereOfInfluence": 2406401.44479404,
+          "rotationPeriod": 105962.08889392365,
+          "initialRotation": 0,
+          "tidallyLocked": true,
+          "hasOcean": false,
+          "highestTerrain": 8100,
+          "description": "#autoLOC_900082",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.7,
+            "albedo": 0.5,
+            "solarDayLength": 106069.47652539538,
+            "coreTemperatureOffset": 40,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Bop",
+          "index": 11,
+          "parentIndex": 8,
+          "radius": 65000,
+          "orbit": {
+            "sma": 128500000,
+            "ecc": 0.234999999403954,
+            "inc": 15,
+            "lan": 10,
+            "argPe": 25,
+            "meanAnomalyAtEpoch": 0.899999976158142,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 2486834944.4149065,
+          "mass": 37261089834327830000,
+          "surfaceGravity": 0.06002049495431823,
+          "hillSphere": 2029674.4421137555,
+          "sphereOfInfluence": 1221060.8628425281,
+          "rotationPeriod": 544507.4285166542,
+          "initialRotation": 230,
+          "tidallyLocked": true,
+          "hasOcean": false,
+          "highestTerrain": 24600,
+          "description": "#autoLOC_910001",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.800000011920929,
+            "albedo": 0.20000000298023224,
+            "solarDayLength": 547355.076395446,
+            "coreTemperatureOffset": 10,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Tylo",
+          "index": 12,
+          "parentIndex": 8,
+          "radius": 600000,
+          "orbit": {
+            "sma": 68500000,
+            "ecc": 0,
+            "inc": 0.025000000372529,
+            "lan": 0,
+            "argPe": 0,
+            "meanAnomalyAtEpoch": 3.14000010490417,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 2825280042099.9526,
+          "mass": 4.2332127305935085e22,
+          "surfaceGravity": 0.8002732958700793,
+          "hillSphere": 14757877.626718406,
+          "sphereOfInfluence": 10856518.368358627,
+          "rotationPeriod": 211926.35802123015,
+          "initialRotation": 0,
+          "tidallyLocked": true,
+          "hasOcean": false,
+          "highestTerrain": 17000,
+          "description": "#autoLOC_900080",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.9,
+            "albedo": 0.1,
+            "solarDayLength": 212356.3531744064,
+            "coreTemperatureOffset": 20,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Gilly",
+          "index": 13,
+          "parentIndex": 5,
+          "radius": 13000,
+          "orbit": {
+            "sma": 31500000,
+            "ecc": 0.550000011920929,
+            "inc": 12,
+            "lan": 80,
+            "argPe": 10,
+            "meanAnomalyAtEpoch": 0.899999976158142,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 8289449.814716351,
+          "mass": 124203632781092690,
+          "surfaceGravity": 0.00500170791285985,
+          "hillSphere": 142427.42347887522,
+          "sphereOfInfluence": 126123.27170456758,
+          "rotationPeriod": 28255,
+          "initialRotation": 5,
+          "tidallyLocked": false,
+          "hasOcean": false,
+          "highestTerrain": 8150,
+          "description": "#autoLOC_900092",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.85,
+            "albedo": 0.15,
+            "solarDayLength": 28396.808503452638,
+            "coreTemperatureOffset": 20,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Pol",
+          "index": 14,
+          "parentIndex": 8,
+          "radius": 44000,
+          "orbit": {
+            "sma": 179890000,
+            "ecc": 0.17085,
+            "inc": 4.25,
+            "lan": 2,
+            "argPe": 15,
+            "meanAnomalyAtEpoch": 0.899999976158142,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 721702080,
+          "mass": 10813506580682280000,
+          "surfaceGravity": 0.03801298098739121,
+          "hillSphere": 2038945.4743036495,
+          "sphereOfInfluence": 1042138.8923017805,
+          "rotationPeriod": 901902.6235311733,
+          "initialRotation": 25,
+          "tidallyLocked": true,
+          "hasOcean": false,
+          "highestTerrain": 6400,
+          "description": "#autoLOC_900077",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.5,
+            "albedo": 0.5,
+            "solarDayLength": 909742.1766437795,
+            "coreTemperatureOffset": 7,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Dres",
+          "index": 15,
+          "parentIndex": 0,
+          "radius": 138000,
+          "orbit": {
+            "sma": 40839348203,
+            "ecc": 0.145,
+            "inc": 5,
+            "lan": 280,
+            "argPe": 90,
+            "meanAnomalyAtEpoch": 3.14000010490417,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 21484488600,
+          "mass": 321909365785246760000,
+          "surfaceGravity": 0.11503928456710498,
+          "hillSphere": 92059713.50059639,
+          "sphereOfInfluence": 32832839.576776203,
+          "rotationPeriod": 34800,
+          "initialRotation": 25,
+          "tidallyLocked": false,
+          "hasOcean": false,
+          "highestTerrain": 7100,
+          "description": "#autoLOC_900098",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.88,
+            "albedo": 0.12,
+            "solarDayLength": 34825.304721078006,
+            "coreTemperatureOffset": 0,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        },
+        {
+          "name": "Eeloo",
+          "index": 16,
+          "parentIndex": 0,
+          "radius": 210000,
+          "orbit": {
+            "sma": 90118820000,
+            "ecc": 0.26,
+            "inc": 6.15,
+            "lan": 50,
+            "argPe": 260,
+            "meanAnomalyAtEpoch": 3.14000010490417,
+            "epoch": 0
+          },
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1,
+            "untilUt": null,
+            "departure": null
+          },
+          "gravParameter": 74410814527.04958,
+          "mass": 1.1149224241700665e21,
+          "surfaceGravity": 0.1720587618914422,
+          "hillSphere": 266016718.01522258,
+          "sphereOfInfluence": 119082941.64781189,
+          "rotationPeriod": 19460,
+          "initialRotation": 25,
+          "tidallyLocked": false,
+          "hasOcean": false,
+          "highestTerrain": 4940,
+          "description": "#autoLOC_900094",
+          "isHome": false,
+          "visited": false,
+          "atmosphere": null,
+          "thermal": {
+            "emissivity": 0.5,
+            "albedo": 0.5,
+            "solarDayLength": 19462.412469615658,
+            "coreTemperatureOffset": 0,
+            "seaLevelTemperature": null,
+            "latitudeTemperatureBias": [],
+            "latitudeTemperatureSunMult": [],
+            "axialTemperatureSunBias": [],
+            "axialTemperatureSunMult": [],
+            "eccentricityTemperatureBias": []
+          }
+        }
+      ],
+      "solarLuminosity": 3.1609409786213023e24,
+      "spaceTemperature": 4
+    },
+    "vessel.parts": {
+      "parts": [
+        {
+          "id": "3040534445",
+          "parentId": null,
+          "name": "mk1-3pod",
+          "title": "Mk1-3 Command Pod",
+          "position": { "x": 0, "y": 0, "z": 0 },
+          "up": { "x": 0, "y": 1, "z": 0 },
+          "forward": { "x": 0, "y": 0, "z": 1 },
+          "bounds": {
+            "size": {
+              "x": 2.4457669258117676,
+              "y": 1.8467216491699219,
+              "z": 2.4457666873931885
+            },
+            "center": {
+              "x": -5.960464477539063e-8,
+              "y": 0.34982407093048096,
+              "z": -1.1920928955078125e-7
+            }
+          },
+          "shape": "mk1-3pod",
+          "shapePoses": null,
+          "fairing": null,
+          "dryMass": 2.152641534805298,
+          "inverseStage": -1,
+          "maxTemp": 1400,
+          "skinMaxTemp": 2400,
+          "currentTemp": 318.679097685114,
+          "skinTemp": 421.3403990868046,
+          "category": "Pods",
+          "categoryOrdinal": 6,
+          "modules": [
+            "ModuleCommand",
+            "ModuleReactionWheel",
+            "ModuleColorChanger",
+            "FlagDecal",
+            "ModuleConductionMultiplier",
+            "ModuleProbeControlPoint",
+            "ModuleLiftingSurface",
+            "ModuleRCSFX",
+            "ModuleInventoryPart",
+            "Experiment",
+            "HardDrive",
+            "ProcessController",
+            "ProcessController",
+            "ProcessController",
+            "ProcessController",
+            "ProcessController",
+            "Configure",
+            "Habitat",
+            "Sensor",
+            "Sensor",
+            "Sensor",
+            "Reliability",
+            "Reliability",
+            "Reliability",
+            "KOSNameTag",
+            "ModuleRealAntenna",
+            "ModuleTripLogger"
+          ],
+          "isRobotics": false,
+          "isPowerRelated": true,
+          "fuelLineTargetId": null,
+          "resources": {
+            "ElectricCharge": {
+              "amount": 0.1405938321898391,
+              "maxAmount": 150,
+              "flow": -0.0028894827933982014,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": true,
+              "flowMode": 3,
+              "locked": false
+            },
+            "MonoPropellant": {
+              "amount": 30,
+              "maxAmount": 30,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": true,
+              "flowMode": 3,
+              "locked": false
+            },
+            "Food": {
+              "amount": 4.050000000000001,
+              "maxAmount": 4.050000000000001,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": true,
+              "flowMode": 3,
+              "locked": false
+            },
+            "Water": {
+              "amount": 2.066564090261707,
+              "maxAmount": 2.0999999999999996,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": true,
+              "flowMode": 3,
+              "locked": false
+            },
+            "Oxygen": {
+              "amount": 549.1999612436803,
+              "maxAmount": 561,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": true,
+              "flowMode": 3,
+              "locked": false
+            },
+            "Atmosphere": {
+              "amount": 4669.206742197275,
+              "maxAmount": 4669.206742197275,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": false,
+              "flowMode": 3,
+              "locked": false
+            },
+            "WasteAtmosphere": {
+              "amount": 0.7400655695443719,
+              "maxAmount": 4669.206742197275,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": false,
+              "flowMode": 3,
+              "locked": false
+            },
+            "Shielding": {
+              "amount": 0,
+              "maxAmount": 9.51300243062079,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": false,
+              "flowMode": 3,
+              "locked": false
+            },
+            "_Scrubber": {
+              "amount": 5.01,
+              "maxAmount": 5.01,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": false,
+              "flowMode": 3,
+              "locked": false
+            },
+            "_PressureControl": {
+              "amount": 5.01,
+              "maxAmount": 5.01,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": false,
+              "flowMode": 3,
+              "locked": false
+            },
+            "Nitrogen": {
+              "amount": 993.7772930126567,
+              "maxAmount": 993.9,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": true,
+              "flowMode": 3,
+              "locked": false
+            }
+          },
+          "moduleStates": [],
+          "seats": {
+            "capacity": 3,
+            "transferAvailable": true,
+            "isExternalSeat": false
+          },
+          "actionBindings": [
+            {
+              "action": "Toggle Lights",
+              "module": "ModuleColorChanger",
+              "groups": ["Light"],
+              "groupsMask": 4
+            }
+          ]
+        },
+        {
+          "id": "1986746117",
+          "parentId": "3040534445",
+          "name": "parachuteLarge",
+          "title": "Mk16-XL Parachute",
+          "position": { "x": 0, "y": 1.1952552795410156, "z": 0 },
+          "up": { "x": 0, "y": 1, "z": 0 },
+          "forward": { "x": 0, "y": 0, "z": 1 },
+          "bounds": {
+            "size": {
+              "x": 1.2334526777267456,
+              "y": 0.6659459471702576,
+              "z": 1.2334526777267456
+            },
+            "center": { "x": 0, "y": 0.264547735452652, "z": 0 }
+          },
+          "shape": "parachuteLarge",
+          "shapePoses": null,
+          "fairing": null,
+          "dryMass": 0.30000001192092896,
+          "inverseStage": 0,
+          "maxTemp": 2500,
+          "skinMaxTemp": 2500,
+          "currentTemp": 319.4031181346396,
+          "skinTemp": 383.99675210044086,
+          "category": "Utility",
+          "categoryOrdinal": 4,
+          "modules": [
+            "ModuleParachute",
+            "ModuleTestSubject",
+            "ModuleDragModifier",
+            "ModuleDragModifier",
+            "ModuleCargoPart",
+            "Reliability",
+            "KOSNameTag"
+          ],
+          "isRobotics": false,
+          "isPowerRelated": false,
+          "fuelLineTargetId": null,
+          "resources": {},
+          "moduleStates": [
+            {
+              "type": "parachute",
+              "state": "stowed",
+              "tracking": null,
+              "flameout": null
+            }
+          ],
+          "seats": null,
+          "actionBindings": []
+        },
+        {
+          "id": "56417390",
+          "parentId": "3040534445",
+          "name": "HeatShield2",
+          "title": "Heat Shield (2.5m)",
+          "position": { "x": 0, "y": -0.5132408142089844, "z": 0 },
+          "up": { "x": 0, "y": 1, "z": 0 },
+          "forward": { "x": 0, "y": 0, "z": 1 },
+          "bounds": {
+            "size": {
+              "x": 2.6093339920043945,
+              "y": 0.5505051612854004,
+              "z": 2.6093339920043945
+            },
+            "center": {
+              "x": 0,
+              "y": -0.10037432610988617,
+              "z": 5.960464477539063e-8
+            }
+          },
+          "shape": "HeatShield2",
+          "shapePoses": [
+            {
+              "mesh": "Squad/Parts/Aero/HeatShield/HeatShield2(Clone)/heatshield_2/fairing",
+              "shown": false,
+              "transform": null
+            }
+          ],
+          "fairing": null,
+          "dryMass": 0.5,
+          "inverseStage": -1,
+          "maxTemp": 3300,
+          "skinMaxTemp": 3300,
+          "currentTemp": 321.9815670105069,
+          "skinTemp": 1219.9111954957227,
+          "category": "Thermal",
+          "categoryOrdinal": 12,
+          "modules": [
+            "ModuleJettison",
+            "ModuleDecouple",
+            "ModuleAblator",
+            "ModuleColorChanger",
+            "ModuleTestSubject",
+            "ModuleLiftingSurface",
+            "ModuleCargoPart",
+            "KOSNameTag"
+          ],
+          "isRobotics": false,
+          "isPowerRelated": false,
+          "fuelLineTargetId": null,
+          "resources": {
+            "Ablator": {
+              "amount": 393.0595728382348,
+              "maxAmount": 800,
+              "flow": null,
+              "nominalFlow": null,
+              "unratedProcess": null,
+              "transferable": false,
+              "flowMode": 3,
+              "locked": false
+            }
+          },
+          "moduleStates": [],
+          "seats": null,
+          "actionBindings": []
+        }
+      ],
+      "meta": { "source": "vessel:ebfcc766-b6ee-4d71-8dd7-7dc1f2d8f915" }
+    },
+    "vessel.flightModel": {
+      "rootPartId": "3040534445",
+      "aerodynamics": "stock",
+      "parts": [
+        {
+          "id": "3040534445",
+          "rotation": [0, 0, 0, 1.0000001192092896],
+          "crossfeed": true,
+          "angularDrag": 2,
+          "crashTolerance": 20,
+          "bodyLiftMultiplier": 1,
+          "thermal": {
+            "thermalMassModifier": 1,
+            "skinThermalMassModifier": 1,
+            "skinMassPerArea": 1,
+            "heatConductivity": 0.12,
+            "skinInternalConductionMult": 1,
+            "skinSkinConductionMult": 1,
+            "heatConvectiveConstant": 1,
+            "emissiveConstant": 0.4,
+            "absorptiveConstant": 0.4,
+            "shieldedFromAirstream": false,
+            "ablator": null
+          },
+          "centreOfMassOffset": { "x": 0, "y": 0, "z": 0 },
+          "centreOfPressureOffset": { "x": 0, "y": 0.6000000238418579, "z": 0 },
+          "centreOfLiftOffset": { "x": 0, "y": -0.44999998807907104, "z": 0 },
+          "dragCube": {
+            "area": [
+              3.378999948501587, 3.378999948501587, 4.645999908447266,
+              4.645999908447266, 3.3340001106262207, 3.3340001106262207
+            ],
+            "drag": [
+              0.7253999710083008, 0.7253000140190125, 0.5400999784469604,
+              0.9390000104904175, 0.7263000011444092, 0.7214999794960022
+            ],
+            "depth": [
+              1.3179999589920044, 1.3179999589920044, 1.718000054359436,
+              0.6661999821662903, 1.3179999589920044, 1.3179999589920044
+            ],
+            "center": [0, 0.3497999906539917, -1.1920000275722487e-7],
+            "size": [2.446000099182129, 1.847000002861023, 2.446000099182129]
+          },
+          "dragModel": "cube",
+          "resources": [
+            {
+              "name": "ElectricCharge",
+              "density": 0,
+              "displayName": "Electric Charge",
+              "specificHeatCapacity": 0
+            },
+            {
+              "name": "MonoPropellant",
+              "density": 0.004000000189989805,
+              "displayName": "Monopropellant",
+              "specificHeatCapacity": 3000
+            },
+            {
+              "name": "Food",
+              "density": 0.00028102906071580946,
+              "displayName": "Food",
+              "specificHeatCapacity": 600
+            },
+            {
+              "name": "Water",
+              "density": 0.0010000000474974513,
+              "displayName": "Water",
+              "specificHeatCapacity": 4183
+            },
+            {
+              "name": "Oxygen",
+              "density": 1.4099999816608033e-6,
+              "displayName": "Oxygen",
+              "specificHeatCapacity": 0
+            },
+            {
+              "name": "Atmosphere",
+              "density": 1.2509999578469433e-6,
+              "displayName": "Atmosphere",
+              "specificHeatCapacity": 0
+            },
+            {
+              "name": "WasteAtmosphere",
+              "density": 1.951000058397767e-6,
+              "displayName": "WasteAtmosphere",
+              "specificHeatCapacity": 0
+            },
+            {
+              "name": "Shielding",
+              "density": 0.07500000298023224,
+              "displayName": "Shielding",
+              "specificHeatCapacity": 0
+            },
+            {
+              "name": "_Scrubber",
+              "density": 0,
+              "displayName": "_ Scrubber",
+              "specificHeatCapacity": 0
+            },
+            {
+              "name": "_PressureControl",
+              "density": 0,
+              "displayName": "_ Pressure Control",
+              "specificHeatCapacity": 0
+            },
+            {
+              "name": "Nitrogen",
+              "density": 1.2509999578469433e-6,
+              "displayName": "Nitrogen",
+              "specificHeatCapacity": 1039
+            }
+          ],
+          "stackAttachments": [
+            { "partId": "56417390", "direction": { "x": 0, "y": -1, "z": 0 } },
+            { "partId": "1986746117", "direction": { "x": 0, "y": 1, "z": 0 } }
+          ],
+          "engines": [],
+          "liftingSurface": {
+            "deflectionLiftCoeff": 1.399999976158142,
+            "normal": {
+              "x": -6.705521116145974e-8,
+              "y": -1,
+              "z": 1.1920926112907182e-7
+            },
+            "useInternalDragModel": false,
+            "ctrlSurfaceRange": null,
+            "ctrlSurfaceArea": null,
+            "ignorePitch": null
+          },
+          "reactionWheel": {
+            "pitchTorque": 15000,
+            "yawTorque": 15000,
+            "rollTorque": 15000
+          },
+          "rcs": [
+            {
+              "thrusterPower": 1,
+              "thrustPercentage": 100,
+              "fullThrust": false,
+              "fullThrustMin": 0.20000000298023224,
+              "propellants": [{ "name": "MonoPropellant", "ratio": 1 }],
+              "ispCurve": [
+                {
+                  "time": 0,
+                  "value": 240,
+                  "inTangent": -140,
+                  "outTangent": -140
+                },
+                {
+                  "time": 1,
+                  "value": 100,
+                  "inTangent": -86.66650390625,
+                  "outTangent": -86.66650390625
+                },
+                {
+                  "time": 4,
+                  "value": 0.0010000000474974513,
+                  "inTangent": -33.33300018310547,
+                  "outTangent": -33.33300018310547
+                }
+              ],
+              "thrusterDirections": [
+                {
+                  "x": -2.9802322387695312e-8,
+                  "y": -1.4901161193847656e-7,
+                  "z": 1
+                },
+                {
+                  "x": -8.940696005765858e-8,
+                  "y": -2.9802318834981634e-8,
+                  "z": 1
+                },
+                {
+                  "x": -1.7881392011531716e-7,
+                  "y": 5.960463766996327e-8,
+                  "z": -1
+                },
+                {
+                  "x": -1.7881392011531716e-7,
+                  "y": 5.960463766996327e-8,
+                  "z": -1
+                },
+                { "x": -1, "y": 0, "z": 2.9802308176840597e-8 },
+                { "x": -1, "y": 0, "z": 2.9802308176840597e-8 },
+                { "x": 1, "y": 0, "z": 8.940696005765858e-8 },
+                { "x": 1, "y": 0, "z": 8.940696005765858e-8 }
+              ]
+            }
+          ],
+          "parachute": null,
+          "wheel": null,
+          "power": [
+            {
+              "module": "ModuleReactionWheel",
+              "kind": "reactionWheel",
+              "rate": -0.45,
+              "onByDefault": true,
+              "demand": "steering",
+              "panel": null
+            },
+            {
+              "module": "ModuleRealAntenna",
+              "kind": "transmitter",
+              "rate": -2.274278,
+              "onByDefault": false,
+              "demand": "transmission",
+              "panel": null
+            }
+          ],
+          "decoupler": false,
+          "launchClamp": false
+        },
+        {
+          "id": "1986746117",
+          "rotation": [
+            2.442820346004737e-7, -5.162812044545717e-8, 1.6205993347284675e-7,
+            1.0000001192092896
+          ],
+          "crossfeed": true,
+          "angularDrag": 3,
+          "crashTolerance": 12,
+          "bodyLiftMultiplier": 0,
+          "thermal": {
+            "thermalMassModifier": 1,
+            "skinThermalMassModifier": 1,
+            "skinMassPerArea": 1,
+            "heatConductivity": 0.12,
+            "skinInternalConductionMult": 1,
+            "skinSkinConductionMult": 1,
+            "heatConvectiveConstant": 1,
+            "emissiveConstant": 0.7,
+            "absorptiveConstant": 0.7,
+            "shieldedFromAirstream": false,
+            "ablator": null
+          },
+          "centreOfMassOffset": { "x": 0, "y": 0, "z": 0 },
+          "centreOfPressureOffset": { "x": 0, "y": 0, "z": 0 },
+          "centreOfLiftOffset": { "x": 0, "y": 0, "z": 0 },
+          "dragCube": {
+            "area": [
+              0.6256999969482422, 0.6256999969482422, 1.1080000400543213,
+              1.1080000400543213, 0.6256999969482422, 0.6256999969482422
+            ],
+            "drag": [
+              0.6347000002861023, 0.6347000002861023, 0.732699990272522,
+              0.9452000260353088, 0.6358000040054321, 0.6335999965667725
+            ],
+            "depth": [
+              0.7139000296592712, 0.7139000296592712, 0.6962000131607056,
+              0.1664000004529953, 0.7139000296592712, 0.7139000296592712
+            ],
+            "center": [0, 0.2644999921321869, 0],
+            "size": [1.2330000400543213, 0.6658999919891357, 1.2330000400543213]
+          },
+          "dragModel": "cube",
+          "resources": [],
+          "stackAttachments": [
+            { "partId": "3040534445", "direction": { "x": 0, "y": -1, "z": 0 } }
+          ],
+          "engines": [],
+          "liftingSurface": null,
+          "reactionWheel": null,
+          "rcs": [],
+          "parachute": {
+            "minAirPressureToOpen": 0.03999999910593033,
+            "deployAltitude": 1000,
+            "semiDeployed": {
+              "area": [
+                15.329999923706055, 15.329999923706055, 9.338000297546387,
+                9.338000297546387, 15.329999923706055, 15.329999923706055
+              ],
+              "drag": [
+                0.21400000154972076, 0.21400000154972076, 0.6553999781608582,
+                0.649399995803833, 0.21559999883174896, 0.21240000426769257
+              ],
+              "depth": [
+                1.8229999542236328, 1.8229999542236328, 18.059999465942383,
+                18.5, 1.8229999542236328, 1.8229999542236328
+              ],
+              "center": [0, 9.230999946594238, -1.0730000212788582e-6],
+              "size": [
+                3.4590001106262207, 18.600000381469727, 3.4590001106262207
+              ]
+            },
+            "deployed": {
+              "area": [
+                52.58000183105469, 52.58000183105469, 115, 115,
+                52.58000183105469, 52.58000183105469
+              ],
+              "drag": [
+                13.170000076293945, 13.170000076293945, 22.299999237060547,
+                22.040000915527344, 13.220000267028809, 13.119999885559082
+              ],
+              "depth": [
+                6.1529998779296875, 6.1529998779296875, 18.440000534057617,
+                18.729999542236328, 6.1529998779296875, 6.1529998779296875
+              ],
+              "center": [0, 9.234999656677246, -9.53700009631575e-7],
+              "size": [
+                12.149999618530273, 18.610000610351562, 12.149999618530273
+              ]
+            }
+          },
+          "wheel": null,
+          "power": [],
+          "decoupler": false,
+          "launchClamp": false
+        },
+        {
+          "id": "56417390",
+          "rotation": [
+            7.079552233335562e-8, 1.0051000032262891e-8, 2.0119421151321148e-7,
+            1.0000001192092896
+          ],
+          "crossfeed": false,
+          "angularDrag": 2,
+          "crashTolerance": 9,
+          "bodyLiftMultiplier": 1,
+          "thermal": {
+            "thermalMassModifier": 1,
+            "skinThermalMassModifier": 1,
+            "skinMassPerArea": 1,
+            "heatConductivity": 0.01,
+            "skinInternalConductionMult": 1,
+            "skinSkinConductionMult": 1,
+            "heatConvectiveConstant": 1,
+            "emissiveConstant": 0.4,
+            "absorptiveConstant": 0.4,
+            "shieldedFromAirstream": false,
+            "ablator": {
+              "resource": "Ablator",
+              "lossExp": -7500,
+              "lossConst": 0.1,
+              "pyrolysisLossFactor": 6000,
+              "ablationTempThresh": 500,
+              "reentryConductivity": 0.01,
+              "nodeName": null,
+              "nodeDirection": null
+            }
+          },
+          "centreOfMassOffset": { "x": 0, "y": 0, "z": 0 },
+          "centreOfPressureOffset": { "x": 0, "y": 1.100000023841858, "z": 0 },
+          "centreOfLiftOffset": { "x": 0, "y": -0.36000001430511475, "z": 0 },
+          "dragCube": {
+            "area": [
+              0.7026000022888184, 0.7026000022888184, 4.982999801635742,
+              4.982999801635742, 0.7026000022888184, 0.7026000022888184
+            ],
+            "drag": [
+              0.4648999869823456, 0.4648999869823456, 0.9553999900817871,
+              0.9498000144958496, 0.4634000062942505, 0.46650001406669617
+            ],
+            "depth": [
+              1.3569999933242798, 1.3569999933242798, 0.25870001316070557,
+              0.3269999921321869, 1.3569999933242798, 1.3569999933242798
+            ],
+            "center": [0, 0.01104000024497509, 0],
+            "size": [2.5250000953674316, 0.3276999890804291, 2.5250000953674316]
+          },
+          "dragModel": "cube",
+          "resources": [
+            {
+              "name": "Ablator",
+              "density": 0.0010000000474974513,
+              "displayName": "Ablator",
+              "specificHeatCapacity": 400
+            }
+          ],
+          "stackAttachments": [
+            { "partId": "3040534445", "direction": { "x": 0, "y": 1, "z": 0 } }
+          ],
+          "engines": [],
+          "liftingSurface": {
+            "deflectionLiftCoeff": 1.5,
+            "normal": {
+              "x": -1.0430810704065152e-7,
+              "y": -1,
+              "z": 1.1920926112907182e-7
+            },
+            "useInternalDragModel": false,
+            "ctrlSurfaceRange": null,
+            "ctrlSurfaceArea": null,
+            "ignorePitch": null
+          },
+          "reactionWheel": null,
+          "rcs": [],
+          "parachute": null,
+          "wheel": null,
+          "power": [],
+          "decoupler": true,
+          "launchClamp": false
+        }
+      ],
+      "bodyName": "Kerbin",
+      "atmosphere": {
+        "depth": 70000,
+        "molarMass": 0.0289644002914429,
+        "adiabaticIndex": 1.39999997615814,
+        "altitude": [
+          0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000,
+          12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000, 20000, 21000,
+          22000, 23000, 24000, 25000, 26000, 27000, 28000, 29000, 30000, 31000,
+          32000, 33000, 34000, 35000, 36000, 37000, 38000, 39000, 40000, 41000,
+          42000, 43000, 44000, 45000, 46000, 47000, 48000, 49000, 50000, 51000,
+          52000, 53000, 54000, 55000, 56000, 57000, 58000, 59000, 60000, 61000,
+          62000, 63000, 64000, 65000, 66000, 67000, 68000, 69000, 70000
+        ],
+        "pressure": [
+          101.32499694824219, 87.18505096435547, 74.69171905517578,
+          63.69330596923828, 54.0482063293457, 45.62451171875,
+          38.29958724975586, 31.959735870361328, 26.499759674072266,
+          21.82522964477539, 17.932945251464844, 14.737439155578613,
+          12.111675262451172, 9.954399108886719, 8.180893898010254,
+          6.72216272354126, 5.527553558349609, 4.547659397125244,
+          3.741572380065918, 3.082768201828003, 2.546128034591675,
+          2.1065328121185303, 1.741326093673706, 1.4390490055084229,
+          1.1911365985870361, 0.9890135526657104, 0.8241039514541626,
+          0.6878327131271362, 0.5737024545669556, 0.4790741205215454,
+          0.40130019187927246, 0.33773326873779297, 0.28572574257850647,
+          0.2426302433013916, 0.20590534806251526, 0.17453274130821228,
+          0.14803005754947662, 0.1258106231689453, 0.10728780180215836,
+          0.09187489748001099, 0.07898525893688202, 0.06803222000598907,
+          0.05842912197113037, 0.04987345635890961, 0.04245610535144806,
+          0.036065518856048584, 0.03058839589357376, 0.02591143175959587,
+          0.021921321749687195, 0.01850477233529091, 0.015558721497654915,
+          0.013033758848905563, 0.010887272655963898, 0.009075704030692577,
+          0.007555491290986538, 0.00628307368606329, 0.005214891396462917,
+          0.004308593459427357, 0.0035443215165287256, 0.002907799556851387,
+          0.0023817680776119232, 0.001948969205841422, 0.0015921436715871096,
+          0.001284442376345396, 0.000992979621514678, 0.0007238105754368007,
+          0.00048515317030251026, 0.0002852256875485182, 0.0001322454772889614,
+          3.443111199885607e-5, 0
+        ],
+        "temperature": [
+          314.0077363551143, 305.3921601449986, 295.92814289388383,
+          285.8146792297767, 275.2507912157791, 264.4355177150235,
+          253.5678639905811, 242.84687198806753, 232.47155005303708,
+          224.1241122655436, 222.58457686600363, 221.08479162738135,
+          219.69528337787463, 218.4865808722334, 217.52921132396585,
+          216.89370271720117, 216.65058419199954, 217.829345703125,
+          219.07080078125, 220.31178283691406, 221.55227661132812,
+          222.7922821044922, 224.03179931640625, 225.27084350585938,
+          226.50938415527344, 227.74746704101562, 229.5957251018312,
+          233.20990865825073, 236.98893933126536, 240.89826497589414,
+          244.90324171230233, 248.96930221950143, 253.06184832177817,
+          257.1462821324021, 261.1879749580819, 265.1523751700923,
+          269.0048689486205, 272.7108588885742, 275.82154246527244,
+          275.82154246527244, 275.82154246527244, 275.82154246527244,
+          272.8229767914443, 269.38062449652244, 265.93961497503807,
+          262.4999482269912, 259.06160899359276, 255.62461253363182,
+          252.18894358831932, 248.75461741644432, 245.32163401800682,
+          241.8899628754287, 238.45963450628807, 235.03064891058494,
+          231.60299082953026, 228.17664500433494, 224.7516572113662,
+          221.32798167425682, 218.77588580709613, 218.29511452113923,
+          219.12886903507683, 220.73371782674363, 222.56618167105518,
+          224.08284623118726, 224.74254645624865, 224.42869636288012,
+          223.3956843417787, 221.7924249982596, 219.7678269262983,
+          217.9626839729457, 31.029292183349128
+        ],
+        "convectionMultiplier": 1,
+        "shockTemperatureMultiplier": 1,
+        "reentryHeatScale": 1
+      },
+      "meta": { "source": "vessel:ebfcc766-b6ee-4d71-8dd7-7dc1f2d8f915" }
+    },
+    "vessel.orbit": {
+      "referenceBodyIndex": 1,
+      "sma": 643886.3619684398,
+      "ecc": 0.05165122278330905,
+      "inc": 0.20918499955348668,
+      "lan": 127.7826977864487,
+      "argPe": 88.19459257111336,
+      "meanAnomalyAtEpoch": 4.330779143275848,
+      "epoch": 350009305.6414741,
+      "mu": 3531599999999.9995,
+      "timeToAp": 1400.5122938547406,
+      "timeToPe": 536.7823851381236,
+      "encounter": null,
+      "patches": [
+        {
+          "sma": 643886.3619684398,
+          "ecc": 0.05165122278330905,
+          "inc": 0.20918499955348668,
+          "lan": 127.7826977864487,
+          "argPe": 88.19459257111336,
+          "meanAnomalyAtEpoch": 4.330779143275848,
+          "epoch": 350009305.6414741,
+          "period": 1727.4598174332339,
+          "startUt": 350009305.6414741,
+          "endUt": 350011033.10129154,
+          "patchStartTransition": 0,
+          "patchEndTransition": 1,
+          "peA": 10628.844039273565,
+          "apA": 77143.87989760598,
+          "semiLatusRectum": 642168.5705006603,
+          "semiMinorAxis": 643026.8926181422,
+          "referenceBody": "Kerbin",
+          "closestEncounterBody": null,
+          "mu": 3531599999999.9995,
+          "referenceBodyIndex": 1,
+          "closestEncounterBodyIndex": null
+        }
+      ],
+      "horizon": {
+        "kind": 1,
+        "trajectoryKind": 1,
+        "untilUt": null,
+        "departure": null
+      },
+      "meta": {
+        "source": "vessel:ebfcc766-b6ee-4d71-8dd7-7dc1f2d8f915",
+        "quality": 1
+      }
+    },
+    "vessel.flight": {
+      "latitude": -0.10149836572781436,
+      "longitude": -50.41217095467692,
+      "altitudeAsl": 57707.79404987639,
+      "altitudeAslCentreOfMass": 57707.792703501764,
+      "altitudeTerrain": 57707.79404987639,
+      "verticalSpeed": -107.71246147372585,
+      "surfaceSpeed": 2100.689374842711,
+      "orbitalSpeed": 2292.225296599911,
+      "gForce": 0.04147489706570537,
+      "dynamicPressureKPa": 0.1316793574959506,
+      "mach": 7.080658991681428,
+      "atmDensity": 5.9679364020900766e-5,
+      "externalTemperature": 6516.1430558113225,
+      "atmosphericTemperature": 219.01713417472158,
+      "meta": { "source": "vessel:ebfcc766-b6ee-4d71-8dd7-7dc1f2d8f915" }
+    },
+    "vessel.identity": {
+      "vesselId": "ebfcc766-b6ee-4d71-8dd7-7dc1f2d8f915",
+      "name": "Kerbal X",
+      "vesselType": 0,
+      "situation": 5,
+      "parentBodyIndex": 1,
+      "launchUt": 350002473.5381551,
+      "meta": { "source": "vessel:ebfcc766-b6ee-4d71-8dd7-7dc1f2d8f915" }
+    },
+    "vessel.control": {
+      "sas": true,
+      "sasAvailable": true,
+      "sasUnavailableReason": null,
+      "sasMode": 2,
+      "sasModesAvailable": [0, 1, 2, 3, 4, 5, 6],
+      "speedMode": 0,
+      "rcs": false,
+      "gear": false,
+      "brakes": false,
+      "lights": false,
+      "abort": false,
+      "precisionControl": false,
+      "flyByWire": false,
+      "throttle": 0,
+      "pitch": 0.006337971892207861,
+      "yaw": 0,
+      "roll": -8.31009674584493e-5,
+      "translationX": 0,
+      "translationY": 0,
+      "translationZ": 0,
+      "actionGroups": [
+        { "index": 1, "name": "AG1", "state": false },
+        { "index": 2, "name": "AG2", "state": false },
+        { "index": 3, "name": "AG3", "state": false },
+        { "index": 4, "name": "AG4", "state": false },
+        { "index": 5, "name": "AG5", "state": false },
+        { "index": 6, "name": "AG6", "state": false },
+        { "index": 7, "name": "AG7", "state": false },
+        { "index": 8, "name": "AG8", "state": false },
+        { "index": 9, "name": "AG9", "state": false },
+        { "index": 10, "name": "AG10", "state": false }
+      ],
+      "meta": { "source": "vessel:ebfcc766-b6ee-4d71-8dd7-7dc1f2d8f915" }
+    },
+    "vessel.thermal": {
+      "maxSkinTempRatio": 0.3696700592411281,
+      "maxInternalTempRatio": 0.2276279269179386,
+      "hottestPart": {
+        "internalTemp": 318.679097685114,
+        "maxTemp": 1400,
+        "skinTemp": 421.3403990868046,
+        "skinMaxTemp": 2400,
+        "name": "Mk1-3 Command Pod",
+        "id": "3040534445"
+      },
+      "heatShieldTemp": 321.9815670105069,
+      "heatShieldFlux": 410.32258675758,
+      "hottestEngineTemp": null,
+      "hottestEngineMaxTemp": null,
+      "hottestEngineTempRatio": null,
+      "anyEnginesOverheating": null,
+      "meta": { "source": "vessel:ebfcc766-b6ee-4d71-8dd7-7dc1f2d8f915" }
+    }
+  }
+}

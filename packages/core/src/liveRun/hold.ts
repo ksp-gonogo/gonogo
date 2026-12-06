@@ -120,7 +120,9 @@ export function liveHoldOf({
   const throttle = num(control?.throttle);
   if (throttle === undefined) return { notKnown: reasons.throttleUnread };
   if (control?.flyByWire === true) return { notKnown: reasons.flyByWire };
+  /* The axes are the control the craft applies, and SAS writes its own corrections into them, so only with SAS off does a deflection mean a hand on the stick. */
   if (
+    control?.sas !== true &&
     [control?.pitch, control?.yaw, control?.roll].some((axis) => {
       const v = num(axis);
       return v !== undefined && v !== 0;

@@ -1,5 +1,6 @@
 import { defineTopicManifest } from "@ksp-gonogo/core";
 import type { Reading, Value } from "@ksp-gonogo/sitrep-sdk";
+import { resolveCurrency } from "@ksp-gonogo/ui-kit";
 import { BAND_RANK, type Band, bandFromRatio, isSentinelK } from "./bands";
 import type { MeterRow } from "./ThermalStatusView";
 
@@ -23,6 +24,8 @@ export const thermalTopics = defineTopicManifest({
 /** The thermal record as both forms read it: its bands, and the readings behind them with unfitted groups dropped. */
 export interface ThermalState {
   noData: boolean;
+  /** True when the record is held or carried past what was received, so the rows draw the model's figures where it has them. */
+  reckoned: boolean;
   worstBand: Band;
   engineOverheat: boolean | null | undefined;
   hottest: MeterRow & { name: string | undefined };
@@ -46,13 +49,24 @@ export function useThermal(): ThermalState {
       ? thermalReading.value
       : undefined;
   const thermalHeld = thermalReading.state === "held";
+  /* A current observation is never replaced by the run's figure for the same instant; the model is drawn only once the observation stops being of now. */
+  const reckoned =
+    thermalHeld ||
+    (thermalReading.state === "observed" &&
+      thermalReading.reckoning.status === "available" &&
+      thermalReading.reckoning.beyondReceived);
+  const drawn = (reading: Reading<Value<"ratio">>) =>
+    (reckoned
+      ? resolveCurrency(reading, { drawsReckoning: true }).shown
+      : reading.value
+    )?.magnitude;
   const rawHottestName = thermal?.hottestPart?.name;
   const rawHottestTempK = thermal?.hottestPart?.skinTemp;
   const rawHottestMaxK = thermal?.hottestPart?.skinMaxTemp;
   /* KSP destroys a part that passes either its skin or its internal limit, and its own gauge shows the larger share, so the band does too. */
   const skinIsWorse =
-    (thermal?.maxSkinTempRatio?.magnitude ?? -Infinity) >
-    (thermal?.maxInternalTempRatio?.magnitude ?? -Infinity);
+    (drawn(thermalReading.maxSkinTempRatio) ?? -Infinity) >
+    (drawn(thermalReading.maxInternalTempRatio) ?? -Infinity);
   const rawHottestRatio = skinIsWorse
     ? thermal?.maxSkinTempRatio
     : thermal?.maxInternalTempRatio;
@@ -108,9 +122,17 @@ export function useThermal(): ThermalState {
   const shieldTempK = shieldSentinel ? undefined : rawShieldTempK;
   const shieldFluxKw = shieldSentinel ? undefined : rawShieldFluxKw;
 
-  const hottestBand: Band = thermalHeld
-    ? "unknown"
-    : bandFromRatio(hottestRatio?.magnitude);
+  /* The part's temperatures are not modelled, so a row drawing the model's ratio writes the ratio in their place. */
+  const hottestModelled =
+    reckoned &&
+    hottestRatioReading !== null &&
+    hottestRatioReading.reckoning.status === "available";
+  const hottestBand: Band =
+    thermalHeld && !hottestModelled
+      ? "unknown"
+      : bandFromRatio(
+          hottestRatioReading === null ? undefined : drawn(hottestRatioReading),
+        );
   const engineBand = resolveEngineBand(
     thermalHeld,
     engineOverheat,
@@ -147,18 +169,21 @@ export function useThermal(): ThermalState {
 
   return {
     noData,
+    reckoned,
     worstBand,
     engineOverheat,
     engineIsHottestPart,
     hottest: {
       name: hottestName,
       band: hottestBand,
+      modelled: hottestModelled,
       ratio: hottestRatioReading,
       temp: hottestTempReading,
       max: hottestMaxReading,
     },
     engine: {
       band: engineBand,
+      modelled: false,
       ratio: engineRatioReading,
       temp: engineTempReading,
       max: engineMaxReading,

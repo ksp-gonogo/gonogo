@@ -41225,6 +41225,10 @@
       {
         "key": "ui-kit . KnownQuantityKind",
         "note": "Gains the frequency member for hertz; counted as a break because a union widens, but no reader branches on the union exhaustively"
+      },
+      {
+        "key": "ui-kit . Meter",
+        "note": "Takes the optional reckoned prop; every existing call reads the same"
       }
     ],
     "additions": [
@@ -53255,6 +53259,10 @@
       {
         "key": "ui-kit . MarkedIconButtonProps",
         "note": "New: an IconButton that can carry a mark on its glyph's corner and name its shortcut in its tip"
+      },
+      {
+        "key": "ui-kit . MeterProps#reckoned?",
+        "note": "New: a meter can draw a reading's modelled figure, marked modelled, as Unit does"
       },
       {
         "key": "ui-kit . ModalOpenOptions#expanded?",

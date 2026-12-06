@@ -132,6 +132,14 @@ export interface MeterProps<UnitSymbol extends string = string>
    * default the two share one unit, chosen by magnitude.
    */
   format?: FormatsFor<UnitSymbol>;
+  /**
+   * Draw a reading's modelled figure where the model has one, marked modelled
+   * wherever it is not a reading of now, as `<Unit reckoned>` does: the bar
+   * fills to the model's figure and the head writes it. Useful for showing the
+   * operator where a figure stands while its telemetry is held, such as through
+   * a blackout. Without it the bar and figure are the observation only.
+   */
+  reckoned?: boolean;
 }
 
 /**
@@ -214,10 +222,11 @@ export function Meter<UnitSymbol extends string = string>({
   hideLabel = false,
   wrapLabel = false,
   statement = false,
+  reckoned = false,
   ...rest
 }: MeterProps<UnitSymbol>) {
-  const shown = unwrap(value);
-  const held = unwrap(capacity);
+  const shown = unwrap(value, reckoned);
+  const held = unwrap(capacity, reckoned);
   const fraction = fillFraction(
     shown.figure,
     capacity === undefined ? undefined : held.figure,
@@ -267,6 +276,7 @@ export function Meter<UnitSymbol extends string = string>({
           capacity={capacity}
           shown={shown}
           held={held}
+          reckoned={reckoned}
           endBounds={endBounds}
           at={clamped}
           valueLabel={valueLabel}
@@ -292,15 +302,17 @@ export function Meter<UnitSymbol extends string = string>({
       display={
         valueLabelNode ??
         (valueLabel === undefined ? (
-          <Unit value={value} format={format} />
+          <Unit value={value} format={format} reckoned={reckoned} />
         ) : (
-          <HeldLabel caption={heldCaption(value)}>{valueLabel}</HeldLabel>
+          <HeldLabel caption={heldCaption(value, reckoned)}>
+            {valueLabel}
+          </HeldLabel>
         ))
       }
       spoken={withBands(
         valueLabel === undefined
           ? speakQuantity(shown.figure, { format })
-          : sayCaption(valueLabel, heldCaption(value)),
+          : sayCaption(valueLabel, heldCaption(value, reckoned)),
         bounds,
         endBounds,
       )}
@@ -311,8 +323,11 @@ export function Meter<UnitSymbol extends string = string>({
 /** What a held reading's mark means in words, or null where the figure is current. */
 function heldCaption<UnitSymbol extends string>(
   input: UnitValue<UnitSymbol> | null | undefined,
+  reckoned = false,
 ): string | null {
-  const { held, caption } = resolveCurrency(input ?? null);
+  const { held, caption } = resolveCurrency(input ?? null, {
+    drawsReckoning: reckoned,
+  });
   return held ? caption : null;
 }
 
@@ -347,15 +362,20 @@ interface Half<UnitSymbol extends string> {
 /**
  * The figure to draw, and the reading it came in where it came in one. The
  * discriminator is guarded on the runtime shape, since `in` throws on a
- * primitive and untyped JavaScript can pass one.
+ * primitive and untyped JavaScript can pass one. With `reckoned` the figure is
+ * the model's where the reading carries one.
  */
 function unwrap<UnitSymbol extends string>(
   input: UnitValue<UnitSymbol> | null | undefined,
+  reckoned: boolean,
 ): Half<UnitSymbol> {
   if (typeof input !== "object" || input === null || !("state" in input)) {
     return { figure: input ?? null, reading: null };
   }
-  return { figure: input.value ?? null, reading: input };
+  const figure = reckoned
+    ? resolveCurrency(input, { drawsReckoning: true }).shown
+    : input.value;
+  return { figure: figure ?? null, reading: input };
 }
 
 /**
@@ -658,9 +678,11 @@ function MeterPairBar<UnitSymbol extends string = string>({
   at,
   valueLabel,
   valueLabelNode,
+  reckoned,
   ...bar
 }: Omit<MeterBarProps, "display" | "spoken" | "bounds"> &
   Pick<MeterProps<UnitSymbol>, "valueLabel" | "valueLabelNode"> & {
+    reckoned: boolean;
     value: UnitValue<UnitSymbol> | null;
     capacity: UnitValue<UnitSymbol> | null;
     shown: Half<UnitSymbol>;
@@ -679,25 +701,26 @@ function MeterPairBar<UnitSymbol extends string = string>({
    * the pair carries one held mark at its end. Which half aged is still
    * drawn on the bar.
    */
-  const caption = heldCaption(value) ?? heldCaption(capacity);
+  const caption =
+    heldCaption(value, reckoned) ?? heldCaption(capacity, reckoned);
   const display =
     valueLabelNode ??
     (valueLabel !== undefined ? (
       <HeldLabel caption={caption}>{valueLabel}</HeldLabel>
     ) : bar.layout === "row" ? (
       <Meter__Pair $marked={bar.fillHeld || bar.trackHeld}>
-        <Unit value={value} hideUnitInGroup />
+        <Unit value={value} hideUnitInGroup reckoned={reckoned} />
         {" / "}
-        <Unit value={capacity} />
+        <Unit value={capacity} reckoned={reckoned} />
         {(bar.fillHeld || bar.trackHeld) && (
           <HeldMark aria-hidden="true" data-held-mark="" />
         )}
       </Meter__Pair>
     ) : (
       <>
-        <Unit value={value} />
+        <Unit value={value} reckoned={reckoned} />
         {" / "}
-        <Unit value={capacity} />
+        <Unit value={capacity} reckoned={reckoned} />
       </>
     ));
   const spoken =

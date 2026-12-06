@@ -10,8 +10,15 @@ type ThermalStatusConfig = Record<string, never>;
 function ThermalStatusComponent({
   h,
 }: Readonly<ComponentProps<ThermalStatusConfig>>) {
-  const { noData, worstBand, hottest, engine, engineIsHottestPart, shield } =
-    useThermal();
+  const {
+    noData,
+    reckoned,
+    worstBand,
+    hottest,
+    engine,
+    engineIsHottestPart,
+    shield,
+  } = useThermal();
 
   // Selective rendering: the badge is always shown; rows drop from the bottom (heat shield first, then engine, then hottest-part) as height shrinks. An engine that sets the badge keeps its row, so the badge never names a cause the body does not show.
   const rows = h ?? 7;
@@ -19,6 +26,7 @@ function ThermalStatusComponent({
   return (
     <ThermalStatusView
       noData={noData}
+      reckoned={reckoned}
       worstBand={worstBand}
       hottest={rows >= 5 ? hottest : null}
       engine={

@@ -26,6 +26,8 @@ type KelvinReading = Reading<Value<"K">> | undefined;
 
 export interface MeterRow {
   band: Band;
+  /** True when `ratio` is drawn from the model, so the row writes the ratio rather than temperatures the model does not carry. */
+  modelled: boolean;
   ratio: MeterProps["value"];
   temp: KelvinReading;
   max: KelvinReading;
@@ -33,6 +35,8 @@ export interface MeterRow {
 
 export interface ThermalStatusViewProps {
   noData: boolean;
+  /** Draw the model's figures where the readings carry them. */
+  reckoned?: boolean;
   worstBand: Band;
   /** Each row is `null` when it is not drawn. */
   hottest: (MeterRow & { name: string | undefined }) | null;
@@ -45,6 +49,7 @@ export interface ThermalStatusViewProps {
 
 export function ThermalStatusView({
   noData,
+  reckoned = false,
   worstBand,
   hottest,
   engine,
@@ -82,9 +87,12 @@ export function ThermalStatusView({
                     <Meter
                       label={hottest.name ?? NULL_DISPLAY}
                       value={hottest.ratio}
+                      reckoned={reckoned}
                       fillColor={BAND_COLOR[hottest.band]}
                       valueLabelNode={
-                        <TempOverMax temp={hottest.temp} max={hottest.max} />
+                        hottest.modelled ? undefined : (
+                          <TempOverMax temp={hottest.temp} max={hottest.max} />
+                        )
                       }
                     />
                   </Section>
@@ -115,10 +123,17 @@ export function ThermalStatusView({
                     <div style={ROW_BODY_STYLE}>
                       <div style={TEMP_READOUT_STYLE}>
                         <span style={TEMP_VALUE_STYLE}>
-                          <TempReading reading={shield.temp} />
+                          <TempReading
+                            reading={shield.temp}
+                            reckoned={reckoned}
+                          />
                         </span>
                         <span style={MAX_TAG_STYLE}>
-                          · flux <FluxReading reading={shield.flux} />
+                          · flux{" "}
+                          <FluxReading
+                            reading={shield.flux}
+                            reckoned={reckoned}
+                          />
                         </span>
                       </div>
                     </div>

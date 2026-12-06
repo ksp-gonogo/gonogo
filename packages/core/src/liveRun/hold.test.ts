@@ -70,6 +70,14 @@ describe("the controls a live run holds", () => {
     });
   });
 
+  it("holds SAS's pointing while SAS deflects the controls to keep it", () => {
+    const answer = read({
+      control: control({ pitch: value("1", 0.07), roll: value("1", -1) }),
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.attitude).toMatchObject({ kind: "prograde" });
+  });
+
   it("gives the craft no pointing with SAS off", () => {
     const answer = read({ control: control({ sas: false }) });
     if ("notKnown" in answer) throw new Error(answer.notKnown);
@@ -90,7 +98,10 @@ describe("the controls a live run holds", () => {
   it.each([
     ["the throttle is not read", { control: control({ throttle: undefined }) }],
     ["a fly-by-wire override", { control: control({ flyByWire: true }) }],
-    ["steered by hand", { control: control({ pitch: value("1", 0.2) }) }],
+    [
+      "steered by hand",
+      { control: control({ sas: false, pitch: value("1", 0.2) }) },
+    ],
     ["whether SAS is on", { control: control({ sas: null }) }],
     ["SAS target mode", { control: control({ sasMode: SasMode.Target }) }],
     ["the SAS mode is not read", { control: control({ sasMode: null }) }],

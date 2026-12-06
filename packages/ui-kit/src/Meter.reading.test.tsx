@@ -624,3 +624,42 @@ describe("Meter absence at the edges", () => {
     expect(screen.getByText(NULL_DISPLAY)).toBeInTheDocument();
   });
 });
+
+describe("a held reading with a model, as a reckoned meter", () => {
+  const blackout: Reading<Value<"ratio">> = {
+    state: "held",
+    value: dynamicValue("ratio", 0.2),
+    asOfUt: AT,
+    grade: "held",
+    reckoning: {
+      status: "available",
+      atUt: value("ut", 12_060),
+      beyondReceived: true,
+      modelled: dynamicValue("ratio", 0.7),
+      basis: "kepler-propagation",
+    },
+  };
+
+  it("fills to the model's figure and writes it, marked modelled", () => {
+    const { container } = render(
+      <Meter label="Skin" value={blackout} reckoned />,
+    );
+    expect(screen.getByRole("meter", { name: "Skin" })).toHaveAttribute(
+      "aria-valuenow",
+      "70",
+    );
+    expect(container).toHaveTextContent("70%");
+    expect(
+      container.querySelector('[data-reckoning-mark="modelled"]'),
+    ).not.toBeNull();
+  });
+
+  it("holds to the observation without the prop", () => {
+    const { container } = render(<Meter label="Skin" value={blackout} />);
+    expect(screen.getByRole("meter", { name: "Skin" })).toHaveAttribute(
+      "aria-valuenow",
+      "20",
+    );
+    expect(container).toHaveTextContent("20%");
+  });
+});
