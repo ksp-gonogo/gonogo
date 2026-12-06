@@ -70,9 +70,16 @@ export function createPredictionPool(
       onProgress,
       onFlown,
       onTrack,
-      runs: _runs,
+      runs: wanted,
       ...rest
     } = request;
+    /* Asked for some runs only, the pool flies those and hands back those. */
+    const some =
+      wanted === undefined
+        ? undefined
+        : [...new Set(wanted)]
+            .filter((n) => Number.isInteger(n) && n >= 0)
+            .sort((a, b) => a - b);
     const handOn = onPartial as
       | ((prediction: Prediction<AnyRun>) => void)
       | undefined;
@@ -106,14 +113,30 @@ export function createPredictionPool(
       } as FramedRequest) as Promise<Prediction<AnyRun> | undefined>;
 
     try {
-      const main = await fly(first, [0]);
+      /* The main run flies alone first, as the one that places the rest; a prediction of drawn runs only starts with the first of them. */
+      const headRuns =
+        some === undefined || some[0] === 0
+          ? [0]
+          : some.slice(0, RUNS_PER_BATCH);
+      const main = await fly(first, headRuns);
       if (!main || mine.cancelled) return undefined;
       let latest = main;
       handOn?.(latest);
-      const batches = Math.max(
-        0,
-        Math.floor((main.planned - 1) / RUNS_PER_BATCH),
+      /* The runs after the first job, in groups that fly in one worker. */
+      const groups = (numbers: readonly number[]) =>
+        Array.from(
+          { length: Math.ceil(numbers.length / RUNS_PER_BATCH) },
+          (_, i) => numbers.slice(i * RUNS_PER_BATCH, (i + 1) * RUNS_PER_BATCH),
+        );
+      const jobs = groups(
+        some === undefined
+          ? Array.from(
+              { length: Math.max(0, main.planned - 1) },
+              (_, i) => i + 1,
+            )
+          : some.slice(headRuns.length),
       );
+      const batches = jobs.length;
       const flown: (readonly AnyRun[] | undefined)[] = [];
       let merged: AnyRun[] = [...main.runs];
       const handOnMerged = () => {
@@ -151,11 +174,7 @@ export function createPredictionPool(
         clients.map(async (client) => {
           while (!mine.cancelled && next <= batches) {
             const batch = next++;
-            const from = (batch - 1) * RUNS_PER_BATCH + 1;
-            const numbers = Array.from(
-              { length: Math.min(RUNS_PER_BATCH, main.planned - from) },
-              (_, i) => from + i,
-            );
+            const numbers = jobs[batch - 1];
             const got = await fly(client, numbers, ended);
             if (!got || mine.cancelled) return;
             if (ended) continue;

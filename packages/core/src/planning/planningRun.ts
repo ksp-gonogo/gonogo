@@ -8,6 +8,7 @@ import {
   carryStart,
   type FlightSourceRef,
   type FramedRun,
+  feasibilityOf,
   flightSpan,
   flownDrawnRuns,
   judgedRuns,
@@ -2950,10 +2951,17 @@ function newRound(of: RoundOf) {
       });
       const found = { label: source.label, heights };
       if (!heights.some((h) => (h ?? 0) > 0)) return settled(found);
+      /*
+       * A run with no height above zero to come down on flies as it did, so
+       * only the runs that do are flown again, and the rest keep their first
+       * flight.
+       */
+      const higher = heights.flatMap((h, run) => ((h ?? 0) > 0 ? [run] : []));
       regrounding = true;
-      const second = await flying
+      const redone = await flying
         .predict({
           input: { ...placed, ground: heights },
+          runs: higher,
           ...pilot,
           paths,
           frames: of.frameAsk,
@@ -2961,7 +2969,14 @@ function newRound(of: RoundOf) {
         .catch(() => undefined);
       if (stale) return;
       regrounding = false;
-      if (!second) return settled("assumed");
+      if (!redone) return settled("assumed");
+      const flownAgain = new Map(redone.runs.map((r) => [r.run, r]));
+      const runs = first.runs.map((r) => flownAgain.get(r.run) ?? r);
+      const second: Prediction<FramedRun> = {
+        ...first,
+        runs,
+        feasibility: feasibilityOf(placed, runs),
+      };
       ground = found;
       groundHeights = found.heights;
       latest = second;

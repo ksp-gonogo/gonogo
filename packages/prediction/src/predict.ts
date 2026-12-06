@@ -416,8 +416,12 @@ export async function predict(
       flown.push(run.value);
     }
     if (!options.asRunsEnd) runs.push(...flown);
-    for (const n of options.asRunsEnd ? [] : numbers) {
-      if (n % RUNS_PER_BATCH !== 0) continue;
+    /* The last batch is handed on whatever its run numbers, so a prediction of chosen runs ends with an answer. */
+    if (
+      !options.asRunsEnd &&
+      (at + count >= order.length ||
+        numbers.some((n) => n % RUNS_PER_BATCH === 0))
+    ) {
       latest = soFar();
       options.onPartial?.(latest);
     }

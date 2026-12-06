@@ -117,6 +117,39 @@ describe("a prediction shared among workers", () => {
     expect(workers.filter((w) => w.asked.length > 0).length).toBeGreaterThan(1);
   });
 
+  it("flies only the runs it is asked for, the main run first when it is one of them, and hands back those runs in order", async () => {
+    const workers = [fakeWorker(), fakeWorker(), fakeWorker(5)];
+    const whole = await predicted([fakeWorker()], false, SECONDS);
+    const pool = createPredictionPool(workers);
+    const some = await pool.predict({
+      input: input(),
+      paths: keplerSource,
+      maxTime: SECONDS,
+      runs: [10, 0, 3, 3, 12],
+    });
+    pool.dispose();
+    expect(some?.runs.map((r) => r.run)).toEqual([0, 3, 10, 12]);
+    expect(workers[0].asked[0]).toEqual([0]);
+    const rest = workers.flatMap((w) => w.asked).filter((r) => r[0] !== 0);
+    expect(rest).toEqual([[3, 10, 12]]);
+    for (const r of some?.runs ?? [])
+      expect(r).toEqual(whole.done?.runs.find((x) => x.run === r.run));
+  });
+
+  it("starts a prediction of drawn runs alone with the first of them", async () => {
+    const workers = [fakeWorker(), fakeWorker()];
+    const pool = createPredictionPool(workers);
+    const some = await pool.predict({
+      input: input(),
+      paths: keplerSource,
+      maxTime: SECONDS,
+      runs: [5, 6],
+    });
+    pool.dispose();
+    expect(some?.runs.map((r) => r.run)).toEqual([5, 6]);
+    expect(workers.flatMap((w) => w.asked)).toEqual([[5, 6]]);
+  });
+
   it("answers an older prediction with nothing once a newer one is made, and a cancelled one with nothing", async () => {
     const pool = createPredictionPool([fakeWorker(), fakeWorker()]);
     const older = pool.predict({

@@ -111,6 +111,8 @@ function inThread(): PredictionClient & {
   asked: number;
   cancels: number;
   flownAgain: number[];
+  /** The runs each prediction asked for, `undefined` for all of them. */
+  runsAsked: (readonly number[] | undefined)[];
   /** Settles once the newest prediction has flown every run, or been stopped. */
   idle: () => Promise<unknown>;
 } {
@@ -123,12 +125,14 @@ function inThread(): PredictionClient & {
     asked: 0,
     cancels: 0,
     flownAgain: [],
+    runsAsked: [],
     predict: function (
-      this: { asked: number },
+      this: { asked: number; runsAsked: (readonly number[] | undefined)[] },
       request: PredictionRequest | FramedRequest,
     ) {
-      const { input, onPartial, paths } = request;
+      const { input, onPartial, paths, runs } = request;
       this.asked += 1;
+      this.runsAsked.push(runs);
       const mine = ++wanted;
       newest = input;
       fulls.clear();
@@ -137,6 +141,7 @@ function inThread(): PredictionClient & {
       const flown = predict(input, {
         batches: 2,
         paths,
+        ...(runs ? { runs } : {}),
         onPartial: onPartial && ((p) => onPartial(hand.each(p) as never)),
         cancelled: () => mine !== wanted,
       }).then(hand.each);
@@ -2782,6 +2787,26 @@ describe("the ground a planned flight comes down on", () => {
       "400 terrain terrain",
     );
     expect(Number(screen.getByTestId("down").textContent)).toBeLessThan(atSea);
+  });
+
+  it("flies again only the runs that come down on ground above sea level, and keeps the first flight of the rest", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(launchOnly);
+    render(<Ground />);
+    await flownToGround(client, () => editorOpen(host as never));
+    let place = 0;
+    await flownToGround(client, () =>
+      setTerrainSource({
+        label: "terrain",
+        heights: async (_, points) => points.map(() => (place++ % 2 ? 0 : 400)),
+      }),
+    );
+    expect(client.asked).toBe(2);
+    expect(client.runsAsked[0]).toBeUndefined();
+    expect(client.runsAsked[1]).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16]);
   });
 
   it("shows a plan changed and changed back from what it flew, the flight down to the ground included, asking the worker nothing", async () => {

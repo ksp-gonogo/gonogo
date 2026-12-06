@@ -66,3 +66,37 @@ describe("a prediction given the ground under each run", () => {
     expect(again?.outcome.t).toBe(withGround?.runs[1].outcome.t);
   });
 });
+
+describe("a run given no height above zero to come down on", () => {
+  it("flies as it does with no ground given, so only the runs with one need flying again", async () => {
+    const options = { batches: 1, asRunsEnd: true };
+    const plain = await predict(input, options);
+    const grounded = {
+      ...input,
+      ground: [0, 900, undefined, 0, 1_200, 0, 0, 0, 0],
+    };
+    const withGround = await predict(grounded, options);
+    for (const n of [0, 2, 3, 5, 6, 7, 8]) {
+      expect(withGround?.runs[n]).toEqual(plain?.runs[n]);
+    }
+    expect(withGround?.runs[1].outcome.t).toBeLessThan(
+      plain?.runs[1].outcome.t ?? 0,
+    );
+  });
+
+  it("is the same run when only the runs with a height are flown", async () => {
+    const grounded = {
+      ...input,
+      ground: [0, 900, undefined, 0, 1_200, 0, 0, 0, 0],
+    };
+    const whole = await predict(grounded, { batches: 1, asRunsEnd: true });
+    const some = await predict(grounded, {
+      batches: 1,
+      asRunsEnd: true,
+      runs: [1, 4],
+    });
+    expect(some?.runs.map((r) => r.run)).toEqual([1, 4]);
+    expect(some?.runs[0]).toEqual(whole?.runs[1]);
+    expect(some?.runs[1]).toEqual(whole?.runs[4]);
+  });
+});
