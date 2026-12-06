@@ -3304,6 +3304,7 @@ namespace Gonogo.KSP
                 ["targetSasOn"] = targetLoaded ? (bool?)targetPort.vessel.ActionGroups[KSPActionGroup.SAS] : null,
                 ["targetSasMode"] = targetLoaded && targetPort.vessel.Autopilot != null ? targetPort.vessel.Autopilot.Mode.ToString() : null,
                 ["targetTranslating"] = targetLoaded ? (bool?)DockingModel.AnyTranslation(targetPort.vessel.ctrlState.X, targetPort.vessel.ctrlState.Y, targetPort.vessel.ctrlState.Z) : null,
+                ["targetPortForward"] = SceneAxis(targetPort.GetFwdVector()),
                 ["ownAngularVelocity"] = TurnRate(vessel),
                 ["targetAngularVelocity"] = targetLoaded ? TurnRate(targetPort.vessel) : null,
             };

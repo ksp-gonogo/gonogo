@@ -147,6 +147,13 @@ public class DockAlignment
     [SitrepUnit(Units.Flag)]
     public bool? TargetTranslating { get; set; }
 
+    /// <summary>The targeted port's docking axis (its forward) as a unit vector in the game's scene axes, as
+    /// <see cref="OwnPortForward"/> gives the own port's. With it and <see cref="ForwardDot"/> the angle between the two ports
+    /// can be followed as the craft turn. Null only when the targeted port's transform was unavailable this tick.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.SubjectRelative)]
+    public Vec3? TargetPortForward { get; set; }
+
     /// <summary>How the own craft turns, as a rotation vector in the game's scene axes (the axes
     /// <see cref="OwnPortRight"/> is given in): its direction is the axis of the turn by the right-hand rule and its
     /// length the turn rate, in revolutions per minute. With the own port's axes it gives how the port's facing is

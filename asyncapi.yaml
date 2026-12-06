@@ -18928,6 +18928,26 @@ components:
             Whether the targeted port's vessel has any translation input applied (RCS
             right, up or forward and their opposites). Null when that vessel is not
             loaded or the game did not report it.
+        targetPortForward:
+          type:
+            - object
+            - "null"
+          description: |-
+            The targeted port's docking axis (its forward) as a unit vector in the
+            game's scene axes, as `DockAlignment.ownPortForward` gives the own port's.
+            With it and `DockAlignment.forwardDot` the angle between the two ports can
+            be followed as the craft turn. Null only when the targeted port's transform
+            was unavailable this tick.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a6
+              type: number
+              x-sitrep-unit: "1"
+            y: *a6
+            z: *a6
         ownAngularVelocity:
           type:
             - object
@@ -18943,11 +18963,11 @@ components:
             - y
             - z
           properties:
-            x: &a6
+            x: &a7
               type: number
               x-sitrep-unit: rpm
-            y: *a6
-            z: *a6
+            y: *a7
+            z: *a7
         targetAngularVelocity:
           type:
             - object
@@ -18962,11 +18982,11 @@ components:
             - y
             - z
           properties:
-            x: &a7
+            x: &a8
               type: number
               x-sitrep-unit: rpm
-            y: *a7
-            z: *a7
+            y: *a8
+            z: *a8
         meta:
           description: The payload's provenance (`"vessel:<guid>"`).
           allOf:
