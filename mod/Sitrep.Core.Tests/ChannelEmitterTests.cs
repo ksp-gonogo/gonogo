@@ -567,6 +567,44 @@ namespace Sitrep.Core.Tests
         }
 
         [Fact]
+        public void TheLastSentInstanceHandedBackIsNotSentAgainAfterAChurn()
+        {
+            var emitter = new ChannelEmitter(Policy(keyframeIntervalUt: 100000, quantum: EmissionQuantum.Absolute(0)), RealTimeNeverBinding());
+
+            emitter.Decide("vessel.flight", new CountingPayload(0), 0); // keyframe
+            var held = new CountingPayload(0);
+            for (var ut = 1; ut <= 4; ut++)
+            {
+                held = new CountingPayload(ut);
+                Assert.True(emitter.Decide("vessel.flight", held, ut).ShouldEmit);
+            }
+
+            for (var ut = 5; ut <= 60; ut++)
+            {
+                Assert.False(emitter.Decide("vessel.flight", held, ut).ShouldEmit, $"expected a skip at ut={ut}");
+            }
+
+            Assert.Equal(5, emitter.CountersFor("vessel.flight").Emitted);
+        }
+
+        [Fact]
+        public void AnAbsenceThatFollowsAChurnIsSentOnce()
+        {
+            var emitter = new ChannelEmitter(Policy(keyframeIntervalUt: 100000, quantum: EmissionQuantum.Absolute(0)), RealTimeNeverBinding());
+
+            for (var ut = 0; ut <= 4; ut++)
+            {
+                emitter.Decide("vessel.target", new CountingPayload(ut), ut);
+            }
+
+            Assert.True(emitter.Decide("vessel.target", null, 5).ShouldEmit);
+            for (var ut = 6; ut <= 60; ut++)
+            {
+                Assert.False(emitter.Decide("vessel.target", null, ut).ShouldEmit, $"expected a skip at ut={ut}");
+            }
+        }
+
+        [Fact]
         public void TimelineResetDropsTheChurnObservation()
         {
             var emitter = new ChannelEmitter(Policy(keyframeIntervalUt: 100000, quantum: EmissionQuantum.Absolute(0)), RealTimeNeverBinding());

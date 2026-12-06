@@ -100,7 +100,9 @@ namespace Sitrep.Core
          *
          * The shortcut can only ever fail toward EMITTING a payload that had
          * not moved, which is exactly what the gate did before it existed. It
-         * can never suppress one that had.
+         * can never suppress one that had. The very instance last emitted is
+         * never taken on trust: telling it apart costs nothing, so it counts as
+         * unchanged and ends the run.
          */
         private const int ChurnRunLength = 4;
         private const int CompareSkipRun = 16;
@@ -386,7 +388,7 @@ namespace Sitrep.Core
                 return !Equals(lastEmitted, value);
             }
 
-            if (state.CompareSkipsRemaining > 0)
+            if (state.CompareSkipsRemaining > 0 && !ReferenceEquals(lastEmitted, value))
             {
                 state.CompareSkipsRemaining -= 1;
                 return true;
@@ -397,6 +399,7 @@ namespace Sitrep.Core
                 // The value is holding still, so it is worth comparing: put it
                 // back under full comparison however long it churned before.
                 state.ChurnRun = 0;
+                state.CompareSkipsRemaining = 0;
                 return false;
             }
 
