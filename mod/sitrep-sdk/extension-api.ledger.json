@@ -44585,6 +44585,10 @@
         "note": "New: the lower end of a bridged gap's band"
       },
       {
+        "key": "sitrep-sdk . SeriesBridge#swing?",
+        "note": "New: the lowest and highest a value reaches across a gap that holds more than one orbit"
+      },
+      {
         "key": "sitrep-sdk . SeriesRange#spread?",
         "note": "New: a series range can carry the spread across predicted runs"
       },

@@ -50,7 +50,10 @@ function BridgeProbe({
     <div data-testid="bridges">
       breaks:{(range.breaks ?? []).join(",")}|bridges:
       {(range.bridges ?? [])
-        .map((b) => `${b.to}/${b.basis}/${b.v.length}`)
+        .map(
+          (b) =>
+            `${b.to}/${b.basis}/${b.v.length}${b.swing ? `/${Math.round(b.swing.lo / 1000)}..${Math.round(b.swing.hi / 1000)} km` : ""}`,
+        )
         .join(",")}
     </div>
   );
@@ -359,6 +362,76 @@ describe("useDataSeries: bridges", () => {
     await waitFor(() =>
       expect(screen.getByTestId("bridges").textContent).toBe(
         "breaks:|bridges:1/live-run/24,2/live-run/24",
+      ),
+    );
+  });
+});
+
+describe("useDataSeries: a span holding more than one orbit", () => {
+  /** A run on an orbit of about 76 s that swings the craft between 50 km and 150 km. */
+  const PERIOD = 2 * Math.PI * Math.sqrt(80_000 ** 3 / 3.5316e12);
+  const swinging: LiveRun = {
+    startUt: 0,
+    endUt: 200,
+    endReason: "one orbit ahead",
+    gaps: [],
+    events: [],
+    stateAt: (ut) => ({
+      altitudeAsl: 100_000 + 50_000 * Math.cos((2 * Math.PI * ut) / PERIOD),
+      orbitalSpeed: 2000,
+      referenceBodyIndex: 1,
+      sma: 80_000,
+      ecc: 0,
+      inc: 0,
+      lan: 0,
+      argPe: 0,
+      meanAnomalyAtEpoch: 0,
+      mu: 3.5316e12,
+    }),
+    spreadAt: () => undefined,
+    storeAt: () => undefined,
+  };
+
+  let unset = () => {};
+
+  afterEach(() => {
+    unset();
+    clearReckoners();
+  });
+
+  it("hands the chart the lowest and highest the value reaches across it", async () => {
+    clearReckoners();
+    registerCoreReckoners();
+    unset = setSpanFlyer(async () => swinging);
+    const fixture = buildStreamFixture({ pinnedUt: 200 });
+
+    render(
+      <fixture.Provider>
+        <BridgeProbe dataKey="vessel.flight.altitudeAsl" windowSec={400} />
+      </fixture.Provider>,
+    );
+
+    act(() => {
+      fixture.transport.emit(
+        "time.warp",
+        { warpRate: 100, observationQuantumUt: 200, sampleIntervalUt: 1 },
+        { validAt: 0 },
+      );
+      fixture.transport.emit(
+        "vessel.flight",
+        { altitudeAsl: 150_000 },
+        { validAt: 0 },
+      );
+      fixture.transport.emit(
+        "vessel.flight",
+        { altitudeAsl: 100_000 },
+        { validAt: 200 },
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("bridges").textContent).toBe(
+        "breaks:|bridges:1/live-run/24/50..150 km",
       ),
     );
   });

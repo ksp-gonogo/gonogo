@@ -178,6 +178,13 @@ export interface SeriesBridge {
   bandHi?: readonly number[];
   /** What `bandLo` and `bandHi` mean. See `UncertaintyBand`. */
   bandKind?: BandKind;
+  /**
+   * The lowest and highest the value reaches across a gap that holds more than
+   * one orbit, in the units of `v`. Where it is present a chart draws this
+   * range from the point before the gap to the point at `to`, and draws no line
+   * across the gap.
+   */
+  swing?: { readonly lo: number; readonly hi: number };
 }
 
 /**

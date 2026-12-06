@@ -105,6 +105,16 @@ function plottedGap(
     const n = plotValue(answer);
     return typeof n === "number" ? n : Number.NaN;
   });
+  const swing = gap.swing;
+  if (swing) {
+    const lo = plotValue(swing.lo);
+    const hi = plotValue(swing.hi);
+    if (typeof lo === "number" && typeof hi === "number") {
+      const plotted = { t: gap.t, v, basis: gap.basis, swing: { lo, hi } };
+      plottedGaps.set(gap, plotted);
+      return plotted;
+    }
+  }
   const band = gap.band;
   /* The band is what the run missed the closing sample by, so it is a measured spread, never a limit. */
   const plotted =

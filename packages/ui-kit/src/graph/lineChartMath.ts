@@ -326,6 +326,42 @@ export function buildBridgeRegions(
   return out;
 }
 
+/**
+ * The regions between the lowest and highest a value reaches across gaps that
+ * each hold more than one orbit, from the point before each gap to the point
+ * after it. Gaps that follow one another make one region, so it has an edge
+ * only around the whole.
+ */
+export function buildSwingRegions(
+  xs: readonly number[],
+  bridges: readonly SeriesBridge[],
+  scaleX: (v: number) => number,
+  scaleY: (v: number) => number,
+): UncertaintyRegion[] {
+  const runs: { x: number[]; lo: number[]; hi: number[]; to: number }[] = [];
+  const ordered = bridges
+    .filter(({ to, swing }) => swing && to >= 1 && to < xs.length)
+    .sort((a, b) => a.to - b.to);
+  for (const { to, swing } of ordered) {
+    if (!swing) continue;
+    let run = runs.at(-1);
+    if (!run || run.to !== to - 1) {
+      run = { x: [], lo: [], hi: [], to };
+      runs.push(run);
+    }
+    run.x.push(xs[to - 1], xs[to]);
+    run.lo.push(swing.lo, swing.lo);
+    run.hi.push(swing.hi, swing.hi);
+    run.to = to;
+  }
+  const out: UncertaintyRegion[] = [];
+  for (const run of runs) {
+    const d = buildBandPath(run.x, run.lo, run.hi, scaleX, scaleY);
+    if (d !== "") out.push({ d, kind: "bound" });
+  }
+  return out;
+}
+
 /** Base-10 log scale; non-positive inputs clamp to the floor so a stray zero cannot produce -Infinity. */
 export function makeLogScale(
   domainMin: number,

@@ -220,6 +220,23 @@ describe("a span between two recorded samples", () => {
     );
   });
 
+  it("holding more than one orbit carries the lowest and highest the value reaches, in place of a band", async () => {
+    const gap = await spanOf(storeOf(), UT, UT + 3.5 * PERIOD);
+    if (!gap?.carried) throw new Error("the span was not carried");
+    const { swing } = gap;
+    if (!swing || !isValue(swing.lo) || !isValue(swing.hi))
+      throw new Error("the span carried no swing");
+    expect(swing.lo.magnitude).toBeCloseTo(PERIAPSIS_ALTITUDE, -3);
+    expect(swing.hi.magnitude).toBeCloseTo(SMA * (1 + ECC) - KERBIN_RADIUS, -3);
+    expect(gap.band).toBeUndefined();
+  });
+
+  it("within one orbit carries no swing", async () => {
+    const gap = await spanOf(storeOf(), UT, UT + 0.9 * PERIOD);
+    if (!gap?.carried) throw new Error("the span was not carried");
+    expect(gap.swing).toBeUndefined();
+  });
+
   it("carries a band that opens at nothing and grows to what the run missed the closing sample by", async () => {
     const gap = await spanOf(storeOf(), UT + 200, UT + 1400);
     if (!gap?.carried) throw new Error("the span was not carried");

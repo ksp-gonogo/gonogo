@@ -73,7 +73,7 @@ import {
   HeartbeatTracker,
   type HeartbeatTrackerOptions,
 } from "./heartbeat-tracker";
-import { liveRunGeneration, withSpanRun } from "./live-run";
+import { type LiveRunState, liveRunGeneration, withSpanRun } from "./live-run";
 import { PREDICTED_TOPICS } from "./prediction-adapter";
 import {
   processorInputTopics,
@@ -436,6 +436,13 @@ export type GapModel =
        * span. Absent where the model states no such difference.
        */
       readonly band?: readonly number[];
+      /**
+       * The lowest and highest answers the model gives across a span that
+       * holds more than one orbit, wrapped exactly as `v` is. Present only on
+       * such a span, where a line through `v` would alias the swing, so a chart
+       * draws this range across the span in place of a line.
+       */
+      readonly swing?: { readonly lo: unknown; readonly hi: unknown };
     };
 
 /** Counts the stores made, so each names its own spans. */
@@ -467,6 +474,24 @@ const ACTIVE_VESSEL_TOPIC = "ksp.activeVessel";
  * can hide before the samples themselves start to alias it.
  */
 const GAP_MODEL_SAMPLES = 24;
+
+/** The most instants one span holding many orbits is read at to find the lowest and highest the value reaches. */
+const SWING_SAMPLES_MOST = 960;
+
+/** The orbital period of a run's state in seconds, or `undefined` where the orbit is not closed. */
+function periodOf(state: LiveRunState | undefined): number | undefined {
+  if (!state || !(state.ecc < 1) || !(state.sma > 0) || !(state.mu > 0))
+    return undefined;
+  return 2 * Math.PI * Math.sqrt(state.sma ** 3 / state.mu);
+}
+
+/** An answer as the number it is ordered by, or `undefined` where it is not one. */
+function orderedBy(answer: unknown): number | undefined {
+  if (isValue(answer)) return answer.isFinite() ? answer.magnitude : undefined;
+  return typeof answer === "number" && Number.isFinite(answer)
+    ? answer
+    : undefined;
+}
 
 /**
  * The most instants one reckoned tail may be sampled at.
@@ -2461,6 +2486,30 @@ export class TimelineStore {
         predicted.isFinite()
           ? read.minus(predicted).abs().magnitude
           : undefined;
+      const period = periodOf(run.stateAt(from));
+      if (period !== undefined && span > period) {
+        const count = Math.min(
+          Math.ceil(span / period) * GAP_MODEL_SAMPLES,
+          SWING_SAMPLES_MOST,
+        );
+        let lo: { at: number; value: unknown } | undefined;
+        let hi: { at: number; value: unknown } | undefined;
+        for (let k = 0; k <= count; k++) {
+          const answered = answerAt(from + (span * k) / count);
+          const at = answered ? orderedBy(answered.value) : undefined;
+          if (!answered || at === undefined) return { carried: false };
+          if (!lo || at < lo.at) lo = { at, value: answered.value };
+          if (!hi || at > hi.at) hi = { at, value: answered.value };
+        }
+        if (lo && hi)
+          return {
+            carried: true,
+            basis: opening.basis,
+            t: inside,
+            v,
+            swing: { lo: lo.value, hi: hi.value },
+          };
+      }
       return {
         carried: true,
         basis: opening.basis,
