@@ -1,4 +1,4 @@
-import { CommsDelaySource } from "../../__generated__/contract";
+import { CommsDelaySource, type Situation } from "../../__generated__/contract";
 import type { LiveRun } from "../live-run";
 
 type Triple = readonly [number, number, number];
@@ -23,6 +23,10 @@ export interface RunInstant {
   ut: number;
   /** The index in `trackingStation.bodies` of the body the craft is about. */
   referenceBodyIndex?: number;
+  /** Where the craft is in relation to that body: on the pad, in the air, on a suborbital path, in orbit or leaving it. */
+  situation?: Situation;
+  /** Every part still on the craft, as `vessel.parts` carries it, with the amounts and flows the run has them at. A part a stage dropped is not listed. */
+  parts?: readonly Readonly<Record<string, unknown>>[];
   latitude?: number;
   longitude?: number;
   altitudeAsl?: number;

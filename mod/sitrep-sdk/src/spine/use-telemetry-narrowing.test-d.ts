@@ -13,8 +13,10 @@ import type { useTelemetry } from "./use-telemetry";
 
 type Read<Topic extends TopicId> = ReturnType<typeof useTelemetry<Topic>>;
 
-type Equal<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+type Equal<Actual, Expected> =
+  (<Probe>() => Probe extends Actual ? 1 : 2) extends <
+    Probe,
+  >() => Probe extends Expected ? 1 : 2
     ? true
     : false;
 const assertType = <_Check extends true>() => undefined;
@@ -37,6 +39,13 @@ assertType<
 >();
 assertType<
   Equal<Read<"vessel.control">, TopicReading<TopicPayload<"vessel.control">>>
+>();
+
+assertType<
+  Equal<Read<"vessel.parts">, TopicReading<TopicPayload<"vessel.parts">>>
+>();
+assertType<
+  Equal<Read<"vessel.identity">, TopicReading<TopicPayload<"vessel.identity">>>
 >();
 
 assertType<
