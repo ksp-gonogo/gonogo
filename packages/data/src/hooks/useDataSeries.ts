@@ -225,6 +225,27 @@ function occurrencesOf<Payload>(
   return kept;
 }
 
+/**
+ * The samples from the one that opens the window onward. A chart ends its time
+ * axis on the newest sample, which can trail the view time, so the window opens
+ * `windowSec` before that sample where it reaches further back. Nothing is led
+ * in to a window with no sample inside it.
+ */
+function fromLeadIn<Payload>(
+  points: readonly TimelinePoint<Payload>[],
+  fromUt: number,
+  windowSec: number,
+): TimelinePoint<Payload>[] {
+  const newest = points[points.length - 1];
+  if (!newest || newest.validAt < fromUt) return [];
+  const opensAt = Math.min(fromUt, newest.validAt - windowSec);
+  let first = 0;
+  while (first + 1 < points.length && points[first + 1].validAt <= opensAt) {
+    first++;
+  }
+  return points.slice(first);
+}
+
 /** A sample as a plottable value: a quantity's magnitude, anything else as-is. */
 export function plotValue(payload: unknown): unknown {
   return payload !== null &&
@@ -250,6 +271,16 @@ export function useDataSeries(key: string, windowSec: number): SeriesRange {
   return useSeriesWindow(key, windowSec, undefined);
 }
 
+export interface SeriesWindowOptions {
+  /**
+   * Also hand back the last sample at or before the window's start, at its own
+   * time, so a chart can draw its line from the window's edge. Only where the
+   * series is joined and has a sample inside the window. A reader that counts or
+   * compares the samples of the window leaves it off.
+   */
+  leadIn?: boolean;
+}
+
 /**
  * The window {@link useDataSeries} reads, closed at `endUt` when one is given
  * and at the view time otherwise. Used by `useSeriesReadings` for a figure cut
@@ -259,6 +290,7 @@ export function useSeriesWindow(
   key: string,
   windowSec: number,
   endUt: number | undefined,
+  { leadIn = false }: SeriesWindowOptions = {},
 ): SeriesRange {
   /*
    * The last `SeriesRange` built, so an unchanged read reuses the same object
@@ -304,7 +336,7 @@ export function useSeriesWindow(
     }
     const frame = store.currentFrame();
     const toUt = endUt ?? frame.viewUt;
-    const builtFor = `${topic}\0${windowSec}\0${toUt}\0${store.clock.getEpoch()}\0${store.sampleStatus(topic, frame)}\0${store.dataRevision()}`;
+    const builtFor = `${topic}\0${leadIn}\0${windowSec}\0${toUt}\0${store.clock.getEpoch()}\0${store.sampleStatus(topic, frame)}\0${store.dataRevision()}`;
     if (builtForRef.current === builtFor) return lastSnapshotRef.current;
     const snapshot = buildSeries(
       store,
@@ -312,11 +344,12 @@ export function useSeriesWindow(
       windowSec,
       toUt,
       lastSnapshotRef.current,
+      leadIn,
     );
     builtForRef.current = builtFor;
     lastSnapshotRef.current = snapshot;
     return snapshot;
-  }, [store, topic, windowSec, endUt]);
+  }, [store, topic, windowSec, endUt, leadIn]);
 
   return useSyncExternalStore(subscribeStream, getStreamSnapshot);
 }
@@ -327,6 +360,7 @@ function buildSeries(
   windowSec: number,
   toUt: number,
   previous: SeriesRange,
+  leadIn: boolean,
 ): SeriesRange {
   const fromUt = toUt - windowSec;
   // A DERIVED topic (`system.state.*` and friends) has no stored range of
@@ -335,9 +369,13 @@ function buildSeries(
   // counterpart: it replays the processor's `compute` off its raw inputs'
   // own buffered ranges instead. Every other (raw / raw-field-subtopic)
   // topic keeps reading straight off `sampleRange`, unchanged.
-  const points = store.isProcessorTopic(topic)
-    ? store.sampleProcessorRange<unknown>(topic, fromUt, toUt)
-    : store.sampleRange<unknown>(topic, fromUt, toUt);
+  const tags = store.tagsOf(topic);
+  const leads = leadIn && tags.kind !== "event";
+  const readFromUt = leads ? fromUt - windowSec : fromUt;
+  const read = store.isProcessorTopic(topic)
+    ? store.sampleProcessorRange<unknown>(topic, readFromUt, toUt)
+    : store.sampleRange<unknown>(topic, readFromUt, toUt);
+  const points = leads ? fromLeadIn(read ?? [], fromUt, windowSec) : read;
   /*
    * The part of the window nobody measured, off the topic's own forward
    * model. Both halves are read here, at the boundary that draws them, and
@@ -352,7 +390,6 @@ function buildSeries(
    * a line for a continuous value, a step for one that stands until it
    * changes, and nothing at all between two occurrences.
    */
-  const tags = store.tagsOf(topic);
   const interpolation: SeriesInterpolation =
     tags.kind === "event"
       ? "none"

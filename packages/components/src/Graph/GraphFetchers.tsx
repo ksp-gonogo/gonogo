@@ -11,6 +11,8 @@ interface Props {
   /** The X-axis field to fetch, or `undefined` on a time or pinned axis. */
   xFetch: TopicFieldHandle | undefined;
   windowSec: number;
+  /** On a time axis, also fetch the sample before the window, for the lines to start at its edge. */
+  leadIn: boolean;
   onData: (key: string, data: SeriesRange<number>) => void;
   onXData: (key: string, data: SeriesRange<number>) => void;
 }
@@ -21,6 +23,7 @@ export function GraphFetchers({
   extraFetches,
   xFetch,
   windowSec,
+  leadIn,
   onData,
   onXData,
 }: Readonly<Props>) {
@@ -31,6 +34,7 @@ export function GraphFetchers({
           key={cfg.id}
           source={cfg.source}
           windowSec={windowSec}
+          leadIn={leadIn}
           onData={onData}
         />
       ))}
@@ -39,6 +43,7 @@ export function GraphFetchers({
           key={`extra-${seriesKeyOf(source)}`}
           source={source}
           windowSec={windowSec}
+          leadIn={leadIn}
           onData={onData}
         />
       ))}

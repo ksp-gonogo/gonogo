@@ -107,6 +107,7 @@ import { askingSpanPathsAhead, spanPathsVersion } from "./span-paths";
 import type { StreamStatusValue } from "./stream-status";
 import { worstStatus } from "./stream-status";
 import type { Certainty, ViewClock } from "./view-clock";
+import { followsThinning, setWindowFloor } from "./window-thinning";
 
 /**
  * The frozen view-time token for one frame or read cycle. Useful for making every
@@ -1519,11 +1520,11 @@ export class TimelineStore {
 
   /**
    * Make a reader's window of `topic` count as needed, for as long as the
-   * returned release has not been called. With a history source set, a Topic
-   * keeps only the longest window any live hold names plus a short floor, and
-   * older points are asked for from the source when a hold needs them. Without
-   * one the store keeps every point its bound allows and a hold does nothing.
-   * Used by the series hook behind charts and sparklines.
+   * returned release has not been called. A Topic at its point bound thins the
+   * older points inside the longest held window instead of losing the window's
+   * start. With a history source set, a Topic keeps only that window plus a
+   * short floor, and older points are asked for from the source when a hold
+   * needs them. Without one the store keeps every point its bound allows. Used by the series hook behind charts and sparklines.
    */
   holdWindow(topic: string, seconds: number): () => void {
     const hold = { seconds };
@@ -1589,19 +1590,37 @@ export class TimelineStore {
     return [...out];
   }
 
-  private keepHeldWindow(raw: string): void {
-    const timeline = this.timelines.get(raw);
-    const latest = timeline?.latest();
-    if (!timeline || !latest) return;
+  /** The longest window any live hold names for `raw`, or zero. */
+  private heldSeconds(raw: string): number {
     let need = 0;
     for (const hold of this.heldWindows.get(raw) ?? []) {
       need = Math.max(need, hold.seconds);
     }
+    return need;
+  }
+
+  /** The earliest UT a window of `need` seconds reaches back to, with the short floor kept behind it. */
+  private windowStartUt(latestUt: number, need: number): number {
     const viewUt = this.clock.viewUt("delayed");
     const anchor = Number.isFinite(viewUt)
-      ? Math.min(latest.validAt, viewUt)
-      : latest.validAt;
-    const fromUt = anchor - need - HELD_WINDOW_FLOOR_SECONDS;
+      ? Math.min(latestUt, viewUt)
+      : latestUt;
+    return anchor - need - HELD_WINDOW_FLOOR_SECONDS;
+  }
+
+  /** Where a full timeline of `raw` has to thin rather than drop. Occurrences are never thinned: each is its own fact. */
+  private heldWindowFloor(raw: string, latestUt: number): number | undefined {
+    const need = this.heldSeconds(raw);
+    if (need === 0 || this.tagsOf(raw).kind === "event") return undefined;
+    return this.windowStartUt(latestUt, need);
+  }
+
+  private keepHeldWindow(raw: string): void {
+    const timeline = this.timelines.get(raw);
+    const latest = timeline?.latest();
+    if (!timeline || !latest) return;
+    const need = this.heldSeconds(raw);
+    const fromUt = this.windowStartUt(latest.validAt, need);
     /*
      * A topic that follows the active craft keeps each craft's newest reading,
      * because a read walks back to the active craft's own: the game names a new
@@ -2459,6 +2478,11 @@ export class TimelineStore {
     if (this.tagsOf(topic).kind !== "continuous") return undefined;
     const gap = after.validAt - before.validAt;
     if (!(gap > 0)) return undefined;
+    /* A pair this client thinned apart was sampled in between, so it is drawn as the chord it always was. */
+    const closingRecord = this.timelineFor<unknown>(
+      this.resolveRawFieldSubtopic(topic)?.rawTopic ?? topic,
+    ).at(after.validAt);
+    if (closingRecord && followsThinning(closingRecord)) return undefined;
     /* Asked once per pair of points a chart draws, so the warp in force is looked up and its record is never copied. */
     const warpRecord = this.timelineFor<{
       observationQuantumUt?: Quantityish | null;
@@ -4983,6 +5007,9 @@ export class TimelineStore {
     if (!timeline) {
       timeline = new ClientTimeline<Payload>(this.options.timelineOptions);
       timeline.scaleMaxPoints(this.topicRates.get(topic) ?? 1);
+      setWindowFloor(timeline, (latestUt) =>
+        this.heldWindowFloor(topic, latestUt),
+      );
       this.timelines.set(topic, timeline as ClientTimeline<unknown>);
     }
     return timeline as ClientTimeline<Payload>;

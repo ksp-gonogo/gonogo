@@ -42,6 +42,7 @@ import {
   computeUnitsLabel,
   resolvePanelTitle,
 } from "./header";
+import { cutAtLeftEdge } from "./leftEdge";
 import { buildLiveSeries } from "./liveSeries";
 import { PlanStepFeed } from "./PlanStepFeed";
 import { formatNumericTick } from "./ticks";
@@ -234,7 +235,7 @@ export function GraphView({
   function ratioDomainOn(side: "primary" | "secondary") {
     const idx = series.flatMap((_, i) => (axes[i] === side ? [i] : []));
     return constantRatioDomain(
-      idx.map((i) => liveSeries[i]),
+      idx.map((i) => plottedSeries[i]),
       idx.map((i) => metaMap.get(seriesKeyOf(series[i].source))?.unit),
     );
   }
@@ -251,6 +252,9 @@ export function GraphView({
     return computeXDomain(xData.v as number[], referenceCurves ?? [], layers);
   }
   const xDomain = resolveXDomain();
+  const plottedSeries = xIsTime
+    ? cutAtLeftEdge(liveSeries, xDomain[0])
+    : liveSeries;
 
   function resolveXTickFormat():
     | ((
@@ -352,7 +356,7 @@ export function GraphView({
         chrome={chrome}
         title={resolvePanelTitle(title, units, fullTitle)}
         headerActions={headerActions}
-        series={liveSeries}
+        series={plottedSeries}
         xDomain={xDomain}
         xTickFormat={xTickFormat}
         xReadFormat={xReadFormat}
@@ -392,6 +396,7 @@ export function GraphView({
           extraFetches={extraFetches}
           xFetch={xPinned ? undefined : xSource}
           windowSec={windowSec}
+          leadIn={xIsTime}
           onData={handleData}
           onXData={handleXData}
         />

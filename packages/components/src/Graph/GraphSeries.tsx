@@ -6,12 +6,18 @@ import { useEffect } from "react";
 interface Props {
   source: TopicFieldHandle;
   windowSec: number;
+  leadIn?: boolean;
   onData: (key: string, data: SeriesRange<number>) => void;
 }
 
 /** Invisible per-series fetcher, so `useSeriesReadings` is never called conditionally inside a map. It hands back what the chart draws of the readings. */
-export function GraphSeries({ source, windowSec, onData }: Readonly<Props>) {
-  const readings = useSeriesReadings(source, windowSec);
+export function GraphSeries({
+  source,
+  windowSec,
+  leadIn,
+  onData,
+}: Readonly<Props>) {
+  const readings = useSeriesReadings(source, windowSec, undefined, { leadIn });
   const key = seriesKeyOf(source);
 
   useEffect(() => {

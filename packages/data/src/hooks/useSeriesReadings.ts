@@ -16,7 +16,12 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { useMemo } from "react";
 import { windowSourceOf } from "./seriesWindowSource";
-import { bandEnds, plotValue, useSeriesWindow } from "./useDataSeries";
+import {
+  bandEnds,
+  plotValue,
+  type SeriesWindowOptions,
+  useSeriesWindow,
+} from "./useDataSeries";
 
 const NO_MODEL = Object.freeze({ status: "none" }) satisfies {
   status: "none";
@@ -119,8 +124,9 @@ export function useSeriesReadings(
   handle: TopicFieldHandle,
   windowSec: number,
   endUt?: number,
+  options?: SeriesWindowOptions,
 ): ReadingSeriesRange {
-  const range = useSeriesWindow(seriesKeyOf(handle), windowSec, endUt);
+  const range = useSeriesWindow(seriesKeyOf(handle), windowSec, endUt, options);
   return useMemo(() => readingSeriesOf(range), [range]);
 }
 

@@ -1,4 +1,10 @@
 import type { TimelinePoint } from "../timeline";
+import {
+  followsThinning,
+  markFollowsThinning,
+  thinningChoice,
+  windowFloorOf,
+} from "./window-thinning";
 
 /**
  * `TimelinePoint` moved to `@ksp-gonogo/sitrep-sdk`: an Uplink writing a derived
@@ -7,6 +13,12 @@ import type { TimelinePoint } from "../timeline";
  */
 
 export type { TimelinePoint } from "../timeline";
+
+/** The share of the point bound, newest first, that thinning never touches. */
+const WHOLE_SHARE = 1 / 2;
+
+/** The share of the point bound one round of thinning frees beyond what it must, so it runs once in many appends. */
+const THINNING_SLACK = 1 / 16;
 
 export interface ClientTimelineOptions {
   /**
@@ -26,7 +38,7 @@ export interface ClientTimelineOptions {
 
   /**
    * The always-on bound: at most this many points per topic, dropping the
-   * oldest to make room. Bounds memory directly rather than through an assumed
+   * oldest to make room, or thinning inside a window a reader holds. Bounds memory directly rather than through an assumed
    * sample rate, and is indifferent to how much UT a burst spans, so a blackout
    * dump survives ingest whatever its width.
    *
@@ -51,9 +63,11 @@ const DEFAULT_MAX_POINTS = 1500;
  * Topic's recent history and for carrying a value forward between samples. Used
  * by the timeline store and the delay authority.
  *
- * It is bounded by point count: at most `maxPoints` are kept, the oldest are
- * dropped, and `droppedThroughUt` reports the edge dropped through. A UT window
- * is available on top with `retentionSeconds`.
+ * It is bounded by point count: at most `maxPoints` are kept, and
+ * `droppedThroughUt` reports the edge dropped through. The oldest are dropped
+ * first. Where that would cut into a window a reader of the timeline store
+ * holds, older points inside the window are thinned instead, the newest half
+ * staying whole. A UT window is available on top with `retentionSeconds`.
  *
  * A quickload rewind is detected from the epoch of each incoming sample:
  *
@@ -348,6 +362,7 @@ export class ClientTimeline<Payload = unknown> {
       const payload = shed(point.payload);
       if (payload === point.payload) continue;
       this.points[i] = { ...point, payload };
+      if (followsThinning(point)) markFollowsThinning(this.points[i]);
       changed = true;
     }
     this.superseded = Math.max(this.superseded, onScreen);
@@ -361,11 +376,49 @@ export class ClientTimeline<Payload = unknown> {
       this.evictBelow(latest.validAt - this.retentionSeconds);
     }
     if (this.points.length <= this.maxPoints) return;
-    const surplus = this.points.length - this.maxPoints;
+    const floor = windowFloorOf(this)?.(latest.validAt);
+    if (floor === undefined) {
+      this.dropOldest(this.points.length - this.maxPoints);
+      return;
+    }
+    /* The newest point at or before the floor opens the window, so only what precedes it has left. */
+    const left = Math.max(0, this.firstIndexAfter(floor, true) - 1);
+    this.dropOldest(Math.min(left, this.points.length - this.maxPoints));
+    if (this.points.length <= this.maxPoints) return;
+    this.thin(floor);
+    this.dropOldest(this.points.length - this.maxPoints);
+  }
+
+  private dropOldest(count: number): void {
+    if (count <= 0) return;
     // Read the drop edge BEFORE splicing: it is the newest point going, which is the one at the boundary.
-    this.droppedThrough = this.points[surplus - 1].validAt;
-    this.points.splice(0, surplus);
-    this.superseded = Math.max(0, this.superseded - surplus);
+    this.droppedThrough = this.points[count - 1].validAt;
+    this.points.splice(0, count);
+    this.superseded = Math.max(0, this.superseded - count);
+    this.revision++;
+  }
+
+  /** Thin the older part of the window that opens at `floor`, leaving its opening points and the newest ones whole. */
+  private thin(floor: number): void {
+    const surplus = this.points.length - this.maxPoints;
+    const chosen = thinningChoice(
+      this.points,
+      this.firstIndexAfter(floor, true) + 1,
+      this.points.length - Math.floor(this.maxPoints * WHOLE_SHARE),
+      surplus + Math.floor(this.maxPoints * THINNING_SLACK),
+    );
+    if (chosen.size === 0) return;
+    let superseded = this.superseded;
+    for (const index of chosen) {
+      markFollowsThinning(this.points[index + 1]);
+      this.droppedThrough = Math.max(
+        this.droppedThrough ?? Number.NEGATIVE_INFINITY,
+        this.points[index].validAt,
+      );
+      if (index < this.superseded) superseded--;
+    }
+    this.points = this.points.filter((_, index) => !chosen.has(index));
+    this.superseded = superseded;
     this.revision++;
   }
 
