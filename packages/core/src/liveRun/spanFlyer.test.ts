@@ -55,8 +55,11 @@ function point(topic: string, validAt: number, wire: unknown) {
   } as TimelinePoint<unknown>;
 }
 
-/** A store holding the craft as it stood at `UT`, less any Topic named in `leaving`. */
-function storeOf(leaving: readonly string[] = []) {
+/** A store holding the craft as it stood at `UT`, less any Topic named in `leaving`, with any in `over` heard instead. */
+function storeOf(
+  leaving: readonly string[] = [],
+  over: Readonly<Record<string, unknown>> = {},
+) {
   const s = new TimelineStore(
     new ViewClock({
       nowWall: () => 0,
@@ -96,13 +99,38 @@ function storeOf(leaving: readonly string[] = []) {
       meanAnomalyAtEpoch: Math.PI,
     },
   };
-  for (const [topic, payload] of Object.entries(heard))
+  for (const [topic, payload] of Object.entries({ ...heard, ...over }))
     if (!leaving.includes(topic)) s.ingest(topic, point(topic, UT, payload));
   return s;
 }
 
+/** The judgement on a span of `key` from `from` to `to`, read until the engine has answered. */
+async function carried(
+  s: TimelineStore,
+  key: string,
+  from: number,
+  to: number,
+): Promise<GapModel | undefined> {
+  const judge = () => {
+    s.beginFrame();
+    const [before, after] = s.sampleRange<unknown>(key, from, to) ?? [];
+    if (!before || !after) throw new Error("the span needs both samples");
+    return s.gapModel(key, before, after);
+  };
+  expect(judge()).toEqual({ carried: false });
+  let answer: GapModel | undefined;
+  await vi.waitFor(
+    () => {
+      answer = judge();
+      expect(answer?.carried).toBe(true);
+    },
+    { timeout: 5000 },
+  );
+  return answer;
+}
+
 /** The judgement on a span of `vessel.flight.altitudeAsl` from `from` to `to`, read until the engine has answered. */
-async function spanOf(
+function spanOf(
   s: TimelineStore,
   from: number,
   to: number,
@@ -118,23 +146,51 @@ async function spanOf(
   });
   s.ingest("vessel.flight", point("vessel.flight", from, altitude(700_000)));
   s.ingest("vessel.flight", point("vessel.flight", to, altitude(700_000)));
-  const judge = () => {
-    s.beginFrame();
-    const [before, after] =
-      s.sampleRange<unknown>("vessel.flight.altitudeAsl", from, to) ?? [];
-    if (!before || !after) throw new Error("the span needs both samples");
-    return s.gapModel("vessel.flight.altitudeAsl", before, after);
-  };
-  expect(judge()).toEqual({ carried: false });
-  let answer: GapModel | undefined;
-  await vi.waitFor(
-    () => {
-      answer = judge();
-      expect(answer?.carried).toBe(true);
+  return carried(s, "vessel.flight.altitudeAsl", from, to);
+}
+
+/** Where a craft on the span tests' orbit stands in its orbit's plane at `ut`, from its mean anomaly at `UT`. */
+function inPlane(meanAnomalyAtUt: number, ut: number): [number, number] {
+  const m = meanAnomalyAtUt + (2 * Math.PI * (ut - UT)) / PERIOD;
+  let e = m;
+  for (let i = 0; i < 50; i++)
+    e -= (e - ECC * Math.sin(e) - m) / (1 - ECC * Math.cos(e));
+  return [
+    SMA * (Math.cos(e) - ECC),
+    SMA * Math.sqrt(1 - ECC ** 2) * Math.sin(e),
+  ];
+}
+
+/** The target's mean anomaly at `UT`: a little behind the craft on the same orbit. */
+const TARGET_ANOMALY = Math.PI - 0.4;
+
+const rangeAt = (ut: number) => {
+  const [cx, cy] = inPlane(Math.PI, ut);
+  const [tx, ty] = inPlane(TARGET_ANOMALY, ut);
+  return Math.hypot(tx - cx, ty - cy);
+};
+
+/** The craft's target as the game reads it, on the craft's own orbit with a mean anomaly of `TARGET_ANOMALY`. */
+function targetOf(wire: ReturnType<typeof craft>, at: number) {
+  const [cx, cy] = inPlane(Math.PI, at);
+  const [tx, ty] = inPlane(TARGET_ANOMALY, at);
+  const v = (n: number) => ({ x: n, y: 0, z: 0 });
+  return {
+    name: "Target",
+    kind: 0,
+    vesselId: "target-1",
+    bodyIndex: null,
+    relativePosition: null,
+    relativeVelocity: null,
+    orbitRelativePosition: { x: tx - cx, y: ty - cy, z: 0 },
+    orbitRelativeVelocity: v(0),
+    orbit: {
+      ...wire["vessel.orbit"],
+      sma: SMA,
+      ecc: ECC,
+      meanAnomalyAtEpoch: TARGET_ANOMALY,
     },
-    { timeout: 5000 },
-  );
-  return answer;
+  };
 }
 
 const magnitudes = (gap: GapModel | undefined) =>
@@ -221,5 +277,93 @@ describe("a span between two recorded samples", () => {
     const asked = s.dataRevision();
     await vi.waitFor(() => expect(s.dataRevision()).not.toBe(asked));
     expect(judge()).toEqual({ carried: false });
+  });
+
+  it("of the target's place is drawn on the range the two orbits keep, not the chord between its ends", async () => {
+    const s = storeOf();
+    const wire = craft();
+    const from = UT + 200;
+    const to = UT + 1400;
+    for (const at of [from, to])
+      s.ingest("vessel.target", point("vessel.target", at, targetOf(wire, at)));
+    const gap = await carried(
+      s,
+      "vessel.target.orbitRelativePosition",
+      from,
+      to,
+    );
+    expect(gap).toMatchObject({ carried: true, basis: "live-run" });
+    if (!gap?.carried) return;
+    gap.t.forEach((at, i) => {
+      const v = gap.v[i] as Record<"x" | "y" | "z", { magnitude: number }>;
+      const range = Math.hypot(v.x.magnitude, v.y.magnitude, v.z.magnitude);
+      /* The run is read between its own samples, which costs it about a hundred metres on a range of hundreds of kilometres. */
+      expect(Math.abs(range - rangeAt(at))).toBeLessThan(5);
+    });
+    /* The chord between the two readings misses the middle of the span by tens of kilometres. */
+    const mid = (from + to) / 2;
+    const chord = (rangeAt(from) + rangeAt(to)) / 2;
+    expect(Math.abs(chord - rangeAt(mid))).toBeGreaterThan(10_000);
+  });
+
+  it("of the docking distance is drawn on how far the line between the two craft moves, not the chord between its ends", async () => {
+    const holding = {
+      sas: true,
+      sasMode: 0,
+      throttle: 0,
+      flyByWire: false,
+      pitch: 0,
+      yaw: 0,
+      roll: 0,
+      translationX: 0,
+      translationY: 0,
+      translationZ: 0,
+    };
+    const s = storeOf([], { "vessel.control": holding });
+    const wire = craft();
+    const from = UT + 200;
+    const to = UT + 1400;
+    const axis = (x: number, y: number, z: number) => ({ x, y, z });
+    /* The scene axes stand still above the height they turn with Kerbin below, so the run states the target in them. */
+    const target = (at: number) => ({
+      ...targetOf(wire, at),
+      sceneTurn: 0.4,
+      sceneTurnsBelow: 70_000,
+    });
+    /* Each reading puts the target at the own port, so the distance drawn is how far the line between the two has moved since the span opened. */
+    const dock = {
+      relativePosition: axis(0, 0, 0),
+      relativeVelocity: axis(0, 0, 0),
+      distance: 0,
+      ownPortRight: axis(1, 0, 0),
+      ownPortUp: axis(0, 1, 0),
+      ownPortForward: axis(0, 0, 1),
+      targetLoaded: true,
+      targetSasOn: true,
+      targetSasMode: 0,
+      targetTranslating: false,
+    };
+    for (const at of [from, to]) {
+      s.ingest("vessel.control", point("vessel.control", at, holding));
+      s.ingest("vessel.target", point("vessel.target", at, target(at)));
+      s.ingest("vessel.dock", point("vessel.dock", at, dock));
+    }
+    const gap = await carried(s, "vessel.dock.distance", from, to);
+    expect(gap).toMatchObject({ carried: true, basis: "live-run" });
+    if (!gap?.carried) return;
+    const line = (at: number) => {
+      const [cx, cy] = inPlane(Math.PI, at);
+      const [tx, ty] = inPlane(TARGET_ANOMALY, at);
+      return [tx - cx, ty - cy];
+    };
+    const [x0, y0] = line(from);
+    const moved = (at: number) => {
+      const [x, y] = line(at);
+      return Math.hypot(x - x0, y - y0);
+    };
+    const drawn = magnitudes(gap);
+    gap.t.forEach((at, i) => {
+      expect(Math.abs(drawn[i] - moved(at))).toBeLessThan(5);
+    });
   });
 });
