@@ -61,7 +61,7 @@ const MOST_WAITING = 64;
 /** The most spans flown at once. */
 const MOST_IN_FLIGHT = 2;
 
-/** The least milliseconds between two spans sent to the engine, which keeps a chart at warp under {@link SPAN_RUN_ASKS}. */
+/** The least milliseconds between two spans sent to the engine, which keeps a chart at warp under {@link SPAN_RUN_ASKS}. Measured on the monotonic clock, since the wall date can be set or pinned. */
 const ASK_SPACING_MS = 125;
 
 type Held =
@@ -126,7 +126,7 @@ function flyNext(): void {
   const using = flyer;
   if (!using || paced || inFlight >= MOST_IN_FLIGHT || waiting.length === 0)
     return;
-  const wait = lastAskAt + ASK_SPACING_MS - Date.now();
+  const wait = lastAskAt + ASK_SPACING_MS - performance.now();
   if (wait > 0) {
     paced = true;
     setTimeout(() => {
@@ -140,7 +140,7 @@ function flyNext(): void {
   if (!next) return;
   const generation = flyerGeneration;
   inFlight++;
-  lastAskAt = Date.now();
+  lastAskAt = performance.now();
   SPAN_RUN_ASKS.record();
   using(next.ask)
     .catch(() => undefined)
