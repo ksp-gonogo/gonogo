@@ -125,6 +125,47 @@ namespace Sitrep.Contract.Serialization
         }
 
         /// <summary>
+        /// Frame a reply as a <see cref="BinaryLane.LanePackedReply"/> frame: the
+        /// prefix, <paramref name="json"/>, then <paramref name="values"/> as
+        /// little-endian doubles.
+        /// </summary>
+        /// <param name="json">The envelope's UTF-8 JSON, with each packed list replaced by its marker.</param>
+        /// <param name="values">Every packed point's doubles, in the order the markers appear.</param>
+        /// <returns>The complete frame bytes.</returns>
+        public static byte[] WritePackedReply(byte[] json, double[] values)
+        {
+            if (json is null)
+            {
+                throw new ArgumentNullException(nameof(json));
+            }
+
+            if (values is null)
+            {
+                throw new ArgumentNullException(nameof(values));
+            }
+
+            var start = BinaryLane.PackedReplyPrefixBytes + json.Length;
+            var frame = new byte[start + (values.Length * sizeof(double))];
+            frame[0] = BinaryLane.Magic;
+            frame[1] = BinaryLane.LanePackedReply;
+            frame[2] = (byte)(json.Length >> 24);
+            frame[3] = (byte)(json.Length >> 16);
+            frame[4] = (byte)(json.Length >> 8);
+            frame[5] = (byte)json.Length;
+            Buffer.BlockCopy(json, 0, frame, BinaryLane.PackedReplyPrefixBytes, json.Length);
+            Buffer.BlockCopy(values, 0, frame, start, values.Length * sizeof(double));
+            if (!BitConverter.IsLittleEndian)
+            {
+                for (var at = start; at < frame.Length; at += sizeof(double))
+                {
+                    Array.Reverse(frame, at, sizeof(double));
+                }
+            }
+
+            return frame;
+        }
+
+        /// <summary>
         /// Read a frame back. Returns false, with <paramref name="reason"/>
         /// naming what was wrong, for anything that is not a well-formed frame
         /// of a lane this build knows.

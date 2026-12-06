@@ -415,9 +415,10 @@ namespace Sitrep.Host
 
         /// <summary>
         /// The <c>command-response</c> frame for <paramref name="result"/>, or the
-        /// <c>error</c> frame it stands for.
+        /// <c>error</c> frame it stands for. With <paramref name="packed"/>, for a
+        /// connection that reads them, a reply holding path points is a packed one.
         /// </summary>
-        private byte[] ResponseFrame(string requestId, string command, string vantage, double validAt, object? result)
+        private byte[] ResponseFrame(string requestId, string command, string vantage, double validAt, object? result, bool packed = false)
         {
             if (result is HandlerFault fault)
             {
@@ -455,7 +456,9 @@ namespace Sitrep.Host
                         TimelineEpoch = _courier.CurrentEpoch,
                     },
                 };
-                return Encoding.UTF8.GetBytes(EnvelopeCodec.WriteCommandResponse(response));
+                return packed
+                    ? PackedPathReply.Frame(response)
+                    : Encoding.UTF8.GetBytes(EnvelopeCodec.WriteCommandResponse(response));
             }
             catch (Exception ex)
             {
