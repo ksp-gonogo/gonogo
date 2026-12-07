@@ -12,6 +12,7 @@ import { orbitPeriod } from "./bodyTransfer";
 import { hasBounds, mergeBounds, modelsAt, modelsLinked } from "./bounded";
 import { closingRun } from "./closing";
 import {
+  keepsToItsConic,
   periapsisRadius,
   SolarSystem,
   type State,
@@ -1090,10 +1091,19 @@ async function flyOnce(
   let arrival: Arrival | undefined;
   /* Where each coast in vacuum began, and the one under way with the supplied path it rides, if one was given for it. */
   const coastSeeds: CoastSeed[] = [];
-  /* `asked` is how many seconds ahead the coast's last path was asked for. */
+  /* `asked` is how many seconds ahead the coast's last path was asked for, and `ahead` the paths on from it asked with it. */
   let coast:
-    | { seed: CoastSeed; path?: SuppliedCoast; asked?: number }
+    | {
+        seed: CoastSeed;
+        path?: SuppliedCoast;
+        asked?: number;
+        ahead?: readonly SuppliedCoast[];
+      }
     | undefined;
+  /* The paths asked ahead of a coast, which nothing changes, so a saved run shares them rather than copying them. */
+  const pathsAhead = new WeakSet<object>();
+  /* False once a coast has been answered under physics, or the paths asked ahead were not given, so a coast is asked a stretch at a time. */
+  let asksAhead = true;
   /* Each burn in vacuum, with the window being gathered and the supplied path it rides, if one was given for it. */
   const burnSeeds: BurnSeed[] = [];
   let burnFlown:
@@ -1152,6 +1162,18 @@ async function flyOnce(
     if (refusal !== undefined || !flightPaths)
       return { kind: "refused", refusal: refusal ?? NO_PROVIDER };
     return flightPaths.coast(from, until, true, undefined, count);
+  };
+  /* The ends of the paths asked on past a coast's path that ends at `from` plus `reach`: each twice as long as the one before, as the coast would ask them, to the pilot's next look or the end of the run. */
+  const boundsAhead = (from: number, reach: number): number[] => {
+    let end = from + reach;
+    let span = reach;
+    const bounds = [end];
+    while (end < Math.min(nextAsk, maxTime)) {
+      span = Math.min(2 * span, COAST_LOOK_AHEAD);
+      end += span;
+      bounds.push(end);
+    }
+    return bounds;
   };
   /* The craft's mass at the start of the last step flown. */
   let massNow = 0;
@@ -1257,7 +1279,8 @@ async function flyOnce(
     options.aeroData,
     options.pilotSettings,
   );
-  const shared = (o: object) => inputs(o) || o instanceof SolarSystem;
+  const shared = (o: object) =>
+    inputs(o) || o instanceof SolarSystem || pathsAhead.has(o);
   const save = () => ({
     ...{ t, pos, vel, attitude, rate, onPad, command, control, apex, arrival },
     ...{ nextAsk, nextSample, nextTrack, body, depth, airKnown },
@@ -2544,14 +2567,50 @@ async function flyOnce(
             COAST_LOOK_AHEAD,
           ),
         );
-        coast.asked = reach;
-        const answer = await flightPaths.coast(start, start.t + reach);
-        if (answer.kind === "refused") {
-          refused(answer.refusal);
-          if (await rewound()) continue;
-          break;
+        const ahead = coast.ahead?.[0];
+        if (
+          ahead &&
+          Math.abs(ahead.t - start.t) <= PATH_END_SLACK &&
+          (ahead.states.at(-1)?.t ?? start.t) >= wantedEnd - PATH_END_SLACK
+        ) {
+          coast.asked = (ahead.states.at(-1)?.t ?? start.t) - start.t;
+          coast.path = ahead;
+          coast.ahead = coast.ahead?.slice(1);
+        } else {
+          coast.asked = reach;
+          /*
+           * A coast on rails that keeps to its conic is the same conic however
+           * far it is read, so the paths on past this one are asked with it from
+           * the same state, in one request, over the stretches the coast would
+           * ask them in one after another. They are kept only where this path is
+           * analytic: a coast under physics is asked a stretch at a time, each
+           * from where the last one ends.
+           */
+          const bounds =
+            asksAhead && keepsToItsConic(system, body.name, start)
+              ? boundsAhead(start.t, reach)
+              : [];
+          const [answer, along] = await Promise.all([
+            flightPaths.coast(start, start.t + reach),
+            bounds.length > 1
+              ? flightPaths.coastAlong(start, bounds)
+              : Promise.resolve([]),
+          ]);
+          if (answer.kind === "refused") {
+            refused(answer.refusal);
+            if (await rewound()) continue;
+            break;
+          }
+          coast.path = answer.path;
+          const given = along.indexOf(undefined);
+          coast.ahead = answer.path.integrated
+            ? []
+            : (given < 0 ? along : along.slice(0, given)).filter(
+                (path) => path !== undefined,
+              );
+          for (const path of coast.ahead) pathsAhead.add(path);
+          if (answer.path.integrated || given === 0) asksAhead = false;
         }
-        coast.path = answer.path;
       }
       const supplied = coast.path;
       const pathEnd = supplied.states.at(-1)?.t ?? t;

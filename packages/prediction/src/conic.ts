@@ -64,6 +64,38 @@ export function periapsisRadius(s: State, mu: number): number {
   return Math.abs(orbit.sma) * Math.abs(1 - orbit.ecc);
 }
 
+/**
+ * Whether a craft at `s` about the body named `body` stays on its conic: a
+ * closed orbit that keeps above the body's air and ground, inside its sphere
+ * of influence, and clear of every sphere of influence of the bodies orbiting
+ * it. Its path is then the same conic however far ahead it is read.
+ */
+export function keepsToItsConic(
+  system: SolarSystem,
+  body: string,
+  s: State,
+): boolean {
+  const about = system.body(body);
+  if (!about) return false;
+  const orbit = elementsFromState(
+    { position: s.pos, velocity: s.vel },
+    about.mu,
+    0,
+  );
+  if (!(orbit.ecc < 1) || !(orbit.sma > 0)) return false;
+  const lowest = orbit.sma * (1 - orbit.ecc);
+  const highest = orbit.sma * (1 + orbit.ecc);
+  if (lowest <= about.radius + (about.atmosphere?.depth ?? 0)) return false;
+  if (about.soi !== undefined && highest >= about.soi) return false;
+  return system.children(body).every((child) => {
+    if (!child.orbit) return false;
+    const reach = child.soi ?? 0;
+    const near = child.orbit.sma * (1 - child.orbit.ecc) - reach;
+    const far = child.orbit.sma * (1 + child.orbit.ecc) + reach;
+    return highest < near || lowest > far;
+  });
+}
+
 /** A state turned by `angle` radians about +Z. */
 function turned(s: State, angle: number): State {
   const c = Math.cos(angle);
