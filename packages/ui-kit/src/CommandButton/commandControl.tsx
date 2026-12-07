@@ -856,15 +856,37 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
   ) {
     predictedForRef.current = status.requestId;
   }
+  /*
+   * A press that waited for a link keeps its row while the readings have not
+   * shown what it set, which can be far longer than its reply took: a link that
+   * has just returned still has older samples to deliver ahead of the new state.
+   */
+  const waitedForLinkRef = useRef<string | null>(null);
+  if (
+    status?.phase === "in-flight" &&
+    toggleRows.some((row) => row.id === status.requestId && row.held === true)
+  ) {
+    waitedForLinkRef.current = status.requestId;
+  }
+  const awaitsReading =
+    (status?.phase === "confirmed" ||
+      (status?.phase === "found" && status.outcome === "ran")) &&
+    waitedForLinkRef.current === status.requestId &&
+    toggleRows.some(
+      (row) =>
+        row.id === status.requestId &&
+        row.predictedPhase !== "overdue" &&
+        row.predictedPhase !== "lost",
+    );
   const holdsAsked =
     toggle !== undefined &&
-    heldRequestId !== null &&
-    predictedForRef.current === heldRequestId &&
     confirmation !== "modelled" &&
-    heldRequestId !== null &&
-    heldRequestId !== heldPast &&
     askedRef.current !== undefined &&
-    toggle.state === askedFromRef.current;
+    toggle.state === askedFromRef.current &&
+    (awaitsReading ||
+      (heldRequestId !== null &&
+        heldRequestId !== heldPast &&
+        predictedForRef.current === heldRequestId));
   const shown = holdsAsked ? askedRef.current : modelledShown;
   const outstanding =
     pressOutstanding(status, handle.inFlight) ||

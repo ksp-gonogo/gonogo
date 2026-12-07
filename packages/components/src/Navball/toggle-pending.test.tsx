@@ -201,6 +201,36 @@ describe("Navball toggles over a delayed link", () => {
     expect(rcsText()).not.toContain("HELD");
     await act(async () => {});
   });
+
+  it("shows what a held press set once the craft has run it, until the reading catches up", async () => {
+    const fixture = await mount();
+    pressRcs(
+      fixture,
+      {
+        laneSeq: 1,
+        craft: "vessel:abc",
+        predictedHeldAt: "relay-1",
+        predictedHeldUntilUt: SENT_UT + 500,
+        predictedArrivalUt: SENT_UT + 527,
+        predictedReplyUt: SENT_UT + 554,
+      },
+      true,
+    );
+    await afterSentFlash();
+
+    await act(async () => {
+      fixture.transport.answerHeldCommands();
+      fixture.emit("system.uplink.pending", { pending: [] });
+    });
+    expect(rcsText()).toBe("RCS ON");
+    act(() => {
+      screen.getByRole("button", { name: /^RCS/ }).click();
+    });
+    expect(fixture.transport.sentCommands.at(-1)?.args).toEqual({
+      enabled: false,
+    });
+    await act(async () => {});
+  });
 });
 
 describe("Navball toggles once a command is predicted to have reached the craft", () => {
