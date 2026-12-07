@@ -136,15 +136,18 @@ const SCENES: Record<string, RecordingScene> = {
 const fileOf = (name: string) =>
   join(process.cwd(), "src", "liveRun", "recordings", `${name}.json`);
 
-/* Processors differ in the last digits of the same flight, so a number may differ from the one kept by this share of the larger of the two. Zero is matched by zero alone. */
+/* Processors differ in the last digits of the same flight, so a number may differ from the one kept by this share of the larger of the two. A figure that is the small difference of two large ones, such as a speed near rest, can differ by more than that share of itself, so a gap under ABSOLUTE passes whatever the size. */
 const RELATIVE = 1e-9;
+const ABSOLUTE = 1e-8;
 
 /** Where a flown run and the kept one differ: numbers past `RELATIVE`, and anything else (keys, list lengths, other values) at all. */
 function differences(flown: unknown, kept: unknown, at: string): string[] {
   const apart = [`${at}: flew ${String(flown)}, kept ${String(kept)}`];
   if (typeof flown === "number" && typeof kept === "number") {
     const scale = Math.max(Math.abs(flown), Math.abs(kept));
-    return Math.abs(flown - kept) <= RELATIVE * scale ? [] : apart;
+    return Math.abs(flown - kept) <= Math.max(ABSOLUTE, RELATIVE * scale)
+      ? []
+      : apart;
   }
   if (!isBranch(flown) || !isBranch(kept)) return flown === kept ? [] : apart;
   if (Array.isArray(flown) !== Array.isArray(kept)) return apart;
