@@ -1072,7 +1072,11 @@
         82.15301398703485, 47.4115995468187, 12.30973784377699, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-      ]
+      ],
+      "maxSkinTempRatio": [null],
+      "maxInternalTempRatio": [null],
+      "heatShieldTemp": [null],
+      "heatShieldFlux": [null]
     },
     "resources": {
       "names": ["ElectricCharge", "LiquidFuel", "Oxidizer"],
