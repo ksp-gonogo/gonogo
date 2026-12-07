@@ -84,6 +84,8 @@ const OUTSIDE_EVERY_PROJECT: Record<string, string> = {
     "a render harness entry: `components/tsconfig.json` includes `src` and `scripts/**/*.test.ts` only.",
   "packages/ui-kit/scripts/render-meter-bands.entry.tsx":
     "a render harness entry: `ui-kit/tsconfig.json` includes `src` only, and its `rootDir`/`outDir` cannot take `scripts`.",
+  "packages/ui-kit/scripts/meter-held-layout.entry.tsx":
+    "a browser check entry, outside the project for the same reason as render-meter-bands.",
   "packages/ui-kit/scripts/render-go-mark.entry.tsx":
     "a render harness entry, the same as render-meter-bands.",
   "packages/ui-kit/scripts/render-unit-currency.entry.tsx":

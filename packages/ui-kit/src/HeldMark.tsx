@@ -18,6 +18,15 @@ import { VisuallyHidden } from "./VisuallyHidden";
 const MARK_SIZE = RECKONING_MARK.held.domSize;
 const MODELLED_MARK_SIZE = RECKONING_MARK.modelled.domSize;
 
+/** The space between the end of a figure and its mark. */
+export const MARK_GAP = "0.14em";
+
+/** The widest filled mark, which is the modelled triangle. */
+export const WIDEST_FILLED_MARK = MODELLED_MARK_SIZE;
+
+/** The widest mark a figure can carry, which is the modelled triangle drawn hollow. */
+export const WIDEST_MARK = RECKONING_MARK.modelled.hollowDomSize;
+
 /**
  * The room a host holds at the end of its figure for the held square and the
  * gap before it. Useful for keeping a held figure's mark inside its own box
@@ -29,7 +38,7 @@ export const reservesHeldMark = css`
   &::after {
     content: "";
     display: inline-block;
-    width: calc(${MARK_SIZE} + 0.14em);
+    width: calc(${MARK_SIZE} + ${MARK_GAP});
   }
 `;
 
@@ -43,7 +52,7 @@ export const reservesModelledTriangle = css`
   &::after {
     content: "";
     display: inline-block;
-    width: calc(${MODELLED_MARK_SIZE} + 0.14em);
+    width: calc(${MODELLED_MARK_SIZE} + ${MARK_GAP});
   }
 `;
 
@@ -53,7 +62,7 @@ function reservesHollow(kind: MarkKind) {
     &::after {
       content: "";
       display: inline-block;
-      width: calc(${RECKONING_MARK[kind].hollowDomSize} + 0.14em);
+      width: calc(${RECKONING_MARK[kind].hollowDomSize} + ${MARK_GAP});
     }
   `;
 }

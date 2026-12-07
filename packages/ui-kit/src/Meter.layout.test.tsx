@@ -123,6 +123,45 @@ describe("Meter layout", () => {
     expect(root).toHaveTextContent(NULL_DISPLAY);
   });
 
+  /*
+   * The boxes themselves are measured in a browser by
+   * `scripts/meter-held-layout.ts`. This holds the part jsdom can see: a held
+   * meter is built from the same elements, with only the mark, its spoken
+   * words and the track's own held fill added.
+   */
+  it.each([
+    "stacked",
+    "row",
+  ] as const)("builds a held %s meter from the same elements as a current one", (layout) => {
+    const skeleton = (label: string): string[] =>
+      Array.from(rootOf(label).querySelectorAll("*"))
+        .filter(
+          (el) =>
+            el.closest("[data-held-mark], [data-unit-currency]") === null &&
+            // The track draws a held fill with its own elements, inside its own box.
+            el.parentElement?.closest("[role='meter']") == null,
+        )
+        .map((el) => el.tagName);
+    render(
+      <>
+        <Meter
+          label="Now"
+          value={value("units", 300)}
+          capacity={value("units", 1200)}
+          layout={layout}
+        />
+        <Meter
+          label="Then"
+          value={held(value("units", 300))}
+          capacity={held(value("units", 1200))}
+          layout={layout}
+        />
+      </>,
+    );
+    expect(rootOf("Then").querySelector("[data-held-mark]")).not.toBeNull();
+    expect(skeleton("Then")).toEqual(skeleton("Now"));
+  });
+
   it("has no axe violations in the row form", async () => {
     const { container } = render(
       <Meter

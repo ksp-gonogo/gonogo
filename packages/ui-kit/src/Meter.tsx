@@ -14,7 +14,14 @@ import {
 } from "react";
 import styled, { css } from "styled-components";
 import { BarTrack } from "./BarTrack";
-import { HeldFigure, HeldHost, HeldMark } from "./HeldMark";
+import {
+  HeldFigure,
+  HeldHost,
+  MARK_GAP,
+  ReckoningMark,
+  WIDEST_FILLED_MARK,
+  WIDEST_MARK,
+} from "./HeldMark";
 import { magnitudeOr } from "./magnitude";
 import { NullValue } from "./NullValue";
 import { resolveCurrency, type UnitValue } from "./readingCurrency";
@@ -698,9 +705,12 @@ function MeterPairBar<UnitSymbol extends string = string>({
   const shared = fromValue ?? fromCapacity ?? {};
   /*
    * A row writes the symbol once, after the capacity (`960 / 1,000 units`), and
-   * the pair carries one held mark at its end. Which half aged is still
-   * drawn on the bar.
+   * the pair carries one mark at its end, the one its figures would have
+   * drawn. Which half aged is still drawn on the bar.
    */
+  const pairMark =
+    resolveCurrency(value, { drawsReckoning: reckoned }).mark ??
+    resolveCurrency(capacity, { drawsReckoning: reckoned }).mark;
   const caption =
     heldCaption(value, reckoned) ?? heldCaption(capacity, reckoned);
   const display =
@@ -708,17 +718,15 @@ function MeterPairBar<UnitSymbol extends string = string>({
     (valueLabel !== undefined ? (
       <HeldLabel caption={caption}>{valueLabel}</HeldLabel>
     ) : bar.layout === "row" ? (
-      <Meter__Pair $marked={bar.fillHeld || bar.trackHeld}>
+      <Meter__Pair $kind={pairMark ?? undefined}>
         <Unit value={value} hideUnitInGroup reckoned={reckoned} />
         {" / "}
         <Unit value={capacity} reckoned={reckoned} />
-        {(bar.fillHeld || bar.trackHeld) && (
-          <HeldMark aria-hidden="true" data-held-mark="" />
-        )}
+        {pairMark !== null && <ReckoningMark kind={pairMark} />}
       </Meter__Pair>
     ) : (
       <>
-        <Unit value={value} reckoned={reckoned} />
+        <Meter__Amount value={value} reckoned={reckoned} />
         {" / "}
         <Unit value={capacity} reckoned={reckoned} />
       </>
@@ -975,6 +983,32 @@ const Meter__Label = styled.span<{ $wrap?: boolean }>`
   max-width: 100%;
 `;
 
+/* A control on the figure's line. The row takes the target's full height, so the targets of stacked rows never overlap. */
+const Meter__RowAction = styled.span`
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+`;
+
+/*
+ * The closing mark of a figure is drawn just past the figure's end, in room
+ * its container holds whether or not there is a mark, so the figure's own box
+ * is the same either way. The closing figure is the last element, or the one
+ * before a row's control. A mark earlier in a caller's own node keeps the room
+ * its figure reserves.
+ */
+const closingMarkPastTheEnd = css`
+  & > span:last-child::after,
+  & > span:has(+ ${() => Meter__RowAction})::after {
+    content: none;
+  }
+  & > span:last-child > [data-held-mark],
+  & > span:has(+ ${() => Meter__RowAction}) > [data-held-mark] {
+    right: auto;
+    left: calc(100% + ${MARK_GAP});
+  }
+`;
+
 /* The row form writes its figure a step smaller, so a dense list keeps one line per meter. */
 const Meter__Value = styled.span<{ $row: boolean; $hasAction?: boolean }>`
   font-size: ${({ $row }) =>
@@ -988,15 +1022,9 @@ const Meter__Value = styled.span<{ $row: boolean; $hasAction?: boolean }>`
   max-width: 100%;
   overflow: ${({ $hasAction }) => ($hasAction ? "visible" : "hidden")};
   text-overflow: ellipsis;
-  /* Room for the held mark Unit draws outside this box, reserved unconditionally so a quiet channel causes no reflow. */
-  padding-right: max(0.44em, var(--inset-meter-mark));
-`;
-
-/* A control on the figure's line. The row takes the target's full height, so the targets of stacked rows never overlap. */
-const Meter__RowAction = styled.span`
-  display: inline-flex;
-  align-items: center;
-  vertical-align: middle;
+  ${closingMarkPastTheEnd}
+  /* Room for the mark at the end of the figure, held whether or not there is one, so a figure that stops updating moves nothing. */
+  padding-right: max(calc(${WIDEST_MARK} + ${MARK_GAP}), var(--inset-meter-mark));
 `;
 
 /* The figure under a bar drawn alone: the row form's smaller step, since it annotates the bar rather than heading it. */
@@ -1008,6 +1036,7 @@ const Meter__Statement = styled.span`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  ${closingMarkPastTheEnd}
 `;
 
 /* The layer the marks are drawn in, over the track rather than inside its clip. */
@@ -1029,12 +1058,19 @@ const Meter__Bar = styled.div<{ $row: boolean }>`
       : ""}
 `;
 
-/* One nowrap box for the row form's pair, so its single held mark hangs off the end of the phrase. */
-const Meter__Pair = styled(HeldHost)<{ $marked: boolean }>`
-  /* The pair's own mark reserves the room; the figures inside it carry none. */
-  &::after {
-    content: ${({ $marked }) => ($marked ? '""' : "none")};
+/*
+ * The amount of a stacked pair. It holds the room for its own mark before the
+ * slash whether or not it has one, and the mark is drawn in that room.
+ */
+const Meter__Amount = styled(Unit)`
+  padding-right: calc(${WIDEST_FILLED_MARK} + ${MARK_GAP});
+  &&::after {
+    content: none;
   }
+` as typeof Unit;
+
+/* One nowrap box for the row form's pair, so its single mark sits after the whole phrase and the figures inside it carry none. */
+const Meter__Pair = styled(HeldHost)`
   & > span > [data-held-mark] {
     display: none;
   }
