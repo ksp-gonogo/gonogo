@@ -303,15 +303,18 @@ public class ActionBinding
 ///
 /// <para><b>Flow scope.</b> <see cref="Flow"/> and <see cref="NominalFlow"/>
 /// are populated only for modules whose live rate can be read directly: solar
-/// panels (<c>ModuleDeployableSolarPanel.flowRate</c> and
-/// <c>chargeRate</c>), alternators (<c>ModuleAlternator.outputRate</c>), and
-/// engine propellant consumption (<c>Propellant.currentRequirement</c>, signed
-/// negative). Resource converters, fuel cells and drills report storage
-/// only, with no rate. <see cref="NominalFlow"/> is <c>null</c> whenever it
-/// would equal <see cref="Flow"/>.</para>
+/// panels, alternators, and engine propellant consumption (signed negative).
+/// An engine making no thrust reads zero for each of its propellants, and so
+/// does its alternator. Resource converters, fuel cells and drills report
+/// storage only, with no rate. <see cref="NominalFlow"/> is <c>null</c>
+/// whenever it would equal <see cref="Flow"/>.</para>
 /// <internal>
 /// The same "if cheap" scoping KspHost.BuildPartsPower establishes for
-/// totalProductionEc: no hand-simulation of KSP's resource solver.
+/// totalProductionEc: no hand-simulation of KSP's resource solver. The sources
+/// are ModuleDeployableSolarPanel.flowRate and chargeRate,
+/// ModuleAlternator.outputRate, and Propellant.currentRequirement over the
+/// physics step. The game writes the last two only while the engine has an
+/// output, so both are read through RunningFlow.
 /// </internal>
 /// </summary>
 /// <category>Parts</category>
@@ -330,8 +333,9 @@ public class PartResourceFlow
     public double? MaxAmount { get; set; }
 
     /// <summary>Signed units per second: positive is producing, negative is
-    /// consuming. <c>null</c> when no module with a readable rate
-    /// contributes.</summary>
+    /// consuming. Zero for each propellant of an engine making no thrust, and
+    /// for that engine's alternator. <c>null</c> when no module with a
+    /// readable rate contributes.</summary>
     [SitrepUnit(Units.ResourceUnitsPerSecond)]
     public double? Flow { get; set; }
 

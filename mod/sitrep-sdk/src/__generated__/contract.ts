@@ -16118,12 +16118,11 @@ export interface ActionBinding
 *
 * **Flow scope.** `PartResourceFlow.flow` and `PartResourceFlow.nominalFlow`
 * are populated only for modules whose live rate can be read directly: solar
-* panels (`ModuleDeployableSolarPanel.flowRate` and `chargeRate`), alternators
-* (`ModuleAlternator.outputRate`), and engine propellant consumption
-* (`Propellant.currentRequirement`, signed negative). Resource converters,
-* fuel cells and drills report storage only, with no rate.
-* `PartResourceFlow.nominalFlow` is `null` whenever it would equal
-* `PartResourceFlow.flow`.
+* panels, alternators, and engine propellant consumption (signed negative). An
+* engine making no thrust reads zero for each of its propellants, and so does
+* its alternator. Resource converters, fuel cells and drills report storage
+* only, with no rate. `PartResourceFlow.nominalFlow` is `null` whenever it
+* would equal `PartResourceFlow.flow`.
 *
 * @category Parts
 */
@@ -16137,8 +16136,9 @@ export interface PartResourceFlow
 	/** `PartResource.maxAmount`: storage capacity. Null when it could not be read. */
 	maxAmount?: Value<"units"> | null;
 	/**
-	* Signed units per second: positive is producing, negative is consuming.
-	* `null` when no module with a readable rate contributes.
+	* Signed units per second: positive is producing, negative is consuming. Zero
+	* for each propellant of an engine making no thrust, and for that engine's
+	* alternator. `null` when no module with a readable rate contributes.
 	*/
 	flow?: Value<"units/s"> | null;
 	/**

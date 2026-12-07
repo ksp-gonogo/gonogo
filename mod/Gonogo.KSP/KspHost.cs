@@ -8756,8 +8756,8 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// Electric-charge production: <c>totalProductionEc</c> sums each solar
-        /// panel's live <c>flowRate</c> and each alternator's live
-        /// <c>outputRate</c>. Fuel-cell output and consumption are not cheaply
+        /// panel's live <c>flowRate</c> and each alternator's output while
+        /// its engine or rotor has one. Fuel-cell output and consumption are not cheaply
         /// derivable here and are left to the consumer. Each part's read is
         /// individually try/caught so one bad part can't blank the whole group,
         /// and a producer whose read threw leaves the total null rather than
@@ -8875,7 +8875,7 @@ namespace Gonogo.KSP
                                 continue;
                             }
                             anyPowerPart = true;
-                            totalProduction += alt.outputRate;
+                            totalProduction += AlternatorOutputNow(alt);
                         }
                     }
                 }
@@ -9272,10 +9272,11 @@ namespace Gonogo.KSP
         /// <para><b>Production flow ("if cheap" only, matching
         /// <see cref="BuildPartsPower"/>'s own precedent):</b> solar panels
         /// (<c>ModuleDeployableSolarPanel.flowRate</c>/<c>chargeRate</c> →
-        /// nominal), alternators (<c>ModuleAlternator.outputRate</c>, no
-        /// nominal), and engine propellant consumption
-        /// (<c>Propellant.currentRequirement</c>, signed negative, no
-        /// nominal).</para>
+        /// nominal), alternators (<c>ModuleAlternator.outputRate</c> while
+        /// the engine or rotor has an output, no nominal), and engine
+        /// propellant consumption (<c>Propellant.currentRequirement</c> over
+        /// the physics step while the engine makes thrust, signed negative,
+        /// no nominal).</para>
         ///
         /// <para><b>EC consumption</b>, which is what feeds PowerSystems'
         /// "Consumers" list: without it that list has only production rows to
@@ -9385,7 +9386,7 @@ namespace Gonogo.KSP
                             {
                                 continue;
                             }
-                            ApplyResourceFlow(result, "ElectricCharge", alt.outputRate, null);
+                            ApplyResourceFlow(result, "ElectricCharge", AlternatorOutputNow(alt), null);
                         }
                     }
                 }
@@ -9411,7 +9412,13 @@ namespace Gonogo.KSP
                                 {
                                     continue;
                                 }
-                                ApplyResourceFlow(result, propellant.name, -propellant.currentRequirement, null);
+                                var use = RunningFlow.Propellant(
+                                    propellant.currentRequirement,
+                                    engine.EngineIgnited,
+                                    engine.flameout,
+                                    engine.finalThrust,
+                                    TimeWarp.fixedDeltaTime);
+                                ApplyResourceFlow(result, propellant.name, -use, null);
                             }
                         }
                     }
@@ -9700,6 +9707,29 @@ namespace Gonogo.KSP
                 var priorNominal = row["nominalFlow"] as double? ?? 0.0;
                 row["nominalFlow"] = priorNominal + nominalFlow.Value;
             }
+        }
+
+        /// <summary>
+        /// An alternator's output now, in units a second: the game's own output figure while the
+        /// engine or rotor it rides on has an output above zero, and zero otherwise.
+        /// </summary>
+        private static double AlternatorOutputNow(ModuleAlternator alt)
+        {
+            /* The game writes outputRate only on a step where the output is above zero, so after a burn it still holds that burn's figure. It takes the output from the part's rotor in rotor mode and from its engine otherwise, and keeps both to itself, so they are found here the way it finds them. */
+            var part = alt.part;
+            if (part == null)
+            {
+                return 0.0;
+            }
+
+            if (alt.roboticRotorMode)
+            {
+                var rotor = part.FindModuleImplementing<Expansions.Serenity.ModuleRoboticServoRotor>();
+                return RunningFlow.Alternator(alt.outputRate, rotor != null ? rotor.normalizedOutput : 0f);
+            }
+
+            var engine = part.Modules.FindEngineNearby(alt.engineName, alt.engineIndex, alt.preferMultiMode);
+            return RunningFlow.Alternator(alt.outputRate, engine != null ? engine.normalizedOutput : 0f);
         }
 
         /// <summary>

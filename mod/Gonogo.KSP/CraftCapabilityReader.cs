@@ -220,11 +220,10 @@ namespace Gonogo.KSP
             }
         }
 
-        /// <summary>How much of each propellant every ignited engine on the craft draws in a second, by resource id.</summary>
+        /// <summary>How much of each propellant every engine on the craft making thrust draws in a second, by resource id.</summary>
         private static Dictionary<int, double> Draw(Vessel vessel)
         {
             var draw = new Dictionary<int, double>();
-            var step = (double)TimeWarp.fixedDeltaTime;
             foreach (var part in vessel.parts)
             {
                 if (part == null)
@@ -233,14 +232,20 @@ namespace Gonogo.KSP
                 }
                 foreach (var engine in part.FindModulesImplementing<ModuleEngines>())
                 {
-                    if (!engine.EngineIgnited || engine.flameout || !(step > 0.0))
-                    {
-                        continue;
-                    }
                     foreach (var propellant in engine.propellants)
                     {
+                        var use = RunningFlow.Propellant(
+                            propellant.currentRequirement,
+                            engine.EngineIgnited,
+                            engine.flameout,
+                            engine.finalThrust,
+                            TimeWarp.fixedDeltaTime);
+                        if (!(use > 0.0))
+                        {
+                            continue;
+                        }
                         draw.TryGetValue(propellant.id, out var so);
-                        draw[propellant.id] = so + propellant.currentRequirement / step;
+                        draw[propellant.id] = so + use;
                     }
                 }
             }

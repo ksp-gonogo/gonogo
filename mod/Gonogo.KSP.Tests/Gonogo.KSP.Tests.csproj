@@ -53,6 +53,7 @@
     <!-- HeldFlightModel.cs holds the last flight model read and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\HeldFlightModel.cs" />
     <Compile Include="..\Gonogo.KSP\PitchPlaneAngle.cs" />
+    <Compile Include="..\Gonogo.KSP\RunningFlow.cs" />
 
     <!-- AtmosphereHeating.cs does the sun and latitude geometry of the air temperature offset and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\AtmosphereHeating.cs" />
