@@ -36,6 +36,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { getPredictionModels } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
+  figureField,
   type LiveRunState,
   onLiveRunAskedPast,
   onLiveRunRead,
@@ -1031,22 +1032,46 @@ export function startLiveRun(context: LiveRunContext): () => void {
             const name =
               row.entryKey === undefined ? "" : entry?.[row.entryKey];
             if (typeof name !== "string" || validAt === undefined) continue;
-            const field = entry?.[row.field];
-            const read = num(
-              typeof field === "object" &&
-                field !== null &&
-                "in" in field &&
-                typeof field.in === "function"
-                ? field.in(row.unit)
-                : field,
-            );
-            const modelled = current?.storeAt?.(
-              validAt,
-              typeof row.store === "function" ? row.store(name) : row.store,
-            );
-            if (read === undefined || modelled === undefined) continue;
-            const figure = publishedFigure(topic, row.field);
-            out[figure] = Math.max(out[figure] ?? 0, Math.abs(read - modelled));
+            const places: { value: unknown; store: string }[] = [];
+            if (row.within === undefined) {
+              places.push({
+                value: entry?.[row.field],
+                store:
+                  typeof row.store === "function"
+                    ? row.store(name, "")
+                    : row.store,
+              });
+            } else {
+              const items = entry?.[row.within.list];
+              for (const item of Array.isArray(items) ? items : []) {
+                const itemName = item?.[row.within.key];
+                if (typeof itemName !== "string") continue;
+                places.push({
+                  value: item[row.field],
+                  store:
+                    typeof row.store === "function"
+                      ? row.store(name, itemName)
+                      : row.store,
+                });
+              }
+            }
+            for (const { value: field, store } of places) {
+              const read = num(
+                typeof field === "object" &&
+                  field !== null &&
+                  "in" in field &&
+                  typeof field.in === "function"
+                  ? field.in(row.unit)
+                  : field,
+              );
+              const modelled = current?.storeAt?.(validAt, store);
+              if (read === undefined || modelled === undefined) continue;
+              const figure = publishedFigure(topic, figureField(row));
+              out[figure] = Math.max(
+                out[figure] ?? 0,
+                Math.abs(read - modelled),
+              );
+            }
           }
         }
         return out as Residuals;

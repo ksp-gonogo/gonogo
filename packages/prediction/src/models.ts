@@ -459,6 +459,8 @@ export class ModelRun {
     plan: readonly PlanStep[] = [],
     /** The game's display name of each resource, by its name. */
     names: Readonly<Record<string, string>> = {},
+    /** The game time the run starts at, which the models' own game times are measured from. */
+    startUt = 0,
   ) {
     this.parts = parts;
     this.settles = plan.flatMap((step, i) => {
@@ -538,7 +540,20 @@ export class ModelRun {
           this.ignitionsLeft.set(rule.partId, rule.ignitions);
       }
     this.roll = new Sequence(ullageDraw ?? 0.5);
+    for (const m of inForce)
+      for (const e of m.environmentEvents ?? []) {
+        this.environmentCount++;
+        this.events.push({
+          t: e.atUt - startUt,
+          kind: "environment",
+          text: e.kind,
+          environment: { id: e.id, kind: e.kind },
+          passing: true,
+        });
+      }
   }
+
+  private environmentCount = 0;
 
   /** True when a resource rate runs only through a kind of plan step, so the run must say which step it is in. */
   get followsPlan(): boolean {
@@ -552,6 +567,7 @@ export class ModelRun {
       this.processes.length > 0 ||
       this.rules.size > 0 ||
       this.conditions.length > 0 ||
+      this.environmentCount > 0 ||
       this.controlRules.length > 0
     );
   }
@@ -1052,7 +1068,7 @@ export class ModelRun {
       else this.kept.delete(c.id);
       const began = this.since.get(c.id);
       const building = builds(c);
-      if (building) this.build(c, step, dt);
+      if (building) this.build(live, c, step, dt);
       if (
         !building &&
         c.followedBy &&
@@ -1215,7 +1231,12 @@ export class ModelRun {
    * not known while the condition holds leaves the amount not known from then
    * on, since a factor of 0 would read as recovery.
    */
-  private build(c: PredictionCondition, step: ModelStep, dt: number): void {
+  private build(
+    live: LiveCraft,
+    c: PredictionCondition,
+    step: ModelStep,
+    dt: number,
+  ): void {
     const after = c.followedBy;
     if (
       !after ||
@@ -1249,6 +1270,12 @@ export class ModelRun {
       ranged ? WARP_STEP_MAX_SECONDS : known,
     );
     this.built.set(c.id, early.value);
+    /* The level is written as a share of the store's capacity, so a store sized to the arrival holds the amount that has built. */
+    if (after.store)
+      live.setStoreAmount(
+        after.store,
+        early.value * live.capacityOf(after.store),
+      );
     let late = early;
     if (ranged) {
       late = this.advanceBuilt(

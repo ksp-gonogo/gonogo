@@ -514,6 +514,12 @@ export class LiveCraft {
     });
   }
 
+  /** Sets a store a model declared to hold `amount` units, within its capacity. A resource with no such store is left as it is. */
+  setStoreAmount(resource: string, amount: number): void {
+    const store = this.stores.get(resource);
+    if (store) store.amount = Math.min(Math.max(amount, 0), store.capacity);
+  }
+
   /** Units of the resource the craft can hold. */
   capacityOf(resource: string): number {
     let sum = this.stores.get(resource)?.capacity ?? 0;

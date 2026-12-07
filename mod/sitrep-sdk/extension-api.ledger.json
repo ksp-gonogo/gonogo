@@ -41857,6 +41857,22 @@
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
       },
       {
+        "key": "sitrep-sdk . EnvironmentEvent",
+        "note": "An event around the vessel that a model places at a known game time, for the prediction and its read"
+      },
+      {
+        "key": "sitrep-sdk . EnvironmentEvent#atUt",
+        "note": "The game time of an environment event"
+      },
+      {
+        "key": "sitrep-sdk . EnvironmentEvent#id",
+        "note": "The model's id for an environment event"
+      },
+      {
+        "key": "sitrep-sdk . EnvironmentEvent#kind",
+        "note": "The model's own word for the kind of an environment event"
+      },
+      {
         "key": "sitrep-sdk . EphemerisState",
         "note": "A body's position and velocity relative to its parent, as the provider answered it"
       },
@@ -42595,6 +42611,10 @@
       {
         "key": "sitrep-sdk . PilotEvent#ends?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotEvent#environment?",
+        "note": "The model's id and kind for an environment event"
       },
       {
         "key": "sitrep-sdk . PilotEvent#givenBy?",
@@ -43697,6 +43717,10 @@
         "note": "The share of a consequence already built when the flight begins"
       },
       {
+        "key": "sitrep-sdk . PredictionConsequence#store?",
+        "note": "The store that holds the share of a consequence built, so a published field can read it"
+      },
+      {
         "key": "sitrep-sdk . PredictionConsequence#tone?",
         "note": "The tone of the arrival mark, a failure unless it says caution"
       },
@@ -43859,6 +43883,22 @@
       {
         "key": "sitrep-sdk . PredictionEnvironment#survivalTemperature",
         "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironmentEvent",
+        "note": "An event around the vessel that a model places at a known game time, for the prediction and its read"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironmentEvent#atUt",
+        "note": "The game time of an environment event"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironmentEvent#id",
+        "note": "The model's id for an environment event"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironmentEvent#kind",
+        "note": "The model's own word for the kind of an environment event"
       },
       {
         "key": "sitrep-sdk . PredictionFactor",
@@ -44085,6 +44125,10 @@
         "note": "What the prediction needs to work out the surroundings temperature for a temperature-difference recipe"
       },
       {
+        "key": "sitrep-sdk . PredictionModel#environmentEvents?",
+        "note": "The environment events a model places on the prediction's timeline"
+      },
+      {
         "key": "sitrep-sdk . PredictionModel#gaps?",
         "note": "What the model leaves out, listed beside the prediction's own gaps"
       },
@@ -44267,6 +44311,10 @@
       {
         "key": "sitrep-sdk . PredictionPublishedField#unit",
         "note": "New: one Topic field read from a prediction model's store (unit)"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPublishedField#within?",
+        "note": "A published field can be one of the items of a list inside each entry, such as a kerbal's rules"
       },
       {
         "key": "sitrep-sdk . PredictionResourceRate",
@@ -45471,6 +45519,10 @@
       {
         "key": "sitrep-sdk . useBodyEphemerisRevision",
         "note": "Re-renders on each new provider answer about the bodies, for memos placing bodies"
+      },
+      {
+        "key": "sitrep-sdk . useEnvironmentEvents",
+        "note": "Reads when the prediction places each environment event, such as a storm arriving"
       },
       {
         "key": "sitrep-sdk . useModes",
@@ -46753,6 +46805,10 @@
         "note": "Reached through setPlanningPilotEvents, which takes these events"
       },
       {
+        "key": "sitrep-sdk ./registry ~PilotEvent#environment?",
+        "note": "The model's id and kind for an environment event"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PilotEvent#givenBy?",
         "note": "Reached through setPlanningPilotEvents, which takes these events"
       },
@@ -47385,6 +47441,10 @@
         "note": "The share of a consequence already built when the flight begins"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#store?",
+        "note": "The store that holds the share of a consequence built, so a published field can read it"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionConsequence#tone?",
         "note": "The tone of the arrival mark, a failure unless it says caution"
       },
@@ -47563,6 +47623,22 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionEnvironment#survivalTemperature",
         "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironmentEvent",
+        "note": "An event around the vessel that a model places at a known game time, for the prediction and its read"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironmentEvent#atUt",
+        "note": "The game time of an environment event"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironmentEvent#id",
+        "note": "The model's id for an environment event"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironmentEvent#kind",
+        "note": "The model's own word for the kind of an environment event"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionFactor",
@@ -47789,6 +47865,10 @@
         "note": "What the prediction needs to work out the surroundings temperature for a temperature-difference recipe"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionModel#environmentEvents?",
+        "note": "The environment events a model places on the prediction's timeline"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModel#gaps?",
         "note": "Reached from getPredictionModels on /registry: what the model leaves out, listed beside the prediction's own gaps"
       },
@@ -47983,6 +48063,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionPublishedField#unit",
         "note": "New: one Topic field read from a prediction model's store (unit)"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField#within?",
+        "note": "A published field can be one of the items of a list inside each entry, such as a kerbal's rules"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionResourceRate",
@@ -49293,6 +49377,10 @@
         "note": "New: the id of the condition a model states, on an event of the run that a condition begins"
       },
       {
+        "key": "sitrep-sdk ./spine LiveRunEvent#environment?",
+        "note": "The model's id and kind for an environment event"
+      },
+      {
         "key": "sitrep-sdk ./spine LiveRunEvent#kind",
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
       },
@@ -50203,6 +50291,10 @@
       {
         "key": "sitrep-sdk ./spine exitScreenMode",
         "note": "Takes this screen out of the mode it entered by itself"
+      },
+      {
+        "key": "sitrep-sdk ./spine figureField",
+        "note": "Names the figure a run measures a published field by, with its list when it has one"
       },
       {
         "key": "sitrep-sdk ./spine figuresAtColumns",
@@ -51791,6 +51883,10 @@
       {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#condition?",
         "note": "New: the id of the condition a model states, on an event of the run that a condition begins"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#environment?",
+        "note": "The model's id and kind for an environment event"
       },
       {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#kind",

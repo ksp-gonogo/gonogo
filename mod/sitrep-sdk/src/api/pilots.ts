@@ -82,9 +82,13 @@ export interface PilotEvent {
     /** A model's condition began or ended, or is projected to begin past the end of the flight. */
     | "condition"
     /** An engine did not light. */
-    | "ignition";
+    | "ignition"
+    /** Something around the craft that a model places at a known time, such as a storm arriving. */
+    | "environment";
   /** The words the Timeline shows for the mark. */
   text: string;
+  /** For an `"environment"` event: the model's id for it and its kind. */
+  environment?: { id: string; kind: string };
   /** For a `"condition"` event: the id of the model condition it is about. */
   condition?: string;
   /** For a `"condition"` event: true when it is the consequence that follows a condition, such as the crew lost after a supply runs out. */

@@ -655,6 +655,7 @@ export {
   type PredictionEffect,
   type PredictionEngineRule,
   type PredictionEnvironment,
+  type PredictionEnvironmentEvent,
   type PredictionFactor,
   type PredictionGap,
   type PredictionGate,

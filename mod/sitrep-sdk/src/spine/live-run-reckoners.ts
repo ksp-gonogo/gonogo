@@ -14,7 +14,7 @@ import {
   liveRunForReading,
   noteLiveRunAskedPast,
 } from "./live-run";
-import { publishedFigure } from "./live-run-relay";
+import { figureField, publishedFigure } from "./live-run-relay";
 import {
   instantOfLiveRun,
   type RunInstant,
@@ -716,8 +716,20 @@ function publishedFor(topic: string): PredictionPublishedField[] {
   );
 }
 
-const storeOf = (row: PredictionPublishedField, entry: string) =>
-  typeof row.store === "function" ? row.store(entry) : row.store;
+const storeOf = (row: PredictionPublishedField, entry: string, item = "") =>
+  typeof row.store === "function" ? row.store(entry, item) : row.store;
+
+/** `of` with the value at `path` replaced, copying only what lies on the way. */
+function withAt(of: unknown, path: readonly string[], value: unknown): unknown {
+  const [head, ...rest] = path;
+  if (head === undefined) return value;
+  if (Array.isArray(of))
+    return of.map((item, index) =>
+      String(index) === head ? withAt(item, rest, value) : item,
+    );
+  const here = (of ?? {}) as Readonly<Record<string, unknown>>;
+  return { ...here, [head]: withAt(here[head], rest, value) };
+}
 
 const record = (v: unknown): Readonly<Record<string, unknown>> | undefined =>
   v !== null && typeof v === "object"
@@ -766,14 +778,30 @@ function registerPublished(topic: TopicId, owner: string): void {
           const name =
             row.entryKey === undefined ? "" : record(of)?.[row.entryKey];
           if (typeof name !== "string") return;
-          const at = run.storeAt?.(ut, storeOf(row, name));
-          if (at !== undefined) out.set(path, { row, at });
+          if (row.within === undefined) {
+            const at = run.storeAt?.(ut, storeOf(row, name));
+            if (at !== undefined) out.set(path, { row, at });
+            return;
+          }
+          const items = record(of)?.[row.within.list];
+          if (!Array.isArray(items)) return;
+          items.forEach((item, index) => {
+            const itemName = record(item)?.[row.within?.key ?? ""];
+            if (typeof itemName !== "string") return;
+            const at = run.storeAt?.(ut, storeOf(row, name, itemName));
+            if (at !== undefined)
+              out.set(`${path}.${row.within?.list}.${index}.${row.field}`, {
+                row,
+                at,
+              });
+          });
         };
         for (const row of rows) {
-          if (entries === undefined) read(row.field, row, payload);
+          const field = row.within ? "" : row.field;
+          if (entries === undefined) read(field, row, payload);
           else
             entries.forEach((entry, index) => {
-              read(`${index}.${row.field}`, row, entry);
+              read(`${index}${field ? `.${field}` : ""}`, row, entry);
             });
         }
         return out;
@@ -791,23 +819,17 @@ function registerPublished(topic: TopicId, owner: string): void {
         modelled: fields(modelled),
         reckon: (ut) => {
           const now = held(ut);
-          const set = (path: string, of: unknown, field: string) => {
-            const at = modelled.includes(path) ? now.get(path) : undefined;
-            return at === undefined
-              ? of
-              : { ...record(of), [field]: dynamicValue(at.row.unit, at.at) };
-          };
-          if (entries !== undefined)
-            return entries.map((entry, index) =>
-              rows.reduce<unknown>(
-                (out, row) => set(`${index}.${row.field}`, out, row.field),
-                entry,
-              ),
-            );
-          return rows.reduce<unknown>(
-            (out, row) => set(row.field, out, row.field),
-            payload,
-          );
+          let out: unknown = payload;
+          for (const path of modelled) {
+            const at = now.get(path);
+            if (at !== undefined)
+              out = withAt(
+                out,
+                path.split("."),
+                dynamicValue(at.row.unit, at.at),
+              );
+          }
+          return out;
         },
         bandAt: (ut) => {
           const spread = run.spreadAt(ut) as
@@ -819,7 +841,7 @@ function registerPublished(topic: TopicId, owner: string): void {
           for (const path of modelled) {
             const at = now.get(path);
             if (at === undefined) continue;
-            const half = spread[publishedFigure(topic, at.row.field)];
+            const half = spread[publishedFigure(topic, figureField(at.row))];
             if (half === undefined) continue;
             bands[path] = {
               value: dynamicValue(at.row.unit, at.at),
