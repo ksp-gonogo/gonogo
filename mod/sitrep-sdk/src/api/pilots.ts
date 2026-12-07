@@ -91,6 +91,8 @@ export interface PilotEvent {
   environment?: { id: string; kind: string };
   /** For a `"condition"` event: the id of the model condition it is about. */
   condition?: string;
+  /** For a `"condition"` event about one thing on the craft: that thing's name as the game gives it, such as the title of the part that overheats. */
+  subject?: string;
   /** For a `"condition"` event: true when it is the consequence that follows a condition, such as the crew lost after a supply runs out. */
   consequence?: boolean;
   /** For a `"condition"` event: true when it is projected past the end of the flight rather than flown. */
