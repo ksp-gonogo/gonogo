@@ -231,6 +231,74 @@ describe("a span between two recorded samples", () => {
     expect(gap.band).toBeUndefined();
   });
 
+  describe("on one orbit on rails", () => {
+    let flights = 0;
+    const flyCounted = () => {
+      unset();
+      unset = flySpansOn(keplerSource, (flyer) => (ask) => {
+        flights++;
+        return flyer(ask);
+      });
+    };
+    beforeEach(() => {
+      flights = 0;
+      flyCounted();
+    });
+    const KEY = "vessel.flight.altitudeAsl";
+    const withSamples = (at: readonly number[]) => {
+      const s = storeOf();
+      for (const t of at)
+        s.ingest(
+          "vessel.flight",
+          point("vessel.flight", t, { altitudeAsl: 1 }),
+        );
+      return s;
+    };
+    const judged = (s: TimelineStore, from: number, to: number) => {
+      const [before, after] = s.sampleRange<unknown>(KEY, from, to) ?? [];
+      if (!before || !after) throw new Error("the span needs both samples");
+      return s.gapModel(KEY, before, after);
+    };
+    const ends = [UT + 200, UT + 1400, UT + 2600, UT + 3800];
+    const spans = ends.slice(1).map((to, i) => [ends[i], to] as const);
+    const flownTogether = async () => {
+      const together = withSamples(ends);
+      const readAll = () => {
+        together.beginFrame();
+        return spans.map(([from, to]) => judged(together, from, to));
+      };
+      readAll();
+      let grouped: (GapModel | undefined)[] = [];
+      await vi.waitFor(() => {
+        grouped = readAll();
+        for (const gap of grouped) expect(gap?.carried).toBe(true);
+      });
+      return grouped;
+    };
+
+    it("are flown as one run, which answers each as flying it alone does", async () => {
+      const grouped = await flownTogether();
+      expect(flights).toBe(1);
+      for (const [i, [from, to]] of spans.entries()) {
+        /* A flyer set afresh holds nothing, so the span is flown alone. */
+        flyCounted();
+        const alone = await carried(withSamples([from, to]), KEY, from, to);
+        expect(magnitudes(grouped[i])).toEqual(magnitudes(alone));
+      }
+      expect(flights).toBe(1 + spans.length);
+    });
+
+    it("answer a later span from the run already flown past them, with no flight of its own", async () => {
+      await flownTogether();
+      const from = UT + 3800;
+      const to = UT + 5000;
+      const later = withSamples([from, to]);
+      later.beginFrame();
+      expect(judged(later, from, to)?.carried).toBe(true);
+      expect(flights).toBe(1);
+    });
+  });
+
   it("within one orbit carries no swing", async () => {
     const gap = await spanOf(storeOf(), UT, UT + 0.9 * PERIOD);
     if (!gap?.carried) throw new Error("the span was not carried");

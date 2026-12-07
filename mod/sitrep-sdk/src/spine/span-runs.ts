@@ -1,5 +1,7 @@
+import { Quality } from "../__generated__/contract";
 import { PerfBudget } from "../perf/PerfBudget";
 import type { TimelinePoint } from "../timeline";
+import { isValue } from "../unit-system/value";
 import type { LiveRun } from "./live-run";
 import { bumpReckonerGeneration } from "./reckoner-generation";
 
@@ -71,7 +73,18 @@ type Held =
 const ASKING: Held = { kind: "asking" };
 
 const held = new Map<string, Held>();
-let waiting: { key: string; ask: SpanAsk }[] = [];
+/** The most runs flown on rails kept to answer later spans on the same orbit. */
+const MOST_ON_RAILS = 8;
+/** Runs flown on rails, by the statement of the orbit they were flown on, newest last. */
+let onRails: { statement: string; run: LiveRun }[] = [];
+/** Spans waiting to be flown, by key, and runs flown ahead of a chart on rails, which no span is waiting on yet and carry none. */
+let waiting: { key: string | undefined; ask: SpanAsk }[] = [];
+/** Runs on rails being flown, each with the spans it will answer. */
+let flying: { keys: string[]; ask: SpanAsk; statement: string }[] = [];
+/** The latest close asked, with when it was first asked on the monotonic clock, over about the last second. */
+let closes: { ut: number; at: number }[] = [];
+/** Milliseconds the last run took to fly. */
+let flightMs = 0;
 let inFlight = 0;
 let lastAskAt = Number.NEGATIVE_INFINITY;
 let paced = false;
@@ -96,6 +109,10 @@ export function setSpanFlyer(next: SpanFlyer | undefined): () => void {
   flyerGeneration++;
   held.clear();
   waiting = [];
+  onRails = [];
+  flying = [];
+  closes = [];
+  flightMs = 0;
   changed();
   return () => {
     if (flyer === next) setSpanFlyer(undefined);
@@ -122,6 +139,206 @@ function hold(key: string, value: Held): void {
   }
 }
 
+/* The elements that fix a conic; the patches' own start and end times move with every restatement. */
+const ORBIT_ELEMENTS = [
+  "referenceBodyIndex",
+  "sma",
+  "ecc",
+  "inc",
+  "lan",
+  "argPe",
+  "meanAnomalyAtEpoch",
+  "epoch",
+  "mu",
+] as const;
+
+/* What a craft on rails is flown from that stays the same while it coasts. Its flight, controls and attitude cannot change its path on rails, and its flight restates its place on every sample. */
+const RAILS_CRAFT_TOPICS = [
+  "vessel.parts",
+  "vessel.flightModel",
+  "vessel.structure",
+  "vessel.identity",
+  "trackingStation.bodies",
+  "system.uplink.pending",
+  "dv.stages",
+] as const;
+
+const written = new WeakMap<object, string>();
+
+/** A payload as JSON, written once for each payload object. */
+function writtenOf(payload: unknown): string {
+  if (typeof payload !== "object" || payload === null)
+    return JSON.stringify(payload) ?? "";
+  let text = written.get(payload);
+  if (text === undefined) {
+    text = JSON.stringify(payload) ?? "";
+    written.set(payload, text);
+  }
+  return text;
+}
+
+function elementsOf(orbit: unknown): string | undefined {
+  if (typeof orbit !== "object" || orbit === null) return undefined;
+  const fields = orbit as Record<string, unknown>;
+  const figures = ORBIT_ELEMENTS.map((name) => {
+    const field = fields[name];
+    return isValue(field) ? field.magnitude : field;
+  });
+  return figures.every((figure) => typeof figure === "number")
+    ? figures.join(",")
+    : undefined;
+}
+
+/**
+ * What a span on rails is flown from, written so that two spans opened on the
+ * same orbit by the same craft write the same, or `undefined` for a span the
+ * craft was not on rails when it opened. A run flown from one such span is the
+ * run every other one would be flown on.
+ */
+function railsStatementOf(ask: SpanAsk): string | undefined {
+  const orbit = ask.readings["vessel.orbit"];
+  if (!orbit || orbit.meta.quality !== Quality.OnRails) return undefined;
+  const elements = elementsOf(orbit.payload);
+  if (elements === undefined) return undefined;
+  const target = ask.readings["vessel.target"]?.payload as
+    | { vesselId?: unknown; bodyIndex?: unknown; orbit?: unknown }
+    | null
+    | undefined;
+  const aimedAt = target
+    ? `${String(target.vesselId)}/${String(target.bodyIndex)}/${elementsOf(target.orbit) ?? "?"}`
+    : "";
+  return [
+    orbit.meta.source,
+    orbit.epoch,
+    elements,
+    aimedAt,
+    ...RAILS_CRAFT_TOPICS.map((topic) =>
+      writtenOf(ask.readings[topic]?.payload),
+    ),
+  ].join("\0");
+}
+
+/** A run already flown on rails that covers `ask` from its opening to its close. */
+function onRailsAcross(ask: SpanAsk): LiveRun | undefined {
+  if (onRails.length === 0) return undefined;
+  const statement = railsStatementOf(ask);
+  if (statement === undefined) return undefined;
+  for (let i = onRails.length - 1; i >= 0; i--) {
+    const { run } = onRails[i];
+    if (
+      onRails[i].statement === statement &&
+      run.startUt <= ask.fromUt &&
+      run.endUt >= ask.toUt
+    )
+      return run;
+  }
+  return undefined;
+}
+
+/** Over how many milliseconds the closes asked are timed to find how fast a chart moves. */
+const CLOSES_OVER_MS = 1000;
+
+function closeAsked(ut: number): void {
+  const now = performance.now();
+  if (ut <= (closes.at(-1)?.ut ?? Number.NEGATIVE_INFINITY)) return;
+  closes.push({ ut, at: now });
+  while (closes.length > 2 && now - closes[0].at > CLOSES_OVER_MS)
+    closes.shift();
+}
+
+/** Game seconds the game moves on by in a millisecond at its fastest warp, 100000x. */
+const FASTEST_CLOSES_PER_MS = 100;
+
+/** Game seconds the closes asked move on by in each millisecond, at most the game's fastest warp, or 0 before they have been timed. */
+function closesPerMs(): number {
+  const first = closes[0];
+  const last = closes.at(-1);
+  if (!first || !last || last.at - first.at < ASK_SPACING_MS) return 0;
+  return Math.min(
+    (last.ut - first.ut) / (last.at - first.at),
+    FASTEST_CLOSES_PER_MS,
+  );
+}
+
+/** A run on rails being flown that will cover `ask` from its opening to its close, so the span is answered from it when it lands. */
+function flyingAcross(ask: SpanAsk): { keys: string[] } | undefined {
+  if (flying.length === 0) return undefined;
+  const statement = railsStatementOf(ask);
+  if (statement === undefined) return undefined;
+  return flying.find(
+    (flight) =>
+      flight.statement === statement &&
+      flight.ask.fromUt <= ask.fromUt &&
+      flight.ask.toUt >= ask.toUt,
+  );
+}
+
+function keysOf(entries: readonly { key: string | undefined }[]): string[] {
+  return entries.flatMap(({ key }) => (key === undefined ? [] : [key]));
+}
+
+/** Game seconds a chart moves on by while two runs are flown one after the other. */
+function leadUt(): number {
+  return 2 * closesPerMs() * (flightMs + ASK_SPACING_MS);
+}
+
+/**
+ * Sends for the run on past `run`, flown from the span `ask` it answered,
+ * once a chart is within {@link leadUt} of its end, so the spans the chart
+ * draws next are flown before it reaches them. Nothing is sent where a run
+ * that far on is already being flown or waiting to be.
+ */
+function flyAheadOf(ask: SpanAsk, run: LiveRun): void {
+  if (run.endUt - ask.toUt > leadUt()) return;
+  const statement = railsStatementOf(ask);
+  if (statement === undefined) return;
+  const beyond = (other: SpanAsk) =>
+    other.toUt > run.endUt && railsStatementOf(other) === statement;
+  if (flying.some((flight) => beyond(flight.ask))) return;
+  if (waiting.some((entry) => beyond(entry.ask))) return;
+  waiting.push({ key: undefined, ask: { ...ask, toUt: run.endUt } });
+  queueMicrotask(flyNext);
+}
+
+/**
+ * The waiting spans flown with `first`: every one opened on the same orbit as
+ * it, taken out of the queue, with the orbit they share. Flown alone where the
+ * craft was not on rails.
+ */
+function flownWith(first: { key: string | undefined; ask: SpanAsk }): {
+  keys: string[];
+  ask: SpanAsk;
+  statement?: string;
+} {
+  const statement = railsStatementOf(first.ask);
+  if (statement === undefined) return { keys: keysOf([first]), ask: first.ask };
+  const members = [first];
+  waiting = waiting.filter((entry) => {
+    if (railsStatementOf(entry.ask) !== statement) return true;
+    members.push(entry);
+    return false;
+  });
+  let earliest = first.ask;
+  let toUt = first.ask.toUt;
+  let widest = 0;
+  for (const { ask } of members) {
+    if (ask.fromUt < earliest.fromUt) earliest = ask;
+    toUt = Math.max(toUt, ask.toUt);
+    widest = Math.max(widest, ask.toUt - ask.fromUt);
+  }
+  /*
+   * Flown on past the last close by the widest of the spans, or by as far as
+   * the closes asked move on in two of these flights where that is further, so
+   * the spans a chart at warp draws next are flown before it draws them.
+   */
+  const past = Math.max(widest, leadUt());
+  return {
+    keys: keysOf(members),
+    ask: { ...earliest, toUt: toUt + past },
+    statement,
+  };
+}
+
 function flyNext(): void {
   const using = flyer;
   if (!using || paced || inFlight >= MOST_IN_FLIGHT || waiting.length === 0)
@@ -136,18 +353,39 @@ function flyNext(): void {
     return;
   }
   /* The span asked last is flown first: it is the one a chart just drew. */
-  const next = waiting.pop();
-  if (!next) return;
+  const last = waiting.pop();
+  if (!last) return;
+  /* Spans on rails on one orbit are flown as one run from the earliest of them past the last to close, which is the run each would be flown on alone. */
+  const next = flownWith(last);
   const generation = flyerGeneration;
+  const flight =
+    next.statement === undefined
+      ? undefined
+      : { keys: next.keys, ask: next.ask, statement: next.statement };
+  if (flight) flying.push(flight);
   inFlight++;
-  lastAskAt = performance.now();
+  const sentAt = performance.now();
+  lastAskAt = sentAt;
   SPAN_RUN_ASKS.record();
   using(next.ask)
     .catch(() => undefined)
     .then((run) => {
       inFlight--;
+      flightMs = performance.now() - sentAt;
       if (generation !== flyerGeneration) return;
-      hold(next.key, { kind: "flown", run });
+      flying = flying.filter((other) => other !== flight);
+      for (const key of next.keys) hold(key, { kind: "flown", run });
+      if (run && run.notKnown === undefined && next.statement !== undefined) {
+        onRails.push({ statement: next.statement, run });
+        if (onRails.length > MOST_ON_RAILS) onRails.shift();
+        /* Spans that opened on this orbit while it was being flown are answered from it rather than flown again. */
+        waiting = waiting.filter((entry) => {
+          const across = onRailsAcross(entry.ask);
+          if (across && entry.key !== undefined)
+            hold(entry.key, { kind: "flown", run: across });
+          return !across;
+        });
+      }
       changed();
     })
     .finally(flyNext);
@@ -166,11 +404,24 @@ export function spanRunFor(
   if (answer?.kind === "flown") return answer.run;
   if (answer?.kind === "asking") return "asking";
   if (!flyer) return undefined;
+  const asked = ask();
+  closeAsked(asked.toUt);
+  const flown = onRailsAcross(asked);
+  if (flown) {
+    hold(key, { kind: "flown", run: flown });
+    flyAheadOf(asked, flown);
+    return flown;
+  }
   hold(key, ASKING);
-  waiting.push({ key, ask: ask() });
+  const joined = flyingAcross(asked);
+  if (joined) {
+    joined.keys.push(key);
+    return "asking";
+  }
+  waiting.push({ key, ask: asked });
   while (waiting.length > MOST_WAITING) {
     const dropped = waiting.shift();
-    if (dropped) held.delete(dropped.key);
+    if (dropped?.key !== undefined) held.delete(dropped.key);
   }
   queueMicrotask(flyNext);
   return "asking";
