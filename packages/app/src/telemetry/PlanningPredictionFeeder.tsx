@@ -105,15 +105,24 @@ function streamOpen(store: Store): Promise<void> {
   });
 }
 
-/** Sends one ask to the game once the stream to it is open and the ask's turn comes, in the order asked. */
+/** Sends one ask to the game once the stream to it is open and the ask's turn comes, in the order asked, or ahead of the asks waiting without `first`. */
 async function inTurn<Reply>(
   store: Store,
   send: () => Promise<Reply>,
+  first = false,
 ): Promise<Reply> {
   await streamOpen(store);
-  await gameTurn();
+  await gameTurn(first);
   return send();
 }
+
+/**
+ * The most path requests out to the game at once for each certification. The
+ * game runs its commands one at a time, so a body ask sent behind many
+ * unanswered path requests waits for all of them; holding the paths to this
+ * keeps a body ask a few requests from its answer.
+ */
+export const PATH_REQUESTS_OUT = 2;
 
 /** The most places the game gives heights for in one call. */
 const PLACES_PER_CALL = 256;
@@ -194,13 +203,21 @@ function useGamePaths(): void {
     const sendGroup = async (
       asks: readonly CoastAsk[],
       certification: PropagationCertification,
+      /* Called once the client has given up on its reply, which may still come late. */
+      lost: () => void = () => {},
     ): Promise<readonly (CoastAnswer | undefined)[] | undefined> => {
       const reply = await logRefusalOnce(
         "system.trajectory.fromState",
         refusalsLogged,
         () =>
           answeredRead(
-            (args) => pathsNow.current.dangerouslySendWithoutInput(args),
+            (args) =>
+              pathsNow.current
+                .dangerouslySendWithoutInput(args)
+                .catch((error: unknown) => {
+                  lost();
+                  throw error;
+                }),
             () => pathsNow.current,
             statePathsReply,
             {
@@ -285,10 +302,15 @@ function useGamePaths(): void {
       logRefusalOnce("trackingStation.bodies.statesAt", refusalsLogged, () =>
         answeredRead(
           (args) =>
-            inTurn(store, () => {
-              BODY_ASKS_BUDGET.record();
-              return bodiesNow.current.dangerouslySendWithoutInput(args);
-            }),
+            /* A body ask is a few, and what the contacts and the bodies' places wait on, so it goes ahead of the paths. */
+            inTurn(
+              store,
+              () => {
+                BODY_ASKS_BUDGET.record();
+                return bodiesNow.current.dangerouslySendWithoutInput(args);
+              },
+              true,
+            ),
           () => bodiesNow.current,
           bodyStatesReply,
           {
@@ -306,11 +328,17 @@ function useGamePaths(): void {
       await streamOpen(store);
       await gameTurn();
     };
-    const askAnalytic = mergedAsks(turn, (asks: readonly CoastAsk[]) =>
-      sendGroup(asks, PropagationCertification.Unbounded),
+    const askAnalytic = mergedAsks(
+      turn,
+      (asks: readonly CoastAsk[], release) =>
+        sendGroup(asks, PropagationCertification.Unbounded, release),
+      PATH_REQUESTS_OUT,
     );
-    const askAccurate = mergedAsks(turn, (asks: readonly CoastAsk[]) =>
-      sendGroup(asks, PropagationCertification.Unspecified),
+    const askAccurate = mergedAsks(
+      turn,
+      (asks: readonly CoastAsk[], release) =>
+        sendGroup(asks, PropagationCertification.Unspecified, release),
+      PATH_REQUESTS_OUT,
     );
     const pairedBodies = pairBodyAsks(readBodies);
     setPathSource({
