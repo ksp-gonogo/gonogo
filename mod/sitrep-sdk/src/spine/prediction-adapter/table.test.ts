@@ -164,10 +164,7 @@ describe("a run's instant as Topic fields", () => {
       "dv.stages resources",
       "dv.stages stage",
       "vessel.control actionGroups",
-      "vessel.identity parentBodyIndex",
-      "vessel.identity situation",
       "vessel.orbit referenceBodyIndex",
-      "vessel.parts parts",
       "vessel.resources resources",
       "vessel.structure currentStage",
     ]);

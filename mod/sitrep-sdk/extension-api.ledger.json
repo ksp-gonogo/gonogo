@@ -49405,10 +49405,6 @@
         "note": "marks a placed target whose scene axes stand still over the run"
       },
       {
-        "key": "sitrep-sdk ./spine NEVER_RECKONABLE_FIELDS",
-        "note": "The fields of a Topic that can never be predicted although the rest of it can, such as the commanded state of vessel.control"
-      },
-      {
         "key": "sitrep-sdk ./spine ORBIT_STATES_ASKS",
         "note": "The budget for useOrbitStates' asks of the provider"
       },
@@ -49769,10 +49765,6 @@
         "note": "New: one instant of a prediction run as columns (partCount)"
       },
       {
-        "key": "sitrep-sdk ./spine RunInstant#parts?",
-        "note": "A run's instant gains the parts still on the craft, so vessel.parts is answered from the run"
-      },
-      {
         "key": "sitrep-sdk ./spine RunInstant#pitch?",
         "note": "New: one instant of a prediction run as columns (pitch)"
       },
@@ -49795,10 +49787,6 @@
       {
         "key": "sitrep-sdk ./spine RunInstant#rollInput?",
         "note": "New: one instant of a prediction run as columns (rollInput)"
-      },
-      {
-        "key": "sitrep-sdk ./spine RunInstant#situation?",
-        "note": "A run's instant gains the craft's situation, so vessel.identity is answered from the run"
       },
       {
         "key": "sitrep-sdk ./spine RunInstant#sma?",
@@ -54117,10 +54105,6 @@
       {
         "key": "sitrep-sdk ./spine DelayAuthority#observeEpoch",
         "note": "New method on DelayAuthority: tells it the timeline epoch of each frame so a revert with no craft drops the old craft's signal delay"
-      },
-      {
-        "key": "sitrep-sdk ./spine NEVER_RECKONABLE",
-        "note": "NEVER_RECKONABLE no longer lists vessel.attitude, vessel.control or vessel.structure, so useTelemetry reads them as a TopicReading with a reckoning rather than an UnmodelledReading"
       },
       {
         "key": "sitrep-sdk ./spine Reckoning",

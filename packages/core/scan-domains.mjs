@@ -57,6 +57,7 @@ export const SCAN_DOMAINS = {
   "src/published-barrel-collisions.test.ts": [SDK, UI_KIT, THEME],
   "src/published-design-doc-refs.test.ts": [SDK, UI_KIT, /^docs\//],
   "src/ratchet-base-ref.test.ts": [/^packages\/core\//],
+  "src/reckoning-candidates.test.ts": [MOD, RATCHET_LISTS],
   "src/replay-fixture-conformance.test.ts": [SDK, /^tests\/playwright\//],
   "src/scan-project-membership.test.ts": [/^packages\/core\//],
   "src/styleguide-boundary.test.ts": [/^packages\/sitrep-client\//, UI_KIT],

@@ -37,15 +37,10 @@ const steps: PlanStep[] = [
 /** What Planning adds to a Topic beside the run's own figures: the game's propagation fields, stated as a predicted flight has them. */
 const PLANNING_ONLY: Readonly<Record<string, readonly string[]>> = {
   "vessel.orbit": ["patches", "horizon"],
-  "vessel.identity": ["vesselId", "name", "vesselType", "launchUt"],
 };
 
 /** The columns the table reads that a live run does not carry: the craft's action groups are a fact of its readings, which the reckoning of `vessel.control` leaves as received. */
-const NOT_LIVE_YET: readonly RunColumn[] = [
-  "actionGroups",
-  "parts",
-  "situation",
-];
+const NOT_LIVE_YET: readonly RunColumn[] = ["actionGroups"];
 
 /** Columns of the table this flight has nothing to say for: it has no target, no route home and no turn onto the game's axes. */
 const NOT_IN_THIS_FLIGHT: readonly RunColumn[] = [

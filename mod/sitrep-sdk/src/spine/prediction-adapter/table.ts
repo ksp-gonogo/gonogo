@@ -64,8 +64,6 @@ const OBSERVED = "a fact of the reading the run is flown from, not of the run";
 
 /** The Topics a prediction run answers fields of. */
 export const PREDICTED_TOPICS = [
-  "vessel.identity",
-  "vessel.parts",
   "vessel.flight",
   "vessel.orbit",
   "vessel.orbit.truth",
@@ -95,21 +93,6 @@ export type PredictedTopic = (typeof PREDICTED_TOPICS)[number];
 export const PREDICTION_FIELDS: {
   readonly [Topic in PredictedTopic]: TopicRows<Topic>;
 } = {
-  "vessel.identity": {
-    vesselId: not(OBSERVED),
-    name: not(OBSERVED),
-    vesselType: not(OBSERVED),
-    situation: from("situation"),
-    parentBodyIndex: from("referenceBodyIndex"),
-    launchUt: not(
-      "the run states when the craft launched only through the plan that flies it",
-    ),
-    meta: META,
-  },
-  "vessel.parts": {
-    parts: from("parts"),
-    meta: META,
-  },
   "vessel.flight": {
     latitude: from("latitude", "°"),
     longitude: from("longitude", "°"),
