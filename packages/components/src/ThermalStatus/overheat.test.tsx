@@ -29,6 +29,7 @@ function overheatsAt(...at: number[]): LiveRun {
       kind: "condition" as const,
       ut,
       text: n === 0 ? "Mk1 Command Pod overheats" : "Mk16 Parachute overheats",
+      subject: n === 0 ? "Mk1 Command Pod" : "Mk16 Parachute",
       condition: "overheat",
     })),
     stateAt: () => undefined,
@@ -59,14 +60,17 @@ function mount(instanceId: string, h = 7) {
 }
 
 describe("ThermalStatus: the live run's predicted overheat", () => {
-  it("names the first part the run has overheating and how long until it does", async () => {
+  it("names the first part the run has overheating and how long until it does, marked modelled", async () => {
     setLiveRun(overheatsAt(1042, 1100));
     const container = mount("therm-overheat");
     await waitFor(() =>
-      expect(visibleText(container)).toContain("Mk1 Command Pod overheats"),
+      expect(visibleText(container)).toContain("Overheating risk"),
     );
-    expect(visibleText(container)).toContain("in 42s");
+    expect(visibleText(container)).toContain("Mk1 Command Pod · 42s");
     expect(visibleText(container)).not.toContain("Mk16 Parachute");
+    expect(
+      container.querySelector('[data-reckoning-mark="modelled"]'),
+    ).not.toBeNull();
   });
 
   it("draws no overheat row when the run has none ahead", async () => {
@@ -75,12 +79,12 @@ describe("ThermalStatus: the live run's predicted overheat", () => {
     await waitFor(() =>
       expect(visibleText(container)).toContain("Heat Shield (2.5m)"),
     );
-    expect(visibleText(container)).not.toContain("overheats");
+    expect(visibleText(container)).not.toContain("Overheating risk");
   });
 
   it("skips an overheat the craft is already past", () => {
-    expect(nextOverheat(overheatsAt(990, 1100), 1000)?.text).toBe(
-      "Mk16 Parachute overheats",
+    expect(nextOverheat(overheatsAt(990, 1100), 1000)?.part).toBe(
+      "Mk16 Parachute",
     );
     expect(nextOverheat(overheatsAt(990), 1000)).toBeUndefined();
     expect(nextOverheat(undefined, 1000)).toBeUndefined();

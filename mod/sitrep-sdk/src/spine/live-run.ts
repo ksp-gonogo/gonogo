@@ -217,6 +217,8 @@ export interface LiveRunEvent {
   text?: string;
   /** The id a prediction model gave the condition that begins, such as `out-of-power`. Absent for a condition that ends. */
   condition?: string;
+  /** What the condition is about, for one about a single thing on the craft: its name as the game gives it, such as the title of the part that overheats. */
+  subject?: string;
 }
 
 /**
