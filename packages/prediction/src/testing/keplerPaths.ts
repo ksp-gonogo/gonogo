@@ -19,13 +19,8 @@ import type {
 const gravity = (pos: Vec3, mu: number): Vec3 =>
   scale(pos, -mu / length(pos) ** 3);
 
-/** Where one-body gravity plus the ask's thrust carries `from` at `at` by `to`, stepped as the stock provider steps it. */
-export function flyBurn(
-  ask: CoastAsk,
-  at: number,
-  from: State,
-  to: number,
-): State {
+/* One-body gravity plus the window's thrust, stepped as the stock provider steps it. */
+function flyBurn(ask: CoastAsk, at: number, from: State, to: number): State {
   const burn = ask.burn ?? [];
   let { pos, vel } = from;
   let t = at;
@@ -77,11 +72,7 @@ const MUN_ORBIT = elementsOf(
 );
 
 /** The ask read about the body it names, on the bodies' own conics, as the stock provider answers it. */
-function answerAbout(
-  ask: CoastAsk,
-  centre: number,
-  points: Points,
-): CoastAnswer {
+function answerAbout(ask: CoastAsk, centre: number): CoastAnswer {
   const sign =
     ask.bodyIndex === KERBIN_INDEX && centre === MUN_INDEX
       ? -1
@@ -89,9 +80,7 @@ function answerAbout(
         ? 1
         : 0;
   const own =
-    sign === 0
-      ? undefined
-      : answer({ ...ask, centreBodyIndex: undefined }, points);
+    sign === 0 ? undefined : answer({ ...ask, centreBodyIndex: undefined });
   if (!own || own.kind === "refused")
     return (
       own ?? {
@@ -116,43 +105,25 @@ function answerAbout(
   };
 }
 
-/** The indices of the first and last points an answer returns, of the whole spread the ask names. */
-interface Points {
-  first: number;
-  last: number;
-}
-
-/* The ask's points from `first` to `last`, each worked out only when it is returned or a burn needs it to step on from. */
-function answer(ask: CoastAsk, points: Points): CoastAnswer {
+function answer(ask: CoastAsk): CoastAnswer {
   if (
     ask.centreBodyIndex !== undefined &&
     ask.centreBodyIndex !== ask.bodyIndex
   )
-    return answerAbout(ask, ask.centreBodyIndex, points);
+    return answerAbout(ask, ask.centreBodyIndex);
   const count = Math.max(2, ask.maxPoints);
   const start: State = { pos: ask.pos, vel: ask.vel };
   /* A coast's points start where the ask says, spread in time whatever spacing it asks for. */
   const from = ask.burn ? ask.ut : (ask.fromUt ?? ask.ut);
-  const utOf = (i: number) =>
-    i === 0 ? from : from + ((ask.toUt - from) * i) / (count - 1);
-  const last = Math.min(points.last, count - 1);
-  const states: ({ ut: number } & State)[] = [];
-  if (ask.burn) {
-    let at = from;
-    let state = start;
-    for (let i = 0; i <= last; i++) {
-      const ut = utOf(i);
-      if (i > 0) state = flyBurn(ask, at, state, ut);
-      at = ut;
-      if (i >= points.first) states.push({ ut, ...state });
-    }
-  } else {
-    const along = coastFrom(start, ask.mu);
-    for (let i = points.first; i <= last; i++) {
-      const ut = utOf(i);
-      const dt = ut - ask.ut;
-      states.push({ ut, ...(dt === 0 ? start : along(dt)) });
-    }
+  const first = from === ask.ut ? start : coast(start, ask.mu, from - ask.ut);
+  const states = [{ ut: from, ...first }];
+  let last = first;
+  for (let i = 1; i < count; i++) {
+    const ut = from + ((ask.toUt - from) * i) / (count - 1);
+    last = ask.burn
+      ? flyBurn(ask, states[i - 1].ut, last, ut)
+      : coast(start, ask.mu, ut - ask.ut);
+    states.push({ ut, ...last });
   }
   return {
     kind: ask.burn ? "integrated" : "analytic",
@@ -163,10 +134,15 @@ function answer(ask: CoastAsk, points: Points): CoastAnswer {
 
 /* Only the points the ask names, as the game sends them. */
 function windowed(ask: CoastAsk): CoastAnswer {
-  return answer(ask, {
-    first: ask.firstPoint ?? 0,
-    last: ask.lastPoint ?? Number.POSITIVE_INFINITY,
-  });
+  const whole = answer(ask);
+  if (whole.kind === "refused") return whole;
+  return {
+    ...whole,
+    states: whole.states.slice(
+      ask.firstPoint ?? 0,
+      ask.lastPoint === undefined ? undefined : ask.lastPoint + 1,
+    ),
+  };
 }
 
 /** A stand-in for the stock Kepler provider, for tests that fly without the game. */
@@ -177,13 +153,9 @@ export const keplerPaths: CoastSource = {
 /** The stand-in's answer for a search's candidate coast about a body of `mu`, by body name. */
 export const keplerCoast =
   (muOf: (body: string) => number): CoastReader =>
-  async (body, s, t) => {
-    const along = coastFrom(s, muOf(body));
-    return (at) => {
-      const dt = at - t;
-      return dt === 0 ? s : along(dt);
-    };
-  };
+  async (body, s, t) =>
+  (at) =>
+    coast(s, muOf(body), at - t);
 
 /** The stand-in as a whole provider, placing the bodies on their listed orbits as the stock provider does. */
 export const keplerSource: PathSource = {
@@ -218,17 +190,10 @@ export const keplerSource: PathSource = {
 /** Where a craft coasting from `s` under a body of `mu` alone is `dt` seconds later. */
 export function coast(s: State, mu: number, dt: number): State {
   if (dt === 0) return s;
-  return coastFrom(s, mu)(dt);
-}
-
-/* Where a craft coasting from `s` is any number of seconds later, its conic worked out once for all of them. */
-function coastFrom(s: State, mu: number): (dt: number) => State {
-  const elements = elementsFromState(
-    { position: s.pos, velocity: s.vel },
-    mu,
-    0,
+  return stateOn(
+    elementsFromState({ position: s.pos, velocity: s.vel }, mu, 0),
+    dt,
   );
-  return (dt) => stateOn(elements, dt);
 }
 
 /** Seconds ahead of the run's start the stand-in's table of places reaches. */
