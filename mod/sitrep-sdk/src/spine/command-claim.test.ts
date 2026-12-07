@@ -292,29 +292,6 @@ describe("commands this client carries for another screen", () => {
 
     expect(store.held).toEqual([]);
   });
-
-  it("are named in the claim when the connection to the mod comes back, since this client's old connection was the one the mod was to answer them on", async () => {
-    const transport = new FakeModTransport();
-    const client = newClient(transport, new MemoryStore());
-    const { requestId } = send(
-      client,
-      "x.y",
-      {},
-      "Toggle",
-      "",
-      "",
-      "station-ab12-0",
-    );
-    await flush();
-    const before = transport.claims.length;
-    transport.setStatus("reconnecting");
-    transport.setStatus("connected");
-    await flush();
-
-    expect(transport.claims.slice(before)).toEqual([
-      { type: "claim", requestIds: [requestId] },
-    ]);
-  });
 });
 
 describe("a quickload under commands still waiting", () => {

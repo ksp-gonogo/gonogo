@@ -201,7 +201,6 @@ export interface LiveRunEvent {
     | "resource-unknown"
     | "resource-full"
     | "resource-empty"
-    | "environment"
     | "condition";
   /** Game time, in seconds. */
   ut: number;
@@ -211,8 +210,6 @@ export interface LiveRunEvent {
   altitude?: number;
   /** The resource's name, for a resource whose amount stops being known or reaches all the craft can hold or none. */
   resource?: string;
-  /** The model's id and kind for something around the craft that it places at a known time, for an environment event. */
-  environment?: { id: string; kind: string };
   /** What the craft gains or loses, in the words a prediction model gave it, such as "Out of power", for a condition. */
   text?: string;
   /** The id a prediction model gave the condition that begins, such as `out-of-power`. Absent for a condition that ends. */

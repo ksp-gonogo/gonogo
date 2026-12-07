@@ -518,9 +518,6 @@ export const AWAITING_APPROVAL = "waiting for the host to approve this screen";
 /** The most answered station commands the host keeps for a station to claim. */
 const STATION_RELAY_SETTLED_CAP = 512;
 
-/** How many commands called lost are still watched for a late answer to relay. */
-const LATE_OUTCOME_RELAY_CAP = 64;
-
 /** What the host holds of one station command dispatched on its behalf. */
 interface StationRelay {
   /** The approved station that sent it, the only one that may claim it. */
@@ -690,8 +687,6 @@ export class PeerHostService {
    * record outlives the connection it was sent on.
    */
   private readonly stationRelays = new Map<string, StationRelay>();
-  /** Stops for the taps waiting on the answer to a command called lost, by request id, oldest first. */
-  private readonly lateOutcomeRelays = new Map<string, () => void>();
   /** Single typed event registry replacing the former ~22 hand-rolled
    *  `ListenerSet` fields. The `onX` methods are thin wrappers over
    *  `events.on("x", cb)` and the dispatcher fires via `events.emit("x", ...)`,
@@ -4299,8 +4294,6 @@ export class PeerHostService {
         } satisfies PeerMessage);
         return;
       }
-      if (rejection.kind === "lost")
-        this.relayLateOutcome(msg.requestId, client);
       /* A refusal may arrive as an `Error` or as a plain bag, and both carry
          the two fields this frame reports. */
       const failure: unknown = err;
@@ -4321,56 +4314,6 @@ export class PeerHostService {
       } satisfies PeerMessage);
     } finally {
       stopRelayingAcceptance();
-    }
-  }
-
-  /**
-   * Keeps a station told its command is unconfirmed in step with the game: the
-   * mod's answer to a command this host called lost can still come, on this
-   * connection or after the claim on a new one, and the station that pressed is
-   * sent it as it arrives, so its record moves from lost to what the game said.
-   * Held only for the commands most recently lost, since nothing else ends it
-   * when the answer never comes.
-   */
-  private relayLateOutcome(requestId: string, client: CommandRoute): void {
-    const earlier = this.lateOutcomeRelays.get(requestId);
-    earlier?.();
-    this.lateOutcomeRelays.delete(requestId);
-    const answered = () => {
-      stop();
-      this.lateOutcomeRelays.delete(requestId);
-    };
-    const stop = client.onRawMessage((message) => {
-      if (
-        message.type === "command-response" &&
-        message.requestId === requestId
-      ) {
-        this.sendRelayed(requestId, {
-          type: "sitrep-command-response",
-          requestId,
-          result: message.result,
-          meta: HOST_REPLY_META,
-        } satisfies PeerMessage);
-        answered();
-        return;
-      }
-      if (message.type === "error" && message.requestId === requestId) {
-        this.sendRelayed(requestId, {
-          type: "sitrep-command-error",
-          requestId,
-          code: message.code,
-          message: message.message,
-        } satisfies PeerMessage);
-        answered();
-      }
-    });
-    this.lateOutcomeRelays.set(requestId, stop);
-    if (this.lateOutcomeRelays.size > LATE_OUTCOME_RELAY_CAP) {
-      const [oldest] = this.lateOutcomeRelays.keys();
-      if (oldest !== undefined) {
-        this.lateOutcomeRelays.get(oldest)?.();
-        this.lateOutcomeRelays.delete(oldest);
-      }
     }
   }
 

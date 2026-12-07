@@ -249,17 +249,6 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
       }),
     ),
     ...run.events.flatMap((event): LiveRunEvent[] =>
-      event.kind === "environment" && event.environment
-        ? [
-            {
-              kind: "environment",
-              ut: baseUt + event.t,
-              environment: event.environment,
-            },
-          ]
-        : [],
-    ),
-    ...run.events.flatMap((event): LiveRunEvent[] =>
       event.kind === "condition"
         ? [
             {

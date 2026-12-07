@@ -215,10 +215,6 @@ export {
 // weight into the SDK.
 export { namesByValue, namesOf } from "./enum-names";
 export * from "./envelope";
-export {
-  type EnvironmentEvent,
-  useEnvironmentEvents,
-} from "./environment-events";
 // The discrete-occurrence timeline. It lives here rather than in the spine
 // because an Uplink that PRODUCES an event topic needs the same primitive the
 // spine consumes it with, and the spine is unpublished. Imports nothing, so it

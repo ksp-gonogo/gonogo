@@ -460,12 +460,6 @@ export type PublishedFigure = `published:${string}`;
 
 export type Figure = (typeof FIGURES)[number] | PublishedFigure;
 
-/** The name a published row's miss is kept under: its field, with the list it is in when it is a field of a list inside each entry. */
-export const figureField = (row: {
-  readonly field: string;
-  readonly within?: { readonly list: string };
-}) => (row.within ? `${row.within.list}.${row.field}` : row.field);
-
 /** The figure that measures how far the run misses `field` of `topic`, for every entry of a list payload together. */
 export const publishedFigure = (
   topic: string,

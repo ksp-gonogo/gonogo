@@ -9,14 +9,7 @@ import { getReckoner } from "./reckoners";
 const flat = (v: number) => [v, v];
 
 /** A run of 100 s whose one store falls from 50 to 0, with a measured miss of 3 units at 40 s of lead for the published field. */
-function relayed(
-  steps: RelayedRun["steps"],
-  stores: RelayedRun["stores"] = {
-    t: [0, 100],
-    names: ["science"],
-    amounts: [[50, 0]],
-  },
-): RelayedRun {
+function relayed(steps: RelayedRun["steps"]): RelayedRun {
   return {
     generation: 1,
     startUt: 1000,
@@ -38,23 +31,19 @@ function relayed(
       meanAnomalyAtEpoch: flat(0),
       mu: flat(3.5316e12),
     },
-    stores,
+    stores: { t: [0, 100], names: ["science"], amounts: [[50, 0]] },
     events: [],
     regime: { depth: 0, throttle: 0, resting: false },
     steps,
   };
 }
 
-const reckonAt = (
-  ut: number,
-  topic: "science.lab" = "science.lab",
-  payload: unknown = [{ partId: "lab", storedScience: 50 }],
-) => {
-  const elected = getReckoner(topic);
+const reckonAt = (ut: number) => {
+  const elected = getReckoner("science.lab");
   if (!elected) throw new Error("no model elected");
   const point = {
     validAt: 1000,
-    payload,
+    payload: [{ partId: "lab", storedScience: 50 }],
     meta: {
       source: "vessel:probe",
       validAt: 1000,
@@ -131,79 +120,5 @@ describe("a published field's band", () => {
   it("is absent when nothing was measured of the field", () => {
     setLiveRun(runFromRelay(relayed({})));
     expect(reckonAt(1050).bandAt?.(1050)).toBeUndefined();
-  });
-});
-
-type Shaped = {
-  partId: string;
-  runs: { progress: { magnitude: number } }[];
-}[];
-const isCrew = (v: unknown): v is Shaped => Array.isArray(v);
-
-describe("a published field of a list inside each entry", () => {
-  registerPredictionModel({
-    id: "test.crew",
-    deps: [],
-    build: () => null,
-    publishes: [
-      {
-        topic: "science.lab",
-        field: "progress",
-        entryKey: "partId",
-        within: { list: "runs", key: "id" },
-        store: (kerbal, rule) => `crew.${kerbal}.${rule}`,
-        unit: "science",
-      },
-    ],
-  });
-  registerLiveRunReckoners();
-
-  const crew = [
-    {
-      partId: "Jeb",
-      runs: [
-        { id: "air", progress: 0.1 },
-        { id: "food", progress: 0.2 },
-      ],
-    },
-    { partId: "Bill", runs: [{ id: "air", progress: 0.3 }] },
-  ];
-  const stores = {
-    t: [0, 100],
-    names: ["crew.Jeb.air", "crew.Jeb.food", "crew.Bill.air"],
-    amounts: [
-      [0.1, 0.5],
-      [0.2, 0.2],
-      [0.3, 0.9],
-    ],
-  };
-
-  it("sets each rule of each kerbal from the store named for that kerbal and rule", () => {
-    setLiveRun(runFromRelay(relayed({}, stores)));
-    const out = reckonAt(1050, "science.lab", crew).reckon(1050);
-    if (!isCrew(out)) throw new Error("not a list of entries");
-    expect(out[0].runs[0].progress.magnitude).toBeCloseTo(0.3);
-    expect(out[0].runs[1].progress.magnitude).toBeCloseTo(0.2);
-    expect(out[1].runs[0].progress.magnitude).toBeCloseTo(0.6);
-    expect(out[0].partId).toBe("Jeb");
-  });
-
-  it("gives the band at the path of the rule, from the miss measured for the list's field", () => {
-    setLiveRun(
-      runFromRelay(
-        relayed(
-          {
-            "coast\0published:science.lab:runs.progress": [
-              { lead: 40, residual: 0.05 },
-            ],
-          },
-          stores,
-        ),
-      ),
-    );
-    const bands = reckonAt(1050, "science.lab", crew).bandAt?.(1050);
-    expect(bands?.["1.runs.0.progress"]?.kind).toBe("measured");
-    expect(bands?.["1.runs.0.progress"]?.hi.magnitude).toBeCloseTo(0.65);
-    expect(bands?.["0.runs.1.progress"]?.lo.magnitude).toBeCloseTo(0.15);
   });
 });

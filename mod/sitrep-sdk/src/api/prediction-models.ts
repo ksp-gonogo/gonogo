@@ -524,24 +524,6 @@ export interface PredictionCondition {
 }
 
 /**
- * Something in the craft's surroundings that happens at a known time, such as
- * a solar storm reaching the body it is aimed at. Useful for placing an
- * arrival or a departure on the prediction's timeline, from the same run as
- * every other modelled figure. Listed by a {@link PredictionModel} and read
- * with `useEnvironmentEvents`.
- *
- * @category Prediction
- */
-export interface PredictionEnvironmentEvent {
-  /** Stable id, unique within the model. */
-  id: string;
-  /** What kind of event it is, in the model's own words, such as `"storm-arrives"`. */
-  kind: string;
-  /** The game time of the event in seconds, which is before the flight began for one that has already happened. */
-  atUt: number;
-}
-
-/**
  * A level on the way to a {@link PredictionConsequence}: the flight shows
  * `mark` on the Timeline when what has built rises through the `at` share of
  * the arrival. Useful for predicting the warnings that come before a crew
@@ -578,16 +560,6 @@ export interface PredictionConsequence {
   recoversPerSecond?: number;
   /** The share, from 0 to 1, of the arrival that has already built when the flight begins, such as a crew member's level of a rule's accumulator in the save. Absent starts at 0. */
   startsAt?: number;
-  /**
-   * The `resource` of a store of the model, sized to the arrival, that holds
-   * what has built: at each step the store's amount is the share built times
-   * its capacity, so it rises while the condition holds and falls as the
-   * consequence recovers. Useful for reading a building level, such as a crew
-   * member's accumulator of a rule, as a figure through
-   * {@link PredictionPublishedField}. Absent keeps the level to the
-   * consequence alone.
-   */
-  store?: string;
   /** The shares of the arrival at which the flight shows a mark on the way, such as the warning and danger levels of a crew member's rule, each when what has built rises through its `at` and again after it has fallen below. */
   marks?: readonly PredictionConsequenceMark[];
   /**
@@ -909,8 +881,6 @@ export interface PredictionModel {
   engines?: readonly PredictionEngineRule[];
   /** States that take something away from the craft. */
   conditions?: readonly PredictionCondition[];
-  /** Things that happen around the craft at a known time, which the prediction lists on its timeline. */
-  environmentEvents?: readonly PredictionEnvironmentEvent[];
   /**
    * The model as it would be at each end of a figure it cannot read, where the
    * figure is known to lie between two limits, such as a crew member's draw of
@@ -1064,18 +1034,12 @@ export type PredictionModelTopics<Deps extends readonly TopicId[]> = {
 export interface PredictionPublishedField {
   /** The id of the Topic the field is on. */
   topic: TopicId;
-  /** The field of the payload, of each entry of a list payload, or, with `within`, of each item of a list inside each entry. */
+  /** The field of the payload, or of each entry of a list payload. */
   field: string;
   /** For a list payload: the field of each entry whose value names the entry. */
   entryKey?: string;
-  /**
-   * For a field of the items of a list inside each entry of a list payload (a
-   * kerbal's rules, say): the entry's field that holds the list, and the
-   * item's field whose value names the item.
-   */
-  within?: { list: string; key: string };
-  /** The `resource` name of the store that answers the field, or for a list payload a function from an entry's name (and, with `within`, the item's name) to it. */
-  store: string | ((entry: string, item: string) => string);
+  /** The `resource` name of the store that answers the field, or for a list payload a function from an entry's name to it. */
+  store: string | ((entry: string) => string);
   /** The unit the store's amount is in. */
   unit: string;
   /** One sentence saying why the field has no predicted value, called with the last received payload when the prediction holds none of the stores. */
@@ -1161,17 +1125,14 @@ export function registerPredictionModel<const Deps extends readonly TopicId[]>(
   for (const row of def.publishes ?? []) {
     const own: Readonly<Record<string, Readonly<Record<string, object>>>> =
       PREDICTION_FIELDS;
-    if (!row.within && "column" in (own[row.topic]?.[row.field] ?? {}))
+    if ("column" in (own[row.topic]?.[row.field] ?? {}))
       throw new Error(
         `Prediction model "${def.id}" publishes ${row.topic} ${row.field}, which the prediction answers itself`,
       );
     for (const other of entries.values())
       if (
         other.model.publishes?.some(
-          (r) =>
-            r.topic === row.topic &&
-            r.field === row.field &&
-            r.within?.list === row.within?.list,
+          (r) => r.topic === row.topic && r.field === row.field,
         )
       )
         throw new Error(
