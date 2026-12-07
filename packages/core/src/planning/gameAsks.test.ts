@@ -1,6 +1,11 @@
 import type { CoastAnswer, CoastAsk, PathSource } from "@ksp-gonogo/prediction";
 import { describe, expect, it } from "vitest";
-import { askedOnce, heightsOnce, MOST_ANSWERS_KEPT } from "./gameAsks";
+import {
+  askedOnce,
+  heightsOnce,
+  MOST_ANSWERS_KEPT,
+  setSharedAskLimitMs,
+} from "./gameAsks";
 import type { TerrainSource } from "./planningRun";
 
 const ask = (n: number): CoastAsk => ({
@@ -126,5 +131,38 @@ describe("a height asked of the game only once", () => {
 
     requests[1].answer([200]);
     expect(await again).toEqual([100, 200]);
+  });
+});
+
+describe("a body's places asked of the game only once", () => {
+  it("sends an ask again once the one still on its way has waited past the limit", async () => {
+    setSharedAskLimitMs(20);
+    try {
+      let sent = 0;
+      const source: PathSource = {
+        paths: async () => [],
+        bodies: () => {
+          sent += 1;
+          return sent === 1
+            ? new Promise(() => {})
+            : Promise.resolve({ kind: "states", states: [] });
+        },
+      };
+      const once = askedOnce(source);
+      const ask = {
+        bodyIndex: 1,
+        centreBodyIndex: 0,
+        uts: [0],
+        answer: "accurate",
+      } as const;
+      void once.bodies(ask);
+      void once.bodies(ask);
+      expect(sent).toBe(1);
+      await new Promise((r) => setTimeout(r, 50));
+      await once.bodies(ask);
+      expect(sent).toBe(2);
+    } finally {
+      setSharedAskLimitMs(undefined);
+    }
   });
 });
