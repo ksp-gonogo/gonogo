@@ -45,11 +45,6 @@ export function usePowerSystemsEssentials({
   const { trend, runsOut } = useChargeOutlook({
     isCharge: resource === "ElectricCharge",
     storage: breakdown.storage,
-    measuredNet:
-      !measured.unknown &&
-      (breakdown.flowMeasured || measured.net !== undefined)
-        ? net
-        : undefined,
   });
   const unratedCount = measured.net === undefined ? breakdown.unratedCount : 0;
   if (!topology) return [{ label: "NET" }];

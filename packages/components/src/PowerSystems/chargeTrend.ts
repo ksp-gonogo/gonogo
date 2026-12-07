@@ -42,20 +42,13 @@ export interface ChargeOutlook {
  * runs out or fills, or which way it moves by the end of the run when it does
  * neither. Undefined while there is no run, the run does not cover that
  * instant, or no model in it keeps the craft's charge, so an absent prediction
- * is never drawn as a level store. `measured` is the stored charge a current
- * report gives: a run that has the store empty while the report has charge in
- * it is behind the report, and nothing is said of the store from it.
- * `measuredNet` is the net flow a current report gives, in units a second:
- * while it is falling and the run has no loss of power ahead, the store reads
- * as draining with no time, never as filling or level.
+ * is never drawn as a level store.
  */
 export function chargeOutlook(
   run: LiveRun | undefined,
   nowUt: number | undefined,
   capacity: number,
   held?: { caption: string },
-  measured?: number,
-  measuredNet?: number,
 ): ChargeOutlook | undefined {
   if (!run || run.notKnown !== undefined || nowUt === undefined) {
     return undefined;
@@ -68,7 +61,6 @@ export function chargeOutlook(
   const outs = events.filter((e) => e.condition === OUT_OF_POWER);
   const level = capacity * LEVEL_WITHIN;
   if (stored <= level) {
-    if (measured !== undefined && measured > level) return undefined;
     const since = outs.filter((e) => e.ut <= nowUt).at(-1);
     return {
       stored,
@@ -95,13 +87,6 @@ export function chargeOutlook(
         atLimit: false,
         ...mark,
       },
-    };
-  }
-  if (measuredNet !== undefined && measuredNet < -level) {
-    return {
-      stored,
-      runsOut: false,
-      trend: { direction: "draining", ...none, atLimit: false, ...mark },
     };
   }
   const full = events.find(

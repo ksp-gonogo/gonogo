@@ -10,19 +10,14 @@ import { type ChargeTrend, chargeOutlook, EMPTY_TREND } from "./chargeTrend";
  * craft's own draws, generators and the light on its panels. While the read
  * behind the figures is held, the charge the run has now stands in for the
  * last report, and `heldSinceUt` says since when. With no run that keeps the
- * craft's charge there is no trend, except a store measured empty. A current
- * report with charge in it is never called empty on the run's word, and one
- * whose net flow is falling is never called filling or level.
+ * craft's charge there is no trend, except a store measured empty.
  */
 export function useChargeOutlook({
   isCharge,
   storage,
-  measuredNet,
 }: Readonly<{
   isCharge: boolean;
   storage: { amount: number; maxAmount: number } | null;
-  /** The net flow of charge the reports give, in units a second, or `undefined` while it is not known. */
-  measuredNet: number | undefined;
 }>): {
   trend: ChargeTrend | undefined;
   /** The stored charge the run has now, while the read behind the figures is held. */
@@ -63,8 +58,6 @@ export function useChargeOutlook({
     nowSeconds,
     storage.maxAmount,
     held ? { caption: modelledCaption ?? "" } : undefined,
-    held ? undefined : storage.amount,
-    held ? undefined : measuredNet,
   );
   /* A store measured empty is a fact of the reading, whatever the run has. */
   const measuredEmpty = !held && storage.amount <= 0;

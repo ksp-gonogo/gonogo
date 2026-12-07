@@ -73,9 +73,8 @@ export function chargeTrendBadges(
 /**
  * What the vessel's stored electric charge is doing, in the tone of the header
  * badge: the time until it is empty while it falls, the time until it is full
- * while it rises, "holding" while it is level, "draining" while it falls with
- * no loss of power predicted, and "full" or "empty" once the store is at that
- * limit. A trend carried forward from a held report is drawn
+ * while it rises, "holding" while it is level, and "full" or "empty" once the
+ * store is at that limit. A trend carried forward from a held report is drawn
  * with the modelled mark. Draws nothing while there is no trend. Useful for
  * telling the operator how long the batteries last or take to fill at the
  * present rate. Used by the Power Systems widget at its smallest size.
@@ -133,6 +132,5 @@ function TrendWords({ trend }: Readonly<{ trend: ChargeTrend }>) {
     );
   }
   if (trend.direction === "steady") return <>holding</>;
-  if (trend.direction === "charging") return <>full</>;
-  return <>{trend.atLimit ? "empty" : "draining"}</>;
+  return <>{trend.direction === "charging" ? "full" : "empty"}</>;
 }
