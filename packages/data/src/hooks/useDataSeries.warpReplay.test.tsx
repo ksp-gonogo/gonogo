@@ -14,7 +14,15 @@ import {
   pathSourceStandIn,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
-import { describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { useDataSeries } from "./useDataSeries";
 
 /**
@@ -22,6 +30,10 @@ import { useDataSeries } from "./useDataSeries";
  * at each rate in turn, played into the real client, store and chart read.
  * Every frame is as the game sent it, the active craft restated at each
  * keyframe included, and only the propagation provider is a stand-in.
+ *
+ * Every timer, animation frame and `performance.now()` runs on a clock the
+ * replay moves itself, so how often the provider is asked and how many frames
+ * the chart draws are the same on a slow machine as on a fast one.
  */
 
 const ALTITUDE = "vessel.flight.altitudeAsl";
@@ -61,8 +73,33 @@ function warpRateOf(frame: RecordedRow["f"]): number | undefined {
 /** The places sent for since the last replay began. */
 let placesAsked = 0;
 
+/** The replay step under way, which can outlive the test that began it. */
+let stepUnderWay: Promise<unknown> = Promise.resolve();
+
+/**
+ * One step of a replay inside `act`: `feed` delivers what is due, then the
+ * clock moves `ms` on. A test that times out leaves its loop running, and its
+ * `act` calls would overlap the next test's, so no step starts once `signal` is
+ * aborted and `afterEach` waits for the one under way.
+ */
+async function advance(signal: AbortSignal, ms: number, feed: () => void) {
+  signal.throwIfAborted();
+  /* `act` returns a thenable that does its work on each `then`, so it is taken once here and the promise is what gets awaited twice. */
+  stepUnderWay = Promise.resolve(
+    act(async () => {
+      feed();
+      await vi.advanceTimersByTimeAsync(ms);
+    }),
+  );
+  await stepUnderWay;
+}
+
 /** Plays the recording to its end, then waits for the provider's answers, and gives back the series a chart of `windowSec` holds. */
-async function replayed(name: string, windowSec: number): Promise<Series> {
+async function replayed(
+  signal: AbortSignal,
+  name: string,
+  windowSec: number,
+): Promise<Series> {
   const pending: { atUt: number; fn: () => void }[] = [];
   const transport = new ReplayTransport(
     { frames: recorded(name) },
@@ -105,13 +142,12 @@ async function replayed(name: string, windowSec: number): Promise<Series> {
   const duration = pending.reduce((most, e) => Math.max(most, e.atUt), 0);
   let at = 0;
   const playTo = (to: number, settleMs: number) =>
-    act(async () => {
+    advance(signal, settleMs, () => {
       while (pending.length > 0 && pending[0].atUt <= to) pending.shift()?.fn();
       wall.advanceBy(to - at);
       at = to;
       clock.emitFrame();
       store.beginFrame();
-      await new Promise((resolve) => setTimeout(resolve, settleMs));
     });
   const stride = duration / 100;
   for (let to = stride; to < duration + stride; to += stride) {
@@ -123,10 +159,10 @@ async function replayed(name: string, windowSec: number): Promise<Series> {
   return series;
 }
 
-/** Real milliseconds given to each tenth of a recorded second while the chart is being judged, which is half the recorded pace. */
+/** Clock milliseconds given to each tenth of a recorded second while the chart is being judged, which is half the recorded pace. */
 const JUDGED_STEP_MS = 50;
 
-/** Real milliseconds given to each tenth of a recorded second otherwise. */
+/** Clock milliseconds given to each tenth of a recorded second otherwise. */
 const HURRIED_STEP_MS = 5;
 
 /** Recorded seconds at 100000x the chart is judged over, after the two in which it fills with spans that wide. */
@@ -140,10 +176,14 @@ const JUDGED_SECONDS = 10;
  * stretch at 100000x, `openAtEnd` the count once the recording is over and the
  * provider has answered, and `spans` the most it held at once.
  *
- * The provider is asked at most four times a real second, so the judged
+ * The provider is asked at most four times a second of the clock, so the judged
  * stretch is played at half the recorded pace and the rest is hurried.
  */
-async function replayedAtItsOwnPace(name: string, windowSec: number) {
+async function replayedAtItsOwnPace(
+  signal: AbortSignal,
+  name: string,
+  windowSec: number,
+) {
   const pending: { atUt: number; fn: () => void }[] = [];
   const transport = new ReplayTransport(
     { frames: recorded(name) },
@@ -207,14 +247,13 @@ async function replayedAtItsOwnPace(name: string, windowSec: number) {
     at - atFullRateSince > 2 &&
     at - atFullRateSince <= 2 + JUDGED_SECONDS;
   const step = (to: number, stepMs: number) =>
-    act(async () => {
+    advance(signal, stepMs, () => {
       while (next < frames.length && arrivals[next].at <= to) {
         warpRate = arrivals[next].warpRate ?? warpRate;
         frames[next++].fn();
       }
       wall.advanceBy(to - at);
       at = to;
-      await new Promise((done) => setTimeout(done, stepMs));
     });
   while (at < end) {
     /* The two seconds before the judged stretch go at its pace too, so the chart is judged on what it asked for at that pace. */
@@ -241,8 +280,33 @@ function gapsWiderThan(series: Series, seconds: number): number[] {
 }
 
 describe("useDataSeries: a recorded warp on an eccentric orbit", () => {
-  it("joins every span of the 50x and 1000x stretches with the orbit's path", async () => {
-    const series = await replayed("warp-eccentric-50x-1000x", 3600);
+  /* Installed once, so `performance.now()` never runs backwards between tests under the modules that remember when they last asked. */
+  beforeAll(() => {
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "performance",
+      ],
+    });
+  });
+  afterEach(async () => {
+    await stepUnderWay;
+    /* Removing the source drops every place and queued ask held from it. */
+    setPathSource(undefined);
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("joins every span of the 50x and 1000x stretches with the orbit's path", async ({
+    signal,
+  }) => {
+    const series = await replayed(signal, "warp-eccentric-50x-1000x", 3600);
     const bridged = new Set(series.bridges?.map((bridge) => bridge.to));
     const thinned = gapsWiderThan(series, 1.5);
 
@@ -252,8 +316,10 @@ describe("useDataSeries: a recorded warp on an eccentric orbit", () => {
     expect(thinned.filter((i) => !bridged.has(i))).toEqual([]);
   });
 
-  it("carries the whole of a gap wider than the stated quantum", async () => {
-    const series = await replayed("warp-eccentric-50x-1000x", 3600);
+  it("carries the whole of a gap wider than the stated quantum", async ({
+    signal,
+  }) => {
+    const series = await replayed(signal, "warp-eccentric-50x-1000x", 3600);
     const widest = gapsWiderThan(series, 500).at(-1);
     const bridge = series.bridges?.find((entry) => entry.to === widest);
     if (widest === undefined || !bridge) throw new Error("no bridged gap");
@@ -265,8 +331,10 @@ describe("useDataSeries: a recorded warp on an eccentric orbit", () => {
     expect(bridge.t[0] - opened).toBeLessThan(220);
   });
 
-  it("sends for the orbit's places once, however many spans cross them", async () => {
-    const series = await replayed("warp-eccentric-50x-1000x", 3600);
+  it("sends for the orbit's places once, however many spans cross them", async ({
+    signal,
+  }) => {
+    const series = await replayed(signal, "warp-eccentric-50x-1000x", 3600);
     const spans = gapsWiderThan(series, 1.5).length;
 
     // Asked at instants of its own, each span sends for twenty-six places.
@@ -274,8 +342,11 @@ describe("useDataSeries: a recorded warp on an eccentric orbit", () => {
     expect(placesAsked).toBeLessThan(spans);
   });
 
-  it("holds every span of a day-wide chart joined through 100000x", async () => {
+  it("holds every span of a day-wide chart joined through 100000x", async ({
+    signal,
+  }) => {
     const { mostOpen, openAtEnd, spans } = await replayedAtItsOwnPace(
+      signal,
       "warp-eccentric-100000x-then-1x",
       86_400,
     );
@@ -284,10 +355,16 @@ describe("useDataSeries: a recorded warp on an eccentric orbit", () => {
     expect(spans).toBeGreaterThanOrEqual(8);
     expect(mostOpen).toBeLessThanOrEqual(1);
     expect(openAtEnd).toBe(0);
-  }, 60_000);
+  });
 
-  it("joins the 10000x and 100000x stretches with the orbit's path", async () => {
-    const series = await replayed("warp-eccentric-10000x-100000x", 86400);
+  it("joins the 10000x and 100000x stretches with the orbit's path", async ({
+    signal,
+  }) => {
+    const series = await replayed(
+      signal,
+      "warp-eccentric-10000x-100000x",
+      86400,
+    );
     const bridged = new Set(series.bridges?.map((bridge) => bridge.to));
     const thinned = gapsWiderThan(series, 150);
 
