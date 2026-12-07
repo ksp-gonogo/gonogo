@@ -633,6 +633,7 @@ async function flyOnce(
     full && options.wholeSeries ? "whole" : full,
     plan.steps,
     input.resourceNames,
+    input.system?.ut,
   );
   let effects = models.effects();
   /* The acceleration the craft felt at the last step, gravity aside, and the time the models were last run to. */

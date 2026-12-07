@@ -524,6 +524,24 @@ export interface PredictionCondition {
 }
 
 /**
+ * Something in the craft's surroundings that happens at a known time, such as
+ * a solar storm reaching the body it is aimed at. Useful for placing an
+ * arrival or a departure on the prediction's timeline, from the same run as
+ * every other modelled figure. Listed by a {@link PredictionModel} and read
+ * with `useEnvironmentEvents`.
+ *
+ * @category Prediction
+ */
+export interface PredictionEnvironmentEvent {
+  /** Stable id, unique within the model. */
+  id: string;
+  /** What kind of event it is, in the model's own words, such as `"storm-arrives"`. */
+  kind: string;
+  /** The game time of the event in seconds, which is before the flight began for one that has already happened. */
+  atUt: number;
+}
+
+/**
  * A level on the way to a {@link PredictionConsequence}: the flight shows
  * `mark` on the Timeline when what has built rises through the `at` share of
  * the arrival. Useful for predicting the warnings that come before a crew
@@ -881,6 +899,8 @@ export interface PredictionModel {
   engines?: readonly PredictionEngineRule[];
   /** States that take something away from the craft. */
   conditions?: readonly PredictionCondition[];
+  /** Things that happen around the craft at a known time, which the prediction lists on its timeline. */
+  environmentEvents?: readonly PredictionEnvironmentEvent[];
   /**
    * The model as it would be at each end of a figure it cannot read, where the
    * figure is known to lie between two limits, such as a crew member's draw of

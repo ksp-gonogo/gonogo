@@ -459,6 +459,8 @@ export class ModelRun {
     plan: readonly PlanStep[] = [],
     /** The game's display name of each resource, by its name. */
     names: Readonly<Record<string, string>> = {},
+    /** The game time the run starts at, which the models' own game times are measured from. */
+    startUt = 0,
   ) {
     this.parts = parts;
     this.settles = plan.flatMap((step, i) => {
@@ -538,7 +540,20 @@ export class ModelRun {
           this.ignitionsLeft.set(rule.partId, rule.ignitions);
       }
     this.roll = new Sequence(ullageDraw ?? 0.5);
+    for (const m of inForce)
+      for (const e of m.environmentEvents ?? []) {
+        this.environmentCount++;
+        this.events.push({
+          t: e.atUt - startUt,
+          kind: "environment",
+          text: e.kind,
+          environment: { id: e.id, kind: e.kind },
+          passing: true,
+        });
+      }
   }
+
+  private environmentCount = 0;
 
   /** True when a resource rate runs only through a kind of plan step, so the run must say which step it is in. */
   get followsPlan(): boolean {
@@ -552,6 +567,7 @@ export class ModelRun {
       this.processes.length > 0 ||
       this.rules.size > 0 ||
       this.conditions.length > 0 ||
+      this.environmentCount > 0 ||
       this.controlRules.length > 0
     );
   }

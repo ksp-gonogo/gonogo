@@ -309,6 +309,35 @@ describe("the live run's controller", () => {
     }
   });
 
+  it("lists what a model places in the surroundings on the run's events, a past one included", async () => {
+    registerPredictionModel({
+      id: "test.weather",
+      deps: [],
+      build: () => ({
+        id: "test.weather",
+        environmentEvents: [
+          { id: "storm-0", kind: "storm-departs", atUt: UT - 60 },
+          { id: "storm-0", kind: "storm-arrives", atUt: UT + 120 },
+        ],
+      }),
+    });
+    try {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const got = (liveRunNow()?.events ?? [])
+        .filter((e) => e.kind === "environment")
+        .map((e) => [e.environment?.kind, e.ut]);
+      expect(got).toEqual([
+        ["storm-departs", UT - 60],
+        ["storm-arrives", UT + 120],
+      ]);
+    } finally {
+      clearPredictionModels();
+      registerLabModel();
+    }
+  });
+
   it("flies once the bodies are heard, when every other reading came first", async () => {
     mount();
     hear({ bodiesLast: true });

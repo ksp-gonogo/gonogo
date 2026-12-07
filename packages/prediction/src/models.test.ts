@@ -290,6 +290,33 @@ describe("a model's resource rates and conditions", () => {
     ]);
   });
 
+  it("lists the environment events a model places, one already past included, without marking the Timeline", () => {
+    const run = new ModelRun(
+      [
+        {
+          id: "test.weather",
+          environmentEvents: [
+            { id: "storm-0", kind: "storm-departs", atUt: 700 },
+            { id: "storm-0", kind: "storm-arrives", atUt: 1900 },
+          ],
+        },
+      ],
+      munCraft().craft.parts,
+      undefined,
+      false,
+      [],
+      {},
+      1000,
+    );
+    expect(run.any).toBe(true);
+    expect(
+      run.events.map((e) => [e.kind, e.t, e.environment?.kind, e.passing]),
+    ).toEqual([
+      ["environment", -300, "storm-departs", true],
+      ["environment", 900, "storm-arrives", true],
+    ]);
+  });
+
   it("leaves out a model another stands in for, its gaps with it", async () => {
     const replaced = {
       ...outOfPower(-1_000, ["no-staging"]),
