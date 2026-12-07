@@ -1,3 +1,4 @@
+import { logger } from "@ksp-gonogo/logger";
 import {
   ACTION_GROUP_KIND,
   type AeroRef,
@@ -141,6 +142,7 @@ import {
   type NoFlightPrediction,
 } from "./flightAdapter";
 import { askedOnce, heightsOnce } from "./gameAsks";
+import { passLine, passTimer } from "./passTimes";
 import {
   type LandingGround,
   type PlanningLanding,
@@ -180,6 +182,8 @@ export type PlanningRun =
   | { status: "refused"; refusal: string }
   | { status: "failed"; message: string };
 
+/* One line per prediction, tagged for Axiom, giving the wall time and path asks of each pass. */
+const predictionLog = logger.tag("planning:passes");
 /** Seconds between the delay samples of a drawn run. */
 const DRAWN_DELAY_SECONDS = 30;
 
@@ -465,6 +469,8 @@ let groundUnder = relayGround(undefined);
 /* What sweeps the predicted flights for contact, away from this thread. */
 let contactSweeper: ContactSweeper | undefined;
 let pathSource: PathSource | undefined;
+/* Told how many asks each request to the game carries, by the prediction flying. */
+let askCounter: ((count: number) => void) | undefined;
 /* The bodies' places, kept for the predictions that follow while each flight starts and ends inside what was asked, so an edit that lengthens the plan a little does not ask for every body again. */
 let bodyPlaces = heldBodyPlaces();
 const listeners = new Set<() => void>();
@@ -761,7 +767,13 @@ export function setTerrainSource(next: TerrainSource | undefined): void {
  * Without one, a planned flight is refused and a widget draws no path.
  */
 export function setPathSource(next: PathSource | undefined): void {
-  pathSource = next;
+  pathSource = next && {
+    ...next,
+    paths: (list) => {
+      askCounter?.(list.length);
+      return next.paths(list);
+    },
+  };
   setPagePathSource(next);
   clientCount += 1;
   refresh?.();
@@ -2767,6 +2779,16 @@ function newRound(of: RoundOf) {
     let reading: FramedRun | undefined;
     let wanted = 0;
     const paths = askedOnce(pathSource ?? NO_PATHS);
+    const passes = passTimer(() => performance.now());
+    let passesSaid = false;
+    const sayPasses = () => {
+      const timed = passes.finish();
+      if (passesSaid || !timed) return;
+      passesSaid = true;
+      predictionLog.info(passLine(timed));
+    };
+    const countAsks = (count: number) => passes.asked(count);
+    askCounter = countAsks;
     /* A flight a provider refused ended there, and the Flight Plan says why in the provider's words. */
     const noteRefusals = (prediction: Prediction<FramedRun>) => {
       const added = [
@@ -2834,6 +2856,7 @@ function newRound(of: RoundOf) {
       if (!shown) {
         shown = true;
         set({ coastGaps: [] });
+        if (passes.running() === "first") passes.begin("spread");
       }
       reading ??= prediction.runs[prediction.centre];
       latest = prediction;
@@ -2958,6 +2981,7 @@ function newRound(of: RoundOf) {
        */
       const higher = heights.flatMap((h, run) => ((h ?? 0) > 0 ? [run] : []));
       regrounding = true;
+      passes.begin("ground");
       const redone = await flying
         .predict({
           input: { ...placed, ground: heights },
@@ -2967,6 +2991,7 @@ function newRound(of: RoundOf) {
           frames: of.frameAsk,
         })
         .catch(() => undefined);
+      passes.finish();
       if (stale) return;
       regrounding = false;
       if (!redone) return settled("assumed");
@@ -3015,6 +3040,7 @@ function newRound(of: RoundOf) {
         return;
       relinked.add(from);
       regrounding = true;
+      passes.begin("link");
       flying
         .predict({
           input: {
@@ -3030,6 +3056,7 @@ function newRound(of: RoundOf) {
         .then((second) => {
           if (stale) return;
           regrounding = false;
+          sayPasses();
           if (second) {
             relinked.add(second);
             latest = second;
@@ -3070,6 +3097,7 @@ function newRound(of: RoundOf) {
             }
           : undefined;
         formed();
+        passes.begin("first");
         return flying.predict({
           input: placed,
           onPartial: take,
@@ -3083,6 +3111,7 @@ function newRound(of: RoundOf) {
       })
       .then(
         (prediction) => {
+          passes.finish();
           take(prediction);
           if (stale) return;
           if (forming) {
@@ -3116,6 +3145,8 @@ function newRound(of: RoundOf) {
       );
     return () => {
       stale = true;
+      if (askCounter === countAsks) askCounter = undefined;
+      sayPasses();
       asks.abort();
       stopSpacing();
       if (onSwept === relink) onSwept = undefined;
