@@ -187,6 +187,18 @@ export type PlanningRun =
 
 /* One line per prediction, tagged for Axiom, giving the wall time and path asks of each pass. */
 const predictionLog = logger.tag("planning:passes");
+
+/** How many times the provider is asked how a body turns at one instant, and a contact sweep is made, before the contacts say they were not heard. */
+const ORIENTATION_TRIES = 3;
+const SWEEP_TRIES = 3;
+/** How long the provider has to answer one batch of orientations, so a lost answer across a reconnect cannot hold the contacts for ever. */
+const ORIENTATION_TIMEOUT_MS = 20_000;
+let orientationTimeoutMs = ORIENTATION_TIMEOUT_MS;
+
+/** Sets how long the provider has to answer one batch of orientations, for a test. `undefined` puts back the usual. */
+export function setOrientationTimeoutMs(ms: number | undefined): void {
+  orientationTimeoutMs = ms ?? ORIENTATION_TIMEOUT_MS;
+}
 /** Seconds between the delay samples of a drawn run. */
 const DRAWN_DELAY_SECONDS = 30;
 
@@ -2293,6 +2305,10 @@ function newRound(of: RoundOf) {
     asked: Set<boolean>;
     /* Those not yet answered, each with what says it is no longer wanted. */
     waiting: Map<boolean, () => void>;
+    /* How many times the sweep for the run the tiles read has been made and answered nothing. */
+    failures: number;
+    /* Set once those answered nothing {@link SWEEP_TRIES} times, so the contacts say so in place of waiting. */
+    failed?: boolean;
   }
   /* The runs with a sweep asked for and not yet answered. */
   const awaited = new Set<FramedRun>();
@@ -2313,7 +2329,7 @@ function newRound(of: RoundOf) {
   ): RunSweeps => {
     let kept = runSweeps.get(run);
     if (!kept || kept.heard !== heard) {
-      kept = { heard, asked: new Set(), waiting: new Map() };
+      kept = { heard, asked: new Set(), waiting: new Map(), failures: 0 };
       runSweeps.set(run, kept);
     }
     const found = kept;
@@ -2336,12 +2352,21 @@ function newRound(of: RoundOf) {
     found.waiting.set(reading, asked.drop);
     awaited.add(run);
     void asked.answer.then((answer) => {
-      if (found.waiting.get(reading) === asked.drop) {
+      const wanted = found.waiting.get(reading) === asked.drop;
+      if (wanted) {
         found.waiting.delete(reading);
         if (found.waiting.size === 0) awaited.delete(run);
       }
-      /* A sweep that could not be made is not asked for again: the run's contact stays not known. */
-      if (!answer || sweepsEnded) return;
+      if (sweepsEnded) return;
+      /* A sweep still wanted that answered nothing is asked for again, up to {@link SWEEP_TRIES} times, and then the contacts say it was not heard. A dropped sweep answers nothing too, and is not asked for. */
+      if (!answer) {
+        if (!wanted || !reading) return;
+        found.failures += 1;
+        if (found.failures < SWEEP_TRIES) found.asked.delete(reading);
+        else found.failed = true;
+        resay?.();
+        return;
+      }
       if (answer.contacts) found.contacts = answer.contacts;
       if (answer.spans) found.spans = answer.spans;
       found.samples =
@@ -2362,10 +2387,13 @@ function newRound(of: RoundOf) {
   /* The contacts of a world that names why it has none, which asks no comms model and is made here. */
   const unswept = new WeakMap<
     FramedRun,
-    { why: "no-model" | "no-stations"; contacts: PlanningContacts }
+    {
+      why: "no-model" | "no-stations" | "not-heard";
+      contacts: PlanningContacts;
+    }
   >();
   const unsweptOf = (
-    why: "no-model" | "no-stations",
+    why: "no-model" | "no-stations" | "not-heard",
     body: string,
     reading: FramedRun,
   ) => {
@@ -2416,6 +2444,12 @@ function newRound(of: RoundOf) {
         placed: NonNullable<PredictionInput["system"]>;
         paths: PathSource;
         asked: Set<string>;
+        /* How many times each instant has been asked for. */
+        tries: Map<string, number>;
+        /* Whether the provider has ever turned any body, so a body it will not turn is told from a provider that answers nothing. */
+        received: boolean;
+        /* Set once an instant has been asked for {@link ORIENTATION_TRIES} times with no answer from the provider at all. */
+        failed: boolean;
         pending: boolean;
         /* Aborted once the prediction it asks for is replaced or stopped, so a lost answer is not asked for after. */
         stop: AbortController;
@@ -2452,9 +2486,11 @@ function newRound(of: RoundOf) {
   };
   /**
    * Whether the provider's orientation is held for every instant the contact
-   * sweep of `tracks` reads. The instants not held are asked for once, in one
-   * batch for each body, and the contacts are said again when they arrive.
-   * One ask is out at a time, so instants found lacking meanwhile are asked
+   * sweep of `tracks` reads. The instants not held are asked for in one batch
+   * for each body, and the contacts are said again when the answer arrives. An
+   * instant the answer lacks is asked for again, up to {@link ORIENTATION_TRIES}
+   * times, and an ask not answered within {@link ORIENTATION_TIMEOUT_MS} counts
+   * as unanswered. One ask is out at a time, so instants found lacking meanwhile are asked
    * for when its answer has come.
    */
   const orientationHeld = (tracks: readonly (readonly TrackPoint[])[]) => {
@@ -2464,24 +2500,55 @@ function newRound(of: RoundOf) {
     if (asking.pending) return false;
     asking.pending = true;
     for (const [body, uts] of Object.entries(missing))
-      for (const ut of uts) asking.asked.add(`${body}@${ut}`);
+      for (const ut of uts) {
+        const key = `${body}@${ut}`;
+        asking.asked.add(key);
+        asking.tries.set(key, (asking.tries.get(key) ?? 0) + 1);
+      }
+    const settle = (answer: Awaited<ReturnType<typeof loadOrientations>>) => {
+      asking.pending = false;
+      if (orientationAsk !== asking || !system) return;
+      if (Object.keys(answer).length > 0) {
+        asking.received = true;
+        system = system.withOrientations(answer);
+        sweepRound?.orientations(answer);
+      }
+      /* An instant still lacking is asked for again, until it has been asked for as many times as allowed. */
+      for (const [body, uts] of Object.entries(missing))
+        for (const ut of uts) {
+          if (system.hasOrientationAt(body, ut)) continue;
+          const key = `${body}@${ut}`;
+          if ((asking.tries.get(key) ?? 0) < ORIENTATION_TRIES)
+            asking.asked.delete(key);
+          else if (!asking.received) asking.failed = true;
+        }
+      resay?.();
+    };
+    const timeout = new AbortController();
+    let answered = false;
+    const timer = setTimeout(() => {
+      if (answered) return;
+      answered = true;
+      timeout.abort();
+      settle({});
+    }, orientationTimeoutMs);
     loadOrientations(
       asking.placed,
       asking.paths,
       missing,
-      asking.stop.signal,
+      AbortSignal.any([asking.stop.signal, timeout.signal]),
     ).then(
       (answer) => {
-        asking.pending = false;
-        if (orientationAsk !== asking || !system) return;
-        system = system.withOrientations(answer);
-        sweepRound?.orientations(answer);
-        resay?.();
+        if (answered) return;
+        answered = true;
+        clearTimeout(timer);
+        settle(answer);
       },
       () => {
-        asking.pending = false;
-        if (orientationAsk !== asking) return;
-        resay?.();
+        if (answered) return;
+        answered = true;
+        clearTimeout(timer);
+        settle({});
       },
     );
     return false;
@@ -2595,12 +2662,17 @@ function newRound(of: RoundOf) {
       !asHeard ||
       askedFor(reading) ||
       (orientationHeld([reading.track]) && answeredFor(reading.track));
-    const swept =
-      !heard || !reading || !comms
-        ? undefined
-        : typeof comms.world === "string"
-          ? unsweptOf(comms.world, comms.body, reading)
-          : sweepsOf(reading, comms.world, comms.inputs, true).contacts;
+    const sweptOf = (r: FramedRun, c: NonNullable<typeof comms>) => {
+      if (typeof c.world === "string") return unsweptOf(c.world, c.body, r);
+      if (orientationAsk?.failed) return unsweptOf("not-heard", c.body, r);
+      if (!heard) return undefined;
+      const found = sweepsOf(r, c.world, c.inputs, true);
+      return (
+        found.contacts ??
+        (found.failed ? unsweptOf("not-heard", c.body, r) : undefined)
+      );
+    };
+    const swept = !reading || !comms ? undefined : sweptOf(reading, comms);
     if (swept && reading) onSwept?.(reading, swept);
     const others = drawn.filter((r) => r !== reading);
     const lacking =
@@ -3114,6 +3186,9 @@ function newRound(of: RoundOf) {
               placed: placed.system,
               paths,
               asked: new Set(),
+              tries: new Map(),
+              received: false,
+              failed: false,
               pending: false,
               stop: asks,
             }
