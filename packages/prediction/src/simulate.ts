@@ -1102,6 +1102,8 @@ async function flyOnce(
     | undefined;
   /* The paths asked ahead of a coast, which nothing changes, so a saved run shares them rather than copying them. */
   const pathsAhead = new WeakSet<object>();
+  /* Whether each analytic path flown keeps clear of the air, the ground and every sphere of influence but its body's own, worked once for each path. */
+  const clearPaths = new WeakMap<object, boolean>();
   /* False once a coast has been answered under physics, or the paths asked ahead were not given, so a coast is asked a stretch at a time. */
   let asksAhead = true;
   /* Each burn in vacuum, with the window being gathered and the supplied path it rides, if one was given for it. */
@@ -2643,7 +2645,26 @@ async function flyOnce(
           supplied,
           Math.min(at === step ? endAt : t + at, pathEnd),
         ) ?? { pos, vel };
-      const entering = sphereAt(system, body.name, ride(step), t + step);
+      /*
+       * A path on the conic of a craft that keeps to it never leaves its
+       * body's sphere, meets the air or the ground, or passes into another
+       * body's sphere, so none of those is looked for along it.
+       */
+      let clear = clearPaths.get(supplied);
+      if (clear === undefined) {
+        const first = supplied.states[0];
+        clear =
+          !supplied.integrated &&
+          !supplied.about &&
+          first !== undefined &&
+          keepsToItsConic(system, body.name, first) &&
+          periapsisRadius(first, body.mu) >
+            body.radius + Math.max(depth, floor());
+        clearPaths.set(supplied, clear);
+      }
+      const entering = clear
+        ? body.name
+        : sphereAt(system, body.name, ride(step), t + step);
       if (
         !supplied.about &&
         entering !== body.name &&
@@ -2723,20 +2744,22 @@ async function flyOnce(
           !rising(0) && rising(step) ? firstMoment(rising, 0, step) : step;
         return inAirAt(lowest) ? firstMoment(inAirAt, 0, lowest) : undefined;
       };
-      const leaving = leaves(step);
-      const entersAir = leaving ? undefined : intoAir();
+      const leaving = !clear && leaves(step);
+      const entersAir = clear || leaving ? undefined : intoAir();
       const dt = leaving
         ? firstTrue(leaves, step, 0.05)
         : entersAir !== undefined
           ? entersAir
-          : lands(step)
+          : !clear && lands(step)
             ? firstTrue(lands, step, 0.01)
             : step;
       const crossedInto = intoCoast && inside(dt) ? intoAt(dt) : undefined;
       const next = crossedInto ?? ride(dt);
       const entered = crossedInto
         ? (into?.body ?? body.name)
-        : sphereAt(system, body.name, next, t + dt);
+        : clear
+          ? body.name
+          : sphereAt(system, body.name, next, t + dt);
       pos = next.pos;
       vel = next.vel;
       t = dt === step ? endAt : t + dt;
