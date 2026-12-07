@@ -1,0 +1,36 @@
+import { useUtNow } from "@ksp-gonogo/sitrep-client";
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { type LiveRun, liveRunForReading } from "@ksp-gonogo/sitrep-sdk/spine";
+
+/** The id the prediction engine gives a part passing its skin or internal limit. */
+const OVERHEAT = "overheat";
+
+/** The first part the live run has passing its limit after now. */
+export interface Overheat {
+  /** The event in the engine's words, such as "Mk1 Command Pod overheats". */
+  text: string;
+  /** How long from now until it does. */
+  in: Value<"s">;
+}
+
+/** The live run's first overheat after `nowUt`, or `undefined` with no run, no clock or none ahead. */
+export function nextOverheat(
+  run: LiveRun | undefined,
+  nowUt: number | undefined,
+): Overheat | undefined {
+  if (!run || run.notKnown !== undefined || nowUt === undefined)
+    return undefined;
+  const next = (run.events ?? []).find(
+    (e) => e.condition === OVERHEAT && e.ut >= nowUt,
+  );
+  if (!next || next.text === undefined) return undefined;
+  return {
+    text: next.text,
+    in: value("ut", next.ut).minus(value("ut", nowUt)),
+  };
+}
+
+/** The live run's first predicted overheat ahead of the craft's present. */
+export function useOverheat(): Overheat | undefined {
+  return nextOverheat(liveRunForReading(), useUtNow());
+}
