@@ -161,7 +161,7 @@ import {
   thin,
 } from "./predictionSnapshot";
 import { relayGround } from "./relayGround";
-import { stockEditorBuiltin } from "./stockComms";
+import { stockCommsBuiltin, stockEditorBuiltin } from "./stockComms";
 import { stockPowerModel } from "./stockPower";
 
 /**
@@ -2007,6 +2007,8 @@ function commsMemo(
     relays?: readonly ContactRelay[] | undefined;
     /** Where `link` was set up from. */
     model?: CommsModelSource | undefined;
+    /** The id the comms model names the craft by, absent for the craft in the vehicle editor. */
+    craftId?: string | undefined;
   },
 ): NonNullable<RoundOf["commsOf"]> {
   let last:
@@ -2025,6 +2027,7 @@ function commsMemo(
       last.args.stations === args.stations &&
       last.args.links === args.links &&
       last.args.link === args.link &&
+      last.args.craftId === args.craftId &&
       JSON.stringify(last.args.relays ?? []) ===
         JSON.stringify(args.relays ?? [])
     )
@@ -2040,6 +2043,7 @@ function commsMemo(
         link: args.link,
         relays: args.relays,
         antenna,
+        craftId: args.craftId,
       }),
       inputs: {
         bodyName: args.body,
@@ -2049,6 +2053,7 @@ function commsMemo(
         ...(args.relays ? { relays: args.relays } : {}),
         antenna,
         ...(args.link && args.model ? { model: args.model } : {}),
+        ...(args.craftId === undefined ? {} : { craftId: args.craftId }),
       },
     };
     last = { args, out };
@@ -3930,6 +3935,14 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
   };
 }
 
+/** Which comms model a source names, without what it was set up with. */
+function modelOf(source: CommsModelSource | undefined): string | undefined {
+  if (!source) return undefined;
+  return "builtin" in source
+    ? source.builtin
+    : `${source.module.url}#${source.module.export}`;
+}
+
 /** The id of the wait a plan in flight starts with when it starts later than now. */
 const PLAN_FROM = "plan-from";
 
@@ -3965,6 +3978,8 @@ interface FlightHeard {
   bodies?: SystemBodies;
   /** The other craft, for a plan that picks one as its target. */
   catalog?: TrackingStationCatalog;
+  occlusion?: CommsOcclusion;
+  stations?: CommsGroundStations;
 }
 
 /**
@@ -3984,6 +3999,25 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   const models = watchModels(watch, FLIGHT_TOPICS, () => look());
   const biomes = watchBiomes(watch, () => look());
   const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
+  const commsSaid = new Map<string, string>();
+  /* The other craft the comms model last listed to pass the signal through, which are placed along the flight: the craft is looked at again only when they change. */
+  let relaysListed = "";
+  let commsNow: (() => CommsConfiguration | undefined) | undefined;
+  /* The craft is a node of the game's own network in flight, so the network's model already holds its antennas and its links. */
+  const comms = followCommsModel(
+    watch,
+    () => {
+      const listed = (commsNow?.()?.relayIds ?? []).join("|");
+      if (listed !== relaysListed) {
+        relaysListed = listed;
+        look();
+      }
+      resay?.();
+    },
+    undefined,
+    [stockCommsBuiltin],
+  );
+  commsNow = comms.current;
 
   /*
    * The prediction held from the last time planning flew this craft stands
@@ -4026,7 +4060,20 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     /* The craft's identity names it in the predicted frames, and a plan applied to it is found by that name. */
     if (!bodies || !identity) return;
     if (parked) unpark(identity, orbitAt);
-    const vessels = targetVesselsOf(heard.catalog, bodies, steps);
+    const craftId = `vessel:${identity.vesselId}`;
+    const relayCraft = relayCraftOf(
+      heard.catalog,
+      bodies,
+      comms.current()?.relayIds?.filter((id) => id !== craftId),
+    );
+    /* A relay on the ground is placed once the terrain says how high the ground is under it, and the contacts are said again then. */
+    void groundUnder.ask(relayCraft.relays).then((found) => {
+      if (found && !stopped) resay?.();
+    });
+    const vessels = [
+      ...targetVesselsOf(heard.catalog, bodies, steps),
+      ...relayCraft.vessels,
+    ];
     noteSettles(models.build());
     const named = modelsNameBiomes(models.build())
       ? bodiesOfPlan(
@@ -4141,6 +4188,25 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       },
     };
     const launchUt = num(identity?.launchUt);
+    const aboutName = about?.name;
+    /*
+     * The game republishes its network each time a link forms or closes, which
+     * in flight is every few seconds as stations rise and set. The prediction
+     * starts from the network as it stood when the model was first heard, as it
+     * starts from the orbit as read, so the contacts are swept again only when
+     * another model takes over, never for the network moving on.
+     */
+    let held:
+      | { link: CommsConfiguration; model: CommsModelSource | undefined }
+      | undefined;
+    const linkHeld = () => {
+      const link = comms.current();
+      const model = comms.source();
+      if (!link) return { link: held?.link, model: held?.model };
+      if (!held || modelOf(held.model) !== modelOf(model))
+        held = { link, model };
+      return held;
+    };
     const round = newRound({
       baseUt,
       publish,
@@ -4156,6 +4222,20 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
           ...marksOf(reading, baseUt, state.steps, state.firstStep),
           ...(from !== undefined ? [{ ut: from, label: "Plan from" }] : []),
         ].sort((a, b) => a.ut - b.ut),
+      ...(aboutName
+        ? {
+            commsOf: commsMemo(() => ({
+              body: aboutName,
+              parts: parts.parts,
+              occlusion: heard.occlusion,
+              stations: heard.stations,
+              links: undefined,
+              ...linkHeld(),
+              relays: groundUnder.placed(relayCraft.relays),
+              craftId,
+            })),
+          }
+        : {}),
     });
     if (typeof made === "string") {
       round.say({ status: "unsupported", why: made });
@@ -4216,6 +4296,22 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
           undefined) as FlightHeard["maneuverWire"];
       look();
     };
+  const hearComms =
+    <K extends "occlusion" | "stations">(topic: string, field: K) =>
+    (payload: unknown, _validAt: number | undefined, current: boolean) => {
+      if (!current) return;
+      const said = JSON.stringify(payload ?? null);
+      if (commsSaid.get(topic) === said) return;
+      commsSaid.set(topic, said);
+      heard[field] =
+        payload == null
+          ? undefined
+          : (wrapTopicPayload(
+              topic as never,
+              payload as never,
+            ) as FlightHeard[K]);
+      resay?.();
+    };
   models.start();
   const releases = [
     watch("vessel.orbit", hear("vessel.orbit", "orbit")),
@@ -4230,6 +4326,11 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       "trackingStation.catalog",
       hear("trackingStation.catalog", "catalog"),
     ),
+    watch("comms.occlusion", hearComms("comms.occlusion", "occlusion")),
+    watch(
+      "comms.groundStations",
+      hearComms("comms.groundStations", "stations"),
+    ),
   ];
   refresh = look;
 
@@ -4239,6 +4340,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     models.stop();
     biomes.stop();
     biomeKnowledge.stop();
+    comms.stop();
     if (refresh === look) refresh = undefined;
     choose = undefined;
     resay = undefined;

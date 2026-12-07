@@ -50,6 +50,8 @@ export interface ContactWorldInputs {
   relays?: readonly ContactRelay[];
   antenna: boolean;
   model?: CommsModelSource;
+  /** The id the comms model names the craft by, absent for the craft in the vehicle editor. */
+  craftId?: string;
 }
 
 /** One flight to sweep: its track, the game time its run starts at, and whether it is the run the tiles read. */
@@ -194,6 +196,7 @@ export function createContactSweepHandler(
       link: inputs.model ? await configured(inputs.model) : undefined,
       relays: inputs.relays,
       antenna: inputs.antenna,
+      craftId: inputs.craftId,
     }),
   });
 

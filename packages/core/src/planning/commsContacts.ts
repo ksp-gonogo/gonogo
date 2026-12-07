@@ -49,6 +49,8 @@ export interface ContactWorld {
   /** The prediction's own solar system, which places every body and turns the launch body. Absent sweeps the flight about the launch body alone. */
   system?: SolarSystem;
   hasAntenna: boolean;
+  /** The id the comms model names the craft by: `vessel:<guid>` for a craft in flight. Absent for the craft in the vehicle editor, which is `craft`. */
+  craftId?: string;
   /** The speed signals travel at under the game's delay setting, in metres per second. Absent with signal delay off. */
   signalSpeed?: number;
   /**
@@ -182,6 +184,8 @@ export function contactWorld(input: {
   link?: CommsConfiguration | undefined;
   /** The other craft that may pass the signal on. */
   relays?: readonly ContactRelay[] | undefined;
+  /** The id the comms model names the craft by, absent for the craft in the vehicle editor. */
+  craftId?: string | undefined;
 }): ContactWorld | "no-model" | "no-stations" {
   const body = input.occlusion?.bodies.find((b) => b.name === input.bodyName);
   const radius = num(body?.radiusMeters);
@@ -212,7 +216,12 @@ export function contactWorld(input: {
     ];
   });
   if (stations.length === 0) return "no-stations";
-  const signalSpeed = num(input.links?.signalSpeed);
+  /* A craft in flight has no editor links, and the game-wide speed `comms.occlusion` states is the same figure. */
+  const signalSpeed = num(
+    input.links
+      ? input.links.signalSpeed
+      : input.occlusion?.signalSpeedMetersPerSecond,
+  );
   return {
     body: input.bodyName,
     radius,
@@ -234,6 +243,7 @@ export function contactWorld(input: {
         : [];
     }),
     hasAntenna: input.antenna,
+    ...(input.craftId === undefined ? {} : { craftId: input.craftId }),
     ...(signalSpeed === undefined ? {} : { signalSpeed }),
     ...(input.link === undefined ? {} : { link: input.link }),
     ...(input.relays && input.relays.length > 0
@@ -476,7 +486,7 @@ function stationsAt(
 type StationAnswer = number | "range" | "blocked" | "none" | null;
 
 /** The id the craft is given to a comms model, for the craft in the vehicle editor. */
-const CRAFT_ID = "craft";
+const EDITOR_CRAFT = "craft";
 
 /**
  * What the comms model says of each station's link to the craft at run time `t`: the
@@ -517,7 +527,7 @@ function modelAnswers(
   const frames: CommsFrames = {
     nodePosition: (id, ut) => {
       if (Math.abs(ut - baseUt - t) > 1e-6) return undefined;
-      if (id === CRAFT_ID) return craft;
+      if (id === (world.craftId ?? EDITOR_CRAFT)) return craft;
       const relay = (world.relays ?? []).findIndex((r) => r.id === id);
       if (relay >= 0) return relays[relay];
       const i = world.stations.findIndex((s) => `ground:${s.id}` === id);
@@ -544,7 +554,7 @@ function modelAnswers(
   };
   const launchIndex = world.occluders.find((o) => o.name === world.body)?.index;
   const own: CommsEnd = {
-    id: CRAFT_ID,
+    id: world.craftId ?? EDITOR_CRAFT,
     position: craft,
     isGroundStation: false,
     isRouteStart: true,

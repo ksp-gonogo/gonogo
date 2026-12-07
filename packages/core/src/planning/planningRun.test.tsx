@@ -2232,6 +2232,100 @@ describe("the planning mode's source in flight", () => {
     expect(main?.outcome.t).toBeGreaterThan(30);
   }, 60_000);
 
+  /**
+   * Flies a craft with an antenna from the pad in flight, beside one ground
+   * station, under a comms model that carries every link from the craft named
+   * by its own id and can say nothing of any other end. The model's input is
+   * whatever `test.network` last said.
+   */
+  const flownWithComms = async () => {
+    clearCommsModels();
+    const editor = editorWire("editor-two-stage");
+    editor.parts.parts[0].modules = [
+      ...editor.parts.parts[0].modules,
+      "ModuleDataTransmitter",
+    ];
+    const { ut, wire } = padWire(editor);
+    const craftId = `vessel:${String(wire["vessel.identity"].vesselId)}`;
+    const own = `data:text/javascript,${encodeURIComponent(
+      `export const model={id:'test.own',configure:()=>({linkAt:(from)=>from.id===${JSON.stringify(craftId)}?{known:true,connected:true}:{known:false}})};`,
+    )}`;
+    registerCommsModel({
+      id: "test.own",
+      module: { url: own, export: "model" },
+      deps: ["test.network" as never],
+      data: (topics) => {
+        const network = (topics as Record<string, unknown>)["test.network"];
+        return network === undefined ? null : { value: network };
+      },
+    });
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps(toClear);
+    render(<Screen />);
+    await flown(client, () => {
+      const h = host as ReturnType<typeof started>;
+      h.say("test.network", { linkOrderUt: 1 });
+      h.say("trackingStation.bodies", kerbinAndMun());
+      h.say("comms.occlusion", {
+        modelId: "commnet",
+        modelName: "CommNet",
+        bodies: [
+          {
+            index: 1,
+            name: "Kerbin",
+            radiusMeters: 600_000,
+            hasAtmosphere: true,
+            occludingRadiusMeters: 600_000,
+          },
+        ],
+      });
+      h.say("comms.groundStations", {
+        stations: [
+          {
+            id: "ksc",
+            name: "KSC",
+            bodyName: "Kerbin",
+            latitude: -0.1,
+            longitude: -74.5,
+            altitude: 0,
+          },
+        ],
+      });
+      for (const [topic, payload] of Object.entries(wire))
+        h.watchers.get(topic)?.(payload, ut, true);
+    });
+    await waitFor(
+      () => expect(screen.getByTestId("status").textContent).toBe("ready"),
+      { timeout: 60_000 },
+    );
+    await sweptThrough();
+  };
+
+  it("sweeps the flight for contact, asking the comms model about the craft by its own id", async () => {
+    await flownWithComms();
+    expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
+    await act(async () => clearCommsModels());
+  }, 60_000);
+
+  it("keeps the flight's contacts while the game's network moves on, as links form and close", async () => {
+    await flownWithComms();
+    expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
+    const asked = sweeper.asked();
+    for (const linkOrderUt of [2, 3, 4]) {
+      await act(async () => {
+        host?.say("test.network", { linkOrderUt });
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      await sweptThrough();
+    }
+    /* A sweep asked for again would leave the contacts unset until it is back. */
+    expect(sweeper.asked()).toBe(asked);
+    expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
+    await act(async () => clearCommsModels());
+  }, 60_000);
+
   it("shows the last prediction of the craft while it is predicted again after planning was left", async () => {
     host = started("Flight");
     const client = inThread();
@@ -2346,6 +2440,9 @@ describe("the planning mode's source in flight", () => {
   it("watches the craft as it flies, and nothing of the editor", () => {
     host = started("Flight");
     expect([...host.watchers.keys()].sort()).toEqual([
+      "comms.groundStations",
+      "comms.occlusion",
+      "comms.stockModel",
       "spaceCenter.scene",
       "trackingStation.bodies",
       "trackingStation.catalog",
