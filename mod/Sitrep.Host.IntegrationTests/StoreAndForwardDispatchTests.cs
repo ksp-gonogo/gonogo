@@ -60,6 +60,42 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         [Fact]
+        public void ACommandThatLostItsRouteAfterTheSendRunsWhenContactReturnsAndItsReplyCameHome()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var uplink = new HeldCommandTestUplink();
+            engine.RegisterUplink(uplink);
+            engine.Start();
+            try
+            {
+                OpenRoute(engine);
+                Tick(engine, 0.0);
+
+                object? result = null;
+                engine.DispatchCommandAndWait(HeldCommandTestUplink.Command, "x", Centre, r => result = r, TestBudgets.Op);
+                CutRoute(engine);
+                Tick(engine, 1.0);
+                var predictedReply = Assert.Single(Pending(engine)).PredictedReplyUt ?? 0.0;
+                Tick(engine, predictedReply + 5.0);
+                Assert.Equal(0, uplink.HandledCount);
+                Assert.Null(result);
+
+                OpenRoute(engine);
+                var from = predictedReply + 5.0;
+                Tick(engine, from + 1.0);
+                Tick(engine, from + 2.0 + OneWaySeconds + 1.0);
+                Assert.Equal(1, uplink.HandledCount);
+                Tick(engine, from + 3.0 + 2 * OneWaySeconds + 2.0);
+                Assert.NotNull(result);
+                Assert.Empty(Pending(engine));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
         public void ACommandHeldWithNoRoutePlannedIsAcceptedWithAWarningNamingThat()
         {
             using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
