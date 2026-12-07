@@ -1,4 +1,3 @@
-import { PREDICTED } from "./PredictedEvent";
 import { MODELLED_TO_SCET } from "./readingCurrency";
 import { HELD_WORDS } from "./status/streamStatusWord";
 
@@ -31,11 +30,7 @@ export interface UnannouncedHeldMark {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-const GRADE_WORDS: readonly string[] = [
-  ...HELD_WORDS,
-  MODELLED_TO_SCET,
-  PREDICTED,
-];
+const GRADE_WORDS: readonly string[] = [...HELD_WORDS, MODELLED_TO_SCET];
 
 function namesGrade(text: string | null | undefined): boolean {
   return text != null && GRADE_WORDS.some((word) => text.includes(word));

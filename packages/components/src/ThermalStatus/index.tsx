@@ -2,7 +2,6 @@ import type { ComponentProps } from "@ksp-gonogo/core";
 import { registerComponent } from "@ksp-gonogo/core";
 import { BAND_RANK } from "./bands";
 import { ThermalStatusView } from "./ThermalStatusView";
-import { useOverheat } from "./useOverheat";
 import { thermalTopics, useThermal } from "./useThermal";
 import { useThermalEssentials } from "./useThermalEssentials";
 
@@ -20,9 +19,8 @@ function ThermalStatusComponent({
     engineIsHottestPart,
     shield,
   } = useThermal();
-  const overheat = useOverheat();
 
-  // Selective rendering: the badge is always shown; the predicted overheat goes with the hottest part; rows drop from the bottom (heat shield first, then engine, then hottest-part) as height shrinks. An engine that sets the badge keeps its row, so the badge never names a cause the body does not show.
+  // Selective rendering: the badge is always shown; rows drop from the bottom (heat shield first, then engine, then hottest-part) as height shrinks. An engine that sets the badge keeps its row, so the badge never names a cause the body does not show.
   const rows = h ?? 7;
   const engineSetsBadge = BAND_RANK[engine.band] > BAND_RANK[hottest.band];
   return (
@@ -30,7 +28,6 @@ function ThermalStatusComponent({
       noData={noData}
       reckoned={reckoned}
       worstBand={worstBand}
-      overheat={rows >= 5 ? overheat : null}
       hottest={rows >= 5 ? hottest : null}
       engine={
         !engineIsHottestPart && (rows >= 6 || engineSetsBadge) ? engine : null
