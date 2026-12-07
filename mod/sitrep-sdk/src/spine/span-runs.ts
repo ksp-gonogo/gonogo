@@ -77,8 +77,17 @@ const held = new Map<string, Held>();
 const MOST_ON_RAILS = 8;
 /** Runs flown on rails, by the statement of the orbit they were flown on, newest last. */
 let onRails: { statement: string; run: LiveRun }[] = [];
-/** Spans waiting to be flown, by key, and runs flown ahead of a chart on rails, which no span is waiting on yet and carry none. */
-let waiting: { key: string | undefined; ask: SpanAsk }[] = [];
+/** Spans waiting to be flown, by key, and runs flown ahead of a chart on rails, which no span is waiting on yet and carry none, each with the {@link readRound} it was last read in. */
+let waiting: { key: string | undefined; ask: SpanAsk; readIn: number }[] = [];
+/**
+ * Counts the landings that spans were read after. A landing changes every
+ * answer, so a chart reads each span it still draws again before the next
+ * landing, and a span waiting that was not read since the landing before the
+ * last is off every chart and is not flown.
+ */
+let readRound = 0;
+/** Whether a span has been read since the last landing. */
+let readSinceLanding = false;
 /** Runs on rails being flown, each with the spans it will answer. */
 let flying: { keys: string[]; ask: SpanAsk; statement: string }[] = [];
 /** The latest close asked, with when it was first asked on the monotonic clock, over about the last second. */
@@ -296,16 +305,21 @@ function flyAheadOf(ask: SpanAsk, run: LiveRun): void {
     other.toUt > run.endUt && railsStatementOf(other) === statement;
   if (flying.some((flight) => beyond(flight.ask))) return;
   if (waiting.some((entry) => beyond(entry.ask))) return;
-  waiting.push({ key: undefined, ask: { ...ask, toUt: run.endUt } });
+  waiting.push({
+    key: undefined,
+    ask: { ...ask, toUt: run.endUt },
+    readIn: readRound,
+  });
   queueMicrotask(flyNext);
 }
 
 /**
  * The waiting spans flown with `first`: every one opened on the same orbit as
- * it, taken out of the queue, with the orbit they share. Flown alone where the
- * craft was not on rails.
+ * it that closes no further before it opens than {@link leadUt}, or than its
+ * own width where that is further, taken out of the queue, with the orbit they
+ * share. Flown alone where the craft was not on rails.
  */
-function flownWith(first: { key: string | undefined; ask: SpanAsk }): {
+function flownWith(first: (typeof waiting)[number]): {
   keys: string[];
   ask: SpanAsk;
   statement?: string;
@@ -313,8 +327,12 @@ function flownWith(first: { key: string | undefined; ask: SpanAsk }): {
   const statement = railsStatementOf(first.ask);
   if (statement === undefined) return { keys: keysOf([first]), ask: first.ask };
   const members = [first];
+  /* A span further back than a chart moves in two flights waits for a run of its own, so a chart that has swept far past it does not have the whole sweep flown. */
+  const since =
+    first.ask.fromUt - Math.max(first.ask.toUt - first.ask.fromUt, leadUt());
   waiting = waiting.filter((entry) => {
     if (railsStatementOf(entry.ask) !== statement) return true;
+    if (entry.ask.toUt < since) return true;
     members.push(entry);
     return false;
   });
@@ -352,6 +370,11 @@ function flyNext(): void {
     }, wait);
     return;
   }
+  waiting = waiting.filter((entry) => {
+    if (entry.readIn >= readRound - 1) return true;
+    if (entry.key !== undefined) held.delete(entry.key);
+    return false;
+  });
   /* The span asked last is flown first: it is the one a chart just drew. */
   const last = waiting.pop();
   if (!last) return;
@@ -372,6 +395,10 @@ function flyNext(): void {
     .then((run) => {
       inFlight--;
       flightMs = performance.now() - sentAt;
+      if (readSinceLanding) {
+        readRound++;
+        readSinceLanding = false;
+      }
       if (generation !== flyerGeneration) return;
       flying = flying.filter((other) => other !== flight);
       for (const key of next.keys) hold(key, { kind: "flown", run });
@@ -400,9 +427,14 @@ export function spanRunFor(
   key: string,
   ask: () => SpanAsk,
 ): LiveRun | "asking" | undefined {
+  readSinceLanding = true;
   const answer = held.get(key);
   if (answer?.kind === "flown") return answer.run;
-  if (answer?.kind === "asking") return "asking";
+  if (answer?.kind === "asking") {
+    const entry = waiting.find((other) => other.key === key);
+    if (entry) entry.readIn = readRound;
+    return "asking";
+  }
   if (!flyer) return undefined;
   const asked = ask();
   closeAsked(asked.toUt);
@@ -418,7 +450,7 @@ export function spanRunFor(
     joined.keys.push(key);
     return "asking";
   }
-  waiting.push({ key, ask: asked });
+  waiting.push({ key, ask: asked, readIn: readRound });
   while (waiting.length > MOST_WAITING) {
     const dropped = waiting.shift();
     if (dropped?.key !== undefined) held.delete(dropped.key);
