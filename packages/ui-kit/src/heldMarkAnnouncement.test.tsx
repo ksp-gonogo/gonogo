@@ -24,6 +24,7 @@ import { Meter } from "./Meter";
 import { MissionDate } from "./MissionDate";
 import { ReckonedUnit } from "./ModelledAlongside";
 import { ObjectiveRow } from "./ObjectiveRow";
+import { PredictedEvent } from "./PredictedEvent";
 import { derivedMarking } from "./readingCurrency";
 import { StatFigure } from "./StatContributions";
 import { Stepper } from "./Stepper";
@@ -200,6 +201,14 @@ const PAINTERS: Record<string, (grade: HeldGrade | undefined) => ReactElement> =
         label="Target"
       />
     ),
+    /* Always the modelled mark, whatever the grade: a prediction is never held. */
+    PredictedEvent: () => (
+      <PredictedEvent
+        label="Overheating risk"
+        subject="Heat Shield (2.5m)"
+        in={value("s", 38)}
+      />
+    ),
     ControlDelayStream: (grade) => (
       <ControlDelayStream
         streams={[
@@ -267,6 +276,7 @@ const DRAWN_BY: Record<string, readonly string[]> = {
   "./CommandDelay/ControlDelayStream.tsx": ["ControlDelayStream"],
   "./graph/LineChart.tsx": ["LineChart, held threshold"],
   "./CommandValue/CommandValue.tsx": ["Stepper, held figure"],
+  "./PredictedEvent.tsx": ["PredictedEvent"],
 };
 
 describe("the census of held-mark painters", () => {

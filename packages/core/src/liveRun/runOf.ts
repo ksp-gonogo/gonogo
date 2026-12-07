@@ -267,6 +267,7 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
               ut: baseUt + event.t,
               text: event.text,
               ...(event.condition ? { condition: event.condition } : {}),
+              ...(event.subject ? { subject: event.subject } : {}),
             },
           ]
         : [],
