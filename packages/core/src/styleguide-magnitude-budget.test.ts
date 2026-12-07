@@ -121,9 +121,11 @@ const MAGNITUDE_BUDGET: Record<string, number> = {
   // Having it here once is what lets every widget stop doing it: `UnitInput`
   // emits a `Value`, so a call site never sees a bare number at all.
   "packages/ui-kit/src/UnitInput.tsx": 1,
-  // 1: a span's band is what the engine's run missed the closing sample by,
-  // worked in the algebra and read out once, because the band is plotted
-  // beside the path's own figures and a chart's series is plain numbers.
+  /*
+   * 1: a span's band is what the engine's run missed the closing sample by,
+   * worked in the algebra and read out once, because the band is plotted
+   * beside the path's own figures and a chart's series is plain numbers.
+   */
   "mod/sitrep-sdk/src/spine/timeline-store.ts": 1,
   "mod/sitrep-sdk/src/testing/render.tsx": 1,
   /*

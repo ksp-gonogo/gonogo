@@ -350,8 +350,13 @@ describe("a span between two recorded samples", () => {
     expect(gap).toMatchObject({ carried: true, basis: "live-run" });
     if (!gap?.carried) return;
     gap.t.forEach((at, i) => {
-      const v = gap.v[i] as Record<"x" | "y" | "z", { magnitude: number }>;
-      const range = Math.hypot(v.x.magnitude, v.y.magnitude, v.z.magnitude);
+      const v = gap.v[i];
+      const axes =
+        typeof v === "object" && v !== null && "x" in v && "y" in v && "z" in v
+          ? [v.x, v.y, v.z].filter(isValue)
+          : [];
+      expect(axes).toHaveLength(3);
+      const range = Math.hypot(...axes.map((axis) => axis.magnitude));
       /* The run is read between its own samples, which costs it about a hundred metres on a range of hundreds of kilometres. */
       expect(Math.abs(range - rangeAt(at))).toBeLessThan(5);
     });

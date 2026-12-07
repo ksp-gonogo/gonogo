@@ -84,9 +84,14 @@ function recordedRows(name: string): RecordedRow[] {
   );
   const wire = flightWire(editor, bodies.payload, orbit.meta.validAt);
   const source = orbit.payload.meta?.source ?? orbit.meta.source;
-  const payloadOf = (payload: unknown) => payload as Record<string, unknown>;
-  const metaOf = (payload: unknown) =>
-    (payload as { meta?: Record<string, unknown> }).meta;
+  /* The fixture's payloads name a craft of their own, which the store would take for another craft's. */
+  const asRecorded = (payload: unknown) => {
+    if (typeof payload !== "object" || payload === null)
+      throw new Error("the fixture has no craft to fly");
+    const meta =
+      "meta" in payload && typeof payload.meta === "object" ? payload.meta : {};
+    return { ...payload, meta: { ...meta, source } };
+  };
   const craftBeside = ({ t, f }: RecordedRow): RecordedRow[] =>
     (["vessel.parts", "vessel.flightModel", "vessel.structure"] as const).map(
       (topic) => ({
@@ -95,11 +100,7 @@ function recordedRows(name: string): RecordedRow[] {
           type: "stream-data",
           topic,
           meta: { ...f.meta, seq: undefined, sampleId: undefined },
-          /* The fixture's payloads name a craft of their own, which the store would take for another craft's. */
-          payload: {
-            ...payloadOf(wire[topic]),
-            meta: { ...metaOf(wire[topic]), source },
-          },
+          payload: asRecorded(wire[topic]),
         },
       }),
     );

@@ -485,12 +485,18 @@ function periodOf(state: LiveRunState | undefined): number | undefined {
   return 2 * Math.PI * Math.sqrt(state.sma ** 3 / state.mu);
 }
 
-/** An answer as the number it is ordered by, or `undefined` where it is not one. */
-function orderedBy(answer: unknown): number | undefined {
-  if (isValue(answer)) return answer.isFinite() ? answer.magnitude : undefined;
-  return typeof answer === "number" && Number.isFinite(answer)
-    ? answer
-    : undefined;
+/** Whether an answer is a finite figure, a value or a bare number, that the answers either side of it can be ordered against. */
+function isOrderable(answer: unknown): answer is Value | number {
+  return isValue(answer)
+    ? answer.isFinite()
+    : typeof answer === "number" && Number.isFinite(answer);
+}
+
+/** How one answer of a field orders against another of the same field: below zero where `a` is lower. */
+function compareAnswers(a: Value | number, b: Value | number): number {
+  if (isValue(a)) return a.compare(b);
+  if (isValue(b)) return -b.compare(a);
+  return a - b;
 }
 
 /**
@@ -2492,22 +2498,23 @@ export class TimelineStore {
           Math.ceil(span / period) * GAP_MODEL_SAMPLES,
           SWING_SAMPLES_MOST,
         );
-        let lo: { at: number; value: unknown } | undefined;
-        let hi: { at: number; value: unknown } | undefined;
+        let lo: Value | number | undefined;
+        let hi: Value | number | undefined;
         for (let k = 0; k <= count; k++) {
-          const answered = answerAt(from + (span * k) / count);
-          const at = answered ? orderedBy(answered.value) : undefined;
-          if (!answered || at === undefined) return { carried: false };
-          if (!lo || at < lo.at) lo = { at, value: answered.value };
-          if (!hi || at > hi.at) hi = { at, value: answered.value };
+          const answered = answerAt(from + (span * k) / count)?.value;
+          if (!isOrderable(answered)) return { carried: false };
+          if (lo === undefined || compareAnswers(answered, lo) < 0)
+            lo = answered;
+          if (hi === undefined || compareAnswers(answered, hi) > 0)
+            hi = answered;
         }
-        if (lo && hi)
+        if (lo !== undefined && hi !== undefined)
           return {
             carried: true,
             basis: opening.basis,
             t: inside,
             v,
-            swing: { lo: lo.value, hi: hi.value },
+            swing: { lo, hi },
           };
       }
       return {

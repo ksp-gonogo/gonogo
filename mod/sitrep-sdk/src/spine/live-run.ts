@@ -381,7 +381,7 @@ let spanRun: LiveRun | undefined;
  * two recorded samples off the run flown across it. Nothing read inside tells
  * the controller the live run is read or spent.
  */
-export function withSpanRun<T>(run: LiveRun, read: () => T): T {
+export function withSpanRun<Answer>(run: LiveRun, read: () => Answer): Answer {
   const outer = spanRun;
   spanRun = run;
   try {

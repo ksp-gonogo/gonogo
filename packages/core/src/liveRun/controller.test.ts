@@ -17,8 +17,10 @@ import {
   registerPredictionModel,
   SasMode,
   SpeedDisplayMode,
+  type TopicId,
   TrajectoryKind,
   value,
+  type WireOf,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -2023,8 +2025,11 @@ describe("a flight from a stated state", () => {
   /** The craft as the controller hears it, typed as the stream hands it over. */
   const stated = (over: { control?: unknown } = {}): HeardState => {
     const wire = craft();
-    const typed = <T>(topic: string, payload: unknown) =>
-      wrapTopicPayload(topic as never, payload as never) as T;
+    const typed = <Payload>(topic: TopicId, payload: unknown): Payload => {
+      if (typeof payload !== "object" || payload === null)
+        throw new Error(`the fixture has no ${topic}`);
+      return wrapTopicPayload<Payload>(topic, payload as WireOf<Payload>);
+    };
     return {
       orbit: typed("vessel.orbit", wire["vessel.orbit"]),
       orbitAt: UT,

@@ -92,8 +92,8 @@ let readSinceLanding = false;
 let flying: { keys: string[]; ask: SpanAsk; statement: string }[] = [];
 /** The latest close asked, with when it was first asked on the monotonic clock, over about the last second. */
 let closes: { ut: number; at: number }[] = [];
-/** Milliseconds the last run took to fly. */
-let flightMs = 0;
+/** Game seconds the closes asked moved on by while the last run was flown. */
+let flightUt = 0;
 let inFlight = 0;
 let lastAskAt = Number.NEGATIVE_INFINITY;
 let paced = false;
@@ -121,7 +121,7 @@ export function setSpanFlyer(next: SpanFlyer | undefined): () => void {
   onRails = [];
   flying = [];
   closes = [];
-  flightMs = 0;
+  flightUt = 0;
   changed();
   return () => {
     if (flyer === next) setSpanFlyer(undefined);
@@ -189,13 +189,19 @@ function writtenOf(payload: unknown): string {
 function elementsOf(orbit: unknown): string | undefined {
   if (typeof orbit !== "object" || orbit === null) return undefined;
   const fields = orbit as Record<string, unknown>;
-  const figures = ORBIT_ELEMENTS.map((name) => {
-    const field = fields[name];
-    return isValue(field) ? field.magnitude : field;
-  });
-  return figures.every((figure) => typeof figure === "number")
-    ? figures.join(",")
+  const figures = ORBIT_ELEMENTS.map((name) => fields[name]);
+  return figures.every(
+    (figure) => isValue(figure) || typeof figure === "number",
+  )
+    ? JSON.stringify(figures)
     : undefined;
+}
+
+/** The vessel or body a target payload aims at, with the orbit it is on, or "" where there is no target. */
+function aimedAtOf(target: unknown): string {
+  if (typeof target !== "object" || target === null) return "";
+  const { vesselId, bodyIndex, orbit } = target as Record<string, unknown>;
+  return `${String(vesselId)}/${String(bodyIndex)}/${elementsOf(orbit) ?? "?"}`;
 }
 
 /**
@@ -209,13 +215,7 @@ function railsStatementOf(ask: SpanAsk): string | undefined {
   if (!orbit || orbit.meta.quality !== Quality.OnRails) return undefined;
   const elements = elementsOf(orbit.payload);
   if (elements === undefined) return undefined;
-  const target = ask.readings["vessel.target"]?.payload as
-    | { vesselId?: unknown; bodyIndex?: unknown; orbit?: unknown }
-    | null
-    | undefined;
-  const aimedAt = target
-    ? `${String(target.vesselId)}/${String(target.bodyIndex)}/${elementsOf(target.orbit) ?? "?"}`
-    : "";
+  const aimedAt = aimedAtOf(ask.readings["vessel.target"]?.payload);
   return [
     orbit.meta.source,
     orbit.epoch,
@@ -286,9 +286,9 @@ function keysOf(entries: readonly { key: string | undefined }[]): string[] {
   return entries.flatMap(({ key }) => (key === undefined ? [] : [key]));
 }
 
-/** Game seconds a chart moves on by while two runs are flown one after the other. */
+/** Game seconds a chart moves on by while two runs are flown one after the other, each sent an ask's spacing after the last. */
 function leadUt(): number {
-  return 2 * closesPerMs() * (flightMs + ASK_SPACING_MS);
+  return 2 * (flightUt + closesPerMs() * ASK_SPACING_MS);
 }
 
 /**
@@ -387,14 +387,18 @@ function flyNext(): void {
       : { keys: next.keys, ask: next.ask, statement: next.statement };
   if (flight) flying.push(flight);
   inFlight++;
-  const sentAt = performance.now();
-  lastAskAt = sentAt;
+  lastAskAt = performance.now();
+  const closedAtSend = closes.at(-1)?.ut;
   SPAN_RUN_ASKS.record();
   using(next.ask)
     .catch(() => undefined)
     .then((run) => {
       inFlight--;
-      flightMs = performance.now() - sentAt;
+      const closedAtLanding = closes.at(-1)?.ut;
+      flightUt =
+        closedAtSend === undefined || closedAtLanding === undefined
+          ? 0
+          : closedAtLanding - closedAtSend;
       if (readSinceLanding) {
         readRound++;
         readSinceLanding = false;
