@@ -578,6 +578,16 @@ export interface PredictionConsequence {
   recoversPerSecond?: number;
   /** The share, from 0 to 1, of the arrival that has already built when the flight begins, such as a crew member's level of a rule's accumulator in the save. Absent starts at 0. */
   startsAt?: number;
+  /**
+   * The `resource` of a store of the model, sized to the arrival, that holds
+   * what has built: at each step the store's amount is the share built times
+   * its capacity, so it rises while the condition holds and falls as the
+   * consequence recovers. Useful for reading a building level, such as a crew
+   * member's accumulator of a rule, as a figure through
+   * {@link PredictionPublishedField}. Absent keeps the level to the
+   * consequence alone.
+   */
+  store?: string;
   /** The shares of the arrival at which the flight shows a mark on the way, such as the warning and danger levels of a crew member's rule, each when what has built rises through its `at` and again after it has fallen below. */
   marks?: readonly PredictionConsequenceMark[];
   /**

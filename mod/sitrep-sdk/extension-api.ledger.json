@@ -43717,6 +43717,10 @@
         "note": "The share of a consequence already built when the flight begins"
       },
       {
+        "key": "sitrep-sdk . PredictionConsequence#store?",
+        "note": "The store that holds the share of a consequence built, so a published field can read it"
+      },
+      {
         "key": "sitrep-sdk . PredictionConsequence#tone?",
         "note": "The tone of the arrival mark, a failure unless it says caution"
       },
@@ -47435,6 +47439,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionConsequence#startsAt?",
         "note": "The share of a consequence already built when the flight begins"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionConsequence#store?",
+        "note": "The store that holds the share of a consequence built, so a published field can read it"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionConsequence#tone?",

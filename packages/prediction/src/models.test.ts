@@ -3789,3 +3789,57 @@ describe("a device that stops itself when the craft has no room left", () => {
     expect(states[5]).toBeUndefined();
   });
 });
+
+describe("a building consequence that names a store", () => {
+  const model = (store?: string): PredictionModel => ({
+    id: "test.accumulator",
+    stores: [
+      { resource: "Input", capacity: 10, amount: 0 },
+      { resource: "Level", capacity: 8, amount: 2 },
+    ],
+    conditions: [
+      {
+        id: "starved",
+        resource: "Input",
+        atOrBelow: 0,
+        effects: [],
+        followedBy: {
+          afterSeconds: 100,
+          recoversPerStep: 0.01,
+          startsAt: 0.25,
+          mark: "Lost",
+          ...(store ? { store } : {}),
+        },
+      },
+    ],
+  });
+  const flown = (store: string | undefined) => {
+    const r = new ModelRun([model(store)], munCraft().craft.parts, undefined);
+    const live = new LiveCraft(munCraft().craft);
+    const level: number[] = [];
+    let t = 0;
+    const move = (seconds: number) => {
+      for (let i = 0; i < seconds; i++) {
+        t += 1;
+        r.advance(live, step({ t, gameStepSeconds: 1 }), 1);
+      }
+      level.push(live.amountOf("Level"));
+    };
+    r.advance(live, step({ t: 0 }), 0);
+    move(40);
+    live.adjust("Input", 5);
+    move(40);
+    return level;
+  };
+
+  it("fills the store at the rate its arrival implies while the input is gone, and drains it when the input returns", () => {
+    const [starved, restored] = flown("Level");
+    /* 0.25 of 8 is 2 units at the start, and 40 s of 100 builds another 0.4 of the capacity. */
+    expect(starved).toBeCloseTo(2 + 0.4 * 8, 1);
+    expect(restored).toBeLessThan(starved);
+  });
+
+  it("leaves the store alone for a consequence that names none", () => {
+    expect(flown(undefined)).toEqual([2, 2]);
+  });
+});
