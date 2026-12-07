@@ -5,9 +5,9 @@ import {
   type MeterProps,
   NULL_DISPLAY,
   Panel,
+  PredictedEvent,
   Section,
   Stack,
-  Unit,
   VisuallyHidden,
 } from "@ksp-gonogo/ui-kit";
 import { BAND_COLOR, BAND_LABEL, type Band, bandBadge } from "./bands";
@@ -83,12 +83,12 @@ export function ThermalStatusView({
               <Stack style={READOUT_GROUPS_STYLE}>
                 {overheat && (
                   <Section>
-                    <div style={ROW_HEADER_STYLE}>
-                      <div style={ROW_LABEL_STYLE}>{overheat.text}</div>
-                      <span style={bandTagStyle("critical")}>
-                        in <Unit value={overheat.in} />
-                      </span>
-                    </div>
+                    <PredictedEvent
+                      label="Overheating risk"
+                      subject={overheat.part}
+                      in={overheat.in}
+                      tone="nogo"
+                    />
                   </Section>
                 )}
 

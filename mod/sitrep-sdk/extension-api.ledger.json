@@ -42693,6 +42693,10 @@
         "note": "The plan step a mark is for, so the Flight Plan can show a settling step's own burn"
       },
       {
+        "key": "sitrep-sdk . PilotEvent#subject?",
+        "note": "The one thing on the craft a condition is about, such as the part that overheats"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent#t",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -46929,6 +46933,10 @@
         "note": "Reached through setPlanningPilotEvents, which takes these events"
       },
       {
+        "key": "sitrep-sdk ./registry ~PilotEvent#subject?",
+        "note": "Reached through setPlanningPilotEvents, which takes these events"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PilotEvent#t",
         "note": "Reached through setPlanningPilotEvents, which takes these events"
       },
@@ -49479,6 +49487,10 @@
       {
         "key": "sitrep-sdk ./spine LiveRunEvent#stage?",
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
+      },
+      {
+        "key": "sitrep-sdk ./spine LiveRunEvent#subject?",
+        "note": "The one thing on the craft a predicted condition is about, such as the part that overheats"
       },
       {
         "key": "sitrep-sdk ./spine LiveRunEvent#text?",
@@ -52049,6 +52061,10 @@
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
       },
       {
+        "key": "sitrep-sdk ./testing ~LiveRunEvent#subject?",
+        "note": "The one thing on the craft a predicted condition is about, such as the part that overheats"
+      },
+      {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#text?",
         "note": "New: the words a model gives a condition beginning or ending, on that event of the run"
       },
@@ -53683,6 +53699,30 @@
       {
         "key": "ui-kit . PlanIcon",
         "note": "An icon for the control that opens a craft's plan"
+      },
+      {
+        "key": "ui-kit . PredictedEvent",
+        "note": "New: the one field for a figure a prediction gives, always under the modelled mark"
+      },
+      {
+        "key": "ui-kit . PredictedEventProps",
+        "note": "The props of PredictedEvent"
+      },
+      {
+        "key": "ui-kit . PredictedEventProps#in",
+        "note": "How long until the prediction has the event happen"
+      },
+      {
+        "key": "ui-kit . PredictedEventProps#label",
+        "note": "What is at risk, as the field's name"
+      },
+      {
+        "key": "ui-kit . PredictedEventProps#subject",
+        "note": "What the prediction is about, written before the time"
+      },
+      {
+        "key": "ui-kit . PredictedEventProps#tone?",
+        "note": "The tone the value is drawn in"
       },
       {
         "key": "ui-kit . RANGE_MARK",

@@ -1,0 +1,4 @@
+{
+  "packages/components/src/FlightPlan": "Planning objective rows show the run's touchdown speed and closest approach with no modelled mark",
+  "packages/components/src/LandingStatus": "Planning landing draws the planned run's touchdown with no modelled mark; the run figures go with the landing migration"
+}
