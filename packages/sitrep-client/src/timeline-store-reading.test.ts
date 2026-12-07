@@ -199,6 +199,7 @@ describe("TimelineStore.sampleReading, on a declared-reckonable topic", () => {
         ownPortRight: { x: 1 },
         ownPortUp: { x: 1 },
         ownPortForward: { x: 1 },
+        targetPortForward: { x: 1 },
         targetLoaded: true,
         targetSasOn: true,
         targetSasMode: 0,

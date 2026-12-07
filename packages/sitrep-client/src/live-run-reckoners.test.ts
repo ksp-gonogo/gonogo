@@ -501,6 +501,16 @@ describe("vessel.dock, modelled by the live run", () => {
     expect(angleBetweenPorts({})).toBeCloseTo(-1);
   });
 
+  it("holds both ports' axes when neither turn is stated, as for an unloaded target and a craft on rails", () => {
+    expect(
+      angleBetweenPorts({
+        ownAngularVelocity: null,
+        targetAngularVelocity: null,
+        targetLoaded: false,
+      }),
+    ).toBeCloseTo(-1);
+  });
+
   it("follows the target turning away from the own port's axis", () => {
     expect(
       angleBetweenPorts({ targetAngularVelocity: quarterTurn }),
