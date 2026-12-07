@@ -163,6 +163,14 @@ export interface ModeDefinition {
    * are `go` and its planning is `info`.
    */
   tone?: Tone;
+  /**
+   * The clock the screen's header time and signal-loss timer read while the
+   * mode is on: `"timeline"` follows the mode's timeline, which suits a
+   * recording, and `"game"` keeps the live game's time, which suits a mode
+   * whose timeline is moved by hand. Absent reads `"timeline"`. Core's replay
+   * follows its timeline and its planning keeps the game's time.
+   */
+  clock?: "timeline" | "game";
 }
 
 /**

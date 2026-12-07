@@ -3,13 +3,13 @@ import {
   useGameStatus,
   useObservedVantage,
   useStreamConnected,
-  useViewClockOptional,
 } from "@ksp-gonogo/sitrep-client";
 import { MissionDate, ReadoutCaption } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { useStationApproved } from "../stationApproval/useStationApproved";
 import { SignalDelayReadout } from "./SignalDelayReadout";
+import { useHeaderClock } from "./useHeaderClock";
 import { VantageControl } from "./VantageControl";
 
 /**
@@ -137,7 +137,7 @@ function wholeSecond(ut: number | undefined): number | undefined {
  * render at all.
  */
 function useViewSecond(): number | undefined {
-  const clock = useViewClockOptional();
+  const clock = useHeaderClock();
   const [second, setSecond] = useState(() => wholeSecond(clock?.viewUt()));
   const lastDelivered = useRef(second);
   useEffect(() => {

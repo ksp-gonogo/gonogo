@@ -1,7 +1,11 @@
 import { useTelemetry } from "@ksp-gonogo/core";
 import { useUtNow } from "@ksp-gonogo/sitrep-client";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
-import { liveRunForReading } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  liveRunForReading,
+  useTelemetrySourceFor,
+  useTelemetryStoreOptional,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { derivedMarking } from "@ksp-gonogo/ui-kit";
 import { type ChargeTrend, chargeOutlook, EMPTY_TREND } from "./chargeTrend";
 
@@ -12,7 +16,9 @@ import { type ChargeTrend, chargeOutlook, EMPTY_TREND } from "./chargeTrend";
  * last report, and `heldSinceUt` says since when. With no run that keeps the
  * craft's charge there is no trend, except a store measured empty. A current
  * report with charge in it is never called empty on the run's word, and one
- * whose net flow is falling is never called filling or level.
+ * whose net flow is falling is never called filling or level. While a
+ * mode such as planning answers the craft's parts, the figures are the mode's
+ * and the live run's trend is not drawn beside them.
  */
 export function useChargeOutlook({
   isCharge,
@@ -39,6 +45,11 @@ export function useChargeOutlook({
   heldFor: Value<"s"> | undefined;
 } {
   const partsReading = useTelemetry("vessel.parts");
+  /* The live run's events are timed against the live clock, so they are drawn only beside figures read from the live game. */
+  // gonogo:reads none
+  const partsFrom = useTelemetrySourceFor("vessel.parts").store;
+  // gonogo:reads none
+  const live = useTelemetryStoreOptional();
   const nowSeconds = useUtNow();
   const nowUt = nowSeconds === undefined ? undefined : value("ut", nowSeconds);
   const heldSinceUt =
@@ -59,7 +70,7 @@ export function useChargeOutlook({
   }
   const held = heldSinceUt !== undefined;
   const outlook = chargeOutlook(
-    liveRunForReading(),
+    partsFrom === live ? liveRunForReading() : undefined,
     nowSeconds,
     storage.maxAmount,
     held ? { caption: modelledCaption ?? "" } : undefined,

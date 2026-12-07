@@ -42101,6 +42101,10 @@
         "note": "A mode's name, when it is on and its timeline, passed to registerMode"
       },
       {
+        "key": "sitrep-sdk . ModeDefinition#clock?",
+        "note": "Which clock the header time and signal-loss timer read while the mode is on: its timeline or the game's"
+      },
+      {
         "key": "sitrep-sdk . ModeDefinition#id",
         "note": "A mode's name, when it is on and its timeline, passed to registerMode"
       },

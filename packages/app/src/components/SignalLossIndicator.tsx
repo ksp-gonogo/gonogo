@@ -5,13 +5,10 @@ import {
   useTimeContexts,
 } from "@ksp-gonogo/core";
 import { collapseControlStateLevel } from "@ksp-gonogo/sitrep-client";
-import {
-  useViewClockOptional,
-  type Value,
-  value,
-} from "@ksp-gonogo/sitrep-sdk";
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { SignalLossBanner, type SignalState } from "@ksp-gonogo/ui";
 import { useEffect, useState } from "react";
+import { useHeaderClock } from "./useHeaderClock";
 
 /**
  * Wires `SignalLossBanner` to the live CommNet state.
@@ -154,7 +151,7 @@ export function SignalLossIndicator() {
    * indicator is mounted. A banner timer in whole game seconds has no use for
    * 60 renders a second, and a healthy link needs none at all.
    */
-  const clock = useViewClockOptional();
+  const clock = useHeaderClock();
   const [, setTick] = useState(0);
   const banner = state !== "connected" && state !== "awaiting";
   useEffect(() => {

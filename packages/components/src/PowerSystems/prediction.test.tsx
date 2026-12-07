@@ -1,6 +1,9 @@
 import "./chargeRate";
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
-import { setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  setLiveRun,
+  TelemetryOverlayProvider,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it } from "vitest";
@@ -122,6 +125,47 @@ describe("PowerSystems reads the end of the charge from the live run", () => {
     );
     expect(visibleText(container)).toContain("+1");
     expect(visibleText(container)).not.toMatch(/Charging/);
+  });
+
+  it("draws no time to empty from the live run beside a charging plan's figures", async () => {
+    /* The live craft's run has the charge gone 450 s on; the plan on screen is charging. */
+    drainsIn(18, 450);
+    const live = setupStreamFixture({ pinnedUt: 1000, suspendFrames: true });
+    const plan = setupStreamFixture({ pinnedUt: 1000, suspendFrames: true });
+    /* The plan's provider is mounted on its own so its store takes what its client is sent. */
+    const { container, unmount } = render(
+      <>
+        <plan.Provider>{null}</plan.Provider>
+        <live.Provider>
+          <TelemetryOverlayProvider
+            overlay={{
+              mode: "planning",
+              topics: ["vessel.parts", "parts.power"],
+              wholeCraft: true,
+              client: plan.client,
+              store: plan.store,
+            }}
+          >
+            <DashboardItemContext.Provider
+              value={{ instanceId: "power-predict" }}
+            >
+              <PowerSystemsComponent id="power-predict" w={8} h={12} />
+            </DashboardItemContext.Provider>
+          </TelemetryOverlayProvider>
+        </live.Provider>
+      </>,
+    );
+    unmounts.push(unmount);
+    act(() => {
+      /* The live game goes on sending what the provider itself listens to, which is what moves the live clock. */
+      live.emit("time.warp", { warpRate: 1, paused: false }, AT_1000);
+      plan.emit("vessel.parts", batteryOnly(140), AT_1000);
+      plan.emit("parts.power", { netChargeRateEc: 0.22 }, AT_1000);
+      live.emitFrame();
+      plan.emitFrame();
+    });
+    await waitFor(() => expect(visibleText(container)).toContain("+0.22"));
+    expect(visibleText(container)).not.toMatch(/Empty in/i);
   });
 
   it("states no time to empty with no live run, whatever the measured rate", async () => {

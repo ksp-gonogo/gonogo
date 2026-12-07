@@ -1378,6 +1378,47 @@ function planningOverlay(delaySeconds?: number | null) {
   return overlay;
 }
 
+describe("the time MissionBanner shows while a mode is on", () => {
+  it("keeps the game's time in Planning, advancing as live samples land", async () => {
+    const fixture = setupTelemetryStream();
+    render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider overlay={planningOverlay()}>
+          <MissionBanner />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    // formatKspDate(98_557) === "Y1 D5 03:22:37"; the plan stands at UT 1000.
+    fixture.advanceTo(98_557);
+    await waitFor(() => {
+      expect(screen.getByText("Y1 D5 03:22:37")).toBeInTheDocument();
+    });
+    fixture.advanceTo(20_560_520);
+    await waitFor(() => {
+      expect(screen.getByText("Y3 D100 05:15:20")).toBeInTheDocument();
+    });
+  });
+
+  it("follows the recording in a replay, whatever the live game does", async () => {
+    const fixture = setupTelemetryStream();
+    render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider
+          overlay={{ ...planningOverlay(), mode: "replay" }}
+        >
+          <MissionBanner />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    fixture.advanceTo(98_557);
+    // formatKspDate(1000) === "Y1 D1 00:16:40", where the recording stands.
+    await waitFor(() => {
+      expect(screen.getByText("Y1 D1 00:16:40")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Y1 D5 03:22:37")).toBeNull();
+  });
+});
+
 describe("MissionBanner in Planning, in flight", () => {
   async function planning(delaySeconds?: number | null) {
     const fixture = setupDelayedStream();

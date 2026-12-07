@@ -65,6 +65,7 @@ const PLANNING: ModeDefinition = {
   useActive: usePlanningActive,
   noTimeline: "No simulated run",
   tone: "info",
+  clock: "game",
   screenEntry: {
     answers: "craft",
     modelled: true,
