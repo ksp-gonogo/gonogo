@@ -1034,12 +1034,18 @@ export type PredictionModelTopics<Deps extends readonly TopicId[]> = {
 export interface PredictionPublishedField {
   /** The id of the Topic the field is on. */
   topic: TopicId;
-  /** The field of the payload, or of each entry of a list payload. */
+  /** The field of the payload, of each entry of a list payload, or, with `within`, of each item of a list inside each entry. */
   field: string;
   /** For a list payload: the field of each entry whose value names the entry. */
   entryKey?: string;
-  /** The `resource` name of the store that answers the field, or for a list payload a function from an entry's name to it. */
-  store: string | ((entry: string) => string);
+  /**
+   * For a field of the items of a list inside each entry of a list payload (a
+   * kerbal's rules, say): the entry's field that holds the list, and the
+   * item's field whose value names the item.
+   */
+  within?: { list: string; key: string };
+  /** The `resource` name of the store that answers the field, or for a list payload a function from an entry's name (and, with `within`, the item's name) to it. */
+  store: string | ((entry: string, item: string) => string);
   /** The unit the store's amount is in. */
   unit: string;
   /** One sentence saying why the field has no predicted value, called with the last received payload when the prediction holds none of the stores. */
@@ -1125,14 +1131,17 @@ export function registerPredictionModel<const Deps extends readonly TopicId[]>(
   for (const row of def.publishes ?? []) {
     const own: Readonly<Record<string, Readonly<Record<string, object>>>> =
       PREDICTION_FIELDS;
-    if ("column" in (own[row.topic]?.[row.field] ?? {}))
+    if (!row.within && "column" in (own[row.topic]?.[row.field] ?? {}))
       throw new Error(
         `Prediction model "${def.id}" publishes ${row.topic} ${row.field}, which the prediction answers itself`,
       );
     for (const other of entries.values())
       if (
         other.model.publishes?.some(
-          (r) => r.topic === row.topic && r.field === row.field,
+          (r) =>
+            r.topic === row.topic &&
+            r.field === row.field &&
+            r.within?.list === row.within?.list,
         )
       )
         throw new Error(

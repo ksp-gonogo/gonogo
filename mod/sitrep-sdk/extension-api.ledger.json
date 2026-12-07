@@ -44269,6 +44269,10 @@
         "note": "New: one Topic field read from a prediction model's store (unit)"
       },
       {
+        "key": "sitrep-sdk . PredictionPublishedField#within?",
+        "note": "A published field can be one of the items of a list inside each entry, such as a kerbal's rules"
+      },
+      {
         "key": "sitrep-sdk . PredictionResourceRate",
         "note": "New: units a second of a resource a part draws or makes, and when"
       },
@@ -47985,6 +47989,10 @@
         "note": "New: one Topic field read from a prediction model's store (unit)"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionPublishedField#within?",
+        "note": "A published field can be one of the items of a list inside each entry, such as a kerbal's rules"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionResourceRate",
         "note": "Reached from getPredictionModels on /registry: new: units a second of a resource a part draws or makes, and when"
       },
@@ -50203,6 +50211,10 @@
       {
         "key": "sitrep-sdk ./spine exitScreenMode",
         "note": "Takes this screen out of the mode it entered by itself"
+      },
+      {
+        "key": "sitrep-sdk ./spine figureField",
+        "note": "Names the figure a run measures a published field by, with its list when it has one"
       },
       {
         "key": "sitrep-sdk ./spine figuresAtColumns",
