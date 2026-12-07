@@ -863,6 +863,33 @@ describe("the planning mode's source", () => {
       expect(calls()).toBeGreaterThan(1);
     });
 
+    it("takes an answer that comes after its time, even once the contacts stopped waiting", async () => {
+      setOrientationTimeoutMs(300);
+      setSharedAskLimitMs(100);
+      /* The first ask is answered only once the contacts have stopped waiting, and every ask after it never is. */
+      let late: (() => void) | undefined;
+      await openedWith((call, answer) => {
+        if (call !== 1) return new Promise(() => {});
+        return new Promise((done) => {
+          late = () => done(answer());
+        });
+      });
+      await waitFor(
+        () =>
+          expect(screen.getByTestId("contacts").textContent).toMatch(
+            /^not-heard:/,
+          ),
+        { timeout: 20_000 },
+      );
+      expect(late).toBeDefined();
+      await act(async () => late?.());
+      await waitFor(
+        () =>
+          expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/),
+        { timeout: 20_000 },
+      );
+    });
+
     it("says the contacts were not heard after three asks with no answer", async () => {
       const calls = await openedWith(() => Promise.reject(new Error("lost")));
       expect(screen.getByTestId("contacts").textContent).toMatch(/^not-heard:/);
