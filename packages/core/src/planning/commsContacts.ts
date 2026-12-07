@@ -107,9 +107,15 @@ export interface ContactSpan {
 /**
  * Why a prediction shows no contact bands, or what it leaves out. `no-antenna`
  * is a finding about the craft; `no-model` and `no-stations` mean the comms
- * model has not said enough to predict.
+ * model has not said enough to predict; `not-heard` means the game or the
+ * sweep gave no answer after the allowed tries.
  */
-export type ContactState = "ready" | "no-antenna" | "no-model" | "no-stations";
+export type ContactState =
+  | "ready"
+  | "no-antenna"
+  | "no-model"
+  | "no-stations"
+  | "not-heard";
 
 /** The contact bands of a predicted flight, as the Planning pane summarises them. */
 export interface PlanningContacts {
@@ -1585,7 +1591,7 @@ export function uncertainSpans(
 
 /** The contact bands of a flight, or why there are none: `world` is what {@link contactWorld} answered. */
 export function contactsFor(
-  world: ContactWorld | "no-model" | "no-stations",
+  world: ContactWorld | "no-model" | "no-stations" | "not-heard",
   bodyName: string,
   track: readonly TrackPoint[],
   baseUt: number,
