@@ -7,8 +7,8 @@ const OVERHEAT = "overheat";
 
 /** The first part the live run has passing its limit after now. */
 export interface Overheat {
-  /** The event in the engine's words, such as "Mk1 Command Pod overheats". */
-  text: string;
+  /** The part that overheats, by its title, such as "Mk1 Command Pod". */
+  part: string;
   /** How long from now until it does. */
   in: Value<"s">;
 }
@@ -23,9 +23,9 @@ export function nextOverheat(
   const next = (run.events ?? []).find(
     (e) => e.condition === OVERHEAT && e.ut >= nowUt,
   );
-  if (!next || next.text === undefined) return undefined;
+  if (!next || next.subject === undefined) return undefined;
   return {
-    text: next.text,
+    part: next.subject,
     in: value("ut", next.ut).minus(value("ut", nowUt)),
   };
 }
