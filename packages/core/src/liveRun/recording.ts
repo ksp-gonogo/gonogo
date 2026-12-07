@@ -19,10 +19,6 @@ export interface RecordingScene {
   orbit: Record<string, unknown>;
   /** The `vessel.flight` payload. */
   flight: Record<string, unknown>;
-  /** What the craft's controls read over the defaults (SAS on in prograde, no throttle, no input), such as a throttle for a burn. */
-  control?: Record<string, unknown>;
-  /** The `vessel.target` payload, or absent for no target. */
-  target?: Record<string, unknown>;
 }
 
 export const kerbolBodies = () => ({
@@ -143,12 +139,11 @@ export async function flyRecording(scene: RecordingScene): Promise<RelayedRun> {
       pitch: 0,
       yaw: 0,
       roll: 0,
-      ...scene.control,
     });
     say("vessel.attitude", { heading: 90, pitch: 0, roll: 0 });
     say("system.uplink.pending", { pending: [] });
     say("dv.stages", [{ stage: 0, burnTime: 60 }]);
-    say("vessel.target", scene.target ?? null);
+    say("vessel.target", null);
     say("vessel.flight", scene.flight);
     say("vessel.orbit", scene.orbit);
     const deadline = Date.now() + 60_000;

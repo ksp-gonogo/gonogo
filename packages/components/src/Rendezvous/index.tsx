@@ -120,7 +120,7 @@ function Rendezvous({
    */
   const joined = reading.dockJoined;
   const dockState = reading.dockState;
-  const [wasJoined, setWasJoined] = useState(false);
+  const wasJoined = useRef(false);
   const lastName = useRef("");
   if (tarName !== undefined) {
     lastName.current = tarName;
@@ -130,7 +130,7 @@ function Rendezvous({
   }
   useEffect(() => {
     if (joined) {
-      setWasJoined(true);
+      wasJoined.current = true;
       return;
     }
     if (
@@ -138,10 +138,10 @@ function Rendezvous({
       dockState === "absent" ||
       dockState === "observed"
     ) {
-      setWasJoined(false);
+      wasJoined.current = false;
     }
   }, [joined, targetState, dockState]);
-  const docked = joined || (targetState === "absent" && wasJoined);
+  const docked = joined || (targetState === "absent" && wasJoined.current);
   // Short of a dock, a target cleared at the Docking level keeps the camera up behind a notice, so the picture is not cut off.
   const wasDocking = useRef(false);
   useEffect(() => {

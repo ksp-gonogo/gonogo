@@ -1,4 +1,4 @@
-import { CommsDelaySource } from "../__generated__/contract";
+import { CommsDelaySource, SasMode } from "../__generated__/contract";
 import {
   getPredictionModels,
   onPredictionModelsChange,
@@ -501,65 +501,117 @@ const isTriple = (v: unknown): v is Triple =>
   Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number");
 
 /**
- * The own port's three axes after the craft has gone on turning for `seconds`
- * at `turn`, a rotation vector in revolutions per minute about the scene axes.
- * Without a turn the axes are as read.
- */
-function turnedAxes(
-  axes: readonly [Triple, Triple, Triple],
-  turn: Triple | undefined,
-  seconds: number,
-): readonly [Triple, Triple, Triple] {
-  if (!turn) return axes;
-  const perSecond = (2 * Math.PI) / 60;
-  const w: Triple = [
-    turn[0] * perSecond,
-    turn[1] * perSecond,
-    turn[2] * perSecond,
-  ];
-  const rate = Math.hypot(w[0], w[1], w[2]);
-  if (rate === 0 || seconds <= 0) return axes;
-  const k: Triple = [w[0] / rate, w[1] / rate, w[2] / rate];
-  const angle = rate * seconds;
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const rotate = (v: Triple): Triple => {
-    const kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
-    const cross: Triple = [
-      k[1] * v[2] - k[2] * v[1],
-      k[2] * v[0] - k[0] * v[2],
-      k[0] * v[1] - k[1] * v[0],
-    ];
-    return [
-      v[0] * cos + cross[0] * sin + k[0] * kv * (1 - cos),
-      v[1] * cos + cross[1] * sin + k[1] * kv * (1 - cos),
-      v[2] * cos + cross[2] * sin + k[2] * kv * (1 - cos),
-    ];
-  };
-  return [rotate(axes[0]), rotate(axes[1]), rotate(axes[2])];
-}
-
-/**
  * `vessel.dock`'s position, velocity and distance between the two ports, in the
- * own port's axes, each craft's translation taken as it was read and the own
- * craft going on turning at the rate it was read turning.
+ * own port's axes, where both craft hold their attitude so neither port turns.
  *
- * The reading's own figure, moved by how the live run moves the target between
- * the reading and the instant shown, turned into the port's axes as they have
- * turned since the reading. The target's turn moves neither of the figures, as
- * where its port sits about its centre of mass is not stated. Not known
- * where the run states no target place or the game gave no port axes.
+ * Both craft hold with SAS in stability assist and apply no translation, the
+ * target is loaded, and the scene axes stand still over the span, so the
+ * ports keep their direction in them and only the line between the craft moves:
+ * the reading's own figure, moved by how the live run moves the target between
+ * the reading and the instant shown, turned into the port's axes. Any other
+ * state of either craft is not known, with the one reason that applies.
  */
 function registerLiveDock(): void {
   registerReckoner("vessel.dock", CORE_RECKONER_OWNER, {
-    deps: [],
-    reckon(point, _deps, frame) {
+    deps: [{ reading: "vessel.control" }],
+    reckon(point, [control], frame) {
       const payload = point.payload;
       if (payload == null)
         return { declined: { reason: "input-absent", input: "@vessel.dock" } };
       const answer = runFor(frame.reckonUt);
       if ("declined" in answer) return answer;
       const { run } = answer;
+      const own =
+        control.state === "observed" || control.state === "held"
+          ? control.value
+          : undefined;
+      if (own == null || own.sas == null || own.sasMode == null)
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "@vessel.control",
+            note: "the craft's SAS state is not known, so how it holds its attitude is not",
+          },
+        };
+      if (
+        own.translationX == null ||
+        own.translationY == null ||
+        own.translationZ == null
+      )
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "@vessel.control",
+            note: "the craft's translation input is not known",
+          },
+        };
+      if (
+        !own.translationX.isZero() ||
+        !own.translationY.isZero() ||
+        !own.translationZ.isZero()
+      )
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "@vessel.control",
+            note: "the craft is being translated with RCS, which the model does not follow",
+          },
+        };
+      if (!own.sas || own.sasMode !== SasMode.StabilityAssist)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "@vessel.control",
+            note: "the craft is not holding its attitude with SAS in stability assist, so the way its port faces over time is not modelled",
+          },
+        };
+      if (payload.targetLoaded == null)
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "targetLoaded",
+            note: "the game did not say whether the target is loaded",
+          },
+        };
+      if (!payload.targetLoaded)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "targetLoaded",
+            note: "the target is not loaded, so its attitude is not simulated",
+          },
+        };
+      if (
+        payload.targetSasOn == null ||
+        payload.targetSasMode == null ||
+        payload.targetTranslating == null
+      )
+        return {
+          declined: {
+            reason: "input-absent",
+            input: "targetSasOn",
+            note: "the game did not report how the target holds its attitude",
+          },
+        };
+      if (payload.targetTranslating)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "targetTranslating",
+            note: "the target is being translated with RCS, which the model does not follow",
+          },
+        };
+      if (
+        !payload.targetSasOn ||
+        payload.targetSasMode !== SasMode.StabilityAssist
+      )
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: "targetSasMode",
+            note: "the target is not holding its attitude with SAS in stability assist, so the way its port faces over time is not modelled",
+          },
+        };
       const right = triple(payload.ownPortRight);
       const up = triple(payload.ownPortUp);
       const forward = triple(payload.ownPortForward);
@@ -596,6 +648,14 @@ function registerLiveDock(): void {
               "the live run does not state the target in the scene axes",
           },
         };
+      if (!read.sceneStill || !here.sceneStill)
+        return {
+          declined: {
+            reason: "model-inapplicable",
+            input: LIVE_RUN_INPUT,
+            note: "the scene axes turn with the body at this height, so a port holding its direction does not hold it in them",
+          },
+        };
       const base: Readonly<Record<string, Triple | undefined>> = {
         relativePosition: triple(payload.relativePosition),
         relativeVelocity: triple(payload.relativeVelocity),
@@ -605,36 +665,16 @@ function registerLiveDock(): void {
           declined: { reason: "input-absent", input: "relativePosition" },
         };
       const readAt = instantOfLiveRun(run, point.validAt);
-      const targetForward = triple(payload.targetPortForward);
-      const rows = answeredRows("vessel.dock").filter(
-        ([, row]) => row.via !== "port-alignment" || targetForward,
-      );
+      const rows = answeredRows("vessel.dock");
       /*
        * Each field is the reading's own figure moved by how its column moved
        * since the reading, the move turned onto the own port's axes. A field
        * that is a length is the length of the position so moved.
        */
-      const turn = triple(payload.ownAngularVelocity);
       const moved = (ut: number) => {
         const at = instantOfLiveRun(run, ut);
-        const axes = turnedAxes(
-          [right, up, forward],
-          turn,
-          Math.max(0, ut - point.validAt),
-        );
         const out: Record<string, unknown> = {};
         for (const [field, row] of rows) {
-          if (row.via === "port-alignment") {
-            if (!targetForward || !row.unit) continue;
-            const [, , ownForward] = axes;
-            const [, , theirs] = turnedAxes(
-              [right, up, targetForward],
-              triple(payload.targetAngularVelocity),
-              Math.max(0, ut - point.validAt),
-            );
-            out[field] = dynamicValue(row.unit, along(ownForward, theirs));
-            continue;
-          }
           const from = readAt?.[row.column];
           const to = at?.[row.column];
           const start =
@@ -642,24 +682,10 @@ function registerLiveDock(): void {
           if (!isTriple(from) || !isTriple(to) || !start || !row.unit)
             return undefined;
           const d: Triple = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
-          const scene: Triple = [
-            start[0] * right[0] +
-              start[1] * up[0] +
-              start[2] * forward[0] +
-              d[0],
-            start[0] * right[1] +
-              start[1] * up[1] +
-              start[2] * forward[1] +
-              d[1],
-            start[0] * right[2] +
-              start[1] * up[2] +
-              start[2] * forward[2] +
-              d[2],
-          ];
           const now: Triple = [
-            along(axes[0], scene),
-            along(axes[1], scene),
-            along(axes[2], scene),
+            start[0] + along(right, d),
+            start[1] + along(up, d),
+            start[2] + along(forward, d),
           ];
           out[field] =
             row.via === "own-port-length"

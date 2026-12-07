@@ -41,6 +41,7 @@ export function delayWords(reason: string): string {
 export const reasons = {
   throttleUnread: "the throttle setting is not read",
   flyByWire: "a fly-by-wire override is steering the craft",
+  steeredByHand: "the craft is being steered by hand",
   sasUnread: "whether SAS is on is not read",
   pointingUnread: "the craft's pointing is not read",
   speedModeUnread: "the navball's speed mode is not read",
@@ -116,6 +117,7 @@ export const reasonSamples = {
   couldNotBeFlown: [
     reasons.throttleUnread,
     reasons.flyByWire,
+    reasons.steeredByHand,
     reasons.sasUnread,
     reasons.pointingUnread,
     reasons.speedModeUnread,

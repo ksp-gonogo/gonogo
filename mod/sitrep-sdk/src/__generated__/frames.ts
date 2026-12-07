@@ -18,14 +18,11 @@ export const GENERATED_TOPIC_FRAMES = {
     centreOfMass: { frame: "vessel-local" },
   },
   "vessel.dock": {
-    ownAngularVelocity: { frame: "subject-relative" },
     ownPortForward: { frame: "subject-relative" },
     ownPortRight: { frame: "subject-relative" },
     ownPortUp: { frame: "subject-relative" },
     relativePosition: { frame: "port-relative" },
     relativeVelocity: { frame: "port-relative" },
-    targetAngularVelocity: { frame: "subject-relative" },
-    targetPortForward: { frame: "subject-relative" },
   },
   "vessel.orbit.truth": {
     position: { frame: "body-centred-inertial", whenSet: "body-centred-rotating", selectedBy: "frameRotating" },
@@ -41,14 +38,11 @@ export const GENERATED_TOPIC_FRAMES = {
 
 export const GENERATED_TYPE_FRAMES = {
   "DockAlignment": {
-    ownAngularVelocity: { frame: "subject-relative" },
     ownPortForward: { frame: "subject-relative" },
     ownPortRight: { frame: "subject-relative" },
     ownPortUp: { frame: "subject-relative" },
     relativePosition: { frame: "port-relative" },
     relativeVelocity: { frame: "port-relative" },
-    targetAngularVelocity: { frame: "subject-relative" },
-    targetPortForward: { frame: "subject-relative" },
   },
   "EditorAblator": {
     nodeDirection: { frame: "part-local" },

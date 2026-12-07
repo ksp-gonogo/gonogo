@@ -107,7 +107,7 @@ function arrivalOf(entry: PendingEntry): number | undefined {
 
 /**
  * The controls the live run holds: throttle and pointing as the craft's
- * reading says, the stick taken as released from here on, then each command in flight applied at the time it reaches the
+ * reading says, then each command in flight applied at the time it reaches the
  * craft. Or why the run cannot be flown, which is a statement and not zero.
  */
 export function liveHoldOf({
@@ -120,6 +120,15 @@ export function liveHoldOf({
   const throttle = num(control?.throttle);
   if (throttle === undefined) return { notKnown: reasons.throttleUnread };
   if (control?.flyByWire === true) return { notKnown: reasons.flyByWire };
+  /* The axes are the control the craft applies, and SAS writes its own corrections into them, so only with SAS off does a deflection mean a hand on the stick. */
+  if (
+    control?.sas !== true &&
+    [control?.pitch, control?.yaw, control?.roll].some((axis) => {
+      const v = num(axis);
+      return v !== undefined && v !== 0;
+    })
+  )
+    return { notKnown: reasons.steeredByHand };
   if (typeof control?.sas !== "boolean") return { notKnown: reasons.sasUnread };
   if (
     [attitude?.heading, attitude?.pitch, attitude?.roll].some(

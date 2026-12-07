@@ -2,9 +2,8 @@ import { DashboardItemContext, registerStockBodies } from "@ksp-gonogo/core";
 import { Quality } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
-import { installRecordedRun } from "../test/recordedRun";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { OrbitViewComponent } from "./index";
 
@@ -66,16 +65,10 @@ describe("Orbit View figures: a hyperbolic orbit still counts as hasOrbit", () =
 /**
  * A loaded craft at 1x: the mod stamps `Quality.Loaded`, so the conic declines
  * to advance the elements. The apsides and the diagram come from the elements
- * as they stand, and the countdowns from KSP's own at the sample's instant and
- * from the live run after it.
+ * as they stand, and the countdowns from KSP's own, sent on the sample and run
+ * down by the view time since it was taken.
  */
 describe("Orbit View figures: a craft under physics keeps every figure", () => {
-  let removeRun: (() => void) | undefined;
-  afterEach(() => {
-    removeRun?.();
-    removeRun = undefined;
-  });
-
   async function renderLoaded(
     countdowns: { timeToAp?: number; timeToPe?: number },
     sampleUt: number,
@@ -151,29 +144,16 @@ describe("Orbit View figures: a craft under physics keeps every figure", () => {
     expect(getValueCell(container, "t-Pe")).toBe("30min");
   });
 
-  it("reads them off the live run at the view time, a minute past the sample", async () => {
-    // The run was flown from the sample at UT 40, at periapsis: at UT 100 the apoapsis is half a period less a minute away.
-    removeRun = installRecordedRun("kerbin-coast");
-    const container = await renderLoaded({}, 40, 100);
-
-    await waitFor(() =>
-      expect(getValueCell(container, "t-Ap")).toBe("14min 40s"),
-    );
-    expect(getValueCell(container, "t-Pe")).toBe("30min 20s");
-  });
-
-  it("states no countdown a minute past a sample when no run covers it", async () => {
+  it("runs them down by the view time elapsed since the sample", async () => {
+    // Sampled at UT 40, viewed at UT 100: both apsides are a minute nearer.
     const container = await renderLoaded(
       { timeToAp: 900, timeToPe: 1800 },
       40,
       100,
     );
 
-    await waitFor(() =>
-      expect(getValueCell(container, "Ap")).toMatch(/^85\.0/),
-    );
-    expect(getValueCell(container, "t-Ap")).toBe(NULL_DISPLAY);
-    expect(getValueCell(container, "t-Pe")).toBe(NULL_DISPLAY);
+    await waitFor(() => expect(getValueCell(container, "t-Ap")).toBe("14min"));
+    expect(getValueCell(container, "t-Pe")).toBe("29min");
   });
 
   it("dashes the countdowns of a sample that carries none", async () => {

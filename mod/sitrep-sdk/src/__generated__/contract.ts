@@ -14713,30 +14713,6 @@ export interface DockAlignment
 	* loaded or the game did not report it.
 	*/
 	targetTranslating?: boolean | null;
-	/**
-	* The targeted port's docking axis (its forward) as a unit vector in the
-	* game's scene axes, as `DockAlignment.ownPortForward` gives the own port's.
-	* With it and `DockAlignment.forwardDot` the angle between the two ports can
-	* be followed as the craft turn. Null only when the targeted port's transform
-	* was unavailable this tick.
-	*/
-	targetPortForward?: Vec3Of<"1"> | null;
-	/**
-	* How the own craft turns, as a rotation vector in the game's scene axes (the
-	* axes `DockAlignment.ownPortRight` is given in): its direction is the axis of
-	* the turn by the right-hand rule and its length the turn rate, in revolutions
-	* per minute. With the own port's axes it gives how the port's facing is
-	* changing. Null when the craft is on rails, since the game does not turn a
-	* craft on rails, or when the game did not report its turn this tick.
-	*/
-	ownAngularVelocity?: Vec3Of<"rpm"> | null;
-	/**
-	* How the targeted port's vessel turns, as `DockAlignment.ownAngularVelocity`
-	* gives it for the own craft. Null when that vessel is not loaded, since an
-	* unloaded vessel does not turn in the game's physics, or when the game did
-	* not report it.
-	*/
-	targetAngularVelocity?: Vec3Of<"rpm"> | null;
 	/** The payload's provenance (`"vessel:<guid>"`). */
 	meta: PayloadMeta;
 }

@@ -431,7 +431,6 @@ describe("vessel.dock, modelled by the live run", () => {
       relativePosition: { z: { magnitude: number } };
       relativeVelocity: { z: { magnitude: number } };
       distance: { magnitude: number };
-      forwardDot: { magnitude: number };
     }>("vessel.dock");
   }
 
@@ -461,71 +460,6 @@ describe("vessel.dock, modelled by the live run", () => {
     );
   });
 
-  it("goes on turning the own port at the rate it was read turning, so the figures follow its axes", () => {
-    setLiveRun(closing());
-    /* A quarter turn about the scene's second axis over the 50 s: 0.3 revolutions a minute, right-handed. */
-    const { reckoning } = readDock({
-      ownAngularVelocity: {
-        x: value("rpm", 0),
-        y: value("rpm", 0.3),
-        z: value("rpm", 0),
-      },
-    });
-    if (reckoning.status !== "available") throw new Error("not available");
-    /* The scene offset is (51, 2, -20). The port's docking axis has swung onto the first scene axis, so the range along it is 51. */
-    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(51);
-    expect(reckoning.value.distance.magnitude).toBeCloseTo(
-      Math.hypot(51, 2, 20),
-    );
-  });
-
-  const angleBetweenPorts = (over: Record<string, unknown>) => {
-    setLiveRun(closing());
-    const { reckoning } = readDock({
-      targetPortForward: axis(0, 0, -1),
-      forwardDot: value("1", -1),
-      ...over,
-    });
-    if (reckoning.status !== "available") throw new Error("not available");
-    return reckoning.value.forwardDot.magnitude;
-  };
-
-  /* A quarter turn about the scene's second axis over the 50 s the reading is shown at. */
-  const quarterTurn = {
-    x: value("rpm", 0),
-    y: value("rpm", 0.3),
-    z: value("rpm", 0),
-  };
-
-  it("keeps ports facing head-on facing head-on while neither craft turns", () => {
-    expect(angleBetweenPorts({})).toBeCloseTo(-1);
-  });
-
-  it("holds both ports' axes when neither turn is stated, as for an unloaded target and a craft on rails", () => {
-    expect(
-      angleBetweenPorts({
-        ownAngularVelocity: null,
-        targetAngularVelocity: null,
-        targetLoaded: false,
-      }),
-    ).toBeCloseTo(-1);
-  });
-
-  it("follows the target turning away from the own port's axis", () => {
-    expect(
-      angleBetweenPorts({ targetAngularVelocity: quarterTurn }),
-    ).toBeCloseTo(0);
-  });
-
-  it("keeps the ports head-on when both craft turn alike", () => {
-    expect(
-      angleBetweenPorts({
-        targetAngularVelocity: quarterTurn,
-        ownAngularVelocity: quarterTurn,
-      }),
-    ).toBeCloseTo(-1);
-  });
-
   it("turns the movement into the port's axes when the port does not face the scene's axes", () => {
     setLiveRun(closing());
     /* The port faces the first scene axis, so the drift along it is now along the docking axis. */
@@ -539,43 +473,33 @@ describe("vessel.dock, modelled by the live run", () => {
   });
 
   it.each([
+    ["the target is not loaded", { targetLoaded: false }],
+    ["the target is not holding with SAS", { targetSasOn: false }],
+    ["the target is in another SAS mode", { targetSasMode: 1 }],
+    ["the target is being translated", { targetTranslating: true }],
+    ["the game did not say if the target is loaded", { targetLoaded: null }],
     ["the own port's axes were not given", { ownPortForward: null }],
   ])("is not known when %s", (_name, over) => {
     setLiveRun(closing());
     expect(readDock(over).reckoning).toMatchObject({ status: "declined" });
   });
 
-  it.each([
-    ["the target is not loaded", { targetLoaded: false }],
-    ["the target is not holding with SAS", { targetSasOn: false }],
-    ["the target is in another SAS mode", { targetSasMode: 1 }],
-    ["the target is being translated", { targetTranslating: true }],
-    ["the game did not say if the target is loaded", { targetLoaded: null }],
-  ])("carries the target forward as last seen when %s", (_name, over) => {
+  it("is not known when the craft is not holding its attitude", () => {
     setLiveRun(closing());
-    const { reckoning } = readDock(over);
-    if (reckoning.status !== "available") throw new Error("not available");
-    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
+    expect(readDock({}, { ...holding, sasMode: 1 }).reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "model-inapplicable" },
+    });
   });
 
-  it("carries the figures forward when the craft is not holding its attitude", () => {
+  it("is not known when the craft is being translated", () => {
     setLiveRun(closing());
-    const { reckoning } = readDock({}, { ...holding, sasMode: 1 });
-    if (reckoning.status !== "available") throw new Error("not available");
-    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
+    expect(
+      readDock({}, { ...holding, translationZ: value("1", 1) }).reckoning,
+    ).toMatchObject({ status: "declined" });
   });
 
-  it("takes the craft's translation input as released, so a translating craft is answered", () => {
-    setLiveRun(closing());
-    const { reckoning } = readDock(
-      {},
-      { ...holding, translationZ: value("1", 1) },
-    );
-    if (reckoning.status !== "available") throw new Error("not available");
-    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
-  });
-
-  it("answers where the scene axes turn with the body, moving the figure by the run's own placement", () => {
+  it("is not known where the scene axes turn with the body", () => {
     setLiveRun(
       closing({
         targetAt: (ut) => ({
@@ -587,9 +511,10 @@ describe("vessel.dock, modelled by the live run", () => {
         }),
       }),
     );
-    const { reckoning } = readDock();
-    if (reckoning.status !== "available") throw new Error("not available");
-    expect(reckoning.value.relativePosition.z.magnitude).toBeCloseTo(30 - 50);
+    expect(readDock().reckoning).toMatchObject({
+      status: "declined",
+      declined: { reason: "model-inapplicable" },
+    });
   });
 
   it("is not known when there is no live run", () => {

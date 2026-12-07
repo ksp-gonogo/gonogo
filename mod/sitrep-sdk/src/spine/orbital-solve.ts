@@ -482,8 +482,8 @@ export type SelfOrbitElements = WireOrbitElements &
  * passes `observedAtUt` (the instant it was observed), is still answered in full:
  * the apsides, their altitudes and the period from the elements as they stand,
  * the vessel's anomaly and radius at the elements' own epoch, and the countdowns
- * from the sample's `timeToAp` and `timeToPe` while the view time is the
- * sample's own, and `null` after it (see {@link countdownAt}). A sample that carries neither leaves
+ * from the sample's `timeToAp` and `timeToPe` less the time elapsed since
+ * `observedAtUt` (see {@link countdownAt}). A sample that carries neither leaves
  * both, and the next apsis, `null`. A held reading answers `null` under physics.
  */
 export function solveSelfOrbit(
@@ -524,8 +524,8 @@ export function solveSelfOrbit(
    *
    * The countdowns are properties of that same instantaneous orbit, and KSP
    * computes them every frame whatever is pushing the craft. They come from the
-   * sample's own `timeToAp` and `timeToPe` while `viewUt` is the sample's
-   * instant, and are `null` after it; see `countdownAt`. A sample that carries
+   * sample's own `timeToAp` and `timeToPe`, less the time elapsed from
+   * `observedAtUt` to `viewUt`; see `countdownAt`. A sample that carries
    * neither leaves both, and the next apsis, `null`.
    *
    * `observedAtUt` is present only for a current reading, and is when it was
@@ -545,23 +545,37 @@ export function solveSelfOrbit(
     const hyperbolic = isHyperbolic(mag(elements.ecc));
     const timeToAp = hyperbolic
       ? null
-      : countdownAt(mag(elements.timeToAp), elapsed);
-    const timeToPe = countdownAt(mag(elements.timeToPe), elapsed);
+      : countdownAt(mag(elements.timeToAp), elapsed, solve.period);
+    const timeToPe = countdownAt(
+      mag(elements.timeToPe),
+      elapsed,
+      hyperbolic ? null : solve.period,
+    );
     return { ...solve, timeToAp, timeToPe, ...nextApsis(timeToAp, timeToPe) };
   }
   return null;
 }
 
 /**
- * A countdown observed `atSample` seconds out, as it stands at the instant
- * shown: the observed figure while that instant is the sample's own, and
- * `null` after it, since only a live run says how a countdown moves under
- * thrust. A missing sample (`NaN`, which is what an absent wire field reads as)
- * is `null`.
+ * A countdown observed `atSample` seconds out, as it stands `elapsed` seconds
+ * later.
+ *
+ * Once the apsis has passed, a closed orbit (`period` finite and positive)
+ * counts to the next one, the same wrap KSP applies to its own figure. An open
+ * orbit has no next one, so a passed apsis is `null`, as is a missing sample
+ * (`NaN`, which is what an absent wire field reads as).
  */
-function countdownAt(atSample: number, elapsed: number): number | null {
+function countdownAt(
+  atSample: number,
+  elapsed: number,
+  period: number | null,
+): number | null {
   if (!Number.isFinite(atSample) || !Number.isFinite(elapsed)) return null;
-  return elapsed <= 0 ? atSample : null;
+  const remaining = atSample - elapsed;
+  if (remaining >= 0) return remaining;
+  if (period === null || !(period > 0)) return null;
+  const wrapped = remaining % period;
+  return wrapped < 0 ? wrapped + period : wrapped;
 }
 
 /** Whether the reckoning refuses to advance the orbit: under physics, or with no live run to read it off. */

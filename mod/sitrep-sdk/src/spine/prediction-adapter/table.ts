@@ -15,10 +15,9 @@ export interface PredictedField {
    * What is done to the column before it is the field. `own-port` moves the
    * reading's own figure by how the column moved since the reading and turns
    * the move onto the own port's axes; `length` is the length of the vector
-   * that gives; `port-alignment` is the dot product of the two ports' docking
-   * axes, each turned on at the rate its craft was read turning.
+   * that gives.
    */
-  readonly via?: "own-port" | "own-port-length" | "port-alignment";
+  readonly via?: "own-port" | "own-port-length";
 }
 
 /** A Topic field no prediction run answers, and why. */
@@ -264,9 +263,7 @@ export const PREDICTION_FIELDS: {
     relativePosition: vector("targetRelativePosition", "m", "own-port"),
     relativeVelocity: vector("targetRelativeVelocity", "m/s", "own-port"),
     distance: from("targetRelativePosition", "m", { via: "own-port-length" }),
-    forwardDot: from("targetRelativePosition", "1", {
-      via: "port-alignment",
-    }),
+    forwardDot: not("the run turns neither port"),
     ownPortState: not(OBSERVED),
     targetPortState: not(OBSERVED),
     targetVesselPersistentId: not(OBSERVED),
@@ -278,11 +275,6 @@ export const PREDICTION_FIELDS: {
     targetSasOn: not(OBSERVED),
     targetSasMode: not(OBSERVED),
     targetTranslating: not(OBSERVED),
-    targetPortForward: not(OBSERVED),
-    ownAngularVelocity: not(OBSERVED),
-    targetAngularVelocity: not(
-      "where the target's port sits about its centre of mass is not stated, so its turn moves no figure",
-    ),
     meta: META,
   },
   "comms.delay": {

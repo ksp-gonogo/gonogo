@@ -82,6 +82,15 @@
       "note": "Places a comms peer at a time by Kepler"
     },
     {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/context.tsx",
+      "symbol": "getOrbitSolve",
+      "kind": "reckoning",
+      "row": "H15",
+      "subtask": "S8",
+      "note": "Apsis countdowns carried by hand"
+    },
+    {
       "detector": "R1",
       "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
       "symbol": "conicFlightModel",
@@ -635,6 +644,15 @@
     },
     {
       "detector": "R3",
+      "file": "packages/components/src/Rendezvous/useRendezvousReading.ts",
+      "symbol": "useRendezvousReading",
+      "kind": "reckoning",
+      "row": "W31",
+      "subtask": "S8",
+      "note": "Carries the dock position each frame"
+    },
+    {
+      "detector": "R3",
       "file": "packages/components/src/TrackingStation/index.tsx",
       "symbol": "TrackingStationComponent",
       "kind": "reckoning",
@@ -659,6 +677,15 @@
       "row": "H28",
       "subtask": "none",
       "note": "Body states for transfer searches"
+    },
+    {
+      "detector": "R4",
+      "file": "packages/components/src/shared/dockAngles.ts",
+      "symbol": "carryForward",
+      "kind": "reckoning",
+      "row": "W29",
+      "subtask": "S8",
+      "note": "Carries a dock position on its velocity by the sample age"
     },
     {
       "detector": "R3",
@@ -695,6 +722,15 @@
       "row": "W59",
       "subtask": "none",
       "note": "Wait to the next transfer window from the phase rate"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/core/src/hooks/useOrbitSolve.ts",
+      "symbol": "useOrbitSolve",
+      "kind": "reckoning",
+      "row": "H15",
+      "subtask": "S8",
+      "note": "Apsis countdowns carried by hand"
     }
   ]
 }

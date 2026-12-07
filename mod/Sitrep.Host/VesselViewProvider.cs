@@ -1221,9 +1221,6 @@ namespace Sitrep.Host
                 TargetSasOn = GetBool(dock, "targetSasOn"),
                 TargetSasMode = ParseSasMode(GetString(dock, "targetSasMode")),
                 TargetTranslating = GetBool(dock, "targetTranslating"),
-                TargetPortForward = GetVec3(dock, "targetPortForward"),
-                OwnAngularVelocity = GetVec3(dock, "ownAngularVelocity"),
-                TargetAngularVelocity = GetVec3(dock, "targetAngularVelocity"),
                 Meta = BuildMeta(vesselId),
             };
         }
@@ -2235,9 +2232,6 @@ namespace Sitrep.Host
             ["targetSasOn"] = dock.TargetSasOn,
             ["targetSasMode"] = dock.TargetSasMode.HasValue ? (int)dock.TargetSasMode.Value : (int?)null,
             ["targetTranslating"] = dock.TargetTranslating,
-            ["targetPortForward"] = dock.TargetPortForward != null ? ToWire(dock.TargetPortForward) : null,
-            ["ownAngularVelocity"] = dock.OwnAngularVelocity != null ? ToWire(dock.OwnAngularVelocity) : null,
-            ["targetAngularVelocity"] = dock.TargetAngularVelocity != null ? ToWire(dock.TargetAngularVelocity) : null,
             ["meta"] = ToWire(dock.Meta),
         };
 

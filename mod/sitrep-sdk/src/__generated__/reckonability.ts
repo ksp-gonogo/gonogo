@@ -65,7 +65,7 @@ export const GENERATED_RECKONABLE_FIELDS = {
   "comms.delay": ["oneWaySeconds"],
   "dv.summary": ["stageCount", "totalDvActual", "totalDvVac"],
   "target.available": ["entries"],
-  "vessel.dock": ["distance", "forwardDot", "relativePosition", "relativeVelocity"],
+  "vessel.dock": ["distance", "relativePosition", "relativeVelocity"],
   "vessel.flight": ["altitudeAsl", "atmDensity", "atmosphericTemperature", "dynamicPressureKPa", "gForce", "latitude", "longitude", "mach", "orbitalSpeed", "surfaceSpeed", "verticalSpeed"],
   "vessel.orbit": ["argPe", "ecc", "epoch", "inc", "lan", "meanAnomalyAtEpoch", "mu", "referenceBodyIndex", "sma", "timeToAp", "timeToPe"],
   "vessel.orbit.truth": ["position", "velocity"],

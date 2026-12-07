@@ -67,30 +67,28 @@ public class DockAlignment
     /// <c>atan(x / z)</c> and <c>atan(y / z)</c>.</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.PortRelative)]
-    // Modelled by the live run from both craft's paths, the own port going on turning at the rate it was read turning, or holding its axes where no turn is stated.
-    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward")]
+    // Modelled by the live run from both craft's paths where both hold their attitude, and the scene axes stand still.
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
     public Vec3 RelativePosition { get; set; } = new();
 
     /// <summary>The target port's velocity relative to the own port, m/s, in the own port's axes like
     /// <see cref="RelativePosition"/>.</summary>
     [SitrepUnit(Units.MetresPerSecond)]
     [SitrepFrame(Frames.PortRelative)]
-    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
     public Vec3 RelativeVelocity { get; set; } = new();
 
     /// <summary>Metres: <see cref="RelativePosition"/>'s magnitude, provided
     /// directly so a widget does not have to derive it every frame.</summary>
     [SitrepUnit(Units.Metres)]
     // The magnitude of the modelled separation, so it needs the same inputs as the vector.
-    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward")]
+    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortRight", "ownPortUp", "ownPortForward", "targetLoaded", "targetSasOn", "targetSasMode", "targetTranslating")]
     public double Distance { get; set; }
 
     /// <summary>Dot product of the own port's and target port's forward
     /// vectors, -1..1: -1 facing head-on, +1 pointing the same way. Null only
     /// when either port's transform was unavailable this tick.</summary>
     [SitrepUnit(Units.Dimensionless)]
-    // Each port's docking axis turned on at the rate its craft was read turning, or held where no turn is stated.
-    [SitrepReckonable(ReckoningBases.LiveRun, "ownPortForward", "targetPortForward")]
     public double? ForwardDot { get; set; }
 
     /// <summary>The active vessel's own docking port the alignment is measured from: the one nearest the
@@ -148,28 +146,6 @@ public class DockAlignment
     /// Null when that vessel is not loaded or the game did not report it.</summary>
     [SitrepUnit(Units.Flag)]
     public bool? TargetTranslating { get; set; }
-
-    /// <summary>The targeted port's docking axis (its forward) as a unit vector in the game's scene axes, as
-    /// <see cref="OwnPortForward"/> gives the own port's. With it and <see cref="ForwardDot"/> the angle between the two ports
-    /// can be followed as the craft turn. Null only when the targeted port's transform was unavailable this tick.</summary>
-    [SitrepUnit(Units.Dimensionless)]
-    [SitrepFrame(Frames.SubjectRelative)]
-    public Vec3? TargetPortForward { get; set; }
-
-    /// <summary>How the own craft turns, as a rotation vector in the game's scene axes (the axes
-    /// <see cref="OwnPortRight"/> is given in): its direction is the axis of the turn by the right-hand rule and its
-    /// length the turn rate, in revolutions per minute. With the own port's axes it gives how the port's facing is
-    /// changing. Null when the craft is on rails, since the game does not turn a craft on rails, or when the game did not report its turn this tick.</summary>
-    [SitrepUnit(Units.Rpm)]
-    [SitrepFrame(Frames.SubjectRelative)]
-    public Vec3? OwnAngularVelocity { get; set; }
-
-    /// <summary>How the targeted port's vessel turns, as <see cref="OwnAngularVelocity"/> gives it for the own craft.
-    /// Null when that vessel is not loaded, since an unloaded vessel does not turn in the game's physics, or when the game did not
-    /// report it.</summary>
-    [SitrepUnit(Units.Rpm)]
-    [SitrepFrame(Frames.SubjectRelative)]
-    public Vec3? TargetAngularVelocity { get; set; }
 
     /// <summary>The payload's provenance (<c>"vessel:&lt;guid&gt;"</c>).</summary>
     public PayloadMeta Meta { get; set; } = new();

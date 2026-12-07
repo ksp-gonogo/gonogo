@@ -247,8 +247,8 @@ describe("bodyRadiusOf", () => {
  * The elements are osculating, so a conic cannot be carried forward from them,
  * but nothing drawn needs that: the apsides and the period are algebra on them
  * as they stand, the craft's anomaly at their own epoch is where it was when
- * they were taken, and the countdowns are the game's own at the sample's instant
- * and not known after it.
+ * they were taken, and the countdowns are the game's own, run down by the view
+ * time since the sample.
  */
 describe("solveSelfOrbit under a declining reckoning", () => {
   const ELEMENTS = { ...circular(SMA, 0.2), referenceBodyIndex: 1 };
@@ -304,7 +304,7 @@ describe("solveSelfOrbit under a declining reckoning", () => {
     expect(s?.timeToPe).toBe(0);
   });
 
-  it("states no countdown once the view time is past the sample, since only a live run says how a burn moved it", () => {
+  it("runs them down by the view time elapsed since the sample", () => {
     const s = solveSelfOrbit(
       WITH_KSP_COUNTDOWNS,
       UNDER_PHYSICS,
@@ -313,13 +313,30 @@ describe("solveSelfOrbit under a declining reckoning", () => {
       ut(1000),
     );
 
-    expect(s?.timeToAp).toBeNull();
-    expect(s?.timeToPe).toBeNull();
-    expect(s?.nextApsisType).toBeNull();
-    expect(s?.timeToNextApsis).toBeNull();
+    // 500 s after the sample: the apoapsis is 500 s nearer.
+    expect(s?.timeToAp).toBeCloseTo(PERIOD / 2 - 500, 6);
+    // The periapsis was reached at the sample, so the next one is a period on.
+    expect(s?.timeToPe).toBeCloseTo(PERIOD - 500, 6);
+    expect(s?.nextApsisType).toBe(1);
+    expect(s?.timeToNextApsis).toBeCloseTo(PERIOD / 2 - 500, 6);
   });
 
-  it("gives a hyperbolic orbit no apoapsis, and its periapsis at the sample", () => {
+  it("counts to the NEXT apoapsis once the view time has passed this one", () => {
+    const s = solveSelfOrbit(
+      WITH_KSP_COUNTDOWNS,
+      UNDER_PHYSICS,
+      BODIES,
+      ut(PERIOD / 2 + 100),
+      ut(0),
+    );
+
+    expect(s?.timeToAp).toBeCloseTo(PERIOD - 100, 6);
+    expect(s?.timeToPe).toBeCloseTo(PERIOD / 2 - 100, 6);
+    expect(s?.nextApsisType).toBe(-1);
+    expect(s?.timeToNextApsis).toBeCloseTo(PERIOD / 2 - 100, 6);
+  });
+
+  it("gives a hyperbolic orbit no apoapsis, and no periapsis once it has passed", () => {
     const flyby = {
       ...circular(-SMA, 1.5),
       referenceBodyIndex: 1,
@@ -327,15 +344,16 @@ describe("solveSelfOrbit under a declining reckoning", () => {
       timeToPe: { magnitude: 300 },
     };
 
-    const at = solveSelfOrbit(flyby, UNDER_PHYSICS, BODIES, ut(0), ut(0));
-    expect(at?.timeToAp).toBeNull();
-    expect(at?.timeToPe).toBe(300);
-    expect(at?.nextApsisType).toBe(-1);
+    const before = solveSelfOrbit(flyby, UNDER_PHYSICS, BODIES, ut(100), ut(0));
+    expect(before?.timeToAp).toBeNull();
+    expect(before?.timeToPe).toBeCloseTo(200, 6);
+    expect(before?.nextApsisType).toBe(-1);
 
-    const later = solveSelfOrbit(flyby, UNDER_PHYSICS, BODIES, ut(400), ut(0));
-    expect(later?.timeToAp).toBeNull();
-    expect(later?.timeToPe).toBeNull();
-    expect(later?.nextApsisType).toBeNull();
+    const after = solveSelfOrbit(flyby, UNDER_PHYSICS, BODIES, ut(400), ut(0));
+    expect(after?.timeToAp).toBeNull();
+    expect(after?.timeToPe).toBeNull();
+    expect(after?.nextApsisType).toBeNull();
+    expect(after?.timeToNextApsis).toBeNull();
   });
 
   it("answers no countdown for a sample that carries none", () => {
