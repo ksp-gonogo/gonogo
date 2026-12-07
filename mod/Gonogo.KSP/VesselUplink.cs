@@ -737,7 +737,9 @@ namespace Gonogo.KSP
          * thruster's limiter, thrust, propellant mix and Isp at vacuum and at
          * sea level (an engine config switch rewrites these in place), each
          * part's drag cube weights (deploying a panel, gear, chute or fairing
-         * moves them) and drag model, and each wheel's deployment.
+         * moves them) and drag model, each wheel's deployment, and whether each
+         * light, generator, converter, solar panel and rotor motor is on, which
+         * the power rows state and no other field here moves with.
          */
         private static ulong FlightModelKeyOf(Vessel vessel)
         {
@@ -788,6 +790,22 @@ namespace Gonogo.KSP
                             break;
                         case ModuleWheels.ModuleWheelDeployment deployment:
                             key.Add(deployment.stateString);
+                            break;
+                        case ModuleLight light:
+                            key.Add(light.isOn);
+                            break;
+                        case ModuleGenerator generator:
+                            key.Add(generator.isAlwaysActive || generator.generatorIsActive);
+                            break;
+                        case BaseConverter converter:
+                            key.Add(converter.IsActivated);
+                            break;
+                        case ModuleDeployableSolarPanel panel:
+                            key.Add((ulong)panel.deployState);
+                            break;
+                        case Expansions.Serenity.ModuleRoboticServoRotor rotor:
+                            key.Add(rotor.servoIsMotorized && rotor.servoMotorIsEngaged && rotor.servoMotorLimit > 0f);
+                            key.Add((double)rotor.rpmLimit);
                             break;
                     }
                 }

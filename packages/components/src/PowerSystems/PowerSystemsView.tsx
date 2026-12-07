@@ -145,7 +145,11 @@ export function PowerSystemsComponent({
     heldFor,
     heldCaption,
     modelledCaption,
-  } = useChargeOutlook({ isCharge, storage });
+  } = useChargeOutlook({
+    isCharge,
+    storage,
+    measuredNet: netKnown ? shownNet : undefined,
+  });
 
   const seriesKey = `vessel.resources.resources.${resource}.current`;
   const series = useDataSeries(seriesKey, SPARKLINE_WINDOW_SEC);

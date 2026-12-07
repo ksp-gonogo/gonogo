@@ -193,7 +193,11 @@ const powerRow = (kind: string, rate: number, panel: boolean) => ({
  * The craft with the given power rows on its probe core, which holds 10 units
  * of charge, and none on any other part.
  */
-function poweredCraft(rows: ReturnType<typeof powerRow>[], charge = 10) {
+function poweredCraft(
+  rows: ReturnType<typeof powerRow>[],
+  charge = 10,
+  capacity = 10,
+) {
   const wire = craft();
   const copy: {
     "vessel.parts": {
@@ -212,7 +216,7 @@ function poweredCraft(rows: ReturnType<typeof powerRow>[], charge = 10) {
     const held = part.resources?.ElectricCharge;
     if (!held) continue;
     held.amount = part.id === core ? charge : 0;
-    held.maxAmount = part.id === core ? 10 : 0;
+    held.maxAmount = part.id === core ? capacity : 0;
   }
   for (const part of copy["vessel.flightModel"].parts)
     part.power = part.id === core ? rows : [];
@@ -1824,6 +1828,99 @@ describe("the live run's controller", () => {
     expect(back).toMatchObject({ text: "Power restored" });
     expect(back?.condition).toBeUndefined();
   });
+
+  it("moves the time the charge runs out with the readings of the charge, to within seconds of when it does", async () => {
+    /* When the fixture's orbit enters the body's shadow, from a craft that only falls there: ten units at four a second. */
+    mount();
+    hear({
+      craft: poweredCraft([
+        powerRow("light", -4, false),
+        powerRow("solarPanel", 5, true),
+      ]),
+    });
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const dark = liveRunNow()?.events?.find(
+      (e) => e.condition === "out-of-power",
+    );
+    if (!dark) throw new Error("no shadow on the fixture's orbit");
+    const shadowAt = dark.ut - 2.5;
+    stop();
+    setLiveRun(undefined);
+    h = hub();
+
+    /*
+     * A craft whose model draws more than the game does: 0.2 a second against
+     * panels making 0.075 in sunlight, where the game takes 0.067 a second in
+     * sunlight and 0.185 in shadow, with 37.5 of 150 units left as the shadow
+     * begins. The readings start four and a half minutes before the shadow.
+     */
+    const SUNLIT = 0.067;
+    const SHADED = 0.185;
+    const AT_SHADOW = 37.5;
+    const from = Math.max(UT, Math.ceil(shadowAt - 270));
+    const emptyAt = shadowAt + AT_SHADOW / SHADED;
+    const stored = (ut: number) =>
+      ut <= shadowAt
+        ? AT_SHADOW + SUNLIT * (shadowAt - ut)
+        : Math.max(0, AT_SHADOW - SHADED * (ut - shadowAt));
+    const rows = [
+      powerRow("light", -0.2, false),
+      powerRow("solarPanel", 0.075, true),
+    ];
+    const orbit = craft()["vessel.orbit"] as Record<string, number>;
+    const rate = Math.sqrt(orbit.mu / orbit.sma ** 3);
+    const orbitAt = (ut: number) => ({
+      ...orbit,
+      epoch: ut,
+      meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch + rate * (ut - UT),
+    });
+    const outNow = () =>
+      liveRunNow()?.events?.find((e) => e.condition === "out-of-power")?.ut;
+
+    mount();
+    hear(
+      { craft: poweredCraft(rows, stored(from), 150), orbit: orbitAt(from) },
+      from,
+    );
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(from));
+    const first = outNow();
+    if (first === undefined) throw new Error("no out-of-power event");
+    /* The model alone has the charge gone well before it is. */
+    expect(emptyAt - first).toBeGreaterThan(60);
+
+    const flown = predictions;
+    let readings = 0;
+    const seen = new Set<number>([first]);
+    for (let at = from + 2; stored(at) > 0; at += 2) {
+      readings++;
+      const before = predictions;
+      h.say("vessel.orbit", orbitAt(at), at);
+      h.say(
+        "vessel.parts",
+        poweredCraft(rows, stored(at), 150)["vessel.parts"],
+        at,
+      );
+      await new Promise((r) => setTimeout(r, 5));
+      if (predictions > before)
+        await vi.waitFor(() =>
+          expect(liveRunNow()?.startUt).toBeGreaterThan(at - 2),
+        );
+      const run = liveRunNow();
+      const out = outNow();
+      if (out === undefined) throw new Error(`no out-of-power event at ${at}`);
+      seen.add(out);
+      /* The run never has the store empty while the reading has charge in it. */
+      if (stored(at) > 1)
+        expect(run?.storeAt?.(at, "ElectricCharge")).toBeGreaterThan(0);
+      /* What is left of the miss is the model's own rate over the charge that remains, so it closes as the store empties. */
+      if (emptyAt - at < 90) expect(Math.abs(out - emptyAt)).toBeLessThan(12);
+      if (emptyAt - at < 30) expect(Math.abs(out - emptyAt)).toBeLessThan(6);
+    }
+    expect(seen.size).toBeGreaterThan(5);
+    /* Flown again as the readings part from the run, and far from once per reading. */
+    expect(predictions - flown).toBeGreaterThan(5);
+    expect(predictions - flown).toBeLessThan(readings / 3);
+  }, 60_000);
 
   it("says when a store that is filling holds all it can", async () => {
     mount();
