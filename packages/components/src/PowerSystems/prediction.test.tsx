@@ -211,9 +211,10 @@ describe("PowerSystems reads the end of the charge from the live run", () => {
     cut(fixture);
     later(fixture, 60);
     await waitFor(() =>
-      expect(visibleText(container)).toMatch(/Held · last report/i),
+      expect(visibleText(container)).toMatch(/Empty in ~12/i),
     );
-    expect(visibleText(container)).toMatch(/Empty in ~12/i);
+    // The marks on the figures say they are held, so no line under the header repeats it.
+    expect(visibleText(container)).not.toMatch(/last report/i);
     expect(
       container.querySelector('[data-reckoning-mark="modelled"]'),
     ).not.toBeNull();

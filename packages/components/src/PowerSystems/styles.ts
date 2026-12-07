@@ -229,7 +229,3 @@ export const TREND_BOX_COMPACT: CSSProperties = {
   justifyContent: "center",
   gap: "var(--gap-related)",
 };
-
-export const HELD_LINE: CSSProperties = {
-  marginBottom: "var(--gap-related-comfortable)",
-};

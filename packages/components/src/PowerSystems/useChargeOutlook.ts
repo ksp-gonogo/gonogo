@@ -13,7 +13,7 @@ import { type ChargeTrend, chargeOutlook, EMPTY_TREND } from "./chargeTrend";
  * Where the stored charge is heading, as the live run predicts it from the
  * craft's own draws, generators and the light on its panels. While the read
  * behind the figures is held, the charge the run has now stands in for the
- * last report, and `heldSinceUt` says since when. With no run that keeps the
+ * last report, and `heldFor` says how long ago that was. With no run that keeps the
  * craft's charge there is no trend, except a store measured empty. A current
  * report with charge in it is never called empty on the run's word, and one
  * whose net flow is falling is never called filling or level. While a
@@ -35,10 +35,6 @@ export function useChargeOutlook({
   modelledStored: number | undefined;
   /** Whether the run has the charge gone or running out before it ends; undefined with no run to say. */
   runsOut: boolean | undefined;
-  /** The UT of the last report received, while the read behind the figures is held. */
-  heldSinceUt: Value<"ut"> | undefined;
-  /** What the held mark on the report time says in words. */
-  heldCaption: string | undefined;
   /** What the modelled mark on a carried-forward figure says in words. */
   modelledCaption: string | undefined;
   /** How long ago that report was, from the craft's present estimate; zero when the clock is behind it. */
@@ -54,12 +50,10 @@ export function useChargeOutlook({
   const nowUt = nowSeconds === undefined ? undefined : value("ut", nowSeconds);
   const heldSinceUt =
     partsReading.state === "held" ? partsReading.asOfUt : undefined;
-
-  const heldCaption = derivedMarking(partsReading)?.caption;
   const modelledCaption = derivedMarking(partsReading, true)?.caption;
   const heldFor =
     heldSinceUt && nowUt ? nowUt.minus(heldSinceUt).max(0) : undefined;
-  const marks = { heldSinceUt, heldFor, heldCaption, modelledCaption };
+  const marks = { heldFor, modelledCaption };
   if (!isCharge || !storage || storage.maxAmount <= 0) {
     return {
       trend: undefined,

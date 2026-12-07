@@ -20,7 +20,6 @@ import { ContributionSection } from "./ContributionSection";
 import { netRate, netUnit } from "./chargeRate";
 import type { PowerSystemsConfig } from "./config";
 import { formatUnits, type NetTone, netToneOf } from "./flow";
-import { HeldLine } from "./HeldLine";
 import { OtherDrawRow } from "./OtherDrawRow";
 import { PowerTotals } from "./PowerTotals";
 import { ResourceTrend } from "./ResourceTrend";
@@ -137,19 +136,12 @@ export function PowerSystemsComponent({
   // A craft with only batteries has no part flow, but its stored charge still gives a net rate.
   const netKnown =
     !drawUnknown && (flowMeasured || (isCharge && measuredNet !== undefined));
-  const {
-    trend,
-    modelledStored,
-    runsOut,
-    heldSinceUt,
-    heldFor,
-    heldCaption,
-    modelledCaption,
-  } = useChargeOutlook({
-    isCharge,
-    storage,
-    measuredNet: netKnown ? shownNet : undefined,
-  });
+  const { trend, modelledStored, runsOut, heldFor, modelledCaption } =
+    useChargeOutlook({
+      isCharge,
+      storage,
+      measuredNet: netKnown ? shownNet : undefined,
+    });
 
   const seriesKey = `vessel.resources.resources.${resource}.current`;
   const series = useDataSeries(seriesKey, SPARKLINE_WINDOW_SEC);
@@ -303,10 +295,6 @@ export function PowerSystemsComponent({
               <div style={SECTION_EMPTY} role="status">
                 No active {shown(resource)} flow right now.
               </div>
-            )}
-
-            {heldSinceUt !== undefined && (
-              <HeldLine sinceUt={heldSinceUt} caption={heldCaption ?? null} />
             )}
 
             <PowerTotals
