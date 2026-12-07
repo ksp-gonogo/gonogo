@@ -2855,6 +2855,7 @@ async function flyOnce(
           t,
           kind: "condition",
           text: `${p.title} overheats`,
+          condition: "overheat",
           critical: true,
           /* The game destroys a part past either limit, so this is a failure, not a caution. */
           tone: "no-go",
