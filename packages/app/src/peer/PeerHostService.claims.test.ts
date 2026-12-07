@@ -114,7 +114,7 @@ const localStorageMock = {
 vi.stubGlobal("localStorage", localStorageMock);
 
 import { setActiveTelemetryClientForTests } from "@ksp-gonogo/sitrep-client";
-import { FaultCode } from "@ksp-gonogo/sitrep-sdk";
+import { COMMAND_LOST, FaultCode } from "@ksp-gonogo/sitrep-sdk";
 import { approveConnection } from "../test/approveStation";
 import { PeerHostService } from "./PeerHostService";
 
@@ -146,6 +146,7 @@ async function startedHost(): Promise<PeerHostService> {
 
 /** A host client whose command results the test settles by hand. */
 function controllableClient() {
+  const raw = new Set<(message: unknown) => void>();
   const settle = new Map<
     string,
     { resolve: (v: unknown) => void; reject: (e: unknown) => void }
@@ -165,9 +166,12 @@ function controllableClient() {
       });
       return { requestId: id, result };
     },
-    onRawMessage: () => () => {},
+    onRawMessage: (listener: (message: unknown) => void) => {
+      raw.add(listener);
+      return () => raw.delete(listener);
+    },
   } as never);
-  return settle;
+  return Object.assign(settle, { raw });
 }
 
 function send(conn: FakeConn, requestId: string): void {
@@ -274,6 +278,39 @@ describe("a station's claim for the answer to its command", () => {
 
     expect(answersTo(b, "a-0")).toMatchObject([
       { type: "sitrep-command-error", code: FaultCode.ReplyNotReceived },
+    ]);
+    host.stop();
+  });
+
+  it("sends the station the game's answer to a command the host called lost, when it comes after all", async () => {
+    const host = await startedHost();
+    const client = controllableClient();
+    const conn = await connectStation(host, "station-a-1", "cred-a");
+    send(conn, "a-0");
+    await flush();
+
+    client.get("a-0")?.reject(
+      Object.assign(new Error("no reply by the predicted time"), {
+        code: COMMAND_LOST,
+      }),
+    );
+    await flush();
+    expect(answersTo(conn, "a-0")).toMatchObject([
+      { type: "sitrep-command-error", code: COMMAND_LOST },
+    ]);
+
+    for (const listener of client.raw) {
+      listener({
+        type: "command-response",
+        requestId: "a-0",
+        result: { success: true },
+      });
+    }
+    await flush();
+
+    expect(answersTo(conn, "a-0")).toMatchObject([
+      { type: "sitrep-command-error", code: COMMAND_LOST },
+      { type: "sitrep-command-response", result: { success: true } },
     ]);
     host.stop();
   });

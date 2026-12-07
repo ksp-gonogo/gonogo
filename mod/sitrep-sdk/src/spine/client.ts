@@ -861,11 +861,17 @@ export class TelemetryClient {
     return taken;
   }
 
-  /** The commands still waiting for an answer that the mod has not said it has none for. */
-  private outstandingList(): OutstandingCommand[] {
+  /**
+   * The commands still waiting for an answer that the mod has not said it has none for.
+   * One sent for another screen is left out of what a reload keeps, since only that screen reloads
+   * and claims it, but a new connection to the mod names it, because this client's old connection
+   * is the one the mod was to answer it on.
+   */
+  private outstandingList(includeCarried = false): OutstandingCommand[] {
     const list: OutstandingCommand[] = [];
     for (const [requestId, pending] of this.commands) {
-      if (pending.unclaimable || this.carriedForOther.has(requestId)) continue;
+      if (pending.unclaimable) continue;
+      if (!includeCarried && this.carriedForOther.has(requestId)) continue;
       const phase = pending.status.phase;
       if (phase !== "in-flight" && phase !== "lost") continue;
       list.push({
@@ -907,7 +913,7 @@ export class TelemetryClient {
     if (this.transport.claimsAnswers !== true) return;
     queueMicrotask(() => {
       if (this.disposed || this.transport.status !== "connected") return;
-      const requestIds = this.outstandingList().map((c) => c.requestId);
+      const requestIds = this.outstandingList(true).map((c) => c.requestId);
       if (requestIds.length === 0) return;
       this.transport.send({ type: "claim", requestIds });
     });
