@@ -58,6 +58,75 @@ describe("chargeOutlook", () => {
     expect(held?.stored).toBe(0);
   });
 
+  it("says nothing of a store the run has empty while a current report has charge in it", () => {
+    const run = chargeRun(
+      [
+        [1000, 100],
+        [1050, 0],
+        [2000, 0],
+      ],
+      { emptyAt: [1050] },
+    );
+    expect(chargeOutlook(run, 1200, 200, undefined, 16)).toBeUndefined();
+    /* A report at zero agrees with the run, and one still ahead of the loss keeps its time. */
+    expect(chargeOutlook(run, 1200, 200, undefined, 0)?.trend).toMatchObject({
+      direction: "draining",
+      atLimit: true,
+    });
+    expect(chargeOutlook(run, 1040, 200, undefined, 16)?.trend).toMatchObject({
+      secondsToEmpty: 10,
+    });
+  });
+
+  it("reads a store whose reports are falling as draining, never as filling or level, where the run has it last the shadow", () => {
+    /*
+     * The run of a craft in Kerbin's shadow with 96.8 of 150 units: it has the
+     * store fall to 65.8 by sunrise eight minutes on and fill 25 minutes on,
+     * while the reports give 0.17 a second leaving the store.
+     */
+    const run = chargeRun(
+      [
+        [0, 96.8],
+        [480, 65.8],
+        [540, 65.8],
+        [1517, 150],
+        [1800, 150],
+      ],
+      { fullAt: [1517] },
+    );
+    expect(chargeOutlook(run, 0, 150)?.trend).toMatchObject({
+      direction: "charging",
+      secondsToFull: 1517,
+    });
+    const falling = chargeOutlook(run, 0, 150, undefined, 96.5, -0.17);
+    expect(falling?.trend).toEqual({
+      direction: "draining",
+      secondsToEmpty: undefined,
+      secondsToFull: undefined,
+      atLimit: false,
+    });
+    expect(chargeTrendBadges(falling?.trend)?.[0].label).toBe("Draining");
+    expect(
+      render(<ChargeTrendBox trend={falling?.trend} />).container.textContent,
+    ).toBe("Chargedraining");
+    /* Level in the run at sunrise, and still falling in the reports. */
+    expect(
+      chargeOutlook(run, 500, 150, undefined, 14.7, -0.17)?.trend.direction,
+    ).toBe("draining");
+    /* A loss of power the run has ahead keeps its time. */
+    const dying = chargeRun(
+      [
+        [0, 96.8],
+        [570, 0],
+        [1800, 0],
+      ],
+      { emptyAt: [570] },
+    );
+    expect(
+      chargeOutlook(dying, 0, 150, undefined, 96.5, -0.17)?.trend,
+    ).toMatchObject({ secondsToEmpty: 570 });
+  });
+
   it("gives the time to full while the store fills and no loss is ahead", () => {
     const run = chargeRun(
       [

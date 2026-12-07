@@ -201,6 +201,43 @@ const LEAST_MISS: Residuals = {
   labData: 0.01,
 };
 
+/**
+ * The share of a resource's capacity a reading of the craft's stored amount
+ * may lie from the run before the run is flown again from the reading. It is a
+ * fixed share and not the spread measured before: a model that drains a store
+ * at the wrong rate misses by more the longer the run stands, and a spread
+ * that grew with each miss would leave the run's time for the store running
+ * out further behind the readings at every flight.
+ */
+const STORE_WITHIN = 0.005;
+
+/** The amount and capacity of each resource the craft carries, summed over its parts. A resource with a part whose amount was not read is left out. */
+function carriedBy(parts: VesselParts): Map<string, StoreHeld> {
+  const held = new Map<string, StoreHeld>();
+  const unread = new Set<string>();
+  for (const part of parts.parts)
+    for (const [name, row] of Object.entries(part.resources ?? {})) {
+      const amount = num(row?.amount);
+      const capacity = num(row?.maxAmount);
+      if (amount === undefined || capacity === undefined) {
+        unread.add(name);
+        continue;
+      }
+      const seen = held.get(name) ?? { amount: 0, capacity: 0 };
+      held.set(name, {
+        amount: seen.amount + amount,
+        capacity: seen.capacity + capacity,
+      });
+    }
+  for (const name of unread) held.delete(name);
+  return held;
+}
+
+interface StoreHeld {
+  amount: number;
+  capacity: number;
+}
+
 /** The least miss of the craft's place on its orbit that flies the run again, in metres along the orbit. */
 const LEAST_PLACE_MISS = 1;
 
@@ -258,8 +295,9 @@ interface Missed {
  * It flies again only when something changes: the craft, its parts, the body
  * it is about, its stage, its controls, or the commands on their way to it;
  * when a reading lies outside the spread of what the run was measured to miss
- * by; or when a reading wants a value past a run that ended for want of time.
- * Never once per reading.
+ * by; when the craft's stored amount of a resource the run keeps lies off the
+ * run by more than a small share of its capacity; or when a reading wants a
+ * value past a run that ended for want of time. Never once per reading.
  *
  * It flies only while the run is read: by a reading on this page that takes a
  * modelled value from it, or somewhere the page says it is read. A flight that
@@ -281,6 +319,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
   let current: LiveRunFlown | undefined;
   /** The orbit reading time the last run started from. */
   let lastBase: number | undefined;
+  /**
+   * The resources whose store in the run that stands began at the amount the
+   * craft carried, and the run they are of. Only these are compared with later
+   * readings: a store a model starts at another amount is not the craft's own,
+   * and flying again would never bring the two together.
+   */
+  let carried: { run: LiveRunFlown; names: readonly string[] } | undefined;
   /** A run is wanted but the orbit it would start from is the one the last run did. */
   let waiting = false;
   /** The reading that was outside the spread when the wait began, for the log. */
@@ -533,7 +578,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ...(delay ? { delay } : {}),
       };
       standing = { ...held, made };
-      publish(liveRunOf(made), true);
+      const again = liveRunOf(made);
+      if (carried?.run === current) carried = { ...carried, run: again };
+      publish(again, true);
     } finally {
       refreshing = false;
       if (refreshAgain) {
@@ -871,8 +918,19 @@ export function startLiveRun(context: LiveRunContext): () => void {
         generation: ++generation,
         ...(delay ? { delay } : {}),
       };
-      publish(liveRunOf(made));
+      const given = liveRunOf(made);
+      publish(given);
       standing = { made, input, paths, seconds: span.seconds };
+      carried = {
+        run: given,
+        names: [...carriedBy(parts)].flatMap(([name, held]) => {
+          const begun = given.storeAt?.(base, name);
+          return begun !== undefined &&
+            Math.abs(begun - held.amount) <= held.capacity * STORE_WITHIN
+            ? [name]
+            : [];
+        }),
+      };
     };
     const fail = (e: unknown) =>
       seq === flights
@@ -1000,6 +1058,23 @@ export function startLiveRun(context: LiveRunContext): () => void {
       context.onRun?.(run);
     }
     return figures.length > 0 ? { lead, figures } : undefined;
+  };
+
+  /** Whether a reading of the craft's parts has a stored amount further from the run that stands than {@link STORE_WITHIN} of its capacity. */
+  const storeMissed = (parts: VesselParts, validAt: number | undefined) => {
+    const run = current;
+    if (!run || carried?.run !== run || validAt === undefined) return false;
+    if (validAt <= run.startUt) return false;
+    const held = carriedBy(parts);
+    return carried.names.some((name) => {
+      const read = held.get(name);
+      const modelled = run.storeAt?.(validAt, name);
+      return (
+        read !== undefined &&
+        modelled !== undefined &&
+        Math.abs(read.amount - modelled) > read.capacity * STORE_WITHIN
+      );
+    });
   };
 
   /**
@@ -1185,6 +1260,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
           if (missed) want("flight reading outside the spread", missed);
         }
       }
+      if (field === "parts" && heard.parts && storeMissed(heard.parts, validAt))
+        want("a stored amount off the run");
       if (field === "target" && heard.target) {
         const target = heard.target;
         const vector = (
