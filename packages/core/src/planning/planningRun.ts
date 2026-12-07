@@ -184,6 +184,8 @@ export type PlanningRun =
 
 /* One line per prediction, tagged for Axiom, giving the wall time and path asks of each pass. */
 const predictionLog = logger.tag("planning:passes");
+/* What became of the asks the contacts wait on, so waiting is told from giving up. */
+const commsLog = logger.tag("planning:comms");
 
 /** How many times the provider is asked how a body turns at one instant, and a contact sweep is made, before the contacts say they were not heard. */
 const ORIENTATION_TRIES = 3;
@@ -2344,8 +2346,17 @@ function newRound(of: RoundOf) {
       if (!answer) {
         if (!wanted || !reading) return;
         found.failures += 1;
-        if (found.failures < SWEEP_TRIES) found.asked.delete(reading);
-        else found.failed = true;
+        if (found.failures < SWEEP_TRIES) {
+          found.asked.delete(reading);
+          commsLog.info(
+            `contact sweep answered nothing, asking again (try ${found.failures + 1} of ${SWEEP_TRIES})`,
+          );
+        } else {
+          found.failed = true;
+          commsLog.info(
+            `contact sweep not heard after ${SWEEP_TRIES} tries; the contacts stop waiting`,
+          );
+        }
         resay?.();
         return;
       }
@@ -2487,50 +2498,95 @@ function newRound(of: RoundOf) {
         asking.asked.add(key);
         asking.tries.set(key, (asking.tries.get(key) ?? 0) + 1);
       }
-    const settle = (answer: Awaited<ReturnType<typeof loadOrientations>>) => {
+    const sentAt = Date.now();
+    const tryOf = Math.max(
+      ...Object.entries(missing).flatMap(([body, uts]) =>
+        uts.map((ut) => asking.tries.get(`${body}@${ut}`) ?? 0),
+      ),
+    );
+    const instants = Object.entries(missing)
+      .map(([body, uts]) => `${body} ${uts.length} instants`)
+      .join(", ");
+    /* The provider's turns are taken in, whenever they come, while the prediction they were asked for is the one on screen. */
+    const take = (answer: Awaited<ReturnType<typeof loadOrientations>>) => {
+      if (orientationAsk !== asking || !system) return false;
+      if (Object.keys(answer).length === 0) return false;
+      asking.received = true;
+      asking.failed = false;
+      system = system.withOrientations(answer);
+      sweepRound?.orientations(answer);
+      return true;
+    };
+    const settle = (
+      answer: Awaited<ReturnType<typeof loadOrientations>>,
+      why: string,
+    ) => {
       asking.pending = false;
       if (orientationAsk !== asking || !system) return;
-      if (Object.keys(answer).length > 0) {
-        asking.received = true;
-        system = system.withOrientations(answer);
-        sweepRound?.orientations(answer);
-      }
+      if (take(answer))
+        commsLog.info(
+          `orientation answered after ${((Date.now() - sentAt) / 1000).toFixed(1)} s (try ${tryOf})`,
+        );
       /* An instant still lacking is asked for again, until it has been asked for as many times as allowed. */
+      let again = false;
+      let gaveUp = false;
       for (const [body, uts] of Object.entries(missing))
         for (const ut of uts) {
           if (system.hasOrientationAt(body, ut)) continue;
           const key = `${body}@${ut}`;
-          if ((asking.tries.get(key) ?? 0) < ORIENTATION_TRIES)
+          if ((asking.tries.get(key) ?? 0) < ORIENTATION_TRIES) {
             asking.asked.delete(key);
-          else if (!asking.received) asking.failed = true;
+            again = true;
+          } else if (!asking.received && !asking.failed) {
+            asking.failed = true;
+            gaveUp = true;
+          }
         }
+      if (again)
+        commsLog.info(
+          `orientation ask ${why}, asking again (try ${tryOf + 1} of ${ORIENTATION_TRIES}): ${instants}`,
+        );
+      if (gaveUp)
+        commsLog.info(
+          `orientation not heard after ${ORIENTATION_TRIES} tries; the contacts stop waiting`,
+        );
       resay?.();
     };
-    const timeout = new AbortController();
     let answered = false;
     const timer = setTimeout(() => {
       if (answered) return;
       answered = true;
-      timeout.abort();
-      settle({});
+      settle(
+        {},
+        `unanswered after ${Math.round(orientationTimeoutMs / 1000)} s`,
+      );
     }, orientationTimeoutMs);
+    /* A timed-out ask is not withdrawn: its answer is still taken when it comes, so the contacts need not wait on the ask sent after it. */
     loadOrientations(
       asking.placed,
       asking.paths,
       missing,
-      AbortSignal.any([asking.stop.signal, timeout.signal]),
+      asking.stop.signal,
     ).then(
       (answer) => {
-        if (answered) return;
+        if (answered) {
+          if (take(answer)) {
+            commsLog.info(
+              `orientation answered late, after ${((Date.now() - sentAt) / 1000).toFixed(1)} s (try ${tryOf})`,
+            );
+            resay?.();
+          }
+          return;
+        }
         answered = true;
         clearTimeout(timer);
-        settle(answer);
+        settle(answer, "answered nothing");
       },
       () => {
         if (answered) return;
         answered = true;
         clearTimeout(timer);
-        settle({});
+        settle({}, "answered nothing");
       },
     );
     return false;
