@@ -2543,7 +2543,7 @@ function newRound(of: RoundOf) {
       if (orientationAsk !== asking || !system) return;
       if (take(answer))
         commsLog.info(
-          `orientation answered after ${((Date.now() - sentAt) / 1000).toFixed(1)} s (try ${tryOf})`,
+          `orientation answered after ${((Date.now() - sentAt) / 1000).toFixed(1)} seconds (try ${tryOf})`,
         );
       /* An instant still lacking is asked for again, until it has been asked for as many times as allowed. */
       let again = false;
@@ -2555,10 +2555,11 @@ function newRound(of: RoundOf) {
           if ((asking.tries.get(key) ?? 0) < ORIENTATION_TRIES) {
             asking.asked.delete(key);
             again = true;
-          } else if (!asking.received && !asking.failed) {
-            asking.failed = true;
-            gaveUp = true;
+            continue;
           }
+          if (asking.received || asking.failed) continue;
+          asking.failed = true;
+          gaveUp = true;
         }
       if (again)
         commsLog.info(
@@ -2576,7 +2577,7 @@ function newRound(of: RoundOf) {
       answered = true;
       settle(
         {},
-        `unanswered after ${Math.round(orientationTimeoutMs / 1000)} s`,
+        `unanswered after ${Math.round(orientationTimeoutMs / 1000)} seconds`,
       );
     }, orientationTimeoutMs);
     /* A timed-out ask is not withdrawn: its answer is still taken when it comes, so the contacts need not wait on the ask sent after it. */
@@ -2590,7 +2591,7 @@ function newRound(of: RoundOf) {
         if (answered) {
           if (take(answer)) {
             commsLog.info(
-              `orientation answered late, after ${((Date.now() - sentAt) / 1000).toFixed(1)} s (try ${tryOf})`,
+              `orientation answered late, after ${((Date.now() - sentAt) / 1000).toFixed(1)} seconds (try ${tryOf})`,
             );
             resay?.();
           }
