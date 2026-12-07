@@ -338,6 +338,7 @@ namespace Gonogo.KSP
         /// </summary>
         public KspSnapshot Sample()
         {
+            SolarFlow.Close();
             var ut = NowUt();
             var values = new Dictionary<string, object?>();
 
@@ -8801,7 +8802,7 @@ namespace Gonogo.KSP
                                 continue;
                             }
                             anyPowerPart = true;
-                            totalProduction += panel.flowRate;
+                            totalProduction += SolarFlowNow(panel);
                         }
                     }
                 }
@@ -9366,7 +9367,7 @@ namespace Gonogo.KSP
                                 continue;
                             }
                             var name = string.IsNullOrEmpty(panel.resourceName) ? "ElectricCharge" : panel.resourceName;
-                            ApplyResourceFlow(result, name, panel.flowRate, panel.chargeRate);
+                            ApplyResourceFlow(result, name, SolarFlowNow(panel), panel.chargeRate);
                         }
                     }
                 }
@@ -9750,6 +9751,59 @@ namespace Gonogo.KSP
         /// (the field is a stale snapshot when the module skipped its own
         /// update this tick, e.g. an <c>isOn == false</c> light).
         /// </summary>
+        /// <summary>Each solar panel's output over the physics ticks since the last sample, fed by <see cref="NotePhysicsTick"/>.</summary>
+        private static readonly TickMean<ModuleDeployableSolarPanel> SolarFlow = new TickMean<ModuleDeployableSolarPanel>();
+
+        /// <summary>
+        /// A solar panel's output in units a second, as the mean over the physics ticks since the
+        /// last sample, or its last tick's figure where no tick was noted.
+        /// </summary>
+        private static double SolarFlowNow(ModuleDeployableSolarPanel panel)
+        {
+            /* The game's flowRate is one tick's figure, and it is zero on any tick the panel's sun line raycast fails, which the craft's own parts can cause on one tick in four while the panel charges on the rest. */
+            return SolarFlow.MeanOr(panel, panel.flowRate);
+        }
+
+        /// <summary>Notes this physics tick's output of every solar panel on the active vessel. Called once per FixedUpdate.</summary>
+        public void NotePhysicsTick()
+        {
+            if (!HighLogic.LoadedSceneIsFlight)
+            {
+                return;
+            }
+
+            var vessel = ActiveVesselScope.Current;
+            if (vessel == null || vessel.parts == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var step = TimeWarp.fixedDeltaTime;
+                foreach (var part in vessel.parts)
+                {
+                    var panels = part != null && part.Modules != null ? part.Modules.GetModules<ModuleDeployableSolarPanel>() : null;
+                    if (panels == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var panel in panels)
+                    {
+                        if (panel != null)
+                        {
+                            SolarFlow.Note(panel, panel.flowRate, step);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("solar output tick read failed, skipping", ex);
+            }
+        }
+
         private static double EcInputRatePerSecond(ModuleResourceHandler? handler)
         {
             if (handler?.inputResources == null)
