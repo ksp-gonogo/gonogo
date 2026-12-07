@@ -162,8 +162,11 @@ async function replayed(
 /** Clock milliseconds given to each tenth of a recorded second while the chart is being judged, which is half the recorded pace. */
 const JUDGED_STEP_MS = 50;
 
-/** Clock milliseconds given to each tenth of a recorded second otherwise. */
-const HURRIED_STEP_MS = 5;
+/** Recorded seconds given to each step outside the judged stretch, which is where the provider is outrun and no chart read is judged. */
+const HURRIED_STEP_SECONDS = 0.5;
+
+/** Clock milliseconds given to each hurried step, ten per recorded second against the judged stretch's five hundred. */
+const HURRIED_STEP_MS = HURRIED_STEP_SECONDS * 10;
 
 /** Recorded seconds at 100000x the chart is judged over, after the two in which it fills with spans that wide. */
 const JUDGED_SECONDS = 10;
@@ -177,7 +180,9 @@ const JUDGED_SECONDS = 10;
  * provider has answered, and `spans` the most it held at once.
  *
  * The provider is asked at most four times a second of the clock, so the judged
- * stretch is played at half the recorded pace and the rest is hurried.
+ * stretch is played at half the recorded pace and the rest is hurried, in few
+ * steps and little clock, since each frame the chart draws is work that a
+ * loaded machine takes longer over.
  */
 async function replayedAtItsOwnPace(
   signal: AbortSignal,
@@ -260,7 +265,10 @@ async function replayedAtItsOwnPace(
     const unhurried =
       atFullRateSince !== undefined &&
       at - atFullRateSince <= 2 + JUDGED_SECONDS;
-    await step(at + 0.1, unhurried ? JUDGED_STEP_MS : HURRIED_STEP_MS);
+    await step(
+      at + (unhurried ? 0.1 : HURRIED_STEP_SECONDS),
+      unhurried ? JUDGED_STEP_MS : HURRIED_STEP_MS,
+    );
     if (warpRate < 100_000) atFullRateSince = undefined;
     else atFullRateSince ??= at;
     const now = open();
