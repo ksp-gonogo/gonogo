@@ -410,10 +410,6 @@ interface Scene {
    * beyond 2 500 km: the loss it shows is the one named without a cause.
    */
   silentModel?: boolean;
-  /** The prediction flies and nothing sweeps it for contact, so the contacts are never said. */
-  noSweeper?: boolean;
-  /** The provider's answer for how a body turns always fails. */
-  failBodies?: boolean;
   /** The provider turns the bodies for this many seconds from the scene's clock and says nothing of it after. */
   orientationEndsAfter?: number;
   /** The single-stage craft with a parachute, in place of the two-stage craft. */
@@ -2116,46 +2112,36 @@ async function render(scene: Scene): Promise<void> {
   const refuseBodies = scene.refuseBodies;
   let askedFrom: number | undefined;
   setPathSource(
-    scene.failBodies
+    scene.noOrientation || scene.orientationEndsAfter !== undefined
       ? {
           ...keplerSource,
           bodies: async (ask, listed) => {
-            if (listed?.turning) throw new Error("the game did not answer");
-            return keplerSource.bodies(ask, listed);
+            const answer = await keplerSource.bodies(ask, listed);
+            askedFrom = Math.min(askedFrom ?? ask.uts[0], ask.uts[0]);
+            return answer.kind === "states"
+              ? {
+                  kind: "states",
+                  states: answer.states.map((s) =>
+                    scene.orientationEndsAfter !== undefined &&
+                    s.ut <= (askedFrom ?? now) + scene.orientationEndsAfter
+                      ? s
+                      : (({ orientation: _turned, ...place }) => place)(s),
+                  ),
+                }
+              : answer;
           },
         }
-      : scene.noOrientation || scene.orientationEndsAfter !== undefined
+      : refuseBodies
         ? {
             ...keplerSource,
-            bodies: async (ask, listed) => {
-              const answer = await keplerSource.bodies(ask, listed);
-              askedFrom = Math.min(askedFrom ?? ask.uts[0], ask.uts[0]);
-              return answer.kind === "states"
-                ? {
-                    kind: "states",
-                    states: answer.states.map((s) =>
-                      scene.orientationEndsAfter !== undefined &&
-                      s.ut <= (askedFrom ?? now) + scene.orientationEndsAfter
-                        ? s
-                        : (({ orientation: _turned, ...place }) => place)(s),
-                    ),
-                  }
-                : answer;
-            },
+            bodies: async (ask, listed) =>
+              ask.answer === "accurate"
+                ? { kind: "refused", refusal: refuseBodies }
+                : keplerSource.bodies(ask, listed),
           }
-        : refuseBodies
-          ? {
-              ...keplerSource,
-              bodies: async (ask, listed) =>
-                ask.answer === "accurate"
-                  ? { kind: "refused", refusal: refuseBodies }
-                  : keplerSource.bodies(ask, listed),
-            }
-          : keplerSource,
+        : keplerSource,
   );
-  setContactSweeper(
-    scene.wired && !scene.noSweeper ? contactSweeper : undefined,
-  );
+  setContactSweeper(scene.wired ? contactSweeper : undefined);
   setPredictionClient(scene.wired ? predictionClient() : undefined);
   setTerrainSource(
     scene.terrain

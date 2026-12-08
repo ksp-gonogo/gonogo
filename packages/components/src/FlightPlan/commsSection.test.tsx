@@ -44,7 +44,6 @@ describe("the Planning Comms section", () => {
     expect(contactsReason(contacts("no-antenna"))).toBe("No antenna");
     expect(contactsReason(contacts("no-model"))).toBe("No comms model");
     expect(contactsReason(contacts("no-stations"))).toBe("No ground station");
-    expect(contactsReason(contacts("not-heard"))).toBe("Not known yet.");
     expect(contactsReason(contacts("ready"))).toBeUndefined();
   });
 

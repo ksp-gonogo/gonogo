@@ -7,14 +7,6 @@ import type {
 import { orbitsBy } from "@ksp-gonogo/sitrep-sdk";
 import type { TerrainSource } from "./planningRun";
 
-const SHARED_ASK_LIMIT_MS = 15_000;
-let sharedAskLimitMs = SHARED_ASK_LIMIT_MS;
-
-/** Sets how long a body's places asked of the game stay shared with whoever asks the same, for a test. `undefined` puts back the usual. */
-export function setSharedAskLimitMs(ms: number | undefined): void {
-  sharedAskLimitMs = ms ?? SHARED_ASK_LIMIT_MS;
-}
-
 /** The most answers kept for one source of each kind, the oldest let go first. */
 export const MOST_ANSWERS_KEPT = 4_096;
 
@@ -31,11 +23,6 @@ class Answers<T> {
 
   had(key: string): T | Pending<T> | undefined {
     return this.kept.get(key) ?? this.pending.get(key);
-  }
-
-  /** Lets go of an ask still on its way, so the next to ask the same sends it again. */
-  forget(key: string, answer: Pending<T>) {
-    if (this.pending.get(key) === answer) this.pending.delete(key);
   }
 
   sending(key: string, answer: Pending<T>, keep: (answer: T) => boolean) {
@@ -114,14 +101,11 @@ export function askedOnce(source: PathSource): PathSource {
       const had = bodies.had(key);
       if (had !== undefined) return Promise.resolve(had).then(orRefused);
       const sent = source.bodies(ask, listed);
-      const shared = sent.catch(() => undefined);
-      bodies.sending(key, shared, (a) => a.kind === "states");
-      /* An ask the game has not answered in time is not shared any longer, or one lost across a reconnect would be waited on by everyone who asks it again. */
-      const limit = setTimeout(
-        () => bodies.forget(key, shared),
-        sharedAskLimitMs,
+      bodies.sending(
+        key,
+        sent.catch(() => undefined),
+        (a) => a.kind === "states",
       );
-      void shared.then(() => clearTimeout(limit));
       return sent;
     },
   };
