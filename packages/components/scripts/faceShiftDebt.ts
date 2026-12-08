@@ -14,10 +14,6 @@ export const FACE_DEBT: Readonly<Record<string, string>> = {
     'face "sent": div "Bob Kerman" resized -10.0, 0.0px (+1 more)',
   'experiments|button "Deploy"':
     'face "no reply": span.fMSYLu moved 12.8, 0.0px',
-  'maneuver-planner|button "Add node"':
-    'face "answered": div "Adding..." moved -7.0, 0.0px and resized 7.0, 0.0px',
-  'maneuver-planner|button "Delete node"':
-    'face "no reply": div "Add Node When...Add node" moved 0.0, 58.0px',
   'navball|button "Arm FBW"':
     'face "answered": span "Stick inputs live" moved 14.0, 0.0px and resized 7.0, 0.0px',
   'navball|button "FBW ARMED"':

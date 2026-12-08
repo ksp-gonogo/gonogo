@@ -33,14 +33,14 @@
       "text": "f93a7788"
     },
     "rotors--default.png": {
-      "hash": "e5ea4a37d19185a3",
-      "elements": 87,
-      "text": "e7b5994e"
+      "hash": "1cf1c0cc97c2976a",
+      "elements": 114,
+      "text": "e6df0696"
     },
     "rotors--min.png": {
-      "hash": "36cbe384480241ed",
-      "elements": 75,
-      "text": "cf133490"
+      "hash": "7db7bf1067fcb19e",
+      "elements": 102,
+      "text": "5670f2c7"
     },
     "rotors-dlc-absent--default.png": {
       "hash": "55ea80b3863e93df",
@@ -48,24 +48,24 @@
       "text": "f903d91f"
     },
     "rotors-link-lost--default.png": {
-      "hash": "731171fc6a66949d",
-      "elements": 104,
-      "text": "8e1d42b7"
+      "hash": "0a688e81ef2890c1",
+      "elements": 131,
+      "text": "9b0b8180"
     },
     "servos--default.png": {
-      "hash": "05b7dc48969bbb16",
-      "elements": 72,
-      "text": "2c233089"
+      "hash": "a327b41a763178e1",
+      "elements": 91,
+      "text": "20a830bd"
     },
     "servos--min.png": {
-      "hash": "2c63ab0f589bc0ad",
-      "elements": 36,
+      "hash": "5792758af2ed6602",
+      "elements": 38,
       "text": "6d1fe214"
     },
     "servos-link-lost--default.png": {
-      "hash": "a23cbf24467d90c3",
-      "elements": 83,
-      "text": "9794c958"
+      "hash": "b78ef440dbe2e279",
+      "elements": 102,
+      "text": "be82d446"
     },
     "station-out-of-contact--default.png": {
       "hash": "1c6db300b8c89b9b",
