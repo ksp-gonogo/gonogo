@@ -196,7 +196,7 @@ describe("ActionGroup tiny mode", () => {
     expect(document.querySelector("[data-tiny-essential]")).toBeNull();
   });
 
-  it("a Stage tile reads the stage the next press fires, the same number the body draws", async () => {
+  it("a Stage tile shows the stage the next press fires, the same number the body draws, and fires it with no args", async () => {
     const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
     renderWidget("action-group", {
       w: 2,
@@ -214,7 +214,18 @@ describe("ActionGroup tiny mode", () => {
       fixture.emit("comms.link", { connected: true });
       fixture.emit("time.warp", { paused: false });
     });
-    const button = await screen.findByRole("button", { name: "Toggle Stage" });
+    expect(document.querySelector("[data-tiny-essential]")).not.toBeNull();
+    const button = await screen.findByRole("button", { name: "Stage" });
     expect(button).toHaveTextContent("1");
+    act(() => {
+      button.click();
+    });
+    await waitFor(() => {
+      const sent = fixture.transport.sentCommands.find(
+        (c) => c.command === "vessel.control.stage",
+      );
+      expect(sent).toBeDefined();
+      expect(sent?.args).toBeNull();
+    });
   });
 });

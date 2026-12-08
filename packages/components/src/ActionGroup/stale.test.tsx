@@ -197,7 +197,7 @@ describe("ActionGroup: what a stale link does NOT take away", () => {
     act(() => {
       fixture.emit("vessel.structure", { currentStage: 4 });
     });
-    const toggle = () => screen.getByRole("button", { name: "Toggle Stage" });
+    const toggle = () => screen.getByRole("button", { name: "Stage" });
     await waitFor(() => expect(toggle().textContent).toBe("3"));
 
     stopDelivering(fixture);
