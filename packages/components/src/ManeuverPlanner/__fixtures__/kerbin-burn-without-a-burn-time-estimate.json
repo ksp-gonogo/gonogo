@@ -144,6 +144,7 @@
       },
       {
         "channel": "vessel.orbit",
+        "meta": { "validAt": 43274.2794794121 },
         "value": {
           "meta": {
             "source": "vessel:9398a45f-4a0c-428b-8caf-2fa6fe92cdc0",
