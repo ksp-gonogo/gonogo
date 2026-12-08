@@ -2211,8 +2211,10 @@ describe("the planning mode's source in flight", () => {
       warpMode: mode,
       paused: false,
     });
+    const timelineWords = (h: NonNullable<typeof host>) =>
+      h.published.at(-1)?.noTimeline;
 
-    it("starts no round", async () => {
+    it("starts no round, and says so in place of an empty Timeline", async () => {
       host = started("Flight");
       const { client, requests } = asking();
       setPredictionClient(client);
@@ -2221,6 +2223,7 @@ describe("the planning mode's source in flight", () => {
       await flown(client as never, () => host?.say("time.warp", warp(10)));
       await flown(client as never, () => flying(host as never));
       expect(requests).toHaveLength(0);
+      expect(timelineWords(host as never)).toBe("Paused in time warp");
       expect(screen.getByTestId("held").textContent).toBe("held");
     });
 
@@ -2235,6 +2238,7 @@ describe("the planning mode's source in flight", () => {
       await flown(client as never, () => host?.say("time.warp", warp(1)));
       expect(requests).toHaveLength(1);
       expect(screen.getByTestId("held").textContent).toBe("free");
+      expect(timelineWords(host as never)).not.toBe("Paused in time warp");
     });
 
     it("does not hold for physics warp", async () => {
