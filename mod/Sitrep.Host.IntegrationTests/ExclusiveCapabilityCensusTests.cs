@@ -233,6 +233,17 @@ namespace Sitrep.Host.IntegrationTests
                     + "Uplink registering a provider makes this line stale and fails."),
             new Entry("gameAlarmClock", "Gonogo.KSP/ScetAlarmUplink.cs", FedByGatedCapture: false),
             new Entry("aerodynamics", "Gonogo.KSP/EditorUplink.cs", FedByGatedCapture: false),
+            new Entry(
+                "solarPanelOutput",
+                "Gonogo.KSP/PartsUplink.cs",
+                FedByGatedCapture: false,
+                Excuse: Excuse.NoUplinkProvider,
+                WhyNoBehaviouralCase: "No Uplink in this repo registers a provider, so the stock "
+                    + "provider, the capability's Vanilla, is the only one and it answers nothing, "
+                    + "which leaves every panel's own flow rate standing. No capture feeds it: the "
+                    + "part walks ask the elected source for each panel part at the moment they "
+                    + "run, so there is no gated path that could starve it. An Uplink registering "
+                    + "a provider makes this line stale and fails."),
         };
 
         /// <summary>
