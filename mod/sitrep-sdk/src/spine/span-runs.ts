@@ -295,19 +295,35 @@ function leadUt(): number {
  * Sends for the run on past `run`, flown from the span `ask` it answered,
  * once a chart is within {@link leadUt} of its end, so the spans the chart
  * draws next are flown before it reaches them. Nothing is sent where a run
- * that far on is already being flown or waiting to be.
+ * that far on has been flown, is being flown or is waiting to be.
  */
 function flyAheadOf(ask: SpanAsk, run: LiveRun): void {
   if (run.endUt - ask.toUt > leadUt()) return;
   const statement = railsStatementOf(ask);
   if (statement === undefined) return;
   const beyond = (other: SpanAsk) =>
-    other.toUt > run.endUt && railsStatementOf(other) === statement;
+    other.toUt >= run.endUt && railsStatementOf(other) === statement;
   if (flying.some((flight) => beyond(flight.ask))) return;
   if (waiting.some((entry) => beyond(entry.ask))) return;
+  if (
+    onRails.some(
+      (other) => other.statement === statement && other.run.endUt > run.endUt,
+    )
+  )
+    return;
+  /* On rails the orbit read when the span opened places the craft anywhere along it, so the run on starts a span's width before this run ends, rather than flying again what this run already flew. */
+  const fromUt = Math.max(ask.fromUt, run.endUt - (ask.toUt - ask.fromUt));
+  const orbit = ask.readings["vessel.orbit"];
   waiting.push({
     key: undefined,
-    ask: { ...ask, toUt: run.endUt },
+    ask: {
+      fromUt,
+      toUt: run.endUt,
+      readings: {
+        ...ask.readings,
+        ...(orbit ? { "vessel.orbit": { ...orbit, validAt: fromUt } } : {}),
+      },
+    },
     readIn: readRound,
   });
   queueMicrotask(flyNext);
