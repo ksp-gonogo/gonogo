@@ -197,6 +197,8 @@ const gridOf =
     orientationGridSeconds(system.body(body)?.rotationPeriod);
 
 const NO_GAPS: readonly ModelGap[] = [];
+/** What planning says in place of a run, and beside one on show, while it holds its predictions for on-rails time warp. */
+export const WARP_HELD = "Paused in time warp";
 /** What the id of a gap starts with when it holds a propagation provider's refusal, in the provider's words. */
 export const PATH_REFUSED = "path-refused-";
 /* Matched by name, so a refusal thrown by another copy of the prediction package is still known for one. */
@@ -4069,6 +4071,13 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     if (!state.warpHeld) set({ warpHeld: true });
     if (state.simulating) set({ simulating: undefined });
     if (state.run.status === "running") set({ run: { status: "none" } });
+    if (state.run.status === "none")
+      publish({
+        startUt: 0,
+        endUt: 0,
+        samples: NO_SAMPLES,
+        noTimeline: WARP_HELD,
+      });
   };
 
   const look = () => {
@@ -4079,6 +4088,14 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     }
     if (state.warpHeld) {
       set({ warpHeld: false });
+      /* A run on show was left alone, and the words that stood in place of an empty timeline are taken down. */
+      if (state.run.status === "none")
+        publish({
+          startUt: 0,
+          endUt: 0,
+          samples: NO_SAMPLES,
+          noTimeline: "No simulated run",
+        });
     }
     const { orbit, orbitAt, parts, model, structure, bodies, identity } = heard;
     const from =
