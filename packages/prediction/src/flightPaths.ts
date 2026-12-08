@@ -389,33 +389,27 @@ export class SteppedPath {
 
 /**
  * Joins the asks made in one tick into one request, so the runs of a batch
- * flying together cost the game one command between them. A request carries
- * the paths spread ahead of at most one coast, since each of those is answered
- * with every point it asks for; the next run's paths ahead start a new request.
+ * flying together cost the game one command between them.
  */
 export function batchedPaths(source: CoastSource): CoastSource {
   let pending:
     | {
         asks: CoastAsk[];
-        ahead: boolean;
         done: Promise<readonly (CoastAnswer | undefined)[] | undefined>;
       }
     | undefined;
   return {
     paths: async (asks) => {
-      const ahead = asks.some((ask) => ask.fromUt !== undefined);
-      if (pending?.ahead && ahead) pending = undefined;
       if (!pending) {
         const gathering: CoastAsk[] = [];
         const done = new Promise<void>((tick) => setTimeout(tick, 0)).then(
           () => {
-            if (pending?.asks === gathering) pending = undefined;
+            pending = undefined;
             return source.paths(gathering);
           },
         );
-        pending = { asks: gathering, ahead: false, done };
+        pending = { asks: gathering, done };
       }
-      if (ahead) pending.ahead = true;
       const { asks: joined, done } = pending;
       const from = joined.length;
       joined.push(...asks);
@@ -482,57 +476,6 @@ export class FlightPaths {
       analytic,
       points,
     );
-  }
-
-  /**
-   * The provider's analytic coast from `from` as one path between each two
-   * neighbouring run times of `bounds`, all asked in one request. Each path is
-   * spread over the points a coast asked from its own start to its own end is
-   * given, so it is the path that coast gives. A path the provider did not give
-   * analytically, or gave no points of, is `undefined`.
-   */
-  async coastAlong(
-    from: PathStart,
-    bounds: readonly number[],
-  ): Promise<(SuppliedCoast | undefined)[]> {
-    const { system } = this;
-    const body = system.body(from.body);
-    const windows = bounds.slice(1).map((until, n) => ({
-      from: bounds[n],
-      until,
-    }));
-    if (body?.index === undefined || !this.source || windows.length === 0)
-      return windows.map(() => undefined);
-    const onGame = system.toGame({ pos: from.pos, vel: from.vel });
-    const asks: CoastAsk[] = windows.map((w) => ({
-      bodyIndex: body.index as number,
-      mu: body.mu,
-      ut: system.ut + from.t,
-      toUt: system.ut + w.until,
-      pos: onGame.pos,
-      vel: onGame.vel,
-      maxPoints: spaced(w.until - w.from),
-      analytic: true,
-      ...(w.from > from.t ? { fromUt: system.ut + w.from } : {}),
-    }));
-    const answers = await this.source.paths(asks).catch(() => undefined);
-    return windows.map((w, n) => {
-      const answer = answers?.[n];
-      if (
-        !answer ||
-        answer.kind !== "analytic" ||
-        answer.centreBodyIndex !== body.index
-      )
-        return undefined;
-      const states = answer.states.map((s) => {
-        const onRun = system.fromGame({ pos: s.pos, vel: s.vel });
-        return { t: s.ut - system.ut, pos: onRun.pos, vel: onRun.vel };
-      });
-      const first = states[0]?.t;
-      return first !== undefined && Math.abs(first - w.from) <= 1e-6
-        ? { t: w.from, body: from.body, states }
-        : undefined;
-    });
   }
 
   /** The same coast read about `centre`, the body it falls towards. */

@@ -10,9 +10,6 @@ import {
 import type { ChargeTrend, ChargeTrendDirection } from "./chargeTrend";
 import { CELL_LABEL, TREND_BOX, TREND_BOX_COMPACT } from "./styles";
 
-/** What the modelled mark on the charge trend says while the reports are current: every figure in it comes from the prediction. */
-const PREDICTED = "predicted";
-
 const WORD: Record<ChargeTrendDirection, string> = {
   charging: "Charging",
   draining: "Draining",
@@ -78,8 +75,8 @@ export function chargeTrendBadges(
  * badge: the time until it is empty while it falls, the time until it is full
  * while it rises, "holding" while it is level, "draining" while it falls with
  * no loss of power predicted, and "full" or "empty" once the store is at that
- * limit, always with the modelled mark since every one of those comes from
- * the prediction. Draws nothing while there is no trend. Useful for
+ * limit. A trend carried forward from a held report is drawn
+ * with the modelled mark. Draws nothing while there is no trend. Useful for
  * telling the operator how long the batteries last or take to fill at the
  * present rate. Used by the Power Systems widget at its smallest size.
  */
@@ -99,9 +96,13 @@ export function ChargeTrendBox({
   return (
     <div style={compact ? TREND_BOX_COMPACT : TREND_BOX}>
       {!compact && <span style={CELL_LABEL}>Charge</span>}
-      <HeldFigure kind="modelled" caption={trend.modelledCaption ?? PREDICTED}>
-        {words}
-      </HeldFigure>
+      {trend.modelled ? (
+        <HeldFigure kind="modelled" caption={trend.modelledCaption ?? null}>
+          {words}
+        </HeldFigure>
+      ) : (
+        words
+      )}
     </div>
   );
 }

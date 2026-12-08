@@ -204,24 +204,16 @@ describe("a point read holds up its reckoner's declared inputs", () => {
   });
 
   it("subscribes nothing extra where the model declares no deps", () => {
-    declareTestReckonable("test.target", "acme-uplink");
-    registerReckoner("test.target", "acme-uplink", {
-      deps: [],
-      reckon: (point) => ({
-        modelled: [],
-        reckon: () => point.payload,
-      }),
-    });
     const fixture = buildFixture();
 
     render(
       <fixture.Provider>
-        <StreamProbe topic="test.target" />
+        <StreamProbe topic="vessel.target" />
       </fixture.Provider>,
     );
 
-    // An empty declaration has to leave the subscription set exactly as it was.
-    expect(fixture.transport.isSubscribed("test.target")).toBe(true);
+    // Both core dead-reckoning models declare `deps: []`, and an empty declaration has to leave the subscription set exactly as it was.
+    expect(fixture.transport.isSubscribed("vessel.target")).toBe(true);
     expect(fixture.transport.isSubscribed("vessel.orbit")).toBe(false);
     expect(fixture.transport.isSubscribed("trackingStation.bodies")).toBe(
       false,

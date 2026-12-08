@@ -108,7 +108,7 @@ describe("chargeOutlook", () => {
     expect(chargeTrendBadges(falling?.trend)?.[0].label).toBe("Draining");
     expect(
       render(<ChargeTrendBox trend={falling?.trend} />).container.textContent,
-    ).toBe("Chargedraining, predicted");
+    ).toBe("Chargedraining");
     /* Level in the run at sunrise, and still falling in the reports. */
     expect(
       chargeOutlook(run, 500, 150, undefined, 14.7, -0.17)?.trend.direction,

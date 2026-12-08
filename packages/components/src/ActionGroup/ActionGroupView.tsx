@@ -24,7 +24,7 @@ import { useAlarmsLauncher } from "../shared/AlarmsLauncher";
 import type { ActionGroupConfig } from "./config";
 import { heldCaption } from "./groupState";
 import type { ActionGroupSlotContext } from "./slots";
-import { STAGE_WORD, UNAVAILABLE_TITLES } from "./toggleAvailability";
+import { UNAVAILABLE_TITLES } from "./toggleAvailability";
 import { useGroupToggle } from "./useGroupToggle";
 
 /* Sized by the name, so a name that does not fit beside the switch puts the switch on the next line before it is truncated */
@@ -78,7 +78,6 @@ export function ActionGroupView({
     streamDown,
     button,
     setCommands,
-    oneShot,
   } = useGroupToggle({
     group,
     value,
@@ -245,15 +244,6 @@ export function ActionGroupView({
                 tip={unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`}
                 aria-label={`Toggle ${currentLabel}`}
               />
-            ) : oneShot ? (
-              <Button
-                command={button}
-                size="sm"
-                tip={unavailableReason ?? undefined}
-                aria-label={STAGE_WORD}
-              >
-                {stateLabel}
-              </Button>
             ) : (
               <ToggleButton
                 command={button}

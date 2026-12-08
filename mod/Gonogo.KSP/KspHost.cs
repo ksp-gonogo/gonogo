@@ -10346,7 +10346,7 @@ namespace Gonogo.KSP
                         ["endMass"] = (double)s.endMass,
                         ["dryMass"] = (double)s.dryMass,
                         ["fuelMass"] = (double)s.fuelMass,
-                        ["resources"] = StageResources.Build(s),
+                        ["resources"] = BuildStageResources(s),
                     });
                 }
             }
@@ -10363,6 +10363,68 @@ namespace Gonogo.KSP
                     ["totalBurnTime"] = dv.TotalBurnTime,
                 },
             };
+        }
+
+        /// <summary>
+        /// Per-resource current/max amounts for the parts active in
+        /// <paramref name="stage"/>: STAGE-scoped, as opposed to
+        /// <see cref="BuildResources"/>'s vessel-WIDE totals. The two are easy
+        /// to confuse and answer different questions. <c>DeltaVStageInfo</c> carries only aggregate
+        /// dry/fuel mass for the stage (confirmed via decompile, no
+        /// per-resource field at all), so this walks every
+        /// <c>DeltaVPartInfo</c> in the stage's own <c>parts</c> list, looks
+        /// up that part's <c>stageFuelMass[stage.stage]</c> snapshot (a
+        /// per-stage <c>PartResourceList</c> the stock sim keeps per part,
+        /// <c>DeltaVPartInfo.stageFuelMass</c> is keyed by stage number), and
+        /// sums each resource's <c>amount</c>/<c>maxAmount</c> by name across
+        /// every part that carries it in this stage. Returns an empty dict
+        /// (never null) when the stage carries no tracked resources, a real
+        /// "nothing here" reading distinct from the whole stage entry being
+        /// absent (that's <see cref="BuildDeltaV"/>'s own null case).
+        /// </summary>
+        private static Dictionary<string, object?> BuildStageResources(DeltaVStageInfo stage)
+        {
+            var totals = new Dictionary<string, (double current, double max)>();
+            var parts = stage.parts;
+            if (parts != null)
+            {
+                foreach (var partInfo in parts)
+                {
+                    var stageFuelMass = partInfo?.stageFuelMass;
+                    if (stageFuelMass == null || !stageFuelMass.TryGetValue(stage.stage, out var perStage))
+                    {
+                        continue;
+                    }
+
+                    var resources = perStage?.resources;
+                    if (resources == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var res in resources)
+                    {
+                        if (res == null || string.IsNullOrEmpty(res.resourceName))
+                        {
+                            continue;
+                        }
+
+                        totals.TryGetValue(res.resourceName, out var running);
+                        totals[res.resourceName] = (running.current + res.amount, running.max + res.maxAmount);
+                    }
+                }
+            }
+
+            var result = new Dictionary<string, object?>();
+            foreach (var kvp in totals)
+            {
+                result[kvp.Key] = new Dictionary<string, object?>
+                {
+                    ["current"] = kvp.Value.current,
+                    ["max"] = kvp.Value.max,
+                };
+            }
+            return result;
         }
 
         private static double[] Vec3Array(Vector3 v) => new double[] { v.x, v.y, v.z };

@@ -5,7 +5,6 @@ import { STREAM_DOWN_TIP, useStatusContribution } from "@ksp-gonogo/ui-kit";
 import type { ActionGroupConfig } from "./config";
 import { groupStateOf, heldCaption } from "./groupState";
 import { stagePressValue } from "./stagePressValue";
-import { STAGE_WORD } from "./toggleAvailability";
 import { useGroupToggle } from "./useGroupToggle";
 
 /**
@@ -63,18 +62,16 @@ export function useActionGroupEssentials(
       label,
       control: {
         label: toggle.buttonWord,
-        active: !toggle.oneShot && toggle.isOn,
+        active: toggle.isOn,
         disabled: !toggle.canToggle,
-        title: toggle.oneShot ? STAGE_WORD : `Toggle ${label}`,
+        title: `Toggle ${label}`,
         held: isStage ? undefined : (heldCaption(state) ?? undefined),
         hint: toggle.streamDown
           ? STREAM_DOWN_TIP
           : (toggle.confirmationSentence ??
             toggle.unavailableReason ??
             undefined),
-        ...(toggle.oneShotCommand
-          ? { command: toggle.oneShotCommand }
-          : { onPress: toggle.press }),
+        onPress: toggle.press,
         paddle: toggle.setCommands
           ? {
               ...toggle.setCommands,

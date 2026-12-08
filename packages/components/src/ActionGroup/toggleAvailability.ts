@@ -39,9 +39,6 @@ export function unavailableReasonOf({
   return null;
 }
 
-/** The Stage button's name, whose face shows the stage the next press fires. */
-export const STAGE_WORD = "Stage";
-
 export function stateLabelOf(value: unknown): string {
   // `null` (reported, unreadable) and `undefined` (never arrived) are both unknown, never OFF.
   if (value == null) return NULL_DISPLAY;

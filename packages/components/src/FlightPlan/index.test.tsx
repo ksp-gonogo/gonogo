@@ -144,32 +144,6 @@ describe("FlightPlanComponent", () => {
     await waitFor(() => expect(visibleText()).toContain("Exp. fail at step 3"));
   });
 
-  it("says Paused in time warp in flight outside Planning, and only in on-rails warp", async () => {
-    savePlan(plan);
-    applyHere("v1", plan.id);
-    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
-    renderPlan(fixture);
-    act(() => emitFlight(fixture, 41_600, 5_620, false));
-    const warp = (warpRate: number, warpMode: number) =>
-      act(() =>
-        fixture.emit("time.warp", {
-          warpRate,
-          warpRateIndex: 2,
-          warpMode,
-          paused: false,
-        }),
-      );
-    warp(1, 0);
-    await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
-    expect(visibleText()).not.toContain("Paused in time warp");
-    warp(10, 0);
-    await waitFor(() => expect(visibleText()).toContain("Paused in time warp"));
-    warp(4, 1);
-    await waitFor(() =>
-      expect(visibleText()).not.toContain("Paused in time warp"),
-    );
-  });
-
   it("keeps the step and the margin in its small form", async () => {
     savePlan(plan);
     applyHere("v1", plan.id);

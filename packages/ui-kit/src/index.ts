@@ -625,7 +625,6 @@ export {
   plotCrosshairCardBox,
   plotCrosshairShowsCard,
 } from "./PlotCrosshair";
-export { PredictedEvent, type PredictedEventProps } from "./PredictedEvent";
 export {
   type PlotReadoutPlacement,
   type PlotReadoutSpace,

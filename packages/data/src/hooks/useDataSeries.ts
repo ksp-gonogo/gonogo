@@ -101,33 +101,14 @@ function plottedGap(
 ): Omit<SeriesBridge, "to"> {
   const known = plottedGaps.get(gap);
   if (known) return known;
-  const v = gap.v.map((answer) => {
-    const n = plotValue(answer);
-    return typeof n === "number" ? n : Number.NaN;
-  });
-  const swing = gap.swing;
-  if (swing) {
-    const lo = plotValue(swing.lo);
-    const hi = plotValue(swing.hi);
-    if (typeof lo === "number" && typeof hi === "number") {
-      const plotted = { t: gap.t, v, basis: gap.basis, swing: { lo, hi } };
-      plottedGaps.set(gap, plotted);
-      return plotted;
-    }
-  }
-  const band = gap.band;
-  /* The band is what the run missed the closing sample by, so it is a measured spread, never a limit. */
-  const plotted =
-    band && band.length === v.length
-      ? {
-          t: gap.t,
-          v,
-          basis: gap.basis,
-          bandLo: v.map((n, k) => n - band[k]),
-          bandHi: v.map((n, k) => n + band[k]),
-          bandKind: "measured" as const,
-        }
-      : { t: gap.t, v, basis: gap.basis };
+  const plotted = {
+    t: gap.t,
+    v: gap.v.map((answer) => {
+      const n = plotValue(answer);
+      return typeof n === "number" ? n : Number.NaN;
+    }),
+    basis: gap.basis,
+  };
   plottedGaps.set(gap, plotted);
   return plotted;
 }
@@ -338,16 +319,11 @@ export function useSeriesWindow(
       // reckoner's declared deps up too, which is what the RECKONED tail below
       // needs, and which every point read needs for the same reason.
       const releaseInputs = subscribeTopicRead(client, store, topic);
-      /* A span between two samples is flown from the craft as it stood when the span opened, so a chart holds up what it is flown from. */
-      const releaseSpanInputs = store
-        .spanRunTopics(topic)
-        .map((input) => client.subscribe(input, () => {}));
       const releaseWindow = store.holdWindow(topic, windowSec);
       const unsubscribeFrame = store.subscribeFrame(onStoreChange);
       return () => {
         unsubscribeFrame();
         releaseWindow();
-        for (const release of releaseSpanInputs) release();
         releaseInputs();
       };
     },

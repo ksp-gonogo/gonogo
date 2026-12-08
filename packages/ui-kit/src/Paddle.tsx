@@ -3,7 +3,6 @@ import { type KeyboardEvent, useRef } from "react";
 import styled from "styled-components";
 import { slidingTransition, useSlidingIndicator } from "./slidingIndicator";
 import { Tooltip } from "./Tooltip";
-import { TONE_MARK, TONE_ON_STATUS, TONE_STATUS } from "./tone";
 
 /**
  * One side of a {@link Paddle}: the value it stands for, the word on it, and
@@ -143,21 +142,41 @@ export const Paddle__Track = styled.div<{ $disabled: boolean }>`
 `;
 
 /*
- * The chosen side is drawn as a filled button is: the tone's status fill under
- * its on-status words, the pair the theme holds to 4.5:1. The dark fills do not
- * clear 3:1 against the sunken track on their own, so the fill is edged in the
- * tone's mark, which does, and the chosen side reads as chosen by its edge.
+ * The chosen side's fill and the words drawn on it, as the Tabs selection is
+ * an accent fill under inverse words. The fill holds no words of its own, so it
+ * has to stand out from the sunken track. Each pair is a tone's status fill
+ * and its on-status text, which the theme holds to 4.5:1 against each other,
+ * and the fill is whichever half of the pair clears 3:1 on the track: the
+ * status colour for the bright tones, the on-status colour for the dark ones.
  */
+const CHOSEN_FILL: Readonly<Record<Tone, string>> = {
+  neutral: "var(--color-neutral-on-status)",
+  info: "var(--color-info-status)",
+  go: "var(--color-go-on-status)",
+  caution: "var(--color-caution-status)",
+  warn: "var(--color-warn-status)",
+  nogo: "var(--color-nogo-status)",
+  offline: "var(--color-offline-on-status)",
+};
+
+const CHOSEN_WORDS: Readonly<Record<Tone, string>> = {
+  neutral: "var(--color-neutral-status)",
+  info: "var(--color-info-on-status)",
+  go: "var(--color-go-status)",
+  caution: "var(--color-caution-on-status)",
+  warn: "var(--color-warn-on-status)",
+  nogo: "var(--color-nogo-on-status)",
+  offline: "var(--color-offline-status)",
+};
+
 /* The chosen side's fill, which slides to the other side when the choice changes. The sides come after it, so DOM order alone puts their words over it. */
 export const Paddle__Fill = styled.span<{ $tone: Tone }>`
   position: absolute;
   top: var(--inset-segment-track);
   bottom: var(--inset-segment-track);
   border-radius: var(--radius-regular);
-  background: ${({ $tone }) => TONE_STATUS[$tone]};
-  box-shadow: inset 0 0 0 var(--border-width-hairline)
-    ${({ $tone }) => TONE_MARK[$tone]};
-  ${slidingTransition("background", "box-shadow")}
+  background: ${({ $tone }) => CHOSEN_FILL[$tone]};
+  ${slidingTransition("background")}
 `;
 
 export const Paddle__Side = styled.button<{ $chosen: boolean; $tone: Tone }>`
@@ -173,7 +192,7 @@ export const Paddle__Side = styled.button<{ $chosen: boolean; $tone: Tone }>`
   transition: color var(--duration-base) var(--ease-standard);
   ${({ $chosen, $tone }) =>
     $chosen
-      ? `background: ${TONE_STATUS[$tone]}; color: ${TONE_ON_STATUS[$tone]};`
+      ? `background: ${CHOSEN_FILL[$tone]}; color: ${CHOSEN_WORDS[$tone]};`
       : ""}
   /* The fill behind the chosen side is its background, so the side itself takes only the words' colour. */
   background: transparent;

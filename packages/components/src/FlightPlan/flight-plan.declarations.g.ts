@@ -12,7 +12,6 @@ export default {
     "mode.state",
     "spaceCenter.scene",
     "spaceCenter.state",
-    "time.warp",
     "trackingStation.bodies",
     "trackingStation.catalog",
     "vessel.structure",

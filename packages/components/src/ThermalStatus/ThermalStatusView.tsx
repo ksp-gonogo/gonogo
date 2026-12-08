@@ -5,7 +5,6 @@ import {
   type MeterProps,
   NULL_DISPLAY,
   Panel,
-  PredictedEvent,
   Section,
   Stack,
   VisuallyHidden,
@@ -22,7 +21,6 @@ import {
   TEMP_READOUT_STYLE,
   TEMP_VALUE_STYLE,
 } from "./styles";
-import type { Overheat } from "./useOverheat";
 
 type KelvinReading = Reading<Value<"K">> | undefined;
 
@@ -47,8 +45,6 @@ export interface ThermalStatusViewProps {
     temp: Reading<Value<"K">> | undefined;
     flux: Reading<Value<"kW">> | undefined;
   } | null;
-  /** The first part the live run has overheating ahead of now; `null` when it is not drawn. */
-  overheat?: Overheat | null;
 }
 
 export function ThermalStatusView({
@@ -58,7 +54,6 @@ export function ThermalStatusView({
   hottest,
   engine,
   shield,
-  overheat = null,
 }: ThermalStatusViewProps) {
   const badge = bandBadge(worstBand);
   return (
@@ -78,20 +73,9 @@ export function ThermalStatusView({
             </Section>
           ),
           /* No ScrollArea here: Panel's body is already the scroller. */
-          !noData && (overheat || hottest || engine || shield) && (
+          !noData && (hottest || engine || shield) && (
             <Section key="rows" full>
               <Stack style={READOUT_GROUPS_STYLE}>
-                {overheat && (
-                  <Section>
-                    <PredictedEvent
-                      label="Overheating risk"
-                      subject={overheat.part}
-                      in={overheat.in}
-                      tone="nogo"
-                    />
-                  </Section>
-                )}
-
                 {hottest && (
                   <Section>
                     <div style={ROW_HEADER_STYLE}>

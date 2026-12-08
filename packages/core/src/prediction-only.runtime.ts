@@ -1,3 +1,4 @@
+import { TOPIC_IDS } from "@ksp-gonogo/sitrep-sdk";
 import {
   CORE_RECKONER_OWNER,
   clearReckoners,
@@ -5,10 +6,12 @@ import {
   getReckoner,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { registerLiveRunReckoners } from "../../../mod/sitrep-sdk/src/spine/live-run-reckoners";
+import { getSpanModel } from "../../../mod/sitrep-sdk/src/spine/span-models";
 import type { Finding } from "../../uplink-tools/src/check/rules/reckoning/detectors";
 
 /**
- * R2: the registry as the app fills it. Every model registered for a Topic
+ * R2: the registries as the app fills them. Every model registered for a
+ * Topic, and every model answering the span between two recorded samples,
  * must be the adapter's. A model built by a factory, or registered from a
  * name the static detectors cannot follow, is still in the registry.
  *
@@ -17,6 +20,7 @@ import type { Finding } from "../../uplink-tools/src/check/rules/reckoning/detec
  */
 
 export const RECKONER_REGISTRY = "<reckoner registry>";
+export const SPAN_REGISTRY = "<span registry>";
 
 /** What R2 read, so a walk over an empty registry cannot pass as clean. */
 export interface RuntimeScan {
@@ -63,6 +67,22 @@ export async function scanRegistries(
     const elected = getReckoner(topic);
     if (elected?.owner === CORE_RECKONER_OWNER) {
       coreModels.set(topic, elected.definition.reckon.toString());
+    }
+  }
+  const topics = new Set<string>([
+    ...TOPIC_IDS,
+    ...reckoned.map((r) => r.topic),
+  ]);
+  for (const topic of topics) {
+    const span = getSpanModel(topic);
+    if (span && span.definition !== getReckoner(topic)?.definition) {
+      findings.push({
+        detector: "R2",
+        file: SPAN_REGISTRY,
+        symbol: topic,
+        line: 0,
+        what: `a span model of ${topic} that is not the adapter's`,
+      });
     }
   }
   const adapter = adapterModels();

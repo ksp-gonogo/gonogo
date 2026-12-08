@@ -12,18 +12,13 @@ export const MOST_ASKS_PER_REQUEST = 128;
  * join the one that goes then. `send` answers each ask it is given, in order,
  * or `undefined` when the game gave no answer, and takes no turn of its own.
  * At most {@link MOST_ASKS_PER_REQUEST} asks go in one request, and the rest go
- * in the next. At most `most` requests are out at once: the next waits for a
- * turn and for one out to be answered, or given up on by `send` calling the
- * `release` it is passed, so a game that answers slowly is not sent more than
- * it can work through.
+ * in the next.
  */
 export function mergedAsks<Ask, Answer>(
   wait: () => Promise<void>,
   send: (
     asks: readonly Ask[],
-    release: () => void,
   ) => Promise<readonly (Answer | undefined)[] | undefined>,
-  most = Number.POSITIVE_INFINITY,
 ): (
   asks: readonly Ask[],
 ) => Promise<readonly (Answer | undefined)[] | undefined> {
@@ -34,24 +29,9 @@ export function mergedAsks<Ask, Answer>(
   }
   let waiting: Waiting[] = [];
   let scheduled = false;
-  let out = 0;
-
-  /* A slot is given back once, when the request is answered or given up on, whichever comes first. */
-  const holdSlot = () => {
-    out += 1;
-    let held = true;
-    return () => {
-      if (!held) return;
-      held = false;
-      out -= 1;
-      if (waiting.length > 0) schedule();
-    };
-  };
 
   const flush = async () => {
     scheduled = false;
-    if (waiting.length === 0) return;
-    const free = holdSlot();
     const taken: Waiting[] = [];
     let count = 0;
     /* A caller's asks travel together, so one that does not fit waits for the next request, unless it is the first and too big alone. */
@@ -65,10 +45,7 @@ export function mergedAsks<Ask, Answer>(
     }
     if (waiting.length > 0) schedule();
     try {
-      const answers = await send(
-        taken.flatMap((w) => w.asks),
-        free,
-      );
+      const answers = await send(taken.flatMap((w) => w.asks));
       let from = 0;
       for (const w of taken) {
         w.resolve(answers?.slice(from, from + w.asks.length));
@@ -76,13 +53,11 @@ export function mergedAsks<Ask, Answer>(
       }
     } catch (error) {
       for (const w of taken) w.reject(error);
-    } finally {
-      free();
     }
   };
 
   const schedule = () => {
-    if (scheduled || out >= most) return;
+    if (scheduled) return;
     scheduled = true;
     wait().then(flush, (error: unknown) => {
       scheduled = false;

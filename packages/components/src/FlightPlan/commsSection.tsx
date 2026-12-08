@@ -47,8 +47,6 @@ export function contactsReason(
       return "No comms model";
     case "no-stations":
       return "No ground station";
-    case "not-heard":
-      return "Not known yet.";
     default:
       return undefined;
   }

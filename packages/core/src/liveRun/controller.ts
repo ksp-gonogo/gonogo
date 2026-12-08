@@ -1,5 +1,7 @@
 import { logger } from "@ksp-gonogo/logger";
 import {
+  carryStart,
+  loadEphemeris,
   loadOrientations,
   loadVesselPaths,
   type PathSource,
@@ -7,6 +9,7 @@ import {
   type PredictionInput,
   type PredictionRun,
   SolarSystem,
+  type Vec3,
 } from "@ksp-gonogo/prediction";
 import type { PredictionModel } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -39,14 +42,15 @@ import {
   onLiveRunRead,
   publishedFigure,
   setLiveRun,
-  setSpanFlyer,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import type { ContactSweeper } from "../planning/contactSweeps";
 import { num } from "../planning/editorAdapter";
+import { flightPredictionInput } from "../planning/flightAdapter";
 import { type TerrainSource, watchModels } from "../planning/planningRun";
 import { stockCommsBuiltin } from "../planning/stockComms";
-import { heldBodyPlaces } from "./bodyPlaces";
+import { stockPowerModel } from "../planning/stockPower";
+import { bodyPlacesKey, heldBodyPlaces } from "./bodyPlaces";
 import { followCommsModel, type ModuleLoader } from "./commsModel";
 import {
   type DelayColumns,
@@ -65,9 +69,9 @@ import {
   type Residuals,
   regimeFor,
 } from "./envelope";
-import { flyFrom } from "./flyFrom";
+import { liveHoldOf } from "./hold";
 import { labData } from "./labModel";
-import { delayWords, noteDelayReason } from "./reasons";
+import { delayWords, noteDelayReason, reasons } from "./reasons";
 import {
   type LiveRunFlown,
   liveRunOf,
@@ -76,7 +80,9 @@ import {
   placesApart,
   type RunMade,
 } from "./runOf";
-import { spanFlyerOf } from "./spanFlyer";
+import { spanOf } from "./span";
+import { storesOf } from "./stores";
+import { targetAsked, targetColumnsOf } from "./target";
 
 /** What the live run needs of the page: the stream, a worker to fly in and the propagation provider. */
 export interface LiveRunContext {
@@ -638,6 +644,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   const flight = async () => {
     const { orbit, orbitAt, parts, model, structure, identity, bodies } = heard;
+    const { control, attitude, flight } = heard;
     if (
       !orbit ||
       orbitAt === undefined ||
@@ -652,69 +659,379 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const base = orbitAt;
     lastBase = base;
     waiting = false;
-    const stale = () => seq !== flights || stopped;
 
-    const answer = await flyFrom(
+    const hold = liveHoldOf({
+      control,
+      attitude,
+      pending: pendingList(),
+      baseUt: base,
+      craft: `vessel:${identity.vesselId}`,
+    });
+    if ("notKnown" in hold) return publish(none(base, hold.notKnown));
+
+    const resting = AT_REST.has(Number(identity.situation));
+    const made = flightPredictionInput(
       {
         orbit,
-        orbitAt,
         parts,
         model,
-        structure,
-        identity,
+        stage: structure.currentStage,
         bodies,
-        pending: pendingList(),
-        ...(heard.flight ? { flight: heard.flight } : {}),
-        ...(heard.control ? { control: heard.control } : {}),
-        ...(heard.attitude ? { attitude: heard.attitude } : {}),
-        ...(heard.stages ? { stages: heard.stages } : {}),
-        ...(heard.target ? { target: heard.target } : {}),
-        ...(heard.targetAt !== undefined ? { targetAt: heard.targetAt } : {}),
+        launchUt: num(identity.launchUt),
+        throttle: hold.throttle,
       },
-      {},
-      {
-        client: context.client,
-        paths: context.paths(),
-        terrain: context.terrain?.(),
-        models: models.build(),
-        aeroOf,
-        bodyPlaces,
-        stale,
-      },
+      base,
+      [],
     );
-    if (answer === undefined || stale()) return;
-    if ("notKnown" in answer) return publish(none(base, answer.notKnown));
+    if (made === "part-missing") return;
+    if (typeof made === "string")
+      return publish(
+        none(
+          base,
+          made === "no-body" ? reasons.bodyUnlisted : reasons.partsUnlisted,
+        ),
+      );
+    const aero = aeroOf(made.input.craft.aerodynamics);
+    if (aero.kind === "none" || aero.kind === "waiting")
+      return publish(none(base, reasons.aeroUnset));
 
-    const { input, paths, seconds } = answer;
-    const partial = { ...answer.made, envelope };
-    const delay = await delayOf(
-      partial.run,
-      partial,
-      input,
-      paths,
-      seconds,
-      bodies,
-      identity.vesselId,
+    const about = bodies.bodies.find(
+      (b) => b.index === orbit.referenceBodyIndex,
     );
-    if (stale()) return;
-    const made: RunMade = {
-      ...partial,
-      generation: ++generation,
-      ...(delay ? { delay } : {}),
+    const span = spanOf({
+      orbit,
+      baseUt: base,
+      throttle: hold.throttle,
+      stages: heard.stages ?? [],
+      resting,
+      rotationPeriod: num(about?.rotationPeriod),
+      ...(hold.cap ? { capAt: hold.cap } : {}),
+    });
+    if ("notKnown" in span) return publish(none(base, span.notKnown));
+
+    const paths = context.paths();
+    if (!paths) return publish(none(base, reasons.noProvider));
+
+    const asl = num(flight?.altitudeAsl);
+    const terrain = num(flight?.altitudeTerrain);
+    /* The height of the ground under the craft now, which the game states and the run never carries ahead. */
+    const below =
+      asl !== undefined && terrain !== undefined
+        ? Math.max(0, asl - terrain)
+        : undefined;
+    const highest = num(about?.highestTerrain);
+    if (resting && below === undefined)
+      return publish(none(base, reasons.groundUnread));
+    if (!resting && highest === undefined)
+      return publish(
+        none(base, reasons.terrainUnstated(about?.name ?? "the body")),
+      );
+
+    let input: PredictionInput = {
+      ...made.input,
+      craft: { ...made.input.craft, name: identity.name ?? "" },
+      start: {
+        // biome-ignore lint/style/noNonNullAssertion: a prediction input from a flying craft always has a start
+        ...made.input.start!,
+        hold: hold.hold,
+        attitude: {
+          heading: num(attitude?.heading) ?? 0,
+          pitch: num(attitude?.pitch) ?? 0,
+          /* The wire's roll is positive to the left and the run's to the right. */
+          roll: 0 - (num(attitude?.roll) ?? 0),
+        },
+        ...(resting ? { resting: true } : {}),
+      },
     };
-    const given = liveRunOf(made);
-    publish(given);
-    standing = { made, input, paths, seconds };
-    carried = {
-      run: given,
-      names: [...carriedBy(parts)].flatMap(([name, held]) => {
-        const begun = given.storeAt?.(base, name);
-        return begun !== undefined &&
-          Math.abs(begun - held.amount) <= held.capacity * STORE_WITHIN
-          ? [name]
-          : [];
-      }),
+    /* The craft's own charge is flown with whatever models are registered, as Planning flies it. */
+    const stock = stockPowerModel(
+      { parts: parts.parts },
+      { parts: model.parts },
+      true,
+    );
+    const flying = [...(stock ? [stock] : []), ...models.build()];
+    if (flying.length > 0) input = { ...input, models: flying };
+    /* The target is asked of the provider with the bodies, and a target the provider refuses costs the run its target figures and nothing else. */
+    const asked = targetAsked(heard.target, bodies);
+    const placesKey = bodyPlacesKey(bodies);
+    let targetNote: string | undefined =
+      "notKnown" in asked ? asked.notKnown : undefined;
+    const withTarget = "vessel" in asked && asked.vessel ? [asked.vessel] : [];
+    const placed = async (vessels: PredictionInput["vessels"]) => {
+      const asking = { ...input, ...(vessels ? { vessels } : {}) };
+      const ephemeris = await loadEphemeris(
+        asking,
+        paths,
+        span.seconds,
+        (system) => bodyPlaces(placesKey, system, paths, span.seconds),
+      );
+      return asking.system
+        ? { ...asking, system: { ...asking.system, ephemeris } }
+        : asking;
     };
+    /* A craft in physics is read with its orbit's epoch a step before the reading, and the provider carries it from there to the run's start. */
+    try {
+      input = await carryStart(input, paths);
+    } catch (e) {
+      return seq === flights
+        ? publish(none(base, e instanceof Error ? e.message : String(e)))
+        : undefined;
+    }
+    if (seq !== flights || stopped) return;
+    try {
+      input = await placed(withTarget.length > 0 ? withTarget : undefined);
+    } catch (e) {
+      if (withTarget.length === 0) {
+        return seq === flights
+          ? publish(none(base, e instanceof Error ? e.message : String(e)))
+          : undefined;
+      }
+      targetNote = e instanceof Error ? e.message : String(e);
+      try {
+        input = await placed(undefined);
+      } catch (again) {
+        return seq === flights
+          ? publish(
+              none(
+                base,
+                again instanceof Error ? again.message : String(again),
+              ),
+            )
+          : undefined;
+      }
+    }
+    if (seq !== flights || stopped) return;
+
+    const indexOf = (name: string) =>
+      bodies.bodies.find((b) => b.name === name)?.index;
+    const throttleHeld = hold.throttle;
+    const aboutName = about?.name ?? input.body.name;
+    /* What the models that flew the run leave out, one sentence each. Every run of one flight is flown by the same models, so the last answer speaks for all of them. */
+    let leftOut: readonly string[] = [];
+    /** The main run of the craft flown over `ground`, or why none could be. */
+    const flown = async (ground: number | undefined) => {
+      const answer = await context.client.predict({
+        input: {
+          ...input,
+          ...(ground === undefined ? {} : { ground: [ground] }),
+        },
+        ...(aero.kind === "ready" ? { aero: aero.aero } : {}),
+        paths,
+        batches: 0,
+        maxTime: span.seconds,
+      });
+      if (answer)
+        leftOut = [...(answer.modelGaps ?? []), ...(answer.aeroGaps ?? [])].map(
+          (gap) => gap.label,
+        );
+      return answer?.runs[answer.centre];
+    };
+    type Flown = NonNullable<Awaited<ReturnType<typeof flown>>>;
+    /** The target's place at each sample of a run, or why none is stated. */
+    const targetOf = (r: Flown) => {
+      if (targetNote !== undefined) return { target: { notKnown: targetNote } };
+      if (!("id" in asked) || !input.system) return {};
+      try {
+        const system = SolarSystem.of(input);
+        if (!system) return {};
+        const turn = num(heard.target?.sceneTurn);
+        const turnsBelow = num(heard.target?.sceneTurnsBelow);
+        const period = num(about?.rotationPeriod);
+        const radius = num(about?.radius);
+        const scene =
+          turn !== undefined &&
+          turnsBelow !== undefined &&
+          heard.targetAt !== undefined &&
+          period !== undefined &&
+          period !== 0 &&
+          radius !== undefined
+            ? {
+                toGame: (v: { pos: Vec3; vel: Vec3 }) => system.toGame(v),
+                turn,
+                at: heard.targetAt,
+                turnsBelow,
+                bodyRate: (2 * Math.PI) / period,
+                radius,
+                base,
+              }
+            : undefined;
+        const columns = targetColumnsOf(asked, system, r.samples, scene);
+        return columns.t.length > 0
+          ? { target: columns }
+          : { target: { notKnown: reasons.targetNotPlaced } };
+      } catch (e) {
+        return {
+          target: { notKnown: e instanceof Error ? e.message : String(e) },
+        };
+      }
+    };
+    /** The turn of the run's axes into the game's, where the bodies are placed. */
+    const gameAxes = () => {
+      const system = input.system ? SolarSystem.of(input) : undefined;
+      return system
+        ? { toGame: (v: { pos: Vec3; vel: Vec3 }) => system.toGame(v) }
+        : {};
+    };
+    /** The amounts of the stores the models gave the run, at each of its resource samples. */
+    const storesFor = (r: Flown) => {
+      const kept = storesOf(r.resources, [
+        ...new Set(
+          flying.flatMap((m) => [
+            ...(m.stores?.map((x) => x.resource) ?? []),
+            ...(m.conditions?.map((c) => c.resource) ?? []),
+          ]),
+        ),
+      ]);
+      return kept ? { stores: kept } : {};
+    };
+    const give = async (run: Flown, cut?: { t: number; reason: string }) => {
+      const partial = {
+        run,
+        baseUt: base,
+        spanReason: span.reason,
+        spanBound: run.outcome.kind === "flying",
+        gaps: leftOut,
+        indexOfBody: indexOf,
+        envelope,
+        regime: {
+          depth: num(heard.model?.atmosphere?.depth) ?? 0,
+          throttle: throttleHeld,
+          resting,
+        },
+        ...(cut ? { cut } : {}),
+        ...targetOf(run),
+        ...storesFor(run),
+        ...gameAxes(),
+      };
+      const delay = await delayOf(
+        run,
+        partial,
+        input,
+        paths,
+        span.seconds,
+        bodies,
+        identity.vesselId,
+      );
+      if (seq !== flights || stopped) return;
+      const made: RunMade = {
+        ...partial,
+        generation: ++generation,
+        ...(delay ? { delay } : {}),
+      };
+      const given = liveRunOf(made);
+      publish(given);
+      standing = { made, input, paths, seconds: span.seconds };
+      carried = {
+        run: given,
+        names: [...carriedBy(parts)].flatMap(([name, held]) => {
+          const begun = given.storeAt?.(base, name);
+          return begun !== undefined &&
+            Math.abs(begun - held.amount) <= held.capacity * STORE_WITHIN
+            ? [name]
+            : [];
+        }),
+      };
+    };
+    const fail = (e: unknown) =>
+      seq === flights
+        ? publish(none(base, e instanceof Error ? e.message : String(e)))
+        : undefined;
+
+    let run: Awaited<ReturnType<typeof flown>>;
+    try {
+      run = await flown(below);
+    } catch (e) {
+      return fail(e);
+    }
+    if (seq !== flights || stopped) return;
+    if (!run || run.samples.length === 0)
+      return publish(none(base, reasons.noRun));
+    if (resting || highest === undefined) return give(run);
+
+    /* Above the highest terrain of the body the craft cannot be at the ground, so the ground says nothing of the run. */
+    const low = (r: Flown) =>
+      r.samples.find(
+        (s) => s.body === aboutName && s.flight.altitudeAsl <= highest,
+      );
+    if (!low(run)) return give(run);
+
+    /* Below it the ground matters, and only the game's own heights can say where it is. */
+    const unknownBelow = (r: Flown) => {
+      const at = low(r);
+      return give(
+        r,
+        at
+          ? {
+              t: at.t,
+              reason: reasons.groundBelow(highest, aboutName),
+            }
+          : undefined,
+      );
+    };
+    const source = context.terrain?.();
+    if (!source) return unknownBelow(run);
+
+    /** Where the run meets the ground by the game's heights: the height there, or `null` where it does not, or `undefined` where the game gave none. */
+    const meeting = async (r: Flown, ground: number | undefined) => {
+      const near = r.track.filter(
+        (p) =>
+          (p.body ?? input.body.name) === aboutName && p.altitude <= highest,
+      );
+      const places = near.map((p) => ({
+        latitude: p.latitude,
+        longitude: p.longitude,
+      }));
+      const landing = r.outcome.kind === "impact" ? r.outcome : undefined;
+      if (landing && (landing.body ?? input.body.name) === aboutName)
+        places.push({
+          latitude: landing.latitude,
+          longitude: landing.longitude,
+        });
+      if (places.length === 0) return null;
+      const heights = await source
+        .heights(aboutName, places)
+        .catch(() => undefined);
+      if (!heights || heights.length !== places.length) return undefined;
+      for (const [i, p] of near.entries()) {
+        const height = Math.max(0, heights[i] ?? Number.NaN);
+        if (p.altitude <= height) return height;
+      }
+      if (!landing) return null;
+      const there = Math.max(0, heights[near.length] ?? Number.NaN);
+      return Number.isFinite(there) ? there : undefined;
+    };
+
+    /* Flown again down to the ground it meets, until the ground it was flown over is the ground it meets there. */
+    let current = run;
+    let ground = below;
+    let last = Number.POSITIVE_INFINITY;
+    for (;;) {
+      let met: number | null | undefined;
+      try {
+        met = await meeting(current, ground);
+      } catch {
+        met = undefined;
+      }
+      if (seq !== flights || stopped) return;
+      if (met === undefined) return unknownBelow(current);
+      if (met === null) return give(current);
+      const step =
+        ground === undefined
+          ? Number.POSITIVE_INFINITY
+          : Math.abs(met - ground);
+      /* The ground it meets stands as the ground flown over once a further flight no longer brings the two nearer. */
+      if (step === 0 || step >= last) return give(current);
+      last = step;
+      ground = met;
+      try {
+        const again = await flown(met);
+        if (seq !== flights || stopped) return;
+        if (!again || again.samples.length === 0) return unknownBelow(current);
+        current = again;
+      } catch {
+        return unknownBelow(current);
+      }
+    }
   };
 
   /** Compares a reading with the run at its instant, notes the difference, and says whether the run has missed by more than it has before and by more than `least`. */
@@ -1093,18 +1410,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
   );
 
   models.start();
-  /* A span between two recorded samples is flown by the same engine, from the readings that stood when it opened. */
-  const unflySpans = setSpanFlyer(
-    spanFlyerOf({
-      client: context.client,
-      paths: context.paths,
-      ...(context.terrain ? { terrain: context.terrain } : {}),
-      models: () => models.build(),
-      aeroOf,
-      bodyPlaces,
-      stopped: () => stopped,
-    }),
-  );
   comms = followCommsModel(
     context.watch,
     () => void refreshDelay(),
@@ -1133,7 +1438,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
     flights++;
     for (const release of releases) release();
     models.stop();
-    unflySpans();
     comms?.stop();
     unlistenPast();
     unlistenRead();

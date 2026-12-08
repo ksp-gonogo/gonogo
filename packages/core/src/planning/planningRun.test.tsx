@@ -40,7 +40,6 @@ import {
   usePlanningResources,
   type VesselFlightModel,
   value,
-  WarpMode,
 } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
@@ -60,7 +59,6 @@ import {
   type TransferNode,
   transferNodeFor,
 } from "./flightFixture";
-import { setSharedAskLimitMs } from "./gameAsks";
 import { padWire } from "./padFixture";
 import {
   deviceSpans,
@@ -73,7 +71,6 @@ import {
   rangeGapsKept,
   resetPlanningRun,
   setContactSweeper,
-  setOrientationTimeoutMs,
   setPathSource,
   setPlanningCentre,
   setPlanningFrom,
@@ -93,7 +90,6 @@ import {
   usePlanningRun,
   usePlanningSimulating,
   usePlanningTargetNames,
-  usePlanningWarpHeld,
 } from "./planningRun";
 import { planningFrameAsk, planningFrames, runFrames } from "./predictedFrames";
 
@@ -304,13 +300,11 @@ const framesOf = (output: ModeSourceOutput | undefined, topic: string) =>
 function Screen() {
   const contacts = usePlanningContacts();
   const run = usePlanningRun();
-  const warpHeld = usePlanningWarpHeld();
   const feasibility = usePlanningFeasibility();
   const centre = usePlanningCentre();
   return (
     <>
       <output data-testid="status">{run.status}</output>
-      <output data-testid="held">{warpHeld ? "held" : "free"}</output>
       <output data-testid="centre">{centre}</output>
       <output data-testid="contacts">
         {contacts
@@ -764,138 +758,6 @@ describe("the planning mode's source", () => {
     await sweptThrough();
     expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
     expect(turnsAsked).toBe(2);
-  });
-
-  describe("when the provider does not say how the launch body turns", () => {
-    /** Opens a craft with an antenna and a station on a Kerbin that turns, with the provider's answers for how a body turns given by `turning`. */
-    const openedWith = async (
-      turning: (
-        call: number,
-        answer: () => ReturnType<typeof keplerSource.bodies>,
-      ) => ReturnType<typeof keplerSource.bodies>,
-    ) => {
-      host = started();
-      const client = inThread();
-      setPredictionClient(client);
-      let calls = 0;
-      setPathSource({
-        paths: (asks) => keplerSource.paths(asks),
-        bodies: (ask, listed) => {
-          if (!listed?.turning) return keplerSource.bodies(ask, listed);
-          calls += 1;
-          return turning(calls, () => keplerSource.bodies(ask, listed));
-        },
-      });
-      setPlanningSteps(plan);
-      render(<Screen />);
-      const wire = editorWire();
-      wire.parts.parts[0].modules = [
-        ...wire.parts.parts[0].modules,
-        "ModuleDataTransmitter",
-      ];
-      const radius = Number(kerbin().bodies[0].radius);
-      await flown(client, () => {
-        host?.say("comms.occlusion", {
-          modelId: "commnet",
-          modelName: "CommNet",
-          bodies: [
-            {
-              index: 1,
-              name: "Kerbin",
-              radiusMeters: radius,
-              hasAtmosphere: true,
-              occludingRadiusMeters: radius * 0.75,
-            },
-          ],
-        });
-        host?.say("comms.groundStations", {
-          stations: [
-            {
-              id: "ksc",
-              name: "KSC",
-              bodyName: wire.launch.bodyName,
-              latitude: -0.1,
-              longitude: -74.5,
-              altitude: 0,
-            },
-          ],
-        });
-        host?.say("trackingStation.bodies", kerbinAboutTheSun(64));
-        host?.say("editor.craft", wire.craft);
-        host?.say("editor.parts", wire.parts);
-        host?.say("editor.launch", wire.launch);
-        host?.say("editor.physics", wire.physics);
-      });
-      await sweptThrough();
-      return () => calls;
-    };
-
-    afterEach(() => {
-      setOrientationTimeoutMs(undefined);
-      setSharedAskLimitMs(undefined);
-    });
-
-    it("asks again after an answer that failed once, and ends with the contacts known", async () => {
-      const calls = await openedWith((call, answer) =>
-        call === 1 ? Promise.reject(new Error("signal lost")) : answer(),
-      );
-      expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
-      expect(calls()).toBeGreaterThan(1);
-    });
-
-    it("asks again after an ask that never settles, once its time is out", async () => {
-      setOrientationTimeoutMs(1000);
-      setSharedAskLimitMs(500);
-      /* The short time is for the ask that hangs; the answers that follow are as slow as the real ones, so they get the usual time. */
-      const calls = await openedWith((call, answer) => {
-        if (call !== 1) return answer();
-        setTimeout(() => {
-          setOrientationTimeoutMs(undefined);
-          setSharedAskLimitMs(undefined);
-        }, 500);
-        return new Promise(() => {});
-      });
-      await waitFor(
-        () =>
-          expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/),
-        { timeout: 20_000 },
-      );
-      expect(calls()).toBeGreaterThan(1);
-    });
-
-    it("takes an answer that comes after its time, even once the contacts stopped waiting", async () => {
-      setOrientationTimeoutMs(300);
-      setSharedAskLimitMs(100);
-      /* The first ask is answered only once the contacts have stopped waiting, and every ask after it never is. */
-      let late: (() => void) | undefined;
-      await openedWith((call, answer) => {
-        if (call !== 1) return new Promise(() => {});
-        return new Promise((done) => {
-          late = () => done(answer());
-        });
-      });
-      await waitFor(
-        () =>
-          expect(screen.getByTestId("contacts").textContent).toMatch(
-            /^not-heard:/,
-          ),
-        { timeout: 20_000 },
-      );
-      expect(late).toBeDefined();
-      await act(async () => late?.());
-      await waitFor(
-        () =>
-          expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/),
-        { timeout: 20_000 },
-      );
-    });
-
-    it("says the contacts were not heard after three asks with no answer", async () => {
-      const calls = await openedWith(() => Promise.reject(new Error("lost")));
-      expect(screen.getByTestId("contacts").textContent).toMatch(/^not-heard:/);
-      /* One ask for the run the tiles read and one for the drawn runs, each made three times. */
-      expect(calls()).toBe(6);
-    });
   });
 
   it("keeps the contacts of the run it reads while it asks how the launch body turns for the drawn runs", async () => {
@@ -2338,80 +2200,6 @@ describe("the planning mode's source in flight", () => {
     expect(screen.getByTestId("status").textContent).toBe("unsupported");
   });
 
-  describe("while the game is in on-rails time warp", () => {
-    const warp = (rate: number, mode = WarpMode.High) => ({
-      warpRate: rate,
-      warpRateIndex: rate > 1 ? 3 : 0,
-      warpMode: mode,
-      paused: false,
-    });
-    const timelineWords = (h: NonNullable<typeof host>) =>
-      h.published.at(-1)?.noTimeline;
-
-    it("starts no round, and says so in place of an empty Timeline", async () => {
-      host = started("Flight");
-      const { client, requests } = asking();
-      setPredictionClient(client);
-      setPlanningSteps(plan);
-      render(<Screen />);
-      await flown(client as never, () => host?.say("time.warp", warp(10)));
-      await flown(client as never, () => flying(host as never));
-      expect(requests).toHaveLength(0);
-      expect(timelineWords(host as never)).toBe("Paused in time warp");
-      expect(screen.getByTestId("held").textContent).toBe("held");
-    });
-
-    it("starts the round when warp drops to real time", async () => {
-      host = started("Flight");
-      const { client, requests } = asking();
-      setPredictionClient(client);
-      setPlanningSteps(plan);
-      render(<Screen />);
-      await flown(client as never, () => host?.say("time.warp", warp(10)));
-      await flown(client as never, () => flying(host as never));
-      await flown(client as never, () => host?.say("time.warp", warp(1)));
-      expect(requests).toHaveLength(1);
-      expect(screen.getByTestId("held").textContent).toBe("free");
-      expect(timelineWords(host as never)).not.toBe("Paused in time warp");
-    });
-
-    it("does not hold for physics warp", async () => {
-      host = started("Flight");
-      const { client, requests } = asking();
-      setPredictionClient(client);
-      setPlanningSteps(plan);
-      render(<Screen />);
-      await flown(client as never, () =>
-        host?.say("time.warp", warp(4, WarpMode.Low)),
-      );
-      await flown(client as never, () => flying(host as never));
-      expect(requests).toHaveLength(1);
-      expect(screen.getByTestId("held").textContent).toBe("free");
-    });
-
-    it("keeps the run on show, and starts a fresh round when warp ends", async () => {
-      host = started("Flight");
-      const client = inThread();
-      setPredictionClient(client);
-      setPlanningSteps(plan);
-      render(<Screen />);
-      await flown(client, () => flying(host as never));
-      await sweptThrough();
-      expect(screen.getByTestId("status").textContent).toBe("ready");
-      const flownBefore = client.flownAgain.length;
-
-      await flown(client, () => host?.say("time.warp", warp(100)));
-      expect(screen.getByTestId("status").textContent).toBe("ready");
-      expect(screen.getByTestId("held").textContent).toBe("held");
-
-      await flown(client, () => host?.say("time.warp", warp(1)));
-      await sweptThrough();
-      expect(screen.getByTestId("status").textContent).toBe("ready");
-      expect(screen.getByTestId("held").textContent).toBe("free");
-      expect(client.flownAgain.length).toBeGreaterThanOrEqual(flownBefore);
-    });
-  });
-
   /** Says the flight Topics a recorded craft sent standing on the pad, each valid at the game time it was recorded at. */
   const onThePad = (h: ReturnType<typeof started>) => {
     const { ut, wire } = padWire(editorWire("editor-two-stage"));
@@ -2686,7 +2474,6 @@ describe("the planning mode's source in flight", () => {
       "comms.occlusion",
       "comms.stockModel",
       "spaceCenter.scene",
-      "time.warp",
       "trackingStation.bodies",
       "trackingStation.catalog",
       "vessel.attitude",
@@ -3675,51 +3462,6 @@ describe("a model that waits for the data rate of the route home", () => {
     });
     return inputs;
   };
-
-  describe("when a contact sweep answers nothing", () => {
-    const sweepsThatFail = (failures: number) => {
-      let failed = 0;
-      setContactSweeper({
-        ...sweeper,
-        round: () => {
-          const round = sweeper.round();
-          return {
-            ...round,
-            sweep: (world, ask) => {
-              if (failed >= failures) return round.sweep(world, ask);
-              failed += 1;
-              return { answer: Promise.resolve(undefined), drop: () => {} };
-            },
-          };
-        },
-        dispose: () => {},
-      });
-      return () => failed;
-    };
-    afterEach(async () => {
-      await act(async () => {
-        host?.stop();
-        host = undefined;
-        setContactSweeper(sweeper);
-      });
-    });
-
-    it("asks again after one that failed once, and ends with the contacts known", async () => {
-      const failed = sweepsThatFail(1);
-      await flownWithStation();
-      await sweptThrough();
-      expect(failed()).toBe(1);
-      expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/);
-    });
-
-    it("says the contacts were not heard after three sweeps that answered nothing", async () => {
-      const failed = sweepsThatFail(10);
-      await flownWithStation();
-      await sweptThrough();
-      expect(failed()).toBeGreaterThanOrEqual(3);
-      expect(screen.getByTestId("contacts").textContent).toMatch(/^not-heard:/);
-    });
-  });
 
   it("flies the plan again, once, with the rate the contact sweep found along the first flight", async () => {
     rated();

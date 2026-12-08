@@ -97,7 +97,6 @@ export {
   type PlanningSimulating,
   type PlanningStepOrbit,
   type PlanningTargetNames,
-  type PlanningTransferBurn,
   pilotFacts,
   planningContactsNow,
   planningInputFromWire,
@@ -152,10 +151,7 @@ export {
   usePlanningStepUnknown,
   usePlanningTakeoff,
   usePlanningTargetNames,
-  usePlanningTransferBurn,
   usePlanningUnflown,
-  usePlanningWarpHeld,
-  WARP_HELD,
 } from "./planningRun";
 export {
   applyPlanningShareDelta,

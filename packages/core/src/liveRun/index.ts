@@ -14,4 +14,3 @@ export {
   type RunHead,
   type RunTail,
 } from "./runPieces";
-export { flySpansOn } from "./spanFlyer";
