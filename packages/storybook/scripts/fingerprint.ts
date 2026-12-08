@@ -82,12 +82,6 @@ function parse(file: string): ts.SourceFile {
 
 const PRINTER = ts.createPrinter({ removeComments: true });
 
-/** A source file as its syntax, without comments or formatting; any other file as its text. */
-function code(file: string): string {
-  if (!/\.tsx?$/.test(file)) return read(file);
-  return PRINTER.printFile(parse(file));
-}
-
 function walk(dir: string, keep: (file: string) => boolean, out: string[]) {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir)) {
@@ -498,11 +492,68 @@ function label(node: ts.Node, source: ts.SourceFile): string {
 }
 
 /** Collects the path-keyed pieces of text one fingerprint is taken over. */
+/**
+ * Each file of one tree as its syntax, its printed code and the files its
+ * relative imports name, worked out once however many items reach it.
+ */
+class TreeFiles {
+  private readonly sources = new Map<string, ts.SourceFile>();
+  private readonly codes = new Map<string, string>();
+  private readonly imported = new Map<string, string[]>();
+  private readonly resolved = new Map<string, string | undefined>();
+
+  parse(file: string): ts.SourceFile {
+    let source = this.sources.get(file);
+    if (!source) {
+      source = parse(file);
+      this.sources.set(file, source);
+    }
+    return source;
+  }
+
+  /** A source file as its syntax, without comments or formatting; any other file as its text. */
+  code(file: string): string {
+    let text = this.codes.get(file);
+    if (text === undefined) {
+      text = /\.tsx?$/.test(file)
+        ? PRINTER.printFile(this.parse(file))
+        : read(file);
+      this.codes.set(file, text);
+    }
+    return text;
+  }
+
+  resolve(from: string, spec: string): string | undefined {
+    const key = `${from}\0${spec}`;
+    if (!this.resolved.has(key))
+      this.resolved.set(key, resolveRelative(from, spec));
+    return this.resolved.get(key);
+  }
+
+  /** The files a source file's relative imports name. */
+  imports(file: string): string[] {
+    let targets = this.imported.get(file);
+    if (!targets) {
+      targets = [];
+      for (const spec of specifiers(this.parse(file))) {
+        if (!isRelative(spec)) continue;
+        const target = this.resolve(file, spec);
+        if (target) targets.push(target);
+      }
+      this.imported.set(file, targets);
+    }
+    return targets;
+  }
+}
+
 class Pieces {
   readonly parts = new Map<string, string>();
   private readonly modules = new Set<string>();
 
-  constructor(private readonly root: string) {}
+  constructor(
+    private readonly root: string,
+    private readonly files: TreeFiles,
+  ) {}
 
   private key(file: string): string {
     return toPosix(relative(this.root, file));
@@ -512,13 +563,9 @@ class Pieces {
   module(file: string): void {
     if (this.modules.has(file)) return;
     this.modules.add(file);
-    this.parts.set(this.key(file), code(file));
+    this.parts.set(this.key(file), this.files.code(file));
     if (!/\.tsx?$/.test(file)) return;
-    for (const spec of specifiers(parse(file))) {
-      if (!isRelative(spec)) continue;
-      const target = resolveRelative(file, spec);
-      if (target) this.module(target);
-    }
+    for (const target of this.files.imports(file)) this.module(target);
   }
 
   private isHarness(file: string): boolean {
@@ -557,7 +604,7 @@ class Pieces {
         }
         const spec = stringArg(statement.moduleSpecifier);
         if (!spec || !isRelative(spec)) continue;
-        const target = resolveRelative(file, spec);
+        const target = this.files.resolve(file, spec);
         if (!target) continue;
         if (!this.isHarness(target)) {
           this.module(target);
@@ -573,7 +620,7 @@ class Pieces {
 
   /** The named properties of an exported object-literal table, and what they reach. */
   private tableEntries(file: string, table: string, keys: string[]): void {
-    const source = parse(file);
+    const source = this.files.parse(file);
     const entries: ts.Node[] = [];
     for (const statement of source.statements) {
       if (!ts.isVariableStatement(statement)) continue;
@@ -605,7 +652,7 @@ class Pieces {
 
   /** One story: its own export, the file's default export, and what they reach. */
   story(at: StoryAt): void {
-    const source = parse(at.file);
+    const source = this.files.parse(at.file);
     const start: ts.Node[] = [];
     for (const statement of source.statements) {
       if (ts.isExportAssignment(statement)) start.push(statement);
@@ -646,6 +693,7 @@ export class Fingerprinter {
   private readonly sites: Site[];
   private readonly primitives: Map<string, string>;
   private readonly stories: Map<string, StoryAt>;
+  private readonly files = new TreeFiles();
 
   constructor(readonly root: string) {
     this.sites = registrationSites(root);
@@ -693,7 +741,7 @@ export class Fingerprinter {
     if (subject.stories.length === 0) {
       return { fault: `${subject.kind} ${subject.id} has no story` };
     }
-    const pieces = new Pieces(this.root);
+    const pieces = new Pieces(this.root, this.files);
     pieces.module(source.file);
     for (const id of subject.stories) {
       const at = this.stories.get(id);
