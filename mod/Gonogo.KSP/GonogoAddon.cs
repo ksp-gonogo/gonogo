@@ -599,7 +599,11 @@ namespace Gonogo.KSP
         private static GameScenes _saveKeyScene;
         private static Game? _saveKeyGame;
 
-        private void FixedUpdate() => SampleAndTick(paused: false);
+        private void FixedUpdate()
+        {
+            _host?.NotePhysicsTick();
+            SampleAndTick(paused: false);
+        }
 
         private void SampleAndTick(bool paused)
         {
