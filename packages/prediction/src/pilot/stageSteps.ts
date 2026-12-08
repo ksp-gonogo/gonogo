@@ -4,6 +4,8 @@ import {
   declinedCorrectionOf,
   type PilotEvent,
   type PlanStep,
+  type TransferBurn,
+  transferBurnOf,
 } from "../types";
 import { heldAlongside, type StandingOff } from "./handOver";
 import {
@@ -95,6 +97,10 @@ class Stages implements PilotRun, CatchesUp {
 
   get declinedCorrection(): DeclinedCorrection | undefined {
     return declinedCorrectionOf(this.inner);
+  }
+
+  get transferBurn(): TransferBurn | undefined {
+    return transferBurnOf(this.inner);
   }
 
   /** When the step at `index` became active: when the step before it in the whole plan was reached, or the run's start for the plan's first. */

@@ -472,6 +472,69 @@ describe("scorePlan", () => {
     expect(scored.margin?.equals(-415)).toBe(true);
   });
 
+  describe("a Transfer step that placed its node", () => {
+    /* In orbit of Kerbin, with the transfer being flown; the pad Δv is not known, so each step needs its whole Δv. */
+    const transferring: PlanProgress = {
+      doneAt: new Map([
+        ["s1", value("s", 58)],
+        ["s2", value("s", 600)],
+      ]),
+      vacuumDvAtLaunch: undefined,
+    };
+    const placed = (inputs: PlanStep["inputs"]): FlightPlan => ({
+      ...plan,
+      steps: plan.steps.map((s) =>
+        s.id === "s3" ? { ...s, inputs: { ...s.inputs, ...inputs } } : s,
+      ),
+    });
+    /* The node was placed with 1900 m/s in hand, its burn centred on 2700 s. */
+    const node = {
+      node: "node-7",
+      at: value("s", 2_700),
+      dvAtNode: value("m/s", 1_900),
+    };
+    const at = (missionTime: number, dvLeft: number) =>
+      live({ missionTime, dvLeft, periapsis: 80_000 });
+
+    it("needs its whole Δv before the burn", () => {
+      const scored = scorePlan(placed(node), at(2_600, 1_900), transferring);
+      expect(scored.current).toBe(2);
+      expect(scored.need?.equals(860 + 890)).toBe(true);
+    });
+
+    it("still needs the rest halfway through the burn, past the node's time", () => {
+      const scored = scorePlan(placed(node), at(2_701, 1_470), transferring);
+      expect(scored.current).toBe(2);
+      expect(scored.need?.equals(430 + 890)).toBe(true);
+    });
+
+    it("needs only what the burn left short once it is flown, and stays the step being flown", () => {
+      const scored = scorePlan(placed(node), at(2_900, 1_052), transferring);
+      expect(scored.current).toBe(2);
+      expect(scored.steps[2]?.status.kind).toBe("current");
+      expect(scored.need?.equals(12 + 890)).toBe(true);
+    });
+
+    it("needs its whole Δv with no node, whatever was spent", () => {
+      const scored = scorePlan(
+        placed({ at: node.at, dvAtNode: node.dvAtNode }),
+        at(2_900, 1_052),
+        transferring,
+      );
+      expect(scored.need?.equals(860 + 890)).toBe(true);
+    });
+
+    it("counts the burn from the pad's Δv where that is known, as every step does", () => {
+      const fromPad: PlanProgress = {
+        ...transferring,
+        vacuumDvAtLaunch: value("m/s", 5_300),
+      };
+      /* 3400 m/s spent on the ascent and 430 of the transfer's. */
+      const scored = scorePlan(placed(node), at(2_701, 1_470), fromPad);
+      expect(scored.need?.equals(430 + 890)).toBe(true);
+    });
+  });
+
   it("leaves Δv figures unknown while the Δv left is unknown", () => {
     const scored = scorePlan(plan, live({ dvLeft: undefined }), progress);
     expect(scored.need).toBeUndefined();

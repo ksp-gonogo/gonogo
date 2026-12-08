@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
+import { velocityAfterBurn } from "./bodyTransfer";
 import { SolarSystem } from "./conic";
 import { add, cross, length, normalize, scale, sub, type Vec3 } from "./math";
 import { planPilot } from "./pilot/planPilot";
@@ -149,6 +150,20 @@ describe("a transfer from an 80 km circle about Kerbin to the Mun", async () => 
     expect(Math.abs((plan?.arrivalPeriapsis ?? 0) - 15_000)).toBeLessThan(50);
   });
 
+  it("gives its burn as a manoeuvre node holds it, along the craft's path, normal and away from Kerbin", async () => {
+    if (!plan) throw new Error("no plan");
+    const angle = (V1 / R1) * plan.at;
+    const craft = {
+      position: [R1 * Math.cos(angle), R1 * Math.sin(angle), 0] as Vec3,
+      velocity: scale([-Math.sin(angle), Math.cos(angle), 0], V1),
+    };
+    const after = velocityAfterBurn(craft, plan);
+    expect(length(sub(sub(after, craft.velocity), plan.burn))).toBeLessThan(
+      1e-6,
+    );
+    expect(plan.prograde).toBeCloseTo(plan.dv, 0);
+  });
+
   it("climbs to the apoapsis it plans, when its burn is flown with no Mun at all", async () => {
     if (!plan) throw new Error("no plan");
     let { pos, vel } = afterBurn(plan.at, plan.burn);
@@ -214,6 +229,13 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
     });
     expect(run.outcome.t).toBeCloseTo(run.arrival?.t ?? 0, 0);
 
+    /* The burn the run planned for the step, centred between the burn's start and its cut, as a node is. */
+    const planned = run.transferBurn;
+    expect(planned?.step).toBe("mun");
+    expect(
+      Math.abs((planned?.prograde ?? 0) - HOHMANN.dv) / HOHMANN.dv,
+    ).toBeLessThan(0.01);
+
     const texts = run.events.map((e) => e.text);
     expect(texts).toEqual(
       expect.arrayContaining([
@@ -230,6 +252,8 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
     const cut = run.events.find(
       (e) => e.text === "Engines cut on the transfer",
     );
+    expect(planned?.t).toBeGreaterThan(burn?.t ?? 0);
+    expect(planned?.t).toBeLessThan(cut?.t ?? 0);
     const before = [...run.samples]
       .reverse()
       .find((s) => s.t <= (burn?.t ?? 0));
@@ -346,6 +370,23 @@ describe("a flight of a plan with a transfer to the Mun", async () => {
       const aboutMun = run.samples.filter((s) => s.body === "Mun");
       expect(aboutMun.every((s) => s.flight.altitudeAsl >= below)).toBe(true);
     }
+  });
+
+  it("gives the main run of a craft in flight the burn it planned for the Transfer step, through every pilot wrapped round the plan's", async () => {
+    const prediction = await predict(inOrbit([steps.transfer]), {
+      paths: keplerPaths,
+      batches: 0,
+    });
+    const main = prediction?.runs.find((r) => r.run === 0);
+    expect(main?.transferBurn).toMatchObject({ step: steps.transfer.id });
+    expect(main?.transferBurn?.t).toBeGreaterThan(0);
+    expect(
+      Math.hypot(
+        main?.transferBurn?.prograde ?? 0,
+        main?.transferBurn?.normal ?? 0,
+        main?.transferBurn?.radial ?? 0,
+      ),
+    ).toBeGreaterThan(800);
   });
 
   it("corrects every drawn run until the next correction is no smaller than the last, and meets the step in all of them", async () => {
