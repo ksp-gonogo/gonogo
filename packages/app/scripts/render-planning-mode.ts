@@ -921,6 +921,18 @@ const SCENES: Record<string, Record<string, unknown>> = {
     flight: { planning: true, node: true },
     warp: { rate: 10, after: true },
   },
+  "flight-wide-warp-outside-planning": {
+    ...base,
+    tiles: [{ id: "flight-plan", w: 380, h: 400 }, ...flightTiles],
+    flight: { planning: false, node: true },
+    warp: { rate: 10 },
+  },
+  "flight-wide-simulating": {
+    ...base,
+    tiles: flightTiles,
+    flight: { planning: true, node: true },
+    unfinished: true,
+  },
   "flight-wide-planning-on-after-the-burn": {
     ...base,
     tiles: flightTiles,

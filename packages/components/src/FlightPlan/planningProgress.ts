@@ -3,8 +3,23 @@ import {
   usePlanningPredicts,
   usePlanningRun,
   usePlanningSimulating,
+  usePlanningWarpHeld,
+  useTelemetry,
+  WARP_HELD,
 } from "@ksp-gonogo/core";
+import { stillTrue, WarpMode } from "@ksp-gonogo/sitrep-sdk";
 import { OUT_OF_DATE, simulatingLabel } from "./format";
+
+/**
+ * True while the game is in on-rails time warp above 1x, read from the warp
+ * state itself so it holds outside Planning too. Used by the Flight Plan tile
+ * and pane to say the simulation is paused in flight.
+ */
+export function useOnRailsWarp(): boolean {
+  const warp = stillTrue(useTelemetry("time.warp"), undefined);
+  const rate = Number(warp?.warpRate?.valueOf());
+  return warp?.warpMode === WarpMode.High && Number.isFinite(rate) && rate > 1;
+}
 
 /**
  * What a plan's heading says of the prediction under way, in Planning:
@@ -21,7 +36,16 @@ export function usePlanningProgress(planning: boolean): {
   const outOfDate = usePlanningOutOfDate();
   const shownRun = usePlanningRun().status;
   const predicts = usePlanningPredicts();
+  const held = usePlanningWarpHeld();
+  const onRails = useOnRailsWarp();
+  const warpHeld = held || onRails;
   if (!planning) return { progress: undefined, pending: undefined };
+  /* Predictions are held for on-rails warp, so the held state is what the heading says, beside a run on show or in place of one. */
+  if (warpHeld)
+    return {
+      progress: WARP_HELD,
+      pending: shownRun === "ready" ? undefined : WARP_HELD,
+    };
   const progress = outOfDate
     ? simulating
       ? `${OUT_OF_DATE} · ${simulatingLabel({})}`

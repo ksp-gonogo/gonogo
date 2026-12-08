@@ -5,6 +5,7 @@ import {
   PATH_REFUSED,
   registerComponent,
   useGameContext,
+  usePlanningActive,
   usePlanningControlLoss,
   usePlanningModelGaps,
   usePlanningNeverEnds,
@@ -57,7 +58,7 @@ import {
 } from "./nodePlacement";
 import { usePinnedSteps, withPinned } from "./pinned";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
-import { usePlanningProgress } from "./planningProgress";
+import { useOnRailsWarp, usePlanningProgress } from "./planningProgress";
 import { useFlightPlan, useFlightPlanChangeBlock } from "./planStore";
 import { dvInHand, type ScoredPlan } from "./scoring";
 import { StepCard } from "./steps";
@@ -136,8 +137,11 @@ function FlightPlanTile({
   const reason = useNoPredictionReason();
   const noPrediction = plan?.id === applied && reason !== undefined;
   const noPredictionLabel = useNoPredictionLabel();
+  const active = usePlanningActive();
+  const warped = useOnRailsWarp();
+  const predicting = active || warped;
   const { pending, progress } = usePlanningProgress(
-    planning && plan?.id === applied,
+    (planning || predicting) && plan?.id === applied,
   );
   const refusedWords = usePlanningModelGaps().some((gap) =>
     gap.id.startsWith(PATH_REFUSED),
@@ -277,7 +281,7 @@ function FlightPlanTile({
       plan.id === applied && neverEnds,
       plan.id === applied && runCut,
     ),
-    planning && plan.id === applied,
+    (planning || predicting) && plan.id === applied,
     noPredictionLabel === undefined ? pending : undefined,
     progress,
   );
@@ -448,7 +452,7 @@ registerComponent<FlightPlanConfig>({
   ],
   ...read,
   // The nodes are read through a hook in the data package, which the scan does not follow into.
-  optionalChannels: [...read.optionalChannels, "vessel.maneuver"],
+  optionalChannels: [...read.optionalChannels, "vessel.maneuver", "time.warp"],
   defaultConfig: {},
   actions: [],
   pushable: true,
