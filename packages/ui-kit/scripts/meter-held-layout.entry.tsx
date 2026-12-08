@@ -81,6 +81,26 @@ const CASES: { id: string; width: number; body: ReactNode }[] = [
     ),
   },
   {
+    id: "row-with-control",
+    width: 420,
+    body: (
+      <MeterStack>
+        <Meter
+          label="Liquid fuel"
+          value={lf}
+          capacity={lfMax}
+          layout="row"
+          rowAction={
+            <button type="button" aria-label="Transfer liquid fuel">
+              ⇆
+            </button>
+          }
+        />
+        <Meter label="Oxidizer" value={lf} capacity={lfMax} layout="row" />
+      </MeterStack>
+    ),
+  },
+  {
     id: "row-stack-narrow",
     width: 220,
     body: (
