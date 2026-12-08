@@ -389,27 +389,33 @@ export class SteppedPath {
 
 /**
  * Joins the asks made in one tick into one request, so the runs of a batch
- * flying together cost the game one command between them.
+ * flying together cost the game one command between them. A request carries
+ * the paths spread ahead of at most one coast, since each of those is answered
+ * with every point it asks for; the next run's paths ahead start a new request.
  */
 export function batchedPaths(source: CoastSource): CoastSource {
   let pending:
     | {
         asks: CoastAsk[];
+        ahead: boolean;
         done: Promise<readonly (CoastAnswer | undefined)[] | undefined>;
       }
     | undefined;
   return {
     paths: async (asks) => {
+      const ahead = asks.some((ask) => ask.fromUt !== undefined);
+      if (pending?.ahead && ahead) pending = undefined;
       if (!pending) {
         const gathering: CoastAsk[] = [];
         const done = new Promise<void>((tick) => setTimeout(tick, 0)).then(
           () => {
-            pending = undefined;
+            if (pending?.asks === gathering) pending = undefined;
             return source.paths(gathering);
           },
         );
-        pending = { asks: gathering, done };
+        pending = { asks: gathering, ahead: false, done };
       }
+      if (ahead) pending.ahead = true;
       const { asks: joined, done } = pending;
       const from = joined.length;
       joined.push(...asks);
