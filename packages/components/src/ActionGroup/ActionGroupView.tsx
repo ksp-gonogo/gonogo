@@ -24,7 +24,7 @@ import { useAlarmsLauncher } from "../shared/AlarmsLauncher";
 import type { ActionGroupConfig } from "./config";
 import { heldCaption } from "./groupState";
 import type { ActionGroupSlotContext } from "./slots";
-import { UNAVAILABLE_TITLES } from "./toggleAvailability";
+import { STAGE_WORD, UNAVAILABLE_TITLES } from "./toggleAvailability";
 import { useGroupToggle } from "./useGroupToggle";
 
 /* Sized by the name, so a name that does not fit beside the switch puts the switch on the next line before it is truncated */
@@ -249,8 +249,8 @@ export function ActionGroupView({
               <Button
                 command={button}
                 size="sm"
-                tip={unavailableReason ?? `Toggle ${currentLabel}`}
-                aria-label={`Toggle ${currentLabel}`}
+                tip={unavailableReason ?? undefined}
+                aria-label={STAGE_WORD}
               >
                 {stateLabel}
               </Button>
