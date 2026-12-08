@@ -636,6 +636,28 @@ async function flyOnce(
     input.resourceNames,
     input.system?.ut,
   );
+  if (system && solarLuminosity !== undefined && spaceTemperature !== undefined)
+    models.heatFrom((step) => {
+      const figures = system.body(step.body)?.thermal;
+      const star = step.star;
+      if (!figures || !star || !step.up) return undefined;
+      /* GetAtmoThermalStats measures the star's light at the body's centre, not at the craft. */
+      const toStar = add(
+        scale(star.direction, star.distance),
+        scale(step.up, figures.radius + step.altitude),
+      );
+      return bodyThermalStats(figures, {
+        sunDirection: star.direction,
+        up: step.up,
+        spinAxis: [0, 0, 1],
+        altitude: step.altitude,
+        starDistance: length(toStar),
+        solarLuminosity,
+        spaceTemperature,
+        stefanBoltzmann: HEATING.stefanBoltzmann,
+        starOrbit: system.starOrbit(step.body, step.t),
+      });
+    }, spaceTemperature);
   let effects = models.effects();
   /* The acceleration the craft felt at the last step, gravity aside, and the time the models were last run to. */
   let lastFelt = 0;

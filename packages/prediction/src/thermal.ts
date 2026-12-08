@@ -258,3 +258,52 @@ function rotateAbout(v: Vec3, axis: Vec3, angle: number): Vec3 {
     v[2] * c + cross[2] * s + axis[2] * d * (1 - c),
   ];
 }
+
+/**
+ * The share of a body's reflected light and heat that reaches a craft inside
+ * its air of `density` kg/m³, as the game's life support works it out
+ * (`Sim.CalculateDensityThermalLerp`).
+ */
+export function densityThermalLerp(density: number): number {
+  if (density < 0.0625) return 1 - Math.sqrt(Math.sqrt(density));
+  if (density < 0.25) return 0.75 - Math.sqrt(density);
+  return 0.0625 / density;
+}
+
+/** What a craft's shape takes in and gives off, as the game's life support measures it from the craft's drag cubes in flight. */
+export interface CraftGeometry {
+  /** The area the craft shows the star, in m², each part's weighted by how well it absorbs. */
+  solarCrossSection: number;
+  /** The area the craft shows the body below, in m², weighted the same way. */
+  bodyCrossSection: number;
+  /** The craft's whole radiating surface, in m². */
+  surfaceArea: number;
+  /** How well the craft radiates, from 0 to 1. */
+  emissivity: number;
+}
+
+/**
+ * A craft's temperature in kelvin as the game's life support works it out
+ * (`Sim.TemperatureWithGeometry`): the craft radiates from its whole surface what it absorbs of
+ * the star's light, the body's reflected light and the body's heat, each in
+ * W/m², over the areas it shows them, against a background of `background`
+ * kelvin.
+ */
+export function temperatureWithGeometry(
+  craft: CraftGeometry,
+  flux: { solar: number; albedo: number; body: number },
+  background: number,
+  stefanBoltzmann: number,
+): number {
+  const absorbed =
+    flux.solar * craft.solarCrossSection +
+    flux.albedo * craft.bodyCrossSection +
+    flux.body * craft.bodyCrossSection;
+  const radiated =
+    craft.emissivity * stefanBoltzmann * background ** 4 * craft.surfaceArea;
+  return (
+    ((absorbed + radiated) /
+      (craft.emissivity * stefanBoltzmann * craft.surfaceArea)) **
+    0.25
+  );
+}

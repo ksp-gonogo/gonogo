@@ -43637,6 +43637,10 @@
         "note": "The heights an air temperature curve is given at, for the air temperature a craft inside the air is mixed toward"
       },
       {
+        "key": "sitrep-sdk . PredictionBodyThermal#airDensity?",
+        "note": "New optional: the air's density at each height of the curve, which thins the light and heat reaching a craft of known shape"
+      },
+      {
         "key": "sitrep-sdk . PredictionBodyThermal#airTemperature?",
         "note": "The air's temperature at each height as the game's own curve for the body gives it, for a craft inside the air"
       },
@@ -43883,6 +43887,10 @@
       {
         "key": "sitrep-sdk . PredictionEnvironment#bodies",
         "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk . PredictionEnvironment#craft?",
+        "note": "New optional: the craft's measured shape, from which the temperature is the craft's own rather than the black body's"
       },
       {
         "key": "sitrep-sdk . PredictionEnvironment#homeBody",
@@ -47401,6 +47409,10 @@
         "note": "The heights an air temperature curve is given at, for the air temperature a craft inside the air is mixed toward"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionBodyThermal#airDensity?",
+        "note": "New optional: the air's density at each height of the curve, which thins the light and heat reaching a craft of known shape"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionBodyThermal#airTemperature?",
         "note": "The air's temperature at each height as the game's own curve for the body gives it, for a craft inside the air"
       },
@@ -47663,6 +47675,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionEnvironment#bodies",
         "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionEnvironment#craft?",
+        "note": "New optional: the craft's measured shape, from which the temperature is the craft's own rather than the black body's"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionEnvironment#homeBody",
