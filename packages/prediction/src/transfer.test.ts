@@ -667,8 +667,9 @@ describe("a transfer burn that outlasts the stage it began on", () => {
   );
 
   it("flies every run to the answer the search reached a try at a time, in fewer requests and points asked of the game", {
-    timeout: 120_000,
+    timeout: 300_000,
   }, async () => {
+    /* This flies nine full Kerbal X runs to the Mun, and CI runs it about 12 times slower than a box does. */
     let requests = 0;
     let points = 0;
     const prediction = await predict(input, {
