@@ -47,8 +47,7 @@ export interface ChargeOutlook {
  * it is behind the report, and nothing is said of the store from it.
  * `measuredNet` is the net flow a current report gives, in units a second:
  * while it is falling and the run has no loss of power ahead, the store reads
- * as draining with no time, never as filling or level. A store the report has
- * at capacity reads as full, with no time to full.
+ * as draining with no time, never as filling or level.
  */
 export function chargeOutlook(
   run: LiveRun | undefined,
@@ -103,13 +102,6 @@ export function chargeOutlook(
       stored,
       runsOut: false,
       trend: { direction: "draining", ...none, atLimit: false, ...mark },
-    };
-  }
-  if (measured !== undefined && capacity - measured <= level) {
-    return {
-      stored,
-      runsOut: false,
-      trend: { direction: "charging", ...none, atLimit: true, ...mark },
     };
   }
   const full = events.find(

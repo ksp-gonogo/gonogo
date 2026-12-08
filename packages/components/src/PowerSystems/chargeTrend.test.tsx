@@ -108,7 +108,7 @@ describe("chargeOutlook", () => {
     expect(chargeTrendBadges(falling?.trend)?.[0].label).toBe("Draining");
     expect(
       render(<ChargeTrendBox trend={falling?.trend} />).container.textContent,
-    ).toBe("Chargedraining, predicted");
+    ).toBe("Chargedraining");
     /* Level in the run at sunrise, and still falling in the reports. */
     expect(
       chargeOutlook(run, 500, 150, undefined, 14.7, -0.17)?.trend.direction,
@@ -145,28 +145,6 @@ describe("chargeOutlook", () => {
       secondsToFull: undefined,
       atLimit: true,
     });
-  });
-
-  it("reads a store a current report has full as full, never a time to full the run is still behind on", () => {
-    /* The live check: the game at 150 of 150 and a run still filling from 141, full 57 s on. */
-    const run = chargeRun(
-      [
-        [1000, 141],
-        [1057, 150],
-        [2000, 150],
-      ],
-      { fullAt: [1057] },
-    );
-    expect(chargeOutlook(run, 1000, 150, undefined, 150, 0)?.trend).toEqual({
-      direction: "charging",
-      secondsToEmpty: undefined,
-      secondsToFull: undefined,
-      atLimit: true,
-    });
-    /* A report short of full keeps the run's time. */
-    expect(
-      chargeOutlook(run, 1000, 150, undefined, 141, 0.11)?.trend,
-    ).toMatchObject({ secondsToFull: 57 });
   });
 
   it("gives a direction and no time when the charge neither runs out nor fills in the run", () => {

@@ -5,7 +5,6 @@ import type {
   Graph,
   IconButton,
   MissionDate,
-  PredictedEvent,
   ReadOnlyField,
   Readout,
   ReckonedUnit,
@@ -139,25 +138,6 @@ export const UI_KIT_PRESETS = {
     { name: "Held", args: { value: held("s", 754), clock: true } },
     { name: "Absent", args: { value: absent() } },
   ] satisfies Presets<ComponentProps<typeof Countdown>>,
-  PredictedEvent: [
-    {
-      name: "Overheating risk",
-      args: {
-        label: "Overheating risk",
-        subject: "Heat Shield (2.5m)",
-        in: value("s", 38),
-        tone: "nogo",
-      },
-    },
-    {
-      name: "Long subject",
-      args: {
-        label: "Overheating risk",
-        subject: "Mk2 Lander Can with a long part title",
-        in: value("s", 412),
-      },
-    },
-  ] satisfies Presets<ComponentProps<typeof PredictedEvent>>,
   MissionDate: [
     { name: "Live", args: { value: live("ut", 8_345_600) } },
     { name: "Held", args: { value: held("ut", 8_345_600) } },

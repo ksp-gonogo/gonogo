@@ -14,7 +14,6 @@ import {
   type SystemBodies,
   unlessLocked,
   type Value,
-  type VesselAttitude,
   type VesselFlightModel,
   type VesselManeuver,
   type VesselOrbit,
@@ -36,8 +35,6 @@ export interface FlightReadings {
   launchUt?: number;
   /** The throttle setting the craft holds now, 0 to 1, from `vessel.control`. Absent where it is not known. */
   throttle?: number;
-  /** The craft's heading, pitch and roll now, from `vessel.attitude`. A run starts the craft pointing so and keeps it so through any coast no step steers. Absent where it is not known, which starts the craft along its path. */
-  attitude?: VesselAttitude;
   /** True for a craft the game reports at rest on the ground or afloat, as {@link atRest} reads `vessel.identity`. Its run starts held where it stands, and flies a launch its plan opens with. */
   resting?: boolean;
 }
@@ -174,7 +171,6 @@ export function flightPredictionInput(
     ).map((n: ManeuverNode) => [n.id, n] as const),
   );
   const burns = nodeBurns(readings.maneuver, ut, owned);
-  const attitude = startAttitude(readings.attitude);
   /* A plan burn is timed from launch, as the mission clock is; the run counts from `ut`. */
   const fromLaunch = (readings.launchUt ?? ut) - ut;
   const ordered = flownPlan(steps, listed, burns, ut, fromLaunch);
@@ -217,7 +213,6 @@ export function flightPredictionInput(
       start: {
         ...start,
         stage: readings.stage,
-        ...(attitude ? { attitude } : {}),
         ...(readings.throttle === undefined
           ? {}
           : { throttle: readings.throttle }),
@@ -225,23 +220,6 @@ export function flightPredictionInput(
       },
     },
   };
-}
-
-/**
- * Where a run starts a craft pointing, from the game's reading of it. The
- * wire's roll is positive to the left and the run's to the right. `undefined`
- * where the reading lacks any of the three, since an angle not read is not
- * zero.
- */
-export function startAttitude(
-  attitude: VesselAttitude | undefined,
-): { heading: number; pitch: number; roll: number } | undefined {
-  const heading = num(attitude?.heading);
-  const pitch = num(attitude?.pitch);
-  const roll = num(attitude?.roll);
-  if (heading === undefined || pitch === undefined || roll === undefined)
-    return undefined;
-  return { heading, pitch, roll: 0 - roll };
 }
 
 /** A plan burn's time from the start of the run, or `undefined` where it cannot be read. */
