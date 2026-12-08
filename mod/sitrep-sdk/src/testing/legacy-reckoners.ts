@@ -20,6 +20,11 @@ import {
   fitCommsDelay,
 } from "../spine/comms-delay-reckoning";
 import { firstHopPeer, locateCommsPeer } from "../spine/comms-path-geometry";
+import {
+  linearDockModel,
+  linearTargetModel,
+  seaLevelRadius,
+} from "../spine/core-span-models";
 import { departureAt, meanAnomalySpread } from "../spine/departure-reckoning";
 import {
   buildElements,
@@ -35,11 +40,6 @@ import { CORE_RECKONER_OWNER, registerReckoner } from "../spine/reckoners";
 import type { TimelinePoint } from "../timeline";
 import type { Value } from "../unit-system";
 import { value } from "../unit-system/value";
-import {
-  linearDockModel,
-  linearTargetModel,
-  seaLevelRadius,
-} from "./legacy-linear-reckoning";
 import {
   poweredFlight,
   poweredFlightEvidence,

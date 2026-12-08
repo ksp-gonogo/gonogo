@@ -12,7 +12,6 @@ import { orbitPeriod } from "./bodyTransfer";
 import { hasBounds, mergeBounds, modelsAt, modelsLinked } from "./bounded";
 import { closingRun } from "./closing";
 import {
-  keepsToItsConic,
   periapsisRadius,
   SolarSystem,
   type State,
@@ -244,7 +243,7 @@ const NODE_NEARLY_FLOWN = 5;
  * is not tens of thousands of samples and a pass close over a body is still
  * drawn smoothly.
  */
-export const COAST_SAMPLE_LIMIT = 60;
+const COAST_SAMPLE_LIMIT = 60;
 
 /** The share of a wheel's load that resists the craft's roll, before a run draws its own. */
 const ROLLING_RESISTANCE = 0.015;
@@ -1091,21 +1090,10 @@ async function flyOnce(
   let arrival: Arrival | undefined;
   /* Where each coast in vacuum began, and the one under way with the supplied path it rides, if one was given for it. */
   const coastSeeds: CoastSeed[] = [];
-  /* `asked` is how many seconds ahead the coast's last path was asked for, and `ahead` the paths on from it asked with it. */
+  /* `asked` is how many seconds ahead the coast's last path was asked for. */
   let coast:
-    | {
-        seed: CoastSeed;
-        path?: SuppliedCoast;
-        asked?: number;
-        ahead?: readonly SuppliedCoast[];
-      }
+    | { seed: CoastSeed; path?: SuppliedCoast; asked?: number }
     | undefined;
-  /* The paths asked ahead of a coast, which nothing changes, so a saved run shares them rather than copying them. */
-  const pathsAhead = new WeakSet<object>();
-  /* Whether each analytic path flown keeps clear of the air, the ground and every sphere of influence but its body's own, worked once for each path. */
-  const clearPaths = new WeakMap<object, boolean>();
-  /* False once a coast has been answered under physics, or the paths asked ahead were not given, so a coast is asked a stretch at a time. */
-  let asksAhead = true;
   /* Each burn in vacuum, with the window being gathered and the supplied path it rides, if one was given for it. */
   const burnSeeds: BurnSeed[] = [];
   let burnFlown:
@@ -1164,18 +1152,6 @@ async function flyOnce(
     if (refusal !== undefined || !flightPaths)
       return { kind: "refused", refusal: refusal ?? NO_PROVIDER };
     return flightPaths.coast(from, until, true, undefined, count);
-  };
-  /* The ends of the paths asked on past a coast's path that ends at `from` plus `reach`: each twice as long as the one before, as the coast would ask them, to the pilot's next look or the end of the run. */
-  const boundsAhead = (from: number, reach: number): number[] => {
-    let end = from + reach;
-    let span = reach;
-    const bounds = [end];
-    while (end < Math.min(nextAsk, maxTime)) {
-      span = Math.min(2 * span, COAST_LOOK_AHEAD);
-      end += span;
-      bounds.push(end);
-    }
-    return bounds;
   };
   /* The craft's mass at the start of the last step flown. */
   let massNow = 0;
@@ -1281,8 +1257,7 @@ async function flyOnce(
     options.aeroData,
     options.pilotSettings,
   );
-  const shared = (o: object) =>
-    inputs(o) || o instanceof SolarSystem || pathsAhead.has(o);
+  const shared = (o: object) => inputs(o) || o instanceof SolarSystem;
   const save = () => ({
     ...{ t, pos, vel, attitude, rate, onPad, command, control, apex, arrival },
     ...{ nextAsk, nextSample, nextTrack, body, depth, airKnown },
@@ -2569,50 +2544,14 @@ async function flyOnce(
             COAST_LOOK_AHEAD,
           ),
         );
-        const ahead = coast.ahead?.[0];
-        if (
-          ahead &&
-          Math.abs(ahead.t - start.t) <= PATH_END_SLACK &&
-          (ahead.states.at(-1)?.t ?? start.t) >= wantedEnd - PATH_END_SLACK
-        ) {
-          coast.asked = (ahead.states.at(-1)?.t ?? start.t) - start.t;
-          coast.path = ahead;
-          coast.ahead = coast.ahead?.slice(1);
-        } else {
-          coast.asked = reach;
-          /*
-           * A coast on rails that keeps to its conic is the same conic however
-           * far it is read, so the paths on past this one are asked with it from
-           * the same state, in one request, over the stretches the coast would
-           * ask them in one after another. They are kept only where this path is
-           * analytic: a coast under physics is asked a stretch at a time, each
-           * from where the last one ends.
-           */
-          const bounds =
-            asksAhead && keepsToItsConic(system, body.name, start)
-              ? boundsAhead(start.t, reach)
-              : [];
-          const [answer, along] = await Promise.all([
-            flightPaths.coast(start, start.t + reach),
-            bounds.length > 1
-              ? flightPaths.coastAlong(start, bounds)
-              : Promise.resolve([]),
-          ]);
-          if (answer.kind === "refused") {
-            refused(answer.refusal);
-            if (await rewound()) continue;
-            break;
-          }
-          coast.path = answer.path;
-          const given = along.indexOf(undefined);
-          coast.ahead = answer.path.integrated
-            ? []
-            : (given < 0 ? along : along.slice(0, given)).filter(
-                (path) => path !== undefined,
-              );
-          for (const path of coast.ahead) pathsAhead.add(path);
-          if (answer.path.integrated || given === 0) asksAhead = false;
+        coast.asked = reach;
+        const answer = await flightPaths.coast(start, start.t + reach);
+        if (answer.kind === "refused") {
+          refused(answer.refusal);
+          if (await rewound()) continue;
+          break;
         }
+        coast.path = answer.path;
       }
       const supplied = coast.path;
       const pathEnd = supplied.states.at(-1)?.t ?? t;
@@ -2645,26 +2584,7 @@ async function flyOnce(
           supplied,
           Math.min(at === step ? endAt : t + at, pathEnd),
         ) ?? { pos, vel };
-      /*
-       * A path on the conic of a craft that keeps to it never leaves its
-       * body's sphere, meets the air or the ground, or passes into another
-       * body's sphere, so none of those is looked for along it.
-       */
-      let clear = clearPaths.get(supplied);
-      if (clear === undefined) {
-        const first = supplied.states[0];
-        clear =
-          !supplied.integrated &&
-          !supplied.about &&
-          first !== undefined &&
-          keepsToItsConic(system, body.name, first) &&
-          periapsisRadius(first, body.mu) >
-            body.radius + Math.max(depth, floor());
-        clearPaths.set(supplied, clear);
-      }
-      const entering = clear
-        ? body.name
-        : sphereAt(system, body.name, ride(step), t + step);
+      const entering = sphereAt(system, body.name, ride(step), t + step);
       if (
         !supplied.about &&
         entering !== body.name &&
@@ -2744,22 +2664,20 @@ async function flyOnce(
           !rising(0) && rising(step) ? firstMoment(rising, 0, step) : step;
         return inAirAt(lowest) ? firstMoment(inAirAt, 0, lowest) : undefined;
       };
-      const leaving = !clear && leaves(step);
-      const entersAir = clear || leaving ? undefined : intoAir();
+      const leaving = leaves(step);
+      const entersAir = leaving ? undefined : intoAir();
       const dt = leaving
         ? firstTrue(leaves, step, 0.05)
         : entersAir !== undefined
           ? entersAir
-          : !clear && lands(step)
+          : lands(step)
             ? firstTrue(lands, step, 0.01)
             : step;
       const crossedInto = intoCoast && inside(dt) ? intoAt(dt) : undefined;
       const next = crossedInto ?? ride(dt);
       const entered = crossedInto
         ? (into?.body ?? body.name)
-        : clear
-          ? body.name
-          : sphereAt(system, body.name, next, t + dt);
+        : sphereAt(system, body.name, next, t + dt);
       pos = next.pos;
       vel = next.vel;
       t = dt === step ? endAt : t + dt;

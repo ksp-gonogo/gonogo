@@ -409,7 +409,7 @@ export interface TargetColumns {
   endReason?: string;
 }
 
-/** The target's place `t` seconds into the run, on the curve through the samples either side of it. */
+/** The target's place `t` seconds into the run, drawn straight between the samples either side of it. */
 export function targetAtColumns(
   c: TargetColumns,
   t: number,
@@ -425,38 +425,20 @@ export function targetAtColumns(
   }
   const j = Math.min(lo + 1, c.t.length - 1);
   const along = j > lo ? (t - c.t[lo]) / (c.t[j] - c.t[lo]) : 0;
-  /* A place between two samples follows the curve both samples' velocities state, since a straight line between them cuts the corner of an orbit by up to a hundred metres. */
-  const between = (
-    position: readonly [number, number, number][],
-    velocity: readonly [number, number, number][],
-  ) =>
-    hermite(
-      {
-        px: [position[lo][0], position[j][0]],
-        py: [position[lo][1], position[j][1]],
-        pz: [position[lo][2], position[j][2]],
-        vx: [velocity[lo][0], velocity[j][0]],
-        vy: [velocity[lo][1], velocity[j][1]],
-        vz: [velocity[lo][2], velocity[j][2]],
-      },
-      0,
-      1,
-      along,
-      j > lo ? c.t[j] - c.t[lo] : 1,
-    );
-  const orbit = between(c.position, c.velocity);
-  const scene =
-    c.scenePosition && c.sceneVelocity && j < c.scenePosition.length
-      ? between(c.scenePosition, c.sceneVelocity)
-      : undefined;
+  const between = (a: [number, number, number], b: [number, number, number]) =>
+    [
+      a[0] + along * (b[0] - a[0]),
+      a[1] + along * (b[1] - a[1]),
+      a[2] + along * (b[2] - a[2]),
+    ] as const;
   return {
     id: c.id,
-    orbitRelativePosition: orbit.position,
-    orbitRelativeVelocity: orbit.velocity,
-    ...(scene
+    orbitRelativePosition: between(c.position[lo], c.position[j]),
+    orbitRelativeVelocity: between(c.velocity[lo], c.velocity[j]),
+    ...(c.scenePosition && c.sceneVelocity && j < c.scenePosition.length
       ? {
-          relativePosition: scene.position,
-          relativeVelocity: scene.velocity,
+          relativePosition: between(c.scenePosition[lo], c.scenePosition[j]),
+          relativeVelocity: between(c.sceneVelocity[lo], c.sceneVelocity[j]),
           ...(c.sceneStill ? { sceneStill: true as const } : {}),
         }
       : {}),

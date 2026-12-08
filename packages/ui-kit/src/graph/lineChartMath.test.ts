@@ -5,7 +5,6 @@ import {
   buildPath,
   buildSegmentedPath,
   buildStepPath,
-  buildSwingRegions,
   buildUncertaintyRegions,
   chordDeparts,
   makeLogScale,
@@ -379,40 +378,5 @@ describe("chordDeparts", () => {
     expect(chordDeparts([0, 1], [0, 0], bridge([5, 5, 5]), id, squeezed)).toBe(
       false,
     );
-  });
-});
-
-describe("buildSwingRegions", () => {
-  const swinging = (to: number, lo: number, hi: number) => ({
-    to,
-    t: [],
-    v: [],
-    basis: "live-run" as const,
-    swing: { lo, hi },
-  });
-
-  it("makes gaps that follow one another into one region", () => {
-    const regions = buildSwingRegions(
-      [0, 10, 20, 30, 40],
-      [swinging(1, 0, 5), swinging(2, 1, 6), swinging(4, 2, 7)],
-      id,
-      id,
-    );
-
-    expect(regions).toHaveLength(2);
-    expect(regions.map((region) => region.kind)).toEqual(["bound", "bound"]);
-    expect(regions[0].d.match(/Z/g)).toHaveLength(1);
-    expect(regions[1].d).toBe(buildBandPath([30, 40], [2, 2], [7, 7], id, id));
-  });
-
-  it("makes nothing of a bridge that carries no swing", () => {
-    expect(
-      buildSwingRegions(
-        [0, 10],
-        [{ to: 1, t: [5], v: [1], basis: "live-run" }],
-        id,
-        id,
-      ),
-    ).toEqual([]);
   });
 });

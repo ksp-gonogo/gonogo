@@ -8,7 +8,6 @@ import { Quality } from "@ksp-gonogo/sitrep-sdk";
 import {
   createFakeWallClock,
   registerLegacyFlightReckoner,
-  registerLegacyLabReckoner,
   registerLegacyOrbitReckoner,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
@@ -367,17 +366,16 @@ describe("useDataSeries: the inputs the model was promised", () => {
   });
 
   it("subscribes nothing extra where the model declares no deps", () => {
-    registerLegacyLabReckoner();
     const fixture = buildStreamFixture({ pinnedUt: 600 });
 
     render(
       <fixture.Provider>
-        <Probe dataKey="science.lab" windowSec={900} />
+        <Probe dataKey="vessel.target" windowSec={900} />
       </fixture.Provider>,
     );
 
-    // An empty declaration has to leave the subscription set exactly as it was.
-    expect(fixture.transport.isSubscribed("science.lab")).toBe(true);
+    // Both core dead-reckoning models declare `deps: []`, and an empty declaration has to leave the subscription set exactly as it was.
+    expect(fixture.transport.isSubscribed("vessel.target")).toBe(true);
     expect(fixture.transport.isSubscribed("vessel.orbit")).toBe(false);
     expect(fixture.transport.isSubscribed("trackingStation.bodies")).toBe(
       false,

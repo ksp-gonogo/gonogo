@@ -101,33 +101,14 @@ function plottedGap(
 ): Omit<SeriesBridge, "to"> {
   const known = plottedGaps.get(gap);
   if (known) return known;
-  const v = gap.v.map((answer) => {
-    const n = plotValue(answer);
-    return typeof n === "number" ? n : Number.NaN;
-  });
-  const swing = gap.swing;
-  if (swing) {
-    const lo = plotValue(swing.lo);
-    const hi = plotValue(swing.hi);
-    if (typeof lo === "number" && typeof hi === "number") {
-      const plotted = { t: gap.t, v, basis: gap.basis, swing: { lo, hi } };
-      plottedGaps.set(gap, plotted);
-      return plotted;
-    }
-  }
-  const band = gap.band;
-  /* The band is what the run missed the closing sample by, so it is a measured spread, never a limit. */
-  const plotted =
-    band && band.length === v.length
-      ? {
-          t: gap.t,
-          v,
-          basis: gap.basis,
-          bandLo: v.map((n, k) => n - band[k]),
-          bandHi: v.map((n, k) => n + band[k]),
-          bandKind: "measured" as const,
-        }
-      : { t: gap.t, v, basis: gap.basis };
+  const plotted = {
+    t: gap.t,
+    v: gap.v.map((answer) => {
+      const n = plotValue(answer);
+      return typeof n === "number" ? n : Number.NaN;
+    }),
+    basis: gap.basis,
+  };
   plottedGaps.set(gap, plotted);
   return plotted;
 }

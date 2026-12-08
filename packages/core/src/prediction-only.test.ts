@@ -11,6 +11,7 @@ import {
 import {
   RECKONER_REGISTRY,
   type RuntimeScan,
+  SPAN_REGISTRY,
   scanRegistries,
 } from "./prediction-only.runtime";
 import {
@@ -101,8 +102,10 @@ function plantedSource(): { source: string; expected: [string, string][] } {
   const reading = specifier("mod/sitrep-sdk/src/reading");
   const units = specifier("mod/sitrep-sdk/src/unit-system/value");
   const register = ["register", "Reckoner"].join("");
+  const span = ["register", "Span", "Model"].join("");
   imports.push(
     `import { ${register} as model } from "${spine("reckoners")}";`,
+    `import { ${span} } from "${spine("span-models")}";`,
     `import type { UplinkClientHandle } from "${spine("uplink-clients")}";`,
     `import type { PathSource } from "${spine("path-source-state")}";`,
     `import { deriveReading } from "${reading}";`,
@@ -110,6 +113,7 @@ function plantedSource(): { source: string; expected: [string, string][] } {
   );
   body.push(
     `export function aliased() { (model as any)("vessel.flight", "x", {}); }`,
+    `export function spanned() { (${span} as any)("vessel.flight", {}); }`,
     `export function destructured(handle: UplinkClientHandle) { const { ${register} } = handle; (${register} as any)("vessel.flight", {}); }`,
     `export function handled(handle: UplinkClientHandle) { (handle.${register} as any)("vessel.flight", {}); }`,
     `export function asked(source: PathSource) { return source.paths([]); }`,
@@ -134,6 +138,7 @@ function plantedSource(): { source: string; expected: [string, string][] } {
   );
   expected.push(
     ["R1", "aliased"],
+    ["R1", "spanned"],
     ["R1", "destructured"],
     ["R1", "handled"],
     ["R3", "asked"],
@@ -276,6 +281,9 @@ describe("prediction is the only reckoning", () => {
   it("sees a model registered by a factory at runtime (planted)", async () => {
     const planted = await scanRegistries(async () => {
       const spine = await import("@ksp-gonogo/sitrep-sdk/spine");
+      const spans = await import(
+        "../../../mod/sitrep-sdk/src/spine/span-models"
+      );
       const via = <F>(f: F) => [f][0];
       const elected = spine.getReckoner("vessel.flight");
       if (!elected)
@@ -284,10 +292,17 @@ describe("prediction is the only reckoning", () => {
         ...elected.definition,
         reckon: () => ({ declined: { reason: "planted" } }) as never,
       } as never);
+      via(spans.registerSpanModel)(
+        "vessel.thermal",
+        elected.definition as never,
+      );
     });
     const keys = planted.findings.map((f) => `${f.file} ${f.symbol}`);
     expect(keys, "BLIND: a core model that is not the adapter's").toContain(
       `${RECKONER_REGISTRY} vessel.flight by ${CORE_RECKONER_OWNER}`,
+    );
+    expect(keys, "BLIND: a span model").toContain(
+      `${SPAN_REGISTRY} vessel.thermal`,
     );
   });
 

@@ -80,7 +80,6 @@ export const reasons = {
   ...delayReasons,
 
   oneOrbit: "one orbit ahead",
-  timeAsked: "the time the run was asked to reach",
   oneTurn: "one turn of the body",
   burnThen: (after: string) =>
     `the stages burn out and the craft goes ${after}`,
