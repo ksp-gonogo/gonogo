@@ -1,0 +1,164 @@
+import { type PathSource, predict } from "@ksp-gonogo/prediction";
+import {
+  type PendingEntry,
+  type TopicId,
+  type TopicPayload,
+  wrapTopicPayload,
+} from "@ksp-gonogo/sitrep-sdk";
+import {
+  type SpanAsk,
+  type SpanFlyer,
+  setSpanFlyer,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import { watchModels } from "../planning/planningRun";
+import { heldBodyPlaces } from "./bodyPlaces";
+import { ResidualEnvelope } from "./envelope";
+import { type FlyWith, flyFrom, type HeardState } from "./flyFrom";
+import { liveRunOf } from "./runOf";
+
+/** What a span is flown with, each read when the span is flown. */
+export interface SpanFlyWith {
+  client: FlyWith["client"];
+  paths: () => FlyWith["paths"];
+  terrain?: () => FlyWith["terrain"];
+  models: () => FlyWith["models"];
+  aeroOf: FlyWith["aeroOf"];
+  bodyPlaces: FlyWith["bodyPlaces"];
+  /** True once spans are no longer wanted. */
+  stopped: () => boolean;
+}
+
+/** The craft as the readings of a span ask state it, or `undefined` where one the run needs is missing. */
+export function heardOf(ask: SpanAsk): HeardState | undefined {
+  const read = <Topic extends keyof SpanAsk["readings"] & TopicId>(
+    topic: Topic,
+  ) => {
+    const payload = ask.readings[topic]?.payload;
+    return payload == null
+      ? undefined
+      : (wrapTopicPayload(
+          topic as never,
+          payload as never,
+        ) as TopicPayload<Topic>);
+  };
+  const orbit = read("vessel.orbit");
+  const orbitAt = ask.readings["vessel.orbit"]?.validAt;
+  const parts = read("vessel.parts");
+  const model = read("vessel.flightModel");
+  const structure = read("vessel.structure");
+  const identity = read("vessel.identity");
+  const bodies = read("trackingStation.bodies");
+  if (
+    !orbit ||
+    orbitAt === undefined ||
+    !parts ||
+    !model ||
+    !structure ||
+    !identity ||
+    !bodies
+  )
+    return undefined;
+  const flight = read("vessel.flight");
+  const control = read("vessel.control");
+  const attitude = read("vessel.attitude");
+  const stages = read("dv.stages");
+  const target = read("vessel.target");
+  /* The queue is read as the live run reads it, by the fields a command in flight carries. */
+  const pending = read("system.uplink.pending") as
+    | { pending?: readonly PendingEntry[] }
+    | undefined;
+  const targetAt = ask.readings["vessel.target"]?.validAt;
+  return {
+    orbit,
+    orbitAt,
+    parts,
+    model,
+    structure,
+    identity,
+    bodies,
+    pending: pending?.pending ?? [],
+    ...(flight ? { flight } : {}),
+    ...(control ? { control } : {}),
+    ...(attitude ? { attitude } : {}),
+    ...(stages ? { stages } : {}),
+    ...(target
+      ? { target, ...(targetAt === undefined ? {} : { targetAt }) }
+      : {}),
+  };
+}
+
+/**
+ * Flies the span between two recorded samples from the readings that stood
+ * when it opened, to the sample that closes it. A pilot input that is not
+ * known then is taken as released, so the craft coasts on its velocity.
+ */
+export function spanFlyerOf(using: SpanFlyWith): SpanFlyer {
+  return async (ask) => {
+    const state = heardOf(ask);
+    if (!state) return undefined;
+    const answer = await flyFrom(
+      state,
+      { until: ask.toUt, unknownControls: "released" },
+      {
+        client: using.client,
+        paths: using.paths(),
+        terrain: using.terrain?.(),
+        models: using.models(),
+        aeroOf: using.aeroOf,
+        bodyPlaces: using.bodyPlaces,
+        stale: using.stopped,
+      },
+    );
+    if (!answer || "notKnown" in answer) return undefined;
+    return liveRunOf({
+      ...answer.made,
+      envelope: new ResidualEnvelope(),
+      generation: 0,
+    });
+  };
+}
+
+/**
+ * Sets a span flyer that flies each span in this thread on `paths`, with the
+ * prediction models registered now and the aero models they name. Useful where
+ * spans are drawn with no live run flying beside them, such as a rendered
+ * fixture scene. `through` stands in front of the flyer, so a caller can see
+ * each span go out and come back. Returns a function that takes the flyer
+ * away again.
+ */
+export function flySpansOn(
+  paths: PathSource,
+  through: (flyer: SpanFlyer) => SpanFlyer = (flyer) => flyer,
+): () => void {
+  const models = watchModels(
+    () => () => {},
+    [],
+    () => {},
+  );
+  models.start();
+  let stopped = false;
+  const unset = setSpanFlyer(
+    through(
+      spanFlyerOf({
+        client: {
+          predict: async (request) =>
+            predict(request.input, {
+              paths: request.paths,
+              batches: request.batches,
+              maxTime: request.maxTime,
+            }),
+        },
+        paths: () => paths,
+        models: () => models.build(),
+        aeroOf: (aerodynamics) => models.aero(aerodynamics, undefined),
+        bodyPlaces: heldBodyPlaces(),
+        stopped: () => stopped,
+      }),
+    ),
+  );
+  return () => {
+    stopped = true;
+    unset();
+    models.stop();
+  };
+}

@@ -126,7 +126,11 @@ export {
   judgedRuns,
   refusedBeforeLastStep,
 } from "./runsFlown";
-export { type SimulateOptions, simulate } from "./simulate";
+export {
+  COAST_SAMPLE_LIMIT,
+  type SimulateOptions,
+  simulate,
+} from "./simulate";
 export {
   type LandingSolution,
   type LandingSolutionState,

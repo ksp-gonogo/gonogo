@@ -7,13 +7,18 @@ import {
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
 import {
+  clearReckoners,
+  type LiveRun,
+  registerCoreReckoners,
+  setSpanFlyer,
+} from "@ksp-gonogo/sitrep-sdk/spine";
+import {
   createFakeWallClock,
-  registerLegacyDockReckoner,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { useDataSeries } from "./useDataSeries";
 
 /**
@@ -45,7 +50,10 @@ function BridgeProbe({
     <div data-testid="bridges">
       breaks:{(range.breaks ?? []).join(",")}|bridges:
       {(range.bridges ?? [])
-        .map((b) => `${b.to}/${b.basis}/${b.v.length}`)
+        .map(
+          (b) =>
+            `${b.to}/${b.basis}/${b.v.length}${b.swing ? `/${Math.round(b.swing.lo / 1000)}..${Math.round(b.swing.hi / 1000)} km` : ""}`,
+        )
         .join(",")}
     </div>
   );
@@ -87,9 +95,6 @@ function buildStreamFixture(opts: { pinnedUt?: number }) {
 
   return { transport, client, store, wall, Provider };
 }
-
-/* The bridges below read the straight-line dock model, which the live run replaced for the app. */
-registerLegacyDockReckoner();
 
 describe("useDataSeries: a field path streams from the ClientTimeline", () => {
   it("builds the series from the real TimelineStore", async () => {
@@ -187,14 +192,14 @@ describe("useDataSeries: a field path streams from the ClientTimeline", () => {
 
   /**
    * Under high warp one physics tick outruns the mod's one-second sampling, so
-   * two samples a tick apart have nothing observed between them. A distance
-   * carried by its last velocity is honest for seconds, so a line joining two
-   * of them that differ is drawn across two thousand seconds nobody saw.
+   * two samples a tick apart have nothing observed between them. With no run
+   * flown across the span, a line joining two of them that differ would be
+   * drawn across ten thousand seconds nobody saw.
    *
    * The flat run beside it is the control: the emitter withholds only a sample
    * that compares equal, so two equal samples are what every unsent one said.
    */
-  it("breaks a moved value across a warped tick its model cannot carry, and joins a flat one", async () => {
+  it("breaks a moved value across a warped tick nothing flies, and joins a flat one", async () => {
     const fixture = buildStreamFixture({
       pinnedUt: 30_000,
     });
@@ -284,41 +289,149 @@ describe("useDataSeries: a field path streams from the ClientTimeline", () => {
 });
 
 describe("useDataSeries: bridges", () => {
+  /** A run that holds the craft on a dip from 700 km to 100 km and back across the span from 0 to 200. */
+  const dip: LiveRun = {
+    startUt: 0,
+    endUt: 200,
+    endReason: "one orbit ahead",
+    gaps: [],
+    events: [],
+    stateAt: (ut) => ({
+      altitudeAsl: 100_000 + 60 * (ut - 100) ** 2,
+      orbitalSpeed: 2000,
+      referenceBodyIndex: 1,
+      sma: 1_000_000,
+      ecc: 0.3,
+      inc: 0,
+      lan: 0,
+      argPe: 0,
+      meanAnomalyAtEpoch: 0,
+      mu: 3.5316e12,
+    }),
+    spreadAt: () => undefined,
+    storeAt: () => undefined,
+  };
+
+  let unset = () => {};
+
+  afterEach(() => {
+    unset();
+    clearReckoners();
+  });
+
   /**
-   * At 1x a moving distance is carried across every one-second gap, so each
-   * chord goes to the chart beside the model's own path for the chart to judge,
-   * rather than being broken or passed over.
+   * A span wider than the game's own sampling is drawn from the run the
+   * prediction engine flies across it, so the chart is handed that run's path
+   * beside the chord to judge, rather than a break.
    */
-  it("hands the chart the model's path across each gap it carries", async () => {
-    const fixture = buildStreamFixture({
-      pinnedUt: 2,
-    });
+  it("hands the chart the engine's path across a warped span", async () => {
+    clearReckoners();
+    registerCoreReckoners();
+    unset = setSpanFlyer(async () => dip);
+    const fixture = buildStreamFixture({ pinnedUt: 200 });
 
     render(
       <fixture.Provider>
-        <BridgeProbe dataKey="vessel.dock.distance" windowSec={10} />
+        <BridgeProbe dataKey="vessel.flight.altitudeAsl" windowSec={400} />
       </fixture.Provider>,
     );
 
-    const dock = (distance: number) => ({
-      relativePosition: { x: distance, y: 0, z: 0 },
-      relativeVelocity: { x: 0.5, y: 0, z: 0 },
-      distance,
-    });
     act(() => {
       fixture.transport.emit(
         "time.warp",
-        { warpRate: 1, observationQuantumUt: 1 },
+        { warpRate: 100, observationQuantumUt: 100, sampleIntervalUt: 1 },
         { validAt: 0 },
       );
-      fixture.transport.emit("vessel.dock", dock(100), { validAt: 0 });
-      fixture.transport.emit("vessel.dock", dock(100.5), { validAt: 1 });
-      fixture.transport.emit("vessel.dock", dock(101), { validAt: 2 });
+      fixture.transport.emit(
+        "vessel.flight",
+        { altitudeAsl: 700_000 },
+        { validAt: 0 },
+      );
+      fixture.transport.emit(
+        "vessel.flight",
+        { altitudeAsl: 100_000 },
+        { validAt: 100 },
+      );
+      fixture.transport.emit(
+        "vessel.flight",
+        { altitudeAsl: 700_000 },
+        { validAt: 200 },
+      );
     });
 
     await waitFor(() =>
       expect(screen.getByTestId("bridges").textContent).toBe(
-        "breaks:|bridges:1/linear-dead-reckoning/24,2/linear-dead-reckoning/24",
+        "breaks:|bridges:1/live-run/24,2/live-run/24",
+      ),
+    );
+  });
+});
+
+describe("useDataSeries: a span holding more than one orbit", () => {
+  /** A run on an orbit of about 76 s that swings the craft between 50 km and 150 km. */
+  const PERIOD = 2 * Math.PI * Math.sqrt(80_000 ** 3 / 3.5316e12);
+  const swinging: LiveRun = {
+    startUt: 0,
+    endUt: 200,
+    endReason: "one orbit ahead",
+    gaps: [],
+    events: [],
+    stateAt: (ut) => ({
+      altitudeAsl: 100_000 + 50_000 * Math.cos((2 * Math.PI * ut) / PERIOD),
+      orbitalSpeed: 2000,
+      referenceBodyIndex: 1,
+      sma: 80_000,
+      ecc: 0,
+      inc: 0,
+      lan: 0,
+      argPe: 0,
+      meanAnomalyAtEpoch: 0,
+      mu: 3.5316e12,
+    }),
+    spreadAt: () => undefined,
+    storeAt: () => undefined,
+  };
+
+  let unset = () => {};
+
+  afterEach(() => {
+    unset();
+    clearReckoners();
+  });
+
+  it("hands the chart the lowest and highest the value reaches across it", async () => {
+    clearReckoners();
+    registerCoreReckoners();
+    unset = setSpanFlyer(async () => swinging);
+    const fixture = buildStreamFixture({ pinnedUt: 200 });
+
+    render(
+      <fixture.Provider>
+        <BridgeProbe dataKey="vessel.flight.altitudeAsl" windowSec={400} />
+      </fixture.Provider>,
+    );
+
+    act(() => {
+      fixture.transport.emit(
+        "time.warp",
+        { warpRate: 100, observationQuantumUt: 200, sampleIntervalUt: 1 },
+        { validAt: 0 },
+      );
+      fixture.transport.emit(
+        "vessel.flight",
+        { altitudeAsl: 150_000 },
+        { validAt: 0 },
+      );
+      fixture.transport.emit(
+        "vessel.flight",
+        { altitudeAsl: 100_000 },
+        { validAt: 200 },
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("bridges").textContent).toBe(
+        "breaks:|bridges:1/live-run/24/50..150 km",
       ),
     );
   });

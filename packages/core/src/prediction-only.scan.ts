@@ -74,8 +74,6 @@ export const LOCAL_PRIMITIVES: readonly ForwardPrimitive[] = [
     name: "useModelledPosition",
     module: `${C}/GroundTrack/useModelledPosition`,
   },
-  { name: "lerpFieldValue", module: "mod/sitrep-sdk/src/spine/timeline-store" },
-  { name: "lerpPayload", module: "mod/sitrep-sdk/src/spine/timeline-store" },
   {
     name: "interpolateCaptureUt",
     module: "mod/sitrep-sdk/src/media/capture-clock",

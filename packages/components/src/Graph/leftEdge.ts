@@ -18,8 +18,11 @@ function cutOne(series: ChartSeries, edge: number): ChartSeries {
   while (last + 1 < x.length && x[last + 1] < edge) last++;
   if (last < 0 || last === x.length - 1) return series;
   const next = last + 1;
-  const joined = series.type !== "scatter" && !breaks?.includes(next);
   const bridge = bridges?.find((b) => b.to === next);
+  const joined =
+    series.type !== "scatter" &&
+    !breaks?.includes(next) &&
+    bridge?.swing === undefined;
   const atEdge = (ys: readonly number[], via: readonly number[] = []) => {
     if (!joined) return Number.NaN;
     if (series.type === "step") return ys[last];
