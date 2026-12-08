@@ -24,7 +24,6 @@ import {
 import { showsToggle } from "../shared/showsToggle";
 import type { ActionGroupActions } from "./config";
 import {
-  STAGE_WORD,
   stateLabelOf,
   UNAVAILABLE_TITLES,
   type UnavailableReason,
@@ -81,10 +80,6 @@ export interface GroupToggle {
     on: BoundControlCommand;
     off: BoundControlCommand;
   } | null;
-  /** The group has a command but no on or off, so a press fires it once (Stage), drawn as a plain button that shows no state. */
-  oneShot: boolean;
-  /** The command a one-shot group's press sends, for a tiny form drawing its own button; null for a group with an on and off. */
-  oneShotCommand: BoundControlCommand | null;
   /** The word the button shows: `SENT` until the mod answers the press, else the state. */
   buttonWord: string;
   /** Every word the button can show, which it is sized to hold so it keeps its size as the word changes. */
@@ -126,25 +121,12 @@ export function useGroupToggle({
   // A held reading with no value for this group has nothing to send the opposite of.
   const unreadable = stateUnreadable || (valueHeld && value == null);
 
-  const setArgsOn = group ? buildSetArgs(group, true) : TOGGLE_INVALID;
-  const setArgsOff = group ? buildSetArgs(group, false) : TOGGLE_INVALID;
-  // A group with a command but no on or off (Stage) fires once on each press, so it needs no state to send.
-  const oneShot =
-    Boolean(group?.toggle) &&
-    (setArgsOn === TOGGLE_INVALID || setArgsOff === TOGGLE_INVALID);
-  const sendLabel = oneShot ? STAGE_WORD : `Toggle ${label}`;
-  const setCommands =
-    group?.toggle && !oneShot
-      ? {
-          on: toggleCmd.with(setArgsOn, { label: sendLabel }),
-          off: toggleCmd.with(setArgsOff, { label: sendLabel }),
-        }
-      : null;
+  const sendLabel = `Toggle ${label}`;
   // A press that `buildToggleArgs` would refuse is not offered: with no state to invert, an enabled button would do nothing. A held state is one to invert: the command sets the explicit opposite.
   const pressable =
     Boolean(group?.toggle) &&
     !toggleCmd.streamDown &&
-    (oneShot || !unreadable) &&
+    !unreadable &&
     buildToggleArgs(group as ActionGroup, value) !== TOGGLE_INVALID;
   const unavailableReason = group
     ? unavailableReasonOf({
@@ -156,7 +138,6 @@ export function useGroupToggle({
     : null;
   // A group whose state has not arrived names no reason of its own: the control says so in the words every toggle uses.
   const unread =
-    !oneShot &&
     Boolean(group?.toggle) &&
     !toggleCmd.streamDown &&
     !unreadable &&
@@ -176,36 +157,45 @@ export function useGroupToggle({
   const askedRef = useRef<boolean | undefined>(undefined);
   const readState =
     typeof value === "boolean" || typeof value === "number" ? value : null;
-  // Stage takes no args, sent as null as `buildToggleArgs` gives them.
-  const oneShotCommand = oneShot
-    ? toggleCmd.with(null, { label: sendLabel })
-    : null;
   const button = useCommandControl({
-    command: oneShotCommand ?? toggleCmd.with(undefined, { label: sendLabel }),
-    unavailable: oneShot ? cannotToggleBecause : null,
-    toggle: oneShot
-      ? undefined
-      : {
-          state: readState,
-          name: label,
-          word: (shown) => stateLabelOf(shown),
-          words: ["ON", "OFF", stateLabelOf(readState)],
-          // Every action group shares one command, so a row is this group's by the label it was sent under.
-          rows: (row) =>
-            toggleCommand === "vessel.control.setActionGroup"
-              ? row.label === sendLabel
-              : true,
-          args: (base) => {
-            if (!group?.toggle || !toggleCommand) return undefined;
-            const args = buildToggleArgs(group, base);
-            if (args === TOGGLE_INVALID) return undefined;
-            askedRef.current = askedStateOf(args);
-            return args;
-          },
-          unavailable: cannotToggleBecause,
-          marking,
-        },
+    command: toggleCmd.with(undefined, { label: sendLabel }),
+    toggle: {
+      state: readState,
+      name: label,
+      word: (shown) => stateLabelOf(shown),
+      words: ["ON", "OFF", stateLabelOf(readState)],
+      // Every action group shares one command, so a row is this group's by the label it was sent under.
+      rows: (row) =>
+        toggleCommand === "vessel.control.setActionGroup"
+          ? row.label === sendLabel
+          : true,
+      args: (base) => {
+        if (!group?.toggle || !toggleCommand) return undefined;
+        const args = buildToggleArgs(group, base);
+        if (args === TOGGLE_INVALID) return undefined;
+        askedRef.current = askedStateOf(args);
+        return args;
+      },
+      // A stage command lowers the stage count by one when it arrives.
+      modelled: (state) =>
+        group?.name === "Stage" && typeof state === "number"
+          ? Math.max(0, state - 1)
+          : state,
+      unavailable: cannotToggleBecause,
+      marking,
+    },
   });
+  const setArgsOn = group ? buildSetArgs(group, true) : TOGGLE_INVALID;
+  const setArgsOff = group ? buildSetArgs(group, false) : TOGGLE_INVALID;
+  const setCommands =
+    group?.toggle &&
+    setArgsOn !== TOGGLE_INVALID &&
+    setArgsOff !== TOGGLE_INVALID
+      ? {
+          on: toggleCmd.with(setArgsOn, { label: sendLabel }),
+          off: toggleCmd.with(setArgsOff, { label: sendLabel }),
+        }
+      : null;
   const view = button.toggleView;
   const shown = view?.shown ?? value;
   const press = () => button.press(false);
@@ -235,8 +225,6 @@ export function useGroupToggle({
     button,
     handle: toggleCmd,
     setCommands,
-    oneShot,
-    oneShotCommand,
     canToggle: !button.isBlocked && !unread,
     unreadTip: unread ? (view?.unavailable ?? null) : null,
     unavailableReason,

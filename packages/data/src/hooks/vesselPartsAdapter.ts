@@ -249,23 +249,18 @@ function deriveModuleState(m: PartModuleState): PartStateModule {
 }
 
 /**
- * A `vessel.parts` row as a reading may carry it. A predicted flight's rows
- * have no `moduleStates`: once the flight begins, only the game knows which
- * gear is down or which engine has flamed out.
- */
-type PartRow = Omit<VesselPart, "moduleStates"> &
-  Partial<Pick<VesselPart, "moduleStates">>;
-
-/**
  * Reshapes one `VesselPart.moduleStates` list into the SDK's `PartState`
- * shape (`{ seq, modules }`), or `undefined` for a row that carries no module
- * states, which is not the same as a part with no modules. `seq` has no wire
- * equivalent: the whole `vessel.parts` payload re-emits atomically on change,
- * so it is synthesised from the module count, stable across identical
- * payloads and changing whenever the module set does.
+ * shape (`{ seq, modules }`): the `vessel.parts` replacement for the
+ * legacy `v.partState[fid]` subscription. `seq` has no wire equivalent any
+ * more: the whole `vessel.parts` payload re-emits atomically on change (see
+ * `VesselParts`' doc comment), so there's no separate per-part dedup
+ * counter left to carry forward. No `usePartsLive` consumer reads `.seq`
+ * (confirmed by grep across VesselSchematic/PowerSystems), so this synthesizes a
+ * value from the module count: stable across identical payloads, changes
+ * whenever the module set does, satisfying the field's original
+ * "consumers dedup on seq" contract without a real wire counter.
  */
-export function derivePartState(p: PartRow): PartState | undefined {
-  if (p.moduleStates == null) return undefined;
+export function derivePartState(p: VesselPart): PartState {
   return {
     seq: p.moduleStates.length,
     modules: p.moduleStates.map(deriveModuleState),
@@ -273,16 +268,14 @@ export function derivePartState(p: PartRow): PartState | undefined {
 }
 
 /** Builds the flightId-keyed module-state lookup `usePartsLive` merges into
- *  its per-part live slices. Empty map when `wire` hasn't arrived yet; a part
- *  whose row carries no module states has no entry. */
+ *  its per-part live slices. Empty map when `wire` hasn't arrived yet. */
 export function buildPartStateByFlightId(
-  wire: { parts: readonly PartRow[] } | undefined,
+  wire: VesselParts | undefined,
 ): Map<number, PartState> {
   const out = new Map<number, PartState>();
   if (!wire) return out;
   for (const p of wire.parts) {
-    const state = derivePartState(p);
-    if (state) out.set(Number(p.id), state);
+    out.set(Number(p.id), derivePartState(p));
   }
   return out;
 }

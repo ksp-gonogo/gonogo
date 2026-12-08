@@ -4,8 +4,6 @@ import {
   declinedCorrectionOf,
   type PilotEvent,
   type PlanStep,
-  type TransferBurn,
-  transferBurnOf,
 } from "../types";
 import {
   activeSince,
@@ -78,10 +76,6 @@ class Instant implements PilotRun, CatchesUp {
 
   get declinedCorrection(): DeclinedCorrection | undefined {
     return declinedCorrectionOf(this.inner);
-  }
-
-  get transferBurn(): TransferBurn | undefined {
-    return transferBurnOf(this.inner);
   }
 
   /* Each instant step is reached when the step before it is, or when this run is first asked if nothing comes before it. */

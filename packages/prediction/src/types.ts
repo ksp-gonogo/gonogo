@@ -930,31 +930,6 @@ export const declinedCorrectionOf = (
 ): DeclinedCorrection | undefined =>
   isCorrecting(run) ? run.declinedCorrection : undefined;
 
-/**
- * The burn a run planned for a Transfer step, as a manoeuvre node holds it:
- * `t`, the run second the burn is centred on, and its Δv in m/s along the
- * craft's path, its orbit normal and away from the body, at the burn.
- */
-export interface TransferBurn {
-  step: string;
-  t: number;
-  prograde: number;
-  normal: number;
-  radial: number;
-}
-
-/** A pilot's run that may say which burn it planned for a transfer. Read with {@link transferBurnOf}. */
-export interface TransferringRun {
-  readonly transferBurn?: TransferBurn;
-}
-
-const isTransferring = (run: object): run is TransferringRun =>
-  "transferBurn" in run;
-
-/** The transfer burn `run` planned, where it is a run that says so. */
-export const transferBurnOf = (run: object): TransferBurn | undefined =>
-  isTransferring(run) ? run.transferBurn : undefined;
-
 /** One flight of the craft through the plan. */
 export interface PredictionRun {
   /** The run's place in the prediction: 0 for the main run, then the drawn runs in the order they flew. */
@@ -990,8 +965,6 @@ export interface PredictionRun {
   arrival?: Arrival;
   /** The correction on the way to a transfer's target the pilot judged not worth flying, for a run whose pilot stopped correcting for that reason. */
   declinedCorrection?: DeclinedCorrection;
-  /** The burn the pilot planned for the plan's Transfer step, for a run that planned one. */
-  transferBurn?: TransferBurn;
   /**
    * The resources the models change, a second apart through the flight and
    * on along the orbit it ended in, ten seconds apart, until a marked

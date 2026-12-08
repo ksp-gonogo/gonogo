@@ -2,7 +2,7 @@
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14999.300167635112,
+    "periapsis": 14999.084,
     "events": [
       [88.18, "Engines cut at the target apoapsis"],
       [176.7, "Circularising"],
@@ -13,14 +13,14 @@
       [16120.48, "Correction burn to Mun"],
       [16214.48, "Correction burn to Mun"],
       [16308.48, "Correction burn to Mun"],
-      [23671.23, "Enter Mun SOI"],
-      [29391.02, "Mun periapsis"]
+      [23670.87, "Enter Mun SOI"],
+      [29390.52, "Mun periapsis"]
     ]
   },
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14999.117949203297,
+    "periapsis": 14998.967,
     "events": [
       [104.04, "Engines cut at the target apoapsis"],
       [226.1, "Circularising"],
@@ -34,14 +34,14 @@
       [27627.3, "Correction burn to Mun"],
       [27721.74, "Correction burn to Mun"],
       [27816.2, "Correction burn to Mun"],
-      [34463.78, "Enter Mun SOI"],
-      [40279.41, "Mun periapsis"]
+      [34463.69, "Enter Mun SOI"],
+      [40279.29, "Mun periapsis"]
     ]
   },
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14998.310021668993,
+    "periapsis": 14998.405,
     "events": [
       [89.18, "Engines cut at the target apoapsis"],
       [180.26, "Circularising"],
@@ -55,14 +55,14 @@
       [29279.08, "Correction burn to Mun"],
       [29373.46, "Correction burn to Mun"],
       [29467.86, "Correction burn to Mun"],
-      [35707.89, "Enter Mun SOI"],
-      [41533.71, "Mun periapsis"]
+      [35707.77, "Enter Mun SOI"],
+      [41533.53, "Mun periapsis"]
     ]
   },
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14998.687833234144,
+    "periapsis": 14998.518,
     "events": [
       [86.98, "Engines cut at the target apoapsis"],
       [175.04, "Circularising"],
@@ -78,14 +78,14 @@
       [29285.99, "Correction burn to Mun"],
       [29380.77, "Correction burn to Mun"],
       [29475.57, "Correction burn to Mun"],
-      [34883.94, "Enter Mun SOI"],
-      [40679.93, "Mun periapsis"]
+      [34883.74, "Enter Mun SOI"],
+      [40679.6, "Mun periapsis"]
     ]
   },
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14998.553965625615,
+    "periapsis": 14998.748,
     "events": [
       [87.06, "Engines cut at the target apoapsis"],
       [174.52, "Circularising"],
@@ -97,14 +97,14 @@
       [27729.29, "Correction burn to Mun"],
       [27823.53, "Correction burn to Mun"],
       [27917.79, "Correction burn to Mun"],
-      [34948.76, "Enter Mun SOI"],
-      [40679.99, "Mun periapsis"]
+      [34948.52, "Enter Mun SOI"],
+      [40679.63, "Mun periapsis"]
     ]
   },
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14998.516535806237,
+    "periapsis": 14998.823,
     "events": [
       [99.78, "Engines cut at the target apoapsis"],
       [210.72, "Circularising"],
@@ -116,14 +116,14 @@
       [20008.41, "Correction burn to Mun"],
       [20102.73, "Correction burn to Mun"],
       [20197.07, "Correction burn to Mun"],
-      [27488.67, "Enter Mun SOI"],
-      [33286.62, "Mun periapsis"]
+      [27488.64, "Enter Mun SOI"],
+      [33286.56, "Mun periapsis"]
     ]
   },
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14999.208938023541,
+    "periapsis": 14999.503,
     "events": [
       [84.06, "Engines cut at the target apoapsis"],
       [166.28, "Circularising"],
@@ -135,14 +135,14 @@
       [27526.81, "Correction burn to Mun"],
       [27621.03, "Correction burn to Mun"],
       [27715.27, "Correction burn to Mun"],
-      [34569.33, "Enter Mun SOI"],
-      [40277.31, "Mun periapsis"]
+      [34568.92, "Enter Mun SOI"],
+      [40276.67, "Mun periapsis"]
     ]
   },
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14999.384897136973,
+    "periapsis": 14999.462,
     "events": [
       [93.84, "Engines cut at the target apoapsis"],
       [192.16, "Circularising"],
@@ -154,14 +154,14 @@
       [15925.04, "Correction burn to Mun"],
       [16019.22, "Correction burn to Mun"],
       [16113.42, "Correction burn to Mun"],
-      [23126.43, "Enter Mun SOI"],
-      [28904.36, "Mun periapsis"]
+      [23126.28, "Enter Mun SOI"],
+      [28904.14, "Mun periapsis"]
     ]
   },
   {
     "body": "Mun",
     "kind": "orbit",
-    "periapsis": 14999.47692395057,
+    "periapsis": 14999.771,
     "events": [
       [82.06, "Engines cut at the target apoapsis"],
       [160.42, "Circularising"],
@@ -173,8 +173,8 @@
       [25575.96, "Correction burn to Mun"],
       [25670.24, "Correction burn to Mun"],
       [25764.54, "Correction burn to Mun"],
-      [32512.36, "Enter Mun SOI"],
-      [38194.64, "Mun periapsis"]
+      [32512.1, "Enter Mun SOI"],
+      [38194.21, "Mun periapsis"]
     ]
   }
 ]

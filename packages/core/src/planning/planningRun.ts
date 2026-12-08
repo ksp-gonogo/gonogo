@@ -78,7 +78,6 @@ import {
   type VesselParts,
   type VesselStructure,
   value,
-  WarpMode,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -187,20 +186,6 @@ export type PlanningRun =
 
 /* One line per prediction, tagged for Axiom, giving the wall time and path asks of each pass. */
 const predictionLog = logger.tag("planning:passes");
-/* What became of the asks the contacts wait on, so waiting is told from giving up. */
-const commsLog = logger.tag("planning:comms");
-
-/** How many times the provider is asked how a body turns at one instant, and a contact sweep is made, before the contacts say they were not heard. */
-const ORIENTATION_TRIES = 3;
-const SWEEP_TRIES = 3;
-/** How long the provider has to answer one batch of orientations, so a lost answer across a reconnect cannot hold the contacts for ever. */
-const ORIENTATION_TIMEOUT_MS = 20_000;
-let orientationTimeoutMs = ORIENTATION_TIMEOUT_MS;
-
-/** Sets how long the provider has to answer one batch of orientations, for a test. `undefined` puts back the usual. */
-export function setOrientationTimeoutMs(ms: number | undefined): void {
-  orientationTimeoutMs = ms ?? ORIENTATION_TIMEOUT_MS;
-}
 /** Seconds between the delay samples of a drawn run. */
 const DRAWN_DELAY_SECONDS = 30;
 
@@ -211,8 +196,6 @@ const gridOf =
     orientationGridSeconds(system.body(body)?.rotationPeriod);
 
 const NO_GAPS: readonly ModelGap[] = [];
-/** What planning says in place of a run, and beside one on show, while it holds its predictions for on-rails time warp. */
-export const WARP_HELD = "Paused in time warp";
 /** What the id of a gap starts with when it holds a propagation provider's refusal, in the provider's words. */
 export const PATH_REFUSED = "path-refused-";
 /* Matched by name, so a refusal thrown by another copy of the prediction package is still known for one. */
@@ -268,8 +251,6 @@ interface State {
   flownFor: readonly string[] | undefined;
   /** True while the ready prediction on show was flown for a craft or plan that has changed since, until a prediction for them replaces it. */
   outOfDate: boolean;
-  /** True while the game is in on-rails time warp and planning holds its predictions until warp ends. */
-  warpHeld: boolean;
 }
 
 /**
@@ -364,7 +345,6 @@ const START: State = {
   simulating: undefined,
   flownFor: undefined,
   outOfDate: false,
-  warpHeld: false,
 };
 let state: State = START;
 
@@ -1355,47 +1335,6 @@ export function usePlanningArrival(): Arrival | undefined {
   return reading?.arrival;
 }
 
-/** The burn a run planned for a Transfer step, with `ut` the time it is centred on, on the game's clock. */
-export interface PlanningTransferBurn {
-  ut: number;
-  /** Δv along the craft's path at the burn, in m/s. */
-  prograde: number;
-  /** Δv along the craft's orbit normal at the burn, in m/s. */
-  normal: number;
-  /** Δv away from the body at the burn, in m/s. */
-  radial: number;
-}
-
-/** The burn `run`, which began at game time `startUt`, planned for the Transfer step `stepId`. */
-function transferBurnIn(
-  run: Pick<FramedRun, "transferBurn">,
-  startUt: number,
-  stepId: string,
-): PlanningTransferBurn | undefined {
-  const burn = run.transferBurn;
-  if (burn?.step !== stepId) return undefined;
-  return {
-    ut: startUt + burn.t,
-    prograde: burn.prograde,
-    normal: burn.normal,
-    radial: burn.radial,
-  };
-}
-
-/** {@link transferBurnIn} of the run the planning tiles read. `undefined` without a ready prediction, and for a run that planned no burn for the step. */
-export function usePlanningTransferBurn(
-  stepId: string,
-): PlanningTransferBurn | undefined {
-  const { run, centre, startUt } = usePlanningState();
-  return useMemo(() => {
-    if (run.status !== "ready") return undefined;
-    const reading =
-      run.prediction.runs.find((r) => r.run === centre) ??
-      run.prediction.runs[0];
-    return reading && transferBurnIn(reading, startUt, stepId);
-  }, [run, centre, startUt, stepId]);
-}
-
 /** {@link engineRefusals} of the run the planning tiles read. Empty without a ready prediction. */
 export function usePlanningEngineRefusals(): readonly EngineRefusal[] {
   const { run, centre, steps } = usePlanningState();
@@ -1653,16 +1592,6 @@ export function usePlanningUnflown(): boolean {
     const main = run.prediction.runs[run.prediction.centre];
     return main !== undefined && endedBeforeAStep(main, steps);
   }, [run, steps]);
-}
-
-/**
- * True while the game is in on-rails time warp and planning holds its
- * predictions: the prediction on show, if any, stays, and no new one starts
- * until warp returns to real time or to physics warp. Used by the planning
- * pane's heading and by the Flight Plan tile.
- */
-export function usePlanningWarpHeld(): boolean {
-  return usePlanningState().warpHeld;
 }
 
 /** Whether planning has a prediction client, so a plan not yet predicted is to be. */
@@ -2348,10 +2277,6 @@ function newRound(of: RoundOf) {
     asked: Set<boolean>;
     /* Those not yet answered, each with what says it is no longer wanted. */
     waiting: Map<boolean, () => void>;
-    /* How many times the sweep for the run the tiles read has been made and answered nothing. */
-    failures: number;
-    /* Set once those answered nothing {@link SWEEP_TRIES} times, so the contacts say so in place of waiting. */
-    failed?: boolean;
   }
   /* The runs with a sweep asked for and not yet answered. */
   const awaited = new Set<FramedRun>();
@@ -2372,7 +2297,7 @@ function newRound(of: RoundOf) {
   ): RunSweeps => {
     let kept = runSweeps.get(run);
     if (!kept || kept.heard !== heard) {
-      kept = { heard, asked: new Set(), waiting: new Map(), failures: 0 };
+      kept = { heard, asked: new Set(), waiting: new Map() };
       runSweeps.set(run, kept);
     }
     const found = kept;
@@ -2395,30 +2320,12 @@ function newRound(of: RoundOf) {
     found.waiting.set(reading, asked.drop);
     awaited.add(run);
     void asked.answer.then((answer) => {
-      const wanted = found.waiting.get(reading) === asked.drop;
-      if (wanted) {
+      if (found.waiting.get(reading) === asked.drop) {
         found.waiting.delete(reading);
         if (found.waiting.size === 0) awaited.delete(run);
       }
-      if (sweepsEnded) return;
-      /* A sweep still wanted that answered nothing is asked for again, up to {@link SWEEP_TRIES} times, and then the contacts say it was not heard. A dropped sweep answers nothing too, and is not asked for. */
-      if (!answer) {
-        if (!wanted || !reading) return;
-        found.failures += 1;
-        if (found.failures < SWEEP_TRIES) {
-          found.asked.delete(reading);
-          commsLog.info(
-            `contact sweep answered nothing, asking again (try ${found.failures + 1} of ${SWEEP_TRIES})`,
-          );
-        } else {
-          found.failed = true;
-          commsLog.info(
-            `contact sweep not heard after ${SWEEP_TRIES} tries; the contacts stop waiting`,
-          );
-        }
-        resay?.();
-        return;
-      }
+      /* A sweep that could not be made is not asked for again: the run's contact stays not known. */
+      if (!answer || sweepsEnded) return;
       if (answer.contacts) found.contacts = answer.contacts;
       if (answer.spans) found.spans = answer.spans;
       found.samples =
@@ -2439,13 +2346,10 @@ function newRound(of: RoundOf) {
   /* The contacts of a world that names why it has none, which asks no comms model and is made here. */
   const unswept = new WeakMap<
     FramedRun,
-    {
-      why: "no-model" | "no-stations" | "not-heard";
-      contacts: PlanningContacts;
-    }
+    { why: "no-model" | "no-stations"; contacts: PlanningContacts }
   >();
   const unsweptOf = (
-    why: "no-model" | "no-stations" | "not-heard",
+    why: "no-model" | "no-stations",
     body: string,
     reading: FramedRun,
   ) => {
@@ -2496,12 +2400,6 @@ function newRound(of: RoundOf) {
         placed: NonNullable<PredictionInput["system"]>;
         paths: PathSource;
         asked: Set<string>;
-        /* How many times each instant has been asked for. */
-        tries: Map<string, number>;
-        /* Whether the provider has ever turned any body, so a body it will not turn is told from a provider that answers nothing. */
-        received: boolean;
-        /* Set once an instant has been asked for {@link ORIENTATION_TRIES} times with no answer from the provider at all. */
-        failed: boolean;
         pending: boolean;
         /* Aborted once the prediction it asks for is replaced or stopped, so a lost answer is not asked for after. */
         stop: AbortController;
@@ -2538,11 +2436,9 @@ function newRound(of: RoundOf) {
   };
   /**
    * Whether the provider's orientation is held for every instant the contact
-   * sweep of `tracks` reads. The instants not held are asked for in one batch
-   * for each body, and the contacts are said again when the answer arrives. An
-   * instant the answer lacks is asked for again, up to {@link ORIENTATION_TRIES}
-   * times, and an ask not answered within {@link ORIENTATION_TIMEOUT_MS} counts
-   * as unanswered. One ask is out at a time, so instants found lacking meanwhile are asked
+   * sweep of `tracks` reads. The instants not held are asked for once, in one
+   * batch for each body, and the contacts are said again when they arrive.
+   * One ask is out at a time, so instants found lacking meanwhile are asked
    * for when its answer has come.
    */
   const orientationHeld = (tracks: readonly (readonly TrackPoint[])[]) => {
@@ -2552,76 +2448,7 @@ function newRound(of: RoundOf) {
     if (asking.pending) return false;
     asking.pending = true;
     for (const [body, uts] of Object.entries(missing))
-      for (const ut of uts) {
-        const key = `${body}@${ut}`;
-        asking.asked.add(key);
-        asking.tries.set(key, (asking.tries.get(key) ?? 0) + 1);
-      }
-    const sentAt = Date.now();
-    const tryOf = Math.max(
-      ...Object.entries(missing).flatMap(([body, uts]) =>
-        uts.map((ut) => asking.tries.get(`${body}@${ut}`) ?? 0),
-      ),
-    );
-    const instants = Object.entries(missing)
-      .map(([body, uts]) => `${body} ${uts.length} instants`)
-      .join(", ");
-    /* The provider's turns are taken in, whenever they come, while the prediction they were asked for is the one on screen. */
-    const take = (answer: Awaited<ReturnType<typeof loadOrientations>>) => {
-      if (orientationAsk !== asking || !system) return false;
-      if (Object.keys(answer).length === 0) return false;
-      asking.received = true;
-      asking.failed = false;
-      system = system.withOrientations(answer);
-      sweepRound?.orientations(answer);
-      return true;
-    };
-    const settle = (
-      answer: Awaited<ReturnType<typeof loadOrientations>>,
-      why: string,
-    ) => {
-      asking.pending = false;
-      if (orientationAsk !== asking || !system) return;
-      if (take(answer))
-        commsLog.info(
-          `orientation answered after ${((Date.now() - sentAt) / 1000).toFixed(1)} seconds (try ${tryOf})`,
-        );
-      /* An instant still lacking is asked for again, until it has been asked for as many times as allowed. */
-      let again = false;
-      let gaveUp = false;
-      for (const [body, uts] of Object.entries(missing))
-        for (const ut of uts) {
-          if (system.hasOrientationAt(body, ut)) continue;
-          const key = `${body}@${ut}`;
-          if ((asking.tries.get(key) ?? 0) < ORIENTATION_TRIES) {
-            asking.asked.delete(key);
-            again = true;
-            continue;
-          }
-          if (asking.received || asking.failed) continue;
-          asking.failed = true;
-          gaveUp = true;
-        }
-      if (again)
-        commsLog.info(
-          `orientation ask ${why}, asking again (try ${tryOf + 1} of ${ORIENTATION_TRIES}): ${instants}`,
-        );
-      if (gaveUp)
-        commsLog.info(
-          `orientation not heard after ${ORIENTATION_TRIES} tries; the contacts stop waiting`,
-        );
-      resay?.();
-    };
-    let answered = false;
-    const timer = setTimeout(() => {
-      if (answered) return;
-      answered = true;
-      settle(
-        {},
-        `unanswered after ${Math.round(orientationTimeoutMs / 1000)} seconds`,
-      );
-    }, orientationTimeoutMs);
-    /* A timed-out ask is not withdrawn: its answer is still taken when it comes, so the contacts need not wait on the ask sent after it. */
+      for (const ut of uts) asking.asked.add(`${body}@${ut}`);
     loadOrientations(
       asking.placed,
       asking.paths,
@@ -2629,24 +2456,16 @@ function newRound(of: RoundOf) {
       asking.stop.signal,
     ).then(
       (answer) => {
-        if (answered) {
-          if (take(answer)) {
-            commsLog.info(
-              `orientation answered late, after ${((Date.now() - sentAt) / 1000).toFixed(1)} seconds (try ${tryOf})`,
-            );
-            resay?.();
-          }
-          return;
-        }
-        answered = true;
-        clearTimeout(timer);
-        settle(answer, "answered nothing");
+        asking.pending = false;
+        if (orientationAsk !== asking || !system) return;
+        system = system.withOrientations(answer);
+        sweepRound?.orientations(answer);
+        resay?.();
       },
       () => {
-        if (answered) return;
-        answered = true;
-        clearTimeout(timer);
-        settle({}, "answered nothing");
+        asking.pending = false;
+        if (orientationAsk !== asking) return;
+        resay?.();
       },
     );
     return false;
@@ -2760,17 +2579,12 @@ function newRound(of: RoundOf) {
       !asHeard ||
       askedFor(reading) ||
       (orientationHeld([reading.track]) && answeredFor(reading.track));
-    const sweptOf = (r: FramedRun, c: NonNullable<typeof comms>) => {
-      if (typeof c.world === "string") return unsweptOf(c.world, c.body, r);
-      if (orientationAsk?.failed) return unsweptOf("not-heard", c.body, r);
-      if (!heard) return undefined;
-      const found = sweepsOf(r, c.world, c.inputs, true);
-      return (
-        found.contacts ??
-        (found.failed ? unsweptOf("not-heard", c.body, r) : undefined)
-      );
-    };
-    const swept = !reading || !comms ? undefined : sweptOf(reading, comms);
+    const swept =
+      !heard || !reading || !comms
+        ? undefined
+        : typeof comms.world === "string"
+          ? unsweptOf(comms.world, comms.body, reading)
+          : sweepsOf(reading, comms.world, comms.inputs, true).contacts;
     if (swept && reading) onSwept?.(reading, swept);
     const others = drawn.filter((r) => r !== reading);
     const lacking =
@@ -3284,9 +3098,6 @@ function newRound(of: RoundOf) {
               placed: placed.system,
               paths,
               asked: new Set(),
-              tries: new Map(),
-              received: false,
-              failed: false,
               pending: false,
               stop: asks,
             }
@@ -4189,7 +4000,6 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   let key: string | undefined;
   let endRound: (() => void) | undefined;
   const settle = new Settle(() => look());
-  let warpHeld = false;
   const models = watchModels(watch, FLIGHT_TOPICS, () => look());
   const biomes = watchBiomes(watch, () => look());
   const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
@@ -4229,47 +4039,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     publish(held.output);
   };
 
-  /*
-   * A round asks the game for readings it answers late while on-rails warp
-   * backs its socket up, so none is flown meanwhile. A round in flight is let
-   * go, the key is forgotten so the next look flies a fresh one, and the run on
-   * show stays.
-   */
-  const hold = () => {
-    settle.stop();
-    endRound?.();
-    endRound = undefined;
-    choose = undefined;
-    key = undefined;
-    if (!state.warpHeld) set({ warpHeld: true });
-    if (state.simulating) set({ simulating: undefined });
-    if (state.run.status === "running") set({ run: { status: "none" } });
-    if (state.run.status === "none")
-      publish({
-        startUt: 0,
-        endUt: 0,
-        samples: NO_SAMPLES,
-        noTimeline: WARP_HELD,
-      });
-  };
-
   const look = () => {
     if (stopped) return;
-    if (warpHeld) {
-      hold();
-      return;
-    }
-    if (state.warpHeld) {
-      set({ warpHeld: false });
-      /* A run on show was left alone, and the words that stood in place of an empty timeline are taken down. */
-      if (state.run.status === "none")
-        publish({
-          startUt: 0,
-          endUt: 0,
-          samples: NO_SAMPLES,
-          noTimeline: "No simulated run",
-        });
-    }
     const { orbit, orbitAt, parts, model, structure, bodies, identity } = heard;
     const from =
       state.from !== undefined && state.from > (orbitAt ?? 0)
@@ -4548,29 +4319,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
             ) as FlightHeard[K]);
       resay?.();
     };
-  const hearWarp = (
-    payload: unknown,
-    _validAt: number | undefined,
-    current: boolean,
-  ) => {
-    if (!current) return;
-    const warp =
-      payload == null
-        ? undefined
-        : (wrapTopicPayload("time.warp" as never, payload as never) as {
-            warpRate?: unknown;
-            warpMode?: unknown;
-          });
-    const rate = num(warp?.warpRate);
-    const next =
-      warp?.warpMode === WarpMode.High && rate !== undefined && rate > 1;
-    if (next === warpHeld) return;
-    warpHeld = next;
-    look();
-  };
   models.start();
   const releases = [
-    watch("time.warp", hearWarp),
     watch("vessel.orbit", hear("vessel.orbit", "orbit")),
     watch("vessel.parts", hear("vessel.parts", "parts")),
     watch("vessel.flightModel", hear("vessel.flightModel", "model")),
@@ -4632,7 +4382,6 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       balance: undefined,
       simulating: undefined,
       outOfDate: false,
-      warpHeld: false,
     });
   };
 }

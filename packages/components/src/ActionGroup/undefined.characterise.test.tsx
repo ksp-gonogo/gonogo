@@ -172,10 +172,10 @@ describe("ActionGroup: the absence gates", () => {
 });
 
 describe("ActionGroup (Stage): the one group whose absence gate does not block the command", () => {
-  it("with no vessel.structure still commands a stage on click", async () => {
+  it("reads NULL_DISPLAY off an absent vessel.structure yet still commands a stage on click", async () => {
     const { fixture, commandHandler } = mount("Stage", "ag-stage");
 
-    const toggle = screen.getByRole("button", { name: "Stage" });
+    const toggle = screen.getByRole("button", { name: "Toggle Stage" });
     expect(toggle.textContent).toBe(NULL_DISPLAY);
 
     act(() => {

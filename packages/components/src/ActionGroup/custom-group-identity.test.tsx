@@ -163,7 +163,8 @@ describe("custom action group identity", () => {
     renderWidget(fixture, "Stage");
     emitCustomStage(true);
 
-    await user.click(await screen.findByRole("button", { name: "Stage" }));
+    await screen.findByText("3");
+    await user.click(screen.getByRole("button", { name: /toggle/i }));
 
     await waitFor(() => {
       expect(fixture.transport.sentCommands.map((c) => c.command)).toContain(

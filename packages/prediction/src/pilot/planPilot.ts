@@ -47,7 +47,6 @@ import type {
   PlanStep,
   PredictionBody,
   PredictionSystem,
-  TransferBurn,
 } from "../types";
 import { amount } from "./inputs";
 import {
@@ -281,18 +280,6 @@ function horizon(s: PilotState, hand: HandSlack): PilotCommand["attitude"] {
   };
 }
 
-/** The command on a coast to a burn that starts at `start`: nothing steers the craft until it is time to turn it to `attitude`. */
-function awaitBurn(
-  t: number,
-  start: number,
-  attitude: PilotCommand["attitude"],
-): PilotCommand {
-  const turnAt = start - TURN;
-  return t < turnAt
-    ? { throttle: 0, holdFor: turnAt - t }
-    : { throttle: 0, attitude, holdFor: start - t };
-}
-
 /** The state the plan's pilot is asked with on a landing under parachutes: whether the next stage to fire opens one. */
 export type LandingState = PilotState & { parachutesNext?: boolean };
 
@@ -353,8 +340,6 @@ class PlanRun implements PilotRun, HearsTouchdown {
   private lastCorrection: number | undefined;
   /** The correction the pilot did not fly, because it was no smaller than the last. */
   declinedCorrection: DeclinedCorrection | undefined;
-  /** The burn planned for the transfer, once it is planned. */
-  transferBurn: TransferBurn | undefined;
   private descentNoted = false;
   private lastStaged = Number.NEGATIVE_INFINITY;
   private launched = false;
@@ -1552,7 +1537,11 @@ class PlanRun implements PilotRun, HearsTouchdown {
     if (b.kind === "planning") {
       /* A spent stage is dropped first, so the burn is reckoned with the engine that will fly it. */
       if (s.availableThrust <= 0 && s.enginesAhead)
-        return { throttle: 0, stage: this.spentStage(s) };
+        return {
+          throttle: 0,
+          attitude: prograde,
+          stage: this.spentStage(s),
+        };
       const goal = system.body(target);
       const around = search.stateAbout(target, s.t);
       if (!goal || !around || s.availableThrust <= 0) {
@@ -1588,22 +1577,20 @@ class PlanRun implements PilotRun, HearsTouchdown {
         return { throttle: 0 };
       }
       const start = plan.at - burnTime(plan.dv) / 2;
-      this.transferBurn = {
-        step: transfer.id,
-        t: plan.at,
-        prograde: plan.prograde,
-        normal: plan.normal,
-        radial: plan.radial,
-      };
       this.beyond = { kind: "waiting", plan, start };
-      return this.onward(s);
+      return {
+        throttle: 0,
+        attitude: { kind: "direction", direction: normalize(plan.burn) },
+        holdFor: start - s.t,
+      };
     }
     if (b.kind === "waiting") {
       if (s.t < b.start)
-        return awaitBurn(s.t, b.start, {
-          kind: "direction",
-          direction: normalize(b.plan.burn),
-        });
+        return {
+          throttle: 0,
+          attitude: { kind: "direction", direction: normalize(b.plan.burn) },
+          holdFor: b.start - s.t,
+        };
       this.underWay(s.t, `Transfer burn to ${target}`);
       this.beyond = { kind: "burning", plan: b.plan };
       return this.onward(s);
@@ -1633,7 +1620,12 @@ class PlanRun implements PilotRun, HearsTouchdown {
       defaultQuantity(TRANSFER, "arrivalPeriapsis", "m");
     const lookAhead = (plan: TransferPlan) => 2 * (plan.arrivalAt - plan.at);
     if (b.kind === "settling") {
-      if (s.t < b.until) return { throttle: 0, holdFor: b.until - s.t };
+      if (s.t < b.until)
+        return {
+          throttle: 0,
+          attitude: prograde,
+          holdFor: b.until - s.t,
+        };
       const here = { pos: s.position, vel: s.velocity };
       /*
        * A path that meets the target out of its plane, as one from a parking
@@ -1797,7 +1789,11 @@ class PlanRun implements PilotRun, HearsTouchdown {
         this.finished = true;
         return { throttle: 0 };
       }
-      return { throttle: 0, holdFor: late - s.t };
+      return {
+        throttle: 0,
+        attitude: prograde,
+        holdFor: late - s.t,
+      };
     }
     if (b.kind === "arrived") {
       if (this.landBack) {
@@ -1807,7 +1803,11 @@ class PlanRun implements PilotRun, HearsTouchdown {
       if (!this.capture && !this.land) {
         /* With nothing more to do at the target, the run ends as the craft passes its periapsis. */
         if (s.timeToPeriapsis !== undefined && s.timeToPeriapsis > 1e-3)
-          return { throttle: 0, holdFor: s.timeToPeriapsis };
+          return {
+            throttle: 0,
+            attitude: retrograde,
+            holdFor: s.timeToPeriapsis,
+          };
         this.finished = true;
         return { throttle: 0 };
       }
@@ -1821,7 +1821,11 @@ class PlanRun implements PilotRun, HearsTouchdown {
     }
     if (b.kind === "capturing") {
       if (s.t < b.start && !b.burning)
-        return awaitBurn(s.t, b.start, retrograde);
+        return {
+          throttle: 0,
+          attitude: retrograde,
+          holdFor: b.start - s.t,
+        };
       if (!b.burning) this.underWay(s.t, `Capture burn at ${target}`);
       b.burning = true;
       /* The burn circularises: it ends once the craft is no faster than a circle at its height needs. */
@@ -1899,7 +1903,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
         const until = (b.outward ? s.timeToApoapsis : s.timeToPeriapsis) ?? 0;
         const lead = burnTime(rounding) / 2;
         if (until > lead + 1e-3)
-          return awaitBurn(s.t, s.t + until - lead, along);
+          return { throttle: 0, attitude: along, holdFor: until - lead };
         this.underWay(s.t, `Orbit burn at ${target}`);
         this.beyond = {
           kind: "reshaping",
@@ -1939,7 +1943,8 @@ class PlanRun implements PilotRun, HearsTouchdown {
     }
     if (b.kind === "passing") {
       /* Nothing is flown at the target: the craft coasts through its sphere and out. */
-      if (s.body === target) return { throttle: 0, holdFor: FOLLOW_LIMIT };
+      if (s.body === target)
+        return { throttle: 0, attitude: prograde, holdFor: FOLLOW_LIMIT };
       if (s.body !== this.body.name) {
         this.halt(
           s.t,
@@ -2011,7 +2016,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
         );
         const least = (s.altitude - depth) / Math.max(fastest, 1);
         if (least > ENTRY_LEAD)
-          return { throttle: 0, holdFor: least - ENTRY_LEAD };
+          return { throttle: 0, attitude, holdFor: least - ENTRY_LEAD };
         /* Close to the air, everything under the parachute stage is dropped. */
         if (s.parachutesAhead && !chuteNext && s.stage > 0 && cooled) {
           this.lastStaged = s.t;

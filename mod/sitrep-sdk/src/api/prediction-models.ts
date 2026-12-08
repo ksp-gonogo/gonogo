@@ -1014,28 +1014,6 @@ export interface PredictionEnvironment {
   stefanBoltzmann: number;
   /** Each body's figures, by name. A body with none is taken to have no known surroundings. */
   bodies: Readonly<Record<string, PredictionBodyThermal>>;
-  /**
-   * The craft's own shape as a game's life support measures it in flight.
-   * Present, the temperature off the home body's ground is the craft's own: it
-   * radiates from `surfaceArea` what it absorbs of the star's light over
-   * `solarCrossSection` and of the body's reflected light and heat over
-   * `bodyCrossSection`, against the air's temperature inside the air and the
-   * temperature of empty space outside it, with the body's light and heat
-   * worked out from the body's figures in the prediction's system. Absent,
-   * or where a figure that needs is not known (inside the air, the body's
-   * `airDensity`), the surroundings are the black body above, as a game's
-   * planner has them.
-   */
-  craft?: {
-    /** The area in m² the craft shows the star, weighted by how well its parts absorb. */
-    solarCrossSection: number;
-    /** The area in m² the craft shows the body below, weighted the same way. */
-    bodyCrossSection: number;
-    /** The craft's whole radiating surface in m². */
-    surfaceArea: number;
-    /** How well the craft radiates, from 0 to 1. */
-    emissivity: number;
-  };
 }
 
 /**
@@ -1057,8 +1035,6 @@ export interface PredictionBodyThermal {
   airAltitude?: readonly number[];
   /** The air's temperature in kelvin at each of `airAltitude`, as the game's own temperature curve for the body gives it, with no time of day or latitude in it. A craft inside the air has its surroundings' temperature mixed toward this. */
   airTemperature?: readonly number[];
-  /** The air's density in kg/m³ at each of `airAltitude`. Inside the air it thins the star's light and the body's light and heat that reach a craft of known shape. Absent for a body with no air, or where the game's figures were not read. */
-  airDensity?: readonly number[];
 }
 
 /**

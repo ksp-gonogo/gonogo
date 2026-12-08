@@ -1,5 +1,4 @@
 import type {
-  PredictionBodyThermal,
   PredictionCondition,
   PredictionConsequence,
   PredictionControlRule,
@@ -16,7 +15,6 @@ import type {
   PredictionResourceRate,
   PredictionSwitch,
 } from "@ksp-gonogo/sitrep-sdk";
-import { solarAirFactor } from "./heating";
 import type { LiveCraft } from "./liveCraft";
 import {
   add,
@@ -34,11 +32,6 @@ import { PartState } from "./partState";
 import { amount, count as numberOf, text as textOf } from "./pilot/inputs";
 import { TurnKeeper } from "./resourceTurns";
 import { settleSource } from "./settle";
-import {
-  type CraftGeometry,
-  densityThermalLerp,
-  temperatureWithGeometry,
-} from "./thermal";
 import type {
   ControlBand,
   CraftPart,
@@ -67,14 +60,6 @@ export interface StarSight {
   /** The light at the craft against the launch body's distance from the star, which is 1. */
   light: number;
 }
-
-/** The light the body below reflects at the craft and the heat it gives off there, each in W/m², as the game works them out at a step. `undefined` where the body's figures are not known. */
-export type BodyHeatAt = (
-  step: ModelStep,
-) => { albedo: number; emissive: number } | undefined;
-
-/** The home body's sea-level density the game measures sunlight through air against when the home body has none, in kg/m³. */
-const HOME_DENSITY_WITHOUT_AIR = 1.225;
 
 /** What the models see of the run at one step. */
 export interface ModelStep {
@@ -378,11 +363,6 @@ export class ModelRun {
   private warmed: { from: ModelStep; to: ModelStep } | undefined;
   /* The points of each body's air temperature curve, by the body's name. */
   private readonly airCurves = new Map<string, { x: number; y: number }[]>();
-  private readonly densityCurves = new Map<
-    string,
-    { x: number; y: number }[]
-  >();
-  private bodyHeat: { at: BodyHeatAt; spaceTemperature: number } | undefined;
   /* The stores each process key stands for, by the step's biome and then the key. */
   private readonly storesNamed = new Map<
     string | undefined,
@@ -1784,11 +1764,9 @@ export class ModelRun {
    * elsewhere on a body with air they are that air; otherwise a black body in
    * the star's light, the light the body reflects and the body's own heat,
    * mixed with the air's temperature by how far up the air the craft is while
-   * it is inside it. Where the environment gives the craft's own shape, the
-   * craft's temperature off the home body's ground is worked from that shape
-   * instead, as the game's life support does in flight. A step with no star or
-   * no figures for its body stays without one. The temperature is worked out
-   * for each step as it is, with no smoothing.
+   * it is inside it. A step with no star or no figures for its body stays
+   * without one. The temperature is worked out for each step as it is, with no
+   * smoothing.
    */
   private withTemperature(step: ModelStep): ModelStep {
     const env = this.environment;
@@ -1807,13 +1785,11 @@ export class ModelRun {
       return { ...step, temperature: env.survivalTemperature };
     const body = env.bodies[step.body];
     if (!body) return step;
-    if (step.landed && !env.craft && body.surfaceTemperature !== undefined)
+    if (step.landed && body.surfaceTemperature !== undefined)
       return { ...step, temperature: body.surfaceTemperature };
     const star = step.star;
     if (!star || step.up === undefined || step.bodyRadius === undefined)
       return step;
-    const shaped = env.craft && this.shapedTemperature(step, env, env.craft);
-    if (shaped !== undefined) return { ...step, temperature: shaped };
     const sun = star.shadowed
       ? 0
       : env.starFlux * (env.starFluxDistance / star.distance) ** 2;
@@ -1830,7 +1806,13 @@ export class ModelRun {
       env.backgroundFlux;
     const blackBody = (total / env.stefanBoltzmann) ** 0.25;
     /* Inside the air the game mixes in the body's own air temperature by the share of the air's depth the craft has climbed. */
-    const air = this.airTemperatureAt(step, body);
+    let curve = this.airCurves.get(step.body);
+    if (!curve && body.airAltitude && body.airTemperature) {
+      const temperatures = body.airTemperature;
+      curve = body.airAltitude.map((x, i) => ({ x, y: temperatures[i] }));
+      this.airCurves.set(step.body, curve);
+    }
+    const air = curve ? interpolate(curve, step.altitude) : step.airTemperature;
     const climbed =
       body.atmosphereDepth > 0 && air !== undefined
         ? clamp(step.altitude / body.atmosphereDepth, 0, 1)
@@ -1840,116 +1822,6 @@ export class ModelRun {
         ? air * (1 - climbed) + blackBody * climbed
         : blackBody;
     return { ...step, temperature };
-  }
-
-  /**
-   * The craft's own temperature at the step, as the game's life support works
-   * it out in flight (`VesselData.EvaluateEnvironment`):
-   * `Sim.TemperatureWithGeometry` over the star's light, thinned inside the air by `Sim.AtmosphereFactor`,
-   * and the body's light and heat from the game's `GetAtmoThermalStats`,
-   * thinned inside the air by `Sim.CalculateDensityThermalLerp`. `undefined`
-   * where the craft's shape has no area, as the life support then falls back to its
-   * surroundings' temperature, and where a figure it needs is not known.
-   */
-  private shapedTemperature(
-    step: ModelStep,
-    env: PredictionEnvironment,
-    craft: CraftGeometry,
-  ): number | undefined {
-    const star = step.star;
-    const body = env.bodies[step.body];
-    const heat = this.bodyHeat;
-    if (
-      !star ||
-      !body ||
-      !heat ||
-      step.up === undefined ||
-      step.bodyRadius === undefined ||
-      !(craft.surfaceArea > 0) ||
-      !(craft.solarCrossSection >= 0) ||
-      !(craft.bodyCrossSection >= 0)
-    )
-      return undefined;
-    const stats = heat.at(step);
-    if (!stats) return undefined;
-    const inAir =
-      body.atmosphereDepth > 0 && step.altitude < body.atmosphereDepth;
-    let solar = star.shadowed
-      ? 0
-      : env.starFlux * (env.starFluxDistance / star.distance) ** 2;
-    let { albedo, emissive } = stats;
-    let background = heat.spaceTemperature;
-    if (inAir) {
-      const density = this.airDensity(step.body, body, Math.abs(step.altitude));
-      const air = this.airTemperatureAt(step, body);
-      const home = env.bodies[env.homeBody];
-      /* CelestialBody.GetSolarPowerFactor reads the home body's sea-level density, or 1.225 where the home body has no air. */
-      const homeDensity =
-        home && home.atmosphereDepth > 0
-          ? home.airDensity?.[0]
-          : HOME_DENSITY_WITHOUT_AIR;
-      if (
-        density === undefined ||
-        air === undefined ||
-        homeDensity === undefined
-      )
-        return undefined;
-      if (density > 0)
-        solar *= solarAirFactor(
-          dot(step.up, star.direction),
-          density,
-          (step.bodyRadius / body.atmosphereDepth) * -Math.log(1e-6),
-          homeDensity,
-        );
-      const thinned = densityThermalLerp(density);
-      albedo *= thinned;
-      emissive *= thinned;
-      background = air;
-    }
-    return temperatureWithGeometry(
-      craft,
-      { solar, albedo, body: emissive },
-      background,
-      env.stefanBoltzmann,
-    );
-  }
-
-  /** The air's density at `altitude` about `name` from the environment's curve, `undefined` where the curve was not given. */
-  private airDensity(
-    name: string,
-    body: PredictionBodyThermal,
-    altitude: number,
-  ): number | undefined {
-    let curve = this.densityCurves.get(name);
-    if (!curve && body.airAltitude && body.airDensity) {
-      const densities = body.airDensity;
-      if (densities.length !== body.airAltitude.length) return undefined;
-      curve = body.airAltitude.map((x, i) => ({ x, y: densities[i] }));
-      this.densityCurves.set(name, curve);
-    }
-    return curve ? interpolate(curve, altitude) : undefined;
-  }
-
-  /** The air's temperature at the step's height, from the environment's curve or else the flight model's. */
-  private airTemperatureAt(
-    step: ModelStep,
-    body: PredictionBodyThermal,
-  ): number | undefined {
-    let curve = this.airCurves.get(step.body);
-    if (!curve && body.airAltitude && body.airTemperature) {
-      const temperatures = body.airTemperature;
-      curve = body.airAltitude.map((x, i) => ({ x, y: temperatures[i] }));
-      this.airCurves.set(step.body, curve);
-    }
-    return curve ? interpolate(curve, step.altitude) : step.airTemperature;
-  }
-
-  /**
-   * Gives the run the light and heat of the body below a craft at a step, with
-   * the temperature of empty space, which a craft of known shape is warmed by.
-   */
-  heatFrom(at: BodyHeatAt, spaceTemperature: number): void {
-    this.bodyHeat = { at, spaceTemperature };
   }
 
   /** The multiple of a recipe's rate one factor allows: 0 or 1 for a condition, the kelvin outside the band for a temperature difference. */

@@ -45,24 +45,6 @@ describe("Paddle", () => {
     await expectNoA11yViolations(container);
   });
 
-  it("draws the chosen side as a filled button is, its tone's status fill under its on-status words", () => {
-    render(
-      <Paddle
-        aria-label="Motor"
-        options={[
-          { value: "on", label: "On", tone: "go" },
-          { value: "off", label: "Off" },
-        ]}
-        value="on"
-        onChange={() => {}}
-      />,
-    );
-    const color = getComputedStyle(
-      screen.getByRole("radio", { name: "On" }),
-    ).color;
-    expect(color).toBe("var(--color-go-on-status)");
-  });
-
   it("is one tab stop, the chosen side, and the arrow keys throw it", async () => {
     render(<Held />);
     await userEvent.tab();

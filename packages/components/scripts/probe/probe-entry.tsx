@@ -35,7 +35,6 @@ import {
 import { BufferedDataSource, MemoryStore } from "@ksp-gonogo/data";
 import type { PathSource } from "@ksp-gonogo/prediction";
 import { type Meta, splitRawFieldSubtopic } from "@ksp-gonogo/sitrep-sdk";
-import type { SpanFlyer } from "@ksp-gonogo/sitrep-sdk/spine";
 import { MockDataSource, makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { WidgetAtTileSize } from "@ksp-gonogo/ui";
 import {
@@ -206,25 +205,6 @@ export interface StreamFixtureBlock {
 /** How long after the provider's last answer a scene may still send it another ask, in milliseconds. */
 const PATHS_QUIET_MS = 600;
 
-/** Asks out to the scene's propagation provider and its span flyer, and when the last came back. */
-const asks = { asked: false, out: 0, lastAnswerAt: 0 };
-
-(window as unknown as { __probePathsQuiet?: () => boolean }).__probePathsQuiet =
-  () =>
-    !asks.asked ||
-    (asks.out === 0 && performance.now() - asks.lastAnswerAt > PATHS_QUIET_MS);
-
-async function counted<T>(answer: () => Promise<T>): Promise<T> {
-  asks.asked = true;
-  asks.out++;
-  try {
-    return await answer();
-  } finally {
-    asks.out--;
-    asks.lastAnswerAt = performance.now();
-  }
-}
-
 /**
  * The scene's propagation provider with each ask counted out and back, and
  * `window.__probePathsQuiet` saying whether the scene has stopped asking it.
@@ -238,15 +218,26 @@ function watchedPaths(source: PathSource): PathSource {
    * this it was taken with some spans joined and others not, by how fast the
    * machine was.
    */
+  let out = 0;
+  let asked = false;
+  let lastAnswerAt = 0;
+  (
+    window as unknown as { __probePathsQuiet?: () => boolean }
+  ).__probePathsQuiet = () =>
+    !asked || (out === 0 && performance.now() - lastAnswerAt > PATHS_QUIET_MS);
   return {
     ...source,
-    paths: (pathAsks) => counted(() => source.paths(pathAsks)),
+    paths: async (asks) => {
+      asked = true;
+      out++;
+      try {
+        return await source.paths(asks);
+      } finally {
+        out--;
+        lastAnswerAt = performance.now();
+      }
+    },
   };
-}
-
-/** The scene's span flyer with each span counted out and back, as {@link watchedPaths} counts the provider's asks. */
-function watchedSpans(flyer: SpanFlyer): SpanFlyer {
-  return (ask) => counted(() => flyer(ask));
 }
 
 /**
@@ -555,15 +546,11 @@ async function mountInto(
           ? { paths: refusingPaths(streamBlock.pathsRefused) }
           : {}),
         pathsThrough: watchedPaths,
-        spansFlown: true,
-        spansThrough: watchedSpans,
       })
     : payload.series
       ? setupStreamFixture({
           pinnedUt: seriesPinnedUt,
           pathsThrough: watchedPaths,
-          spansFlown: true,
-          spansThrough: watchedSpans,
         })
       : undefined;
   state.stream = streamFixture;

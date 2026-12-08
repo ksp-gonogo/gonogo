@@ -1,6 +1,33 @@
 {
   "entries": [
     {
+      "detector": "R2",
+      "file": "<span registry>",
+      "symbol": "vessel.dock",
+      "kind": "reckoning",
+      "row": "H02",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.dock"
+    },
+    {
+      "detector": "R2",
+      "file": "<span registry>",
+      "symbol": "vessel.flight",
+      "kind": "reckoning",
+      "row": "H03",
+      "subtask": "S10",
+      "note": "Conic span model of vessel.flight"
+    },
+    {
+      "detector": "R2",
+      "file": "<span registry>",
+      "symbol": "vessel.target",
+      "kind": "reckoning",
+      "row": "H01",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.target"
+    },
+    {
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/media/capture-clock.ts",
       "symbol": "captureUtStamper",
@@ -55,6 +82,60 @@
       "note": "Places a comms peer at a time by Kepler"
     },
     {
+      "detector": "R1",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "conicFlightModel",
+      "kind": "reckoning",
+      "row": "H03",
+      "subtask": "S10",
+      "note": "Conic span model of vessel.flight"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "conicFlightModel",
+      "kind": "reckoning",
+      "row": "H03",
+      "subtask": "S10",
+      "note": "Conic span model of vessel.flight"
+    },
+    {
+      "detector": "R1",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "linearDockModel",
+      "kind": "reckoning",
+      "row": "H02",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.dock"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "linearDockModel",
+      "kind": "reckoning",
+      "row": "H02",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.dock"
+    },
+    {
+      "detector": "R1",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "linearTargetModel",
+      "kind": "reckoning",
+      "row": "H01",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.target"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/core-span-models.ts",
+      "symbol": "linearTargetModel",
+      "kind": "reckoning",
+      "row": "H01",
+      "subtask": "S10",
+      "note": "Linear span model of vessel.target"
+    },
+    {
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/delay-estimate.ts",
       "symbol": "estimateOneWayDelaySeconds",
@@ -80,6 +161,15 @@
       "row": "H26",
       "subtask": "none",
       "note": "An impact point on a path nobody has flown"
+    },
+    {
+      "detector": "R4",
+      "file": "mod/sitrep-sdk/src/spine/kepler-reckoning.ts",
+      "symbol": "advanceByVelocity",
+      "kind": "reckoning",
+      "row": "H10",
+      "subtask": "S10",
+      "note": "Advances a position on its velocity"
     },
     {
       "detector": "R3",
@@ -263,6 +353,15 @@
     },
     {
       "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/span-paths.ts",
+      "symbol": "flush",
+      "kind": "reckoning",
+      "row": "H03",
+      "subtask": "S10",
+      "note": "The conic span model asks the provider for its places"
+    },
+    {
+      "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/state-at-epoch.ts",
       "symbol": "seedAtEpoch",
       "kind": "reckoning",
@@ -279,6 +378,33 @@
       "row": "H14",
       "subtask": "S11",
       "note": "Places a catalogue craft on its orbit at a time"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/timeline-store.ts",
+      "symbol": "interpolatedRead",
+      "kind": "reckoning",
+      "row": "H37",
+      "subtask": "S10",
+      "note": "Reads a value interpolated between samples"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/timeline-store.ts",
+      "symbol": "lerpFieldValue",
+      "kind": "reckoning",
+      "row": "H37",
+      "subtask": "S10",
+      "note": "Interpolates a field between samples"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/timeline-store.ts",
+      "symbol": "lerpPayload",
+      "kind": "reckoning",
+      "row": "H37",
+      "subtask": "S10",
+      "note": "Interpolates a payload between samples"
     },
     {
       "detector": "R3",

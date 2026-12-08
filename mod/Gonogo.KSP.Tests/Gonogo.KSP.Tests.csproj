@@ -233,7 +233,6 @@
     <Compile Include="..\Gonogo.KSP\BalanceRounding.cs" />
     <Compile Include="..\Gonogo.KSP\VesselResourceNames.cs" />
     <Compile Include="..\Gonogo.KSP\VesselResourceTotals.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
-    <Compile Include="..\Gonogo.KSP\StageResources.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Include="..\Gonogo.KSP\VariantMeshRule.cs" />
     <Compile Include="..\Gonogo.KSP\MeshReduction.cs" />
     <Compile Include="..\Gonogo.KSP\PartTreeRules.cs" />
@@ -380,7 +379,6 @@
     <Compile Remove="Localisation\GameNameTests.cs" />
     <Compile Remove="Localisation\PartActionTextTests.cs" />
     <Compile Remove="VesselResourceTotalsTests.cs" />
-    <Compile Remove="StageResourcesTests.cs" />
     <Compile Remove="OrbitTruthFrameTests.cs" />
     <Compile Remove="OrbitKnowledgeTests.cs" />
     <Compile Remove="DevTools\DevCommsOverrideModeTests.cs" />
@@ -485,7 +483,6 @@
     <Compile Include="Localisation\GameNameTests.cs" />
     <Compile Include="Localisation\PartActionTextTests.cs" />
     <Compile Include="VesselResourceTotalsTests.cs" />
-    <Compile Include="StageResourcesTests.cs" />
     <Compile Include="OrbitTruthFrameTests.cs" />
     <Compile Include="OrbitKnowledgeTests.cs" />
     <Compile Include="DevTools\DevCommsOverrideModeTests.cs" />
@@ -735,7 +732,7 @@
   </Target>
 
   <Target Name="WarnIfKspManagedMissing" BeforeTargets="Build" Condition="'$(KspManagedAvailable)' != 'true'">
-    <Warning Text="Assembly-CSharp.dll not found under KspManaged=$(KspManaged): these test files name the game's own types and were NOT COMPILED: ActiveVessel\DeadActiveVesselTests.cs, Localisation\GameNameTests.cs, Localisation\PartActionTextTests.cs, CurrencyDelay\DerivedCurrencyWithholdingTests.cs, CommsLinkLaneScopeTests.cs, DevTools\DevCommsOverrideModeTests.cs, OrbitKnowledgeTests.cs, OrbitTruthFrameTests.cs, StageResourcesTests.cs, VesselResourceTotalsTests.cs; nor were the sources they test, ..\Gonogo.KSP\PartActionText.cs, ..\Gonogo.KSP\PlanFrame.cs, ..\Gonogo.KSP\StageResources.cs and ..\Gonogo.KSP\VesselResourceTotals.cs; nor every file under CurrencyDelay (but the ones that need no game type), SilenceTracking, Comms, CommandCentres, Career, Robotics and Settings." />
+    <Warning Text="Assembly-CSharp.dll not found under KspManaged=$(KspManaged): these test files name the game's own types and were NOT COMPILED: ActiveVessel\DeadActiveVesselTests.cs, Localisation\GameNameTests.cs, Localisation\PartActionTextTests.cs, CurrencyDelay\DerivedCurrencyWithholdingTests.cs, CommsLinkLaneScopeTests.cs, DevTools\DevCommsOverrideModeTests.cs, OrbitKnowledgeTests.cs, OrbitTruthFrameTests.cs, VesselResourceTotalsTests.cs; nor were the sources they test, ..\Gonogo.KSP\PartActionText.cs, ..\Gonogo.KSP\PlanFrame.cs and ..\Gonogo.KSP\VesselResourceTotals.cs; nor every file under CurrencyDelay (but the ones that need no game type), SilenceTracking, Comms, CommandCentres, Career, Robotics and Settings." />
     <Warning Text="Assembly-CSharp.dll not found under KspManaged=$(KspManaged): PendingCreditLedgerTests and KspEnumMirrorTests SKIPPED (soft-degrade), so nothing is checking that Sitrep.Contract's KSP-enum mirrors still match KSP's own declarations - a member KSP appended would reach the wire as an ordinal no client can name. Pass /p:KspManaged=&lt;dir containing Assembly-CSharp.dll&gt; to compile and run them." />
   </Target>
 

@@ -28,8 +28,6 @@ Video costs one copy of the stream per bridged station on the home internet uplo
 type bridge struct {
 	id  uint32
 	sid uint32
-	// session is the station that opened the bridge, whose main screen is the one told about it.
-	session *session
 	// serial numbers the endpoint's bridges in the order they were opened and is the number the log lines carry, because the main screen restarts its own ids at 1 each time it loads.
 	serial uint32
 	// offer is the station's offer, answered once the upstream side is negotiated.
@@ -85,8 +83,8 @@ func bridgedVideoCodec() webrtc.RTPCodecParameters {
 	}}
 }
 
-func (e *Endpoint) bridgeOffer(t *tab, f controlFrame) {
-	refuse := func(reason string) { t.send(controlFrame{Type: "bridge-close", Bid: f.Bid, Reason: reason}) }
+func (e *Endpoint) bridgeOffer(f controlFrame) {
+	refuse := func(reason string) { e.send(controlFrame{Type: "bridge-close", Bid: f.Bid, Reason: reason}) }
 
 	sections, hasData, err := mediaSections(f.SDP)
 	if err != nil {
@@ -109,7 +107,7 @@ func (e *Endpoint) bridgeOffer(t *tab, f controlFrame) {
 	e.mu.Lock()
 	s := e.sessions[f.Sid]
 	_, taken := e.bridges[f.Bid]
-	if s == nil || s.tab != t || !s.open || taken {
+	if s == nil || !s.open || taken {
 		e.mu.Unlock()
 		upstream.Close()
 		if taken {
@@ -121,9 +119,9 @@ func (e *Endpoint) bridgeOffer(t *tab, f controlFrame) {
 	}
 	e.bridgeSerial++
 	b.serial = e.bridgeSerial
-	b.session, b.link = s, s.link
+	b.link = s.link
 	e.bridges[f.Bid] = b
-	b.timer = time.AfterFunc(bridgeTimeout, func() { e.dropOwnBridge(b, "timeout") })
+	b.timer = time.AfterFunc(bridgeTimeout, func() { e.dropBridge(b.id, "timeout") })
 	e.mu.Unlock()
 	log.Printf("bridge %d is bid %d of session %d", b.serial, b.id, b.sid)
 
@@ -136,7 +134,7 @@ func (e *Endpoint) bridgeOffer(t *tab, f controlFrame) {
 			err = tr.SetCodecPreferences([]webrtc.RTPCodecParameters{bridgedVideoCodec()})
 		}
 		if err != nil {
-			e.dropOwnBridge(b, err.Error())
+			e.dropBridge(b.id, err.Error())
 			return
 		}
 	}
@@ -197,46 +195,46 @@ func (e *Endpoint) bridgeOffer(t *tab, f controlFrame) {
 	upstream.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		b.logLegState("upstream", state, upstream)
 		if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed {
-			e.dropOwnBridge(b, "upstream "+state.String())
+			e.dropBridge(b.id, "upstream "+state.String())
 		}
 	})
 
 	offer, err := upstream.CreateOffer(nil)
 	if err != nil {
-		e.dropOwnBridge(b, err.Error())
+		e.dropBridge(b.id, err.Error())
 		return
 	}
 	gathered := webrtc.GatheringCompletePromise(upstream)
 	if err := upstream.SetLocalDescription(offer); err != nil {
-		e.dropOwnBridge(b, err.Error())
+		e.dropBridge(b.id, err.Error())
 		return
 	}
 	<-gathered
 	// The upstream server is on the home network, so it is given the LAN address alone.
 	sdpText := withCandidates(upstream.LocalDescription().SDP, "", e.cfg.LANIP, e.port, false)
-	b.session.tab.send(controlFrame{Type: "bridge-offer", Bid: b.id, SDP: sdpText})
+	e.send(controlFrame{Type: "bridge-offer", Bid: b.id, SDP: sdpText})
 }
 
-func (e *Endpoint) bridgeAnswer(t *tab, f controlFrame) {
+func (e *Endpoint) bridgeAnswer(f controlFrame) {
 	e.mu.Lock()
 	b := e.bridges[f.Bid]
 	e.mu.Unlock()
-	if b == nil || b.session.tab != t || b.station != nil {
+	if b == nil || b.station != nil {
 		return
 	}
 	if err := b.upstream.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: f.SDP}); err != nil {
-		e.dropOwnBridge(b, "bad answer")
+		e.dropBridge(b.id, "bad answer")
 		return
 	}
 	codecs, err := answeredCodecs(f.SDP)
 	if err != nil {
-		e.dropOwnBridge(b, "bad answer")
+		e.dropBridge(b.id, "bad answer")
 		return
 	}
 
 	station, err := e.api.NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
-		e.dropOwnBridge(b, err.Error())
+		e.dropBridge(b.id, err.Error())
 		return
 	}
 	e.mu.Lock()
@@ -257,12 +255,12 @@ func (e *Endpoint) bridgeAnswer(t *tab, f controlFrame) {
 		log.Printf("bridge %d section %s upstream answered %s", b.serial, sec.mid, describeCodec(codec))
 		track, err := webrtc.NewTrackLocalStaticRTP(codec, sec.kind.String()+sec.mid, "bridge")
 		if err != nil {
-			e.dropOwnBridge(b, err.Error())
+			e.dropBridge(b.id, err.Error())
 			return
 		}
 		sender, err := station.AddTrack(track)
 		if err != nil {
-			e.dropOwnBridge(b, err.Error())
+			e.dropBridge(b.id, err.Error())
 			return
 		}
 		senders[sender] = sec.mid
@@ -279,14 +277,14 @@ func (e *Endpoint) bridgeAnswer(t *tab, f controlFrame) {
 			b.askForKeyframes()
 		}
 		if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed {
-			e.dropOwnBridge(b, "station "+state.String())
+			e.dropBridge(b.id, "station "+state.String())
 		}
 	})
 	station.OnDataChannel(func(dc *webrtc.DataChannel) { b.pipeChannel(dc, b.upstream, "station", "upstream") })
 	b.upstream.OnDataChannel(func(dc *webrtc.DataChannel) { b.pipeChannel(dc, station, "upstream", "station") })
 
 	if err := station.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: b.offer}); err != nil {
-		e.dropOwnBridge(b, "bad offer")
+		e.dropBridge(b.id, "bad offer")
 		return
 	}
 	// The tracks were added before the offer, so each was matched to a section by kind and order; read back which mid each one landed on.
@@ -307,7 +305,7 @@ func (e *Endpoint) bridgeAnswer(t *tab, f controlFrame) {
 		if tr.Kind() == webrtc.RTPCodecTypeVideo {
 			if codec, ok := codecs[senders[sender]]; ok {
 				if err := tr.SetCodecPreferences([]webrtc.RTPCodecParameters{{RTPCodecCapability: withREMB(codec)}}); err != nil {
-					e.dropOwnBridge(b, "station offered no "+describeCodec(codec))
+					e.dropBridge(b.id, "station offered no "+describeCodec(codec))
 					return
 				}
 			}
@@ -315,12 +313,12 @@ func (e *Endpoint) bridgeAnswer(t *tab, f controlFrame) {
 	}
 	answer, err := station.CreateAnswer(nil)
 	if err != nil {
-		e.dropOwnBridge(b, err.Error())
+		e.dropBridge(b.id, err.Error())
 		return
 	}
 	gathered := webrtc.GatheringCompletePromise(station)
 	if err := station.SetLocalDescription(answer); err != nil {
-		e.dropOwnBridge(b, err.Error())
+		e.dropBridge(b.id, err.Error())
 		return
 	}
 	<-gathered
@@ -342,7 +340,7 @@ func (e *Endpoint) bridgeAnswer(t *tab, f controlFrame) {
 		log.Printf("bridge %d section %s station answered %s", b.serial, mid, pt)
 	}
 	sdpText := withCandidates(station.LocalDescription().SDP, e.cfg.PublicIP, e.cfg.LANIP, e.port, e.cfg.OmitUDP)
-	b.session.tab.send(controlFrame{Type: "bridge-ready", Bid: b.id, SDP: sdpText})
+	e.send(controlFrame{Type: "bridge-ready", Bid: b.id, SDP: sdpText})
 }
 
 // senderSends is whether ssrc is the stream a sender writes.
@@ -538,25 +536,15 @@ func (b *bridge) pipeChannel(dc *webrtc.DataChannel, other *webrtc.PeerConnectio
 // loggedChannelMessages is how many messages each way a piped data channel logs, from its first, before it logs only failed sends and its totals at close.
 const loggedChannelMessages = 8
 
-// dropBridge closes whichever bridge holds bid, as dropOwnBridge does.
+// dropBridge closes one bridge and both its connections, and tells the tab unless the tab asked for it (reason empty).
 func (e *Endpoint) dropBridge(bid uint32, reason string) {
 	e.mu.Lock()
 	b := e.bridges[bid]
+	delete(e.bridges, bid)
 	e.mu.Unlock()
-	if b != nil {
-		e.dropOwnBridge(b, reason)
-	}
-}
-
-// dropOwnBridge closes one bridge and both its connections, and tells its tab unless the tab asked for it (reason empty). It names the bridge and not the id for the reason dropSession does.
-func (e *Endpoint) dropOwnBridge(b *bridge, reason string) {
-	e.mu.Lock()
-	if e.bridges[b.id] != b {
-		e.mu.Unlock()
+	if b == nil {
 		return
 	}
-	delete(e.bridges, b.id)
-	e.mu.Unlock()
 	if reason == "" {
 		log.Printf("bridge %d closed: the host asked", b.serial)
 	} else {
@@ -564,7 +552,7 @@ func (e *Endpoint) dropOwnBridge(b *bridge, reason string) {
 	}
 	b.shutdown()
 	if reason != "" {
-		b.session.tab.send(controlFrame{Type: "bridge-close", Bid: b.id, Reason: reason})
+		e.send(controlFrame{Type: "bridge-close", Bid: bid, Reason: reason})
 	}
 }
 
@@ -581,17 +569,17 @@ func (b *bridge) shutdown() {
 }
 
 // dropBridgesOf closes every bridge a station opened, when the station leaves.
-func (e *Endpoint) dropBridgesOf(s *session) {
+func (e *Endpoint) dropBridgesOf(sid uint32) {
 	e.mu.Lock()
-	var own []*bridge
-	for _, b := range e.bridges {
-		if b.session == s {
-			own = append(own, b)
+	var ids []uint32
+	for id, b := range e.bridges {
+		if b.sid == sid {
+			ids = append(ids, id)
 		}
 	}
 	e.mu.Unlock()
-	for _, b := range own {
-		e.dropOwnBridge(b, "station left")
+	for _, id := range ids {
+		e.dropBridge(id, "station left")
 	}
 }
 

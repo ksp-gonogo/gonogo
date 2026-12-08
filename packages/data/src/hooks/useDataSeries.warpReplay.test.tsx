@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { flightWire, flySpansOn } from "@ksp-gonogo/core";
 import {
   ReplayTransport,
   TelemetryClient,
@@ -9,6 +8,7 @@ import {
   TimelineStore,
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
+import { setPathSource } from "@ksp-gonogo/sitrep-sdk";
 import {
   createFakeWallClock,
   pathSourceStandIn,
@@ -47,7 +47,7 @@ interface RecordedRow {
   f: any;
 }
 
-function rowsOnFile(name: string): RecordedRow[] {
+function recordedRows(name: string): RecordedRow[] {
   const file = path.join(
     path.dirname(fileURLToPath(import.meta.url)),
     "../../../../tests/fixtures/wire",
@@ -57,58 +57,6 @@ function rowsOnFile(name: string): RecordedRow[] {
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line));
-}
-
-/**
- * The recording's rows, with the craft's parts, flight model and structure
- * arriving beside each orbit, since the recording carries none and the
- * prediction engine flies each span from them. The craft is the upper stage of
- * the core's two-stage editor fixture, which coasts as any craft would.
- */
-function recordedRows(name: string): RecordedRow[] {
-  const rows = rowsOnFile(name);
-  const stated = (topic: string) =>
-    rows.find((row) => row.f.type === "stream-data" && row.f.topic === topic)
-      ?.f;
-  const bodies = stated("trackingStation.bodies");
-  const orbit = stated("vessel.orbit");
-  if (!bodies || !orbit) throw new Error("the recording has no orbit to fly");
-  const editor = JSON.parse(
-    readFileSync(
-      path.join(
-        path.dirname(fileURLToPath(import.meta.url)),
-        "../../../core/src/planning/__fixtures__/editor-two-stage.json",
-      ),
-      "utf8",
-    ),
-  );
-  const wire = flightWire(editor, bodies.payload, orbit.meta.validAt);
-  const source = orbit.payload.meta?.source ?? orbit.meta.source;
-  /* The fixture's payloads name a craft of their own, which the store would take for another craft's. */
-  const asRecorded = (payload: unknown) => {
-    if (typeof payload !== "object" || payload === null)
-      throw new Error("the fixture has no craft to fly");
-    const meta =
-      "meta" in payload && typeof payload.meta === "object" ? payload.meta : {};
-    return { ...payload, meta: { ...meta, source } };
-  };
-  const craftBeside = ({ t, f }: RecordedRow): RecordedRow[] =>
-    (["vessel.parts", "vessel.flightModel", "vessel.structure"] as const).map(
-      (topic) => ({
-        t,
-        f: {
-          type: "stream-data",
-          topic,
-          meta: { ...f.meta, seq: undefined, sampleId: undefined },
-          payload: asRecorded(wire[topic]),
-        },
-      }),
-    );
-  return rows.flatMap((row) =>
-    row.f.type === "stream-data" && row.f.topic === "vessel.orbit"
-      ? [row, ...craftBeside(row)]
-      : [row],
-  );
 }
 
 function recorded(name: string): string[] {
@@ -124,9 +72,6 @@ function warpRateOf(frame: RecordedRow["f"]): number | undefined {
 
 /** The places sent for since the last replay began. */
 let placesAsked = 0;
-
-/** Takes away the span flyer the last replay set. */
-let unfly: () => void = () => {};
 
 /** The replay step under way, which can outlive the test that began it. */
 let stepUnderWay: Promise<unknown> = Promise.resolve();
@@ -177,7 +122,7 @@ async function replayed(
   const store = new TimelineStore(clock);
   const client = new TelemetryClient(transport);
   placesAsked = 0;
-  unfly = flySpansOn({
+  setPathSource({
     ...pathSourceStandIn,
     paths: (asks) => {
       placesAsked += asks.length;
@@ -268,7 +213,7 @@ async function replayedAtItsOwnPace(
   }
   const wall = createFakeWallClock();
   const client = new TelemetryClient(transport);
-  unfly = flySpansOn({
+  setPathSource({
     ...pathSourceStandIn,
     paths: async (asks) => {
       /* The game took about 130 ms to answer, which is this much at half pace. */
@@ -354,14 +299,13 @@ describe("useDataSeries: a recorded warp on an eccentric orbit", () => {
         "requestAnimationFrame",
         "cancelAnimationFrame",
         "performance",
-        "Date",
       ],
     });
   });
   afterEach(async () => {
     await stepUnderWay;
-    unfly();
-    unfly = () => {};
+    /* Removing the source drops every place and queued ask held from it. */
+    setPathSource(undefined);
   });
   afterAll(() => {
     vi.useRealTimers();

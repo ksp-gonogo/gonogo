@@ -41187,20 +41187,8 @@
         "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       },
       {
-        "key": "sitrep-sdk ./testing TimelineStore#sampleInterpolated",
-        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
-      },
-      {
-        "key": "sitrep-sdk ./testing TimelineStore#spanRunTopics",
-        "note": "spanRunTopics names the Topics a chart holds up so the spans between its samples can be flown"
-      },
-      {
         "key": "sitrep-sdk ./testing ~BandKind",
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~GapModel",
-        "note": "A carried gap can state how far each answer may lie, as a band"
       },
       {
         "key": "sitrep-sdk ./testing ~Quantityish",
@@ -42693,10 +42681,6 @@
         "note": "The plan step a mark is for, so the Flight Plan can show a settling step's own burn"
       },
       {
-        "key": "sitrep-sdk . PilotEvent#subject?",
-        "note": "The one thing on the craft a condition is about, such as the part that overheats"
-      },
-      {
         "key": "sitrep-sdk . PilotEvent#t",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -43637,10 +43621,6 @@
         "note": "The heights an air temperature curve is given at, for the air temperature a craft inside the air is mixed toward"
       },
       {
-        "key": "sitrep-sdk . PredictionBodyThermal#airDensity?",
-        "note": "New optional: the air's density at each height of the curve, which thins the light and heat reaching a craft of known shape"
-      },
-      {
         "key": "sitrep-sdk . PredictionBodyThermal#airTemperature?",
         "note": "The air's temperature at each height as the game's own curve for the body gives it, for a craft inside the air"
       },
@@ -43887,10 +43867,6 @@
       {
         "key": "sitrep-sdk . PredictionEnvironment#bodies",
         "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
-      },
-      {
-        "key": "sitrep-sdk . PredictionEnvironment#craft?",
-        "note": "New optional: the craft's measured shape, from which the temperature is the craft's own rather than the black body's"
       },
       {
         "key": "sitrep-sdk . PredictionEnvironment#homeBody",
@@ -44587,22 +44563,6 @@
       {
         "key": "sitrep-sdk . SectionStatus#tone",
         "note": "A mode section's state, shown beside its heading"
-      },
-      {
-        "key": "sitrep-sdk . SeriesBridge#bandHi?",
-        "note": "New: the upper end of a bridged gap's band"
-      },
-      {
-        "key": "sitrep-sdk . SeriesBridge#bandKind?",
-        "note": "New: what a bridged gap's band means"
-      },
-      {
-        "key": "sitrep-sdk . SeriesBridge#bandLo?",
-        "note": "New: the lower end of a bridged gap's band"
-      },
-      {
-        "key": "sitrep-sdk . SeriesBridge#swing?",
-        "note": "New: the lowest and highest a value reaches across a gap that holds more than one orbit"
       },
       {
         "key": "sitrep-sdk . SeriesRange#spread?",
@@ -46933,10 +46893,6 @@
         "note": "Reached through setPlanningPilotEvents, which takes these events"
       },
       {
-        "key": "sitrep-sdk ./registry ~PilotEvent#subject?",
-        "note": "Reached through setPlanningPilotEvents, which takes these events"
-      },
-      {
         "key": "sitrep-sdk ./registry ~PilotEvent#t",
         "note": "Reached through setPlanningPilotEvents, which takes these events"
       },
@@ -47409,10 +47365,6 @@
         "note": "The heights an air temperature curve is given at, for the air temperature a craft inside the air is mixed toward"
       },
       {
-        "key": "sitrep-sdk ./registry ~PredictionBodyThermal#airDensity?",
-        "note": "New optional: the air's density at each height of the curve, which thins the light and heat reaching a craft of known shape"
-      },
-      {
         "key": "sitrep-sdk ./registry ~PredictionBodyThermal#airTemperature?",
         "note": "The air's temperature at each height as the game's own curve for the body gives it, for a craft inside the air"
       },
@@ -47675,10 +47627,6 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionEnvironment#bodies",
         "note": "The star flux, background, constant and per-body figures that give the surroundings temperature along a predicted flight"
-      },
-      {
-        "key": "sitrep-sdk ./registry ~PredictionEnvironment#craft?",
-        "note": "New optional: the craft's measured shape, from which the temperature is the craft's own rather than the black body's"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionEnvironment#homeBody",
@@ -49489,10 +49437,6 @@
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
       },
       {
-        "key": "sitrep-sdk ./spine LiveRunEvent#subject?",
-        "note": "The one thing on the craft a predicted condition is about, such as the part that overheats"
-      },
-      {
         "key": "sitrep-sdk ./spine LiveRunEvent#text?",
         "note": "New: the words a model gives a condition beginning or ending, on that event of the run"
       },
@@ -50105,14 +50049,6 @@
         "note": "New: one instant of a prediction run as columns (yawInput)"
       },
       {
-        "key": "sitrep-sdk ./spine SPAN_RUN_ASKS",
-        "note": "New: the budget on spans sent to the prediction engine per second"
-      },
-      {
-        "key": "sitrep-sdk ./spine SPAN_RUN_TOPICS",
-        "note": "New: the Topics a span between two samples is flown from"
-      },
-      {
         "key": "sitrep-sdk ./spine SampleColumns",
         "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
@@ -50199,26 +50135,6 @@
       {
         "key": "sitrep-sdk ./spine ScreenNameProvider",
         "note": "New: the app's provider for the screen's name"
-      },
-      {
-        "key": "sitrep-sdk ./spine SpanAsk",
-        "note": "New: a span between two samples to fly, with the readings that stood when it opened"
-      },
-      {
-        "key": "sitrep-sdk ./spine SpanAsk#fromUt",
-        "note": "New: where a span to fly opens"
-      },
-      {
-        "key": "sitrep-sdk ./spine SpanAsk#readings",
-        "note": "New: the readings a span is flown from"
-      },
-      {
-        "key": "sitrep-sdk ./spine SpanAsk#toUt",
-        "note": "New: where a span to fly closes"
-      },
-      {
-        "key": "sitrep-sdk ./spine SpanFlyer",
-        "note": "New: what flies a span between two samples"
       },
       {
         "key": "sitrep-sdk ./spine Spread",
@@ -50617,10 +50533,6 @@
         "note": "Sets the stretch of time the screen's own mode covers"
       },
       {
-        "key": "sitrep-sdk ./spine setSpanFlyer",
-        "note": "New: sets what flies a span between two samples"
-      },
-      {
         "key": "sitrep-sdk ./spine solveOrbitAtEpoch",
         "note": "the craft's orbit solved at the instant a model states it, with no advance through time"
       },
@@ -50635,18 +50547,6 @@
       {
         "key": "sitrep-sdk ./spine solveOrbitViaProvider",
         "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
-      },
-      {
-        "key": "sitrep-sdk ./spine spanFlyerSet",
-        "note": "New: whether anything flies spans between samples"
-      },
-      {
-        "key": "sitrep-sdk ./spine spanRunFor",
-        "note": "New: the run flown across a span, sent for when not held"
-      },
-      {
-        "key": "sitrep-sdk ./spine spanRunsVersion",
-        "note": "New: counts changes to the runs held for spans"
       },
       {
         "key": "sitrep-sdk ./spine spreadOf",
@@ -50779,10 +50679,6 @@
       {
         "key": "sitrep-sdk ./spine wireFields",
         "note": "New: an instant's fields of a Topic as the wire carries them"
-      },
-      {
-        "key": "sitrep-sdk ./spine withSpanRun",
-        "note": "New: reads modelled values off a span's run in place of the live run"
       },
       {
         "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.objectives\"",
@@ -52059,10 +51955,6 @@
       {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#stage?",
         "note": "New: what the live run predicts happens to the craft, such as a staging, a parachute opening or the highest point"
-      },
-      {
-        "key": "sitrep-sdk ./testing ~LiveRunEvent#subject?",
-        "note": "The one thing on the craft a predicted condition is about, such as the part that overheats"
       },
       {
         "key": "sitrep-sdk ./testing ~LiveRunEvent#text?",
@@ -53701,30 +53593,6 @@
         "note": "An icon for the control that opens a craft's plan"
       },
       {
-        "key": "ui-kit . PredictedEvent",
-        "note": "New: the one field for a figure a prediction gives, always under the modelled mark"
-      },
-      {
-        "key": "ui-kit . PredictedEventProps",
-        "note": "The props of PredictedEvent"
-      },
-      {
-        "key": "ui-kit . PredictedEventProps#in",
-        "note": "How long until the prediction has the event happen"
-      },
-      {
-        "key": "ui-kit . PredictedEventProps#label",
-        "note": "What is at risk, as the field's name"
-      },
-      {
-        "key": "ui-kit . PredictedEventProps#subject",
-        "note": "What the prediction is about, written before the time"
-      },
-      {
-        "key": "ui-kit . PredictedEventProps#tone?",
-        "note": "The tone the value is drawn in"
-      },
-      {
         "key": "ui-kit . RANGE_MARK",
         "note": "The kit's standard for drawing a range of values against a value at one moment (trial)"
       },
@@ -54527,10 +54395,6 @@
         "note": "New method on DelayAuthority: tells it the timeline epoch of each frame so a revert with no craft drops the old craft's signal delay"
       },
       {
-        "key": "sitrep-sdk ./spine GapModel",
-        "note": "A carried gap can state how far each answer may lie, as a band"
-      },
-      {
         "key": "sitrep-sdk ./spine NEVER_RECKONABLE",
         "note": "NEVER_RECKONABLE no longer lists vessel.attitude, vessel.control or vessel.structure, so useTelemetry reads them as a TopicReading with a reckoning rather than an UnmodelledReading"
       },
@@ -54619,24 +54483,8 @@
         "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
       },
       {
-        "key": "sitrep-sdk ./spine TimelineStore#sampleInterpolated",
-        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
-      },
-      {
-        "key": "sitrep-sdk ./spine TimelineStore#spanRunTopics",
-        "note": "spanRunTopics names the Topics a chart holds up so the spans between its samples can be flown"
-      },
-      {
-        "key": "sitrep-sdk ./spine advanceByVelocity",
-        "note": "Removed: a craft is carried between samples by the prediction engine, not on its last velocity"
-      },
-      {
         "key": "sitrep-sdk ./spine getReplaySessionController",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
-      },
-      {
-        "key": "sitrep-sdk ./spine lerpPayload",
-        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
       },
       {
         "key": "sitrep-sdk ./spine readingFrom",

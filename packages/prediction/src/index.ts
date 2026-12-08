@@ -126,11 +126,7 @@ export {
   judgedRuns,
   refusedBeforeLastStep,
 } from "./runsFlown";
-export {
-  COAST_SAMPLE_LIMIT,
-  type SimulateOptions,
-  simulate,
-} from "./simulate";
+export { type SimulateOptions, simulate } from "./simulate";
 export {
   type LandingSolution,
   type LandingSolutionState,
@@ -199,7 +195,6 @@ export type {
   Takeoff,
   TakeoffPoint,
   TrackPoint,
-  TransferBurn,
 } from "./types";
 export type {
   AeroRef,

@@ -126,6 +126,7 @@ export function ManeuverPreview(props: ManeuverPreviewProps) {
         availableDeltaV={props.availableDeltaV}
         marking={props.planMarking}
       />
+      {props.error && <Notice tone="warn">{props.error}</Notice>}
       <CommitRow>
         <Button
           variant="ghost"
@@ -176,7 +177,6 @@ export function ManeuverPreview(props: ManeuverPreviewProps) {
         onClose={() => props.setTriggerEditorOpen(false)}
         onArm={props.onArm}
       />
-      {props.error && <Notice tone="warn">{props.error}</Notice>}
     </Stack>
   );
 }

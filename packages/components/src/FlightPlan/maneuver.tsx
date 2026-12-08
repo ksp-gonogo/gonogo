@@ -5,12 +5,7 @@ import {
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { type ParsedManeuverNode, useManeuverNodes } from "@ksp-gonogo/data";
-import {
-  DELTA_V_BUDGET,
-  useProcessor,
-  useStream,
-  useViewUt,
-} from "@ksp-gonogo/sitrep-client";
+import { useStream, useViewUt } from "@ksp-gonogo/sitrep-client";
 import {
   ManeuverFrame,
   stillTrue,
@@ -407,20 +402,13 @@ export function NewManeuver({ plan }: { plan: FlightPlan }) {
   );
 }
 
-/** The Δv a Transfer step's burn must have spent since its node was placed to count as flown, above the stage simulation's own jitter. */
-const FLOWN_DV = value("m/s", 5);
-
 /**
- * Keeps each step of the applied plan that placed a node on that node: once
- * the game lists the node in the stock basis, a change made to it anywhere,
- * such as in the Maneuver Planner, is written into the step, and for a
- * Transfer step only its time. A node removed before its burn, after the game
- * had listed it, takes the step's link with it, so the step can be placed
- * again; one removed after its burn leaves the completed step as it is.
- *
- * A Transfer step that kept the craft's Δv when its node was placed is judged
- * by the Δv spent since rather than by the node's time, so a node left unflown
- * past its time and then removed lets the step be placed again.
+ * Keeps each Maneuver step of the applied plan on its node: once the game
+ * lists the node in the stock basis, a change made to it anywhere, such as in
+ * the Maneuver Planner, is written into the step. A node removed before its
+ * burn, after the game had listed it, takes the step's link with it, so the
+ * step can be placed again; one removed after its burn leaves the completed
+ * step as it is.
  */
 export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
   const nodes = useManeuverNodes();
@@ -428,12 +416,6 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
   const listed = listing.state === "observed";
   const launchUt = useLaunchUt();
   const viewUt = useViewUt();
-  const budget = useProcessor(DELTA_V_BUDGET);
-  const held =
-    budget?.state === "observed" || budget?.state === "held"
-      ? budget.value
-      : undefined;
-  const inHand = held?.totalVac ?? held?.totalActual ?? undefined;
   /* The ids the game has listed, so a node placed a moment ago and not yet listed is not taken for one removed. */
   const seen = useRef(new Set<string>());
   for (const n of nodes) seen.current.add(n.id);
@@ -444,20 +426,10 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
       if (!id) return [];
       const node = nodes.find((n) => n.id === id);
       if (!node) {
-        if (!listed || !seen.current.has(id)) return [];
-        const atNode = quantityOf(step, "dvAtNode")?.in("m/s");
-        if (step.kind !== MANEUVER && atNode !== undefined) {
-          if (inHand == null) return [];
-          const spent = atNode.minus(inHand);
-          if (spent.greaterThan(FLOWN_DV)) return [];
-          /* The step goes back to how it stood before the press, so the burn kept for it is placed again. */
-          const { node: _, at: _at, dvAtNode: _dv, ...inputs } = step.inputs;
-          return [{ ...step, inputs }];
-        }
         const ahead =
           viewUt !== undefined &&
           value("ut", launchUt).plus(draftOf(step).time).greaterThan(viewUt);
-        if (!ahead) return [];
+        if (!listed || !ahead || !seen.current.has(id)) return [];
         const { node: _, ...inputs } = step.inputs;
         return [{ ...step, inputs }];
       }
@@ -469,11 +441,6 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
         prograde: value("m/s", node.deltaV[2]),
       };
       const now = draftOf(step);
-      /* A Transfer step's Δv is its own figure for the transfer, so only the burn's time follows the node. */
-      if (step.kind !== MANEUVER)
-        return sameTime(next.time, now.time)
-          ? []
-          : [{ ...step, inputs: { ...step.inputs, at: next.time } }];
       const same =
         sameTime(next.time, now.time) &&
         sameSpeed(next.prograde, now.prograde) &&
@@ -493,5 +460,5 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
       ...p,
       steps: p.steps.map((s) => changed.find((m) => m.id === s.id) ?? s),
     }));
-  }, [plan, nodes, listed, launchUt, viewUt, inHand]);
+  }, [plan, nodes, listed, launchUt, viewUt]);
 }

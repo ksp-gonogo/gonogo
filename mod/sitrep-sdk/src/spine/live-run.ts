@@ -217,8 +217,6 @@ export interface LiveRunEvent {
   text?: string;
   /** The id a prediction model gave the condition that begins, such as `out-of-power`. Absent for a condition that ends. */
   condition?: string;
-  /** What the condition is about, for one about a single thing on the craft: its name as the game gives it, such as the title of the part that overheats. */
-  subject?: string;
 }
 
 /**
@@ -370,27 +368,7 @@ export function onLiveRunAskedPast(listen: (ut: number) => void): () => void {
 
 /** Tells the controller a reading asked for a value past the end of the live run. */
 export function noteLiveRunAskedPast(ut: number): void {
-  if (spanRun !== undefined) return;
   askedPast?.(ut);
-}
-
-/** The run a span between two recorded samples is read from, while {@link withSpanRun} reads it. */
-let spanRun: LiveRun | undefined;
-
-/**
- * Runs `read` with every modelled value taken from `run` in place of the live
- * run, and returns what it returns. Used by the store to read the span between
- * two recorded samples off the run flown across it. Nothing read inside tells
- * the controller the live run is read or spent.
- */
-export function withSpanRun<Answer>(run: LiveRun, read: () => Answer): Answer {
-  const outer = spanRun;
-  spanRun = run;
-  try {
-    return read();
-  } finally {
-    spanRun = outer;
-  }
 }
 
 let read: (() => void) | undefined;
@@ -411,7 +389,6 @@ export function onLiveRunRead(listen: () => void): () => void {
 
 /** The live run that stands, for a reading that takes a modelled value from it, which tells the controller the run is read. */
 export function liveRunForReading(): LiveRun | undefined {
-  if (spanRun !== undefined) return spanRun;
   read?.();
   return current;
 }

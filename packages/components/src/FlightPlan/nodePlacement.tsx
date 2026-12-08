@@ -146,12 +146,6 @@ export const whenPlanned = (step: PlanStep): string => {
   return at === undefined ? "" : `at ${missionClock(at)}`;
 };
 
-/* The control's name, which says which burn it places where several steps may be on show. */
-const placeNodeName = (step: PlanStep, named: boolean): string => {
-  const when = named ? whenPlanned(step) : "";
-  return when ? `Place node ${when}` : "Place node";
-};
-
 /*
  * A button holding a command spaces its letters and a plain one does not, so
  * the locked control, which can hold no command, is spaced to the same width.
@@ -194,43 +188,11 @@ function setPlacing(key: string, on: boolean) {
   for (const listener of placingListeners) listener();
 }
 
-/*
- * The same control as the one that sends, held unavailable, so it is the same
- * width in every row. A plain function rather than a component, so a control
- * that turns live keeps its element.
- */
-const heldButton = (add: AddNode, name: string, reason: string) => (
-  <Button
-    aria-label={name}
-    blockedAriaLabel={name}
-    command={add}
-    unavailable={reason}
-  >
-    Place node
-  </Button>
-);
-
-/** {@link PlaceNode} held unavailable for `reason`, for a step whose node cannot be worked out yet. */
-export function HeldPlaceNode({
-  add,
-  step,
-  reason,
-  named = false,
-}: {
-  add: AddNode;
-  step: PlanStep;
-  reason: string;
-  /** Set where several steps may be on show, so the control's name says which burn it places. */
-  named?: boolean;
-}) {
-  return heldButton(add, placeNodeName(step, named), reason);
-}
-
 /**
- * The control that places a Maneuver or Transfer step's node in the game, with
- * the step's Δv as planned. A step whose time has passed offers nothing to send
- * and says so. The node's id is kept on the step once the game takes it, and
- * until the game answers, every control for the step is held.
+ * The control that places a Maneuver step's node in the game, with the step's Δv
+ * as planned. A step whose time has passed offers nothing to send and says so.
+ * The node's id is kept on the step once the game takes it, and until the game
+ * answers, every control for the step is held.
  */
 export function PlaceNode({
   planId,
@@ -253,7 +215,7 @@ export function PlaceNode({
   named?: boolean;
 }) {
   const placement = usePlacement(step, launchUt, add);
-  const name = placeNodeName(step, named);
+  const name = named ? `Place node ${whenPlanned(step)}` : "Place node";
   const key = `${planId}/${step.id}`;
   const beingPlaced = useSyncExternalStore(subscribePlacing, () =>
     placing.has(key),
@@ -265,14 +227,22 @@ export function PlaceNode({
       </Text>
     );
   if (beingPlaced || placement.kind !== "ready")
-    return heldButton(
-      add,
-      name,
-      beingPlaced
-        ? BEING_PLACED
-        : placement.kind === "no-point"
-          ? placement.reason
-          : "Waiting for a settled orbit",
+    /* The same control as the one that sends, held unavailable, so it is the same width in every row. */
+    return (
+      <Button
+        aria-label={name}
+        blockedAriaLabel={name}
+        command={add}
+        unavailable={
+          beingPlaced
+            ? BEING_PLACED
+            : placement.kind === "no-point"
+              ? placement.reason
+              : "Waiting for a settled orbit"
+        }
+      >
+        Place node
+      </Button>
     );
   return (
     <Button

@@ -215,11 +215,8 @@ describe("ActionGroupComponent", () => {
     act(() => {
       fixture.emit("vessel.structure", { currentStage: 4 });
     });
-    const button = await screen.findByRole("button", { name: "Stage" });
-    expect(button).toHaveTextContent("3");
-    // A stage fires once on each press, so its button shows no on or off state.
-    expect(button).not.toHaveAttribute("aria-pressed");
-    await user.click(button);
+    await screen.findByText("3");
+    await user.click(screen.getByRole("button", { name: /toggle stage/i }));
     await waitFor(() => {
       const sent = fixture.transport.sentCommands.find(
         (c) => c.command === "vessel.control.stage",

@@ -597,23 +597,6 @@ function budgetStatus(
 }
 
 /**
- * What a Transfer step that placed its node while it was the step being flown
- * still needs, where the pad Δv is not known: its own need less the fall in
- * the Δv in hand since the node was placed. `undefined` for any other step.
- */
-function needSinceNode(
-  step: PlanStep,
-  live: PlanLive,
-): Value<"m/s"> | undefined {
-  if (step.kind !== "transfer" || !step.inputs.node || !step.needsDv)
-    return undefined;
-  const atNode = quantityOf(step, "dvAtNode")?.in("m/s");
-  const inHand = dvInHand(live);
-  if (atNode === undefined || inHand === undefined) return undefined;
-  return step.needsDv.minus(atNode.minus(inHand).max(0)).max(0);
-}
-
-/**
  * What a step still needs: the steps through it, less the Δv spent since
  * lift-off, and never more than its own need. Δv spent beyond what the steps
  * through the current one need counts against the step after, as it will once
@@ -625,11 +608,9 @@ function stepRemaining(
   live: PlanLive,
   current: number,
 ): Value<"m/s"> {
-  const step = plan.steps[current];
-  const own = step?.needsDv ?? ZERO;
+  const own = plan.steps[current]?.needsDv ?? ZERO;
   const atLaunch = progress.vacuumDvAtLaunch;
-  if (atLaunch === undefined || live.dvVacuum === undefined)
-    return (step && needSinceNode(step, live)) ?? own;
+  if (atLaunch === undefined || live.dvVacuum === undefined) return own;
   const through = plan.steps
     .slice(0, current + 1)
     .reduce((sum, s) => sum.plus(s.needsDv ?? ZERO), ZERO);

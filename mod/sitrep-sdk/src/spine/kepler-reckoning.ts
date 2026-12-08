@@ -919,3 +919,22 @@ export function underPhysics(input: string, note: string): ReckoningDecline {
 export function magnitude(v: Vec3Tuple): number {
   return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 }
+
+/**
+ * Returns `position` moved at `velocity` for `dt` seconds, all as plain
+ * numbers: the whole of the `linear-dead-reckoning` model. Useful for placing a
+ * vessel between samples when no orbit applies. Used by the core reckoners.
+ *
+ * @category Reckoners
+ */
+export function advanceByVelocity(
+  position: readonly [number, number, number],
+  velocity: readonly [number, number, number],
+  dt: number,
+): [number, number, number] {
+  return [
+    position[0] + velocity[0] * dt,
+    position[1] + velocity[1] * dt,
+    position[2] + velocity[2] * dt,
+  ];
+}

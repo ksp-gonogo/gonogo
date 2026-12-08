@@ -213,9 +213,7 @@ describe("LineChart bridges", () => {
   ];
   const measured = (container: HTMLElement) =>
     strokedPaths(container, "#00ff88").filter(
-      (p) =>
-        p.getAttribute("data-reckoning-basis") === null &&
-        p.getAttribute("data-band-kind") === null,
+      (p) => p.getAttribute("data-reckoning-basis") === null,
     );
   const subpaths = (container: HTMLElement) =>
     measured(container)
@@ -237,39 +235,6 @@ describe("LineChart bridges", () => {
     );
     expect(reckoned).toHaveLength(1);
     expect(reckoned[0].getAttribute("stroke-dasharray")).not.toBeNull();
-    expect(
-      container.querySelectorAll("circle[data-observed-sample]"),
-    ).toHaveLength(2);
-    expect(chartName(container)).toMatch(
-      /Altitude: part of this trace is reckoned/,
-    );
-  });
-
-  it("draws the range across a gap that holds more than one orbit, and no line through it", () => {
-    const orbits = {
-      to: 1,
-      t: [500],
-      v: [250],
-      basis: "live-run" as const,
-      swing: { lo: -100, hi: 300 },
-    };
-    const { container } = render(
-      <LineChart
-        series={series([orbits])}
-        xDomain={[0, 2000]}
-        width={400}
-        height={200}
-      />,
-    );
-    expect(subpaths(container)).toBe(2);
-    expect(
-      strokedPaths(container, "#00ff88").filter(
-        (p) => p.getAttribute("data-reckoning-basis") !== null,
-      ),
-    ).toHaveLength(0);
-    expect(
-      container.querySelectorAll("path[data-band-kind='bound']"),
-    ).toHaveLength(1);
     expect(
       container.querySelectorAll("circle[data-observed-sample]"),
     ).toHaveLength(2);

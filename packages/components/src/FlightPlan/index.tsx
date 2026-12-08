@@ -48,7 +48,6 @@ import { useCraftKey, useCraftPlanId } from "./craftPlan";
 import { quantityOf } from "./inputs";
 import { nodeOf } from "./maneuver";
 import {
-  HeldPlaceNode,
   LockedPlaceNode,
   PlaceNode,
   timePassed,
@@ -59,14 +58,8 @@ import { usePinnedSteps, withPinned } from "./pinned";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { usePlanningProgress } from "./planningProgress";
 import { useFlightPlan, useFlightPlanChangeBlock } from "./planStore";
-import { dvInHand, type ScoredPlan } from "./scoring";
+import type { ScoredPlan } from "./scoring";
 import { StepCard } from "./steps";
-import {
-  isTransfer,
-  keepTransferNode,
-  useTransferBurn,
-  withTransferBurn,
-} from "./transferNode";
 import {
   isAeroReason,
   RefusedRun,
@@ -80,9 +73,6 @@ interface FlightPlanConfig {
   /** The saved plan this tile follows. Without one, the tile follows the plan applied to the craft. */
   planId?: string;
 }
-
-/** What a Transfer step's Place node says while the prediction has planned no burn for it. */
-export const TRANSFER_UNPLANNED = "Waiting for the prediction to plan the burn";
 
 /** Below this many rows the tile shows its small form: the current step, its progress, and the Δv margin. */
 const SMALL_ROWS = 7;
@@ -151,16 +141,6 @@ function FlightPlanTile({
   const soonest = useSoonestUt();
   const craft = useCraftKey();
   const { open, close } = useModal();
-  /* The prediction is flown for the plan applied to the craft, so only that plan's Transfer step has a burn from it. */
-  const transferStep =
-    plan && plan.id === applied
-      ? plan.steps.find((s) => isTransfer(s) && nodeOf(s) === undefined)
-      : undefined;
-  const transferBurn = useTransferBurn(
-    stored?.id === applied ? stored : undefined,
-    transferStep,
-    craft,
-  );
   if (!plan || !scored) {
     return (
       <Panel
@@ -206,67 +186,31 @@ function FlightPlanTile({
     !answered &&
     changeBlock === undefined &&
     plan.id === applied;
-  /* A Transfer step places the burn the prediction planned for it, and has no time to place at until there is one. */
-  const placeable = (s: PlanStep): PlanStep =>
-    s.id === transferStep?.id && transferBurn && launchUt !== undefined
-      ? withTransferBurn(s, transferBurn, launchUt)
-      : s;
   const unplaced = places
-    ? plan.steps.flatMap((s) => {
-        if (s.id === transferStep?.id) return [placeable(s)];
-        return s.kind === MANEUVER &&
+    ? plan.steps.filter(
+        (s) =>
+          s.kind === MANEUVER &&
           s.pinned === undefined &&
           nodeOf(s) === undefined &&
-          (burnMomentOf(s) !== undefined || quantityOf(s, "at") !== undefined)
-          ? [s]
-          : [];
-      })
+          (burnMomentOf(s) !== undefined || quantityOf(s, "at") !== undefined),
+      )
     : [];
-  const timed = (s: PlanStep) =>
-    !isTransfer(s) || quantityOf(s, "at") !== undefined;
-  const next = unplaced.find(
-    (s) => !timed(s) || !timePassed(s, launchUt, soonest, add),
-  );
+  const next = unplaced.find((s) => !timePassed(s, launchUt, soonest, add));
   const nodeAction = (step: PlanStep) => {
-    const placing = unplaced.find((s) => s.id === step.id);
     const passed =
-      placing !== undefined &&
-      timed(placing) &&
-      timePassed(placing, launchUt, soonest, add);
+      unplaced.includes(step) && timePassed(step, launchUt, soonest, add);
     if (step.id !== next?.id && !passed) return undefined;
-    if (!add)
-      return passed ? undefined : <LockedPlaceNode reason={nodeLock?.reason} />;
-    if (placing && !timed(placing))
+    if (add)
       return (
-        <HeldPlaceNode
+        <PlaceNode
+          planId={plan.id}
+          step={step}
+          launchUt={launchUt}
           add={add}
-          step={placing}
-          reason={TRANSFER_UNPLANNED}
           named
         />
       );
-    return (
-      <PlaceNode
-        planId={plan.id}
-        step={placing ?? step}
-        launchUt={launchUt}
-        add={add}
-        named
-        {...(placing && isTransfer(placing)
-          ? {
-              keep: (placed: PlanStep) =>
-                keepTransferNode(
-                  plan.id,
-                  placed,
-                  scored.current !== undefined &&
-                    plan.steps[scored.current]?.id === placed.id
-                    ? dvInHand(live)
-                    : undefined,
-                ),
-            }
-          : {})}
-      />
-    );
+    return passed ? undefined : <LockedPlaceNode reason={nodeLock?.reason} />;
   };
   /* The tile follows the pane: no verdict while the plan as it stands has not been predicted. */
   const { badge, beside } = planningBadge(

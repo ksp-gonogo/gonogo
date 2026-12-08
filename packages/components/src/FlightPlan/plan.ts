@@ -40,25 +40,6 @@ export interface FlightPlan {
   steps: readonly PlanStep[];
   /** The game save the plan belongs to, by its folder name; `undefined` for a plan stored before any save was known. */
   save?: string;
-  /** The burn the prediction last planned for the plan's Transfer step in flight, kept so the step can still place it once Planning is left. */
-  plannedTransfer?: PlannedTransfer;
-}
-
-/**
- * A Transfer step's burn as the prediction planned it: the game time the burn
- * is centred on and its Δv along the craft's path, its orbit normal and away
- * from the body, in m/s. `craft` is the craft it was planned for, as the plan's
- * applied key, and `of` marks the steps it was planned from, so a burn planned
- * for another craft or before an edit is not placed.
- */
-export interface PlannedTransfer {
-  step: string;
-  craft: string;
-  of: string;
-  ut: number;
-  prograde: number;
-  normal: number;
-  radial: number;
 }
 
 /** The plan's total Δv need. */
