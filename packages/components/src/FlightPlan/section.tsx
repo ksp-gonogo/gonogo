@@ -62,7 +62,7 @@ import { quantityOf } from "./inputs";
 import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan, PlanStep } from "./plan";
 import { MANEUVER, totalNeed } from "./plan";
-import { usePlanningProgress } from "./planningProgress";
+import { useOnRailsWarp, usePlanningProgress } from "./planningProgress";
 import { relayNotice } from "./relayNotice";
 import "./coreFigures";
 import "./coreSteps";
@@ -191,7 +191,9 @@ function useReportStatus(
   runCut: boolean,
   pending: string | undefined,
   progress: string | undefined,
+  predicting: boolean,
 ): void {
+  const badged = planning || predicting;
   const shown = !scored
     ? undefined
     : planningBadge(
@@ -202,14 +204,14 @@ function useReportStatus(
           neverEnds,
           runCut,
         ),
-        planning,
+        badged,
         noPrediction === undefined ? pending : undefined,
         progress,
       );
   /* While planning a plan on plan has no badge, and its heading still says its figure. */
   const label = shown && (shown.badge?.label ?? "");
   const tone: Tone | undefined = shown && (shown.badge?.tone ?? "neutral");
-  const beside = planning ? (shown?.beside ?? "") : undefined;
+  const beside = badged ? (shown?.beside ?? "") : undefined;
   const detail = planning
     ? forecastDvDetail(scored?.steps ?? [])
     : scored?.margin === undefined
@@ -308,7 +310,10 @@ function FlightPlanSectionBody({
   const neverEnds = usePlanningNeverEnds();
   const runCut = usePlanningRunCut();
   /* What the heading says beside the verdict, or in place of one while nothing of the plan as it stands has been predicted yet. */
-  const { progress, pending } = usePlanningProgress(planning);
+  const warped = useOnRailsWarp();
+  const { progress, pending } = usePlanningProgress(
+    planning || predicting || warped,
+  );
   useReportStatus(
     scored,
     reportStatus,
@@ -319,6 +324,7 @@ function FlightPlanSectionBody({
     planning && runCut,
     pending,
     progress,
+    predicting || warped,
   );
   const nodes = useManeuverNodes();
   const { open, close } = useModal();

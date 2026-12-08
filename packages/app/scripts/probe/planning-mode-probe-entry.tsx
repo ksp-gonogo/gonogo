@@ -231,6 +231,8 @@ interface Scene {
   station?: "before" | "after";
   /** False draws planning mode as it is with nothing predicting. */
   wired: boolean;
+  /** The prediction never answers, so the page is drawn while it is still flying. */
+  unfinished?: boolean;
   /** False leaves out the craft's flight-model figures, as a game without them sends. */
   physics: boolean;
   /** The aerodynamics the game says it flies the craft with. */
@@ -1655,8 +1657,11 @@ async function registered(
   };
 }
 let handOn = asTheWorkerHandsOn({});
+/** A scene that draws the page while its prediction is still flying: the prediction asked for never answers. */
+let predictionNeverAnswers = false;
 const inThread: PredictionClient = {
   predict: ((request: PredictionRequest | FramedRequest) => {
+    if (predictionNeverAnswers) return new Promise(() => {});
     const {
       input,
       onPartial,
@@ -2158,6 +2163,7 @@ async function render(scene: Scene): Promise<void> {
   setContactSweeper(
     scene.wired && !scene.noSweeper ? contactSweeper : undefined,
   );
+  predictionNeverAnswers = scene.unfinished === true;
   setPredictionClient(scene.wired ? predictionClient() : undefined);
   setTerrainSource(
     scene.terrain
@@ -2756,6 +2762,7 @@ async function render(scene: Scene): Promise<void> {
   const until = Date.now() + 30_000;
   const predicting =
     scene.wired &&
+    !scene.unfinished &&
     (aloft ? aloft.planning : scene.physics && scene.plan !== "none");
   while (predicting && !settled()) {
     if (Date.now() > until) break;
