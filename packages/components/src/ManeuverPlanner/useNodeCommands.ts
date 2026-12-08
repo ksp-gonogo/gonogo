@@ -43,7 +43,12 @@ export interface NodeCommandOptions {
   removesFlownNodes?: boolean;
 }
 
-/** The node commands, the burn-completion tracker that auto-removes flown nodes, and the error line both report into. */
+/**
+ * The node commands, the burn-completion tracker that auto-removes flown nodes,
+ * and the two error lines they report into: `error` for adding the plan's
+ * nodes, drawn under the commit row, and `nodeError` for removing and editing
+ * listed nodes, drawn under the node list.
+ */
 export function useNodeCommands(
   nodes: readonly ParsedManeuverNode[],
   plan: PlanResult | null,
@@ -53,6 +58,7 @@ export function useNodeCommands(
   const [committing, setCommitting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nodeError, setNodeError] = useState<string | null>(null);
   /*
    * The node count the plan reaches once the nodes the game accepted are
    * listed. The command settles before the plan stream carries the node, and
@@ -72,6 +78,7 @@ export function useNodeCommands(
       epoch > lastEpoch.current
     ) {
       setError(null);
+      setNodeError(null);
       setExpectedNodes(null);
     }
     lastEpoch.current = epoch;
@@ -88,6 +95,7 @@ export function useNodeCommands(
     if (!vesselId) return;
     if (lastVesselId.current && lastVesselId.current !== vesselId) {
       setError(null);
+      setNodeError(null);
       setExpectedNodes(null);
     }
     lastVesselId.current = vesselId;
@@ -223,7 +231,7 @@ export function useNodeCommands(
         onRejected: (err) => {
           removalSentRef.current.delete(nodeId);
           setRemoving(false);
-          setError(
+          setNodeError(
             describeNodeRejection(err, {
               command: REMOVE_NODE,
               args: { nodeId },
@@ -267,7 +275,7 @@ export function useNodeCommands(
               // The refusal is drawn on the command's own rail; the rest of the plan is still cleared.
               const notRemoved = failed + notAddressable;
               if (notRemoved > 0) {
-                setError(
+                setNodeError(
                   `${notRemoved} of ${nodes.length} nodes could not be removed.`,
                 );
               }
@@ -277,7 +285,7 @@ export function useNodeCommands(
 
   async function handleEdit(nodeId: string, patch: NodeEditPatch) {
     if (!nodeId) {
-      setError(UNADDRESSABLE);
+      setNodeError(UNADDRESSABLE);
       return;
     }
     const args = {
@@ -297,9 +305,9 @@ export function useNodeCommands(
     try {
       await updateNodeCmd.dangerouslySendWithoutInput(args, { label });
       for (const entry of earlier) updateNodeCmd.dismiss(entry.id);
-      setError(null);
+      setNodeError(null);
     } catch (err) {
-      setError(
+      setNodeError(
         describeNodeRejection(err, { command: UPDATE_NODE, args, label }),
       );
       throw err;
@@ -326,7 +334,7 @@ export function useNodeCommands(
         ]) {
           updateNodeCmd.dismiss(entry.id);
         }
-        setError(null);
+        setNodeError(null);
       },
     });
   };
@@ -361,6 +369,7 @@ export function useNodeCommands(
     removing,
     error,
     setError,
+    nodeError,
     completedNodes,
     watches,
     commitCommand,
