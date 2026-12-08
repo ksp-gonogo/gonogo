@@ -2105,6 +2105,36 @@ describe("the planning mode's source in flight", () => {
     };
   };
 
+  /*
+   * The game works a stock node's ignition time out of a stage Δv that flickers
+   * in its last digit, so a flight restarted for it never finishes. Only a node
+   * with no patches is lit at its ignition time.
+   */
+  it.each([
+    ["a stock node, which the flight centres on its time", [{}], 1],
+    ["a node its planner integrates, lit at its ignition", [], 2],
+  ])("asks for a flight again when the ignition time moves only for %s", async (_, patches, flights) => {
+    host = started("Flight");
+    const { client, requests } = asking();
+    setPredictionClient(client);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    const wire = craftInOrbit();
+    const maneuver = wire["vessel.maneuver"];
+    const lit = (ignitionUt: number) => ({
+      ...maneuver,
+      nodes: maneuver.nodes.map((n) => ({ ...n, ignitionUt, patches })),
+    });
+    const ignitionUt = Number(maneuver.nodes[0]?.ut) - 20;
+    await flown(client as never, () =>
+      flying(host as never, { ...wire, "vessel.maneuver": lit(ignitionUt) }),
+    );
+    await flown(client as never, () =>
+      host?.say("vessel.maneuver", lit(ignitionUt + 1e-6)),
+    );
+    expect(requests).toHaveLength(flights);
+  });
+
   it("flies a craft the game flies with a mod's aerodynamics by that mod's aero model, as the editor does", async () => {
     clearAeroModels();
     registerAeroModel({

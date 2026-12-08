@@ -4518,7 +4518,7 @@ function nodesRead(maneuver: VesselManeuver | undefined): unknown[] {
   return nodes.map((n) => [
     n.id,
     num(n.ut),
-    num(n.ignitionUt),
+    n.patches.length === 0 ? num(n.ignitionUt) : undefined,
     n.frame,
     n.patches.length,
     num(n.dvRadial),
