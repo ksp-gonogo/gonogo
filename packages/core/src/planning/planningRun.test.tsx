@@ -40,6 +40,7 @@ import {
   usePlanningResources,
   type VesselFlightModel,
   value,
+  WarpMode,
 } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
@@ -90,6 +91,7 @@ import {
   usePlanningRun,
   usePlanningSimulating,
   usePlanningTargetNames,
+  usePlanningWarpHeld,
 } from "./planningRun";
 import { planningFrameAsk, planningFrames, runFrames } from "./predictedFrames";
 
@@ -300,11 +302,13 @@ const framesOf = (output: ModeSourceOutput | undefined, topic: string) =>
 function Screen() {
   const contacts = usePlanningContacts();
   const run = usePlanningRun();
+  const warpHeld = usePlanningWarpHeld();
   const feasibility = usePlanningFeasibility();
   const centre = usePlanningCentre();
   return (
     <>
       <output data-testid="status">{run.status}</output>
+      <output data-testid="held">{warpHeld ? "held" : "free"}</output>
       <output data-testid="centre">{centre}</output>
       <output data-testid="contacts">
         {contacts
@@ -2200,6 +2204,76 @@ describe("the planning mode's source in flight", () => {
     expect(screen.getByTestId("status").textContent).toBe("unsupported");
   });
 
+  describe("while the game is in on-rails time warp", () => {
+    const warp = (rate: number, mode = WarpMode.High) => ({
+      warpRate: rate,
+      warpRateIndex: rate > 1 ? 3 : 0,
+      warpMode: mode,
+      paused: false,
+    });
+
+    it("starts no round", async () => {
+      host = started("Flight");
+      const { client, requests } = asking();
+      setPredictionClient(client);
+      setPlanningSteps(plan);
+      render(<Screen />);
+      await flown(client as never, () => host?.say("time.warp", warp(10)));
+      await flown(client as never, () => flying(host as never));
+      expect(requests).toHaveLength(0);
+      expect(screen.getByTestId("held").textContent).toBe("held");
+    });
+
+    it("starts the round when warp drops to real time", async () => {
+      host = started("Flight");
+      const { client, requests } = asking();
+      setPredictionClient(client);
+      setPlanningSteps(plan);
+      render(<Screen />);
+      await flown(client as never, () => host?.say("time.warp", warp(10)));
+      await flown(client as never, () => flying(host as never));
+      await flown(client as never, () => host?.say("time.warp", warp(1)));
+      expect(requests).toHaveLength(1);
+      expect(screen.getByTestId("held").textContent).toBe("free");
+    });
+
+    it("does not hold for physics warp", async () => {
+      host = started("Flight");
+      const { client, requests } = asking();
+      setPredictionClient(client);
+      setPlanningSteps(plan);
+      render(<Screen />);
+      await flown(client as never, () =>
+        host?.say("time.warp", warp(4, WarpMode.Low)),
+      );
+      await flown(client as never, () => flying(host as never));
+      expect(requests).toHaveLength(1);
+      expect(screen.getByTestId("held").textContent).toBe("free");
+    });
+
+    it("keeps the run on show, and starts a fresh round when warp ends", async () => {
+      host = started("Flight");
+      const client = inThread();
+      setPredictionClient(client);
+      setPlanningSteps(plan);
+      render(<Screen />);
+      await flown(client, () => flying(host as never));
+      await sweptThrough();
+      expect(screen.getByTestId("status").textContent).toBe("ready");
+      const flownBefore = client.flownAgain.length;
+
+      await flown(client, () => host?.say("time.warp", warp(100)));
+      expect(screen.getByTestId("status").textContent).toBe("ready");
+      expect(screen.getByTestId("held").textContent).toBe("held");
+
+      await flown(client, () => host?.say("time.warp", warp(1)));
+      await sweptThrough();
+      expect(screen.getByTestId("status").textContent).toBe("ready");
+      expect(screen.getByTestId("held").textContent).toBe("free");
+      expect(client.flownAgain.length).toBeGreaterThanOrEqual(flownBefore);
+    });
+  });
+
   /** Says the flight Topics a recorded craft sent standing on the pad, each valid at the game time it was recorded at. */
   const onThePad = (h: ReturnType<typeof started>) => {
     const { ut, wire } = padWire(editorWire("editor-two-stage"));
@@ -2474,6 +2548,7 @@ describe("the planning mode's source in flight", () => {
       "comms.occlusion",
       "comms.stockModel",
       "spaceCenter.scene",
+      "time.warp",
       "trackingStation.bodies",
       "trackingStation.catalog",
       "vessel.attitude",
