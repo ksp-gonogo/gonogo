@@ -78,6 +78,7 @@ import {
   type VesselParts,
   type VesselStructure,
   value,
+  WarpMode,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -251,6 +252,8 @@ interface State {
   flownFor: readonly string[] | undefined;
   /** True while the ready prediction on show was flown for a craft or plan that has changed since, until a prediction for them replaces it. */
   outOfDate: boolean;
+  /** True while the game is in on-rails time warp and planning holds its predictions until warp ends. */
+  warpHeld: boolean;
 }
 
 /**
@@ -345,6 +348,7 @@ const START: State = {
   simulating: undefined,
   flownFor: undefined,
   outOfDate: false,
+  warpHeld: false,
 };
 let state: State = START;
 
@@ -1592,6 +1596,16 @@ export function usePlanningUnflown(): boolean {
     const main = run.prediction.runs[run.prediction.centre];
     return main !== undefined && endedBeforeAStep(main, steps);
   }, [run, steps]);
+}
+
+/**
+ * True while the game is in on-rails time warp and planning holds its
+ * predictions: the prediction on show, if any, stays, and no new one starts
+ * until warp returns to real time or to physics warp. Used by the planning
+ * pane's heading and by the Flight Plan tile.
+ */
+export function usePlanningWarpHeld(): boolean {
+  return usePlanningState().warpHeld;
 }
 
 /** Whether planning has a prediction client, so a plan not yet predicted is to be. */
@@ -4000,6 +4014,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
   let key: string | undefined;
   let endRound: (() => void) | undefined;
   const settle = new Settle(() => look());
+  let warpHeld = false;
   const models = watchModels(watch, FLIGHT_TOPICS, () => look());
   const biomes = watchBiomes(watch, () => look());
   const biomeKnowledge = watchBiomeKnowledge(watch, () => look());
@@ -4039,8 +4054,32 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     publish(held.output);
   };
 
+  /*
+   * A round asks the game for readings it answers late while on-rails warp
+   * backs its socket up, so none is flown meanwhile. A round in flight is let
+   * go, the key is forgotten so the next look flies a fresh one, and the run on
+   * show stays.
+   */
+  const hold = () => {
+    settle.stop();
+    endRound?.();
+    endRound = undefined;
+    choose = undefined;
+    key = undefined;
+    if (!state.warpHeld) set({ warpHeld: true });
+    if (state.simulating) set({ simulating: undefined });
+    if (state.run.status === "running") set({ run: { status: "none" } });
+  };
+
   const look = () => {
     if (stopped) return;
+    if (warpHeld) {
+      hold();
+      return;
+    }
+    if (state.warpHeld) {
+      set({ warpHeld: false });
+    }
     const { orbit, orbitAt, parts, model, structure, bodies, identity } = heard;
     const from =
       state.from !== undefined && state.from > (orbitAt ?? 0)
@@ -4319,8 +4358,29 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
             ) as FlightHeard[K]);
       resay?.();
     };
+  const hearWarp = (
+    payload: unknown,
+    _validAt: number | undefined,
+    current: boolean,
+  ) => {
+    if (!current) return;
+    const warp =
+      payload == null
+        ? undefined
+        : (wrapTopicPayload("time.warp" as never, payload as never) as {
+            warpRate?: unknown;
+            warpMode?: unknown;
+          });
+    const rate = num(warp?.warpRate);
+    const next =
+      warp?.warpMode === WarpMode.High && rate !== undefined && rate > 1;
+    if (next === warpHeld) return;
+    warpHeld = next;
+    look();
+  };
   models.start();
   const releases = [
+    watch("time.warp", hearWarp),
     watch("vessel.orbit", hear("vessel.orbit", "orbit")),
     watch("vessel.parts", hear("vessel.parts", "parts")),
     watch("vessel.flightModel", hear("vessel.flightModel", "model")),
@@ -4382,6 +4442,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       balance: undefined,
       simulating: undefined,
       outOfDate: false,
+      warpHeld: false,
     });
   };
 }
