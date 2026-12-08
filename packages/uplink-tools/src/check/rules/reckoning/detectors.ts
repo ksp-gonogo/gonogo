@@ -5,8 +5,8 @@ import type * as ts from "typescript";
  * its last observation must come from the prediction engine, so each detector
  * finds one construct that carries a value some other way.
  *
- * - R1: a forward model registered with `registerReckoner`, `registerSpanModel`
- *   or a client handle's `registerReckoner`, however it is imported or bound
+ * - R1: a forward model registered with `registerReckoner` or a client
+ *   handle's `registerReckoner`, however it is imported or bound
  * - R3: a call of a forward primitive from {@link FORWARD_PRIMITIVES}, or of
  *   a method in {@link FORWARD_METHODS}, or a private solver of Kepler's
  *   equation found by its shape ({@link keplerSolverFindings})
@@ -82,7 +82,6 @@ export const FORWARD_PRIMITIVES: readonly ForwardPrimitive[] = [
   { name: "trySolve", module: `${SPINE}/kepler-reckoning` },
   { name: "trySolveAnomalies", module: `${SPINE}/kepler-reckoning` },
   { name: "propagateVesselOrbit", module: `${SPINE}/kepler-reckoning` },
-  { name: "advanceByVelocity", module: `${SPINE}/kepler-reckoning` },
   { name: "keplerAdmissibility", module: `${SPINE}/kepler-reckoning` },
   { name: "atmosphericAltitudeAt", module: `${SPINE}/atmospheric-reckoning` },
   { name: "commsDelaySecondsAt", module: `${SPINE}/comms-delay-reckoning` },
@@ -148,7 +147,6 @@ export const CLOSING_RULE =
 /** The registration calls R1 counts, by the module that declares them. */
 const REGISTRATIONS: readonly ForwardPrimitive[] = [
   { name: "registerReckoner", module: `${SPINE}/reckoners` },
-  { name: "registerSpanModel", module: `${SPINE}/span-models` },
 ];
 
 /** The handle type whose `registerReckoner` member R1 counts. */

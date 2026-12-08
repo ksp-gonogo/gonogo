@@ -478,6 +478,57 @@ export class FlightPaths {
     );
   }
 
+  /**
+   * The provider's analytic coast from `from` as one path between each two
+   * neighbouring run times of `bounds`, all asked in one request. Each path is
+   * spread over the points a coast asked from its own start to its own end is
+   * given, so it is the path that coast gives. A path the provider did not give
+   * analytically, or gave no points of, is `undefined`.
+   */
+  async coastAlong(
+    from: PathStart,
+    bounds: readonly number[],
+  ): Promise<(SuppliedCoast | undefined)[]> {
+    const { system } = this;
+    const body = system.body(from.body);
+    const windows = bounds.slice(1).map((until, n) => ({
+      from: bounds[n],
+      until,
+    }));
+    if (body?.index === undefined || !this.source || windows.length === 0)
+      return windows.map(() => undefined);
+    const onGame = system.toGame({ pos: from.pos, vel: from.vel });
+    const asks: CoastAsk[] = windows.map((w) => ({
+      bodyIndex: body.index as number,
+      mu: body.mu,
+      ut: system.ut + from.t,
+      toUt: system.ut + w.until,
+      pos: onGame.pos,
+      vel: onGame.vel,
+      maxPoints: spaced(w.until - w.from),
+      analytic: true,
+      ...(w.from > from.t ? { fromUt: system.ut + w.from } : {}),
+    }));
+    const answers = await this.source.paths(asks).catch(() => undefined);
+    return windows.map((w, n) => {
+      const answer = answers?.[n];
+      if (
+        !answer ||
+        answer.kind !== "analytic" ||
+        answer.centreBodyIndex !== body.index
+      )
+        return undefined;
+      const states = answer.states.map((s) => {
+        const onRun = system.fromGame({ pos: s.pos, vel: s.vel });
+        return { t: s.ut - system.ut, pos: onRun.pos, vel: onRun.vel };
+      });
+      const first = states[0]?.t;
+      return first !== undefined && Math.abs(first - w.from) <= 1e-6
+        ? { t: w.from, body: from.body, states }
+        : undefined;
+    });
+  }
+
   /** The same coast read about `centre`, the body it falls towards. */
   about(from: PathStart, until: number, centre: string): Promise<FlownPath> {
     return this.ask(from, until, centre, spaced(until - from.t));

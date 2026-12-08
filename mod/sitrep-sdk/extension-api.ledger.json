@@ -41187,8 +41187,20 @@
         "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       },
       {
+        "key": "sitrep-sdk ./testing TimelineStore#sampleInterpolated",
+        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
+      },
+      {
+        "key": "sitrep-sdk ./testing TimelineStore#spanRunTopics",
+        "note": "spanRunTopics names the Topics a chart holds up so the spans between its samples can be flown"
+      },
+      {
         "key": "sitrep-sdk ./testing ~BandKind",
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~GapModel",
+        "note": "A carried gap can state how far each answer may lie, as a band"
       },
       {
         "key": "sitrep-sdk ./testing ~Quantityish",
@@ -44571,6 +44583,22 @@
       {
         "key": "sitrep-sdk . SectionStatus#tone",
         "note": "A mode section's state, shown beside its heading"
+      },
+      {
+        "key": "sitrep-sdk . SeriesBridge#bandHi?",
+        "note": "New: the upper end of a bridged gap's band"
+      },
+      {
+        "key": "sitrep-sdk . SeriesBridge#bandKind?",
+        "note": "New: what a bridged gap's band means"
+      },
+      {
+        "key": "sitrep-sdk . SeriesBridge#bandLo?",
+        "note": "New: the lower end of a bridged gap's band"
+      },
+      {
+        "key": "sitrep-sdk . SeriesBridge#swing?",
+        "note": "New: the lowest and highest a value reaches across a gap that holds more than one orbit"
       },
       {
         "key": "sitrep-sdk . SeriesRange#spread?",
@@ -50065,6 +50093,14 @@
         "note": "New: one instant of a prediction run as columns (yawInput)"
       },
       {
+        "key": "sitrep-sdk ./spine SPAN_RUN_ASKS",
+        "note": "New: the budget on spans sent to the prediction engine per second"
+      },
+      {
+        "key": "sitrep-sdk ./spine SPAN_RUN_TOPICS",
+        "note": "New: the Topics a span between two samples is flown from"
+      },
+      {
         "key": "sitrep-sdk ./spine SampleColumns",
         "note": "SampleColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
@@ -50151,6 +50187,26 @@
       {
         "key": "sitrep-sdk ./spine ScreenNameProvider",
         "note": "New: the app's provider for the screen's name"
+      },
+      {
+        "key": "sitrep-sdk ./spine SpanAsk",
+        "note": "New: a span between two samples to fly, with the readings that stood when it opened"
+      },
+      {
+        "key": "sitrep-sdk ./spine SpanAsk#fromUt",
+        "note": "New: where a span to fly opens"
+      },
+      {
+        "key": "sitrep-sdk ./spine SpanAsk#readings",
+        "note": "New: the readings a span is flown from"
+      },
+      {
+        "key": "sitrep-sdk ./spine SpanAsk#toUt",
+        "note": "New: where a span to fly closes"
+      },
+      {
+        "key": "sitrep-sdk ./spine SpanFlyer",
+        "note": "New: what flies a span between two samples"
       },
       {
         "key": "sitrep-sdk ./spine Spread",
@@ -50549,6 +50605,10 @@
         "note": "Sets the stretch of time the screen's own mode covers"
       },
       {
+        "key": "sitrep-sdk ./spine setSpanFlyer",
+        "note": "New: sets what flies a span between two samples"
+      },
+      {
         "key": "sitrep-sdk ./spine solveOrbitAtEpoch",
         "note": "the craft's orbit solved at the instant a model states it, with no advance through time"
       },
@@ -50563,6 +50623,18 @@
       {
         "key": "sitrep-sdk ./spine solveOrbitViaProvider",
         "note": "an orbit solved at an instant by the propagation provider, with the provider's refusal as not known"
+      },
+      {
+        "key": "sitrep-sdk ./spine spanFlyerSet",
+        "note": "New: whether anything flies spans between samples"
+      },
+      {
+        "key": "sitrep-sdk ./spine spanRunFor",
+        "note": "New: the run flown across a span, sent for when not held"
+      },
+      {
+        "key": "sitrep-sdk ./spine spanRunsVersion",
+        "note": "New: counts changes to the runs held for spans"
       },
       {
         "key": "sitrep-sdk ./spine spreadOf",
@@ -50695,6 +50767,10 @@
       {
         "key": "sitrep-sdk ./spine wireFields",
         "note": "New: an instant's fields of a Topic as the wire carries them"
+      },
+      {
+        "key": "sitrep-sdk ./spine withSpanRun",
+        "note": "New: reads modelled values off a span's run in place of the live run"
       },
       {
         "key": "sitrep-sdk ./spine ~ContributionRegistry#\"flight-plan.objectives\"",
@@ -54411,6 +54487,10 @@
         "note": "New method on DelayAuthority: tells it the timeline epoch of each frame so a revert with no craft drops the old craft's signal delay"
       },
       {
+        "key": "sitrep-sdk ./spine GapModel",
+        "note": "A carried gap can state how far each answer may lie, as a band"
+      },
+      {
         "key": "sitrep-sdk ./spine NEVER_RECKONABLE",
         "note": "NEVER_RECKONABLE no longer lists vessel.attitude, vessel.control or vessel.structure, so useTelemetry reads them as a TopicReading with a reckoning rather than an UnmodelledReading"
       },
@@ -54499,8 +54579,24 @@
         "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
       },
       {
+        "key": "sitrep-sdk ./spine TimelineStore#sampleInterpolated",
+        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
+      },
+      {
+        "key": "sitrep-sdk ./spine TimelineStore#spanRunTopics",
+        "note": "spanRunTopics names the Topics a chart holds up so the spans between its samples can be flown"
+      },
+      {
+        "key": "sitrep-sdk ./spine advanceByVelocity",
+        "note": "Removed: a craft is carried between samples by the prediction engine, not on its last velocity"
+      },
+      {
         "key": "sitrep-sdk ./spine getReplaySessionController",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./spine lerpPayload",
+        "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
       },
       {
         "key": "sitrep-sdk ./spine readingFrom",

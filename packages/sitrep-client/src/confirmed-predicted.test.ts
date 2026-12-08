@@ -101,38 +101,6 @@ function orbitPoint(
   };
 }
 
-describe("confirmed-range interpolation (M2 design §3.3)", () => {
-  it("reads at a viewUt strictly between two buffered samples get an INTERPOLATED value, not hold-last", () => {
-    const wall = fakeWall();
-    // delaySeconds pins the confirmed edge behind the latest sample, so
-    // viewUt lands strictly inside the [100, 200] bracket instead of
-    // sample-clamping right onto it.
-    const clock = new ViewClock({
-      nowWall: wall.now,
-      warpRate: () => 1,
-      delaySeconds: () => 25,
-    });
-    const store = new TimelineStore(clock);
-
-    store.ingest("temperature", numberPoint(100, 10, { deliveredAt: 100 }));
-    store.ingest("temperature", numberPoint(200, 20, { deliveredAt: 200 }));
-    store.beginFrame();
-
-    const token = store.currentFrame();
-    expect(token.viewUt).toBe(175); // 200 (last deliveredAt) - 25 delay
-    expect(token.certainty).toBe("confirmed");
-
-    // Contrast: sample()/get stays hold-last (the "cause" semantics, used by e.g. orbit elements): it must NOT have started interpolating.
-    expect(store.sample<number>("temperature")?.payload).toBe(10);
-
-    const interpolated = store.sampleInterpolated<number>("temperature");
-    expect(interpolated?.payload).toBeCloseTo(17.5);
-    expect(interpolated?.payload).toBeGreaterThan(10);
-    expect(interpolated?.payload).toBeLessThan(20);
-    expect(interpolated?.validAt).toBe(175);
-  });
-});
-
 describe("predicted-range reads (M2 design §3.3)", () => {
   it("an orbit past the horizon reads predicted, held at the horizon, in a frame whose SCET runs ahead of it", () => {
     const wall = fakeWall();
@@ -294,27 +262,6 @@ describe("raw frame-cache defeats the epoch guard: the LENS-4 ghost (M2 T5 close
     expect(second).toBeUndefined(); // must NOT be the dead epoch-0 point
   });
 
-  it("sampleInterpolated() must not replay a cached pre-bump point after a mid-token epoch bump", () => {
-    const clock = new ViewClock({ delaySeconds: () => 0, warpRate: () => 1 });
-    const store = new TimelineStore(clock);
-
-    store.ingest("temperature", numberPoint(100, 10, { deliveredAt: 100 }));
-    store.ingest("temperature", numberPoint(200, 20, { deliveredAt: 200 }));
-    store.beginFrame();
-    const token = store.currentFrame();
-
-    const first = store.sampleInterpolated<number>("temperature", token);
-    expect(first).toBeDefined();
-
-    store.ingest(
-      "system.clock",
-      numberPoint(4500, 4500, { deliveredAt: 4500, epoch: 1 }),
-    );
-
-    const second = store.sampleInterpolated<number>("temperature", token);
-    expect(second).toBeUndefined(); // must NOT be the dead epoch-0 point
-  });
-
   it("a derived read via get() must not recompute off a pre-bump input after a mid-token epoch bump", () => {
     const wall = fakeWall();
     const clock = new ViewClock({
@@ -356,8 +303,7 @@ describe("raw frame-cache defeats the epoch guard: the LENS-4 ghost (M2 T5 close
     expect(second).toBeUndefined();
   });
 
-  // The sibling of the two `sample()`/
-  // `sampleInterpolated()` LENS-4 cases above, for the STATUS surface. The
+  // The sibling of the `sample()` LENS-4 cases above, for the STATUS surface. The
   // raw-status memo key folds epoch (`\0status\0${topic}\0epoch\0${epoch}`)
   // for exactly this reason: a status read taken before a mid-token epoch
   // bump must not survive it (and thereby disagree with the epoch-folded
