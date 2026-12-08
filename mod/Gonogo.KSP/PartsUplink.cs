@@ -25,7 +25,7 @@ namespace Gonogo.KSP
     /// populates; only which Uplink registers the channel sources changed.</para>
     /// </summary>
     [SitrepUplink("parts")]
-    public sealed class PartsUplink : ISitrepUplink, IUplinkCapabilityDeclarer
+    public sealed class PartsUplink : ISitrepUplink
     {
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
@@ -50,23 +50,6 @@ namespace Gonogo.KSP
         /// <summary>Mandatory health self-report (see <see cref="ISitrepUplink.Health"/>): a plain
         /// channel uplink is Healthy once it has registered without error.</summary>
         public UplinkHealth Health() => UplinkHealth.Healthy;
-
-        /// <summary>
-        /// Declares the exclusive <c>solarPanelOutput</c> capability with the game's own panel
-        /// accounting as its vanilla provider, so a mod that moves the charging off the panel
-        /// can take it from its own Uplink. Not spine-critical: with none resolved every panel
-        /// keeps its own flow rate.
-        /// </summary>
-        public void DeclareCapabilities(Kernel kernel)
-        {
-            kernel.RegisterCapability(new CapabilityDescriptor
-            {
-                Id = SolarPanelOutputCapability.Id,
-                Exclusive = true,
-                SpineCritical = false,
-                Vanilla = _ => new StockSolarPanelOutput(),
-            });
-        }
 
         public void Register(IUplinkHost host)
         {
