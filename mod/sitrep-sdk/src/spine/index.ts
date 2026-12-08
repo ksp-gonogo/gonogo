@@ -124,6 +124,7 @@ export * from "./settings-registry";
 export * from "./settings-tabs";
 export { assertSizeDelta } from "./size-delta";
 export * from "./space-center-state";
+export * from "./span-runs";
 export * from "./stage-countdown-store";
 export { stateAtEpoch } from "./state-at-epoch";
 export * from "./stream-status";

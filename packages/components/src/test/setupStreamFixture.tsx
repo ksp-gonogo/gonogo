@@ -1,4 +1,5 @@
 import {
+  flySpansOn,
   PROCESSOR_EVAL_BUDGET,
   PROCESSOR_NOTIFY_BUDGET,
   setPathSource,
@@ -16,6 +17,7 @@ import {
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
 import type { Meta } from "@ksp-gonogo/sitrep-sdk";
+import type { SpanFlyer } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   createFakeWallClock,
   type FakeWallClock,
@@ -55,6 +57,10 @@ export interface StreamFixtureOptions {
   paths?: PathSource | null;
   /** Stands in front of whichever provider the fixture installs, so a caller can see each ask go out and come back. */
   pathsThrough?: (source: PathSource) => PathSource;
+  /** Fly each span a chart draws between two samples on the fixture's provider, as the live run's engine does in the app. */
+  spansFlown?: boolean;
+  /** Stands in front of the span flyer `spansFlown` sets, so a caller can see each span go out and come back. */
+  spansThrough?: (flyer: SpanFlyer) => SpanFlyer;
   /** Published processors not to register, by topic: an address on one then resolves to a topic nothing publishes. */
   withoutDerivedChannels?: readonly string[];
   /** Have the stub answer for topic ownership: a subscribe the test never acks reads as a topic nothing publishes. */
@@ -83,13 +89,21 @@ export interface StreamFixture {
 /** The stand-in an earlier fixture installed, taken away before the next fixture decides on its own. */
 let releaseStandIn: (() => void) | undefined;
 
+/** The span flyer an earlier fixture set, taken away before the next fixture decides on its own. */
+let releaseSpans: (() => void) | undefined;
+
 export function setupStreamFixture(
   opts: StreamFixtureOptions = {},
 ): StreamFixture {
   const source = opts.paths === null ? undefined : (opts.paths ?? keplerSource);
-  setPathSource(
-    source && opts.pathsThrough ? opts.pathsThrough(source) : source,
-  );
+  const through =
+    source && opts.pathsThrough ? opts.pathsThrough(source) : source;
+  setPathSource(through);
+  releaseSpans?.();
+  releaseSpans =
+    opts.spansFlown && through
+      ? flySpansOn(through, opts.spansThrough)
+      : undefined;
   /*
    * The stand-in places the bodies on the same conics, and during the read that
    * asks, so a fixture whose frames are minted by hand still draws them. A test

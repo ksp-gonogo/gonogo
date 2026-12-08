@@ -35,9 +35,11 @@ import { LimitCrossingMark } from "./LimitCrossingMark";
 import { isPast, type LimitSide, limitCrossings } from "./limitCrossings";
 import {
   buildBandPath,
+  buildBridgeRegions,
   buildPath,
   buildSegmentedPath,
   buildStepPath,
+  buildSwingRegions,
   buildUncertaintyRegions,
   chordDeparts,
   formatTimeLabel,
@@ -517,7 +519,12 @@ function seriesYValues(s: ChartSeries): number[] {
     if (run.bandLo && run.bandHi) out.push(...run.bandLo, ...run.bandHi);
   }
   if (s.data.spread) out.push(...s.data.spread.lo, ...s.data.spread.hi);
-  for (const bridge of s.data.bridges ?? []) out.push(...bridge.v);
+  for (const bridge of s.data.bridges ?? []) {
+    out.push(...bridge.v);
+    if (bridge.swing) out.push(bridge.swing.lo, bridge.swing.hi);
+    if (bridge.bandLo && bridge.bandHi)
+      out.push(...bridge.bandLo, ...bridge.bandHi);
+  }
   return out.filter(Number.isFinite);
 }
 
@@ -1072,13 +1079,22 @@ export function LineChart({
           };
         }
         const builder = type === "step" ? buildStepPath : buildPath;
-        const contradicted = (s.data.bridges ?? []).filter((bridge) =>
-          chordDeparts(s.data.x, s.data.y, bridge, scaleX, scaleY),
+        const swung = (s.data.bridges ?? []).filter(
+          (bridge) =>
+            bridge.swing !== undefined &&
+            bridge.to >= 1 &&
+            bridge.to < s.data.x.length,
+        );
+        const contradicted = (s.data.bridges ?? []).filter(
+          (bridge) =>
+            bridge.swing === undefined &&
+            chordDeparts(s.data.x, s.data.y, bridge, scaleX, scaleY),
         );
         const breaks = [
           ...new Set([
             ...(s.data.breaks ?? []),
             ...contradicted.map((bridge) => bridge.to),
+            ...swung.map((bridge) => bridge.to),
           ]),
         ].sort((a, b) => a - b);
         return {
@@ -1107,6 +1123,8 @@ export function LineChart({
               scaleX,
               scaleY,
             ),
+            ...buildBridgeRegions(s.data.bridges ?? [], scaleX, scaleY),
+            ...buildSwingRegions(s.data.x, swung, scaleX, scaleY),
           ],
           segments: buildSegmentedPath(
             s.data.x,
@@ -1138,12 +1156,17 @@ export function LineChart({
               : null,
           observed: [
             ...new Set(
-              contradicted.flatMap((bridge) => [bridge.to - 1, bridge.to]),
+              [...contradicted, ...swung].flatMap((bridge) => [
+                bridge.to - 1,
+                bridge.to,
+              ]),
             ),
-          ].map((i) => ({
-            cx: scaleX(s.data.x[i]),
-            cy: scaleY(s.data.y[i]),
-          })),
+          ]
+            .filter((i) => Number.isFinite(s.data.y[i]))
+            .map((i) => ({
+              cx: scaleX(s.data.x[i]),
+              cy: scaleY(s.data.y[i]),
+            })),
         };
       });
   }, [series, scaleX, scaleYPrimary, scaleYSecondary]);
@@ -1428,8 +1451,14 @@ export function LineChart({
    */
   const reckonedClauses = series.flatMap((s) => {
     const drawn = drawables.find((d) => d.id === s.id);
-    const modelled =
-      drawn?.kind === "stroked" ? drawn.modelled.map((path) => path.basis) : [];
+    const modelled = [
+      ...(drawn?.kind === "stroked"
+        ? drawn.modelled.map((path) => path.basis)
+        : []),
+      ...(s.data.bridges ?? [])
+        .filter((bridge) => bridge.swing !== undefined)
+        .map((bridge) => bridge.basis),
+    ];
     const runs = s.data.reckoned ?? [];
     if (runs.length === 0 && modelled.length === 0) return [];
     const bases = new Set([...runs.map((run) => run.basis), ...modelled]);
@@ -1437,7 +1466,12 @@ export function LineChart({
       (basis) =>
         `${s.label}: part of this trace is reckoned, ${reckoningBasisPhrase(basis)}, not measured`,
     );
-    if (runs.some((run) => run.bandLo && run.bandHi)) {
+    if (
+      runs.some((run) => run.bandLo && run.bandHi) ||
+      (s.data.bridges ?? []).some(
+        (bridge) => (bridge.bandLo && bridge.bandHi) || bridge.swing,
+      )
+    ) {
       clauses.push(`${s.label}: ${BAND_CLAIM}`);
     }
     return clauses;

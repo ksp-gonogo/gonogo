@@ -37,6 +37,28 @@ describe("cutAtLeftEdge", () => {
     expect(data.y).toEqual([Number.NaN, 2]);
   });
 
+  it("draws nothing across a gap that holds more than one orbit", () => {
+    const data = cut(
+      line({
+        x: [0, 10],
+        y: [1, 2],
+        bridges: [
+          {
+            to: 1,
+            t: [5],
+            v: [3],
+            basis: "live-run",
+            swing: { lo: 0, hi: 4 },
+          },
+        ],
+      }),
+      5,
+    );
+
+    expect(data.x).toEqual([5, 10]);
+    expect(data.y).toEqual([Number.NaN, 2]);
+  });
+
   it("follows the model's path where one bridges the pair", () => {
     const data = cut(
       line({

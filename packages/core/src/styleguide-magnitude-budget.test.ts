@@ -121,12 +121,12 @@ const MAGNITUDE_BUDGET: Record<string, number> = {
   // Having it here once is what lets every widget stop doing it: `UnitInput`
   // emits a `Value`, so a call site never sees a bare number at all.
   "packages/ui-kit/src/UnitInput.tsx": 1,
-  // 2: `lerpFieldValue(key,
-  // before.magnitude, after.magnitude, t)` spends two on one line. Both are a
-  // boundary: the recursion re-enters itself on the plain-number branch and re-declares the
-  // unit on the way out, so the two samples meet the interpolator bare and by
-  // construction share a unit.
-  "mod/sitrep-sdk/src/spine/timeline-store.ts": 2,
+  /*
+   * 1: a span's band is what the engine's run missed the closing sample by,
+   * worked in the algebra and read out once, because the band is plotted
+   * beside the path's own figures and a chart's series is plain numbers.
+   */
+  "mod/sitrep-sdk/src/spine/timeline-store.ts": 1,
   "mod/sitrep-sdk/src/testing/render.tsx": 1,
   /*
    * 1: the one-way delay, read out of the `comms.delay` wire payload so the
