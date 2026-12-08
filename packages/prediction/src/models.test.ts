@@ -3,6 +3,7 @@ import type {
   PilotCommand,
   PilotState,
   PredictionCondition,
+  PredictionEnvironment,
   PredictionModel,
   PredictionPanel,
   PredictionProcess,
@@ -12,7 +13,8 @@ import { PREDICTION_DATA_TO_SEND, value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { SolarSystem } from "./conic";
 import { LiveCraft } from "./liveCraft";
-import { ModelRun, type ModelStep, modelGaps } from "./models";
+import { normalize } from "./math";
+import { type BodyHeatAt, ModelRun, type ModelStep, modelGaps } from "./models";
 import { withInstantSteps } from "./pilot/instantSteps";
 import { planPilot } from "./pilot/planPilot";
 import { predict } from "./predict";
@@ -21,6 +23,7 @@ import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
 import { SHIPPED_ULLAGE } from "./test/ullageSettings";
 import { keplerPaths } from "./testing/keplerPaths";
+import { type BodyThermalFigures, bodyThermalStats } from "./thermal";
 import type {
   CraftPart,
   PlanStep,
@@ -1414,6 +1417,216 @@ describe("a model's processes and consequences", () => {
           star: star(false),
         }),
       ).toBeUndefined();
+    });
+
+    describe("of a craft whose shape the environment gives, as the life support works it out in flight", () => {
+      /* The life support's planner draws 0.0437 EC/s for a 93.5 K difference: 4.674e-4 EC/s per kelvin. */
+      const PER_KELVIN = 0.0437 / 93.5;
+      /* A command pod's shape: solar cross section over emissivity times surface area is 0.49. */
+      const pod = {
+        solarCrossSection: 1.274,
+        bodyCrossSection: 1.274,
+        surfaceArea: 6.5,
+        emissivity: 0.4,
+      };
+      const shaped = (bodies = environment.bodies): PredictionModel => ({
+        ...climate,
+        environment: { ...environment, bodies, craft: pod },
+        processes: [
+          {
+            ...(climate.processes ?? [])[0],
+            inputs: { Charge: PER_KELVIN },
+          },
+        ],
+      });
+      const drawShaped = (
+        model: PredictionModel,
+        heat: BodyHeatAt,
+        over: Partial<ModelStep>,
+      ) => {
+        const run = new ModelRun(
+          [model],
+          munCraft().craft.parts,
+          undefined,
+          true,
+        );
+        run.heatFrom(heat, 4);
+        const live = new LiveCraft(munCraft().craft);
+        const at = step({ landed: false, zeroG: true, ...over });
+        run.advance(live, at, 0);
+        run.advance(live, { ...at, t: at.t + 10 }, 10);
+        return run.series.at(-1)?.parts[PROBE]?.Charge;
+      };
+      /* Sim.TemperatureWithGeometry, written out. */
+      const geometry = (
+        solar: number,
+        albedo: number,
+        body: number,
+        background: number,
+      ) =>
+        ((solar * pod.solarCrossSection +
+          (albedo + body) * pod.bodyCrossSection +
+          pod.emissivity * SIGMA * background ** 4 * pod.surfaceArea) /
+          (pod.emissivity * SIGMA * pod.surfaceArea)) **
+        0.25;
+      const drawFor = (temperature: number) =>
+        -PER_KELVIN * Math.max(Math.abs(temperature - 295) - 5, 0);
+      const close = (got: number | undefined, want: number) =>
+        expect(Math.abs((got ?? Number.NaN) / want - 1)).toBeLessThan(1e-9);
+
+      it("draws within 5 % of the 0.014 EC/s the life support draws for a sunlit pod far from any body", () => {
+        const got = drawShaped(shaped(), () => ({ albedo: 0, emissive: 0 }), {
+          body: "Kerbin",
+          altitude: 80_000_000,
+          bodyRadius: 600_000,
+          up: [1, 0, 0],
+          star: star(false),
+        });
+        close(got, drawFor(geometry(1360, 0, 0, 4)));
+        expect(Math.abs(-(got as number) / 0.014 - 1)).toBeLessThan(0.05);
+      });
+
+      it("warms a pod in the body's shadow by the body's heat alone", () => {
+        const got = drawShaped(shaped(), () => ({ albedo: 0, emissive: 200 }), {
+          body: "Kerbin",
+          altitude: 100_000,
+          bodyRadius: 600_000,
+          up: [-1, 0, 0],
+          star: star(true),
+        });
+        close(got, drawFor(geometry(0, 0, 200, 4)));
+      });
+
+      it("adds the light and heat GetAtmoThermalStats gives in a low Kerbin orbit, above the air", () => {
+        const kerbin: BodyThermalFigures = {
+          radius: 600_000,
+          emissivity: 0.9,
+          albedo: 0.35,
+          solarDayLength: 21_600,
+          coreTemperatureOffset: 0,
+          rotationPeriod: 21_549.425,
+          inclination: 0,
+          air: {
+            seaLevelTemperature: 288.15,
+            latitudeTemperatureBias: [],
+            latitudeTemperatureSunMult: [],
+            axialTemperatureSunBias: [],
+            axialTemperatureSunMult: [],
+            eccentricityTemperatureBias: [],
+          },
+        };
+        const up = normalize([0.6, -0.2, 0.7]);
+        const heat: BodyHeatAt = (s) =>
+          bodyThermalStats(kerbin, {
+            sunDirection: [1, 0, 0],
+            up: s.up ?? up,
+            spinAxis: [0, 0, 1],
+            altitude: s.altitude,
+            starDistance: 13_599_840_256,
+            solarLuminosity: 1360 * 4 * Math.PI * 13_599_840_256 ** 2,
+            spaceTemperature: 4,
+            stefanBoltzmann: SIGMA,
+            starOrbit: { trueAnomalyDeg: 200, eccentricity: 0.1, share: 0.7 },
+          });
+        const stats = heat(step({ up, altitude: 80_000 }));
+        expect(stats?.emissive).toBeGreaterThan(0);
+        expect(stats?.albedo).toBeGreaterThan(0);
+        const got = drawShaped(shaped(), heat, {
+          body: "Kerbin",
+          altitude: 80_000,
+          bodyRadius: 600_000,
+          up,
+          star: star(false),
+        });
+        close(
+          got,
+          drawFor(geometry(1360, stats?.albedo ?? 0, stats?.emissive ?? 0, 4)),
+        );
+      });
+
+      it("thins the star's light and the body's inside the air, against the air's own temperature", () => {
+        const bodies = {
+          ...environment.bodies,
+          Kerbin: {
+            ...environment.bodies.Kerbin,
+            airAltitude: [0, 35_000, 70_000],
+            airTemperature: [288.15, 220, 190],
+            airDensity: [1.225, 0.01, 0],
+          },
+        };
+        const up: [number, number, number] = [0.6, 0.8, 0];
+        const got = drawShaped(
+          shaped(bodies),
+          () => ({ albedo: 100, emissive: 250 }),
+          {
+            body: "Kerbin",
+            altitude: 17_500,
+            bodyRadius: 600_000,
+            up,
+            star: star(false),
+            airTemperature: 313,
+          },
+        );
+        const density = (1.225 + 0.01) / 2;
+        /* Sim.AtmosphereFactor through CelestialBody.GetSolarAtmosphericEffects and GetSolarPowerFactor. */
+        const radiusFactor = (600_000 / 70_000) * -Math.log(1e-6);
+        const sunDot = radiusFactor * 0.6;
+        const airMass =
+          Math.sqrt(sunDot * sunDot + 2 * radiusFactor + 1) - sunDot;
+        const k = (1 - 0.15) * 1.225;
+        const solar = 1360 * (k / (k + density * airMass * 0.15));
+        /* Sim.CalculateDensityThermalLerp past a quarter of a kilogram per cubic metre. */
+        const thinned = 0.0625 / density;
+        const air = (288.15 + 220) / 2;
+        close(got, drawFor(geometry(solar, 100 * thinned, 250 * thinned, air)));
+      });
+
+      it("falls back to the black body inside the air where the air's density was not given", () => {
+        const over: Partial<ModelStep> = {
+          body: "Kerbin",
+          altitude: 17_500,
+          bodyRadius: 600_000,
+          up: [1, 0, 0],
+          star: star(false),
+          airTemperature: 280,
+        };
+        const heat: BodyHeatAt = () => ({ albedo: 100, emissive: 250 });
+        const unshaped: PredictionEnvironment = environment;
+        const blackBody = drawShaped(
+          { ...shaped(), environment: unshaped },
+          heat,
+          over,
+        );
+        expect(blackBody).toBeDefined();
+        expect(drawShaped(shaped(), heat, over)).toBe(blackBody);
+      });
+
+      it("leaves a craft of unknown shape on the black body, with the body's light and heat known", () => {
+        const run = new ModelRun(
+          [climate],
+          munCraft().craft.parts,
+          undefined,
+          true,
+        );
+        run.heatFrom(() => ({ albedo: 500, emissive: 500 }), 4);
+        const live = new LiveCraft(munCraft().craft);
+        const at = step({
+          landed: false,
+          zeroG: true,
+          body: "Kerbin",
+          altitude: 100_000,
+          bodyRadius: 600_000,
+          up: [1, 0, 0],
+          star: star(false),
+        });
+        run.advance(live, at, 0);
+        run.advance(live, { ...at, t: 10 }, 10);
+        const reach = 670_000 / 700_000;
+        const total =
+          1360 + 1360 * 0.4 * reach * reach + 30 * reach * reach + 3.14e-6;
+        const want = -0.01 * (Math.abs((total / SIGMA) ** 0.25 - 295) - 5);
+        close(run.series.at(-1)?.parts[PROBE]?.Charge, want);
+      });
     });
   });
 });

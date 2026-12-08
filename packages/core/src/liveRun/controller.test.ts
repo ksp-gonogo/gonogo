@@ -32,6 +32,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
 import { inThreadContactSweeper } from "../test/helpers";
+import recordedFlight from "./__fixtures__/reentry-blackout.json";
 import { type LiveRunContext, startLiveRun } from "./controller";
 import { registerLabModel } from "./labModel";
 import { kerbolBodies } from "./recording";
@@ -51,6 +52,23 @@ const FLIGHT = {
 const KERBIN_RADIUS = 600_000;
 
 const bodies = kerbolBodies;
+
+/** The bodies with the star's output, the temperature of space and each body's heat figures the game sent on a recorded flight. */
+const heated = () => {
+  const game = recordedFlight.topics["trackingStation.bodies"] as {
+    bodies: { name: string; thermal: unknown }[];
+    solarLuminosity: number;
+    spaceTemperature: number;
+  };
+  const figures = new Map(game.bodies.map((b) => [b.name, b.thermal]));
+  const own = kerbolBodies();
+  return {
+    ...own,
+    solarLuminosity: game.solarLuminosity,
+    spaceTemperature: game.spaceTemperature,
+    bodies: own.bodies.map((b) => ({ ...b, thermal: figures.get(b.name) })),
+  };
+};
 
 type Listener = (
   p: unknown,
@@ -1950,6 +1968,91 @@ describe("the live run's controller", () => {
     expect(predictions - flown).toBeGreaterThan(5);
     expect(predictions - flown).toBeLessThan(readings / 3);
   }, 60_000);
+
+  it("drains a crewed craft in shadow at the game's rate once its life-support model states the craft's thermal figures", async () => {
+    /*
+     * The draws of a crewed craft read in Kerbin's shadow with its lights on,
+     * where the game took 0.169 units a second: 0.0234 of standing draw, 0.0252
+     * of scrubber, 0.06 of lights, and climate control at 0.000467 a second for
+     * each kelvin its surroundings are outside the survival band. The craft's
+     * own temperature also needs the star's output and the body's heat figures,
+     * which the game sends on the tracking station's bodies.
+     */
+    const environment = {
+      survivalTemperature: 295,
+      homeBody: "Kerbin",
+      starFlux: 1360,
+      starFluxDistance: 13_599_840_256,
+      backgroundFlux: 3.14e-6,
+      stefanBoltzmann: 5.670373e-8,
+      bodies: {
+        Kerbin: {
+          albedo: 0.35,
+          atmosphereDepth: 70_000,
+          bodyFlux: 263.4580838335419,
+        },
+      },
+    };
+    const thermal = {
+      solarCrossSection: 4.583563648744162,
+      bodyCrossSection: 5.2586324816400865,
+      surfaceArea: 71.33703637123108,
+      emissivity: 0.5277157601732568,
+    };
+    const wire = poweredCraft(
+      [powerRow("light", -0.04, false), powerRow("light", -0.02, false)],
+      140,
+      150,
+    );
+    const core = wire["vessel.parts"].parts[0].id;
+    const shadowDrain = async (withFigures: boolean) => {
+      clearPredictionModels();
+      registerPredictionModel({
+        id: "test.supplies",
+        deps: [],
+        build: () => ({
+          id: "test.supplies",
+          environment: withFigures
+            ? { ...environment, craft: thermal }
+            : environment,
+          resources: [
+            { partId: core, resource: "ElectricCharge", perSecond: -0.0486 },
+          ],
+          processes: [
+            {
+              partId: core,
+              inputs: { ElectricCharge: 0.00046692067421972753 },
+              outputs: {},
+              factors: [
+                { kind: "temperature-difference", survival: 295, range: 5 },
+              ],
+            },
+          ],
+        }),
+      });
+      setLiveRun(undefined);
+      h = hub();
+      mount();
+      hear({ craft: wire, bodies: heated() });
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const held = (ut: number) =>
+        liveRunNow()?.storeAt?.(ut, "ElectricCharge") ?? Number.NaN;
+      /* A stretch well inside the fixture orbit's shadow, which begins 668 seconds in. */
+      const drain = (held(UT + 720) - held(UT + 820)) / 100;
+      stop();
+      return drain;
+    };
+    try {
+      const plain = await shadowDrain(false);
+      const shaped = await shadowDrain(true);
+      expect(plain).toBeGreaterThan(0.12);
+      expect(plain).toBeLessThan(0.13);
+      expect(shaped).toBeGreaterThan(0.165);
+      expect(shaped).toBeLessThan(0.177);
+    } finally {
+      clearPredictionModels();
+    }
+  });
 
   it("says when a store that is filling holds all it can", async () => {
     mount();

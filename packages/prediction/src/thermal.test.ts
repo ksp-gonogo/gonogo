@@ -4,8 +4,10 @@ import {
   type BodyThermalFigures,
   bodyThermalStats,
   type CurveKey,
+  densityThermalLerp,
   evaluateCurve,
   type ThermalMoment,
+  temperatureWithGeometry,
 } from "./thermal";
 
 /* The inputs and values of mod/Gonogo.KSP.Tests/Thermal/ThermalGoldenTests.cs, whose C# transcription of the game's functions computed them. */
@@ -185,5 +187,54 @@ describe("a game curve", () => {
 
   it("has no value with no keys", () => {
     expect(evaluateCurve([], 1)).toBe(undefined);
+  });
+});
+
+describe("the life support's share of a body's light and heat through its air", () => {
+  it("falls as one less the fourth root of the density in thin air", () => {
+    expect(densityThermalLerp(0)).toBe(1);
+    expect(densityThermalLerp(0.0016)).toBeCloseTo(1 - 0.2, 12);
+  });
+
+  it("falls as three quarters less the square root between a sixteenth and a quarter of a kg/m³", () => {
+    expect(densityThermalLerp(0.0625)).toBeCloseTo(0.5, 12);
+    expect(densityThermalLerp(0.16)).toBeCloseTo(0.35, 12);
+  });
+
+  it("falls as a sixteenth over the density in thick air", () => {
+    expect(densityThermalLerp(0.25)).toBe(0.25);
+    expect(densityThermalLerp(1.225)).toBe(0.0625 / 1.225);
+  });
+});
+
+describe("the life support's temperature of a craft of known shape", () => {
+  const craft = {
+    solarCrossSection: 2,
+    bodyCrossSection: 3,
+    surfaceArea: 10,
+    emissivity: 0.5,
+  };
+
+  it("radiates from its whole surface what it absorbs over each cross section, against the background", () => {
+    const got = temperatureWithGeometry(
+      craft,
+      { solar: 1000, albedo: 100, body: 50 },
+      4,
+      SIGMA,
+    );
+    const absorbed = 1000 * 2 + 100 * 3 + 50 * 3;
+    const want = (absorbed / (0.5 * SIGMA * 10) + 4 ** 4) ** 0.25;
+    expect(got).toBeCloseTo(want, 9);
+  });
+
+  it("is the background's temperature with nothing absorbed", () => {
+    expect(
+      temperatureWithGeometry(
+        craft,
+        { solar: 0, albedo: 0, body: 0 },
+        250,
+        SIGMA,
+      ),
+    ).toBeCloseTo(250, 9);
   });
 });
