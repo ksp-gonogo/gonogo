@@ -154,6 +154,9 @@ const RUN: Record<keyof PredictionRun, Published> = {
   declinedCorrection: {
     not: "a finding about a planned transfer, and the live run flies no plan",
   },
+  transferBurn: {
+    not: "a finding about a planned transfer, and the live run flies no plan",
+  },
   resources: { part: "stores" },
   refused: { part: "endReason" },
   attitudeHeldFrom: { not: "no Topic field reads it" },

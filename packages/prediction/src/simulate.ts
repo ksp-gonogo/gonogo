@@ -119,7 +119,7 @@ import type {
   TakeoffPoint,
   TrackPoint,
 } from "./types";
-import { declinedCorrectionOf } from "./types";
+import { declinedCorrectionOf, transferBurnOf } from "./types";
 import { freeFallPerturbation } from "./ullage";
 
 /** The air pressure above which a crew can breathe it, in kPa. */
@@ -3276,6 +3276,7 @@ async function flyOnce(
     };
   };
   const declined = declinedCorrectionOf(run);
+  const transferBurn = transferBurnOf(run);
   return {
     run: 0,
     weight: 0,
@@ -3346,6 +3347,7 @@ async function flyOnce(
     ].sort((a, b) => a.t - b.t),
     ...(arrival ? { arrival } : {}),
     ...(declined ? { declinedCorrection: declined } : {}),
+    ...(transferBurn ? { transferBurn } : {}),
     ...(models.series.length > 0 ? { resources: [...models.series] } : {}),
     ...(models.controlBands.length > 0
       ? { controlBands: models.controlBands }

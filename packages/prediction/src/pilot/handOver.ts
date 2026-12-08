@@ -15,6 +15,8 @@ import {
   type PilotEvent,
   type PlanStep,
   type ReportsBurnStarts,
+  type TransferBurn,
+  transferBurnOf,
 } from "../types";
 import type { WatchingCommand } from "./actionGroupSteps";
 import { awaiting } from "./stepChain";
@@ -273,6 +275,12 @@ class Scheduled implements PilotRun, LeftToScript {
     return this.cores
       .map((r) => declinedCorrectionOf(r))
       .find((d) => d !== undefined);
+  }
+
+  get transferBurn(): TransferBurn | undefined {
+    return this.cores
+      .map((r) => transferBurnOf(r))
+      .find((b) => b !== undefined);
   }
 
   get error(): string | undefined {

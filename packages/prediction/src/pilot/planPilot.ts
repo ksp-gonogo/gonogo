@@ -47,6 +47,7 @@ import type {
   PlanStep,
   PredictionBody,
   PredictionSystem,
+  TransferBurn,
 } from "../types";
 import { amount } from "./inputs";
 import {
@@ -352,6 +353,8 @@ class PlanRun implements PilotRun, HearsTouchdown {
   private lastCorrection: number | undefined;
   /** The correction the pilot did not fly, because it was no smaller than the last. */
   declinedCorrection: DeclinedCorrection | undefined;
+  /** The burn planned for the transfer, once it is planned. */
+  transferBurn: TransferBurn | undefined;
   private descentNoted = false;
   private lastStaged = Number.NEGATIVE_INFINITY;
   private launched = false;
@@ -1585,6 +1588,13 @@ class PlanRun implements PilotRun, HearsTouchdown {
         return { throttle: 0 };
       }
       const start = plan.at - burnTime(plan.dv) / 2;
+      this.transferBurn = {
+        step: transfer.id,
+        t: plan.at,
+        prograde: plan.prograde,
+        normal: plan.normal,
+        radial: plan.radial,
+      };
       this.beyond = { kind: "waiting", plan, start };
       return this.onward(s);
     }

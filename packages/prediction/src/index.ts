@@ -195,6 +195,7 @@ export type {
   Takeoff,
   TakeoffPoint,
   TrackPoint,
+  TransferBurn,
 } from "./types";
 export type {
   AeroRef,

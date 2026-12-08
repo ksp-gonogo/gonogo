@@ -1355,6 +1355,47 @@ export function usePlanningArrival(): Arrival | undefined {
   return reading?.arrival;
 }
 
+/** The burn a run planned for a Transfer step, with `ut` the time it is centred on, on the game's clock. */
+export interface PlanningTransferBurn {
+  ut: number;
+  /** Δv along the craft's path at the burn, in m/s. */
+  prograde: number;
+  /** Δv along the craft's orbit normal at the burn, in m/s. */
+  normal: number;
+  /** Δv away from the body at the burn, in m/s. */
+  radial: number;
+}
+
+/** The burn `run`, which began at game time `startUt`, planned for the Transfer step `stepId`. */
+function transferBurnIn(
+  run: Pick<FramedRun, "transferBurn">,
+  startUt: number,
+  stepId: string,
+): PlanningTransferBurn | undefined {
+  const burn = run.transferBurn;
+  if (burn?.step !== stepId) return undefined;
+  return {
+    ut: startUt + burn.t,
+    prograde: burn.prograde,
+    normal: burn.normal,
+    radial: burn.radial,
+  };
+}
+
+/** {@link transferBurnIn} of the run the planning tiles read. `undefined` without a ready prediction, and for a run that planned no burn for the step. */
+export function usePlanningTransferBurn(
+  stepId: string,
+): PlanningTransferBurn | undefined {
+  const { run, centre, startUt } = usePlanningState();
+  return useMemo(() => {
+    if (run.status !== "ready") return undefined;
+    const reading =
+      run.prediction.runs.find((r) => r.run === centre) ??
+      run.prediction.runs[0];
+    return reading && transferBurnIn(reading, startUt, stepId);
+  }, [run, centre, startUt, stepId]);
+}
+
 /** {@link engineRefusals} of the run the planning tiles read. Empty without a ready prediction. */
 export function usePlanningEngineRefusals(): readonly EngineRefusal[] {
   const { run, centre, steps } = usePlanningState();
