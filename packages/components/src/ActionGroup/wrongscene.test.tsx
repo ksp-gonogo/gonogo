@@ -46,7 +46,7 @@ describe("Stage refused with wrongScene", () => {
       });
       fixture.emit("vessel.structure", { currentStage: 3 });
     });
-    const btn = await screen.findByRole("button", { name: "Toggle Stage" });
+    const btn = await screen.findByRole("button", { name: "Stage" });
     act(() => {
       btn.click();
     });
