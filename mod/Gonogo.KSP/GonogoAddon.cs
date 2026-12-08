@@ -335,6 +335,18 @@ namespace Gonogo.KSP
                 _host.SetActionGroupsBackendSource(
                     () => ActionGroupsElection.Elected(engine.Kernel));
 
+                SolarPanelOutputs.Install(() =>
+                {
+                    try
+                    {
+                        return engine.Kernel.Query<ISolarPanelOutputSource>(SolarPanelOutputCapability.Id);
+                    }
+                    catch (Exception)
+                    {
+                        return null;
+                    }
+                });
+
                 _host.SetSavedShipsDemandSource(
                     () => engine.IsAnyTopicSubscribed(SpaceCenterViewProvider.SavedShipsTopic));
 

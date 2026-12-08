@@ -8795,14 +8795,22 @@ namespace Gonogo.KSP
                     var panels = part.Modules != null ? part.Modules.GetModules<ModuleDeployableSolarPanel>() : null;
                     if (panels != null)
                     {
+                        var own = 0.0;
+                        var anyPanel = false;
                         foreach (var panel in panels)
                         {
                             if (panel == null)
                             {
                                 continue;
                             }
+                            anyPanel = true;
+                            own += SolarFlowNow(panel);
+                        }
+
+                        if (anyPanel)
+                        {
                             anyPowerPart = true;
-                            totalProduction += SolarFlowNow(panel);
+                            totalProduction += SolarPanelOutputs.Choose(SolarPanelOutputs.Of(part), "ElectricCharge", own, null).Rate;
                         }
                     }
                 }
@@ -9358,16 +9366,24 @@ namespace Gonogo.KSP
                 try
                 {
                     var panels = part.Modules.GetModules<ModuleDeployableSolarPanel>();
-                    if (panels != null)
+                    if (panels != null && panels.Count > 0)
                     {
-                        foreach (var panel in panels)
+                        var source = SolarPanelOutputs.Of(part);
+                        if (source != null)
                         {
-                            if (panel == null)
+                            ApplyResourceFlow(result, source.Resource, source.Rate, source.Nominal.HasValue ? (float?)source.Nominal.Value : null);
+                        }
+                        else
+                        {
+                            foreach (var panel in panels)
                             {
-                                continue;
+                                if (panel == null)
+                                {
+                                    continue;
+                                }
+                                var name = string.IsNullOrEmpty(panel.resourceName) ? "ElectricCharge" : panel.resourceName;
+                                ApplyResourceFlow(result, name, SolarFlowNow(panel), panel.chargeRate);
                             }
-                            var name = string.IsNullOrEmpty(panel.resourceName) ? "ElectricCharge" : panel.resourceName;
-                            ApplyResourceFlow(result, name, SolarFlowNow(panel), panel.chargeRate);
                         }
                     }
                 }
