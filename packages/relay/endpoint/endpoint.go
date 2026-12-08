@@ -84,7 +84,9 @@ const aheadBit = 1 << 31
 const queueReportInterval = 500 * time.Millisecond
 
 type session struct {
-	sid    uint32
+	sid uint32
+	// tab is the main screen that offered the session, the only one told anything about it.
+	tab    *tab
 	peerID string
 	pc     *webrtc.PeerConnection
 	dc     *webrtc.DataChannel
@@ -110,6 +112,11 @@ func (t *tab) write(kind int, data []byte) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	_ = t.conn.WriteMessage(kind, data)
+}
+
+func (t *tab) send(f controlFrame) {
+	data, _ := json.Marshal(f)
+	t.write(websocket.TextMessage, data)
 }
 
 /*
@@ -206,11 +213,12 @@ func (e *Endpoint) Close() {
 	t := e.tab
 	e.tab = nil
 	e.closing = true
+	sessions, bridges := e.takeAll()
 	e.mu.Unlock()
 	if t != nil {
 		t.conn.Close()
 	}
-	e.dropAll()
+	closeAll(sessions, bridges)
 	e.beats.Wait()
 	e.udp.Close()
 	e.tcp.Close()
@@ -263,25 +271,25 @@ func (e *Endpoint) serveTab(t *tab) {
 		case "close":
 			e.drop(f.Sid, "")
 		case "bridge":
-			go e.bridgeOffer(f)
+			go e.bridgeOffer(t, f)
 		case "bridge-answer":
-			go e.bridgeAnswer(f)
+			go e.bridgeAnswer(t, f)
 		case "bridge-close":
 			e.dropBridge(f.Bid, "")
 		}
 	}
 
+	// The stations leave under the same lock as the tab, so the next main screen never finds them.
 	e.mu.Lock()
-	current := e.tab == t
-	if current {
-		e.tab = nil
+	if e.tab != t {
+		e.mu.Unlock()
+		return
 	}
-	stations := len(e.sessions)
+	e.tab = nil
+	sessions, bridges := e.takeAll()
 	e.mu.Unlock()
-	if current {
-		log.Printf("host left (%v), dropping %d stations", readErr, stations)
-		e.dropAll()
-	}
+	log.Printf("host left (%v), dropping %d stations", readErr, len(sessions))
+	closeAll(sessions, bridges)
 }
 
 // keepAlive pings the tab so a dead network path shows up as a write failure, and starts the
@@ -309,17 +317,6 @@ func (e *Endpoint) extendTab(t *tab) {
 	_ = t.conn.SetReadDeadline(time.Now().Add(e.cfg.TabTimeout))
 }
 
-func (e *Endpoint) send(f controlFrame) {
-	e.mu.Lock()
-	t := e.tab
-	e.mu.Unlock()
-	if t == nil {
-		return
-	}
-	data, _ := json.Marshal(f)
-	t.write(websocket.TextMessage, data)
-}
-
 // reportQueues tells the tab, every queueReportInterval until stop closes, of each open station whose queue changed since its last report, so the main screen can slow a station before forward drops it.
 func (e *Endpoint) reportQueues(stop <-chan struct{}) {
 	ticker := time.NewTicker(queueReportInterval)
@@ -330,7 +327,7 @@ func (e *Endpoint) reportQueues(stop <-chan struct{}) {
 			return
 		case <-ticker.C:
 		}
-		var changed []controlFrame
+		changed := map[*session]controlFrame{}
 		e.mu.Lock()
 		for sid, s := range e.sessions {
 			if !s.open || s.dc == nil {
@@ -341,17 +338,17 @@ func (e *Endpoint) reportQueues(stop <-chan struct{}) {
 				continue
 			}
 			s.reported = bytes
-			changed = append(changed, controlFrame{Type: "queued", Sid: sid, Bytes: &bytes})
+			changed[s] = controlFrame{Type: "queued", Sid: sid, Bytes: &bytes}
 		}
 		e.mu.Unlock()
-		for _, f := range changed {
-			e.send(f)
+		for s, f := range changed {
+			s.tab.send(f)
 		}
 	}
 }
 
 func (e *Endpoint) offer(t *tab, f controlFrame) {
-	refuse := func(reason string) { e.send(controlFrame{Type: "close", Sid: f.Sid, Reason: reason}) }
+	refuse := func(reason string) { t.send(controlFrame{Type: "close", Sid: f.Sid, Reason: reason}) }
 
 	e.mu.Lock()
 	if e.tab != t {
@@ -380,14 +377,14 @@ func (e *Endpoint) offer(t *tab, f controlFrame) {
 		refuse(err.Error())
 		return
 	}
-	s := &session{sid: f.Sid, peerID: f.PeerID, pc: pc, link: newStationLink(f.Sid)}
+	s := &session{sid: f.Sid, tab: t, peerID: f.PeerID, pc: pc, link: newStationLink(f.Sid)}
 	e.sessions[f.Sid] = s
-	s.timer = time.AfterFunc(e.cfg.PendingTimeout, func() { e.drop(s.sid, "timeout") })
+	s.timer = time.AfterFunc(e.cfg.PendingTimeout, func() { e.dropSession(s, "timeout") })
 	e.mu.Unlock()
 
 	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed {
-			e.drop(s.sid, state.String())
+			e.dropSession(s, state.String())
 		}
 	})
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
@@ -410,43 +407,37 @@ func (e *Endpoint) offer(t *tab, f controlFrame) {
 				s.timer.Stop()
 				e.mu.Unlock()
 				log.Printf("station %s joined as session %d", s.peerID, s.sid)
-				e.send(controlFrame{Type: "open", Sid: s.sid, Path: pathOf(pc)})
+				s.tab.send(controlFrame{Type: "open", Sid: s.sid, Path: pathOf(pc)})
 			})
 		}
 		dc.OnOpen(announce)
 		dc.OnMessage(func(m webrtc.DataChannelMessage) {
 			announce()
-			e.mu.Lock()
-			t := e.tab
-			e.mu.Unlock()
-			if t == nil {
-				return
-			}
 			frame := make([]byte, 4+len(m.Data))
 			binary.BigEndian.PutUint32(frame, s.sid)
 			copy(frame[4:], m.Data)
-			t.write(websocket.BinaryMessage, frame)
+			s.tab.write(websocket.BinaryMessage, frame)
 		})
-		dc.OnClose(func() { e.drop(s.sid, "closed") })
+		dc.OnClose(func() { e.dropSession(s, "closed") })
 	})
 
 	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: f.SDP}); err != nil {
-		e.drop(s.sid, "bad offer")
+		e.dropSession(s, "bad offer")
 		return
 	}
 	answer, err := pc.CreateAnswer(nil)
 	if err != nil {
-		e.drop(s.sid, "bad offer")
+		e.dropSession(s, "bad offer")
 		return
 	}
 	gathered := webrtc.GatheringCompletePromise(pc)
 	if err := pc.SetLocalDescription(answer); err != nil {
-		e.drop(s.sid, err.Error())
+		e.dropSession(s, err.Error())
 		return
 	}
 	<-gathered
 	sdp := withCandidates(pc.LocalDescription().SDP, e.cfg.PublicIP, e.cfg.LANIP, e.port, e.cfg.OmitUDP)
-	e.send(controlFrame{Type: "answer", Sid: s.sid, SDP: sdp})
+	s.tab.send(controlFrame{Type: "answer", Sid: s.sid, SDP: sdp})
 	log.Printf("station %s offered as session %d with %s, answered with %s", s.peerID, s.sid, offeredCandidates(f.SDP), advertised(e.cfg.PublicIP, e.cfg.LANIP, e.port, e.cfg.OmitUDP))
 	time.AfterFunc(e.cfg.ReachDelay, func() { e.checkReach(s) })
 }
@@ -469,7 +460,7 @@ func (e *Endpoint) forward(frame []byte) {
 		return
 	}
 	if s.dc.BufferedAmount()+s.link.held() > e.cfg.MaxBuffered {
-		e.drop(sid, "too far behind")
+		e.dropSession(s, "too far behind")
 		return
 	}
 	s.link.send(frame[4:])
@@ -484,44 +475,55 @@ func closeDrained(pc *webrtc.PeerConnection, dc *webrtc.DataChannel, link *stati
 	pc.Close()
 }
 
-// drop closes one session and tells the tab, unless the tab asked for it (reason empty).
+// drop closes whichever session holds sid, as dropSession does.
 func (e *Endpoint) drop(sid uint32, reason string) {
 	e.mu.Lock()
 	s := e.sessions[sid]
-	delete(e.sessions, sid)
-	var dc *webrtc.DataChannel
-	open := false
-	if s != nil {
-		dc = s.dc
-		open = s.open
-	}
 	e.mu.Unlock()
-	if s == nil {
+	if s != nil {
+		e.dropSession(s, reason)
+	}
+}
+
+/*
+dropSession closes one session and tells its tab, unless the tab asked for it (reason empty).
+A main screen restarts its session ids at 1 each time it loads, so a connection callback names
+its session and not the id, which may by then belong to a later main screen's station.
+*/
+func (e *Endpoint) dropSession(s *session, reason string) {
+	e.mu.Lock()
+	if e.sessions[s.sid] != s {
+		e.mu.Unlock()
 		return
 	}
+	delete(e.sessions, s.sid)
+	dc, open := s.dc, s.open
+	e.mu.Unlock()
 	s.timer.Stop()
 	go func() {
 		logDrop(s, open, reason)
 		closeDrained(s.pc, dc, s.link)
 	}()
 	if reason != "" {
-		e.send(controlFrame{Type: "close", Sid: sid, Reason: reason})
+		s.tab.send(controlFrame{Type: "close", Sid: s.sid, Reason: reason})
 	}
-	e.dropBridgesOf(sid)
+	e.dropBridgesOf(s)
 }
 
-func (e *Endpoint) dropAll() {
-	e.mu.Lock()
-	all := e.sessions
+// takeAll removes every session and bridge from the endpoint and returns them. The caller holds e.mu.
+func (e *Endpoint) takeAll() (map[uint32]*session, map[uint32]*bridge) {
+	sessions, bridges := e.sessions, e.bridges
 	e.sessions = map[uint32]*session{}
-	bridges := e.bridges
 	e.bridges = map[uint32]*bridge{}
-	e.mu.Unlock()
+	return sessions, bridges
+}
+
+func closeAll(sessions map[uint32]*session, bridges map[uint32]*bridge) {
 	for _, b := range bridges {
 		log.Printf("bridge %d closed: the host left", b.serial)
 		b.shutdown()
 	}
-	for _, s := range all {
+	for _, s := range sessions {
 		s.timer.Stop()
 		s.link.close()
 		go s.pc.Close()
