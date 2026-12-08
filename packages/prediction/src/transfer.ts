@@ -110,6 +110,12 @@ export interface TransferPlan {
   dv: number;
   /** The burn's Δv as a vector on the run's axes, in m/s. */
   burn: Vec3;
+  /** The burn's Δv along the craft's path at the burn, in m/s, as a manoeuvre node holds it. */
+  prograde: number;
+  /** The burn's Δv along the craft's orbit normal at the burn, in m/s. */
+  normal: number;
+  /** The burn's Δv away from the body at the burn, in m/s. */
+  radial: number;
   /** The run time of the periapsis at the target the burn leads to. */
   arrivalAt: number;
   /** The height of that periapsis above the target's datum, in metres. */
@@ -197,6 +203,9 @@ export async function planTransfer(
     apoapsis: after.sma * (1 + after.ecc),
     dv: plan.deltaV,
     burn: sub(velocity, at.velocity),
+    prograde: plan.prograde,
+    normal: plan.normal,
+    radial: plan.radial,
     arrivalAt: plan.arrivalUt,
     arrivalPeriapsis: plan.periapsisAltitude,
   };

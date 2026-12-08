@@ -99,6 +99,7 @@ import {
 } from "./scoring";
 import { stepKind } from "./stepKinds";
 import { StepCard } from "./steps";
+import { isTransfer, useTransferBurn } from "./transferNode";
 import { UnsupportedRun, useNoPredictionLabel } from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
 
@@ -148,6 +149,12 @@ export function useAppliedPlan(): {
   live: PlanLive;
 } {
   const plan = useFlightPlan(useCraftPlanId());
+  /* The pane keeps the burn its run planned for the Transfer step, so the step can place it once Planning is left. */
+  useTransferBurn(
+    plan,
+    plan?.steps.find((s) => isTransfer(s) && nodeOf(s) === undefined),
+    useCraftKey(),
+  );
   const shown = withPinned(plan, usePinnedSteps());
   const score = usePlanScore(shown, true);
   const { planning } = score;

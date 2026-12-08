@@ -4,6 +4,8 @@ import {
   type DeclinedCorrection,
   declinedCorrectionOf,
   type PlanStep,
+  type TransferBurn,
+  transferBurnOf,
 } from "../types";
 import { text } from "./inputs";
 import {
@@ -81,6 +83,10 @@ class Switches implements PilotRun, CatchesUp {
 
   get declinedCorrection(): DeclinedCorrection | undefined {
     return declinedCorrectionOf(this.inner);
+  }
+
+  get transferBurn(): TransferBurn | undefined {
+    return transferBurnOf(this.inner);
   }
 
   private ask(step: PlanStep, state: PilotState): Ask {
