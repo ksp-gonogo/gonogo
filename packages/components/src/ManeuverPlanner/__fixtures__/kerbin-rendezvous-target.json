@@ -38,6 +38,7 @@
       },
       {
         "channel": "vessel.orbit",
+        "meta": { "validAt": 250000 },
         "value": {
           "meta": {
             "source": "vessel:v-tug",
