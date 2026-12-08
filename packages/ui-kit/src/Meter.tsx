@@ -1009,6 +1009,20 @@ const closingMarkPastTheEnd = css`
   }
 `;
 
+/*
+ * A row's figure holds the inset alone, since a wider figure moves every
+ * figure of a list under its bar sooner. The closing mark
+ * is drawn against the inset's outer edge, which leaves the usual space before
+ * a filled mark and sets the wider hollow one against the figure.
+ */
+const rowMarkInTheInset = css`
+  padding-right: var(--inset-meter-mark);
+  & > span:last-child > [data-held-mark] {
+    left: auto;
+    right: calc(-1 * var(--inset-meter-mark));
+  }
+`;
+
 /* The row form writes its figure a step smaller, so a dense list keeps one line per meter. */
 const Meter__Value = styled.span<{ $row: boolean; $hasAction?: boolean }>`
   font-size: ${({ $row }) =>
@@ -1025,6 +1039,7 @@ const Meter__Value = styled.span<{ $row: boolean; $hasAction?: boolean }>`
   ${closingMarkPastTheEnd}
   /* Room for the mark at the end of the figure, held whether or not there is one, so a figure that stops updating moves nothing. */
   padding-right: max(calc(${WIDEST_MARK} + ${MARK_GAP}), var(--inset-meter-mark));
+  ${({ $row }) => ($row ? rowMarkInTheInset : "")}
 `;
 
 /* The figure under a bar drawn alone: the row form's smaller step, since it annotates the bar rather than heading it. */
