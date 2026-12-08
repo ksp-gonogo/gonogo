@@ -271,8 +271,9 @@ func TestTwoStationsAtOnceEachGetTheirOwnMessages(t *testing.T) {
 
 // A browser opens its data channel, and sends on it, without waiting for the endpoint to acknowledge the channel. A detached Pion channel opens the same way.
 func TestAStationThatSendsTheMomentItOpensIsAnnouncedBeforeItsMessage(t *testing.T) {
-	_, url := startEndpoint(t, Config{})
 	for sid := uint32(1); sid <= 20; sid++ {
+		// An endpoint per join: one still reading the last tab's close answers the next with "busy".
+		_, url := startEndpoint(t, Config{})
 		tb := dialTab(t, url)
 		se := webrtc.SettingEngine{}
 		se.SetIncludeLoopbackCandidate(true)
@@ -479,6 +480,41 @@ func TestATabThatSendsAliveFramesKeepsTheEndpoint(t *testing.T) {
 		case <-tick.C:
 			tb.send(map[string]any{"type": "alive"})
 		}
+	}
+}
+
+// A connection can report its end after its main screen has gone and the next one has reused its session id.
+func TestALateDropOfAGoneTabsSessionLeavesTheNextTabsStationAlone(t *testing.T) {
+	e, url := startEndpoint(t, Config{})
+	first := dialTab(t, url)
+	join(t, first, newStation(t), 1, "station-a")
+	e.mu.Lock()
+	gone := e.sessions[1]
+	e.mu.Unlock()
+	first.conn.Close()
+	deadline := time.Now().Add(wait)
+	for held := true; held; {
+		if time.Now().After(deadline) {
+			t.Fatal("the endpoint never released the first tab")
+		}
+		time.Sleep(time.Millisecond)
+		e.mu.Lock()
+		held = e.tab != nil
+		e.mu.Unlock()
+	}
+
+	second := dialTab(t, url)
+	s := newStation(t)
+	join(t, second, s, 1, "station-b")
+	e.dropSession(gone, "closed")
+	second.sendData(1, []byte("still here"))
+	if got := s.nextMessage(t); got != "still here" {
+		t.Fatalf("station got %q", got)
+	}
+	select {
+	case m := <-second.text:
+		t.Fatalf("the second tab was told of the first tab's session: %v", m)
+	default:
 	}
 }
 
