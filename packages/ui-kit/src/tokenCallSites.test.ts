@@ -55,6 +55,20 @@ const NOT_DRAWN_TOGETHER: Readonly<Record<string, string>> = {
     "the active label is drawn over Tabs__Blob, a sibling painted in accent-bg; a sibling's paint is not a ground the scan can see",
 };
 
+/**
+ * Fills that hold no words and do not clear 3:1 against their ground, each
+ * edged in a mark that does, so the edge is the boundary the operator reads.
+ * The scan judges a fill alone and does not see its own box's edge.
+ */
+const EDGE_CARRIES: Readonly<Record<string, string>> = {
+  "Paddle.tsx Paddle__Fill: neutral-status background on surface-sunken":
+    "edged in neutral-mark by its box-shadow",
+  "Paddle.tsx Paddle__Fill: go-status background on surface-sunken":
+    "edged in go-mark by its box-shadow",
+  "Paddle.tsx Paddle__Fill: offline-status background on surface-sunken":
+    "edged in offline-mark by its box-shadow",
+};
+
 const judge = (scan: TokenScan) => judgeTokenUses(scan, tokens);
 
 describe("colour tokens at their call sites", () => {
@@ -63,6 +77,7 @@ describe("colour tokens at their call sites", () => {
   const listed = new Set([
     ...Object.keys(AWAITING_RULING),
     ...Object.keys(NOT_DRAWN_TOGETHER),
+    ...Object.keys(EDGE_CARRIES),
   ]);
 
   it("traces every colour token to what it paints", () => {
