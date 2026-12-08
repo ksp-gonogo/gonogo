@@ -69,6 +69,7 @@ import {
   subscribePathSource,
   type TrackingStationCatalog,
   unlessLocked,
+  type VesselAttitude,
   type VesselControl,
   type VesselFlightModel,
   type VesselIdentity,
@@ -140,6 +141,7 @@ import {
   type FlightReadings,
   flightPredictionInput,
   type NoFlightPrediction,
+  startAttitude,
 } from "./flightAdapter";
 import { askedOnce, heightsOnce } from "./gameAsks";
 import { passLine, passTimer } from "./passTimes";
@@ -3955,6 +3957,7 @@ const FLIGHT_TOPICS: readonly string[] = [
   "vessel.structure",
   "vessel.identity",
   "vessel.control",
+  "vessel.attitude",
   "trackingStation.bodies",
   "trackingStation.catalog",
 ];
@@ -3975,6 +3978,7 @@ interface FlightHeard {
   structure?: VesselStructure;
   identity?: VesselIdentity;
   control?: VesselControl;
+  attitude?: VesselAttitude;
   bodies?: SystemBodies;
   /** The other craft, for a plan that picks one as its target. */
   catalog?: TrackingStationCatalog;
@@ -4104,6 +4108,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       /* Each node in any basis by what the run reads of it, none of which moves as the craft does. */
       nodesRead(heard.maneuver),
       steps,
+      /* Whether the craft's pointing is read, which starts the run pointed so. Its value is not in the key, as the orbit's motion is not, so the prediction stands still as the craft turns. */
+      startAttitude(heard.attitude) !== undefined,
       /* The craft the frames name, and the launch a plan's burns are timed from. */
       identity?.vesselId,
       num(identity?.launchUt),
@@ -4133,6 +4139,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
       maneuver: heard.maneuver,
       launchUt: num(identity?.launchUt),
       throttle: num(heard.control?.throttle),
+      attitude: heard.attitude,
       resting,
     };
     const made = flightPredictionInput(readings, baseUt, steps);
@@ -4321,6 +4328,7 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     watch("vessel.structure", hear("vessel.structure", "structure")),
     watch("vessel.identity", hear("vessel.identity", "identity")),
     watch("vessel.control", hear("vessel.control", "control")),
+    watch("vessel.attitude", hear("vessel.attitude", "attitude")),
     watch("trackingStation.bodies", hear("trackingStation.bodies", "bodies")),
     watch(
       "trackingStation.catalog",

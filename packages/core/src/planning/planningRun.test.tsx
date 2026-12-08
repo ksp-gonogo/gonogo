@@ -2446,6 +2446,7 @@ describe("the planning mode's source in flight", () => {
       "spaceCenter.scene",
       "trackingStation.bodies",
       "trackingStation.catalog",
+      "vessel.attitude",
       "vessel.control",
       "vessel.flightModel",
       "vessel.identity",
