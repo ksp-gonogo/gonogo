@@ -13,6 +13,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@ksp-gonogo/test-utils";
 import {
   expectNoA11yViolations,
@@ -20,6 +21,7 @@ import {
 } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { litSide } from "../test/actionGroupPaddle";
 import { isDisabled } from "../test/isDisabled";
 import { openSections } from "../test/openSections";
 import {
@@ -128,13 +130,12 @@ describe("NavballComponent", () => {
     expect(screen.queryByText("999°")).not.toBeInTheDocument();
   });
 
-  it("surfaces SAS mode on the SAS toggle", async () => {
+  it("surfaces SAS mode in the SAS switch's name", async () => {
     const { fixture } = renderNavball();
-    // 1 = Prograde; on a display-sized tile the toggle is the only place the mode appears.
+    // 1 = Prograde; on a display-sized tile the switch's name is the only place the mode appears.
     emitReads(fixture, { control: { sas: true, sasMode: 1 } });
-    expect(
-      await screen.findByRole("button", { name: "SAS: PRO" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("SAS: PRO")).toBeInTheDocument();
+    expect(litSide("SAS")).toBe("ON");
   });
 
   it("advises on the SAS toggle and still sends when the craft cannot engage SAS", async () => {
@@ -147,7 +148,8 @@ describe("NavballComponent", () => {
           "No SAS: needs a Pilot aboard or a probe core with SAS",
       },
     });
-    const toggle = await screen.findByRole("button", { name: "SAS OFF" });
+    const toggle = await screen.findByRole("group", { name: "Toggle SAS" });
+    expect(litSide("SAS")).toBe("OFF");
     expect(isDisabled(toggle)).toBe(false);
     expect(toggle).toHaveAttribute("data-predicted", "at-risk");
     expect(toggle).toHaveAttribute(
@@ -157,7 +159,9 @@ describe("NavballComponent", () => {
     expect(screen.getByRole("note")).toHaveTextContent(
       "No SAS: needs a Pilot aboard",
     );
-    await userEvent.setup().click(toggle);
+    await userEvent
+      .setup()
+      .click(within(toggle).getByRole("button", { name: "ON" }));
     await waitFor(() =>
       expect(
         fixture.transport.sentCommands.find(
@@ -176,7 +180,9 @@ describe("NavballComponent", () => {
         sasUnavailableReason: "No SAS",
       },
     });
-    expect(await screen.findByRole("button", { name: "SAS ON" })).toBeEnabled();
+    const toggle = await screen.findByRole("group", { name: "Toggle SAS" });
+    expect(litSide("SAS")).toBe("ON");
+    expect(isDisabled(toggle)).toBe(false);
   });
 
   it("displays the control surface and dispatches vessel.control.setSasMode", async () => {
@@ -462,10 +468,8 @@ describe("Navball: navball.badges augment slot (spec §4)", () => {
   it("renders without an augment (empty slot is fine)", async () => {
     const { fixture } = renderNavball();
     emitReads(fixture, { control: { sas: true, sasMode: 1, rcs: false } });
-    expect(
-      await screen.findByRole("button", { name: "SAS: PRO" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "RCS OFF" })).toBeInTheDocument();
+    expect(await screen.findByText("SAS: PRO")).toBeInTheDocument();
+    expect(litSide("RCS")).toBe("OFF");
     expect(screen.queryByTestId("autopilot-badge")).toBeNull();
   });
 });

@@ -580,6 +580,8 @@ textarea {
   --gap-readout-groups: var(--space-10);
   /* Lines of the centred content a tiny tile shows, and a hero value's caption. */
   --gap-tiny-content: var(--space-4);
+  /* Above a tiny tile's switch, clear of the header's status dot. */
+  --gap-tiny-control-above: var(--space-12);
   /* A row meter group stacked on one MeterStack's columns. */
   --gap-meter-rows: var(--space-2);
   /* A meter's label, bar and figure columns. */
@@ -830,6 +832,12 @@ textarea {
   --inset-switch-touch: 0 var(--space-6);
   /* A segmented control's track. */
   --inset-segment-track: var(--space-2);
+  /* An on and off switch's track, a hairline so the switch stands as tall as a button. */
+  --inset-paddle-track: var(--space-hair);
+  /* Either side of an on and off switch's word, off its fill's edge. */
+  --inset-paddle-side-inline: var(--space-8);
+  /* The same on a tiny tile, narrowed so the pair fits its width. */
+  --inset-paddle-side-inline-tiny: var(--space-4);
   /* A tab strip's track, and the selection blob inside it. */
   --inset-tab-track: var(--space-4);
   --inset-tab-compact: var(--space-4) var(--space-6);

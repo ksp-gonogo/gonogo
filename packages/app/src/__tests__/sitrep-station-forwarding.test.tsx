@@ -183,7 +183,7 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import { Quality, Staleness, useUplinkRelay } from "@ksp-gonogo/sitrep-sdk";
 import { makeMeta, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import { type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HostJobs } from "../hosting/HostJobs";
@@ -1065,7 +1065,11 @@ describe("station subscription intent reaches the mod", () => {
       hostTransport.emit("comms.delay", { oneWaySeconds: 0, source: 1 }, at);
       hostTransport.emit("vessel.control", control, at);
     };
-    const sasButton = () => screen.getByRole("button", { name: /^SAS/ });
+    const sasButton = () =>
+      within(screen.getByRole("group", { name: "Toggle SAS" })).getByRole(
+        "button",
+        { name: "ON" },
+      );
 
     act(() => peerHost.closeAllConnections());
     await waitFor(() =>

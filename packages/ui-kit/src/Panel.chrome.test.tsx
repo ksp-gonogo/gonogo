@@ -130,6 +130,37 @@ describe("Panel header row", () => {
 });
 
 describe("Panel panelBadges", () => {
+  it("keeps a header control and the badges in groups of their own, controls first", () => {
+    render(
+      <Panel
+        panelTitle="Fixture"
+        panelAside={<button type="button">Bell</button>}
+        panelBadges={[{ id: "b1", label: "PAUSED", tone: "warn" }]}
+      />,
+    );
+    const controls = document.querySelector(
+      '[data-panel-aside-group="controls"]',
+    );
+    const readouts = document.querySelector(
+      '[data-panel-aside-group="readouts"]',
+    );
+    expect(controls).toContainElement(
+      screen.getByRole("button", { name: "Bell" }),
+    );
+    expect(readouts).toContainElement(screen.getByText("PAUSED"));
+    expect(controls?.nextElementSibling).toBe(readouts);
+  });
+
+  it("groups nothing when the header holds only badges", () => {
+    render(
+      <Panel
+        panelTitle="Fixture"
+        panelBadges={[{ id: "b1", label: "PAUSED", tone: "warn" }]}
+      />,
+    );
+    expect(document.querySelector("[data-panel-aside-group]")).toBeNull();
+  });
+
   it("renders an explicit panelBadges list as standard Badge pills in the header", () => {
     render(
       <Panel

@@ -1,11 +1,17 @@
 import { clearActionHandlers, dispatchAction } from "@ksp-gonogo/core";
-import { act, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import {
   expectNoA11yViolations,
   renderWidget,
 } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  litSide,
+  litText,
+  paddleMark,
+  paddleOf,
+} from "../test/actionGroupPaddle";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "./index";
 
@@ -34,19 +40,21 @@ describe("ActionGroup tiny mode", () => {
     return { fixture, ...result };
   }
 
-  it("draws the group's name and its toggle, and nothing else", async () => {
+  it("draws the group's name and its paddle, and nothing else", async () => {
     const { container } = setup({ w: 2, h: 2 }, true);
-    const button = await screen.findByRole("button", { name: "Toggle SAS" });
-    expect(button).toHaveAttribute("aria-pressed", "true");
-    expect(button).toHaveTextContent("ON");
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await screen.findByRole("group", { name: "Toggle SAS" });
+    expect(litSide("SAS")).toBe("ON");
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "ON",
+      "OFF",
+    ]);
     expect(document.querySelector("[data-tiny-essential]")).not.toBeNull();
     await expectNoA11yViolations(container);
   });
 
   it("carries the reason the toggle is unavailable as the header's status dot", async () => {
     const { fixture } = setup({ w: 3, h: 3 });
-    await screen.findByRole("button", { name: "Toggle SAS" });
+    await screen.findByRole("group", { name: "Toggle SAS" });
     expect(document.querySelector("[data-panel-status-dot]")).toBeNull();
 
     act(() => {
@@ -68,7 +76,7 @@ describe("ActionGroup tiny mode", () => {
   it("carries a craft's missing SAS as the status dot and still sends the press", async () => {
     const user = userEvent.setup();
     const { fixture } = setup({ w: 3, h: 3 });
-    await screen.findByRole("button", { name: "Toggle SAS" });
+    await screen.findByRole("group", { name: "Toggle SAS" });
     act(() => {
       fixture.emit("vessel.control", {
         sasMode: 0,
@@ -93,7 +101,9 @@ describe("ActionGroup tiny mode", () => {
         ?.getAttribute("data-tooltip"),
     ).toBe("No SAS");
 
-    await user.click(screen.getByRole("button", { name: "Toggle SAS" }));
+    await user.click(
+      within(paddleOf("SAS")).getByRole("button", { name: "ON" }),
+    );
     await waitFor(() =>
       expect(
         fixture.transport.sentCommands.some(
@@ -106,7 +116,8 @@ describe("ActionGroup tiny mode", () => {
   it("sends the same delay-aware command a body press does", async () => {
     const user = userEvent.setup();
     const { fixture } = setup({ w: 3, h: 3 });
-    await user.click(await screen.findByRole("button", { name: "Toggle SAS" }));
+    const paddle = await screen.findByRole("group", { name: "Toggle SAS" });
+    await user.click(within(paddle).getByRole("button", { name: "ON" }));
     await waitFor(() => {
       const sent = fixture.transport.sentCommands.find(
         (c) => c.command === "vessel.control.setSas",
@@ -117,7 +128,7 @@ describe("ActionGroup tiny mode", () => {
 
   it("keeps its serial and keyboard binding while the body is unmounted", async () => {
     const { fixture } = setup({ w: 3, h: 3 });
-    await screen.findByRole("button", { name: "Toggle SAS" });
+    await screen.findByRole("group", { name: "Toggle SAS" });
     act(() => {
       dispatchAction("action-group-test", "toggle", {
         kind: "button",
@@ -138,7 +149,7 @@ describe("ActionGroup tiny mode", () => {
     act(() => {
       fixture.emit("comms.delay", { oneWaySeconds: 10, source: 1 });
     });
-    await screen.findByRole("button", { name: "Toggle SAS" });
+    await screen.findByRole("group", { name: "Toggle SAS" });
     const press = () =>
       dispatchAction("action-group-test", "toggle", {
         kind: "button",
@@ -157,10 +168,10 @@ describe("ActionGroup tiny mode", () => {
     expect(second).toEqual({ SAS: false });
   });
 
-  it("marks the toggle held when the group's reading is late, and the press still goes", async () => {
+  it("marks the paddle held when the group's reading is late, and the press still goes", async () => {
     const { fixture } = setup({ w: 4, h: 4 }, true);
-    const toggle = await screen.findByRole("button", { name: "Toggle SAS" });
-    expect(toggle.querySelector("[data-held-mark]")).toBeNull();
+    const toggle = await screen.findByRole("group", { name: "Toggle SAS" });
+    expect(paddleMark("SAS")).toBeNull();
 
     act(() => {
       fixture.wall.advanceBy(120);
@@ -170,11 +181,12 @@ describe("ActionGroup tiny mode", () => {
         { validAt: 120, deliveredAt: 120 },
       );
     });
-    await waitFor(() =>
-      expect(toggle.querySelector("[data-held-mark]")).not.toBeNull(),
-    );
-    expect(toggle).not.toBeDisabled();
-    expect(toggle).toHaveTextContent("Last reading, updates running late");
+    await waitFor(() => expect(paddleMark("SAS")).not.toBeNull());
+    expect(toggle).not.toHaveAttribute("aria-disabled");
+    expect(litText("SAS")).toContain("Last reading, updates running late");
+    expect(
+      within(toggle).getByRole("button", { pressed: true }),
+    ).toHaveAccessibleName("ON, Last reading, updates running late");
     await act(async () => {});
   });
 

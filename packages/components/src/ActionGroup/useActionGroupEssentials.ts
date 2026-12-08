@@ -3,7 +3,7 @@ import { useActionGroupFrom, useTelemetry } from "@ksp-gonogo/core";
 import { stillTrue, type TinyEssential } from "@ksp-gonogo/sitrep-sdk";
 import { STREAM_DOWN_TIP, useStatusContribution } from "@ksp-gonogo/ui-kit";
 import type { ActionGroupConfig } from "./config";
-import { groupStateOf, heldPressCaption } from "./groupState";
+import { groupStateOf, heldCaption } from "./groupState";
 import { stagePressValue } from "./stagePressValue";
 import { useGroupToggle } from "./useGroupToggle";
 
@@ -65,13 +65,24 @@ export function useActionGroupEssentials(
         active: toggle.isOn,
         disabled: !toggle.canToggle,
         title: `Toggle ${label}`,
-        held: isStage ? undefined : (heldPressCaption(state) ?? undefined),
+        held: isStage ? undefined : (heldCaption(state) ?? undefined),
         hint: toggle.streamDown
           ? STREAM_DOWN_TIP
           : (toggle.confirmationSentence ??
             toggle.unavailableReason ??
             undefined),
         onPress: toggle.press,
+        paddle: toggle.setCommands
+          ? {
+              ...toggle.setCommands,
+              state:
+                typeof state.value === "number"
+                  ? state.value > 0
+                  : typeof state.value === "boolean"
+                    ? state.value
+                    : null,
+            }
+          : undefined,
       },
     },
   ];

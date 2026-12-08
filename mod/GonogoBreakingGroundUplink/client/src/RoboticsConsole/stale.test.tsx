@@ -116,7 +116,7 @@ describe("RoboticsConsole: a servo list that has stopped arriving", () => {
     await waitFor(() => expect(visibleText(container)).toContain("22°"));
     const motorMark = () =>
       screen
-        .getByRole("button", { name: /Motor/ })
+        .getByRole("group", { name: "Toggle Motor" })
         .querySelector("[data-held-mark]");
     // The control: current flags carry no mark.
     expect(motorMark()).toBeNull();

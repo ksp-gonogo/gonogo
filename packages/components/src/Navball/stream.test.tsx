@@ -59,8 +59,10 @@ describe("Navball: genuinely runs off the stream (M3 batch 1)", () => {
     expect(visibleText()).toContain("5°");
     expect(visibleText()).not.toContain("40°");
     expect(visibleText()).not.toContain("30°");
-    // The toggle names the held mode rather than a bare ON.
-    expect(screen.getByRole("button", { name: "SAS: PRO" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "PRECISION" })).toBeTruthy();
+    // The switch's name carries the held mode.
+    expect(screen.getByText("SAS: PRO")).toBeTruthy();
+    expect(
+      screen.getByRole("group", { name: "Toggle precision control" }),
+    ).toBeTruthy();
   });
 });

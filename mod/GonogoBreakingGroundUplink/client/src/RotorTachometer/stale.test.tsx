@@ -103,7 +103,7 @@ describe("RotorTachometer: a rotor list that has stopped arriving", () => {
     await waitFor(() => expect(visibleText(container)).toContain("130"));
     const motorMark = () =>
       screen
-        .getByRole("button", { name: /Motor/ })
+        .getByRole("group", { name: "Toggle Motor" })
         .querySelector("[data-held-mark]");
     // The control: current flags carry no mark.
     expect(motorMark()).toBeNull();

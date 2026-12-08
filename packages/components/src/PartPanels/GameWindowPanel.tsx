@@ -19,6 +19,9 @@ import {
   Button,
   Card,
   Cluster,
+  CommandedPaddle,
+  ControlLine,
+  ControlLineGroup,
   Field,
   FieldLabel,
   IconButton,
@@ -285,6 +288,21 @@ const RADIO_GRID: CSSProperties = {
   gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))",
 };
 
+/** Whether a node is drawn as an on and off switch, which lines up with the switches beside it. */
+function isPaddle(node: GameWindowNode | undefined): boolean {
+  return node?.kind === "toggle" && node.variant === "button";
+}
+
+/** How many switches run from `start`, each one drawn. */
+function paddleRunLength(
+  siblings: readonly GameWindowNode[],
+  start: number,
+): number {
+  let end = start;
+  while (isPaddle(siblings[end]) && !isTakenByNext(siblings, end)) end += 1;
+  return end - start;
+}
+
 function radioRunLength(
   siblings: readonly GameWindowNode[],
   start: number,
@@ -324,6 +342,18 @@ function Control({
       };
       const body: ReactNode[] = [];
       for (let index = 0; index < children.length; ) {
+        const switches = paddleRunLength(children, index);
+        if (switches > 0) {
+          body.push(
+            <ControlLineGroup key={children[index]?.id}>
+              {children
+                .slice(index, index + switches)
+                .map((c, k) => drawn(c, index + k))}
+            </ControlLineGroup>,
+          );
+          index += switches;
+          continue;
+        }
         const run = radioRunLength(children, index);
         if (run > RADIO_GRID_MIN) {
           body.push(
@@ -386,20 +416,20 @@ function Control({
     case "toggle":
       if (node.variant === "button") {
         return (
-          <ToggleButton
-            size="sm"
-            name={buttonText(node, label)}
-            state={node.bool ?? null}
-            tone={buttonTone(node.tone)}
-            unavailable={unavailable(node)}
-            command={press.toArgs((bool: boolean) => ({
-              windowId,
-              controlId: node.id,
-              bool,
-            }))}
-          >
-            {buttonText(node, label)}
-          </ToggleButton>
+          <ControlLine label={buttonText(node, label)}>
+            <CommandedPaddle
+              name={buttonText(node, label)}
+              state={node.bool ?? null}
+              tone={buttonTone(node.tone)}
+              unavailable={unavailable(node)}
+              command={press.toArgs((bool: boolean) => ({
+                windowId,
+                controlId: node.id,
+                bool,
+              }))}
+              aria-label={`Toggle ${buttonText(node, label)}`}
+            />
+          </ControlLine>
         );
       }
       return (

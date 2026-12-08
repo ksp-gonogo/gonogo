@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { litSide, paddleOf, pressSide } from "../test/actionGroupPaddle";
 import { isDisabled } from "../test/isDisabled";
 import { openSections } from "../test/openSections";
 import {
@@ -14,9 +15,9 @@ import { NavballComponent } from "./index";
 /**
  * Characterises what Navball does with each absent read other than attitude
  * (covered in `reading.test.tsx`):
- *  - an unread SAS/RCS arm is labelled with its bare name, neither on nor off
+ *  - an unread SAS/RCS switch lights neither its "ON" nor its "OFF" side
  *  - an unread throttle is the null glyph, never 0%, and refuses relative steps
- *  - a SAS/RCS toggle with no boolean read is refused rather than guessed, and
+ *  - a SAS/RCS switch with no boolean read is refused rather than guessed, and
  *    is drawn as not pressable with the reason as its description
  *  - an unknown control level fails open: the surface stays live
  *  - an unread `comms.delay` arms FBW with no delay caveat
@@ -79,19 +80,15 @@ function sentNamed(command: string): unknown[] {
 }
 
 describe("Navball display: what undefined means today", () => {
-  it("shows unnamed SAS and RCS toggles and no precision chip when nothing has arrived", () => {
+  it("lights neither side of the SAS and RCS switches and draws no precision switch when nothing has arrived", () => {
     mount("nb-undef-nothing");
 
-    // Not "SAS OFF" (unread is not confirmed off) and not bare "SAS" (the stability-assist mode button).
-    expect(
-      screen.getByRole("button", { name: `SAS ${NULL_DISPLAY}` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: `RCS ${NULL_DISPLAY}` }),
-    ).toBeInTheDocument();
+    // Unread is not confirmed off, so neither side is lit.
+    expect(litSide("SAS")).toBeNull();
+    expect(litSide("RCS")).toBeNull();
     expect(visibleText()).not.toContain("SAS:");
     expect(visibleText()).not.toContain("SAS OFF");
-    // The precision chip's dim state means off, so an unread precision draws no chip at all.
+    // A switch with neither side lit reads as unknown, so an unread precision draws no switch at all.
     expect(screen.queryByText("PRECISION")).toBeNull();
     expect(visibleText()).not.toContain("DELAY");
     // The throttle column rides `showDial`.
@@ -131,14 +128,14 @@ describe("Navball display: what undefined means today", () => {
 });
 
 describe("Navball control surface: what undefined means today", () => {
-  it("leaves the control surface unbannered when nothing has arrived, with the unread toggles saying why they cannot be pressed", () => {
+  it("leaves the control surface unbannered when nothing has arrived, with the unread switches saying why they cannot be pressed", () => {
     mount("nb-undef-controls", { w: 10, h: 20, controlMode: true });
     openSections();
 
     // With no control level the widget fails open.
     expect(screen.queryByRole("note")).toBeNull();
-    const sas = screen.getByRole("button", { name: `SAS ${NULL_DISPLAY}` });
-    const rcs = screen.getByRole("button", { name: `RCS ${NULL_DISPLAY}` });
+    const sas = paddleOf("SAS");
+    const rcs = paddleOf("RCS");
     expect(isDisabled(sas)).toBe(true);
     expect(isDisabled(rcs)).toBe(true);
     expect(sas).toHaveAccessibleDescription(
@@ -147,8 +144,7 @@ describe("Navball control surface: what undefined means today", () => {
     expect(rcs).toHaveAccessibleDescription(
       "Toggle RCS unavailable: its state has not been read yet.",
     );
-    expect(screen.queryByRole("button", { name: "SAS ON" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "SAS OFF" })).toBeNull();
+    expect(litSide("SAS")).toBeNull();
     // A step from an unread throttle is refused; the absolute commands stay live.
     const group = screen.getByRole("slider", {
       name: "Throttle",
@@ -182,7 +178,8 @@ describe("Navball control surface: what undefined means today", () => {
         "Vessel not controllable.",
       ),
     );
-    const sas = await screen.findByRole("button", { name: "SAS OFF" });
+    const sas = await screen.findByRole("group", { name: "Toggle SAS" });
+    expect(litSide("SAS")).toBe("OFF");
     expect(isDisabled(sas)).toBe(false);
     expect(sas).toHaveAttribute("data-predicted", "at-risk");
     expect(sas).toHaveAccessibleDescription(
@@ -190,13 +187,13 @@ describe("Navball control surface: what undefined means today", () => {
     );
   });
 
-  it("refuses to dispatch a SAS or RCS toggle when vessel.control has never arrived", async () => {
+  it("refuses to dispatch a SAS or RCS switch when vessel.control has never arrived", async () => {
     mount("nb-undef-toggle-refused", { w: 10, h: 20, controlMode: true });
     openSections();
 
     act(() => {
-      screen.getByRole("button", { name: `SAS ${NULL_DISPLAY}` }).click();
-      screen.getByRole("button", { name: `RCS ${NULL_DISPLAY}` }).click();
+      pressSide("SAS", "ON");
+      pressSide("RCS", "ON");
       // A SAS-mode click has no absence gate, so its dispatch proves the command path is live.
       screen.getByRole("button", { name: "PRO" }).click();
     });
@@ -208,8 +205,8 @@ describe("Navball control surface: what undefined means today", () => {
     // Inverting an unknown boolean would be a blind guess.
     expect(sentNamed("vessel.control.setSas")).toEqual([]);
     expect(sentNamed("vessel.control.setRcs")).toEqual([]);
-    // The button says it cannot be pressed, and why.
-    const sas = screen.getByRole("button", { name: `SAS ${NULL_DISPLAY}` });
+    // The switch says it cannot be pressed, and why.
+    const sas = paddleOf("SAS");
     expect(isDisabled(sas)).toBe(true);
     expect(sas).toHaveAccessibleDescription(
       "Toggle SAS unavailable: its state has not been read yet.",
@@ -223,10 +220,11 @@ describe("Navball control surface: what undefined means today", () => {
     act(() => {
       fixture.emit("vessel.control", { sas: true, rcs: false, throttle: 0 });
     });
-    const sas = await screen.findByRole("button", { name: "SAS ON" });
+    await screen.findByRole("group", { name: "Toggle SAS" });
+    await waitFor(() => expect(litSide("SAS")).toBe("ON"));
 
     act(() => {
-      sas.click();
+      pressSide("SAS", "OFF");
     });
 
     await waitFor(() =>
@@ -246,11 +244,9 @@ describe("Navball control surface: what undefined means today", () => {
       expect(fixture.store.sample("vessel.control")?.payload).toBeNull(),
     );
 
-    expect(
-      screen.getByRole("button", { name: `SAS ${NULL_DISPLAY}` }),
-    ).toBeInTheDocument();
+    expect(litSide("SAS")).toBeNull();
     act(() => {
-      screen.getByRole("button", { name: `SAS ${NULL_DISPLAY}` }).click();
+      pressSide("SAS", "ON");
       screen.getByRole("button", { name: "PRO" }).click();
     });
     await waitFor(() =>

@@ -464,6 +464,12 @@ export interface CommandControlState<Args = unknown> {
     sentence: string | null;
   } | null;
   /**
+   * The state a state toggle's latest press asked for, when the press's
+   * arguments name one as `enabled` or `state`; null when they do not or the
+   * control has no `toggle`.
+   */
+  toggleAsked?: boolean | null;
+  /**
    * Sends `command` as this control's own press: for a toggle that a bound
    * input drives to a state, such as "SAS on", which a later press then
    * inverts. Does nothing while the stream to the mod is down.
@@ -1031,6 +1037,7 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
       askedFromRef.current = toggle?.state;
       dispatch(bound);
     },
+    toggleAsked: toggle ? (askedRef.current ?? null) : null,
     toggleView: toggle
       ? {
           shown,

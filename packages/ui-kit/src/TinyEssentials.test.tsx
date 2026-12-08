@@ -170,6 +170,78 @@ describe("TinyEssentials", () => {
     expect(screen.getByRole("button")).toHaveTextContent(/refused/i);
   });
 
+  it("draws a paddle whose sides each send their own command, lighting the state", async () => {
+    const fake = createFakeCommand<{ enabled: boolean }>({ answer: "hold" });
+    const { container } = render(
+      <TinyEssentials
+        title="SAS"
+        essentials={[
+          {
+            label: "SAS",
+            control: {
+              label: "ON",
+              active: true,
+              title: "Toggle SAS",
+              paddle: {
+                on: fake.handle.with(
+                  { enabled: true },
+                  { label: "Toggle SAS" },
+                ),
+                off: fake.handle.with(
+                  { enabled: false },
+                  { label: "Toggle SAS" },
+                ),
+                state: true,
+              },
+            },
+          },
+        ]}
+      />,
+    );
+    const paddle = screen.getByRole("group", { name: "Toggle SAS" });
+    const [on, off] = Array.from(paddle.querySelectorAll("button"));
+    expect(on).toHaveAttribute("aria-pressed", "true");
+    expect(off).toHaveAttribute("aria-pressed", "false");
+    await act(async () => off.click());
+    await act(async () => on.click());
+    expect(fake.sent.map((s) => s.args)).toEqual([
+      { enabled: false },
+      { enabled: true },
+    ]);
+    await expectNoA11yViolations(container);
+  });
+
+  it("lights neither side of a paddle whose state is not read, and sends nothing", async () => {
+    const fake = createFakeCommand<{ enabled: boolean }>({ answer: "hold" });
+    render(
+      <TinyEssentials
+        title="SAS"
+        essentials={[
+          {
+            label: "SAS",
+            control: {
+              label: "ON",
+              active: false,
+              title: "Toggle SAS",
+              paddle: {
+                on: fake.handle.with({ enabled: true }),
+                off: fake.handle.with({ enabled: false }),
+                state: null,
+              },
+            },
+          },
+        ]}
+      />,
+    );
+    const paddle = screen.getByRole("group", { name: "Toggle SAS" });
+    const sides = Array.from(paddle.querySelectorAll("button"));
+    for (const side of sides) {
+      expect(side).not.toHaveAttribute("aria-pressed");
+    }
+    await act(async () => sides[0].click());
+    expect(fake.sent).toHaveLength(0);
+  });
+
   it("draws a disabled control that does not press", () => {
     const onPress = vi.fn();
     render(

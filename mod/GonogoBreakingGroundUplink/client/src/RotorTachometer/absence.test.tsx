@@ -15,6 +15,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import "./index";
+import { findPaddle, litSide, sideOf } from "../test/paddle";
 
 /** Proves a withheld rotor figure reaches the operator as an absence and never reaches the rotor as a commanded value. */
 
@@ -86,7 +87,7 @@ describe("RotorTachometer: a withheld figure is not a zero", () => {
     expect(visibleText(container)).not.toMatch(/RPM cap\s*0\b/);
   });
 
-  it("says the torque and brake states are unknown rather than 0 and off", async () => {
+  it("says the torque is unknown and lights neither side of the brake switch", async () => {
     const { container } = mount(
       rotor({ servoMotorLimit: null, brakePercentage: null }),
     );
@@ -94,7 +95,7 @@ describe("RotorTachometer: a withheld figure is not a zero", () => {
     await waitFor(() =>
       expect(visibleText(container)).toContain("Torque unknown"),
     );
-    expect(visibleText(container)).toContain("Brake unknown");
+    expect(litSide(await findPaddle("Brake"))).toBeNull();
     expect(visibleText(container)).not.toContain("Brake off");
   });
 
@@ -190,7 +191,7 @@ describe("RotorTachometer: an unread cap commands nothing", () => {
     const user = userEvent.setup();
     const { fixture } = mount(rotor({ brakePercentage: null }));
 
-    await user.click(await screen.findByRole("button", { name: /Brake/i }));
+    await user.click(sideOf(await findPaddle("Brake"), "ON"));
     await act(async () => {});
 
     expect(
@@ -281,7 +282,7 @@ describe("RotorTachometer: an unread flag is not a false one", () => {
     const user = userEvent.setup();
     const { fixture } = mount(rotor({ servoIsLocked: null }));
 
-    await user.click(await screen.findByRole("button", { name: /Lock/i }));
+    await user.click(sideOf(await findPaddle("Lock"), "ON"));
     await act(async () => {});
 
     expect(
@@ -293,7 +294,7 @@ describe("RotorTachometer: an unread flag is not a false one", () => {
 
   it("dispatches no setMotor from the mapped toggleMotor action", async () => {
     const { fixture } = mount(rotor({ servoMotorIsEngaged: null }));
-    await screen.findByRole("button", { name: /Motor/i });
+    await findPaddle("Motor");
 
     act(() => {
       dispatchAction(INSTANCE, "toggle-motor", { kind: "button", value: true });

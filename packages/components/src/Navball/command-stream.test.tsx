@@ -6,6 +6,7 @@ import {
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import type { JSX, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pressSide } from "../test/actionGroupPaddle";
 import { openSections } from "../test/openSections";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { NavballComponent, sasModeOrdinal } from "./index";
@@ -73,9 +74,9 @@ describe("Navball control surface: command bridges (M3 batch 4, Part B)", () => 
       });
     });
 
-    const button = await screen.findByRole("button", { name: "SAS ON" });
+    await screen.findByRole("group", { name: "Toggle SAS" });
     act(() => {
-      button.click();
+      pressSide("SAS", "OFF");
     });
 
     await waitFor(() =>

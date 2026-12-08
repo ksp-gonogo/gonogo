@@ -154,7 +154,10 @@ export type {
 } from "./CommandButton/CommandedButton";
 export {
   CommandedPaddle,
+  type CommandedPaddleFaceProps,
   type CommandedPaddleProps,
+  type ControlCommandedPaddleProps,
+  type ValueCommandedPaddleProps,
 } from "./CommandButton/CommandedPaddle";
 export {
   ARM_TIMEOUT_MS,
@@ -285,6 +288,11 @@ export {
   Contribution,
   type ContributionProps,
 } from "./Contribution";
+export {
+  ControlLine,
+  ControlLineGroup,
+  type ControlLineProps,
+} from "./ControlLine";
 export { Countdown, type CountdownProps } from "./Countdown";
 export { configEqual } from "./configEqual";
 // The contribution type surface, read hooks, per-widget store and per-frame aggregation; registration lives on the sdk.

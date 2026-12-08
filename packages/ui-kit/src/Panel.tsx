@@ -365,8 +365,67 @@ const PanelAsideExpand = styled.details<{ $collapsed?: boolean }>`
         border-radius: var(--radius-regular);
         box-shadow: var(--shadow-popover);
       }
+      &[open] > [data-panel-aside-full] > [data-panel-aside-group],
+      &[data-hovering] > [data-panel-aside-full] > [data-panel-aside-group] {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      &[open] > [data-panel-aside-full] > [data-panel-aside-group="readouts"],
+      &[data-hovering]
+        > [data-panel-aside-full]
+        > [data-panel-aside-group="readouts"] {
+        border-left: none;
+        padding-left: 0;
+        border-top: var(--border-width-hairline) solid
+          var(--color-border-subtle);
+        padding-top: var(--gap-panel-aside);
+      }
     `}
 `;
+
+/*
+ * The header's controls and its state badges, each kept together, with a rule
+ * between them so a badge's word is never read as the label of the control
+ * beside it.
+ */
+const PanelAside__Group = styled.div`
+  display: flex;
+  align-items: center;
+  gap: var(--gap-panel-aside);
+
+  &[data-panel-aside-group="readouts"] {
+    border-left: var(--border-width-hairline) solid var(--color-border-subtle);
+    padding-left: var(--gap-panel-aside);
+  }
+`;
+
+/** The aside's controls ahead of its badges, grouped apart only when it holds both. */
+function PanelAsideParts({
+  controls,
+  readouts,
+}: {
+  controls: ReactNode;
+  readouts: ReactNode;
+}) {
+  if (controls === null || readouts === null) {
+    return (
+      <>
+        {controls}
+        {readouts}
+      </>
+    );
+  }
+  return (
+    <>
+      <PanelAside__Group data-panel-aside-group="controls">
+        {controls}
+      </PanelAside__Group>
+      <PanelAside__Group data-panel-aside-group="readouts">
+        {readouts}
+      </PanelAside__Group>
+    </>
+  );
+}
 
 /** How long the pointer may spend crossing from the summary to the floating menu before the menu closes. */
 const MENU_CROSSING_MS = 120;
@@ -2106,15 +2165,26 @@ function PanelRootImpl({
     statusBadge === null &&
     badgePills === null &&
     !hasActionAugments ? undefined : (
-      <>
-        {panelAside}
-        {/* Controls come ahead of the readout badges. */}
-        {hasActionAugments && (
-          <AugmentSlot segment="actions" props={NO_SEGMENT_PROPS} />
-        )}
-        {badgePills}
-        {statusBadge}
-      </>
+      <PanelAsideParts
+        controls={
+          panelAside === undefined && !hasActionAugments ? null : (
+            <>
+              {panelAside}
+              {hasActionAugments && (
+                <AugmentSlot segment="actions" props={NO_SEGMENT_PROPS} />
+              )}
+            </>
+          )
+        }
+        readouts={
+          badgePills === null && statusBadge === null ? null : (
+            <>
+              {badgePills}
+              {statusBadge}
+            </>
+          )
+        }
+      />
     );
 
   /*

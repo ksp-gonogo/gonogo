@@ -45185,6 +45185,26 @@
         "note": "ThemeTypography.weight: a new optional theme member; a theme that leaves it out keeps the default"
       },
       {
+        "key": "sitrep-sdk . TinyControl#paddle?",
+        "note": "TinyControl.paddle: optional; given, the kit draws an ON and OFF paddle in place of the one button"
+      },
+      {
+        "key": "sitrep-sdk . TinyPaddle",
+        "note": "New: the on and off commands and the state of a tiny tile's paddle"
+      },
+      {
+        "key": "sitrep-sdk . TinyPaddle#off",
+        "note": "TinyPaddle.off: the command the OFF side sends"
+      },
+      {
+        "key": "sitrep-sdk . TinyPaddle#on",
+        "note": "TinyPaddle.on: the command the ON side sends"
+      },
+      {
+        "key": "sitrep-sdk . TinyPaddle#state",
+        "note": "TinyPaddle.state: the state the paddle lights, null until it is read"
+      },
+      {
         "key": "sitrep-sdk . TopicModel#gaps?",
         "note": "What a model takes for granted that the game may not bear out, one sentence each, carried on its reckoning"
       },
@@ -48879,6 +48899,26 @@
       {
         "key": "sitrep-sdk ./registry ~ThemeTypography#weight?",
         "note": "ThemeTypography.weight: a new optional theme member; a theme that leaves it out keeps the default"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TinyControl#paddle?",
+        "note": "TinyControl.paddle: optional; given, the kit draws an ON and OFF paddle in place of the one button"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TinyPaddle",
+        "note": "New: the on and off commands and the state of a tiny tile's paddle"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TinyPaddle#off",
+        "note": "TinyPaddle.off: the command the OFF side sends"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TinyPaddle#on",
+        "note": "TinyPaddle.on: the command the ON side sends"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TinyPaddle#state",
+        "note": "TinyPaddle.state: the state the paddle lights, null until it is read"
       },
       {
         "key": "sitrep-sdk ./registry ~TopicFieldHandle",
@@ -53137,44 +53177,40 @@
         "note": "New: a chart line can carry the spread across predicted runs, shaded behind it"
       },
       {
+        "key": "ui-kit . CommandControlState#toggleAsked?",
+        "note": "the state a toggle's latest press asked for, so a switch drawn again still shows which side it sent"
+      },
+      {
         "key": "ui-kit . CommandedPaddle",
         "note": "A two-sided ON and OFF switch for a commanded state, each side sending its own value, with the button's command states"
       },
       {
+        "key": "ui-kit . CommandedPaddleFaceProps",
+        "note": "the words, tone, tip and name a commanded paddle takes whichever way its commands are given"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleFaceProps#\"aria-label\"",
+        "note": "the words, tone, tip and name a commanded paddle takes whichever way its commands are given"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleFaceProps#offWord?",
+        "note": "the words, tone, tip and name a commanded paddle takes whichever way its commands are given"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleFaceProps#onWord?",
+        "note": "the words, tone, tip and name a commanded paddle takes whichever way its commands are given"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleFaceProps#tip?",
+        "note": "the words, tone, tip and name a commanded paddle takes whichever way its commands are given"
+      },
+      {
+        "key": "ui-kit . CommandedPaddleFaceProps#tone?",
+        "note": "the words, tone, tip and name a commanded paddle takes whichever way its commands are given"
+      },
+      {
         "key": "ui-kit . CommandedPaddleProps",
         "note": "The props of the commanded paddle: the toggle control, the command each side sends, and its words"
-      },
-      {
-        "key": "ui-kit . CommandedPaddleProps#\"aria-label\"",
-        "note": "The accessible name of the pair, required because the paddle has no visible label of its own"
-      },
-      {
-        "key": "ui-kit . CommandedPaddleProps#control",
-        "note": "The control of a useCommandControl given a toggle, which holds the state the paddle lights and the outcome of the last press"
-      },
-      {
-        "key": "ui-kit . CommandedPaddleProps#off",
-        "note": "The command the OFF side sends, so the side sends its own value rather than inverting the last"
-      },
-      {
-        "key": "ui-kit . CommandedPaddleProps#offWord?",
-        "note": "The word on the OFF side, defaulting to OFF"
-      },
-      {
-        "key": "ui-kit . CommandedPaddleProps#on",
-        "note": "The command the ON side sends, so the side sends its own value rather than inverting the last"
-      },
-      {
-        "key": "ui-kit . CommandedPaddleProps#onWord?",
-        "note": "The word on the ON side, defaulting to ON"
-      },
-      {
-        "key": "ui-kit . CommandedPaddleProps#tip?",
-        "note": "What the control says on hover and focus, replaced by an outcome's own sentence while one stands"
-      },
-      {
-        "key": "ui-kit . CommandedPaddleProps#tone?",
-        "note": "The fill while the ON side is lit, defaulting to go"
       },
       {
         "key": "ui-kit . ContributionRegistry#\"flight-plan.objectives\"",
@@ -53199,6 +53235,46 @@
       {
         "key": "ui-kit . ContributionRegistry#\"flight-plan.steps\"",
         "note": "New contribution slot: an Uplink adds a Flight Plan step kind as a contribution"
+      },
+      {
+        "key": "ui-kit . ControlCommandedPaddleProps",
+        "note": "a commanded paddle given a toggle control and the command each side sends"
+      },
+      {
+        "key": "ui-kit . ControlCommandedPaddleProps#command?",
+        "note": "a commanded paddle given a toggle control and the command each side sends"
+      },
+      {
+        "key": "ui-kit . ControlCommandedPaddleProps#control",
+        "note": "a commanded paddle given a toggle control and the command each side sends"
+      },
+      {
+        "key": "ui-kit . ControlCommandedPaddleProps#off",
+        "note": "a commanded paddle given a toggle control and the command each side sends"
+      },
+      {
+        "key": "ui-kit . ControlCommandedPaddleProps#on",
+        "note": "a commanded paddle given a toggle control and the command each side sends"
+      },
+      {
+        "key": "ui-kit . ControlLine",
+        "note": "one named control in a stack, its name in the group's label column"
+      },
+      {
+        "key": "ui-kit . ControlLineGroup",
+        "note": "a stack of named controls whose labels share one column and controls the next"
+      },
+      {
+        "key": "ui-kit . ControlLineProps",
+        "note": "the name and control of one ControlLine"
+      },
+      {
+        "key": "ui-kit . ControlLineProps#children",
+        "note": "the control a ControlLine names"
+      },
+      {
+        "key": "ui-kit . ControlLineProps#label",
+        "note": "the name a ControlLine shows in the label column"
       },
       {
         "key": "ui-kit . DeleteIcon",
@@ -54227,6 +54303,42 @@
       {
         "key": "ui-kit . UnframedGraphProps#yTickValues?",
         "note": "New: the props of the unframed chart, with the y axis placing stacked charts share"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps#advise?",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps#command",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps#control?",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps#marking?",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps#name",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps#rows?",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps#state",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
+      },
+      {
+        "key": "ui-kit . ValueCommandedPaddleProps#unavailable?",
+        "note": "a commanded paddle given one command that each side sends with true or false, and the state it sets"
       },
       {
         "key": "ui-kit . rangePart",

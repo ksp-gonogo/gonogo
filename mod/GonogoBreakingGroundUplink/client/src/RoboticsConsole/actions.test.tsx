@@ -2,13 +2,13 @@ import { dispatchAction } from "@ksp-gonogo/sitrep-sdk";
 import {
   act,
   clearActionHandlers,
-  screen,
   setupStreamFixture,
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { renderWidget } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import "./index";
+import { findPaddle } from "../test/paddle";
 
 const INSTANCE = "rc-actions";
 
@@ -61,7 +61,7 @@ const toggleLock = (value = true) =>
 describe("RoboticsConsole toggle-lock", () => {
   it("locks an unlocked part and reports the new state", async () => {
     const fixture = mount(part({ servoIsLocked: false }));
-    await screen.findByRole("button", { name: /Lock/i });
+    await findPaddle("Lock");
 
     let result: unknown;
     act(() => {
@@ -78,7 +78,7 @@ describe("RoboticsConsole toggle-lock", () => {
 
   it("unlocks a locked part and reports the new state", async () => {
     const fixture = mount(part({ servoIsLocked: true }));
-    await screen.findByRole("button", { name: /Lock/i });
+    await findPaddle("Lock");
 
     let result: unknown;
     act(() => {
@@ -95,7 +95,7 @@ describe("RoboticsConsole toggle-lock", () => {
 
   it("sends nothing when the lock state was never read", async () => {
     const fixture = mount(part({ servoIsLocked: null }));
-    await screen.findByRole("button", { name: /Lock/i });
+    await findPaddle("Lock");
 
     let result: unknown = "unset";
     act(() => {
@@ -109,7 +109,7 @@ describe("RoboticsConsole toggle-lock", () => {
 
   it("ignores the release of the button", async () => {
     const fixture = mount(part({ servoIsLocked: false }));
-    await screen.findByRole("button", { name: /Lock/i });
+    await findPaddle("Lock");
 
     let result: unknown = "unset";
     act(() => {

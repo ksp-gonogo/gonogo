@@ -3,6 +3,12 @@ import { act, render, screen } from "@ksp-gonogo/test-utils";
 import { SENT_FLASH_MS } from "@ksp-gonogo/ui-kit";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  litText,
+  paddleMark,
+  paddleWord,
+  pressSide,
+} from "../test/actionGroupPaddle";
+import {
   type StreamFixture,
   setupStreamFixture,
 } from "../test/setupStreamFixture";
@@ -53,7 +59,7 @@ async function mount() {
     fixture.emit("comms.delay", { oneWaySeconds: ONE_WAY, source: 1 });
     fixture.emit("vessel.control", control(false));
   });
-  await screen.findByRole("button", { name: /^RCS/ });
+  await screen.findByRole("group", { name: "Toggle RCS" });
   return fixture;
 }
 
@@ -63,7 +69,7 @@ function pressRcs(
   accepted = false,
 ) {
   act(() => {
-    screen.getByRole("button", { name: /^RCS/ }).click();
+    pressSide("RCS", "ON");
   });
   const [sent] = fixture.transport.sentCommands;
   act(() => {
@@ -92,13 +98,14 @@ function pressRcs(
   });
 }
 
-const rcsText = () => screen.getByRole("button", { name: /^RCS/ }).textContent;
+/** "SENT" while this screen's press is unanswered, else the side the RCS switch lights. */
+const rcsWord = () => paddleWord("RCS");
 
 describe("Navball toggles over a delayed link", () => {
   it("keeps an RCS toggle's sent mark through a resize to the tiny size and back", async () => {
     const fixture = await mount();
     pressRcs(fixture);
-    expect(rcsText()).toBe("RCS SENT");
+    expect(rcsWord()).toBe("SENT");
 
     const tile = (w: number, h: number) => (
       <fixture.Provider>
@@ -108,21 +115,21 @@ describe("Navball toggles over a delayed link", () => {
       </fixture.Provider>
     );
     view.rerender(tile(3, 3));
-    expect(screen.queryByRole("button", { name: /^RCS/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Toggle RCS" })).toBeNull();
     view.rerender(tile(10, 21));
-    expect(rcsText()).toBe("RCS SENT");
+    expect(rcsWord()).toBe("SENT");
     await act(async () => {});
   });
 
   it("says an RCS toggle is sent until the mod answers the press", async () => {
     const fixture = await mount();
-    expect(rcsText()).toBe("RCS OFF");
+    expect(rcsWord()).toBe("OFF");
 
     pressRcs(fixture);
-    expect(rcsText()).toBe("RCS SENT");
+    expect(rcsWord()).toBe("SENT");
     // Past the moment every press shows, it still reads SENT: the mod has not answered.
     await afterSentFlash();
-    expect(rcsText()).toBe("RCS SENT");
+    expect(rcsWord()).toBe("SENT");
 
     act(() => {
       const [sent] = fixture.transport.sentCommands;
@@ -132,24 +139,24 @@ describe("Navball toggles over a delayed link", () => {
         oneWaySeconds: ONE_WAY,
       });
     });
-    expect(rcsText()).toBe("RCS OFF");
+    expect(rcsWord()).toBe("OFF");
 
     await act(async () => {
       fixture.transport.answerHeldCommands();
       fixture.emit("system.uplink.pending", { pending: [] });
       fixture.emit("vessel.control", control(true));
     });
-    expect(rcsText()).toBe("RCS ON");
+    expect(rcsWord()).toBe("ON");
     await act(async () => {});
   });
 
-  it("sends the opposite of the first press, not of the stale reading, on a second press before the first is confirmed", async () => {
+  it("sends the side pressed second, not the opposite of the stale reading, before the first is confirmed", async () => {
     const fixture = await mount();
-    expect(rcsText()).toBe("RCS OFF");
+    expect(rcsWord()).toBe("OFF");
 
     pressRcs(fixture);
     act(() => {
-      screen.getByRole("button", { name: /^RCS/ }).click();
+      pressSide("RCS", "OFF");
     });
 
     expect(
@@ -161,15 +168,15 @@ describe("Navball toggles over a delayed link", () => {
     await act(async () => {});
   });
 
-  it("sends the opposite of the first press on a second press while the first travels, accepted by the mod", async () => {
+  it("sends the side pressed second while the first travels, accepted by the mod", async () => {
     const fixture = await mount();
 
     pressRcs(fixture, {}, true);
     await afterSentFlash();
-    // The button shows the stale reading while the press travels; the rail carries it.
-    expect(rcsText()).toBe("RCS OFF");
+    // The switch lights the stale reading while the press travels; the rail carries it.
+    expect(rcsWord()).toBe("OFF");
     act(() => {
-      screen.getByRole("button", { name: /^RCS/ }).click();
+      pressSide("RCS", "OFF");
     });
 
     expect(
@@ -197,8 +204,9 @@ describe("Navball toggles over a delayed link", () => {
       true,
     );
     await afterSentFlash();
-    expect(rcsText()).toBe("RCS OFF, RCS held until contact returns");
-    expect(rcsText()).not.toContain("HELD");
+    expect(rcsWord()).toBe("OFF");
+    expect(paddleMark("RCS")).not.toBeNull();
+    expect(litText("RCS")).not.toContain("HELD");
     await act(async () => {});
   });
 
@@ -222,9 +230,9 @@ describe("Navball toggles over a delayed link", () => {
       fixture.transport.answerHeldCommands();
       fixture.emit("system.uplink.pending", { pending: [] });
     });
-    expect(rcsText()).toBe("RCS ON");
+    expect(rcsWord()).toBe("ON");
     act(() => {
-      screen.getByRole("button", { name: /^RCS/ }).click();
+      pressSide("RCS", "OFF");
     });
     expect(fixture.transport.sentCommands.at(-1)?.args).toEqual({
       enabled: false,
@@ -252,10 +260,10 @@ describe("Navball toggles once a command is predicted to have reached the craft"
     const fixture = await mount();
     pressRcs(fixture, {}, true);
     await afterSentFlash();
-    expect(rcsText()).toBe("RCS OFF");
+    expect(rcsWord()).toBe("OFF");
 
     await arrive(fixture);
-    expect(rcsText()).toMatch(/^RCS ON/);
+    expect(rcsWord()).toBe("ON");
     expect(screen.getByText(/shown as predicted/)).toBeTruthy();
 
     await act(async () => {
@@ -263,7 +271,7 @@ describe("Navball toggles once a command is predicted to have reached the craft"
       fixture.emit("system.uplink.pending", { pending: [] });
       fixture.emit("vessel.control", control(true));
     });
-    expect(rcsText()).toBe("RCS ON");
+    expect(rcsWord()).toBe("ON");
     expect(screen.queryByText(/shown as predicted/)).toBeNull();
     await act(async () => {});
   });
@@ -277,17 +285,17 @@ describe("Navball toggles once a command is predicted to have reached the craft"
     pressRcs(fixture, {}, true);
     await afterSentFlash();
     await arrive(fixture);
-    expect(rcsText()).toMatch(/^RCS ON/);
+    expect(rcsWord()).toBe("ON");
 
     await act(async () => {
       fixture.transport.answerHeldCommands();
       fixture.emit("system.uplink.pending", { pending: [] });
     });
-    expect(rcsText()).toBe("RCS OFF");
+    expect(rcsWord()).toBe("OFF");
     await act(async () => {});
   });
 
-  it("presses to the opposite of the state predicted for another screen's command", async () => {
+  it("sends the side pressed while another screen's command is predicted to have set the state", async () => {
     const fixture = await mount();
     act(() => {
       fixture.emit("system.uplink.pending", {
@@ -305,11 +313,11 @@ describe("Navball toggles once a command is predicted to have reached the craft"
         ],
       });
     });
-    expect(rcsText()).toBe("RCS OFF");
+    expect(rcsWord()).toBe("OFF");
     await arrive(fixture);
-    expect(rcsText()).toMatch(/^RCS ON/);
+    expect(rcsWord()).toBe("ON");
     act(() => {
-      screen.getByRole("button", { name: /^RCS/ }).click();
+      pressSide("RCS", "OFF");
     });
     expect(fixture.transport.sentCommands.map((c) => c.args)).toEqual([
       { enabled: false },

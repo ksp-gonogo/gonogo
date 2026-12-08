@@ -8,9 +8,11 @@ import northLevel from "./__fixtures__/north-level.json";
 import { NavballComponent } from "./index";
 
 function sasToggleIsPressed(container: HTMLElement): boolean {
-  return Array.from(
-    container.querySelectorAll('button[aria-pressed="true"]'),
-  ).some((button) => button.textContent?.startsWith("SAS"));
+  return (
+    container
+      .querySelector('[role="group"][aria-label="Toggle SAS"] button')
+      ?.getAttribute("aria-pressed") === "true"
+  );
 }
 
 afterEach(() => {

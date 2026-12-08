@@ -336,6 +336,34 @@ export interface TinyControl {
    */
   // biome-ignore lint/suspicious/noExplicitAny: a command of any argument and reply types
   command?: ValueCommand<boolean, any, any> | AnyBoundCommand;
+  /**
+   * The command that sets the state on and the one that sets it off. Given,
+   * the kit draws an "ON" and "OFF" paddle in place of the button, with the
+   * side in `paddle.state` lit, and each side sends its own command. For a
+   * state with a setting for each side; a one-shot command keeps `command` or
+   * `onPress`. `active`, `command` and `onPress` are not used alongside it.
+   */
+  paddle?: TinyPaddle;
+}
+
+/**
+ * The two commands of an on and off switch in a tiny tile, and the state it
+ * shows. Useful for letting the operator set a state such as an action group
+ * on or off from the smallest tile, seeing both settings. The `paddle` of a
+ * {@link TinyControl}.
+ *
+ * Give both commands the same `label`: where one command serves several
+ * controls, the paddle reads only the presses sent under its own label.
+ *
+ * @category Registering
+ */
+export interface TinyPaddle {
+  /** The command the "ON" side sends, made with `with` on a `useCommand` handle. */
+  on: AnyBoundCommand;
+  /** The command the "OFF" side sends, made with `with` on the same handle. */
+  off: AnyBoundCommand;
+  /** The state as the vessel last reported it; null until it is read, which lights neither side and lets neither be pressed. */
+  state: boolean | null;
 }
 
 /**

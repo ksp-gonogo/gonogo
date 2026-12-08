@@ -210,9 +210,18 @@ function isCaller(strippedNoReExports: string): boolean {
   return new RegExp(String.raw`\b${HOOK}\b`).test(strippedNoReExports);
 }
 
-/** Whether a caller reads the standing verdict at all. */
+/**
+ * The kit's shared toggle face, which reads `isBlocked` itself: a caller that
+ * draws through it, or hands its control to the paddle that does, renders the
+ * phase without naming it.
+ */
+const SHARED_PHASE_RENDERERS = ["toggleFaceState", "CommandedPaddle"];
+
+/** Whether a caller reads the standing verdict at all, itself or through a shared face that does. */
 function handlesBlockedPhase(strippedNoReExports: string): boolean {
-  return new RegExp(String.raw`\b${BLOCKED_PHASE}\b`).test(strippedNoReExports);
+  return [BLOCKED_PHASE, ...SHARED_PHASE_RENDERERS].some((name) =>
+    new RegExp(String.raw`\b${name}\b`).test(strippedNoReExports),
+  );
 }
 
 /**
@@ -446,6 +455,16 @@ describe("a hand-rolled command control renders the blocked phase", () => {
     // And a caller that DOES render the phase passes, which is the state the whole gate is asking for.
     const compliant = `const { isBlocked, refusalText, press } = ${HOOK}({ handle });`;
     expect(verdict(compliant, "w.ts")).toEqual({ caller: true, phase: true });
+
+    // A caller that hands its control to the shared paddle renders the phase through it.
+    const throughPaddle = [
+      `const control = ${HOOK}({ command, toggle });`,
+      `export const W = () => <CommandedPaddle control={control} on={a} off={b} aria-label="X" />;`,
+    ].join("\n");
+    expect(verdict(throughPaddle, "w.tsx")).toEqual({
+      caller: true,
+      phase: true,
+    });
 
     // A caller whose only `isBlocked` is in a comment has NOT rendered the
     // phase. The dangerous direction: it satisfies a naive grep by writing

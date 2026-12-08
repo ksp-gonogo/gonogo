@@ -13,10 +13,7 @@ import {
   Text,
   ToggleButton,
 } from "@ksp-gonogo/ui-kit";
-import {
-  groupStateOf,
-  heldPressCaption,
-} from "../../src/ActionGroup/groupState";
+import { groupStateOf, heldCaption } from "../../src/ActionGroup/groupState";
 import { useGroupToggle } from "../../src/ActionGroup/useGroupToggle";
 
 interface Config {
@@ -36,15 +33,14 @@ function LegacyActionGroup({ config }: Readonly<ComponentProps<Config>>) {
     controlReading,
   );
   const label = config?.label ?? group?.name ?? "";
-  const heldCaption = heldPressCaption({ value, valueHeld, valueLate });
+  const held = heldCaption({ value, valueHeld, valueLate });
   const { button, unavailableReason, unreadTip } = useGroupToggle({
     group,
     value,
     valueHeld,
     stateUnreadable,
     label,
-    marking:
-      heldCaption === null ? null : { kind: "held", caption: heldCaption },
+    marking: held === null ? null : { kind: "held", caption: held },
   });
   return (
     <Panel

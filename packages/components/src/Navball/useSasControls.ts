@@ -1,7 +1,6 @@
 import { useCommand } from "@ksp-gonogo/sitrep-client";
 import type { TopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import {
-  NULL_DISPLAY,
   type ReckoningMarking,
   type ToggleState,
   useCommandControl,
@@ -17,7 +16,7 @@ import { type SasMode, sasModeOrdinal } from "./sasModes";
 export function useSasControls(
   control: TopicPayload<"vessel.control"> | undefined,
   controlHeld = false,
-  /** The SAS mode's three-letter token the SAS toggle carries, or `""` when no mode is on the wire. */
+  /** The SAS mode's three-letter token the SAS switch's name carries while SAS is on, or `""` when no mode is on the wire. */
   sasBadgeMode = "",
   /** The control reading's mark when the states shown are held rather than current. */
   readingMarking: ReckoningMarking | null = null,
@@ -41,14 +40,8 @@ export function useSasControls(
     confirmedBy: confirmedBy(precisionRaw),
   });
   const sasModeCmd = useCommand("vessel.control.setSasMode");
-  // A held state stays pressable; the tip says what the press does with it.
-  const marking: ReckoningMarking | null =
-    readingMarking === null
-      ? null
-      : {
-          ...readingMarking,
-          caption: `${readingMarking.caption}. The press sends the opposite of the state shown`,
-        };
+  // A held state stays pressable: each side of a switch sends its own value, so none depends on the state shown.
+  const marking = readingMarking;
 
   // Only turning SAS on is predicted to be refused, so a SAS that is already on is not advised against.
   const sasUnavailableReason =
@@ -72,13 +65,8 @@ export function useSasControls(
     toggle: {
       state: sasRaw,
       name: "SAS",
-      word: (shown) => armLabel("SAS", shown, sasBadgeMode),
-      words: [
-        armLabel("SAS", true, sasBadgeMode),
-        armLabel("SAS", false),
-        armLabel("SAS", null),
-      ],
-      sentWord: "SAS SENT",
+      word: paddleWord,
+      words: PADDLE_WORDS,
       args: invert,
       marking,
     },
@@ -89,13 +77,8 @@ export function useSasControls(
     toggle: {
       state: rcsRaw,
       name: "RCS",
-      word: (shown) => armLabel("RCS", shown),
-      words: [
-        armLabel("RCS", true),
-        armLabel("RCS", false),
-        armLabel("RCS", null),
-      ],
-      sentWord: "RCS SENT",
+      word: paddleWord,
+      words: PADDLE_WORDS,
       args: invert,
       marking,
     },
@@ -108,9 +91,8 @@ export function useSasControls(
     toggle: {
       state: precisionRaw,
       name: "Precision",
-      word: () => "PRECISION",
-      words: ["PRECISION"],
-      sentWord: "SENT",
+      word: paddleWord,
+      words: PADDLE_WORDS,
       args: invert,
       marking,
     },
@@ -168,19 +150,36 @@ export function useSasControls(
     rcsCmd,
     precisionCmd,
     sasModeCommand,
+    sasCaption:
+      sasBadgeMode && sasButton.toggleView?.shown === true
+        ? `SAS: ${sasBadgeMode}`
+        : "SAS",
+    sasSides: {
+      on: sasCmd.with({ enabled: true }, { label: "Toggle SAS" }),
+      off: sasCmd.with({ enabled: false }, { label: "Toggle SAS" }),
+    },
+    rcsSides: {
+      on: rcsCmd.with({ enabled: true }, { label: "Toggle RCS" }),
+      off: rcsCmd.with({ enabled: false }, { label: "Toggle RCS" }),
+    },
+    precisionSides: {
+      on: precisionCmd.with(
+        { enabled: true },
+        { label: "Toggle precision control" },
+      ),
+      off: precisionCmd.with(
+        { enabled: false },
+        { label: "Toggle precision control" },
+      ),
+    },
   };
+}
+
+const PADDLE_WORDS = ["ON", "OFF"] as const;
+
+function paddleWord(shown: ToggleState): string {
+  return shown === true ? "ON" : "OFF";
 }
 
 /** Why a control of the toggle row may be refused while the vessel cannot be flown. */
 export const NOT_CONTROLLABLE = "the vessel is not controllable";
-
-/**
- * One arm's toggle label: `SAS: PRO` / `RCS ON` when on, `SAS OFF` when
- * confirmed off, and the name plus `NULL_DISPLAY` when unread. Not the bare
- * name, which would collide with the mode grid's "SAS" stability-assist button.
- */
-function armLabel(name: string, on: ToggleState, mode?: string): string {
-  if (on !== true && on !== false) return `${name} ${NULL_DISPLAY}`;
-  if (!on) return `${name} OFF`;
-  return mode ? `${name}: ${mode}` : `${name} ON`;
-}

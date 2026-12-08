@@ -369,7 +369,9 @@ describe("GameWindowPanel", () => {
     });
     expect(screen.getByRole("button", { name: "Abort" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Plain" })).toBeChecked();
-    expect(screen.getByRole("button", { name: "Styled" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "Toggle Styled" }),
+    ).toBeInTheDocument();
     const grid = screen.getByRole("button", { name: "One" }).parentElement;
     expect(grid).toHaveStyle({ display: "grid" });
     expect(

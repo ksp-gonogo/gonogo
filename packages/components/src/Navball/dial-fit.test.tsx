@@ -195,7 +195,7 @@ describe("Navball dial fit", () => {
       globalThis.ResizeObserver = Observer;
     }
     let columnHeight = 128;
-    const controls = () => screen.queryByRole("button", { name: /^SAS/ });
+    const controls = () => screen.queryByRole("group", { name: "Toggle SAS" });
 
     it("gives way to a dial that fits without it and not with it", () => {
       // 5x8: 128 - 74 = 54 beside the row, 126 - 74 = 52 over the 80px floor without it.

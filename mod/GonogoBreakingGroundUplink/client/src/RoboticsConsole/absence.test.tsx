@@ -15,6 +15,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseServos } from "./index";
 import "./index";
+import { findPaddle, litSide, sideOf } from "../test/paddle";
 
 /**
  * Proves a withheld servo figure never becomes a zero: no at target verdict is derived from it, and no stepper or toggle commands from it.
@@ -242,15 +243,13 @@ describe("RoboticsConsole: an unread flag is not a false one", () => {
     expect(joint?.locked).toBeNull();
   });
 
-  it("says the motor and lock states are unknown rather than off and unlocked", async () => {
+  it("lights neither side of the motor and lock switches rather than off and unlocked", async () => {
     const { container } = mount(
       servo({ servoMotorIsEngaged: null, servoIsLocked: null }),
     );
 
-    await waitFor(() =>
-      expect(visibleText(container)).toContain("Motor unknown"),
-    );
-    expect(visibleText(container)).toContain("Lock unknown");
+    expect(litSide(await findPaddle("Motor"))).toBeNull();
+    expect(litSide(await findPaddle("Lock"))).toBeNull();
     expect(visibleText(container)).not.toContain("Motor off");
     // "Unlocked" tells an operator the joint will move when commanded.
     expect(visibleText(container)).not.toContain("Unlocked");
@@ -260,7 +259,7 @@ describe("RoboticsConsole: an unread flag is not a false one", () => {
     const user = userEvent.setup();
     const { fixture } = mount(servo({ servoIsLocked: null }));
 
-    await user.click(await screen.findByRole("button", { name: /Lock/i }));
+    await user.click(sideOf(await findPaddle("Lock"), "ON"));
     await act(async () => {});
 
     expect(
@@ -272,7 +271,7 @@ describe("RoboticsConsole: an unread flag is not a false one", () => {
 
   it("dispatches no setMotor from the mapped toggleMotor action", async () => {
     const { fixture } = mount(servo({ servoMotorIsEngaged: null }));
-    await screen.findByRole("button", { name: /Motor/i });
+    await findPaddle("Motor");
 
     let returned: unknown;
     act(() => {
@@ -321,7 +320,7 @@ describe("RoboticsConsole: an unread flag is not a false one", () => {
     const user = userEvent.setup();
     const { fixture } = mount(servo({ servoIsLocked: false }));
 
-    await user.click(await screen.findByRole("button", { name: /Unlocked/i }));
+    await user.click(sideOf(await findPaddle("Lock"), "ON"));
     await waitFor(() => {
       const sent = fixture.transport.sentCommands.find(
         (c) => c.command === "robotics.servo.setLock",

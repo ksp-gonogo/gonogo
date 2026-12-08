@@ -5,55 +5,15 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
-  Cluster,
-  ReadoutCaption,
+  CommandedPaddle,
+  ControlLine,
+  ControlLineGroup,
   type ReckoningMarking,
   Section,
   Stepper,
-  ToggleButton,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import type { CSSProperties } from "react";
-import { lockStateText, motorStateText } from "../unreadLabels";
 import { ROTOR_MAX_RPM, type RotorInfo, RPM_STEP, TORQUE_STEP } from "./rotors";
-
-/*
- * Each caption sits beside its stepper, and the two pairs share a row, only
- * where they fit: a pair that does not fit wraps under the one before it, and a
- * stepper that does not fit beside its caption wraps under it. The captions
- * share a width so the steppers of stacked pairs line up.
- */
-const STEPPER_PAIRS: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  columnGap: "var(--gap-related)",
-  rowGap: "var(--gap-related-dense)",
-};
-
-const STEPPER_PAIR: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: "var(--gap-related-dense)",
-};
-
-const CAPTION_WIDTH: CSSProperties = { minWidth: "9ch" };
-
-/** A stepper row's caption, held to a width the other caption shares. */
-function CaptionCell({ children }: { children: string }) {
-  return (
-    <span style={CAPTION_WIDTH}>
-      <ReadoutCaption>{children}</ReadoutCaption>
-    </span>
-  );
-}
-
-/** A brake toggle's state word; an unread brake is "unknown", never off. */
-function brakeStateText(brakePercentage: number | null): string {
-  if (brakePercentage === null) return "unknown";
-  return brakePercentage > 0 ? "on" : "off";
-}
 
 /** The reverse button's text: the heading it spins, or the bare verb when the heading is unread. */
 function directionText(counterClockwise: boolean | null): string {
@@ -114,10 +74,9 @@ export function RotorControls({
 }: RotorControlsProps) {
   return (
     <Section gap="related-dense">
-      {/* Relative to the value beside them, so an unread figure disables them. One grid, so both rows' steppers share their columns. */}
-      <div style={STEPPER_PAIRS}>
-        <div style={STEPPER_PAIR}>
-          <CaptionCell>RPM cap</CaptionCell>
+      <ControlLineGroup>
+        {/* Relative to the value beside them, so an unread figure disables them. */}
+        <ControlLine label="RPM cap">
           <Stepper
             label="RPM cap"
             unknown="RPM cap unknown"
@@ -136,9 +95,8 @@ export function RotorControls({
                 : null
             }
           />
-        </div>
-        <div style={STEPPER_PAIR}>
-          <CaptionCell>Torque</CaptionCell>
+        </ControlLine>
+        <ControlLine label="Torque">
           <Stepper
             label="Torque limit"
             unknown="Torque unknown"
@@ -157,63 +115,55 @@ export function RotorControls({
                 : null
             }
           />
-        </div>
-      </div>
-
-      <Cluster justify="start" wrap>
-        {/* An unread flag gets a third, disabled state rather than defaulting to off or unlocked. */}
-        <ToggleButton
-          size="sm"
-          tone="go"
-          command={motorCommand}
-          state={selected.motorEngaged}
-          name="Motor"
-          unavailable={
-            selected.motorEngaged === null
-              ? "The motor state is not reported"
-              : null
-          }
-          marking={flagsMarked}
-        >
-          {(shown) =>
-            `Motor ${motorStateText(typeof shown === "boolean" ? shown : null)}`
-          }
-        </ToggleButton>
-        <ToggleButton
-          size="sm"
-          tone="warn"
-          command={lockCommand}
-          state={selected.locked}
-          name="Lock"
-          unavailable={
-            selected.locked === null ? "The lock state is not reported" : null
-          }
-          marking={flagsMarked}
-        >
-          {(shown) => lockStateText(typeof shown === "boolean" ? shown : null)}
-        </ToggleButton>
-        {/* The brake sends an absolute percentage inverted from the current one, so an unread brake disables it. */}
-        <ToggleButton
-          size="sm"
-          tone="warn"
-          command={brakeCommand}
-          state={
-            selected.brakePercentage === null
-              ? null
-              : selected.brakePercentage > 0
-          }
-          name="Brake"
-          unavailable={
-            selected.brakePercentage === null
-              ? "The brake is not reported"
-              : null
-          }
-          marking={flagsMarked}
-        >
-          {(shown) =>
-            `Brake ${brakeStateText(typeof shown === "boolean" ? (shown ? 100 : 0) : null)}`
-          }
-        </ToggleButton>
+        </ControlLine>
+        {/* An unread flag lights neither side rather than defaulting to off or unlocked. */}
+        <ControlLine label="Motor">
+          <CommandedPaddle
+            command={motorCommand}
+            state={selected.motorEngaged}
+            name="Motor"
+            unavailable={
+              selected.motorEngaged === null
+                ? "The motor state is not reported"
+                : null
+            }
+            marking={flagsMarked}
+            aria-label="Toggle Motor"
+          />
+        </ControlLine>
+        <ControlLine label="Lock">
+          <CommandedPaddle
+            command={lockCommand}
+            state={selected.locked}
+            name="Lock"
+            tone="warn"
+            unavailable={
+              selected.locked === null ? "The lock state is not reported" : null
+            }
+            marking={flagsMarked}
+            aria-label="Toggle Lock"
+          />
+        </ControlLine>
+        {/* The brake sends an absolute percentage set by the side pressed, so an unread brake lights neither side. */}
+        <ControlLine label="Brake">
+          <CommandedPaddle
+            command={brakeCommand}
+            state={
+              selected.brakePercentage === null
+                ? null
+                : selected.brakePercentage > 0
+            }
+            name="Brake"
+            tone="warn"
+            unavailable={
+              selected.brakePercentage === null
+                ? "The brake is not reported"
+                : null
+            }
+            marking={flagsMarked}
+            aria-label="Toggle Brake"
+          />
+        </ControlLine>
         {/* Reverse stays available on an unread heading; only the heading it prints is withheld. */}
         <Button
           size="sm"
@@ -222,7 +172,7 @@ export function RotorControls({
         >
           {directionText(selected.counterClockwise)}
         </Button>
-      </Cluster>
+      </ControlLineGroup>
     </Section>
   );
 }

@@ -3,7 +3,13 @@ import {
   bindValue,
   railTagsForCommand,
 } from "@ksp-gonogo/sitrep-sdk";
-import { act, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import {
+  act,
+  createFakeCommand,
+  type FakeCommand,
+  render,
+  screen,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -224,5 +230,98 @@ describe("CommandedPaddle", () => {
     await userEvent.keyboard("{Enter}");
     expect(send).toHaveBeenCalledTimes(1);
     await expectNoA11yViolations(container);
+  });
+});
+
+describe("CommandedPaddle given one command and the state it sets", () => {
+  const motor = (fake: FakeCommand<{ enabled: boolean }>) =>
+    fake.handle.toArgs((on: boolean) => ({ enabled: on }), {
+      label: "Toggle Motor",
+    });
+
+  it("lights the side the state names and sends the command given true or false", async () => {
+    const fake = createFakeCommand<{ enabled: boolean }>({ answer: "hold" });
+    render(
+      <CommandedPaddle
+        command={motor(fake)}
+        state={true}
+        name="Motor"
+        aria-label="Toggle Motor"
+      />,
+    );
+    expect(sideOn()).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(sideOff());
+    await userEvent.click(sideOn());
+    expect(fake.sent.map((s) => s.args)).toEqual([
+      { enabled: false },
+      { enabled: true },
+    ]);
+  });
+
+  it("lights neither side and sends nothing while the state is not read", async () => {
+    const fake = createFakeCommand<{ enabled: boolean }>();
+    render(
+      <CommandedPaddle
+        command={motor(fake)}
+        state={undefined}
+        name="Motor"
+        aria-label="Toggle Motor"
+      />,
+    );
+    expect(sideOn()).not.toHaveAttribute("aria-pressed");
+    await userEvent.click(sideOn());
+    expect(fake.sent).toEqual([]);
+  });
+
+  it("stops both sides with the caller's reason while it is unavailable", async () => {
+    const fake = createFakeCommand<{ enabled: boolean }>();
+    render(
+      <CommandedPaddle
+        command={motor(fake)}
+        state={false}
+        name="Motor"
+        unavailable="Motor has no power"
+        aria-label="Toggle Motor"
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Toggle Motor" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.click(sideOn());
+    expect(fake.sent).toEqual([]);
+  });
+
+  it("keeps SENT on the side pressed when the paddle is drawn again", async () => {
+    const send = vi.fn(() => new Promise<CommandReplyLike>(() => {}));
+    const h = handle(send);
+    function Host({ shown }: { shown: boolean }) {
+      const control = useCommandControl({
+        command: h.with({ enabled: true }, { label: "Toggle RCS" }),
+        toggle: {
+          state: false,
+          name: "RCS",
+          word: (v) => (v === true ? "ON" : v === false ? "OFF" : "-"),
+          words: ["ON", "OFF"],
+          args: (base) =>
+            typeof base === "boolean" ? { enabled: !base } : undefined,
+        },
+      });
+      return shown ? (
+        <CommandedPaddle
+          control={control}
+          on={h.with({ enabled: true }, { label: "Toggle RCS" })}
+          off={h.with({ enabled: false }, { label: "Toggle RCS" })}
+          aria-label="Toggle RCS"
+        />
+      ) : null;
+    }
+    const { rerender } = render(<Host shown />);
+    await userEvent.click(sideOn());
+    rerender(<Host shown={false} />);
+    rerender(<Host shown />);
+    expect(sideOn()).toHaveTextContent("SENT");
+    expect(sideOff()).toHaveTextContent("OFF");
+    await act(async () => {});
   });
 });

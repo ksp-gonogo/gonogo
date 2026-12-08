@@ -1,13 +1,17 @@
 import type {
   ComponentDefinition,
+  TinyControl,
   TinyEssential,
   TinyGauge,
+  TinyPaddle,
   Tone,
   Value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import styled, { css } from "styled-components";
 import { Button } from "./Button";
+import { CommandedPaddle } from "./CommandButton/CommandedPaddle";
+import { useCommandControl } from "./CommandButton/commandControl";
 import { Dial } from "./Dial";
 import { fillFraction } from "./fillQuantity";
 import { HeldFigure } from "./HeldMark";
@@ -236,6 +240,9 @@ function extentOf(content: Element): number {
 
 function EssentialFigure({ essential }: { essential: TinyEssential }) {
   const { control } = essential;
+  if (control?.paddle !== undefined) {
+    return <EssentialPaddle control={control} paddle={control.paddle} />;
+  }
   if (control?.command !== undefined) {
     const { command } = control;
     if (!("kind" in command && command.kind === "value")) {
@@ -692,4 +699,56 @@ const TinyEssentials__RowFigure = styled.dd<{ $tone: Tone }>`
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: ${({ $tone }) => TONE_TEXT[$tone]};
+`;
+
+const PADDLE_WORDS = ["ON", "OFF"] as const;
+
+/** A tiny control's paddle, with its own control over the paddle's commands, reading as its own the rows sent under the same `label`. */
+function EssentialPaddle({
+  control,
+  paddle,
+}: {
+  control: TinyControl;
+  paddle: TinyPaddle;
+}) {
+  const { label } = paddle.on.options;
+  const commandControl = useCommandControl({
+    command: paddle.on,
+    toggle: {
+      state: paddle.state,
+      name: control.title,
+      word: (shown) => (shown === true ? "ON" : "OFF"),
+      words: PADDLE_WORDS,
+      rows: (row) => label === undefined || row.label === label,
+      args: () => undefined,
+      unavailable: control.disabled ? (control.hint ?? control.title) : null,
+      marking:
+        control.held === undefined
+          ? null
+          : { kind: "held", caption: control.held },
+    },
+  });
+  return (
+    <TinyEssentials__Paddle>
+      <CommandedPaddle
+        control={commandControl}
+        on={paddle.on}
+        off={paddle.off}
+        tip={control.hint ?? control.title}
+        aria-label={control.title}
+      />
+    </TinyEssentials__Paddle>
+  );
+}
+
+/*
+ * A tile of TINY_SIZE is narrower than the paddle at its usual side padding,
+ * so only the sides' inline padding narrows and the words and touch height
+ * stay. The paddle spans the tile under the header's status dot, so it keeps
+ * clear of the dot's band whether or not a dot is showing.
+ */
+const TinyEssentials__Paddle = styled.span`
+  display: inline-flex;
+  margin-top: var(--gap-tiny-control-above);
+  --inset-paddle-side-inline: var(--inset-paddle-side-inline-tiny);
 `;

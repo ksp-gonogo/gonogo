@@ -2,19 +2,19 @@ import { type ValueCommand, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
   Cluster,
+  CommandedPaddle,
+  ControlLine,
+  ControlLineGroup,
   Panel,
-  ReadoutCaption,
   type ReckoningMarking,
   Section,
   SelectableRow,
   Stepper,
   Text,
-  ToggleButton,
   Unit,
   type UnitValue,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { lockStateText, motorStateText } from "../unreadLabels";
 import {
   positionDecimals,
   type ServoInfo,
@@ -135,10 +135,9 @@ export function RoboticsConsoleView({
           </Cluster>
         </Section>,
         <Section key="target" gap="related-dense">
-          {/* Relative to the target, so an unread target disables it. */}
-          <Cluster justify="start" wrap>
-            <ReadoutCaption>Target</ReadoutCaption>
-            <Cluster justify="start">
+          <ControlLineGroup>
+            {/* Relative to the target, so an unread target disables it. */}
+            <ControlLine label="Target">
               <Stepper
                 label="target"
                 unknown="unknown"
@@ -157,51 +156,48 @@ export function RoboticsConsoleView({
                     : null
                 }
               />
-            </Cluster>
-          </Cluster>
+            </ControlLine>
 
-          {/* An unread flag gets a third, disabled state rather than defaulting to off or unlocked. */}
-          {showToggles && (
-            <Cluster justify="start" wrap>
-              <ToggleButton
-                size="sm"
-                tone="go"
-                command={motorCommand}
-                state={selected.motorEngaged}
-                name="Motor"
-                unavailable={
-                  selected.motorEngaged === null
-                    ? "The motor state is not reported"
-                    : null
-                }
-                advise={
-                  selected.motorized === false ? "this part has no motor" : null
-                }
-                marking={flagsMarked}
-              >
-                {(shown) =>
-                  `Motor ${motorStateText(typeof shown === "boolean" ? shown : null)}`
-                }
-              </ToggleButton>
-              <ToggleButton
-                size="sm"
-                tone="warn"
-                command={lockCommand}
-                state={selected.locked}
-                name="Lock"
-                unavailable={
-                  selected.locked === null
-                    ? "The lock state is not reported"
-                    : null
-                }
-                marking={flagsMarked}
-              >
-                {(shown) =>
-                  lockStateText(typeof shown === "boolean" ? shown : null)
-                }
-              </ToggleButton>
-            </Cluster>
-          )}
+            {/* An unread flag lights neither side rather than defaulting to off or unlocked. */}
+            {showToggles && (
+              <ControlLine label="Motor">
+                <CommandedPaddle
+                  command={motorCommand}
+                  state={selected.motorEngaged}
+                  name="Motor"
+                  unavailable={
+                    selected.motorEngaged === null
+                      ? "The motor state is not reported"
+                      : null
+                  }
+                  advise={
+                    selected.motorized === false
+                      ? "this part has no motor"
+                      : null
+                  }
+                  marking={flagsMarked}
+                  aria-label="Toggle Motor"
+                />
+              </ControlLine>
+            )}
+            {showToggles && (
+              <ControlLine label="Lock">
+                <CommandedPaddle
+                  command={lockCommand}
+                  state={selected.locked}
+                  name="Lock"
+                  tone="warn"
+                  unavailable={
+                    selected.locked === null
+                      ? "The lock state is not reported"
+                      : null
+                  }
+                  marking={flagsMarked}
+                  aria-label="Toggle Lock"
+                />
+              </ControlLine>
+            )}
+          </ControlLineGroup>
         </Section>,
         showServoList && (
           <Section key="joints" gap="related-dense" aria-label="Robotic joints">

@@ -79,7 +79,7 @@ describe("ActionGroup with the stream to the mod down", () => {
     });
   });
 
-  it("greys the tiny form's toggle the same way, with the reason as its tip", async () => {
+  it("greys the tiny form's paddle the same way, with the reason as its tip", async () => {
     const user = userEvent.setup();
     const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
     renderWidget("action-group", {
@@ -94,12 +94,14 @@ describe("ActionGroup with the stream to the mod down", () => {
       fixture.emit("time.warp", { paused: false });
       fixture.store.setTransportConnected(false);
     });
-    const toggle = await screen.findByRole("button", { name: "Toggle SAS" });
-    await waitFor(() => expect(toggle).toBeDisabled());
+    const toggle = await screen.findByRole("group", { name: "Toggle SAS" });
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute("aria-disabled", "true"),
+    );
     expect(
       document.querySelector(`[data-tooltip="${STREAM_DOWN_TIP}"]`),
     ).not.toBeNull();
-    await user.click(toggle);
+    await user.click(within(toggle).getByRole("button", { name: /^ON/ }));
     expect(fixture.transport.sentCommands).toHaveLength(0);
     await act(async () => {});
   });

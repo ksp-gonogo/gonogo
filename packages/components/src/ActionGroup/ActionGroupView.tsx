@@ -22,15 +22,16 @@ import {
 import { type CSSProperties, useRef, useState } from "react";
 import { useAlarmsLauncher } from "../shared/AlarmsLauncher";
 import type { ActionGroupConfig } from "./config";
-import { heldPressCaption } from "./groupState";
+import { heldCaption } from "./groupState";
 import type { ActionGroupSlotContext } from "./slots";
 import { UNAVAILABLE_TITLES } from "./toggleAvailability";
 import { useGroupToggle } from "./useGroupToggle";
 
+/* Sized by the name, so a name that does not fit beside the switch puts the switch on the next line before it is truncated */
 const NAME_SLOT_STYLE: CSSProperties = {
   position: "relative",
   display: "flex",
-  flex: 1,
+  flex: "1 1 auto",
   minWidth: 0,
 };
 
@@ -68,7 +69,7 @@ export function ActionGroupView({
   const currentLabel = config?.label ?? group?.name ?? "";
 
   const openAlarms = useAlarmsLauncher();
-  const heldCaption = heldPressCaption({ value, valueHeld, valueLate });
+  const held = heldCaption({ value, valueHeld, valueLate });
   const {
     stateLabel,
     unavailableReason,
@@ -83,8 +84,7 @@ export function ActionGroupView({
     valueHeld,
     stateUnreadable,
     label: currentLabel,
-    marking:
-      heldCaption === null ? null : { kind: "held", caption: heldCaption },
+    marking: held === null ? null : { kind: "held", caption: held },
   });
 
   const [editing, setEditing] = useState(false);
@@ -117,7 +117,7 @@ export function ActionGroupView({
     : undefined;
   const cols = w ?? 6;
   const showOfficialName = cols >= 5;
-  // At tiny size the bell crowds the pill; it stays reachable from the alarms menu.
+  // The tiny header has no room for the bell; it stays reachable from the alarms menu.
   const showBell = getSizeBucket(w, h) !== "tiny" && Boolean(openAlarms);
 
   const startEditing = () => {
@@ -152,6 +152,26 @@ export function ActionGroupView({
     <Panel
       panelTitle="ACTION GROUP"
       compactTitle={["ACTIONS", "AG"]}
+      panelAside={
+        showBell && group.toggle ? (
+          <Tooltip text={`Set alarm to fire ${currentLabel}`}>
+            <IconButton
+              type="button"
+              aria-label={`Set alarm to fire ${currentLabel}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!group.toggle || !openAlarms) return;
+                openAlarms({
+                  name: `Fire ${currentLabel}`,
+                  action: group.toggle,
+                });
+              }}
+            >
+              <BellIcon />
+            </IconButton>
+          </Tooltip>
+        ) : undefined
+      }
       panelBadges={
         unavailableReason && getSizeBucket(w, h) !== "tiny"
           ? [
@@ -166,7 +186,7 @@ export function ActionGroupView({
       }
       sections={[
         <Section key="control" full>
-          <Cluster justify="between" align="start" wrap>
+          <Cluster justify="between" align="center" wrap>
             {/* The name keeps its own box while it is edited, with the field laid over it, so nothing beside or below moves */}
             <div style={NAME_SLOT_STYLE}>
               <Tooltip text="Click to rename">
@@ -182,7 +202,7 @@ export function ActionGroupView({
                     visibility: editing ? "hidden" : undefined,
                   }}
                 >
-                  <Stack as="span" style={{ minWidth: 0 }}>
+                  <Inline style={{ minWidth: 0, alignItems: "baseline" }}>
                     <Truncate
                       style={{
                         fontWeight: "var(--font-weight-semibold)",
@@ -198,7 +218,7 @@ export function ActionGroupView({
                           {group.name}
                         </Text>
                       )}
-                  </Stack>
+                  </Inline>
                 </Button>
               </Tooltip>
               {editing && (
@@ -216,46 +236,22 @@ export function ActionGroupView({
                 </Stack>
               )}
             </div>
-            <Inline>
-              {showBell && group.toggle && (
-                <Tooltip text={`Set alarm to fire ${currentLabel}`}>
-                  <IconButton
-                    type="button"
-                    aria-label={`Set alarm to fire ${currentLabel}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!group.toggle || !openAlarms) return;
-                      openAlarms({
-                        name: `Fire ${currentLabel}`,
-                        action: group.toggle,
-                      });
-                    }}
-                  >
-                    <BellIcon />
-                  </IconButton>
-                </Tooltip>
-              )}
-              {setCommands ? (
-                <CommandedPaddle
-                  control={button}
-                  on={setCommands.on}
-                  off={setCommands.off}
-                  tip={
-                    unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`
-                  }
-                  aria-label={`Toggle ${currentLabel}`}
-                />
-              ) : (
-                <ToggleButton
-                  command={button}
-                  size="sm"
-                  tip={
-                    unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`
-                  }
-                  aria-label={`Toggle ${currentLabel}`}
-                />
-              )}
-            </Inline>
+            {setCommands ? (
+              <CommandedPaddle
+                control={button}
+                on={setCommands.on}
+                off={setCommands.off}
+                tip={unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`}
+                aria-label={`Toggle ${currentLabel}`}
+              />
+            ) : (
+              <ToggleButton
+                command={button}
+                size="sm"
+                tip={unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`}
+                aria-label={`Toggle ${currentLabel}`}
+              />
+            )}
           </Cluster>
           {capabilityWarning && getSizeBucket(w, h) !== "tiny" && (
             <Tooltip text={capabilityWarning.reason}>

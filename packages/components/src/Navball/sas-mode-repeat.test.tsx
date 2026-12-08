@@ -45,7 +45,7 @@ async function mount() {
       throttle: 0,
     });
   });
-  await screen.findByRole("button", { name: /^SAS/ });
+  await screen.findByRole("group", { name: "Toggle SAS" });
   return fixture;
 }
 

@@ -10,6 +10,7 @@ import { renderWidget, visibleText } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { findPaddle, sideOf } from "../test/paddle";
 import { parseRotors } from "./index";
 
 /** Proves RotorTachometer reads and commands over the real stream pipeline via `StubTransport`, asserted against `sentCommands`. */
@@ -151,7 +152,7 @@ describe("RotorTachometerComponent", () => {
     });
   });
 
-  it("toggles the motor with the inverse of current state", async () => {
+  it("turns the motor off from the switch's OFF side", async () => {
     const user = userEvent.setup();
     const fixture = setupStreamFixture({
       pinnedUt: 10,
@@ -163,7 +164,7 @@ describe("RotorTachometerComponent", () => {
       fixture.emit("robotics.servos", [rotor({ servoMotorIsEngaged: true })]);
     });
 
-    await user.click(await screen.findByRole("button", { name: /Motor on/i }));
+    await user.click(sideOf(await findPaddle("Motor"), "OFF"));
     await waitFor(() => {
       const sent = fixture.transport.sentCommands.find(
         (c) => c.command === "robotics.rotor.setMotor",

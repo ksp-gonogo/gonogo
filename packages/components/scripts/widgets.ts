@@ -214,7 +214,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         config: { controlMode: true },
         clicks: [
           { selector: 'button[aria-label="Throttle controls"]' },
-          { selector: '[role="group"] button', awaitMs: 800 },
+          {
+            selector: '[role="group"]:not([aria-label^="Toggle "]) button',
+            awaitMs: 800,
+          },
         ],
         forFixtures: ["control-delay"],
       },
@@ -226,7 +229,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         config: { controlMode: true },
         clicks: [
           { selector: 'button[aria-label="Throttle controls"]' },
-          { selector: '[role="group"] button', awaitMs: 800 },
+          {
+            selector: '[role="group"]:not([aria-label^="Toggle "]) button',
+            awaitMs: 800,
+          },
           { selector: 'button[aria-label="Signal-delay detail"]' },
         ],
         forFixtures: ["control-delay"],

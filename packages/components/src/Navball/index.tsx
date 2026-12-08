@@ -165,6 +165,10 @@ function useNavball({
     sasCmd,
     rcsCmd,
     precisionCmd,
+    sasCaption,
+    sasSides,
+    rcsSides,
+    precisionSides,
     toggleSas,
     engageSas,
     toggleRcs,
@@ -259,6 +263,10 @@ function useNavball({
     sasCmd,
     rcsCmd,
     precisionCmd,
+    sasCaption,
+    sasSides,
+    rcsSides,
+    precisionSides,
     toggleSas,
     toggleRcs,
     togglePrecision,
@@ -357,9 +365,10 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
     sasButton,
     rcsButton,
     precisionButton,
-    sasCmd,
-    rcsCmd,
-    precisionCmd,
+    sasCaption,
+    sasSides,
+    rcsSides,
+    precisionSides,
     sasModeCommand,
     fbwState,
     armFbwCommand,
@@ -539,11 +548,12 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
                 />
                 <ControlToggles
                   disabled={!isControllable}
-                  sas={{ control: sasButton, handle: sasCmd }}
-                  rcs={{ control: rcsButton, handle: rcsCmd }}
+                  sas={{ control: sasButton, sides: sasSides }}
+                  sasCaption={sasCaption}
+                  rcs={{ control: rcsButton, sides: rcsSides }}
                   precision={
                     typeof precisionRaw === "boolean"
-                      ? { control: precisionButton, handle: precisionCmd }
+                      ? { control: precisionButton, sides: precisionSides }
                       : null
                   }
                   sasUnavailableReason={sasUnavailableReason}
