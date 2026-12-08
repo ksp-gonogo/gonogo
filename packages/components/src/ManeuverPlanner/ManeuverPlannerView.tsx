@@ -1,5 +1,6 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import {
+  Notice,
   Panel,
   Section,
   Stack,
@@ -31,6 +32,7 @@ export function ManeuverPlannerComponent({
     currentUT,
     handleEdit,
     inputs,
+    nodeError,
     nodes,
     nowUtSeconds,
     nudgeCommand,
@@ -134,6 +136,8 @@ export function ManeuverPlannerComponent({
       {nodeSection}
       {windows}
       {nodes.length > 0 && conformance}
+      {/* Last in the column, so a refused removal or edit moves nothing above it. */}
+      {nodeError && <Notice tone="warn">{nodeError}</Notice>}
     </Stack>
   );
   return (
