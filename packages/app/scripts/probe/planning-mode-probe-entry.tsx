@@ -477,6 +477,8 @@ interface Scene {
   extraTopics?: Record<string, unknown>;
   /** Seconds after the manoeuvre node the Timeline's cursor is moved to, in a flight scene. */
   cursorFromNode?: number;
+  /** The game's on-rails time warp rate in a flight scene, said before the craft's Topics, or after the run is on show when `after` is set. */
+  warp?: { rate: number; after?: boolean };
   /**
    * The editor's Topics and the world's, as a real game sent them and the
    * capture loader read them from a recording, in place of the recorded
@@ -2450,6 +2452,20 @@ async function render(scene: Scene): Promise<void> {
     live.subscribe(`${domain}.available` as never);
     live.emit(`${domain}.available` as never, true as never);
   }
+  const sayWarp = (rate: number) => {
+    live.subscribe("time.warp" as never);
+    live.emit(
+      "time.warp" as never,
+      {
+        warpRate: rate,
+        warpRateIndex: rate > 1 ? 3 : 0,
+        warpMode: 0,
+        paused: false,
+      } as never,
+      { validAt: now },
+    );
+  };
+  if (aloft && scene.warp && !scene.warp.after) sayWarp(scene.warp.rate);
   if (aloft && aloftWire) {
     const wire = aloftWire;
     for (const [topic, payload] of Object.entries(wire)) {
@@ -2798,6 +2814,7 @@ async function render(scene: Scene): Promise<void> {
     set?.call(slider, String(from + cursor));
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   }
+  if (aloft && scene.warp?.after) sayWarp(scene.warp.rate);
   await new Promise((r) => setTimeout(r, 300));
   if (scene.station) {
     const flown = getPlanningShared();

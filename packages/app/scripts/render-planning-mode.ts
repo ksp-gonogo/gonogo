@@ -909,6 +909,18 @@ const SCENES: Record<string, Record<string, unknown>> = {
       },
     ]),
   ),
+  "flight-wide-warp-no-run": {
+    ...base,
+    tiles: flightTiles,
+    flight: { planning: true, node: true },
+    warp: { rate: 10 },
+  },
+  "flight-wide-warp-run-on-show": {
+    ...base,
+    tiles: flightTiles,
+    flight: { planning: true, node: true },
+    warp: { rate: 10, after: true },
+  },
   "flight-wide-planning-on-after-the-burn": {
     ...base,
     tiles: flightTiles,
