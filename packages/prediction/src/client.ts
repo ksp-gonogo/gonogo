@@ -49,6 +49,8 @@ export interface PredictionRequest {
   batches?: number;
   /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
   maxTime?: number;
+  /** Radians of true anomaly between two samples of a coast that keeps to its conic, in place of the spacing by height. Absent spaces every coast by height. */
+  coastTurn?: number;
   /** The runs to fly, by their own numbers, 0 for the main run. Absent flies them all. The answer then holds these runs alone, in the order asked. */
   runs?: readonly number[];
   onProgress?: (done: number, of: number) => void;
@@ -287,6 +289,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     paths,
     batches,
     maxTime,
+    coastTurn,
     runs,
     onProgress,
     onFlown,
@@ -326,6 +329,7 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         ...(paths ? { pathed: true, orbitsBy: orbitsBy() } : {}),
         ...(batches === undefined ? {} : { batches }),
         ...(maxTime === undefined ? {} : { maxTime }),
+        ...(coastTurn === undefined ? {} : { coastTurn }),
         ...(runs === undefined ? {} : { runs }),
         ...(asRunsEnd ? { asRunsEnd } : {}),
         ...(onTrack ? { tracked: true } : {}),

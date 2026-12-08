@@ -84,6 +84,8 @@ export interface FlyFromAsk {
   until?: number;
   /** Absent states the run not known where a pilot input is not known. */
   unknownControls?: UnknownControls;
+  /** Radians of true anomaly between two samples of a coast that keeps to its conic. Absent spaces the run's coasts by height. */
+  coastTurn?: number;
 }
 
 /** A flown run, ready to be given its measured spread and its delay. */
@@ -306,6 +308,7 @@ export async function flyFrom(
       paths,
       batches: 0,
       maxTime: span.seconds + pastAsked,
+      ...(ask.coastTurn === undefined ? {} : { coastTurn: ask.coastTurn }),
     });
     if (answer)
       leftOut = [...(answer.modelGaps ?? []), ...(answer.aeroGaps ?? [])].map(

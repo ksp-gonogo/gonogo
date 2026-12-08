@@ -83,6 +83,8 @@ export type WorkerRequest =
       batches?: number;
       /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
       maxTime?: number;
+      /** Radians of true anomaly between two samples of a coast that keeps to its conic, in place of the spacing by height. Absent spaces every coast by height. */
+      coastTurn?: number;
       /** What the worker's frame builder builds each run's frames from, for a page that holds frames in place of samples. Absent hands on every run whole. */
       frames?: unknown;
       /** The runs of the prediction to fly, by their own numbers, for a page that shares one prediction among workers. Absent flies them all. */
@@ -307,6 +309,7 @@ export function createRequestHandler(
           | "paths"
           | "batches"
           | "maxTime"
+          | "coastTurn"
           | "waitEnds"
           | "flightSources"
         >;
@@ -377,6 +380,9 @@ export function createRequestHandler(
         pilotSettings: request.pilotSettings,
         ...(request.batches === undefined ? {} : { batches: request.batches }),
         ...(request.maxTime === undefined ? {} : { maxTime: request.maxTime }),
+        ...(request.coastTurn === undefined
+          ? {}
+          : { coastTurn: request.coastTurn }),
         ...(request.relayed ? { link: linkFor(id) } : {}),
         ...(request.pathed ? { paths: pathsFor(id) } : {}),
         waitEnds: await Promise.all(

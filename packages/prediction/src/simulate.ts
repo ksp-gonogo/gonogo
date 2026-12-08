@@ -16,6 +16,7 @@ import {
   periapsisRadius,
   SolarSystem,
   type State,
+  secondsToTurn,
   sphereAt,
   timeToPeriapsis,
 } from "./conic";
@@ -164,6 +165,12 @@ export interface SimulateOptions {
   maxTime?: number;
   /** Seconds between samples. */
   sampleInterval?: number;
+  /**
+   * Radians of true anomaly between two samples of a coast that keeps to its
+   * conic, in place of the spacing by height, with each step of that coast
+   * running as far as the next sample. Absent spaces every coast by height.
+   */
+  coastTurn?: number;
   /**
    * Called as the run flies, with its seconds of flight so far and its track
    * to that moment, once for each {@link FLOWN_EVERY} seconds it passes. The
@@ -2286,11 +2293,22 @@ async function flyOnce(
         nextAsk > t &&
         !run.finished &&
         !run.error);
+    /* Where the run asks it, a coast that keeps to its conic meets no air, ground or sphere of influence, so it is sampled and stepped by how far it turns along the conic. */
+    const turnEvery =
+      options.coastTurn !== undefined &&
+      longCoast &&
+      !groundWait &&
+      system &&
+      keepsToItsConic(system, body.name, { pos, vel })
+        ? secondsToTurn({ pos, vel }, body.mu, body.radius, options.coastTurn)
+        : undefined;
     const coastEvery = groundWait
       ? COAST_SAMPLE_LIMIT
-      : longCoast
-        ? coastSpacing(here.altitude, vel)
-        : 0;
+      : turnEvery !== undefined
+        ? Math.max(turnEvery, sampleEvery)
+        : longCoast
+          ? coastSpacing(here.altitude, vel)
+          : 0;
     if (t >= nextTrack) {
       nextTrack = longCoast
         ? Math.min(t + Math.max(TRACK_INTERVAL, coastEvery), nextAsk)
@@ -2555,7 +2573,7 @@ async function flyOnce(
         periapsisDue ?? Number.POSITIVE_INFINITY,
         t + Math.max(untilCondition, 1),
         maxTime,
-        t + LONGEST_COAST,
+        t + (turnEvery === undefined ? LONGEST_COAST : coastEvery),
       );
       const wantedEnd = Math.max(due, t + 1e-3);
       if (!flightPaths) {

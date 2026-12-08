@@ -16,6 +16,13 @@ import { ResidualEnvelope } from "./envelope";
 import { type FlyWith, flyFrom, type HeardState } from "./flyFrom";
 import { liveRunOf } from "./runOf";
 
+/**
+ * Radians of true anomaly between two samples of a span's coast on its conic.
+ * A span is read between its samples on the cubic through their places and
+ * velocities, which stays well inside a pixel of the conic at this spacing.
+ */
+export const SPAN_COAST_TURN = 0.1;
+
 /** What a span is flown with, each read when the span is flown. */
 export interface SpanFlyWith {
   client: FlyWith["client"];
@@ -98,7 +105,11 @@ export function spanFlyerOf(using: SpanFlyWith): SpanFlyer {
     if (!state) return undefined;
     const answer = await flyFrom(
       state,
-      { until: ask.toUt, unknownControls: "released" },
+      {
+        until: ask.toUt,
+        unknownControls: "released",
+        coastTurn: SPAN_COAST_TURN,
+      },
       {
         client: using.client,
         paths: using.paths(),
@@ -146,6 +157,7 @@ export function flySpansOn(
               paths: request.paths,
               batches: request.batches,
               maxTime: request.maxTime,
+              coastTurn: request.coastTurn,
             }),
         },
         paths: () => paths,

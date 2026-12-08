@@ -104,6 +104,8 @@ export interface PredictOptions {
   batches?: number;
   /** Seconds of flight after which a run that has not ended otherwise stops as still flying. Absent leaves it to the plan. */
   maxTime?: number;
+  /** Radians of true anomaly between two samples of a coast that keeps to its conic, in place of the spacing by height. Absent spaces every coast by height. */
+  coastTurn?: number;
   /** Called as each run finishes, with how many are done of how many. */
   onProgress?: (done: number, of: number) => void;
   /**
@@ -263,6 +265,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
           ground: ground?.[0],
           paths,
           maxTime: options.maxTime,
+          coastTurn: options.coastTurn,
           onFlown,
         }),
       );
@@ -280,6 +283,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       record,
       paths,
       maxTime: options.maxTime,
+      coastTurn: options.coastTurn,
       onFlown,
       conditions: {
         aero: draws.aero,

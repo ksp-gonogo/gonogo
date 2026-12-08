@@ -65,6 +65,42 @@ export function periapsisRadius(s: State, mu: number): number {
 }
 
 /**
+ * Seconds a craft at `s` on a closed orbit about a body of `mu` and `radius`
+ * takes to turn `most` radians further along it, or less where the body's
+ * shadow seen from the orbit's highest point is narrower than twice that, so
+ * the steps are short near periapsis and long near apoapsis and no pass
+ * through the shadow falls between two of them. `undefined` on an orbit that
+ * does not close.
+ */
+export function secondsToTurn(
+  s: State,
+  mu: number,
+  radius: number,
+  most: number,
+): number | undefined {
+  const orbit = elementsFromState({ position: s.pos, velocity: s.vel }, mu, 0);
+  const e = orbit.ecc;
+  if (!(e < 1) || !(orbit.sma > 0)) return undefined;
+  const highest = orbit.sma * (1 + e);
+  const angle = Math.min(most, Math.asin(Math.min(1, radius / highest)));
+  const { trueAnomaly, meanMotion } = solveAnomalies(orbit, 0);
+  const meanAt = (nu: number) => {
+    const E =
+      2 *
+      Math.atan2(
+        Math.sqrt(1 - e) * Math.sin(nu / 2),
+        Math.sqrt(1 + e) * Math.cos(nu / 2),
+      );
+    return E - e * Math.sin(E);
+  };
+  const turn = 2 * Math.PI;
+  const along =
+    (((meanAt(trueAnomaly + angle) - meanAt(trueAnomaly)) % turn) + turn) %
+    turn;
+  return along / meanMotion;
+}
+
+/**
  * Whether a craft at `s` about the body named `body` stays on its conic: a
  * closed orbit that keeps above the body's air and ground, inside its sphere
  * of influence, and clear of every sphere of influence of the bodies orbiting
