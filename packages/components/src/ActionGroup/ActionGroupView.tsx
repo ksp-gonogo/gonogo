@@ -78,6 +78,7 @@ export function ActionGroupView({
     streamDown,
     button,
     setCommands,
+    oneShot,
   } = useGroupToggle({
     group,
     value,
@@ -244,6 +245,15 @@ export function ActionGroupView({
                 tip={unavailableReason ?? unreadTip ?? `Toggle ${currentLabel}`}
                 aria-label={`Toggle ${currentLabel}`}
               />
+            ) : oneShot ? (
+              <Button
+                command={button}
+                size="sm"
+                tip={unavailableReason ?? `Toggle ${currentLabel}`}
+                aria-label={`Toggle ${currentLabel}`}
+              >
+                {stateLabel}
+              </Button>
             ) : (
               <ToggleButton
                 command={button}

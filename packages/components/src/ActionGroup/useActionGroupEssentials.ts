@@ -62,7 +62,7 @@ export function useActionGroupEssentials(
       label,
       control: {
         label: toggle.buttonWord,
-        active: toggle.isOn,
+        active: !toggle.oneShot && toggle.isOn,
         disabled: !toggle.canToggle,
         title: `Toggle ${label}`,
         held: isStage ? undefined : (heldCaption(state) ?? undefined),
@@ -71,7 +71,13 @@ export function useActionGroupEssentials(
           : (toggle.confirmationSentence ??
             toggle.unavailableReason ??
             undefined),
-        onPress: toggle.press,
+        ...(toggle.oneShot
+          ? {
+              command: toggle.handle.with(undefined, {
+                label: `Toggle ${label}`,
+              }),
+            }
+          : { onPress: toggle.press }),
         paddle: toggle.setCommands
           ? {
               ...toggle.setCommands,
