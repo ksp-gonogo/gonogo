@@ -608,14 +608,6 @@ function hasSignalDelay(seconds: number): boolean {
  */
 const LOAD_BRIDGE_GRACE_MS = 5000;
 
-/**
- * How long a Topic with no subscriber keeps its timeline. A widget that
- * unmounts and mounts again within this keeps its history; past it the
- * timeline is dropped, so the per-subject Topics of every vessel and body the
- * tab has shown do not accumulate.
- */
-const IDLE_TIMELINE_GRACE_MS = 60_000;
-
 /** How long a notice about a game load stays on screen, in seconds: the "Game loaded" banner, and the status line of a command the load undid. */
 export const GAME_LOAD_NOTICE_SECONDS = 10;
 
@@ -877,14 +869,8 @@ function modeBands(
  */
 export class TimelineStore {
   private readonly timelines = new Map<string, ClientTimeline<unknown>>();
-  /* Revisions of dropped timelines stay in the sum, so `dataRevision` only ever grows and moves on every change. */
-  private droppedRevision = 0;
+  /* Every revision counted in `dataRevision` only ever grows and no timeline is ever removed, so the sum moves on every change. */
   private publishedRegistrations = 0;
-  /* One timer per Topic the client no longer has a subscriber for; cleared by a new subscriber. */
-  private readonly idleTimers = new Map<
-    string,
-    ReturnType<typeof setTimeout>
-  >();
   /**
    * Samples a game second each Topic above one arrives at, from the latest
    * `system.dataRates`. A Topic's timeline keeps its point bound times this, so
@@ -1611,7 +1597,6 @@ export class TimelineStore {
    */
   dataRevision(): number {
     let revision =
-      this.droppedRevision +
       reckonerGeneration() +
       this.publishedRegistrations +
       (this.options.mode?.bandsVersion?.() ?? 0);
@@ -4727,39 +4712,6 @@ export class TimelineStore {
   subscribeFrame(cb: () => void): () => void {
     this.frameListeners.add(cb);
     return () => this.frameListeners.delete(cb);
-  }
-
-  /**
-   * The client's last subscriber for `topic` went. Its timeline is dropped
-   * once the Topic has had none for {@link IDLE_TIMELINE_GRACE_MS}, unless a
-   * reader still holds a window of it. Called by the client, never by a reader.
-   */
-  private noteTopicReleased(topic: string): void {
-    this.noteTopicSubscribed(topic);
-    this.idleTimers.set(
-      topic,
-      setTimeout(() => {
-        this.idleTimers.delete(topic);
-        if (this.heldWindows.get(topic)?.size) {
-          this.noteTopicReleased(topic);
-          return;
-        }
-        const timeline = this.timelines.get(topic);
-        if (!timeline) return;
-        this.droppedRevision += timeline.revision;
-        this.timelines.delete(topic);
-        this.askedFrom.delete(topic);
-        this.heldWindows.delete(topic);
-      }, IDLE_TIMELINE_GRACE_MS),
-    );
-  }
-
-  /** A subscriber for `topic` exists again, so its timeline stays. */
-  private noteTopicSubscribed(topic: string): void {
-    const timer = this.idleTimers.get(topic);
-    if (timer === undefined) return;
-    clearTimeout(timer);
-    this.idleTimers.delete(topic);
   }
 
   private timelineFor<Payload>(topic: string): ClientTimeline<Payload> {
