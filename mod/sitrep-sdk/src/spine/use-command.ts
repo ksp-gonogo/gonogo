@@ -14,6 +14,8 @@ import {
   COMMAND_REFUSED,
   classifyCommandRejection,
 } from "../api/command-rejection";
+import { hasHost } from "../api/host";
+import { logger } from "../api/logger";
 import type {
   BoundCommand,
   BoundCommandOptions,
@@ -1445,6 +1447,14 @@ export function useCommand(
           detail: verdict.detail,
         };
         setRefusals((prev) => [...prev, refusal]);
+        // No host is the ordinary state of a unit test, and a diagnostic must not break the run it describes.
+        if (hasHost()) {
+          logger.tag("command").info(`${command} refused locally: ${reason}`, {
+            command,
+            errorCode: verdict.errorCode,
+            reason,
+          });
+        }
         const error = new CommandError(
           COMMAND_REFUSED,
           `command ${JSON.stringify(command)} was not dispatched: ${reason}`,

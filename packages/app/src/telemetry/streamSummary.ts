@@ -14,12 +14,34 @@ interface SummarySource {
   ): () => void;
 }
 
+/** The page's JavaScript heap in bytes, where the browser reports it (Chromium), and nothing elsewhere. */
+function heapOf():
+  | { usedJSHeapSize: number; jsHeapSizeLimit: number }
+  | undefined {
+  const memory = (
+    globalThis.performance as
+      | { memory?: { usedJSHeapSize?: number; jsHeapSizeLimit?: number } }
+      | undefined
+  )?.memory;
+  if (
+    typeof memory?.usedJSHeapSize !== "number" ||
+    typeof memory.jsHeapSizeLimit !== "number"
+  )
+    return undefined;
+  return {
+    usedJSHeapSize: memory.usedJSHeapSize,
+    jsHeapSizeLimit: memory.jsHeapSizeLimit,
+  };
+}
+
 /**
  * Writes, every {@link STREAM_SUMMARY_INTERVAL_MS}, what the game's stream
  * delivered to this screen since the last line: messages by kind, how many
  * distinct Topics sent data, and the numbers of the view clock they feed. A
  * screen whose clock stops moving while the game runs shows it here as no data
- * messages, with the clock's newest sample unchanged.
+ * messages, with the clock's newest sample unchanged. Where the browser
+ * reports it, the line also carries the page's heap in use and its limit, so a
+ * tab that dies leaves a trend behind it.
  * Returns the function that stops it.
  */
 export function startStreamSummary(
@@ -47,6 +69,7 @@ export function startStreamSummary(
         delaySeconds: snapshot.delaySeconds,
         epoch: snapshot.epoch,
       },
+      ...heapOf(),
     });
     kinds = new Map();
     topics = new Set();
