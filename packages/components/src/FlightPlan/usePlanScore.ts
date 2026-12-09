@@ -1,13 +1,10 @@
 import {
   unknownBodyOf,
   useGameContext,
-  usePlanningActive,
   usePlanningFeasibility,
   usePlanningFlownFor,
   usePlanningOutOfDate,
-  usePlanningPredicts,
   usePlanningRefusedMainRun,
-  usePlanningRun,
   usePlanningSimulating,
   usePlanningUnflown,
   useTelemetry,
@@ -22,9 +19,6 @@ import {
 } from "./scoring";
 import { useBodyNames } from "./targetChoices";
 import { usePlanLive } from "./usePlanLive";
-
-/** A prediction that is on its way and has flown nothing yet: no step has a run that met it. */
-const NO_RUNS: ReadonlyMap<string, never> = new Map<string, never>();
 
 const NOT_FLOWN: PlanProgress = {
   doneAt: new Map(),
@@ -78,28 +72,13 @@ export function usePlanScore(
   const simulating = usePlanningSimulating();
   const outOfDate = usePlanningOutOfDate();
   const flownFor = usePlanningFlownFor();
-  const predicting = usePlanningActive();
-  const expected = usePlanningPredicts();
-  const running = usePlanningRun().status === "running";
-  /*
-   * The runs a step's verdict is held to: those flown so far, or none while a
-   * prediction is on its way and has flown nothing, so a step the Δv alone
-   * reads as met has no verdict until a run has met it.
-   */
-  const flown =
-    predicted && (planning || predicting)
-      ? (runs ??
-        (expected && (simulating || outOfDate || running)
-          ? NO_RUNS
-          : undefined))
-      : undefined;
   if (!planning) {
     return {
       planning,
       live,
       basis: { live, progress },
       forecast: undefined,
-      scored: plan ? scorePlan(plan, live, progress, flown) : undefined,
+      scored: plan ? scorePlan(plan, live, progress) : undefined,
       latched,
       markDone,
     };
@@ -147,7 +126,7 @@ export function usePlanScore(
     plan,
     pad,
     notFlown.size > 0 ? { ...NOT_FLOWN, notFlown } : NOT_FLOWN,
-    flown,
+    predicted ? runs : undefined,
     true,
     (predicted && unflown) || notFlown.size > 0,
     predicted ? reachedBeforeRefusal : undefined,
