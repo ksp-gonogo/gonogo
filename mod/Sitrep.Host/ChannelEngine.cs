@@ -1217,6 +1217,10 @@ namespace Sitrep.Host
         // Courier-thread-only.
         private readonly Dictionary<string, Recording> _recordings = new Dictionary<string, Recording>();
 
+        // Topics that had a sample held since their craft lost its link, whether the
+        // sample is still aboard or has left as a span. Courier-thread-only.
+        private readonly HashSet<string> _recordedWhileDark = new HashSet<string>(StringComparer.Ordinal);
+
         // Heap held by _recordings, as HeldSampleSize counts it.
         private long _recordedBytes;
 
@@ -11046,6 +11050,7 @@ namespace Sitrep.Host
             DiscardHeldAboard(node);
             var topics = new HashSet<string>(_recordings.Keys);
             topics.UnionWith(_pendingGapSinceUt.Keys);
+            topics.UnionWith(_recordedWhileDark);
             foreach (var topic in topics)
             {
                 if (IsFreezeExempt(topic) || NodeFor(topic) != node)
@@ -11057,6 +11062,7 @@ namespace Sitrep.Host
                     _recordedBytes -= run.Bytes;
                     _recordings.Remove(topic);
                 }
+                _recordedWhileDark.Remove(topic);
                 // The owed gap goes with the recording it described. Left behind,
                 // the next sample on this topic would claim a hole running back
                 // into a craft that no longer exists.
@@ -11290,12 +11296,15 @@ namespace Sitrep.Host
              * on a Recorded sample, and would otherwise stay Recorded on every
              * centre until its next keyframe, however long that is. One forced
              * keyframe per recorded topic closes it: the next sample of each is
-             * Fresh, and says the value is current now the link is back.
+             * Fresh, and says the value is current now the link is back. A
+             * recording handed to the network as spans has left _recordings by
+             * now, so the topics are the ones noted as each sample was held.
              */
-            foreach (var topic in _recordings.Keys)
+            foreach (var topic in new List<string>(_recordedWhileDark))
             {
                 if (NodeFor(topic) == node)
                 {
+                    _recordedWhileDark.Remove(topic);
                     _emitter.NotifySubscribed(topic);
                 }
             }
@@ -11462,6 +11471,7 @@ namespace Sitrep.Host
                 run = new Recording();
                 _recordings[topic] = run;
             }
+            _recordedWhileDark.Add(topic);
             var bytes = sample.Bytes;
             run.Add(sample);
             _recordedBytes += bytes;
@@ -11914,6 +11924,7 @@ namespace Sitrep.Host
                 // in-flight Courier deliveries: §7.3 Step 3, on-reset flush).
                 _revealBuffer.Clear();
                 _recordings.Clear();
+                _recordedWhileDark.Clear();
                 _heldForUnknownDelay.Clear();
                 _uplinkDelayHistory.Clear();
                 _recordedBytes = 0;

@@ -200,6 +200,37 @@ namespace Sitrep.Host.IntegrationTests
             Assert.True(late.Min(f => f.DeliveredAt) > direct.Max(f => f.DeliveredAt));
         }
 
+        /// <summary>
+        /// A reading that stops changing while the craft is dark is handed to the
+        /// network with the rest of the recording, so the craft holds nothing of
+        /// it when its link returns. The centre still gets one
+        /// <see cref="Staleness.Fresh"/> sample of it then, and does not read it
+        /// as recorded until the reading next changes.
+        /// </summary>
+        [Fact]
+        public async Task AReadingThatWentQuietAfterItsRecordingWasHandedOnIsSentFreshWhenTheLinkReturns()
+        {
+            var game = new ScriptedContactGame { ActiveSeconds = 1, RelayConnected = false, FarLinkedToRelay = false };
+            var plan = Plan((Active, Home, 100, null, 1));
+            await using var world = await StartAsync(game, plan);
+
+            // Live until 50, dark until 100. The reading holds at 70 from then on, through the link's return.
+            for (var ut = 1.0; ut <= 130.0; ut += 1.0)
+            {
+                game.ActiveConnected = ut < 50 || ut >= 100;
+                game.ActiveLinkedToHomeSeconds = ut >= 100 ? 1.0 : (double?)null;
+                game.ActiveValue = Math.Min(ut, 70.0);
+                world.Tick(ut);
+            }
+            await world.SettleAsync();
+
+            var held = world.Home.Telemetry.Where(f => f.Value == 70.0).ToList();
+            Assert.Contains(held, f => f.Staleness == Staleness.Recorded);
+            Assert.True(
+                held.Any(f => f.Staleness == Staleness.Fresh && f.ValidAt >= 100.0),
+                "home never heard the reading fresh after the link returned: " + Show(held));
+        }
+
         [Fact]
         public async Task ARecordingThatOutgrowsTheBudgetWhileARelayHoldsItLosesTheOldestAndStatesTheHole()
         {
