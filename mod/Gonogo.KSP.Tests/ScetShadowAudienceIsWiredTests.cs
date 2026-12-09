@@ -96,6 +96,30 @@ namespace Gonogo.KSP.Tests
         }
 
         /// <summary>
+        /// Every warp change this mod issues is logged with what asked for it, so
+        /// a drop in the game's log reads as ours and names the alarm or command.
+        /// </summary>
+        [Fact]
+        public void every_warp_change_the_mod_issues_names_its_reason_in_the_log()
+        {
+            var uplink = CurrencyDelaySourceText.ReadRelative("ScetAlarmUplink.cs");
+
+            Assert.Contains(
+                "WarpChangeNote.AlarmStop(",
+                CurrencyDelaySourceText.MethodBody(
+                    uplink, "private object? CaptureOnMain(KspSnapshot? snapshot)"),
+                StringComparison.Ordinal);
+            Assert.Contains(
+                "WarpChangeNote.AlarmSlowdown(",
+                CurrencyDelaySourceText.MethodBody(uplink, "private void SlowWarpTo(double maxRate)"),
+                StringComparison.Ordinal);
+            Assert.Contains(
+                "WarpChangeNote.Command(",
+                CurrencyDelaySourceText.ReadRelative("VesselUplink.cs"),
+                StringComparison.Ordinal);
+        }
+
+        /// <summary>
         /// The handle's stop is marshalled and waited on, never left for the next
         /// capture. <c>TimeWarp.SetRate</c> is main-thread only, and a capture
         /// away is one snapshot cadence, which under warp is thousands of seconds
@@ -106,9 +130,11 @@ namespace Gonogo.KSP.Tests
         {
             var uplink = CurrencyDelaySourceText.ReadRelative("ScetAlarmUplink.cs");
             var stop = CurrencyDelaySourceText.MethodBody(
-                uplink, "private void StopWarpFromHandle(double ut)");
+                uplink, "private void StopWarpFromHandle(double ut, IReadOnlyCollection<string> firedIds)");
 
-            Assert.Contains("run(() => _actuator.SetWarp(0))", stop, StringComparison.Ordinal);
+            Assert.Contains("run(() =>", stop, StringComparison.Ordinal);
+            Assert.Contains("_actuator.SetWarp(0)", stop, StringComparison.Ordinal);
+            Assert.Contains("WarpChangeNote.AlarmStop(", stop, StringComparison.Ordinal);
             Assert.Contains("WarpStopBudget.Record(", stop, StringComparison.Ordinal);
 
             var addon = CurrencyDelaySourceText.ReadRelative("GonogoAddon.cs");

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sitrep.Contract;
 using Sitrep.Host;
 using Sitrep.Host.ActionGroups;
@@ -816,6 +817,7 @@ namespace Gonogo.KSP
                 var game = CommandDeliveryScenario.GameKey;
                 GameAlarmPublishes? gamePublishes = null;
                 List<string> firedNames;
+                List<string> firedIds;
                 lock (_gate)
                 {
                     _roster.ObserveGame(game);
@@ -842,6 +844,7 @@ namespace Gonogo.KSP
                         GonogoLog.ErrorLimited("game alarm clock sync failed", ex);
                     }
                     var fired = _roster.EndTick(tick).Fired;
+                    firedIds = fired.Select(f => f.Id).ToList();
                     firedNames = fired.Count > 0
                         ? GameAlarmNotice.Texts(_roster.Snapshot(), fired)
                         : new List<string>();
@@ -862,6 +865,7 @@ namespace Gonogo.KSP
                 if (stopWarp)
                 {
                     WarpStopBudget.Record(1, ut);
+                    GonogoLog.Info("scet-alarm", WarpChangeNote.AlarmStop(firedIds, TimeWarp.CurrentRateIndex));
                     _actuator.SetWarp(0);
                 }
                 if (!stopWarp && maxWarpRate is { } cap)
@@ -923,6 +927,9 @@ namespace Gonogo.KSP
             var index = WarpSlowdown.SlowTo(rates, TimeWarp.CurrentRateIndex, maxRate);
             if (index.HasValue)
             {
+                GonogoLog.Info(
+                    "scet-alarm",
+                    WarpChangeNote.AlarmSlowdown(maxRate, TimeWarp.CurrentRateIndex, index.Value));
                 _actuator.SetWarp(index.Value);
             }
         }
@@ -997,7 +1004,7 @@ namespace Gonogo.KSP
                 // would command the warp twice for one alarm.
                 if (tick.StopWarp && !publish.StoppedOnCapture)
                 {
-                    StopWarpFromHandle(publish.Ut);
+                    StopWarpFromHandle(publish.Ut, tick.Fired.Select(f => f.Id).ToList());
                 }
 
                 PublishRoster(roster, publish);
@@ -1208,7 +1215,7 @@ namespace Gonogo.KSP
         /// test that builds this uplink directly has no engine to marshal
         /// through.</para>
         /// </summary>
-        private void StopWarpFromHandle(double ut)
+        private void StopWarpFromHandle(double ut, IReadOnlyCollection<string> firedIds)
         {
             var run = _runOnMainThread;
             if (run == null)
@@ -1216,7 +1223,11 @@ namespace Gonogo.KSP
                 return;
             }
             WarpStopBudget.Record(1, ut);
-            run(() => _actuator.SetWarp(0));
+            run(() =>
+            {
+                GonogoLog.Info("scet-alarm", WarpChangeNote.AlarmStop(firedIds, TimeWarp.CurrentRateIndex));
+                _actuator.SetWarp(0);
+            });
         }
 
         /// <summary>
