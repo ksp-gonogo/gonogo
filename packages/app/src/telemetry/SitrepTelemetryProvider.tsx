@@ -40,6 +40,7 @@ import {
 } from "./streamTrace";
 import { VantageRestore } from "./VantageRestore";
 import { VantageRefusedContext } from "./vantageRefused";
+import { noteCommandSent } from "./warpDrop";
 
 /**
  * Soft cap on BINARY-LANE frames delivered off the same socket.
@@ -307,6 +308,12 @@ export function SitrepTelemetryProvider({
         ? localStorageOutstandingCommands(screenKey)
         : undefined,
     });
+    /* The warp-drop watch learns of each command this screen sends by tapping the transport's send. */
+    const send = transport.send.bind(transport);
+    transport.send = (message) => {
+      if (message.type === "command-request") noteCommandSent(message.command);
+      send(message);
+    };
     const chosen = getChosenSitrepVantage();
     if (chosen !== undefined) telemetryClient.setVantage(chosen);
     const unsubVantage = telemetryClient.onSelectedVantageChange(() => {
@@ -314,6 +321,7 @@ export function SitrepTelemetryProvider({
     });
     setClient(telemetryClient);
     return () => {
+      transport.send = send;
       unsubVantage();
       telemetryClient.dispose();
       setClient(null);

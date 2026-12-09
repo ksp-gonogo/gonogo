@@ -96,6 +96,7 @@ import {
   type ScoredPlan,
   scorePlan,
   scoreToApply,
+  underHalf,
 } from "./scoring";
 import { stepKind } from "./stepKinds";
 import { StepCard } from "./steps";
@@ -307,6 +308,10 @@ function FlightPlanSectionBody({
   const burns = usePlanningSettleBurns();
   const loss = usePlanningControlLoss();
   const noPrediction = useNoPredictionLabel();
+  const flying = usePlanningSimulating() !== undefined;
+  const outOfDate = usePlanningOutOfDate();
+  const running = usePlanningRun().status === "running";
+  const awaitingRuns = flying || outOfDate || running;
   const neverEnds = usePlanningNeverEnds();
   const runCut = usePlanningRunCut();
   /* What the heading says beside the verdict, or in place of one while nothing of the plan as it stands has been predicted yet. */
@@ -434,12 +439,24 @@ function FlightPlanSectionBody({
           >
             {(i) => {
               const s = scored.steps[i];
+              /*
+               * The step being flown reads On plan from the craft alone, so a
+               * prediction that is still flying has no verdict for it yet, and
+               * one whose runs miss its target says so.
+               */
+              const runs = predicting ? s.runs : undefined;
+              const missed =
+                runs !== undefined && runs.of > 0 && runs.met / runs.of < 0.5;
               const badge =
                 i === scored.current && noPrediction === undefined
-                  ? {
-                      label: s.flagged ? "Off plan" : "On plan",
-                      tone: (s.flagged ? "caution" : "go") as Tone,
-                    }
+                  ? missed && runs
+                    ? stepBadge(underHalf(runs))
+                    : predicting && awaitingRuns && runs === undefined
+                      ? undefined
+                      : {
+                          label: s.flagged ? "Off plan" : "On plan",
+                          tone: (s.flagged ? "caution" : "go") as Tone,
+                        }
                   : s.notFlown || s.endNotKnown
                     ? { ...NOT_KNOWN_BADGE, figure: undefined }
                     : stepBadge(s.status);

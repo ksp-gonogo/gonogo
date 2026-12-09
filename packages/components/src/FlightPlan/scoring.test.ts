@@ -176,6 +176,31 @@ describe("scorePlan", () => {
     expect(scored.state).toEqual({ kind: "fails-at", step: 3 });
   });
 
+  it("marks a Transfer step whose runs so far never met it as not met, whatever the Δv says", () => {
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 5_620 }),
+      progress,
+      new Map([["s3", { met: 0, of: 1 }]]),
+    );
+    expect(scored.steps[2]?.status).toEqual({
+      kind: "likely-to-fail",
+      met: 0,
+      of: 1,
+    });
+    expect(scored.state).toEqual({ kind: "fails-at", step: 3 });
+  });
+
+  it("gives a step the Δv reads as met no verdict while a prediction has flown no run of it", () => {
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 5_620 }),
+      progress,
+      new Map(),
+    );
+    expect(scored.steps[2]?.status).toEqual({ kind: "unscored" });
+  });
+
   it("gives no verdict, pass or fail, to a step whose result rests on a resource the prediction does not know", () => {
     const scored = scorePlan(
       plan,
