@@ -52,6 +52,20 @@ describe("a full timeline under a held window", () => {
     expect(times()[0]).toBe(1);
   });
 
+  it("covers the held window from its opening when large samples fill the bound early", () => {
+    const { store, ingest, times } = mount();
+    store.holdWindow(TOPIC, 86_400);
+    // 1500 points may hold 6,144,000 characters between them, which is 153 of these.
+    const large = { text: "x".repeat(40_000) };
+
+    for (let ut = 1; ut <= 2000; ut++) ingest(ut, large);
+
+    expect(times().length).toBeLessThanOrEqual(153);
+    expect(times().length).toBeGreaterThan(100);
+    expect(times()[0]).toBe(1);
+    expect(times().at(-1)).toBe(2000);
+  });
+
   it("goes back to dropping the oldest once the window is let go", () => {
     const { store, ingest, times } = mount();
     const release = store.holdWindow(TOPIC, 86_400);

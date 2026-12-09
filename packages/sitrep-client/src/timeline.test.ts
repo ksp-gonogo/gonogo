@@ -332,3 +332,83 @@ describe("ClientTimeline.supersedeBefore", () => {
     expect(timeline.revision).toBe(revision + 1);
   });
 });
+
+describe("ClientTimeline payload size bound", () => {
+  /* A payload that writes as about `chars` characters of JSON, such as a catalogue of every body. */
+  const heavy = (
+    validAt: number,
+    chars: number,
+  ): TimelinePoint<{ text: string } | null> => ({
+    validAt,
+    payload: { text: "x".repeat(chars) },
+    meta: makeMeta({ validAt, seq: 0, deliveredAt: validAt }),
+    epoch: 0,
+  });
+
+  it("keeps fewer points of a Topic whose samples are large, dropping the oldest and saying so", () => {
+    const timeline = new ClientTimeline<{ text: string } | null>({
+      maxPoints: 10,
+    });
+    // Ten points may hold 40,960 characters between them, which is two of these.
+    for (let ut = 1; ut <= 9; ut += 1) timeline.append(heavy(ut, 20_000));
+
+    expect(timeline.range(0, 100).map((p) => p.validAt)).toEqual([8, 9]);
+    expect(timeline.droppedThroughUt).toBe(7);
+  });
+
+  it("holds the same size however long large samples keep arriving", () => {
+    const timeline = new ClientTimeline<{ text: string } | null>({
+      maxPoints: 10,
+    });
+    for (let ut = 1; ut <= 50; ut += 1) timeline.append(heavy(ut, 9_000));
+    const early = timeline.range(0, 10_000).length;
+    for (let ut = 51; ut <= 5_000; ut += 1) timeline.append(heavy(ut, 9_000));
+
+    expect(early).toBe(4);
+    expect(timeline.range(0, 10_000).length).toBe(4);
+  });
+
+  it("keeps every point its count allows of a Topic whose samples are small", () => {
+    const timeline = new ClientTimeline<{ text: string } | null>({
+      maxPoints: 10,
+    });
+    for (let ut = 1; ut <= 25; ut += 1) timeline.append(heavy(ut, 1_000));
+
+    expect(timeline.range(0, 100).length).toBe(10);
+  });
+
+  it("keeps the newest sample even when it alone is larger than the bound", () => {
+    const timeline = new ClientTimeline<{ text: string } | null>({
+      maxPoints: 10,
+    });
+    timeline.append(heavy(1, 1_000));
+    timeline.append(heavy(2, 100_000));
+
+    expect(timeline.range(0, 100).map((p) => p.validAt)).toEqual([2]);
+  });
+
+  it("counts a shed sample at its shed size, so a long history of them stays", () => {
+    const timeline = new ClientTimeline<{ text: string } | null>({
+      maxPoints: 10,
+    });
+    for (let ut = 1; ut <= 10; ut += 1) {
+      timeline.append(heavy(ut, 20_000));
+      timeline.supersedeBefore(ut, () => ({ text: "" }));
+    }
+
+    expect(timeline.range(0, 100).length).toBe(10);
+  });
+
+  it("makes room again when the bound drops with the Topic's rate", () => {
+    const timeline = new ClientTimeline<{ text: string } | null>({
+      maxPoints: 10,
+    });
+    timeline.scaleMaxPoints(2);
+    for (let ut = 1; ut <= 9; ut += 1) timeline.append(heavy(ut, 20_000));
+    expect(timeline.range(0, 100).length).toBe(4);
+
+    timeline.scaleMaxPoints(1);
+
+    expect(timeline.range(0, 100).length).toBe(2);
+  });
+});

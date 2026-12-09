@@ -19,6 +19,7 @@ import { CommandError, type CommandStatus } from "./lifecycle";
 import type { TimelineStore } from "./timeline-store";
 import { type TopicOwnership, TopicOwnershipTracker } from "./topic-ownership";
 import { ACTIVE_CRAFT_VANTAGE, META_VANTAGE } from "./vantage";
+import { writtenSize } from "./written-size";
 
 type Callback = (value: unknown) => void;
 /** A subscriber that is also handed the `Meta` of the frame that carried the value, where the client still holds it. */
@@ -375,29 +376,6 @@ const STORED_ARGS_MOST = 4_096;
  */
 function writesWithin(value: unknown, most: number): boolean {
   return writtenSize(value, most) <= most;
-}
-
-/* About how many characters `value` writes as JSON, or just past `most` once it is past it, so a reply of megabytes is not walked whole. */
-function writtenSize(value: unknown, most: number): number {
-  let left = most;
-  const walk = (v: unknown): boolean => {
-    left -= sizeOfOwn(v);
-    if (left < 0 || typeof v !== "object" || v === null) return left >= 0;
-    if (Array.isArray(v)) return v.every(walk);
-    for (const k of Object.keys(v)) {
-      left -= k.length + 3;
-      if (left < 0 || !walk(Reflect.get(v, k))) return false;
-    }
-    return left >= 0;
-  };
-  return walk(value) ? most - left : most + 1;
-}
-
-/* What `v` adds to its JSON before anything it holds: a string's characters and quotes, a number's few digits, a bracket pair. */
-function sizeOfOwn(v: unknown): number {
-  if (typeof v === "string") return v.length + 2;
-  if (typeof v === "number" || typeof v === "boolean") return 8;
-  return typeof v === "object" && v !== null ? 2 : 0;
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   thinningChoice,
   windowFloorOf,
 } from "./window-thinning";
+import { writtenSize } from "./written-size";
 
 /**
  * `TimelinePoint` moved to `@ksp-gonogo/sitrep-sdk`: an Uplink writing a derived
@@ -57,15 +58,29 @@ export interface ClientTimelineOptions {
 
 const DEFAULT_MAX_POINTS = 1500;
 
+/*
+ * The payload a timeline holds for each point of its point bound, in characters
+ * of JSON. A count alone bounds a Topic of small samples and nothing else: a
+ * catalogue of every body is about 25,000 characters a sample, and 1500 of them
+ * are tens of megabytes for one Topic. Most Topics write well under this, so
+ * they keep every point the count allows.
+ */
+const WRITTEN_PER_POINT = 4096;
+
+/** What each point's payload writes as JSON, measured once when the point is first held. */
+const writtenOf = new WeakMap<object, number>();
+
 /**
  * The buffer of delivered samples for one Topic, kept sorted by `validAt`
  * because samples can arrive out of order. Useful for showing the operator a
  * Topic's recent history and for carrying a value forward between samples. Used
  * by the timeline store and the delay authority.
  *
- * It is bounded by point count: at most `maxPoints` are kept, and
+ * It is bounded by point count and by payload size: at most `maxPoints` are
+ * kept, and their payloads written as JSON come to at most 4096 characters for
+ * each point of that bound, so a Topic of large samples keeps fewer of them.
  * `droppedThroughUt` reports the edge dropped through. The oldest are dropped
- * first. Where that would cut into a window a reader of the timeline store
+ * first, and the newest point always stays. Where that would cut into a window a reader of the timeline store
  * holds, older points inside the window are thinned instead, the newest half
  * staying whole. A UT window is available on top with `retentionSeconds`.
  *
@@ -87,6 +102,8 @@ export class ClientTimeline<Payload = unknown> {
   /** How many of the oldest points `supersedeBefore` has already passed over. */
   private superseded = 0;
   private bridged = false;
+  /** What the payloads of the points held write as JSON between them, or `undefined` until it is next summed. */
+  private written: number | undefined = 0;
 
   /** Bumped on every append that changes the buffer (insert or epoch-reset). Memo key for later tasks. */
   revision = 0;
@@ -142,6 +159,7 @@ export class ClientTimeline<Payload = unknown> {
         : this.firstIndexAfter(keptThroughUt, true);
     if (keep < this.points.length) {
       this.points.splice(keep);
+      this.written = undefined;
       this.superseded = Math.min(this.superseded, keep);
       this.revision++;
     }
@@ -159,6 +177,7 @@ export class ClientTimeline<Payload = unknown> {
       // adopting the new epoch, so there is no window where a read could
       // see a mix of old and new epoch's points.
       this.points = [];
+      this.written = 0;
       this.currentEpoch = point.epoch;
       this.droppedThrough = undefined;
       this.superseded = 0;
@@ -167,6 +186,7 @@ export class ClientTimeline<Payload = unknown> {
 
     const index = this.insertionIndex(point);
     this.points.splice(index, 0, point);
+    if (this.written !== undefined) this.written += this.weigh(point);
     this.superseded = Math.min(this.superseded, index);
     this.revision++;
 
@@ -266,6 +286,7 @@ export class ClientTimeline<Payload = unknown> {
   adoptEpoch(epoch: number): void {
     if (epoch <= this.currentEpoch || this.bridged) return;
     this.points = [];
+    this.written = 0;
     this.currentEpoch = epoch;
     this.droppedThrough = undefined;
     this.superseded = 0;
@@ -312,6 +333,7 @@ export class ClientTimeline<Payload = unknown> {
     if (dropped === 0) return;
     this.droppedThrough = this.points[keepFrom - 1].validAt;
     this.points = [...kept, ...this.points.slice(keepFrom)];
+    this.written = undefined;
     this.superseded = Math.max(0, this.superseded - dropped);
     this.revision++;
   }
@@ -324,6 +346,7 @@ export class ClientTimeline<Payload = unknown> {
       : this.firstIndexAfter(ut, false);
     if (cut === 0) return;
     this.points.splice(0, cut);
+    this.written = undefined;
     this.superseded = Math.max(0, this.superseded - cut);
     this.revision++;
   }
@@ -331,7 +354,8 @@ export class ClientTimeline<Payload = unknown> {
   /**
    * Keep `scale` times the configured point bound, for a Topic arriving that many
    * times faster than one sample a second, so the buffer spans the same game
-   * time. Dropping back evicts the oldest points at once.
+   * time. The payload size bound moves with it. Dropping back evicts the oldest
+   * points at once.
    */
   scaleMaxPoints(scale: number): void {
     const maxPoints = Math.round(this.baseMaxPoints * scale);
@@ -362,6 +386,9 @@ export class ClientTimeline<Payload = unknown> {
       const payload = shed(point.payload);
       if (payload === point.payload) continue;
       this.points[i] = { ...point, payload };
+      if (this.written !== undefined) {
+        this.written += this.weigh(this.points[i]) - this.weigh(point);
+      }
       if (followsThinning(point)) markFollowsThinning(this.points[i]);
       changed = true;
     }
@@ -375,37 +402,73 @@ export class ClientTimeline<Payload = unknown> {
     if (this.retentionSeconds !== undefined) {
       this.evictBelow(latest.validAt - this.retentionSeconds);
     }
-    if (this.points.length <= this.maxPoints) return;
+    let room = this.room();
+    if (this.points.length <= room) return;
     const floor = windowFloorOf(this)?.(latest.validAt);
     if (floor === undefined) {
-      this.dropOldest(this.points.length - this.maxPoints);
+      this.dropOldest(this.points.length - room);
       return;
     }
     /* The newest point at or before the floor opens the window, so only what precedes it has left. */
     const left = Math.max(0, this.firstIndexAfter(floor, true) - 1);
-    this.dropOldest(Math.min(left, this.points.length - this.maxPoints));
-    if (this.points.length <= this.maxPoints) return;
-    this.thin(floor);
-    this.dropOldest(this.points.length - this.maxPoints);
+    this.dropOldest(Math.min(left, this.points.length - room));
+    room = this.room();
+    if (this.points.length <= room) return;
+    this.thin(floor, room);
+    this.dropOldest(this.points.length - this.room());
+  }
+
+  /** How many of the points held, newest first, fit inside both bounds. Never fewer than one, so the newest sample is always readable. */
+  private room(): number {
+    const most = this.maxPoints * WRITTEN_PER_POINT;
+    let written = this.heldWritten();
+    let fit = this.points.length;
+    for (let i = 0; written > most && fit > 1; i++, fit--) {
+      written -= this.weigh(this.points[i]);
+    }
+    return Math.min(this.maxPoints, fit);
+  }
+
+  private heldWritten(): number {
+    if (this.written === undefined) {
+      let sum = 0;
+      for (const point of this.points) sum += this.weigh(point);
+      this.written = sum;
+    }
+    return this.written;
+  }
+
+  /* A payload past what an unscaled timeline may hold counts as just past it, so one of megabytes is not walked whole. */
+  private weigh(point: TimelinePoint<Payload>): number {
+    let size = writtenOf.get(point);
+    if (size === undefined) {
+      size = writtenSize(point.payload, DEFAULT_MAX_POINTS * WRITTEN_PER_POINT);
+      writtenOf.set(point, size);
+    }
+    return size;
   }
 
   private dropOldest(count: number): void {
     if (count <= 0) return;
     // Read the drop edge BEFORE splicing: it is the newest point going, which is the one at the boundary.
     this.droppedThrough = this.points[count - 1].validAt;
+    if (this.written !== undefined) {
+      for (let i = 0; i < count; i++)
+        this.written -= this.weigh(this.points[i]);
+    }
     this.points.splice(0, count);
     this.superseded = Math.max(0, this.superseded - count);
     this.revision++;
   }
 
   /** Thin the older part of the window that opens at `floor`, leaving its opening points and the newest ones whole. */
-  private thin(floor: number): void {
-    const surplus = this.points.length - this.maxPoints;
+  private thin(floor: number, room: number): void {
+    const surplus = this.points.length - room;
     const chosen = thinningChoice(
       this.points,
       this.firstIndexAfter(floor, true) + 1,
-      this.points.length - Math.floor(this.maxPoints * WHOLE_SHARE),
-      surplus + Math.floor(this.maxPoints * THINNING_SLACK),
+      this.points.length - Math.floor(room * WHOLE_SHARE),
+      surplus + Math.floor(room * THINNING_SLACK),
     );
     if (chosen.size === 0) return;
     let superseded = this.superseded;
@@ -418,6 +481,7 @@ export class ClientTimeline<Payload = unknown> {
       if (index < this.superseded) superseded--;
     }
     this.points = this.points.filter((_, index) => !chosen.has(index));
+    this.written = undefined;
     this.superseded = superseded;
     this.revision++;
   }
