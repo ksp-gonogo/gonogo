@@ -183,6 +183,35 @@ describe("a Maneuver step's node in flight", () => {
     await act(async () => {});
   });
 
+  it("says it is held with no route to the craft, in the mod's own words, rather than being placed", async () => {
+    const fixture = live();
+    act(() => inFlight(fixture));
+    fixture.transport.holdCommands();
+    const button = await screen.findByRole("button", { name: PLACE });
+
+    fireEvent.click(button);
+    const warning =
+      "This centre's plan has no route to the craft, so the command waits here with no release time";
+    act(() => {
+      fixture.transport.emitRaw({
+        type: "command-accepted",
+        requestId: fixture.transport.sentCommands.at(-1)?.requestId ?? "",
+        warning,
+      });
+      fixture.emitFrame();
+    });
+
+    const held = await screen.findByRole("button", { name: PLACE }, FLASH);
+    await waitFor(() =>
+      expect(held.getAttribute("aria-description")).toContain(warning),
+    );
+    expect(held.getAttribute("aria-description")).not.toContain("being placed");
+    await act(async () => {
+      fixture.transport.answerHeldCommands();
+    });
+    await act(async () => {});
+  });
+
   /** Two planners on one screen, each with its own control for the one step. */
   async function twoControls(
     handler?: (command: string, args: unknown) => unknown,

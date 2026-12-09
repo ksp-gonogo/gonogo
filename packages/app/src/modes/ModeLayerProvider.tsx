@@ -43,6 +43,15 @@ function ModeCursor({ overlay }: { overlay: TelemetryOverlay }) {
   return null;
 }
 
+/*
+ * What the link to the craft is doing now is a fact of the live game that a
+ * prediction does not model, so planning leaves it on the live stream where a
+ * run holds no value of it. Under planning's whole-craft answer it would
+ * otherwise read as not known, and a widget that waits on the first report
+ * would show the awaiting notice beside a link that is up.
+ */
+const LIVE_LINK = "comms.link";
+
 /**
  * Lays the dashboard's mode over the live stream for everything below it: a
  * Topic the mode answers is read from the mode's own store, at this screen's
@@ -88,6 +97,7 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
               ? {
                   isWorld: (topic: string) => isWorldTopicFor(store, topic),
                   isKeptAtHome: (topic: string) =>
+                    (shown.mode === "planning" && topic === LIVE_LINK) ||
                     isKeptAtHomeTopicFor(store, topic),
                   held: heldFrames(client),
                 }

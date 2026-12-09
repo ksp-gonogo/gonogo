@@ -264,12 +264,20 @@ export function PlaceNode({
         {MANEUVER_TIME_PASSED}
       </Text>
     );
+  /*
+   * A node sent with no route to the craft is held at the command centre with
+   * no release time, which the mod says when it accepts the press. The held
+   * control carries that sentence instead of reading as a node on its way.
+   */
+  const heldWarning = add.warnings.find(
+    (w) => w.command === "vessel.maneuver.add",
+  )?.warning;
   if (beingPlaced || placement.kind !== "ready")
     return heldButton(
       add,
       name,
       beingPlaced
-        ? BEING_PLACED
+        ? (heldWarning ?? BEING_PLACED)
         : placement.kind === "no-point"
           ? placement.reason
           : "Waiting for a settled orbit",
