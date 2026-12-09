@@ -71,6 +71,7 @@ describe("ThermalStatus: the live run's predicted overheat", () => {
     expect(
       container.querySelector('[data-reckoning-mark="modelled"]'),
     ).not.toBeNull();
+    await act(async () => {});
   });
 
   it("draws no overheat row when the run has none ahead", async () => {
@@ -80,6 +81,7 @@ describe("ThermalStatus: the live run's predicted overheat", () => {
       expect(visibleText(container)).toContain("Heat Shield (2.5m)"),
     );
     expect(visibleText(container)).not.toContain("Overheating risk");
+    await act(async () => {});
   });
 
   it("skips an overheat the craft is already past", () => {
