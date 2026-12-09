@@ -100,6 +100,25 @@ const missing: Fly = async () =>
     gaps: [],
   }) as never;
 
+/** A prediction whose first batch reaches the Transfer step and whose later batches never come back. */
+const firstBatchOnly: Fly = (() => {
+  let asked = 0;
+  return async (request) => {
+    asked += 1;
+    if (asked > 1) return new Promise<Prediction | undefined>(() => undefined);
+    const prediction = await missing(request);
+    if (!prediction) return prediction;
+    return {
+      ...prediction,
+      runs: prediction.runs.map((run) => ({
+        ...run,
+        steps: [{ stepId: "out", covered: true }],
+      })),
+      feasibility: [{ stepId: "out", met: 1, of: 1 }],
+    };
+  };
+})();
+
 /** A prediction that is asked and has not answered. */
 const unanswered: Fly = () => new Promise(() => undefined);
 
@@ -222,11 +241,12 @@ describe("a Transfer step's verdict beside a prediction in flight", () => {
 
   it("reads Likely to fail, not On plan, on the step being flown once the runs miss its target", async () => {
     await open(missing, TRANSFER_ONLY);
-    await waitFor(() => expect(screen.queryByText("Simulating")).toBeNull(), {
-      timeout: 20_000,
-    });
+    await waitFor(
+      () =>
+        expect(screen.getAllByText("Likely to fail").length).toBeGreaterThan(0),
+      { timeout: 20_000 },
+    );
     expect(screen.queryByText("On plan")).toBeNull();
-    expect(screen.getAllByText("Likely to fail").length).toBeGreaterThan(0);
     await act(async () => {});
   }, 30_000);
 
@@ -235,6 +255,18 @@ describe("a Transfer step's verdict beside a prediction in flight", () => {
     await waitFor(() => expect(screen.queryByText("Simulating")).toBeNull(), {
       timeout: 20_000,
     });
+    expect(screen.queryByText("Met")).toBeNull();
+    await act(async () => {});
+  }, 30_000);
+
+  it("shows no verdict on the step being flown while later runs are still out", async () => {
+    await open(firstBatchOnly, TRANSFER_ONLY);
+    await screen.findAllByText(/Simulating/);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1_000));
+    });
+    expect(screen.queryAllByText(/Simulating/).length).toBeGreaterThan(0);
+    expect(screen.queryByText("On plan")).toBeNull();
     expect(screen.queryByText("Met")).toBeNull();
     await act(async () => {});
   }, 30_000);
