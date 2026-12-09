@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Transport, TransportStatus } from "../api/transport";
 import type { ClientMessage, ServerMessage } from "../envelope";
-import { act, installTestHost, render, screen } from "../testing";
+import { act, render, screen } from "../testing";
 import { TelemetryClient } from "./client";
 import {
   TelemetryProvider,
@@ -142,26 +142,6 @@ describe("useCommand in a mode that answers for the craft", () => {
     await act(async () => screen.getByText("send").click());
     expect(transport.sent).toEqual([]);
     expect(screen.getByTestId("refusals").textContent).toBe("1");
-  });
-
-  it("logs the command and the reason when it refuses the press", async () => {
-    const info = vi.fn();
-    const tag = vi.fn(() => ({ info }));
-    const remove = installTestHost({ logger: { tag } as never });
-    try {
-      mount("vessel.control.setSas", "planning");
-      await act(async () => screen.getByText("send").click());
-    } finally {
-      remove();
-    }
-    expect(tag).toHaveBeenCalledWith("command");
-    expect(info).toHaveBeenCalledWith(
-      expect.stringContaining("vessel.control.setSas refused locally"),
-      expect.objectContaining({
-        command: "vessel.control.setSas",
-        reason: "the screen shows a predicted flight, not the game",
-      }),
-    );
   });
 
   it("sends as usual with no mode on", async () => {

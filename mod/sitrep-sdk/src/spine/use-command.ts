@@ -14,7 +14,6 @@ import {
   COMMAND_REFUSED,
   classifyCommandRejection,
 } from "../api/command-rejection";
-import { logger } from "../api/logger";
 import type {
   BoundCommand,
   BoundCommandOptions,
@@ -1446,19 +1445,6 @@ export function useCommand(
           detail: verdict.detail,
         };
         setRefusals((prev) => [...prev, refusal]);
-        /*
-         * A diagnostic must not break the run it describes. A unit test has no host, or a partial one
-         * from installTestHost with no logger, and the logger proxy throws on either.
-         */
-        try {
-          logger.tag("command").info(`${command} refused locally: ${reason}`, {
-            command,
-            errorCode: verdict.errorCode,
-            reason,
-          });
-        } catch {
-          // Nothing to log to.
-        }
         const error = new CommandError(
           COMMAND_REFUSED,
           `command ${JSON.stringify(command)} was not dispatched: ${reason}`,

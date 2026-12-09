@@ -669,7 +669,7 @@ function stepRemaining(
  * over: likely to fail, unless the runs cut at their time limit before meeting
  * it would make up the half, when it is not known to fail.
  */
-export function underHalf(
+function underHalf(
   p: PredictedStep,
 ): Extract<StepStatus, { kind: "likely-to-fail" | "run-cut" }> {
   const counts = {
