@@ -420,8 +420,10 @@ const FLOWN_DV = value("m/s", 5);
  *
  * A Transfer step's node removed after the game had listed it always takes the
  * step's link with it, so the step can be placed again. Where more Δv than a
- * trim was spent since the node was placed, the burn the plan kept for the step
- * goes too, since it was planned from the orbit before that burn, and the step
+ * trim was spent since the node was placed, the step keeps what the node last
+ * had left as the game gave it (`dvNodeLeft`), or where the game never gave
+ * one, adds the Δv spent to its `dvFlown`. The burn the plan kept for the step
+ * goes too, since it was planned from the orbit before that burn, so the step
  * waits for a run to plan the burn from the orbit the craft is on now.
  */
 export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
@@ -438,7 +440,12 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
   const inHand = held?.totalVac ?? held?.totalActual ?? undefined;
   /* The ids the game has listed, so a node placed a moment ago and not yet listed is not taken for one removed. */
   const seen = useRef(new Set<string>());
-  for (const n of nodes) seen.current.add(n.id);
+  /* The last remainder the game gave for each node, which a node removed no longer carries. */
+  const lastLeft = useRef(new Map<string, Value<"m/s">>());
+  for (const n of nodes) {
+    seen.current.add(n.id);
+    if (n.deltaVRemaining) lastLeft.current.set(n.id, n.deltaVRemaining);
+  }
   useEffect(() => {
     if (!plan || launchUt === undefined) return;
     /* Transfer steps whose burn was flown before the game dropped their node: the burn kept for them is from before it. */
@@ -451,14 +458,18 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
         if (!listed || !seen.current.has(id)) return [];
         const atNode = quantityOf(step, "dvAtNode")?.in("m/s");
         if (step.kind !== MANEUVER) {
-          if (
-            atNode !== undefined &&
-            inHand != null &&
-            atNode.minus(inHand).greaterThan(FLOWN_DV)
-          )
-            flown.add(step.id);
+          const spent =
+            atNode !== undefined && inHand != null
+              ? atNode.minus(inHand)
+              : undefined;
           const { node: _, at: _at, dvAtNode: _dv, ...inputs } = step.inputs;
-          return [{ ...step, inputs }];
+          if (!spent?.greaterThan(FLOWN_DV)) return [{ ...step, inputs }];
+          flown.add(step.id);
+          const left = lastLeft.current.get(id);
+          if (left)
+            return [{ ...step, inputs: { ...inputs, dvNodeLeft: left } }];
+          const dvFlown = speed(step, "dvFlown").plus(spent);
+          return [{ ...step, inputs: { ...inputs, dvFlown } }];
         }
         const ahead =
           viewUt !== undefined &&

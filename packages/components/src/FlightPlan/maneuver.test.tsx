@@ -433,8 +433,8 @@ describe("a Maneuver step", () => {
       patches: [],
     };
 
-    /** Lists the node, then the craft's Δv in hand, then lists no node where `removed`. */
-    async function fly(dvInHand: number, removed: boolean) {
+    /** Lists the node, with `left` m/s still to burn where given, then the craft's Δv in hand, then lists no node where `removed`. */
+    async function fly(dvInHand: number, removed: boolean, left?: number) {
       savePlan(placed);
       applyHere(VESSEL, placed.id);
       const fixture = setupStreamFixture({
@@ -455,7 +455,10 @@ describe("a Maneuver step", () => {
           totalDvAsl: dvInHand,
           totalDvActual: dvInHand,
         });
-        fixture.emit("vessel.maneuver", listing([NODE]));
+        fixture.emit(
+          "vessel.maneuver",
+          listing([left === undefined ? NODE : { ...NODE, dvRemaining: left }]),
+        );
       });
       if (removed) act(() => fixture.emit("vessel.maneuver", listing([])));
       await act(async () => {});
@@ -470,8 +473,23 @@ describe("a Maneuver step", () => {
 
     it("can be placed again where its burn was flown before the node went, from a burn planned after it", async () => {
       await fly(1_052, true);
-      await waitFor(() => expect(inputs()).toEqual({ to: "Mun" }));
+      await waitFor(() =>
+        expect(inputs()).toEqual({
+          to: "Mun",
+          dvFlown: expect.objectContaining({ magnitude: 848 }),
+        }),
+      );
       expect(stored()[0]?.plannedTransfer).toBeUndefined();
+    });
+
+    it("keeps what the node last had left where the game gave it, once its burn was flown", async () => {
+      await fly(1_052, true, 7.1);
+      await waitFor(() =>
+        expect(inputs()).toEqual({
+          to: "Mun",
+          dvNodeLeft: expect.objectContaining({ magnitude: 7.1 }),
+        }),
+      );
     });
 
     it("keeps its node while the game still lists it", async () => {

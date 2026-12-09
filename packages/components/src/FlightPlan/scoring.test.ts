@@ -524,6 +524,40 @@ describe("scorePlan", () => {
       expect(scored.need?.equals(860 + 890)).toBe(true);
     });
 
+    it("needs what its node last had left once the node is gone", () => {
+      const scored = scorePlan(
+        placed({ dvNodeLeft: value("m/s", 7.1), dvFlown: value("m/s", 842) }),
+        at(2_960, 1_058),
+        transferring,
+      );
+      expect(scored.current).toBe(2);
+      expect(scored.need?.equals(7.1 + 890)).toBe(true);
+    });
+
+    it("needs what its flown burn left once the node is gone, where the game gave no remainder", () => {
+      const scored = scorePlan(
+        placed({ dvFlown: value("m/s", 842) }),
+        at(2_960, 1_058),
+        transferring,
+      );
+      expect(scored.current).toBe(2);
+      expect(scored.need?.equals(18 + 890)).toBe(true);
+    });
+
+    it("counts a correction node's burn on top of the one flown before it", () => {
+      const scored = scorePlan(
+        placed({
+          dvFlown: value("m/s", 842),
+          node: "node-8",
+          at: value("s", 3_200),
+          dvAtNode: value("m/s", 1_058),
+        }),
+        at(3_210, 1_050),
+        transferring,
+      );
+      expect(scored.need?.equals(10 + 890)).toBe(true);
+    });
+
     it("counts the burn from the pad's Δv where that is known, as every step does", () => {
       const fromPad: PlanProgress = {
         ...transferring,

@@ -456,19 +456,23 @@ describe("a Transfer step's node once Planning is left", () => {
     await waitFor(() => expect(need()).toBe("849 m/s"));
     expect(screen.queryByRole("button", { name: PLACE })).toBeNull();
 
-    /* Mid-burn and after it: 842 m/s spent, and the game says 7.7 then nothing left. */
+    /* After the burn: 842 m/s spent, the stage dry with 7.7 m/s of the node left. */
     await act(async () => {
       inHand(1_058);
       listing(7.7);
     });
     await waitFor(() => expect(need()).toBe("8 m/s"));
-    await act(async () => listing(0));
-    await waitFor(() => expect(need()).toBe("0 m/s"));
 
     /* Deleted in the game: the burn kept from before it is stale, so the step waits for one planned from this orbit. */
     await act(async () => listing());
     const back = await screen.findByRole("button", { name: PLACE });
     expect(back.getAttribute("aria-description")).toContain(TRANSFER_UNPLANNED);
     expect(readFlightPlanSet().plans[0]?.steps[0]?.inputs.node).toBeUndefined();
+
+    /* What the node last had left stays the need, until a new node or the encounter ends it. */
+    await waitFor(() => expect(need()).toBe("8 m/s"));
+    expect(
+      readFlightPlanSet().plans[0]?.steps[0]?.inputs.dvNodeLeft,
+    ).toMatchObject({ magnitude: 7.7 });
   });
 });

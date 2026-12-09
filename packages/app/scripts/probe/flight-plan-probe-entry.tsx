@@ -298,8 +298,8 @@ interface Scene {
   chrome?: boolean;
   /** Add a section to the default mode, as an Uplink would. */
   defaultSection?: boolean;
-  /** Flies only the Transfer step, its node placed with 1900 m/s in hand: `left` is what the game's node has still to burn, and an absent `left` is the node deleted in the game. */
-  transferNode?: { left?: number };
+  /** Flies only the Transfer step, its node placed with 1900 m/s in hand: `left` is what the game's node has still to burn, and an absent `left` is the node deleted in the game. `inOrbit` loads the craft in orbit, so the plan never sees its Δv at lift-off. */
+  transferNode?: { left?: number; inOrbit?: boolean };
   /** The custom action groups the editor craft's backend lists, as with a backend that has more than the stock ten. */
   editorGroups?: ReadonlyArray<{ index: number; name: string }>;
 }
@@ -966,7 +966,10 @@ async function render(scene: Scene): Promise<void> {
   }
   const target = scene.predicted ? planning : live;
   if (scene.predicted) emitWorld(planning, scene);
-  if (scene.game === "flight" || scene.predicted) {
+  if (
+    (scene.game === "flight" || scene.predicted) &&
+    !scene.transferNode?.inOrbit
+  ) {
     // The craft on the pad first, so the plan holds the Δv it launched with.
     emitPad(target, scene);
     await new Promise((r) => setTimeout(r, 120));
@@ -995,7 +998,10 @@ async function render(scene: Scene): Promise<void> {
               ],
       });
     await new Promise((r) => setTimeout(r, 120));
-    listing(scene.transferNode.left ?? 848.9);
+    /* A craft loaded in orbit is shown after its burn, the stage dry with 7.7 m/s of the node left. */
+    listing(
+      scene.transferNode.left ?? (scene.transferNode.inOrbit ? 7.7 : 848.9),
+    );
     if (scene.transferNode.left === undefined) {
       await new Promise((r) => setTimeout(r, 120));
       listing();

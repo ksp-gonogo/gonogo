@@ -599,20 +599,34 @@ function budgetStatus(
 }
 
 /**
- * What a Transfer step that placed its node while it was the step being flown
- * still needs, where the pad Δv is not known: its own need less the fall in
- * the Δv in hand since the node was placed. `undefined` for any other step.
+ * What a Transfer step still needs where the pad Δv is not known. With no node
+ * placed, what its last flown node had left as the game gave it
+ * (`dvNodeLeft`). Otherwise its own need less the Δv its flown nodes spent
+ * where the game gave no remainder (`dvFlown`) and the fall in the Δv in hand
+ * since its node was placed (`dvAtNode`). `undefined` for any other step, and
+ * for a Transfer step with none of these.
  */
 function needSinceNode(
   step: PlanStep,
   live: PlanLive,
 ): Value<"m/s"> | undefined {
-  if (step.kind !== "transfer" || !step.inputs.node || !step.needsDv)
-    return undefined;
-  const atNode = quantityOf(step, "dvAtNode")?.in("m/s");
+  if (step.kind !== "transfer" || !step.needsDv) return undefined;
+  const nodeLeft = quantityOf(step, "dvNodeLeft")?.in("m/s");
+  if (!step.inputs.node && nodeLeft !== undefined) return nodeLeft;
+  const flown = quantityOf(step, "dvFlown")?.in("m/s");
+  const atNode = step.inputs.node
+    ? quantityOf(step, "dvAtNode")?.in("m/s")
+    : undefined;
   const inHand = dvInHand(live);
-  if (atNode === undefined || inHand === undefined) return undefined;
-  return step.needsDv.minus(atNode.minus(inHand).max(0)).max(0);
+  const sinceNode =
+    atNode !== undefined && inHand !== undefined
+      ? atNode.minus(inHand).max(0)
+      : undefined;
+  if (flown === undefined && sinceNode === undefined) return undefined;
+  return step.needsDv
+    .minus(flown ?? ZERO)
+    .minus(sinceNode ?? ZERO)
+    .max(0);
 }
 
 /**

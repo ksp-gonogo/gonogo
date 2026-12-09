@@ -98,7 +98,7 @@ const planningScene = (t: number) => ({
   title: "Mun Hopper rev 15",
 });
 
-const transferScene = (dv: number, left?: number) => ({
+const transferScene = (dv: number, left?: number, inOrbit = false) => ({
   ...base,
   t: 2_700,
   altitude: 80_000,
@@ -107,7 +107,7 @@ const transferScene = (dv: number, left?: number) => ({
   game: "flight",
   dv,
   pane: false,
-  transferNode: left === undefined ? {} : { left },
+  transferNode: { ...(left === undefined ? {} : { left }), inOrbit },
   widget: { w: 390, h: 360, rows: 8 },
   screen: { w: 410, h: 380 },
 });
@@ -117,6 +117,7 @@ const NODE_SCENES: Record<string, Record<string, unknown>> = {
   "transfer-node-mid-burn": transferScene(1_480, 431.2),
   "transfer-node-burned": transferScene(1_058, 7.7),
   "transfer-node-deleted": transferScene(1_058),
+  "transfer-node-deleted-in-orbit": transferScene(1_058, undefined, true),
 };
 
 const SCENES: Record<string, Record<string, unknown>> = {
