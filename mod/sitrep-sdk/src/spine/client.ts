@@ -1196,6 +1196,8 @@ export class TelemetryClient {
     if (!subs) {
       subs = new Set();
       this.subscribers.set(topic, subs);
+      // biome-ignore lint/complexity/useLiteralKeys: the store's own bookkeeping, not part of its published surface
+      for (const store of this.stores) store["noteTopicSubscribed"](topic);
       if (!this.heldOnce.has(topic)) {
         this.transport.send({ type: "subscribe", topic });
         this.ownership?.noteSubscribeSent(topic);
@@ -1227,6 +1229,8 @@ export class TelemetryClient {
         this.sentTiers.delete(topic);
         this.transport.send({ type: "unsubscribe", topic });
         this.ownership?.noteReleased(topic);
+        // biome-ignore lint/complexity/useLiteralKeys: the store's own bookkeeping, not part of its published surface
+        for (const store of this.stores) store["noteTopicReleased"](topic);
       }
     };
   }
