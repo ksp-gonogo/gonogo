@@ -3,7 +3,7 @@ import {
   actionGroupOf,
   useTelemetry,
 } from "@ksp-gonogo/core";
-import { useTimelineEpoch } from "@ksp-gonogo/data";
+import { useManeuverNodes, useTimelineEpoch } from "@ksp-gonogo/data";
 import {
   CELESTIAL_FACTS,
   DELTA_V_BUDGET,
@@ -22,7 +22,7 @@ import {
   type TimelineStore,
   useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useBodyName } from "../shared/useBodyName";
 import {
   emptyLatch,
@@ -78,6 +78,18 @@ export function usePlanLive(
   const control = stillTrue(useTelemetry("vessel.control"), undefined);
   const orbit = stillTrue(useTelemetry("vessel.orbit"), undefined);
   const budget = useProcessor(DELTA_V_BUDGET);
+  const nodes = useManeuverNodes();
+  const nodesLeft = useMemo(
+    () =>
+      new Map(
+        nodes.flatMap((n) =>
+          n.deltaVRemaining === null
+            ? []
+            : [[n.id, n.deltaVRemaining] as const],
+        ),
+      ),
+    [nodes],
+  );
   const viewUt = useViewUt();
   const overlay = useTelemetryOverlay();
   const spans = usePlanStepSpans();
@@ -128,6 +140,7 @@ export function usePlanLive(
           identity.situation === Situation.Splashed,
     dvLeft: budgetValue?.totalActual ?? undefined,
     dvVacuum: budgetValue?.totalVac ?? undefined,
+    nodesLeft,
     firedAt: new Map(),
   };
 

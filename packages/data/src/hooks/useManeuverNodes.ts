@@ -3,6 +3,7 @@ import type {
   ManeuverFrame,
   ManeuverNode,
   OrbitPatch,
+  Value,
   VesselManeuver,
 } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOr } from "@ksp-gonogo/ui-kit";
@@ -41,6 +42,8 @@ export interface ParsedManeuverNode {
   frame: ManeuverFrame | null;
   /** The burn's size, m/s. */
   deltaVMagnitude: number;
+  /** What the burn has left from the craft's current orbit as the game reckons it, or null where the game gives no figure. */
+  deltaVRemaining: Value<"m/s"> | null;
   /**
    * Engine light and cutoff for a finite burn, or null when nothing models a
    * duration. Never substituted from `UT`, so "no duration modelled" stays
@@ -71,6 +74,7 @@ function parse(node: ManeuverNode): ParsedManeuverNode {
     // coincidence. The hypotenuse is the fallback for a plan that does not say.
     deltaVMagnitude:
       node.dvTotal?.magnitude ?? Math.hypot(deltaV[0], deltaV[1], deltaV[2]),
+    deltaVRemaining: node.dvRemaining ?? null,
     ignitionUt: node.ignitionUt?.magnitude ?? null,
     cutoffUt: node.cutoffUt?.magnitude ?? null,
     // `?? []` because a stored recording can predate the field, and a replay

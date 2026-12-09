@@ -29,7 +29,11 @@ import twoStage from "../../../core/src/planning/__fixtures__/editor-two-stage.j
 import { flightWire } from "../../../core/src/planning/flightFixture";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
-import { FlightPlanComponent, TRANSFER_UNPLANNED } from "./index";
+import {
+  FlightPlanComponent,
+  FlightPlanUpkeep,
+  TRANSFER_UNPLANNED,
+} from "./index";
 import { quantityOf } from "./inputs";
 import type { FlightPlan } from "./plan";
 import { readFlightPlanSet, resetPlanStoreCache, savePlan } from "./planStore";
@@ -315,6 +319,7 @@ describe("a Transfer step's node once Planning is left", () => {
       <stream.Provider>
         <ModalProvider>
           <DashboardItemContext.Provider value={{ instanceId: "plan-tile" }}>
+            <FlightPlanUpkeep />
             <FlightPlanComponent config={{}} id="plan-tile" h={12} />
           </DashboardItemContext.Provider>
         </ModalProvider>
@@ -328,6 +333,40 @@ describe("a Transfer step's node once Planning is left", () => {
       stream.emit("vessel.flight", wire["vessel.flight"]);
     });
   }
+
+  const inHand = (dv: number) =>
+    stream.emit("dv.summary", {
+      stageCount: 1,
+      totalDvVac: dv,
+      totalDvAsl: dv,
+      totalDvActual: dv,
+    });
+  /** The game's plan: node-9 with `left` m/s still to burn, or no node. */
+  const listing = (left?: number) =>
+    stream.emit("vessel.maneuver", {
+      planner: "stock",
+      nodes:
+        left === undefined
+          ? []
+          : [
+              {
+                id: "node-9",
+                ut: UT + BURN_T,
+                dvRadial: 0,
+                dvNormal: 0,
+                dvPrograde: 848.9,
+                dvTotal: 848.9,
+                dvRemaining: left,
+                frame: 0,
+                patches: [],
+              },
+            ],
+    });
+  /* The figure as read, with the unit's non-breaking space as a plain one. */
+  const need = () =>
+    screen
+      .getByText("Need")
+      .nextElementSibling?.textContent?.replace(/\s/g, " ");
 
   it("places the burn the plan kept, with no run live", async () => {
     const handler = vi.fn((_command: string, _args: unknown) => ({
@@ -394,5 +433,42 @@ describe("a Transfer step's node once Planning is left", () => {
     const out = readFlightPlanSet().plans[0]?.steps[0];
     if (!out) throw new Error("the plan lost its Transfer step");
     expect(quantityOf(out, "dvAtNode")?.in("m/s").valueOf()).toBe(1_900);
+  });
+  it("needs what the game's node has left, and offers Place node again once the game drops the node", async () => {
+    stream.transport.setCommandHandler(() => ({
+      success: true,
+      payload: "node-9",
+    }));
+    const steps = PLAN.steps.filter((s) => s.id === "out");
+    await fly({ ...kept(stepsMark(steps)), steps });
+    await act(async () => inHand(1_900));
+    const button = await screen.findByRole("button", { name: PLACE });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(readFlightPlanSet().plans[0]?.steps[0]?.inputs.node).toBe(
+        "node-9",
+      ),
+    );
+
+    /* Placed: the game's node is 848.9 m/s against the step's own 860. */
+    await act(async () => listing(848.9));
+    await waitFor(() => expect(need()).toBe("849 m/s"));
+    expect(screen.queryByRole("button", { name: PLACE })).toBeNull();
+
+    /* Mid-burn and after it: 842 m/s spent, and the game says 7.7 then nothing left. */
+    await act(async () => {
+      inHand(1_058);
+      listing(7.7);
+    });
+    await waitFor(() => expect(need()).toBe("8 m/s"));
+    await act(async () => listing(0));
+    await waitFor(() => expect(need()).toBe("0 m/s"));
+
+    /* Deleted in the game: the burn kept from before it is stale, so the step waits for one planned from this orbit. */
+    await act(async () => listing());
+    const back = await screen.findByRole("button", { name: PLACE });
+    expect(back.getAttribute("aria-description")).toContain(TRANSFER_UNPLANNED);
+    expect(readFlightPlanSet().plans[0]?.steps[0]?.inputs.node).toBeUndefined();
   });
 });

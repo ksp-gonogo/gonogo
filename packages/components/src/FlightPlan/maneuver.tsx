@@ -414,13 +414,15 @@ const FLOWN_DV = value("m/s", 5);
  * Keeps each step of the applied plan that placed a node on that node: once
  * the game lists the node in the stock basis, a change made to it anywhere,
  * such as in the Maneuver Planner, is written into the step, and for a
- * Transfer step only its time. A node removed before its burn, after the game
- * had listed it, takes the step's link with it, so the step can be placed
- * again; one removed after its burn leaves the completed step as it is.
+ * Transfer step only its time. A Maneuver step's node removed before its burn,
+ * after the game had listed it, takes the step's link with it, so the step can
+ * be placed again; one removed after its burn leaves the step as it is.
  *
- * A Transfer step that kept the craft's Δv when its node was placed is judged
- * by the Δv spent since rather than by the node's time, so a node left unflown
- * past its time and then removed lets the step be placed again.
+ * A Transfer step's node removed after the game had listed it always takes the
+ * step's link with it, so the step can be placed again. Where more Δv than a
+ * trim was spent since the node was placed, the burn the plan kept for the step
+ * goes too, since it was planned from the orbit before that burn, and the step
+ * waits for a run to plan the burn from the orbit the craft is on now.
  */
 export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
   const nodes = useManeuverNodes();
@@ -439,6 +441,8 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
   for (const n of nodes) seen.current.add(n.id);
   useEffect(() => {
     if (!plan || launchUt === undefined) return;
+    /* Transfer steps whose burn was flown before the game dropped their node: the burn kept for them is from before it. */
+    const flown = new Set<string>();
     const changed = plan.steps.flatMap((step) => {
       const id = nodeOf(step);
       if (!id) return [];
@@ -446,11 +450,13 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
       if (!node) {
         if (!listed || !seen.current.has(id)) return [];
         const atNode = quantityOf(step, "dvAtNode")?.in("m/s");
-        if (step.kind !== MANEUVER && atNode !== undefined) {
-          if (inHand == null) return [];
-          const spent = atNode.minus(inHand);
-          if (spent.greaterThan(FLOWN_DV)) return [];
-          /* The step goes back to how it stood before the press, so the burn kept for it is placed again. */
+        if (step.kind !== MANEUVER) {
+          if (
+            atNode !== undefined &&
+            inHand != null &&
+            atNode.minus(inHand).greaterThan(FLOWN_DV)
+          )
+            flown.add(step.id);
           const { node: _, at: _at, dvAtNode: _dv, ...inputs } = step.inputs;
           return [{ ...step, inputs }];
         }
@@ -489,9 +495,12 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
       return [withDraft(sameDv ? step : { ...step, inputs: custom }, next)];
     });
     if (changed.length === 0) return;
-    updatePlan(plan.id, (p) => ({
-      ...p,
-      steps: p.steps.map((s) => changed.find((m) => m.id === s.id) ?? s),
-    }));
+    updatePlan(plan.id, (p) => {
+      const steps = p.steps.map((s) => changed.find((m) => m.id === s.id) ?? s);
+      if (!p.plannedTransfer || !flown.has(p.plannedTransfer.step))
+        return { ...p, steps };
+      const { plannedTransfer: _, ...rest } = p;
+      return { ...rest, steps };
+    });
   }, [plan, nodes, listed, launchUt, viewUt, inHand]);
 }

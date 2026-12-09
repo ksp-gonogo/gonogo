@@ -1,6 +1,7 @@
 import {
   applyPlan,
   craftId,
+  FlightPlanUpkeep,
   savePlan,
   setFlightPlanWriter,
   setRemoteFlightPlans,
@@ -190,6 +191,22 @@ const DUNA_PLAN = {
 };
 
 /** The plan with a manual step after the orbit: a label, and a game time it is due by (`due` seconds after lift-off). */
+/** The Mun plan down to its Transfer step, whose node was placed with 1900 m/s in hand. */
+const TRANSFER_PLAN = {
+  ...PLAN,
+  steps: PLAN.steps
+    .filter((step) => step.id === "s3")
+    .map((step) => ({
+      ...step,
+      inputs: {
+        ...step.inputs,
+        node: "node-7",
+        at: value("s", 2_765),
+        dvAtNode: value("m/s", 1_900),
+      },
+    })),
+};
+
 function planWithManual(due: number | undefined) {
   const [launch, orbit, ...rest] = PLAN.steps;
   return {
@@ -281,6 +298,8 @@ interface Scene {
   chrome?: boolean;
   /** Add a section to the default mode, as an Uplink would. */
   defaultSection?: boolean;
+  /** Flies only the Transfer step, its node placed with 1900 m/s in hand: `left` is what the game's node has still to burn, and an absent `left` is the node deleted in the game. */
+  transferNode?: { left?: number };
   /** The custom action groups the editor craft's backend lists, as with a backend that has more than the stock ten. */
   editorGroups?: ReadonlyArray<{ index: number; name: string }>;
 }
@@ -612,9 +631,11 @@ async function render(scene: Scene): Promise<void> {
   if (detent) localStorage.setItem("gonogo.modePane.detent", detent);
   const plan = scene.duna
     ? DUNA_PLAN
-    : scene.manual === undefined
-      ? PLAN
-      : planWithManual(scene.manual === null ? undefined : scene.manual);
+    : scene.transferNode
+      ? TRANSFER_PLAN
+      : scene.manual === undefined
+        ? PLAN
+        : planWithManual(scene.manual === null ? undefined : scene.manual);
   localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
   localStorage.setItem(
     "gonogo.flightPlans.applied",
@@ -905,6 +926,7 @@ async function render(scene: Scene): Promise<void> {
                   </div>
                 </div>
                 {scene.chrome ? <ScreenChrome /> : null}
+                {scene.transferNode ? <FlightPlanUpkeep /> : null}
               </div>
             </ReplaySessionProvider>
           </live.Provider>
@@ -951,6 +973,34 @@ async function render(scene: Scene): Promise<void> {
   }
   if (scene.duna) await flyToDuna(target, { ...scene, duna: scene.duna });
   else emitCraft(target, scene);
+  if (scene.transferNode) {
+    const listing = (left?: number) =>
+      target.emit("vessel.maneuver", {
+        planner: "stock",
+        nodes:
+          left === undefined
+            ? []
+            : [
+                {
+                  id: "node-7",
+                  ut: LAUNCH_UT + 2_765,
+                  dvRadial: 0,
+                  dvNormal: 0,
+                  dvPrograde: 848.9,
+                  dvTotal: 848.9,
+                  dvRemaining: left,
+                  frame: 0,
+                  patches: [],
+                },
+              ],
+      });
+    await new Promise((r) => setTimeout(r, 120));
+    listing(scene.transferNode.left ?? 848.9);
+    if (scene.transferNode.left === undefined) {
+      await new Promise((r) => setTimeout(r, 120));
+      listing();
+    }
+  }
   if (scene.editPeriapsis !== undefined) {
     await new Promise((r) => setTimeout(r, 200));
     const edit = scene.editPeriapsis;

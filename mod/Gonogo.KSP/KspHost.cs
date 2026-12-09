@@ -2475,6 +2475,7 @@ namespace Gonogo.KSP
                     ["dvNormal"] = node.DvNormal,
                     ["dvPrograde"] = node.DvPrograde,
                     ["dvTotal"] = node.DvTotal,
+                    ["dvRemaining"] = node.DvRemaining,
                     ["ignitionUt"] = node.IgnitionUt,
                     ["cutoffUt"] = node.CutoffUt,
                     ["frame"] = node.Frame == null ? null : node.Frame.Value.ToString(),

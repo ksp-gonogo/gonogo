@@ -1995,6 +1995,26 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void BuildManeuverCarriesWhatTheNodeHasLeftApartFromItsPlannedTotal()
+        {
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                maneuverNodes: new List<object?>
+                {
+                    new Dictionary<string, object?> { ["ut"] = 12345.0, ["dvPrograde"] = 848.9, ["dvTotal"] = 848.9, ["dvRemaining"] = 7.7 },
+                    new Dictionary<string, object?> { ["ut"] = 22345.0, ["dvPrograde"] = 20.0, ["dvTotal"] = 20.0 },
+                });
+
+            var maneuver = VesselViewProvider.BuildManeuver(snapshot);
+
+            Assert.NotNull(maneuver);
+            Assert.Equal(2, maneuver!.Nodes.Count);
+            Assert.Equal(848.9, maneuver.Nodes[0].DvTotal);
+            Assert.Equal(7.7, maneuver.Nodes[0].DvRemaining);
+            Assert.Null(maneuver.Nodes[1].DvRemaining);
+        }
+
+        [Fact]
         public void BuildManeuverMapsEachNodesPostBurnPatchChain()
         {
             var snapshot = SnapshotWith(

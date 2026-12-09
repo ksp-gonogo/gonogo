@@ -12,6 +12,7 @@ function node(id: string, ut: number, dv: number): ParsedManeuverNode {
     deltaV: [0, 0, dv],
     frame: null,
     deltaVMagnitude: dv,
+    deltaVRemaining: null,
     ignitionUt: null,
     cutoffUt: null,
     orbitPatches: [],

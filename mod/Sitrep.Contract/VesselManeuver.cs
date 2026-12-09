@@ -138,6 +138,21 @@ public class ManeuverNode
     public double? DvTotal { get; set; }
 
     /// <summary>
+    /// The delta-v this node still has left to burn from the vessel's current
+    /// orbit, in m/s, as the game's own maneuver display reckons it. It equals
+    /// <see cref="DvTotal"/> until the burn starts and falls towards zero as it
+    /// is flown, while <see cref="DvTotal"/> stays at the planned figure. Null
+    /// where the game has no figure to give: a plan restored from a save while
+    /// a kerbal is out of the craft, or a non-finite reading this tick.
+    /// <internal>
+    /// <c>ManeuverNode.GetBurnVector(vessel.orbit).magnitude</c>, the figure
+    /// stock's navball and node gizmo show.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? DvRemaining { get; set; }
+
+    /// <summary>
     /// This node's post-burn patch chain: element 0 is the orbit the vessel is
     /// on immediately after the burn (KSP's own <c>ManeuverNode.nextPatch</c>),
     /// followed by any later SOI-transition patches, built the same way as

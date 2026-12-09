@@ -533,6 +533,59 @@ describe("scorePlan", () => {
       const scored = scorePlan(placed(node), at(2_701, 1_470), fromPad);
       expect(scored.need?.equals(430 + 890)).toBe(true);
     });
+
+    describe("while the game lists its node", () => {
+      /* The burn as the game's node has it left, 848.9 m/s before it against the step's own 860. */
+      const listed = (
+        missionTime: number,
+        dvLeft: number,
+        nodeLeft: number,
+      ) => ({
+        ...at(missionTime, dvLeft),
+        nodesLeft: new Map([["node-7", value("m/s", nodeLeft)]]),
+      });
+      const fromPad: PlanProgress = {
+        ...transferring,
+        vacuumDvAtLaunch: value("m/s", 5_300),
+      };
+
+      it("needs what the node has left before the burn", () => {
+        const scored = scorePlan(
+          placed(node),
+          listed(2_600, 1_900, 848.9),
+          transferring,
+        );
+        expect(scored.need?.equals(848.9 + 890)).toBe(true);
+      });
+
+      it("needs what the node has left after a burn that fell short, whatever Δv it spent", () => {
+        const scored = scorePlan(
+          placed(node),
+          listed(2_900, 1_058, 7.7),
+          transferring,
+        );
+        expect(scored.current).toBe(2);
+        expect(scored.need?.equals(7.7 + 890)).toBe(true);
+      });
+
+      it("needs nothing once the node has nothing left", () => {
+        const scored = scorePlan(
+          placed(node),
+          listed(2_950, 1_050, 0),
+          transferring,
+        );
+        expect(scored.need?.equals(890)).toBe(true);
+      });
+
+      it("needs what the node has left where the pad's Δv is known", () => {
+        const scored = scorePlan(
+          placed(node),
+          listed(2_900, 1_058, 7.7),
+          fromPad,
+        );
+        expect(scored.need?.equals(7.7 + 890)).toBe(true);
+      });
+    });
   });
 
   it("leaves Δv figures unknown while the Δv left is unknown", () => {

@@ -1410,6 +1410,7 @@
       "dvNormal": "m/s",
       "dvPrograde": "m/s",
       "dvRadial": "m/s",
+      "dvRemaining": "m/s",
       "dvTotal": "m/s",
       "frame": "enum",
       "id": "id",

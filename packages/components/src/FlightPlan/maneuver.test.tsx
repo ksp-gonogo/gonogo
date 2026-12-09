@@ -411,6 +411,15 @@ describe("a Maneuver step", () => {
           needsDv: value("m/s", 860),
         },
       ],
+      plannedTransfer: {
+        step: "out",
+        craft: "save/craft",
+        of: "before-the-press",
+        ut: LAUNCH + 600,
+        prograde: 848,
+        normal: 0,
+        radial: 0,
+      },
     };
     const listing = (nodes: unknown[]) => ({ nodes, planner: "stock" });
     const NODE = {
@@ -456,12 +465,13 @@ describe("a Maneuver step", () => {
     it("can be placed again where its burn was not flown, though its time has passed", async () => {
       await fly(1_900, true);
       await waitFor(() => expect(inputs()).toEqual({ to: "Mun" }));
+      expect(stored()[0]?.plannedTransfer).toBeDefined();
     });
 
-    it("keeps its node where its burn was flown before the node went", async () => {
+    it("can be placed again where its burn was flown before the node went, from a burn planned after it", async () => {
       await fly(1_052, true);
-      expect(inputs()).toMatchObject({ node: "node-9" });
-      expect(inputs()?.dvAtNode).toMatchObject({ magnitude: 1_900 });
+      await waitFor(() => expect(inputs()).toEqual({ to: "Mun" }));
+      expect(stored()[0]?.plannedTransfer).toBeUndefined();
     });
 
     it("keeps its node while the game still lists it", async () => {

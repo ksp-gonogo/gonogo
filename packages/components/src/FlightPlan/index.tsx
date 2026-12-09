@@ -158,7 +158,14 @@ function FlightPlanTile({
   /* The prediction is flown for the plan applied to the craft, so only that plan's Transfer step has a burn from it. */
   const transferStep =
     plan && plan.id === applied
-      ? plan.steps.find((s) => isTransfer(s) && nodeOf(s) === undefined)
+      ? plan.steps.find(
+          (s) =>
+            isTransfer(s) &&
+            nodeOf(s) === undefined &&
+            !scored?.steps
+              .find((x) => x.step.id === s.id)
+              ?.status.kind.startsWith("done"),
+        )
       : undefined;
   const transferBurn = useTransferBurn(
     stored?.id === applied ? stored : undefined,

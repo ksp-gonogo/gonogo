@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.12.0
+  version: 52.13.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 102 commands it sends, each with its payload and what it
@@ -23730,6 +23730,18 @@ components:
           description: |-
             Magnitude of the burn's delta-v, in m/s. Null only if KSP's own dv magnitude
             was non-finite this tick, as for `ManeuverNode.dvRadial`.
+        dvRemaining:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m/s
+          description: |-
+            The delta-v this node still has left to burn from the vessel's current
+            orbit, in m/s, as the game's own maneuver display reckons it. It equals
+            `ManeuverNode.dvTotal` until the burn starts and falls towards zero as it is
+            flown, while `ManeuverNode.dvTotal` stays at the planned figure. Null where
+            the game has no figure to give: a plan restored from a save while a kerbal
+            is out of the craft, or a non-finite reading this tick.
         patches:
           type: array
           items:

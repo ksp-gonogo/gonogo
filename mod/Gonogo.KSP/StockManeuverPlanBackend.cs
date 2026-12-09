@@ -142,6 +142,7 @@ namespace Gonogo.KSP
                     DvNormal = dv.y,
                     DvPrograde = dv.z,
                     DvTotal = dv.magnitude,
+                    DvRemaining = RemainingOf(node, vessel!.orbit),
                     // Stock's own node basis, stated rather than assumed.
                     Frame = ManeuverFrame.RadialNormalPrograde,
                     // Absent together whenever there is no burn-duration model,
@@ -169,6 +170,21 @@ namespace Gonogo.KSP
             }
 
             return plan;
+        }
+
+        /// <summary>
+        /// What the node has left to burn from the vessel's current orbit, the
+        /// figure stock's navball shows. Null while the solver has not yet drawn
+        /// the node's post-burn patch, or when the reading is not finite.
+        /// </summary>
+        private static double? RemainingOf(global::ManeuverNode node, Orbit? current)
+        {
+            if (current == null || node.nextPatch == null)
+            {
+                return null;
+            }
+            var left = node.GetBurnVector(current).magnitude;
+            return double.IsNaN(left) || double.IsInfinity(left) ? (double?)null : left;
         }
 
         /// <summary>

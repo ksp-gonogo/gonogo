@@ -16,6 +16,7 @@ function stockNode(): ParsedManeuverNode {
     UT: 1_000,
     deltaV: [1, 2, 3],
     deltaVMagnitude: Math.hypot(1, 2, 3),
+    deltaVRemaining: null,
     frame: ManeuverFrame.RadialNormalPrograde,
     ignitionUt: null,
     cutoffUt: null,

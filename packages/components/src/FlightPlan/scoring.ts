@@ -36,6 +36,8 @@ export interface PlanLive {
   dvVacuum: Value<"m/s"> | undefined;
   /** Mission time at which each action group first changed state after the plan was applied, by group number. */
   firedAt: ReadonlyMap<number, Value<"s">>;
+  /** The Δv each of the game's maneuver nodes has left to burn, as the game reckons it, by node id. A node the game gives no figure for is absent. */
+  nodesLeft?: ReadonlyMap<string, Value<"m/s">>;
 }
 
 /** What the flight has latched while flying the plan. */
@@ -614,8 +616,9 @@ function needSinceNode(
 }
 
 /**
- * What a step still needs: the steps through it, less the Δv spent since
- * lift-off, and never more than its own need. Δv spent beyond what the steps
+ * What a step still needs: what its node in the game has left to burn while
+ * the game lists it, and otherwise the steps through it, less the Δv spent
+ * since lift-off, and never more than its own need. Δv spent beyond what the steps
  * through the current one need counts against the step after, as it will once
  * that step is the current one.
  */
@@ -626,6 +629,10 @@ function stepRemaining(
   current: number,
 ): Value<"m/s"> {
   const step = plan.steps[current];
+  const node =
+    step && typeof step.inputs.node === "string" ? step.inputs.node : "";
+  const nodeLeft = node ? live.nodesLeft?.get(node) : undefined;
+  if (nodeLeft !== undefined) return nodeLeft;
   const own = step?.needsDv ?? ZERO;
   const atLaunch = progress.vacuumDvAtLaunch;
   if (atLaunch === undefined || live.dvVacuum === undefined)

@@ -10,6 +10,7 @@ const NODE: ParsedManeuverNode = {
   deltaV: [0, 0, 300],
   frame: null,
   deltaVMagnitude: 300,
+  deltaVRemaining: null,
   ignitionUt: 96,
   cutoffUt: 104,
   orbitPatches: [],

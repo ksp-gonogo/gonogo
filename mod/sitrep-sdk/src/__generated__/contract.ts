@@ -15492,6 +15492,15 @@ export interface ManeuverNode
 	*/
 	dvTotal?: Value<"m/s"> | null;
 	/**
+	* The delta-v this node still has left to burn from the vessel's current
+	* orbit, in m/s, as the game's own maneuver display reckons it. It equals
+	* `ManeuverNode.dvTotal` until the burn starts and falls towards zero as it is
+	* flown, while `ManeuverNode.dvTotal` stays at the planned figure. Null where
+	* the game has no figure to give: a plan restored from a save while a kerbal
+	* is out of the craft, or a non-finite reading this tick.
+	*/
+	dvRemaining?: Value<"m/s"> | null;
+	/**
 	* This node's post-burn patch chain: element 0 is the orbit the vessel is on
 	* immediately after the burn (KSP's own `ManeuverNode.nextPatch`), followed by
 	* any later SOI-transition patches, built the same way as

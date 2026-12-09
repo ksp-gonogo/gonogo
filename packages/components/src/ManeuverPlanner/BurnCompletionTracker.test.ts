@@ -27,6 +27,7 @@ function node(
     deltaV: [0, 0, 30],
     frame: null,
     deltaVMagnitude: 30,
+    deltaVRemaining: null,
     ignitionUt: 990,
     cutoffUt: 1010,
     orbitPatches: [

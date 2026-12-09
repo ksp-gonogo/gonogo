@@ -1062,6 +1062,7 @@ namespace Sitrep.Host
                         DvNormal = GetDouble(node, "dvNormal"),
                         DvPrograde = GetDouble(node, "dvPrograde"),
                         DvTotal = GetDouble(node, "dvTotal"),
+                        DvRemaining = GetDouble(node, "dvRemaining"),
                         // Absent whenever nothing supplies a burn-duration
                         // model, which is the common case and an honest one:
                         // never substituted from Ut. See IgnitionUt's doc.
@@ -2178,6 +2179,7 @@ namespace Sitrep.Host
             ["dvNormal"] = node.DvNormal,
             ["dvPrograde"] = node.DvPrograde,
             ["dvTotal"] = node.DvTotal,
+            ["dvRemaining"] = node.DvRemaining,
             ["ignitionUt"] = node.IgnitionUt,
             ["cutoffUt"] = node.CutoffUt,
             ["frame"] = node.Frame == null ? null : (object)(int)node.Frame.Value,

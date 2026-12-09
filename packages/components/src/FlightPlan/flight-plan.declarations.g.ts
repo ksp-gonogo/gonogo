@@ -15,6 +15,7 @@ export default {
     "time.warp",
     "trackingStation.bodies",
     "trackingStation.catalog",
+    "vessel.maneuver",
     "vessel.structure",
   ],
   optionalChannelFamilies: [],

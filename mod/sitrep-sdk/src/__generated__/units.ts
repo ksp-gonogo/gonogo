@@ -1450,6 +1450,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     dvNormal: "m/s",
     dvPrograde: "m/s",
     dvRadial: "m/s",
+    dvRemaining: "m/s",
     dvTotal: "m/s",
     frame: "enum",
     id: "id",

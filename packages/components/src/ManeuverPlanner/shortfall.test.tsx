@@ -12,6 +12,7 @@ function node(over: Partial<ParsedManeuverNode>): ParsedManeuverNode {
     UT: 1_000,
     deltaV: [0, 0, 600],
     deltaVMagnitude: 600,
+    deltaVRemaining: null,
     frame: ManeuverFrame.RadialNormalPrograde,
     ignitionUt: 990,
     cutoffUt: 1_010,
