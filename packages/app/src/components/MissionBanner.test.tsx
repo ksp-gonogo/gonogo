@@ -9,6 +9,7 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import {
   CommsDelaySource,
+  isWorldTopic,
   Situation,
   type VesselOrbit,
   value,
@@ -1326,7 +1327,10 @@ describe("MissionBanner vessel and EVA fields with the active craft out of conta
 });
 
 /** The layer Planning lays over a screen in flight, standing at the start of its timeline. */
-function planningOverlay(delaySeconds?: number | null) {
+function planningOverlay(
+  delaySeconds?: number | null,
+  world?: Parameters<typeof buildModeLayer>[1],
+) {
   const baseUt = 1000;
   const { frames } = planningFrames({
     baseUt,
@@ -1366,12 +1370,15 @@ function planningOverlay(delaySeconds?: number | null) {
             },
           }),
         ];
-  const overlay = buildModeLayer({
-    mode: "planning",
-    entry: 1,
-    modelled: true,
-    frames: [...frames, ...delay],
-  });
+  const overlay = buildModeLayer(
+    {
+      mode: "planning",
+      entry: 1,
+      modelled: true,
+      frames: [...frames, ...delay],
+    },
+    world,
+  );
   if (!overlay) throw new Error("no layer");
   overlay.store.clock.scrubTo(baseUt);
   overlay.store.beginFrame();
@@ -1459,6 +1466,48 @@ describe("MissionBanner in Planning, in flight", () => {
   it("shows no figure where the plan predicts no path home", async () => {
     await planning(null);
     expect(delayValue()?.textContent).toContain(NULL_DISPLAY);
+    expect(screen.queryByText(/awaiting/i)).toBeNull();
+  });
+});
+
+describe("MissionBanner entering Planning with the link up", () => {
+  /*
+   * As the dashboard lays Planning over a screen in flight: the link to the
+   * craft stays the live game's, and the plan holds no delay until its first
+   * run is worked out.
+   */
+  const liveLinkPlanning = () =>
+    planningOverlay(undefined, {
+      isWorld: isWorldTopic,
+      isKeptAtHome: (topic) => topic === "comms.link",
+      held: [],
+    });
+
+  it("keeps showing the live delay while the plan's first run is worked out, never awaiting a signal", async () => {
+    const atDelay = unitMarkup(187.4);
+    const fixture = setupDelayedStream();
+    const { rerender } = render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider overlay={undefined}>
+          <MissionBanner />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    await fixture.flyAt(187.4);
+    await waitFor(() => {
+      expect(delayValue()?.innerHTML).toContain(atDelay);
+    });
+
+    rerender(
+      <fixture.Provider>
+        <TelemetryOverlayProvider overlay={liveLinkPlanning()}>
+          <MissionBanner />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    await settleFrames();
+
+    expect(delayValue()?.innerHTML).toContain(atDelay);
     expect(screen.queryByText(/awaiting/i)).toBeNull();
   });
 });

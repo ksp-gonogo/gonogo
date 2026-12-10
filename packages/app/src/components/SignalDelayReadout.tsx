@@ -13,6 +13,8 @@ import {
 } from "@ksp-gonogo/sitrep-client";
 import { delayVisibility, value } from "@ksp-gonogo/sitrep-sdk";
 import {
+  overlayCovers,
+  TelemetryOverlayProvider,
   useLatestValue,
   useOwnCraftVantage,
   useTelemetryOverlay,
@@ -120,9 +122,29 @@ export function SignalDelayReadout({ wrap }: { wrap?: Wrap }) {
   const pilot = useScreen() === "pilot";
   const mode = useTelemetryOverlay();
   const link = useTelemetry("comms.link");
+  const delay = useTelemetry("comms.delay");
   if (mode && link.state === "pending") return <ModeSignalDelay wrap={wrap} />;
-  if (pilot) return <PilotSignalDelay wrap={wrap} />;
-  return <CentreSignalDelay wrap={wrap} />;
+  /*
+   * A mode that leaves the link to the live game but answers the delay has no
+   * figure of its own until its first run is worked out, and its clock runs on
+   * no delay meanwhile. Read through the mode then, a pending delay beside a
+   * link that is up would look like a switch to a craft not heard from yet, so
+   * the live game's figure stands until the mode has one.
+   */
+  const live =
+    mode !== undefined &&
+    delay.state === "pending" &&
+    overlayCovers(mode, "comms.delay") &&
+    !overlayCovers(mode, "comms.link");
+  return (
+    <TelemetryOverlayProvider overlay={live ? undefined : mode}>
+      {pilot ? (
+        <PilotSignalDelay wrap={wrap} />
+      ) : (
+        <CentreSignalDelay wrap={wrap} />
+      )}
+    </TelemetryOverlayProvider>
+  );
 }
 
 /**
