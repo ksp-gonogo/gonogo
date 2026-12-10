@@ -57,6 +57,8 @@ const PARTS_EVERY = 5;
 const COAST_PARTS_EVERY = 60;
 /** Most samples a flight is sent whole with; a longer one has its coasts in vacuum sent this many times at most. */
 const COAST_FRAMES = 4_000;
+/** Most characters of `vessel.parts` frames a flight is sent with, whatever its length and however many parts the craft has. A stage firing is sent on top of it. */
+const PARTS_CHARS = 6_000_000;
 
 /*
  * The model flies the craft around one body with no other pulling on it, so
@@ -373,14 +375,11 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     });
 
   const rows = parts.parts.map((part) => ({ part, wire: toWire(part) }));
-  emit(
-    "vessel.parts",
-    0,
-    predicted("vessel.parts", {
-      ut: baseUt,
-      parts: rows.map((row) => row.wire),
-    }),
-  );
+  const onThePad = predicted("vessel.parts", {
+    ut: baseUt,
+    parts: rows.map((row) => row.wire),
+  });
+  emit("vessel.parts", 0, onThePad);
 
   const topics = flying
     ? [...PLANNING_TOPICS, "vessel.maneuver", "ksp.activeVessel"]
@@ -536,6 +535,24 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
    */
   const coastEvery =
     run.samples.length > COAST_FRAMES ? (end?.t ?? 0) / COAST_FRAMES : 0;
+  /*
+   * A screen holds every frame of the prediction for as long as the prediction
+   * stands, and the parts are by far the largest of them, so the flight is
+   * given a set number of characters of them. Half go to the time the craft
+   * burns or is in the air, where the tanks drain and the parts heat, and half
+   * to the rest, each spread evenly over its own time.
+   */
+  let busy = 0;
+  let before = 0;
+  for (const s of run.samples) {
+    if (s.flight.atmDensity > 0 || s.propulsion.currentThrust > 0)
+      busy += s.t - before;
+    before = s.t;
+  }
+  const whole = Math.max(end?.t ?? 0, series[series.length - 1]?.t ?? 0);
+  const sendings = PARTS_CHARS / JSON.stringify(onThePad).length / 2;
+  const busyPartsEvery = Math.max(PARTS_EVERY, busy / sendings);
+  const quietPartsEvery = (whole - busy) / sendings;
   const eventTimes = run.events.map((e) => e.t).sort((a, b) => a - b);
   let eventsSeen = 0;
   let stagesSeen = 0;
@@ -583,7 +600,12 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     stagesSeen = stages;
     const thinned = coasting && s.t - framedAt < coastEvery;
     if (s.t > 0 && !thinned)
-      partsNow(s, coasting ? Math.max(PARTS_EVERY, coastEvery) : PARTS_EVERY);
+      partsNow(
+        s,
+        coasting
+          ? Math.max(PARTS_EVERY, coastEvery, quietPartsEvery)
+          : busyPartsEvery,
+      );
     if (said !== last) identity(s.t, situation, bodyIndex);
     last = said;
     if (flying) {
@@ -665,7 +687,9 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     );
     partsNow(
       { t: p.t, tanks, thermal: end.thermal },
-      p === after[after.length - 1] ? 0 : COAST_PARTS_EVERY,
+      p === after[after.length - 1]
+        ? 0
+        : Math.max(COAST_PARTS_EVERY, quietPartsEvery),
     );
   }
   if (run.outcome.kind === "impact" && end && run.outcome.t > end.t) {

@@ -586,6 +586,24 @@ describe("a long coast as Topic frames", () => {
       marksOf(long.untouched, 1_000, days(3)),
     );
 
+    /* The parts are the largest frames by far, and a screen holds them all: however long the coast, they stay within what a flight is allowed of them, give or take a stage firing. */
+    const partsBytes = (made: readonly string[]) =>
+      bytes(made.filter((f) => f.includes('"topic":"vessel.parts"')));
+    expect(partsBytes(long.made)).toBeLessThan(6_500_000);
+    expect(partsBytes(short.made)).toBeLessThan(6_500_000);
+    /* The parts still follow the flight to its end, and through the ascent as closely as before. */
+    const partsAt = long.frames
+      .filter((f) => f.topic === "vessel.parts")
+      .map((f) => f.meta.validAt - 1_000);
+    const burning = long.run.samples.filter(
+      (s) => s.propulsion.currentThrust > 0,
+    );
+    const burnout = burning[burning.length - 1].t;
+    expect(partsAt.filter((t) => t > 0 && t <= burnout).length).toBeGreaterThan(
+      burnout / 10,
+    );
+    expect(partsAt[partsAt.length - 1]).toBeGreaterThan(2.9 * 86_400);
+
     const at = (f: Frame) => f.meta.validAt - 1_000;
     const flight = long.frames.filter((f) => f.topic === "vessel.flight");
     /* Every event of the flight still has a frame at or just after it. */

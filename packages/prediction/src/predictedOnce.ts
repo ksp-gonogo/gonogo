@@ -15,6 +15,44 @@ import type { FramedRun, Prediction, PredictionRun } from "./types";
  */
 export const MOST_PREDICTIONS_KEPT = 9;
 
+/**
+ * The most the kept predictions may weigh together, by {@link weightOf}. A
+ * long flight's prediction weighs tens of millions, so fewer of those are kept
+ * than {@link MOST_PREDICTIONS_KEPT}. The newest is kept whatever it weighs,
+ * since the screen showing it holds it anyway.
+ */
+export const MOST_WEIGHT_KEPT = 80_000_000;
+
+/* An array of objects longer than this is weighed by this many of them, evenly spaced. */
+const WEIGHED_OF_A_LIST = 32;
+
+/**
+ * Roughly the memory `value` holds, in bytes: a string's length, eight for a
+ * number, and the sum of what an object or a list holds. A long list of
+ * objects is weighed from a few of them, so a prediction of hundreds of
+ * thousands of samples is weighed without reading each.
+ */
+export function weightOf(value: unknown): number {
+  if (typeof value === "string") return value.length;
+  if (typeof value !== "object" || value === null) return 8;
+  if (ArrayBuffer.isView(value)) return value.byteLength;
+  if (!Array.isArray(value)) {
+    let sum = 16;
+    for (const key in value)
+      sum += 8 + weightOf((value as Record<string, unknown>)[key]);
+    return sum;
+  }
+  let sum = 16;
+  if (value.length <= WEIGHED_OF_A_LIST || typeof value[0] !== "object") {
+    for (const item of value) sum += weightOf(item);
+    return sum;
+  }
+  const every = value.length / WEIGHED_OF_A_LIST;
+  for (let i = 0; i < WEIGHED_OF_A_LIST; i += 1)
+    sum += weightOf(value[Math.floor(i * every)]) * every;
+  return sum;
+}
+
 type AnyRequest = PredictionRequest | FramedRequest;
 type AnyPrediction = Prediction<PredictionRun | FramedRun>;
 
@@ -87,8 +125,14 @@ function whole(prediction: AnyPrediction): boolean {
 export function predictedOnce(client: PredictionClient): PredictionClient {
   const kept = new Map<
     string,
-    { request: AnyRequest; bytes: Uint8Array[]; prediction: AnyPrediction }
+    {
+      request: AnyRequest;
+      bytes: Uint8Array[];
+      prediction: AnyPrediction;
+      weight: number;
+    }
   >();
+  let weight = 0;
   /* The request last answered from what was kept: the client itself holds an older one, so a run asked for in full has it fly this one first. */
   let answered: AnyRequest | undefined;
 
@@ -114,10 +158,21 @@ export function predictedOnce(client: PredictionClient): PredictionClient {
       void flown.then(
         (prediction) => {
           if (!prediction || !whole(prediction)) return;
-          kept.set(key, { request, bytes: keyed?.bytes ?? [], prediction });
-          if (kept.size > MOST_PREDICTIONS_KEPT) {
-            const oldest = kept.keys().next().value;
-            if (oldest !== undefined) kept.delete(oldest);
+          const bytes = keyed?.bytes ?? [];
+          const weighs =
+            weightOf(prediction) +
+            bytes.reduce((sum, held) => sum + held.length, 0);
+          weight += weighs - (kept.get(key)?.weight ?? 0);
+          kept.delete(key);
+          kept.set(key, { request, bytes, prediction, weight: weighs });
+          while (
+            kept.size > MOST_PREDICTIONS_KEPT ||
+            (kept.size > 1 && weight > MOST_WEIGHT_KEPT)
+          ) {
+            const [oldest, gone] = kept.entries().next().value ?? [];
+            if (oldest === undefined || gone === undefined) break;
+            kept.delete(oldest);
+            weight -= gone.weight;
           }
         },
         () => undefined,
@@ -143,6 +198,7 @@ export function predictedOnce(client: PredictionClient): PredictionClient {
     },
     dispose() {
       kept.clear();
+      weight = 0;
       answered = undefined;
       client.dispose();
     },

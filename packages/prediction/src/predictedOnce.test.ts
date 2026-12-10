@@ -1,7 +1,13 @@
 import { setOrbitsBy } from "@ksp-gonogo/sitrep-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PredictionClient, PredictionRequest } from "./client";
-import { keyOf, MOST_PREDICTIONS_KEPT, predictedOnce } from "./predictedOnce";
+import {
+  keyOf,
+  MOST_PREDICTIONS_KEPT,
+  MOST_WEIGHT_KEPT,
+  predictedOnce,
+  weightOf,
+} from "./predictedOnce";
 import { twoStageCraft } from "./test/fixtures";
 import type { Prediction } from "./types";
 
@@ -110,6 +116,60 @@ describe("a prediction client that keeps what it answered", () => {
       await once.predict(ask(i));
     await once.predict(ask(0));
     expect(predict).toHaveBeenCalledTimes(MOST_PREDICTIONS_KEPT + 2);
+  });
+
+  it("keeps fewer predictions of a long flight, by what they weigh together, and always the newest", async () => {
+    /* A long flight: a run of many samples, and the frames a screen is sent. */
+    const long = (): Prediction => {
+      const made = answer();
+      const sample = made.runs[0].apex;
+      return {
+        ...made,
+        runs: [
+          {
+            ...made.runs[0],
+            track: Array.from({ length: 400_000 }, () => ({ ...sample })),
+            frames: Array.from({ length: 20_000 }, () => "x".repeat(1_000)),
+          } as never,
+        ],
+      };
+    };
+    const each = weightOf(long());
+    expect(each).toBeGreaterThan(30_000_000);
+    expect(each).toBeLessThan(MOST_WEIGHT_KEPT);
+    const fits = Math.floor(MOST_WEIGHT_KEPT / each);
+    expect(fits).toBeLessThan(MOST_PREDICTIONS_KEPT);
+
+    const { client, predict } = fake(long);
+    const once = predictedOnce(client);
+    for (let i = 0; i < MOST_PREDICTIONS_KEPT; i += 1)
+      await once.predict(ask(i));
+    expect(predict).toHaveBeenCalledTimes(MOST_PREDICTIONS_KEPT);
+    /* The newest that fit are answered from what was kept, and the one before them is flown again. */
+    for (
+      let i = MOST_PREDICTIONS_KEPT - fits;
+      i < MOST_PREDICTIONS_KEPT;
+      i += 1
+    )
+      await once.predict(ask(i));
+    expect(predict).toHaveBeenCalledTimes(MOST_PREDICTIONS_KEPT);
+    await once.predict(ask(MOST_PREDICTIONS_KEPT - fits - 1));
+    expect(predict).toHaveBeenCalledTimes(MOST_PREDICTIONS_KEPT + 1);
+  });
+
+  it("keeps the newest prediction even when it alone weighs more than all that may be kept", async () => {
+    const heavy = (): Prediction => ({
+      ...answer(),
+      gaps: ["x".repeat(MOST_WEIGHT_KEPT + 1)] as never,
+    });
+    const { client, predict } = fake(heavy);
+    const once = predictedOnce(client);
+    await once.predict(ask(1));
+    await once.predict(ask(1));
+    expect(predict).toHaveBeenCalledTimes(1);
+    await once.predict(ask(2));
+    await once.predict(ask(1));
+    expect(predict).toHaveBeenCalledTimes(3);
   });
 
   it("has the client fly a kept request again before it flies one of its runs in full", async () => {
