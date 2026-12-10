@@ -1,11 +1,13 @@
 import type { CoastAnswer, CoastAsk, PathSource } from "@ksp-gonogo/prediction";
 import { describe, expect, it } from "vitest";
 import {
+  ANSWERS_WRITTEN_MOST,
   askedOnce,
   heightsOnce,
   MOST_ANSWERS_KEPT,
   setSharedAskLimitMs,
 } from "./gameAsks";
+import { heldSize } from "./heldSize";
 import type { TerrainSource } from "./planningRun";
 
 const ask = (n: number): CoastAsk => ({
@@ -93,6 +95,76 @@ describe("a path asked of the game only once", () => {
     expect(await first).toEqual([working]);
     game.requests[1].answer([path(1)]);
     expect(await shared).toEqual([working, path(1)]);
+  });
+});
+
+describe("the paths kept for a source", () => {
+  /* A path of many states: a quarter of what is kept in all, times `quarters`. */
+  const long = (n: number, quarters = 1): CoastAnswer => {
+    const state = { ut: n, pos: [700_000, 0, 0], vel: [0, 2_246, 0] };
+    const each = heldSize(state, ANSWERS_WRITTEN_MOST);
+    const states = Math.ceil((ANSWERS_WRITTEN_MOST / 4 / each) * quarters);
+    return {
+      kind: "analytic",
+      centreBodyIndex: 1,
+      states: Array.from({ length: states }, () => ({
+        ut: n,
+        pos: [700_000, 0, 0] as const,
+        vel: [0, 2_246, 0] as const,
+      })),
+    };
+  };
+
+  it("come to no more than the most kept, the oldest asked of the game again", async () => {
+    const game = heldGame();
+    const once = askedOnce(game.source);
+    for (let n = 0; n < 6; n++) {
+      const asked = once.paths([ask(n)]);
+      await game.sent(n + 1);
+      game.requests[n].answer([long(n)]);
+      await asked;
+    }
+
+    /* The newest three fit and are answered from what was kept. */
+    await once.paths([ask(3), ask(4), ask(5)]);
+    expect(game.requests).toHaveLength(6);
+
+    const oldest = once.paths([ask(0)]);
+    await game.sent(7);
+    expect(game.requests[6].asks).toEqual([ask(0)]);
+    game.requests[6].answer([long(0)]);
+    await oldest;
+  });
+
+  it("keep the newest one though it alone is past the most kept", async () => {
+    const game = heldGame();
+    const once = askedOnce(game.source);
+    const huge = long(0, 5);
+    const first = once.paths([ask(0)]);
+    await game.sent(1);
+    game.requests[0].answer([huge]);
+    await first;
+
+    expect(await once.paths([ask(0)])).toEqual([huge]);
+    expect(game.requests).toHaveLength(1);
+  });
+});
+
+describe("the size of what planning keeps", () => {
+  it("is about the characters it writes as JSON", () => {
+    const value = { name: "Mun", at: [1, 2, 3], deep: { ok: true } };
+    const written = JSON.stringify(value).length;
+    expect(heldSize(value, 1_000)).toBeGreaterThanOrEqual(written);
+    expect(heldSize(value, 1_000)).toBeLessThan(written * 3);
+  });
+
+  it("counts a packed array by its bytes", () => {
+    expect(heldSize(new Float64Array(100), 10_000)).toBe(802);
+  });
+
+  it("stops just past the most it is asked to count to", () => {
+    const big = Array.from({ length: 100_000 }, (_, i) => i);
+    expect(heldSize(big, 500)).toBe(501);
   });
 });
 

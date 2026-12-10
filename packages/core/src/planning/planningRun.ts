@@ -147,6 +147,7 @@ import {
   startAttitude,
 } from "./flightAdapter";
 import { askedOnce, heightsOnce } from "./gameAsks";
+import { heldSize } from "./heldSize";
 import { passLine, passTimer } from "./passTimes";
 import {
   type LandingGround,
@@ -381,6 +382,19 @@ interface Parked {
   pilotEvents: readonly PlanningPilotEvent[] | undefined;
 }
 let parked: Parked | undefined;
+
+/**
+ * The most a held prediction comes to, as characters of JSON. A finished
+ * prediction past it is let go when planning stops flying, and the craft is
+ * predicted afresh the next time planning opens.
+ */
+export const PARKED_WRITTEN_MOST = 128_000_000;
+let parkedMost = PARKED_WRITTEN_MOST;
+
+/** Sets the most a held prediction comes to, for a test. `undefined` puts back {@link PARKED_WRITTEN_MOST}. */
+export function setParkedMost(most: number | undefined): void {
+  parkedMost = most ?? PARKED_WRITTEN_MOST;
+}
 
 const parkedFor = (identity: FlightHeard["identity"]) =>
   JSON.stringify([
@@ -4636,8 +4650,8 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
     resay = undefined;
     endRound?.();
     for (const release of releases) release();
-    if (state.run.status === "ready" && onShow && !onShow.forming)
-      parked = {
+    if (state.run.status === "ready" && onShow && !onShow.forming) {
+      const finished: Parked = {
         of: parkedFor(heard.identity),
         baseUt: state.startUt,
         state: {
@@ -4654,6 +4668,12 @@ function startFlight({ watch, publish }: ModeSourceContext): () => void {
         resources,
         pilotEvents,
       };
+      if (heldSize(finished, parkedMost) <= parkedMost) parked = finished;
+      else {
+        setPlanningResources(undefined);
+        setPlanningPilotEvents(undefined);
+      }
+    }
     set({
       run: { status: "none" },
       gaps: NO_GAPS,
@@ -4769,6 +4789,7 @@ registerModeSource(PLANNING_MODE, { start });
 /** Puts planning mode back as it starts, for a test. */
 export function resetPlanningRun(): void {
   parked = undefined;
+  parkedMost = PARKED_WRITTEN_MOST;
   client = undefined;
   terrain = undefined;
   groundUnder = relayGround(undefined);

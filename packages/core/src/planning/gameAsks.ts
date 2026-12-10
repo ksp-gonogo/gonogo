@@ -5,6 +5,7 @@ import type {
   PathSource,
 } from "@ksp-gonogo/prediction";
 import { orbitsBy } from "@ksp-gonogo/sitrep-sdk";
+import { heldSize } from "./heldSize";
 import type { TerrainSource } from "./planningRun";
 
 const SHARED_ASK_LIMIT_MS = 15_000;
@@ -18,6 +19,13 @@ export function setSharedAskLimitMs(ms: number | undefined): void {
 /** The most answers kept for one source of each kind, the oldest let go first. */
 export const MOST_ANSWERS_KEPT = 4_096;
 
+/**
+ * The most the answers kept for one source of each kind come to between them,
+ * as characters of JSON with what each was asked by. Past it the oldest are let
+ * go first, down to the newest one, which is kept at any size.
+ */
+export const ANSWERS_WRITTEN_MOST = 16_000_000;
+
 /* An ask that is sent and not yet answered: the answer, or `undefined` when the send as a whole failed. */
 type Pending<T> = Promise<T | undefined>;
 
@@ -26,11 +34,12 @@ type Pending<T> = Promise<T | undefined>;
  * whoever asks the same again meanwhile.
  */
 class Answers<T> {
-  private readonly kept = new Map<string, T>();
+  private readonly kept = new Map<string, { answer: T; size: number }>();
   private readonly pending = new Map<string, Pending<T>>();
+  private written = 0;
 
   had(key: string): T | Pending<T> | undefined {
-    return this.kept.get(key) ?? this.pending.get(key);
+    return this.kept.get(key)?.answer ?? this.pending.get(key);
   }
 
   /** Lets go of an ask still on its way, so the next to ask the same sends it again. */
@@ -43,12 +52,27 @@ class Answers<T> {
     void answer.then((got) => {
       if (this.pending.get(key) === answer) this.pending.delete(key);
       if (got === undefined || !keep(got)) return;
-      this.kept.set(key, got);
-      if (this.kept.size > MOST_ANSWERS_KEPT) {
-        const oldest = this.kept.keys().next().value;
-        if (oldest !== undefined) this.kept.delete(oldest);
+      this.drop(key);
+      const size = key.length + heldSize(got, ANSWERS_WRITTEN_MOST);
+      this.kept.set(key, { answer: got, size });
+      this.written += size;
+      for (const oldest of this.kept.keys()) {
+        if (
+          oldest === key ||
+          (this.kept.size <= MOST_ANSWERS_KEPT &&
+            this.written <= ANSWERS_WRITTEN_MOST)
+        )
+          break;
+        this.drop(oldest);
       }
     });
+  }
+
+  private drop(key: string) {
+    const had = this.kept.get(key);
+    if (!had) return;
+    this.written -= had.size;
+    this.kept.delete(key);
   }
 }
 

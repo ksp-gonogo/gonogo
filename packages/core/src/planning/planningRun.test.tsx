@@ -74,6 +74,7 @@ import {
   resetPlanningRun,
   setContactSweeper,
   setOrientationTimeoutMs,
+  setParkedMost,
   setPathSource,
   setPlanningCentre,
   setPlanningFrom,
@@ -2600,6 +2601,34 @@ describe("the planning mode's source in flight", () => {
     expect(reading?.status).toBe("ready");
     expect(host.published.at(-1)?.noTimeline).toBeUndefined();
     expect(host.published.at(-1)?.endUt).toBe(shown?.endUt);
+  }, 60_000);
+
+  it("lets go of a prediction past the most it holds when planning is left, and shows none while the craft is predicted again", async () => {
+    host = started("Flight");
+    const client = inThread();
+    setPredictionClient(client);
+    setPlanningSteps(toClear);
+    setParkedMost(1_000);
+    let reading: ReturnType<typeof usePlanningRun> | undefined;
+    function Reading() {
+      reading = usePlanningRun();
+      return null;
+    }
+    render(<Reading />);
+    await flown(client, () => onThePad(host as never));
+    await waitFor(() => expect(reading?.status).toBe("ready"), {
+      timeout: 60_000,
+    });
+    await act(async () => host?.stop());
+
+    const again = asking();
+    await act(async () => {
+      setPredictionClient(again.client);
+      host = started("Flight");
+    });
+    await flown(again.client as never, () => onThePad(host as never));
+    expect(again.requests.length).toBeGreaterThan(0);
+    expect(reading?.status).not.toBe("ready");
   }, 60_000);
 
   it("predicts again when a craft at rest leaves the ground", async () => {
