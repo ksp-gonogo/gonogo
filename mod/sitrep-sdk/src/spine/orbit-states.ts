@@ -92,7 +92,7 @@ const asked = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 let lastAskAt = Number.NEGATIVE_INFINITY;
-let retryQueued = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 function notify(): void {
   version++;
@@ -103,6 +103,15 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+    if (listeners.size > 0) return;
+    /*
+     * The least gap between asks bounds one reader churning through curves.
+     * With no reader left there is nothing to wake, and the next one to mount
+     * asks at once rather than waiting out a gap left by a reader now gone.
+     */
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+    lastAskAt = Number.NEGATIVE_INFINITY;
   };
 }
 
@@ -192,13 +201,10 @@ function ensure(
   if (due.length === 0) return;
   const since = performance.now() - lastAskAt;
   if (due.some(({ key }) => !asked.has(key)) && since < LEAST_MS_BETWEEN_ASKS) {
-    if (!retryQueued) {
-      retryQueued = true;
-      setTimeout(() => {
-        retryQueued = false;
-        notify();
-      }, LEAST_MS_BETWEEN_ASKS - since);
-    }
+    retryTimer ??= setTimeout(() => {
+      retryTimer = null;
+      notify();
+    }, LEAST_MS_BETWEEN_ASKS - since);
     return;
   }
   const asks: CoastAsk[] = [];
