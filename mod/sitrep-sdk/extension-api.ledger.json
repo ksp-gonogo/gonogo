@@ -41673,6 +41673,10 @@
         "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
       },
       {
+        "key": "sitrep-sdk . CommandGateStatus#advisory?",
+        "note": "A requirement the game does not enforce is not met: advice the control shows while staying live at any delay"
+      },
+      {
         "key": "sitrep-sdk . CommsConfiguration",
         "note": "A comms model set up for one set of antennas, asked for the link between two ends at an instant"
       },
@@ -46657,6 +46661,10 @@
         "note": "The Topics a body is read from"
       },
       {
+        "key": "sitrep-sdk ./registry ~CommandGateStatus#advisory?",
+        "note": "The same advisory flag reached through the registry subpath"
+      },
+      {
         "key": "sitrep-sdk ./registry ~CommsModelDefinition",
         "note": "The same type reached through the registry subpath: a comms model an Uplink registers so a predicted flight knows contact and data rate"
       },
@@ -49289,6 +49297,10 @@
         "note": "Member of CoastBurnWindow: one constant-thrust window of a burn in a CoastAsk"
       },
       {
+        "key": "sitrep-sdk ./spine CommandGateStatus#advisory?",
+        "note": "The same advisory flag reached through the spine subpath"
+      },
+      {
         "key": "sitrep-sdk ./spine DELAY_KNOWN",
         "note": "DELAY_KNOWN: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
@@ -51833,6 +51845,10 @@
         "note": "Now reached from the testing subpath through the provider path additions"
       },
       {
+        "key": "sitrep-sdk ./testing ~CommandGateStatus#advisory?",
+        "note": "The same advisory flag reached through the testing subpath"
+      },
+      {
         "key": "sitrep-sdk ./testing ~ContributionRegistry#\"flight-plan.objectives\"",
         "note": "New contribution slot: an Uplink maps its own mod's contract objectives to conditions on a predicted flight"
       },
@@ -53303,6 +53319,10 @@
       {
         "key": "ui-kit . CommandControlState#toggleAsked?",
         "note": "the state a toggle's latest press asked for, so a switch drawn again still shows which side it sent"
+      },
+      {
+        "key": "ui-kit . CommandGateLike#advisory?",
+        "note": "An unmet advisory requirement: the control stays pressable with a warning edge and the reason as its tip"
       },
       {
         "key": "ui-kit . CommandedPaddle",

@@ -1367,7 +1367,7 @@ namespace Sitrep.Host
             {
                 return refusal;
             }
-            var gate = EvaluateGatesHere(command, new GateArguments(GateSubject(command, args)), null, vantage);
+            var gate = Sendable(EvaluateGatesHere(command, new GateArguments(GateSubject(command, args)), null, vantage));
             if (gate.Outcome == GateOutcome.Fail)
             {
                 return GateRefusalResult(gate);

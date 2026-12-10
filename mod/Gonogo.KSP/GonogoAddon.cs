@@ -349,6 +349,8 @@ namespace Gonogo.KSP
 
                 _host.SetSavedShipsDemandSource(
                     () => engine.IsAnyTopicSubscribed(SpaceCenterViewProvider.SavedShipsTopic));
+                _host.SetLaunchHandlersSource(
+                    () => engine.Kernel.Active(LaunchHandlerCapability.Id));
 
                 // Same late-bound install for the maneuver plan: whatever wins
                 // the election answers vessel.maneuver, and the capture never

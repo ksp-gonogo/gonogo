@@ -133,6 +133,18 @@ namespace Gonogo.KSP
             _actionGroupsBackend = resolver;
         }
 
+        private Func<IEnumerable<object?>?>? _launchHandlers;
+
+        /// <summary>
+        /// Installs the resolver for the launch handlers, read on the main
+        /// thread at each capture of the saved craft list so a handler's own
+        /// launch price replaces the craft file's cost.
+        /// </summary>
+        public void SetLaunchHandlersSource(Func<IEnumerable<object?>?> resolver)
+        {
+            _launchHandlers = resolver;
+        }
+
         /// <summary>
         /// Whether any client is subscribed to the saved-craft list. While none
         /// is, the craft folders are not walked, and an unset resolver reads as
@@ -739,7 +751,7 @@ namespace Gonogo.KSP
                 {
                     AttachSpaceCenterGroup(values, "crewRoster", () => BuildCrewRoster(ut));
                     AttachSpaceCenterGroup(values, "astronautComplex", () => BuildAstronautComplex(ut));
-                    AttachSpaceCenterGroup(values, "savedShips", () => BuildSavedShips(ut, _savedShipsWanted?.Invoke() ?? true));
+                    AttachSpaceCenterGroup(values, "savedShips", () => BuildSavedShips(ut, _savedShipsWanted?.Invoke() ?? true, _launchHandlers?.Invoke()));
                     AttachSpaceCenterGroup(values, "partsAvailable", () => BuildPartsAvailable());
                     AttachSpaceCenterGroup(values, "contractTargets", BuildContractTargets);
                 }
@@ -5539,10 +5551,10 @@ namespace Gonogo.KSP
         /// <c>null</c> - the whole list - with no game loaded or before a save folder
         /// exists, so the provider reads "no data yet."
         /// </summary>
-        private static List<object?>? BuildSavedShips(double ut, bool wanted)
+        private static List<object?>? BuildSavedShips(double ut, bool wanted, IEnumerable<object?>? launchHandlers)
         {
             var ships = ScanSavedShips(ut, wanted);
-            return ships == null ? null : WithLastLaunched(ships);
+            return ships == null ? null : WithLastLaunched(ships, launchHandlers);
         }
 
         /// <summary>
@@ -5551,7 +5563,7 @@ namespace Gonogo.KSP
         /// name is the craft's, marked as matched by name. Applied on every read
         /// rather than into the scan's cache, so a launch shows without a rescan.
         /// </summary>
-        private static List<object?> WithLastLaunched(List<object?> scanned)
+        private static List<object?> WithLastLaunched(List<object?> scanned, IEnumerable<object?>? launchHandlers)
         {
             var vessels = new List<KeyValuePair<string, double>>();
             var protoVessels = HighLogic.CurrentGame?.flightState?.protoVessels;
@@ -5594,6 +5606,11 @@ namespace Gonogo.KSP
                     {
                         copy["lastLaunchedUt"] = recorded ?? matched;
                         copy["lastLaunchedByName"] = recorded == null;
+                    }
+                    var quoted = FlightOpsCommandProvider.QuotedLaunchCost(launchHandlers, file, facility);
+                    if (quoted != null)
+                    {
+                        copy["requiresFunds"] = quoted.Value;
                     }
                 }
                 ships.Add(copy);
