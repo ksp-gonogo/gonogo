@@ -613,6 +613,7 @@ export class TelemetryClient {
    * number the mod's next timeline arrives under.
    */
   private inferredRewinds = 0;
+  private rewindToAskAgain = false;
   private lastWireEpoch = 0;
   /** What the mod's newest timeline reset kept: readings of an older epoch validated later than this are of the timeline it abandoned. */
   private newestReset: { epoch: number; keptThroughUt: number } | undefined;
@@ -701,6 +702,18 @@ export class TelemetryClient {
         const asSent = stampedAsSent(message, incoming);
         for (const listener of this.rawMessageListeners) listener(asSent);
         this.handleMessage(message, replayed);
+        /*
+         * A timeline the client inferred is one the mod does not know of, so
+         * it sends a Topic again only when its value changes. A Topic heard
+         * once before the rewind (the command centre roster, the active
+         * craft's identity) would read as never heard for the rest of the
+         * session, so every Topic is asked for again and its current value
+         * arrives on the new timeline.
+         */
+        if (this.rewindToAskAgain) {
+          this.rewindToAskAgain = false;
+          this.subscribeAgain();
+        }
       },
     );
     this.unsubscribeFromUndelivered =
@@ -1101,6 +1114,11 @@ export class TelemetryClient {
   private sendVantage(centreId: string): void {
     this.transport.send({ type: "set-vantage", centreId });
     // Re-point existing subscriptions at the new vantage: the server reads the selected vantage at subscribe time, so an active topic must re-subscribe.
+    this.subscribeAgain();
+  }
+
+  /** Subscribes every active Topic again, which has the mod send each one's current value. */
+  private subscribeAgain(): void {
     for (const topic of this.subscribers.keys()) {
       if (this.heldOnce.has(topic)) continue;
       this.transport.send({ type: "unsubscribe", topic });
@@ -2312,6 +2330,7 @@ export class TelemetryClient {
     const rewound = this.loadSinceLastSample && !this.gameLoading && behind;
     if (rewound) {
       this.inferredRewinds += 1;
+      this.rewindToAskAgain = true;
       epoch = this.heldEpoch(wire);
       /* Every Topic starts again on a rewind, so the frame that made the call is named, to be found when one was not a rewind at all. */
       console.warn(
