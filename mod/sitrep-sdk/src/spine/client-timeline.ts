@@ -103,7 +103,7 @@ export class ClientTimeline<Payload = unknown> {
   private superseded = 0;
   private bridged = false;
   /** What the payloads of the points held write as JSON between them, or `undefined` until it is next summed. */
-  private written: number | undefined = 0;
+  private writtenSum: number | undefined = 0;
 
   /** Bumped on every append that changes the buffer (insert or epoch-reset). Memo key for later tasks. */
   revision = 0;
@@ -159,7 +159,7 @@ export class ClientTimeline<Payload = unknown> {
         : this.firstIndexAfter(keptThroughUt, true);
     if (keep < this.points.length) {
       this.points.splice(keep);
-      this.written = undefined;
+      this.writtenSum = undefined;
       this.superseded = Math.min(this.superseded, keep);
       this.revision++;
     }
@@ -177,7 +177,7 @@ export class ClientTimeline<Payload = unknown> {
       // adopting the new epoch, so there is no window where a read could
       // see a mix of old and new epoch's points.
       this.points = [];
-      this.written = 0;
+      this.writtenSum = 0;
       this.currentEpoch = point.epoch;
       this.droppedThrough = undefined;
       this.superseded = 0;
@@ -186,7 +186,7 @@ export class ClientTimeline<Payload = unknown> {
 
     const index = this.insertionIndex(point);
     this.points.splice(index, 0, point);
-    if (this.written !== undefined) this.written += this.weigh(point);
+    if (this.writtenSum !== undefined) this.writtenSum += this.weigh(point);
     this.superseded = Math.min(this.superseded, index);
     this.revision++;
 
@@ -286,7 +286,7 @@ export class ClientTimeline<Payload = unknown> {
   adoptEpoch(epoch: number): void {
     if (epoch <= this.currentEpoch || this.bridged) return;
     this.points = [];
-    this.written = 0;
+    this.writtenSum = 0;
     this.currentEpoch = epoch;
     this.droppedThrough = undefined;
     this.superseded = 0;
@@ -296,6 +296,22 @@ export class ClientTimeline<Payload = unknown> {
   /** How many points this timeline holds. */
   get size(): number {
     return this.points.length;
+  }
+
+  /** About how many characters the payloads of the points held write as JSON between them. */
+  get written(): number {
+    return this.heldWritten();
+  }
+
+  /**
+   * Drop the oldest points until the payloads held write at most `most`
+   * characters of JSON between them. The newest point always stays, and a
+   * window a reader of the timeline store holds is thinned before it is cut, as
+   * it is at the timeline's own bound. Used by the timeline store to keep every
+   * Topic together inside one size.
+   */
+  shedTo(most: number): void {
+    this.autoEvict(most);
   }
 
   /** The oldest point held, or `undefined` while the timeline is empty. */
@@ -333,7 +349,7 @@ export class ClientTimeline<Payload = unknown> {
     if (dropped === 0) return;
     this.droppedThrough = this.points[keepFrom - 1].validAt;
     this.points = [...kept, ...this.points.slice(keepFrom)];
-    this.written = undefined;
+    this.writtenSum = undefined;
     this.superseded = Math.max(0, this.superseded - dropped);
     this.revision++;
   }
@@ -346,7 +362,7 @@ export class ClientTimeline<Payload = unknown> {
       : this.firstIndexAfter(ut, false);
     if (cut === 0) return;
     this.points.splice(0, cut);
-    this.written = undefined;
+    this.writtenSum = undefined;
     this.superseded = Math.max(0, this.superseded - cut);
     this.revision++;
   }
@@ -386,8 +402,8 @@ export class ClientTimeline<Payload = unknown> {
       const payload = shed(point.payload);
       if (payload === point.payload) continue;
       this.points[i] = { ...point, payload };
-      if (this.written !== undefined) {
-        this.written += this.weigh(this.points[i]) - this.weigh(point);
+      if (this.writtenSum !== undefined) {
+        this.writtenSum += this.weigh(this.points[i]) - this.weigh(point);
       }
       if (followsThinning(point)) markFollowsThinning(this.points[i]);
       changed = true;
@@ -396,13 +412,13 @@ export class ClientTimeline<Payload = unknown> {
     if (changed) this.revision++;
   }
 
-  private autoEvict(): void {
+  private autoEvict(most = this.maxPoints * WRITTEN_PER_POINT): void {
     const latest = this.latest();
     if (!latest) return;
     if (this.retentionSeconds !== undefined) {
       this.evictBelow(latest.validAt - this.retentionSeconds);
     }
-    let room = this.room();
+    let room = this.room(most);
     if (this.points.length <= room) return;
     const floor = windowFloorOf(this)?.(latest.validAt);
     if (floor === undefined) {
@@ -412,15 +428,14 @@ export class ClientTimeline<Payload = unknown> {
     /* The newest point at or before the floor opens the window, so only what precedes it has left. */
     const left = Math.max(0, this.firstIndexAfter(floor, true) - 1);
     this.dropOldest(Math.min(left, this.points.length - room));
-    room = this.room();
+    room = this.room(most);
     if (this.points.length <= room) return;
     this.thin(floor, room);
-    this.dropOldest(this.points.length - this.room());
+    this.dropOldest(this.points.length - this.room(most));
   }
 
-  /** How many of the points held, newest first, fit inside both bounds. Never fewer than one, so the newest sample is always readable. */
-  private room(): number {
-    const most = this.maxPoints * WRITTEN_PER_POINT;
+  /** How many of the points held, newest first, fit inside the point bound and `most` characters of JSON. Never fewer than one, so the newest sample is always readable. */
+  private room(most: number): number {
     let written = this.heldWritten();
     let fit = this.points.length;
     for (let i = 0; written > most && fit > 1; i++, fit--) {
@@ -430,12 +445,12 @@ export class ClientTimeline<Payload = unknown> {
   }
 
   private heldWritten(): number {
-    if (this.written === undefined) {
+    if (this.writtenSum === undefined) {
       let sum = 0;
       for (const point of this.points) sum += this.weigh(point);
-      this.written = sum;
+      this.writtenSum = sum;
     }
-    return this.written;
+    return this.writtenSum;
   }
 
   /* A payload past what an unscaled timeline may hold counts as just past it, so one of megabytes is not walked whole. */
@@ -452,9 +467,9 @@ export class ClientTimeline<Payload = unknown> {
     if (count <= 0) return;
     // Read the drop edge BEFORE splicing: it is the newest point going, which is the one at the boundary.
     this.droppedThrough = this.points[count - 1].validAt;
-    if (this.written !== undefined) {
+    if (this.writtenSum !== undefined) {
       for (let i = 0; i < count; i++)
-        this.written -= this.weigh(this.points[i]);
+        this.writtenSum -= this.weigh(this.points[i]);
     }
     this.points.splice(0, count);
     this.superseded = Math.max(0, this.superseded - count);
@@ -481,7 +496,7 @@ export class ClientTimeline<Payload = unknown> {
       if (index < this.superseded) superseded--;
     }
     this.points = this.points.filter((_, index) => !chosen.has(index));
-    this.written = undefined;
+    this.writtenSum = undefined;
     this.superseded = superseded;
     this.revision++;
   }

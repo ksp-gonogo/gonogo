@@ -116,7 +116,7 @@ vi.stubGlobal("localStorage", localStorageMock);
 import { setActiveTelemetryClientForTests } from "@ksp-gonogo/sitrep-client";
 import { COMMAND_LOST, FaultCode } from "@ksp-gonogo/sitrep-sdk";
 import { approveConnection } from "../test/approveStation";
-import { PeerHostService } from "./PeerHostService";
+import { PeerHostService, STATION_RELAY_ANSWERS_MOST } from "./PeerHostService";
 
 type FakeConn = InstanceType<typeof FakeHub.DataConnection>;
 
@@ -259,6 +259,74 @@ describe("a station's claim for the answer to its command", () => {
 
     expect(answersTo(conn, "a-9")).toMatchObject([
       { type: "sitrep-command-error", code: FaultCode.ReplyNotReceived },
+    ]);
+    host.stop();
+  });
+
+  it("keeps a bounded size of answers through a long run of large ones, the newest always", async () => {
+    const host = await startedHost();
+    const settle = controllableClient();
+    const conn = await connectStation(host, "station-a-1", "cred-a");
+    const answer = { states: "s".repeat(STATION_RELAY_ANSWERS_MOST / 8) };
+    const sent = 100;
+    for (let i = 0; i < sent; i++) {
+      send(conn, `a-${i}`);
+      await flush();
+      settle.get(`a-${i}`)?.resolve(answer);
+      await flush();
+    }
+    conn.sent.length = 0;
+
+    claim(
+      conn,
+      Array.from({ length: sent }, (_, i) => `a-${i}`),
+    );
+    await flush();
+
+    const held = conn.sent.filter(
+      (m) =>
+        typeof m === "object" &&
+        m !== null &&
+        "type" in m &&
+        m.type === "sitrep-command-response",
+    );
+    const size = held.reduce<number>(
+      (sum, m) => sum + JSON.stringify(m).length,
+      0,
+    );
+    expect(held.length).toBeGreaterThan(1);
+    expect(size).toBeLessThanOrEqual(STATION_RELAY_ANSWERS_MOST);
+    expect(answersTo(conn, `a-${sent - 1}`)).toMatchObject([
+      { type: "sitrep-command-response" },
+    ]);
+    expect(answersTo(conn, "a-0")).toMatchObject([
+      { type: "sitrep-command-error", code: FaultCode.ReplyNotReceived },
+    ]);
+    host.stop();
+  });
+
+  it("keeps the newest answer when it alone is past the bound", async () => {
+    const host = await startedHost();
+    const settle = controllableClient();
+    const conn = await connectStation(host, "station-a-1", "cred-a");
+    for (const id of ["a-0", "a-1"]) {
+      send(conn, id);
+      await flush();
+      settle
+        .get(id)
+        ?.resolve({ states: "s".repeat(STATION_RELAY_ANSWERS_MOST + 1) });
+      await flush();
+    }
+    conn.sent.length = 0;
+
+    claim(conn, ["a-0", "a-1"]);
+    await flush();
+
+    expect(answersTo(conn, "a-0")).toMatchObject([
+      { type: "sitrep-command-error", code: FaultCode.ReplyNotReceived },
+    ]);
+    expect(answersTo(conn, "a-1")).toMatchObject([
+      { type: "sitrep-command-response" },
     ]);
     host.stop();
   });

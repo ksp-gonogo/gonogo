@@ -12,7 +12,8 @@ import { describe, expect, it } from "vitest";
 import type { SitrepSubscriptionSink } from "../peer/PeerHostService";
 import type { PeerMessage } from "../peer/protocol";
 import { asHostService } from "../test/peerFakes";
-import { REPLAY_RUN_BYTES, SitrepPeerRelay } from "./SitrepPeerRelay";
+import { REPLAY_RUN_BYTES } from "./relayRuns";
+import { SitrepPeerRelay } from "./SitrepPeerRelay";
 
 function makeMeta(overrides: Partial<Meta> = {}): Meta {
   return {

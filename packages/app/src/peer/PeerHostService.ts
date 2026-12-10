@@ -518,6 +518,9 @@ export const AWAITING_APPROVAL = "waiting for the host to approve this screen";
 /** The most answered station commands the host keeps for a station to claim. */
 const STATION_RELAY_SETTLED_CAP = 512;
 
+/** The most the answers kept for a claim come to between them, as JSON, beyond the newest one. */
+export const STATION_RELAY_ANSWERS_MOST = 4_000_000;
+
 /** How many commands called lost are still watched for a late answer to relay. */
 const LATE_OUTCOME_RELAY_CAP = 64;
 
@@ -529,6 +532,8 @@ interface StationRelay {
   link: StationLink;
   accepted: PeerMessage | undefined;
   final: PeerMessage | undefined;
+  /** What `final` writes as JSON, 0 until there is one. */
+  finalSize: number;
 }
 
 const STATION_WRITES: ReadonlySet<PeerMessage["type"]> = new Set([
@@ -690,6 +695,8 @@ export class PeerHostService {
    * record outlives the connection it was sent on.
    */
   private readonly stationRelays = new Map<string, StationRelay>();
+  /** The sum of every held relay's `finalSize`. */
+  private stationRelayAnswers = 0;
   /** Stops for the taps waiting on the answer to a command called lost, by request id, oldest first. */
   private readonly lateOutcomeRelays = new Map<string, () => void>();
   /** Single typed event registry replacing the former ~22 hand-rolled
@@ -4171,6 +4178,7 @@ export class PeerHostService {
       link: conn,
       accepted: undefined,
       final: undefined,
+      finalSize: 0,
     });
     let settled = 0;
     for (const relay of this.stationRelays.values()) {
@@ -4179,9 +4187,14 @@ export class PeerHostService {
     for (const [id, relay] of this.stationRelays) {
       if (settled <= STATION_RELAY_SETTLED_CAP) break;
       if (!relay.final) continue;
-      this.stationRelays.delete(id);
+      this.dropStationRelay(id, relay);
       settled -= 1;
     }
+  }
+
+  private dropStationRelay(id: string, relay: StationRelay): void {
+    this.stationRelayAnswers -= relay.finalSize;
+    this.stationRelays.delete(id);
   }
 
   /** Sends a relayed frame on the link the command's station is on now, and keeps the answering ones for a claim. */
@@ -4189,7 +4202,16 @@ export class PeerHostService {
     const relay = this.stationRelays.get(requestId);
     if (!relay) return;
     if (frame.type === "sitrep-command-accepted") relay.accepted = frame;
-    else relay.final = frame;
+    else {
+      relay.final = frame;
+      this.stationRelayAnswers -= relay.finalSize;
+      relay.finalSize = JSON.stringify(frame)?.length ?? 0;
+      this.stationRelayAnswers += relay.finalSize;
+      for (const [id, older] of this.stationRelays) {
+        if (this.stationRelayAnswers <= STATION_RELAY_ANSWERS_MOST) break;
+        if (older !== relay && older.final) this.dropStationRelay(id, older);
+      }
+    }
     if (relay.link.open) relay.link.send(frame);
   }
 
@@ -4451,6 +4473,7 @@ export class PeerHostService {
     this.connections.clear();
     this.waiting.clear();
     this.stationRelays.clear();
+    this.stationRelayAnswers = 0;
     this.approvalsUnsub?.();
     this.approvalsUnsub = null;
     // Clearing the set is not the same as each connection closing, so nothing

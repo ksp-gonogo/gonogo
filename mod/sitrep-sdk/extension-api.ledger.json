@@ -41187,6 +41187,10 @@
         "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       },
       {
+        "key": "sitrep-sdk ./testing TimelineStore#heldWritten",
+        "note": "About how many characters of payload JSON every Topic's points hold between them, the figure the store's total size bound is held to"
+      },
+      {
         "key": "sitrep-sdk ./testing TimelineStore#sampleInterpolated",
         "note": "Removed: a value between two samples comes from the prediction engine, never a straight line"
       },
@@ -41197,6 +41201,14 @@
       {
         "key": "sitrep-sdk ./testing ~BandKind",
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ClientTimeline#get written",
+        "note": "About how many characters of payload JSON one Topic's points hold between them"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~ClientTimeline#shedTo",
+        "note": "Drops a Topic's oldest points down to a given size of payload JSON, the newest point always staying"
       },
       {
         "key": "sitrep-sdk ./testing ~GapModel",
@@ -50277,6 +50289,10 @@
         "note": "What a sentence calls whatever works out where a craft goes, read off the Uplink roster"
       },
       {
+        "key": "sitrep-sdk ./spine TIMELINE_STORE_WRITTEN_MOST",
+        "note": "The most every Topic's points hold between them in one timeline store, 128 MB of payload JSON"
+      },
+      {
         "key": "sitrep-sdk ./spine TargetColumns",
         "note": "TargetColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
@@ -54523,6 +54539,14 @@
         "note": "BandKind gains measured, the most a model's figure has differed from the readings at that lead or nearer"
       },
       {
+        "key": "sitrep-sdk ./spine ClientTimeline#get written",
+        "note": "About how many characters of payload JSON one Topic's points hold between them"
+      },
+      {
+        "key": "sitrep-sdk ./spine ClientTimeline#shedTo",
+        "note": "Drops a Topic's oldest points down to a given size of payload JSON, the newest point always staying"
+      },
+      {
         "key": "sitrep-sdk ./spine DelayAuthority#observeEpoch",
         "note": "New method on DelayAuthority: tells it the timeline epoch of each frame so a revert with no craft drops the old craft's signal delay"
       },
@@ -54617,6 +54641,10 @@
       {
         "key": "sitrep-sdk ./spine TelemetryClient#onConnectionChange",
         "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
+      },
+      {
+        "key": "sitrep-sdk ./spine TimelineStore#heldWritten",
+        "note": "About how many characters of payload JSON every Topic's points hold between them, the figure the store's total size bound is held to"
       },
       {
         "key": "sitrep-sdk ./spine TimelineStore#sampleInterpolated",

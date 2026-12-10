@@ -6,16 +6,13 @@ import {
   useTelemetryStoreOptional,
 } from "@ksp-gonogo/sitrep-client";
 import type { ServerMessage, StreamData } from "@ksp-gonogo/sitrep-sdk";
-import {
-  hasSupersededFields,
-  samplesPerSecondOf,
-  supersededPayload,
-} from "@ksp-gonogo/sitrep-sdk";
+import { samplesPerSecondOf } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useRef, useState } from "react";
 import { isTransmission } from "../commcast/topics";
 import { HOST_SESSION, type PeerHostService } from "../peer/PeerHostService";
 import type { PeerMessage } from "../peer/protocol";
 import { requestRateUnderChoice } from "./dataRate";
+import { RelayRuns } from "./relayRuns";
 import { RELAY_TAIL_PER_TOPIC } from "./relayTail";
 import { isReplayedMessage } from "./streamFrameBudgets";
 
@@ -89,37 +86,6 @@ const SITREP_PEER_HISTORY_BUDGET = new PerfBudget({
 /** The most frames one history request is answered with, the newest of the range, so a reply stays a size the link carries. */
 const HISTORY_FRAMES_PER_REQUEST = 6000;
 
-/**
- * The most of one Topic's run a station that subscribes it is replayed, as the
- * payloads' JSON, beyond its newest frame. A minute of a Topic whose frames
- * are a part list or a scan grid is megabytes of copies of one state, where a
- * minute of a charted Topic's readings is well under this.
- */
-export const REPLAY_RUN_BYTES = 1024 * 1024;
-
-const payloadSizes = new WeakMap<StreamData<unknown>, number>();
-
-function payloadBytes(frame: StreamData<unknown>): number {
-  let size = payloadSizes.get(frame);
-  if (size === undefined) {
-    size = JSON.stringify(frame.payload)?.length ?? 0;
-    payloadSizes.set(frame, size);
-  }
-  return size;
-}
-
-/** The newest frames of `run`, oldest first: its newest, and those before it while together they stay within `REPLAY_RUN_BYTES`. */
-function replayTail(run: StreamData<unknown>[]): StreamData<unknown>[] {
-  let from = run.length - 1;
-  let bytes = 0;
-  while (from > 0) {
-    bytes += payloadBytes(run[from - 1]);
-    if (bytes > REPLAY_RUN_BYTES) break;
-    from--;
-  }
-  return from <= 0 ? run : run.slice(from);
-}
-
 /** Whether `topic` carries a body's surface map or biome map, which describes the body and is the same on every timeline. */
 function isBodyMap(topic: string): boolean {
   return (
@@ -134,35 +100,6 @@ function reportsOneWayDelay(message: ServerMessage | undefined): boolean {
     message?.type === "stream-data" &&
     (readOneWaySeconds(message.payload) ?? 0) > 0
   );
-}
-
-/**
- * Drop the fields only the sample on screen is read for from every frame of
- * `run` older than the one on screen at `edgeUt`, starting at `from`, the
- * frames before it having been passed over already. Returns how many leading
- * frames are now passed over. A frame arriving out of order is caught on a
- * later call, once the edge has passed it.
- */
-function supersedeRun(
-  topic: string,
-  run: StreamData<unknown>[],
-  from: number,
-  edgeUt: number,
-): number {
-  let onScreenUt = Number.NEGATIVE_INFINITY;
-  for (let i = from; i < run.length; i++) {
-    const validAt = run[i].meta.validAt;
-    if (validAt <= edgeUt && validAt > onScreenUt) onScreenUt = validAt;
-  }
-  let passed = from;
-  for (let i = from; i < run.length; i++) {
-    const frame = run[i];
-    if (frame.meta.validAt >= onScreenUt) continue;
-    const payload = supersededPayload(topic, frame.payload);
-    if (payload !== frame.payload) run[i] = { ...frame, payload };
-    if (i === passed) passed++;
-  }
-  return passed;
 }
 
 /**
@@ -244,7 +181,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
   // `hasConnections` does. Persists across connect/disconnect churn
   // (cleared only when the client is rebuilt) so a station reconnecting after a gap
   // still gets the last-known value immediately.
-  const cacheRef = useRef(new Map<string, StreamData<unknown>[]>());
+  const cacheRef = useRef(new RelayRuns());
   /*
    * The newest binary-lane frame per Topic that is state rather than a
    * transmission, such as a body's surface map, which the mod sends once per
@@ -265,8 +202,6 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
    * cadence while the main screen still reads it as live.
    */
   const acksRef = useRef(new Map<string, ServerMessage>());
-  // Per topic, how many of the oldest cached frames `supersedeRun` has passed over.
-  const supersededRef = useRef(new Map<string, number>());
   // The newest word on what the game is doing. Held apart from the frame cache because it is keyed by no topic, and kept for the same reason: a station arriving mid-load must hold at once, and no later frame is coming to tell it.
   const gameStateRef = useRef<ServerMessage | undefined>(undefined);
   // What stations were last told about the stream to the mod, so a replaced store can correct it.
@@ -331,7 +266,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
        * A station's clock is set by `comms.delay`. Through a blackout the
        * newest sample reports no delay, so the last measured figure goes first.
        */
-      const run = cacheRef.current.get("comms.delay") ?? [];
+      const run = cacheRef.current.frames("comms.delay");
       const newest = run[run.length - 1];
       if (newest) {
         const figure = [...run].reverse().find(reportsOneWayDelay);
@@ -360,7 +295,6 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
       binaryRef.current.clear();
       newestEpochRef.current = 0;
       acksRef.current.clear();
-      supersededRef.current.clear();
       gameStateRef.current = undefined;
       peerHost.broadcast({ type: "sitrep-reset" } satisfies PeerMessage);
     }
@@ -370,45 +304,21 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
         binaryRef.current.set(message.topic, message);
       }
       if (message.type === "stream-data" && !isTransmission(message)) {
-        let run = cacheRef.current.get(message.topic);
-        if (!run) {
-          run = [];
-          cacheRef.current.set(message.topic, run);
-        }
-        /*
-         * A quickload starts a new timeline epoch. What the run holds from the
-         * one before it describes a game that no longer exists, and a station
-         * that joins would take it as the topic's history.
-         */
-        const epoch = message.meta.timelineEpoch ?? 0;
-        newestEpochRef.current = Math.max(newestEpochRef.current, epoch);
-        const last = run[run.length - 1];
-        if (last && (last.meta.timelineEpoch ?? 0) < epoch) {
-          run.length = 0;
-          supersededRef.current.set(message.topic, 0);
-        }
-        run.push(message);
-        const kept = Math.round(
-          RELAY_TAIL_PER_TOPIC *
-            samplesPerSecondOf(
-              client.getValue("system.dataRates"),
-              message.topic,
-            ),
+        newestEpochRef.current = Math.max(
+          newestEpochRef.current,
+          message.meta.timelineEpoch ?? 0,
         );
-        let passed = supersededRef.current.get(message.topic) ?? 0;
-        while (run.length > kept) {
-          run.shift();
-          passed = Math.max(0, passed - 1);
-        }
-        if (store && hasSupersededFields(message.topic)) {
-          passed = supersedeRun(
-            message.topic,
-            run,
-            passed,
-            store.certaintyHorizonUt(),
-          );
-        }
-        supersededRef.current.set(message.topic, passed);
+        cacheRef.current.hold(
+          message,
+          Math.round(
+            RELAY_TAIL_PER_TOPIC *
+              samplesPerSecondOf(
+                client.getValue("system.dataRates"),
+                message.topic,
+              ),
+          ),
+          store?.certaintyHorizonUt(),
+        );
       }
       if (
         message.type === "event" &&
@@ -457,12 +367,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
          * the timeline before it, and a station's store refuses an epoch older
          * than the one it has taken from any other topic.
          */
-        const run = replayTail(
-          (cacheRef.current.get(topic) ?? []).filter(
-            (frame) =>
-              (frame.meta.timelineEpoch ?? 0) >= newestEpochRef.current,
-          ),
-        );
+        const run = cacheRef.current.replay(topic, newestEpochRef.current);
         /*
          * A replay sends its first frame and its newest at once and the rest
          * later. Through a blackout the newest `comms.delay` reports no delay,

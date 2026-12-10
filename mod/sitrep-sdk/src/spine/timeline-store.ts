@@ -857,6 +857,17 @@ function modeBands(
 }
 
 /**
+ * The most the points of every Topic in one timeline store hold between them,
+ * in characters of their payloads written as JSON: 128 MB. Past it the store
+ * drops the oldest points of its largest Topics, the newest point of each
+ * always staying.
+ */
+export const TIMELINE_STORE_WRITTEN_MOST = 128 * 1024 * 1024;
+
+/** The share of the store's size one cut frees beyond what it must, so it runs once in many samples. */
+const WRITTEN_MOST_SLACK = 1 / 16;
+
+/**
  * Holds every Topic's recent samples, and answers what each one reads at the
  * instant the dashboard is showing. Useful for keeping every widget on screen
  * showing the same instant. Used by the telemetry context provider and the stream
@@ -872,6 +883,11 @@ function modeBands(
  *
  * Published processors are read through
  * `sample` the same way.
+ *
+ * Every Topic's points together hold at most `TIMELINE_STORE_WRITTEN_MOST`
+ * characters of payload written as JSON. Past it the oldest points of the
+ * largest Topics are dropped, and `droppedThroughUt` on each Topic's timeline
+ * reports the edge dropped through.
  *
  * @category Stream fixture
  */
@@ -1357,6 +1373,7 @@ export class TimelineStore {
 
     this.timelineFor<Payload>(topic).append(point);
     if (this.historySource) this.keepHeldWindow(topic);
+    this.keepWithinWrittenMost();
     if (topic === DATA_RATES_TOPIC) {
       this.applyDataRates(point.payload as DataRateReport | null);
     }
@@ -1468,6 +1485,38 @@ export class TimelineStore {
     let total = 0;
     for (const timeline of this.timelines.values()) total += timeline.size;
     return total;
+  }
+
+  /** About how many characters the payloads of every Topic's points write as JSON between them. */
+  heldWritten(): number {
+    let total = 0;
+    for (const timeline of this.timelines.values()) total += timeline.written;
+    return total;
+  }
+
+  private keepWithinWrittenMost(): void {
+    if (this.heldWritten() <= TIMELINE_STORE_WRITTEN_MOST) return;
+    /*
+     * The level every Topic is cut down to is the one that leaves the total at
+     * the target: Topics below it keep everything, so only the largest lose
+     * points, and they end level with each other.
+     */
+    const sizes = [...this.timelines.values()]
+      .map((timeline) => timeline.written)
+      .sort((a, b) => a - b);
+    let left = TIMELINE_STORE_WRITTEN_MOST * (1 - WRITTEN_MOST_SLACK);
+    let level = 0;
+    for (let i = 0; i < sizes.length; i++) {
+      const sharing = sizes.length - i;
+      if (sizes[i] * sharing > left) {
+        level = left / sharing;
+        break;
+      }
+      left -= sizes[i];
+    }
+    for (const timeline of this.timelines.values()) {
+      if (timeline.written > level) timeline.shedTo(level);
+    }
   }
 
   private rawTopicsOf(topic: string): string[] {
