@@ -482,7 +482,7 @@ describe("the planning mode's source", () => {
     await act(async () => {});
   });
 
-  it("logs one line, tagged for Axiom, with the time and asks of each pass once the prediction is left", async () => {
+  it("logs one line, tagged for Axiom, with the time, asks and bytes of each pass once the prediction is left", async () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
@@ -510,8 +510,12 @@ describe("the planning mode's source", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0].tag).toBe("planning:passes");
     expect(lines[0].message).toMatch(
-      /first=\d+ms\/\d+asks spread=\d+ms\/\d+asks total=\d+ms/,
+      /first=\d+ms\/[1-9]\d*asks\/\d+\.\dkB\/\d+\.\dkB\/run spread=\d+ms\/\d+asks\/\d+\.\dkB(\/\d+\.\dkB\/run)? total=\d+ms/,
     );
+    const firstBytes = /first=\d+ms\/\d+asks\/(\d+\.\d)kB/.exec(
+      lines[0].message,
+    );
+    expect(Number(firstBytes?.[1])).toBeGreaterThan(0);
   });
 
   it("gives each device of the run the screen reads on the game's clock", async () => {

@@ -343,6 +343,57 @@ namespace Sitrep.Host.Tests
             Assert.All(stretches, p => Assert.Equal(9_100.0, p.ReachedUt));
         }
 
+        /// <summary>The stock solver, counting each whole path it is asked to work out.</summary>
+        private sealed class CountingKepler : KeplerProvider, IPropagationFromState
+        {
+            public int Paths { get; private set; }
+
+            PropagatedPath IPropagationFromState.PropagateFromState(
+                PropagationSeed seed, double toUt, int maxPoints, PropagationCertification certification)
+            {
+                Paths++;
+                return base.PropagateFromState(seed, toUt, maxPoints, certification);
+            }
+        }
+
+        [Fact]
+        public void WindowsOfOnePathInOneRequestCostOnePathAndGiveEachWindowAsAskedAlone()
+        {
+            StateSeed Stretch(double toUt, int? first, int? last)
+            {
+                var seed = Seed(100.0, toUt);
+                seed.FirstPoint = first;
+                seed.LastPoint = last;
+                return seed;
+            }
+            var asked = new List<StateSeed>
+            {
+                Stretch(9_100.0, null, 9),
+                Stretch(9_100.0, 10, 29),
+                Stretch(5_000.0, 0, 9),
+                Stretch(9_100.0, 30, 99),
+                Stretch(9_100.0, 60, null),
+            };
+            var provider = new CountingKepler();
+            var together = ChannelEngine.StatePathsFrom(provider, new StatePathsRequest { Seeds = asked, MaxPoints = 50 }).Paths;
+            var alone = asked
+                .Select(seed => ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
+                {
+                    Seeds = new List<StateSeed> { seed },
+                    MaxPoints = 50,
+                }).Paths.Single())
+                .ToList();
+
+            Assert.Equal(2, provider.Paths);
+            Assert.Equal(alone.Count, together.Count);
+            for (var i = 0; i < alone.Count; i++)
+            {
+                Assert.Equal(alone[i].States.Select(Point), together[i].States.Select(Point));
+                Assert.Equal(alone[i].ReachedUt, together[i].ReachedUt);
+            }
+            Assert.Equal(new[] { 10, 20, 10, 20, 0 }, together.Select(p => p.States.Count));
+        }
+
         private static (double, double, double, double, double, double, double) Point(BodyState s) =>
             (s.Ut, s.X, s.Y, s.Z, s.Vx, s.Vy, s.Vz);
     }

@@ -7557,6 +7557,14 @@ namespace Sitrep.Host
             string author = TheGame)
         {
             var reply = new StatePathsReply { ProviderId = provider?.ProviderId };
+            /*
+             * A prediction asks for several windows of one path in one request,
+             * each as its own seed, and each window is cut from the whole path.
+             * The whole path is worked out once for each distinct seed and every
+             * window is cut from that one, so a request of many windows costs the
+             * game's frame one path, not one path a window.
+             */
+            var whole = new Dictionary<string, PropagatedPath>();
             foreach (var seed in request.Seeds ?? new List<StateSeed>())
             {
                 if (provider == null)
@@ -7592,13 +7600,61 @@ namespace Sitrep.Host
 
                 var spaced = seed.FromUt != null
                     || (seed.Spacing ?? PathSpacing.Unspecified) != PathSpacing.Unspecified;
-                reply.Paths.Add(Windowed(spaced
-                    ? SpacedPath(provider, from, seed, centre, points, request.Certification, author)
-                    : ProvidersPath(provider, from, centre, seed.ToUt, points, request.Certification, author), seed));
+                var key = WholePathKey(seed, centre, points);
+                if (!whole.TryGetValue(key, out var path))
+                {
+                    path = spaced
+                        ? SpacedPath(provider, from, seed, centre, points, request.Certification, author)
+                        : ProvidersPath(provider, from, centre, seed.ToUt, points, request.Certification, author);
+                    whole[key] = path;
+                }
+                reply.Paths.Add(Windowed(Copied(path), seed));
             }
 
             return reply;
         }
+
+        /// <summary>
+        /// What makes two seeds of one request the same whole path: everything
+        /// but the window, each number by its bits, so a seed is answered from
+        /// another only when the provider would be asked exactly the same thing.
+        /// </summary>
+        private static string WholePathKey(StateSeed seed, int centre, int points)
+        {
+            static string Bits(double value) => BitConverter.DoubleToInt64Bits(value).ToString(CultureInfo.InvariantCulture);
+            return string.Join(
+                "|",
+                seed.BodyIndex.ToString(CultureInfo.InvariantCulture),
+                centre.ToString(CultureInfo.InvariantCulture),
+                points.ToString(CultureInfo.InvariantCulture),
+                Bits(seed.Mu),
+                Bits(seed.Ut),
+                Bits(seed.ToUt),
+                Bits(seed.X),
+                Bits(seed.Y),
+                Bits(seed.Z),
+                Bits(seed.Vx),
+                Bits(seed.Vy),
+                Bits(seed.Vz),
+                seed.FromUt is double fromUt ? Bits(fromUt) : "-",
+                ((int)(seed.Spacing ?? PathSpacing.Unspecified)).ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// A path of its own holding the same points as <paramref name="path"/>, so
+        /// cutting a window from it leaves <paramref name="path"/> whole.
+        /// </summary>
+        private static PropagatedPath Copied(PropagatedPath path) => new PropagatedPath
+        {
+            Solved = path.Solved,
+            Kind = path.Kind,
+            CentreBodyIndex = path.CentreBodyIndex,
+            States = path.States,
+            ReachedUt = path.ReachedUt,
+            Refusal = path.Refusal,
+            StillWorking = path.StillWorking,
+            KnownFromUt = path.KnownFromUt,
+        };
 
         /// <summary>
         /// <paramref name="path"/> with only the points from <see cref="StateSeed.FirstPoint"/>

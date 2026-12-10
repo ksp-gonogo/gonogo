@@ -6,6 +6,7 @@ import {
   actionGroupOf,
   type Balance,
   balanceOf,
+  type CoastAnswer,
   carryStart,
   type FlightSourceRef,
   type FramedRun,
@@ -37,6 +38,7 @@ import {
 } from "@ksp-gonogo/prediction";
 import {
   type LayerSummary,
+  PACKED_POINT_BYTES,
   stampedModeFrames,
 } from "@ksp-gonogo/sitrep-client";
 import {
@@ -491,8 +493,21 @@ let groundUnder = relayGround(undefined);
 /* What sweeps the predicted flights for contact, away from this thread. */
 let contactSweeper: ContactSweeper | undefined;
 let pathSource: PathSource | undefined;
-/* Told how many asks each request to the game carries, by the prediction flying. */
-let askCounter: ((count: number) => void) | undefined;
+/* Told how many asks each request to the game carries, by the prediction flying, and given back what counts the bytes of their answers. */
+let askCounter: ((count: number) => (bytes: number) => void) | undefined;
+
+/** The bytes the points of `answers` take on the wire. */
+const answerBytes = (
+  answers: readonly (CoastAnswer | undefined)[] | undefined,
+): number =>
+  (answers ?? []).reduce(
+    (sum, answer) =>
+      sum +
+      (answer && answer.kind !== "refused"
+        ? answer.states.length * PACKED_POINT_BYTES
+        : 0),
+    0,
+  );
 /* The bodies' places, kept for the predictions that follow while each flight starts and ends inside what was asked, so an edit that lengthens the plan a little does not ask for every body again. */
 let bodyPlaces = heldBodyPlaces();
 const listeners = new Set<() => void>();
@@ -792,8 +807,14 @@ export function setPathSource(next: PathSource | undefined): void {
   pathSource = next && {
     ...next,
     paths: (list) => {
-      askCounter?.(list.length);
-      return next.paths(list);
+      const counted = askCounter?.(list.length);
+      const answered = next.paths(list);
+      if (counted)
+        answered.then(
+          (answers) => counted(answerBytes(answers)),
+          () => {},
+        );
+      return answered;
     },
   };
   setPagePathSource(next);
@@ -3048,8 +3069,15 @@ function newRound(of: RoundOf) {
       if (!shown) {
         shown = true;
         set({ coastGaps: [] });
-        if (passes.running() === "first") passes.begin("spread");
+        if (passes.running() === "first") {
+          passes.flew(1);
+          passes.begin("spread");
+        }
       }
+      if (passes.running() === "spread")
+        passes.flew(
+          prediction.runs.filter((r) => r.run !== prediction.centre).length,
+        );
       reading ??= prediction.runs[prediction.centre];
       latest = prediction;
       noteRefusals(prediction);
@@ -3174,6 +3202,7 @@ function newRound(of: RoundOf) {
       const higher = heights.flatMap((h, run) => ((h ?? 0) > 0 ? [run] : []));
       regrounding = true;
       passes.begin("ground");
+      passes.flew(higher.length);
       const redone = await flying
         .predict({
           input: { ...placed, ground: heights },
@@ -3233,6 +3262,7 @@ function newRound(of: RoundOf) {
       relinked.add(from);
       regrounding = true;
       passes.begin("link");
+      passes.flew(from.runs.length);
       flying
         .predict({
           input: {
@@ -3306,6 +3336,8 @@ function newRound(of: RoundOf) {
       })
       .then(
         (prediction) => {
+          if (prediction && passes.running() === "spread")
+            passes.flew(prediction.runs.length - 1);
           passes.finish();
           take(prediction);
           if (stale) return;

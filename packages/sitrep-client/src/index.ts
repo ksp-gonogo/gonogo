@@ -374,6 +374,7 @@ export {
   wrap180,
 } from "./orbit-patches";
 export { localStorageOutstandingCommands } from "./outstanding-commands-storage";
+export { PACKED_POINT_BYTES } from "./packed-reply";
 export type {
   PatchChain,
   PatchChainArc,

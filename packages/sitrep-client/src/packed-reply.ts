@@ -19,7 +19,8 @@ export const PACKED_REPLY_PREFIX_BYTES = 6;
 /** The query parameter, set to 1 on the socket URL, that asks the mod for packed replies. */
 export const PACKED_STATES_QUERY = "packed";
 
-const POINT_BYTES = 7 * Float64Array.BYTES_PER_ELEMENT;
+/** The bytes one point of a path takes in a packed reply: its time, place and velocity as seven doubles. */
+export const PACKED_POINT_BYTES = 7 * Float64Array.BYTES_PER_ELEMENT;
 
 /** `url` with the query parameter that tells the mod this client reads packed replies. */
 export function withPackedStatesQuery(url: string): string {
@@ -82,10 +83,10 @@ export function readPackedReply(
     const path = record(entry);
     const count = record(path?.states)?.packedStates;
     if (path === undefined || typeof count !== "number") continue;
-    if (at + count * POINT_BYTES > bytes.length)
+    if (at + count * PACKED_POINT_BYTES > bytes.length)
       return unreadable("has fewer points than it names");
     const states = new Array(count);
-    for (let n = 0; n < count; n++, at += POINT_BYTES) {
+    for (let n = 0; n < count; n++, at += PACKED_POINT_BYTES) {
       states[n] = {
         ut: view.getFloat64(at, true),
         x: view.getFloat64(at + 8, true),
