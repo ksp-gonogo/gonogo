@@ -35,6 +35,8 @@ namespace Sitrep.Host.Tests
         public CommandResult RecoverVesselResult = CommandResult.Ok();
         public CommandResult LaunchResult = CommandResult.Ok();
         public CommandResult LaunchEditorCraftResult = CommandResult.Ok();
+        public CommandResult? LaunchRefusalResult;
+        public int FollowLaunchCallCount;
         public string? LastLaunchEditorCraftSite;
 
         public bool LoadScheduled { get; set; }
@@ -98,6 +100,10 @@ namespace Sitrep.Host.Tests
             LastRecoverVesselId = vesselId;
             return RecoverVesselResult;
         }
+
+        public CommandResult? LaunchRefusal() => LaunchRefusalResult;
+
+        public void FollowLaunch() => FollowLaunchCallCount++;
 
         public CommandResult LaunchEditorCraft(string site)
         {

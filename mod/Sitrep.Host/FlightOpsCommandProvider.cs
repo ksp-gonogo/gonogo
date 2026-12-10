@@ -144,8 +144,13 @@ namespace Sitrep.Host
         ///
         /// <para>The sender's authority over the site is a declared gate
         /// (<see cref="LaunchAuthorityGate"/>), decided before this runs.</para>
+        ///
+        /// <para>Once the scene can launch, each <see cref="ILaunchHandler"/> in
+        /// <paramref name="handlers"/> is offered the launch in order, and the
+        /// first to return a result has performed it. With none claiming it, the
+        /// actuator loads the craft file.</para>
         /// </summary>
-        public static CommandResult HandleLaunch(IFlightOpsActuator actuator, LaunchArgs args)
+        public static CommandResult HandleLaunch(IFlightOpsActuator actuator, LaunchArgs args, IEnumerable<object?>? handlers = null)
         {
             if (args == null || string.IsNullOrEmpty(args.ShipName))
             {
@@ -156,7 +161,62 @@ namespace Sitrep.Host
             {
                 return CommandResult.Fail(CommandErrorCode.Range, EditorArgumentDetail("facility", args.Facility));
             }
-            return actuator.Launch(args.ShipName, facility, args.Site, args.Crew ?? new List<string>());
+            var crew = (IReadOnlyList<string>?)args.Crew ?? new List<string>();
+            if (handlers != null)
+            {
+                var claimed = OfferLaunch(actuator, handlers, new LaunchRequest(
+                    args.ShipName,
+                    facility == EditorFacilityKind.Vab ? "VAB" : "SPH",
+                    string.IsNullOrEmpty(args.Site) ? "LaunchPad" : args.Site,
+                    crew));
+                if (claimed != null)
+                {
+                    return claimed;
+                }
+            }
+            return actuator.Launch(args.ShipName, facility, args.Site, crew);
+        }
+
+        private static CommandResult? OfferLaunch(IFlightOpsActuator actuator, IEnumerable<object?> handlers, LaunchRequest request)
+        {
+            CommandResult? refusal = null;
+            var checkedScene = false;
+            foreach (var active in handlers)
+            {
+                if (!(active is ILaunchHandler handler))
+                {
+                    continue;
+                }
+                if (!checkedScene)
+                {
+                    checkedScene = true;
+                    refusal = actuator.LaunchRefusal();
+                }
+                if (refusal != null)
+                {
+                    return refusal;
+                }
+                CommandResult? result;
+                try
+                {
+                    result = handler.TryLaunch(request);
+                }
+                catch (Exception)
+                {
+                    return CommandResult.Fail(
+                        CommandErrorCode.ModeUnavailable, handler.ProviderId + " could not start the launch");
+                }
+                if (result == null)
+                {
+                    continue;
+                }
+                if (result.Success)
+                {
+                    actuator.FollowLaunch();
+                }
+                return result;
+            }
+            return null;
         }
 
         /// <summary>

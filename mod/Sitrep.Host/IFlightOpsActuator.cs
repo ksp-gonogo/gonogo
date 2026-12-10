@@ -85,6 +85,17 @@ namespace Sitrep.Host
         CommandResult Launch(string shipName, EditorFacilityKind facility, string site, IReadOnlyList<string> crew);
 
         /// <summary>
+        /// The refusal for any launch right now, or null when one may start: the
+        /// scene must be the space center or an editor, and no vessel from a
+        /// prior flight may still be in the world. <see cref="Launch"/> makes the
+        /// same checks; an <see cref="ILaunchHandler"/> is asked only after these pass.
+        /// </summary>
+        CommandResult? LaunchRefusal();
+
+        /// <summary>Follows a launch an <see cref="ILaunchHandler"/> started, as <see cref="Launch"/> follows its own.</summary>
+        void FollowLaunch();
+
+        /// <summary>
         /// Launches the craft the editor currently holds from
         /// <paramref name="site"/> through the editor's own launch path, so
         /// KSP's own launch checks run on it. Fails soft when the scene is not

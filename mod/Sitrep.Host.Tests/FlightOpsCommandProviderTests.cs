@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Sitrep.Contract;
 using Sitrep.Host;
@@ -350,6 +351,138 @@ namespace Sitrep.Host.Tests
 
             Assert.False(result.Success);
             Assert.Equal(CommandErrorCode.ModeUnavailable, result.ErrorCode);
+        }
+    
+        private sealed class RecordingLaunchHandler : ILaunchHandler
+        {
+            private readonly Func<LaunchRequest, CommandResult?> _answer;
+
+            public RecordingLaunchHandler(string id, Func<LaunchRequest, CommandResult?> answer)
+            {
+                ProviderId = id;
+                _answer = answer;
+            }
+
+            public string ProviderId { get; }
+
+            public List<LaunchRequest> Offered { get; } = new List<LaunchRequest>();
+
+            public CommandResult? TryLaunch(LaunchRequest request)
+            {
+                Offered.Add(request);
+                return _answer(request);
+            }
+        }
+
+        private static LaunchArgs KerbalX() => new LaunchArgs
+        {
+            ShipName = "Kerbal X",
+            Facility = "vab",
+            Site = "LaunchPad",
+            Crew = new List<string> { "Jebediah Kerman" },
+        };
+
+        [Fact]
+        public void AClaimingHandlerPerformsTheLaunchAndTheCraftFileIsNeverLoaded()
+        {
+            var actuator = new FakeFlightOpsActuator();
+            var handler = new RecordingLaunchHandler("career", _ => CommandResult.Ok());
+
+            var result = FlightOpsCommandProvider.HandleLaunch(actuator, KerbalX(), new object?[] { handler });
+
+            Assert.True(result.Success);
+            Assert.Null(actuator.LastLaunchShipName);
+            Assert.Equal(1, actuator.FollowLaunchCallCount);
+            var request = Assert.Single(handler.Offered);
+            Assert.Equal("Kerbal X", request.ShipName);
+            Assert.Equal("VAB", request.Facility);
+            Assert.Equal("LaunchPad", request.Site);
+            Assert.Equal(new[] { "Jebediah Kerman" }, request.Crew);
+        }
+
+        [Fact]
+        public void AHandlersRefusalIsTheLaunchsAnswerAndNothingFallsBack()
+        {
+            var actuator = new FakeFlightOpsActuator();
+            var handler = new RecordingLaunchHandler("career", _ => CommandResult.Fail(CommandErrorCode.NotClearToProceed, "not rolled out"));
+
+            var result = FlightOpsCommandProvider.HandleLaunch(actuator, KerbalX(), new object?[] { handler });
+
+            Assert.False(result.Success);
+            Assert.Equal(CommandErrorCode.NotClearToProceed, result.ErrorCode);
+            Assert.Null(actuator.LastLaunchShipName);
+            Assert.Equal(0, actuator.FollowLaunchCallCount);
+        }
+
+        [Fact]
+        public void WithEveryHandlerDecliningTheCraftFileIsLaunched()
+        {
+            var actuator = new FakeFlightOpsActuator();
+            var first = new RecordingLaunchHandler("a", _ => null);
+            var second = new RecordingLaunchHandler("b", _ => null);
+
+            var result = FlightOpsCommandProvider.HandleLaunch(actuator, KerbalX(), new object?[] { first, "not a handler", null, second });
+
+            Assert.True(result.Success);
+            Assert.Single(first.Offered);
+            Assert.Single(second.Offered);
+            Assert.Equal("Kerbal X", actuator.LastLaunchShipName);
+            Assert.Equal(0, actuator.FollowLaunchCallCount);
+        }
+
+        [Fact]
+        public void TheFirstHandlerToClaimTheLaunchIsTheOnlyOneThatRuns()
+        {
+            var actuator = new FakeFlightOpsActuator();
+            var first = new RecordingLaunchHandler("a", _ => CommandResult.Ok());
+            var second = new RecordingLaunchHandler("b", _ => CommandResult.Ok());
+
+            FlightOpsCommandProvider.HandleLaunch(actuator, KerbalX(), new object?[] { first, second });
+
+            Assert.Single(first.Offered);
+            Assert.Empty(second.Offered);
+        }
+
+        [Fact]
+        public void NoHandlerIsOfferedALaunchTheSceneRefuses()
+        {
+            var actuator = new FakeFlightOpsActuator
+            {
+                LaunchRefusalResult = CommandResult.Fail(CommandErrorCode.WrongScene, "the game is in the flight scene"),
+            };
+            var handler = new RecordingLaunchHandler("career", _ => CommandResult.Ok());
+
+            var result = FlightOpsCommandProvider.HandleLaunch(actuator, KerbalX(), new object?[] { handler });
+
+            Assert.Equal(CommandErrorCode.WrongScene, result.ErrorCode);
+            Assert.Empty(handler.Offered);
+            Assert.Null(actuator.LastLaunchShipName);
+        }
+
+        [Fact]
+        public void AHandlerThatThrowsRefusesTheLaunchRatherThanFallingBackToTheCraftFile()
+        {
+            var actuator = new FakeFlightOpsActuator();
+            var handler = new RecordingLaunchHandler("career", _ => throw new InvalidOperationException("boom"));
+
+            var result = FlightOpsCommandProvider.HandleLaunch(actuator, KerbalX(), new object?[] { handler });
+
+            Assert.False(result.Success);
+            Assert.Equal(CommandErrorCode.ModeUnavailable, result.ErrorCode);
+            Assert.Null(actuator.LastLaunchShipName);
+        }
+
+        [Fact]
+        public void AnEmptySiteReachesAHandlerAsTheLaunchPad()
+        {
+            var actuator = new FakeFlightOpsActuator();
+            var handler = new RecordingLaunchHandler("career", _ => CommandResult.Ok());
+            var args = KerbalX();
+            args.Site = "";
+
+            FlightOpsCommandProvider.HandleLaunch(actuator, args, new object?[] { handler });
+
+            Assert.Equal("LaunchPad", Assert.Single(handler.Offered).Site);
         }
     }
 }

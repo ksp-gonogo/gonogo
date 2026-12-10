@@ -83,13 +83,21 @@ namespace Gonogo.KSP
         /// channel uplink is Healthy once it has registered without error.</summary>
         public UplinkHealth Health() => UplinkHealth.Healthy;
 
-        public void DeclareCapabilities(Kernel kernel) =>
+        public void DeclareCapabilities(Kernel kernel)
+        {
             kernel.RegisterCapability(new CapabilityDescriptor
             {
                 Id = SaveGuardCapability.Id,
                 Exclusive = false,
                 SpineCritical = false,
             });
+            kernel.RegisterCapability(new CapabilityDescriptor
+            {
+                Id = LaunchHandlerCapability.Id,
+                Exclusive = false,
+                SpineCritical = false,
+            });
+        }
 
         public void Register(IUplinkHost host)
         {
@@ -102,7 +110,7 @@ namespace Gonogo.KSP
             host.AddCommandHandler<SwitchVesselArgs, CommandResult>(FlightOpsCommandProvider.SwitchVesselCommand, args => Guarded(() => FlightOpsCommandProvider.HandleSwitchVessel(_actuator, args)));
             host.AddCommandHandler<object?, CommandResult>(FlightOpsCommandProvider.RecoverCommand, args => Guarded(() => FlightOpsCommandProvider.HandleRecover(_actuator, args)));
             host.AddCommandHandler<RecoverVesselArgs, CommandResult>(FlightOpsCommandProvider.RecoverVesselCommand, args => Guarded(() => FlightOpsCommandProvider.HandleRecoverVessel(_actuator, args)));
-            host.AddCommandHandler<LaunchArgs, CommandResult>(FlightOpsCommandProvider.LaunchCommand, args => Guarded(() => FlightOpsCommandProvider.HandleLaunch(_actuator, args)));
+            host.AddCommandHandler<LaunchArgs, CommandResult>(FlightOpsCommandProvider.LaunchCommand, args => Guarded(() => FlightOpsCommandProvider.HandleLaunch(_actuator, args, host.Kernel.Active(LaunchHandlerCapability.Id))));
             host.AddCommandHandler<LaunchEditorCraftArgs, CommandResult>(FlightOpsCommandProvider.LaunchEditorCraftCommand, args => Guarded(() => FlightOpsCommandProvider.HandleLaunchEditorCraft(_actuator, args)));
             host.AddCommandHandler<object?, CommandResult<SaveWritten>>(FlightOpsCommandProvider.QuicksaveCommand, args => FlightOpsCommandProvider.HandleQuicksave(_actuator, args));
             host.AddCommandHandler<QuickloadArgs, CommandResult<LoadScheduled>>(FlightOpsCommandProvider.QuickloadCommand, args => FlightOpsCommandProvider.HandleQuickload(_actuator, args));

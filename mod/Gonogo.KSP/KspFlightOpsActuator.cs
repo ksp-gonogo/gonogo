@@ -609,17 +609,10 @@ namespace Gonogo.KSP
         /// </summary>
         public CommandResult Launch(string shipName, EditorFacilityKind facility, string site, IReadOnlyList<string> crew)
         {
-            if (HighLogic.LoadedScene != GameScenes.SPACECENTER &&
-                HighLogic.LoadedScene != GameScenes.EDITOR)
+            var refusal = LaunchRefusal();
+            if (refusal != null)
             {
-                return CommandResult.Fail(
-                    CommandErrorCode.WrongScene, $"the game is in the {GameWords.Phrase(HighLogic.LoadedScene)} scene");
-            }
-
-            var leftover = RefuseLeftoverVessel();
-            if (leftover != null)
-            {
-                return leftover;
+                return refusal;
             }
 
             string facilityFolder;
@@ -705,7 +698,7 @@ namespace Gonogo.KSP
             // KSP's own launch tests, run before the craft is placed and before
             // the rollout cost is charged. See LaunchPreflight for the set, its
             // order, and which two of the ten are declared gates instead.
-            var refusal = LaunchPreflight.FirstRefusal(LaunchPreflight.CraftChecks(
+            var preflight = LaunchPreflight.FirstRefusal(LaunchPreflight.CraftChecks(
                 template,
                 manifest,
                 facility == EditorFacilityKind.Vab ? EditorFacility.VAB : EditorFacility.SPH,
@@ -713,9 +706,9 @@ namespace Gonogo.KSP
                 site,
                 crew?.Count ?? 0,
                 unavailableCrew));
-            if (refusal != null)
+            if (preflight != null)
             {
-                return refusal;
+                return preflight;
             }
 
             // Stock's affordability test prices the craft from its file, which leaves out
@@ -737,6 +730,19 @@ namespace Gonogo.KSP
             }
             return placed;
         }
+
+        public CommandResult? LaunchRefusal()
+        {
+            if (HighLogic.LoadedScene != GameScenes.SPACECENTER &&
+                HighLogic.LoadedScene != GameScenes.EDITOR)
+            {
+                return CommandResult.Fail(
+                    CommandErrorCode.WrongScene, $"the game is in the {GameWords.Phrase(HighLogic.LoadedScene)} scene");
+            }
+            return RefuseLeftoverVessel();
+        }
+
+        public void FollowLaunch() => LaunchWatchdog.Begin();
 
         /// <summary>
         /// Launches what the editor holds through <c>EditorLogic.launchVessel</c>,
