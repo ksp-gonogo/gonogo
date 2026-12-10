@@ -12,7 +12,7 @@ export const PACED_QUEUE_BYTES = 2 * 1024 * 1024;
 export const SMALL_QUEUE_BYTES = 3 * 1024 * 1024;
 /** A station is closed once this much of smaller messages waits here for its queue to clear, which is what the endpoint itself drops a station at. */
 export const HELD_LIMIT_BYTES = 4 * 1024 * 1024;
-/** The endpoint reports a station's queue every 500 ms when it has changed, so what was sent longer ago than this is either gone or in its last report. */
+/** The endpoint reports a station's queue every 500 ms when it has changed, so with a relay whose reports do not say how much it has taken, what was sent longer ago than this is taken as gone or in its last report. */
 export const QUEUE_REPORT_SETTLED_MS = 1_200;
 /** How often messages waiting on the station's queue look at it again. */
 const HELD_RETRY_MS = 100;
@@ -28,9 +28,13 @@ export class EndpointConnection extends FramedLink {
   /** Set when the endpoint reports the station's data channel open. */
   path: EndpointPath | null = null;
   private reportedQueue: number | null = null;
-  /* Frames handed to the endpoint that its last report cannot have counted, oldest first. */
-  private readonly unreported: { at: number; bytes: number }[] = [];
+  /* Frames handed to the endpoint that its last report cannot have counted, oldest first, each with the running total of bytes handed once it went. */
+  private readonly unreported: { at: number; bytes: number; upTo: number }[] =
+    [];
   private unreportedBytes = 0;
+  private handedBytes = 0;
+  /* Set once the endpoint's reports say how much it has taken, which then decides what a report has counted. */
+  private takenKnown = false;
   private readonly small: Uint8Array<ArrayBuffer>[] = [];
   private smallBytes = 0;
   private readonly paced: Uint8Array<ArrayBuffer>[] = [];
@@ -62,10 +66,22 @@ export class EndpointConnection extends FramedLink {
       : this.reportedQueue + this.smallBytes;
   }
 
-  set queuedBytes(bytes: number | null) {
+  /**
+   * Takes the endpoint's report of the station's queue. `taken` is every byte
+   * of the station's messages the endpoint had taken when it measured `bytes`,
+   * so what was handed over after that is still on its way and counts on top
+   * of the report. A relay that does not send it leaves those frames counted
+   * until QUEUE_REPORT_SETTLED_MS has passed.
+   */
+  reportQueue(bytes: number, taken?: number): void {
+    if (taken !== undefined) {
+      this.takenKnown = true;
+      while (this.unreported.length > 0 && this.unreported[0].upTo <= taken) {
+        this.unreportedBytes -= this.unreported[0].bytes;
+        this.unreported.shift();
+      }
+    }
     this.reportedQueue = bytes;
-    this.unreported.length = 0;
-    this.unreportedBytes = 0;
     this.sendHeld();
   }
 
@@ -102,7 +118,11 @@ export class EndpointConnection extends FramedLink {
   /** What the endpoint holds for the station as far as can be told: its last report and everything handed to it since. */
   private endpointHolds(): number {
     const settled = performance.now() - QUEUE_REPORT_SETTLED_MS;
-    while (this.unreported.length > 0 && this.unreported[0].at < settled) {
+    while (
+      !this.takenKnown &&
+      this.unreported.length > 0 &&
+      this.unreported[0].at < settled
+    ) {
       this.unreportedBytes -= this.unreported[0].bytes;
       this.unreported.shift();
     }
@@ -111,7 +131,12 @@ export class EndpointConnection extends FramedLink {
 
   private hand(frame: Uint8Array<ArrayBuffer>): void {
     this.sendTo(this.sid, frame);
-    this.unreported.push({ at: performance.now(), bytes: frame.byteLength });
+    this.handedBytes += frame.byteLength;
+    this.unreported.push({
+      at: performance.now(),
+      bytes: frame.byteLength,
+      upTo: this.handedBytes,
+    });
     this.unreportedBytes += frame.byteLength;
   }
 
@@ -210,6 +235,7 @@ interface ControlFrame {
   reason?: unknown;
   path?: unknown;
   bytes?: unknown;
+  taken?: unknown;
 }
 
 interface PendingJoin {
@@ -497,6 +523,7 @@ export class EndpointStations {
       reason: field("reason"),
       path: field("path"),
       bytes: field("bytes"),
+      taken: field("taken"),
       port: field("port"),
       publicIp: field("publicIp"),
       ahead: field("ahead"),
@@ -564,7 +591,12 @@ export class EndpointStations {
         return;
       case "queued": {
         const link = this.links.get(sid);
-        if (link && typeof f.bytes === "number") link.queuedBytes = f.bytes;
+        if (link && typeof f.bytes === "number") {
+          link.reportQueue(
+            f.bytes,
+            typeof f.taken === "number" ? f.taken : undefined,
+          );
+        }
         return;
       }
       case "close": {

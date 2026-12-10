@@ -575,6 +575,34 @@ func TestTheTabHearsAStationsQueueGrowAndDrain(t *testing.T) {
 	tb.nextQueued(t, func(bytes float64) bool { return bytes == 0 })
 }
 
+// A queue report counts every byte of the station's messages the endpoint has taken, so the tab can tell which of what it sent the report has seen.
+func TestAQueueReportSaysHowMuchOfTheStationsMessagesTheEndpointHasTaken(t *testing.T) {
+	_, url := startEndpoint(t, Config{MaxBuffered: 64 << 20})
+	tb := dialTab(t, url)
+	s := newStation(t)
+	join(t, tb, s, 1, "station-a")
+
+	chunk := make([]byte, 32<<10)
+	const chunks = 5
+	for i := 0; i < chunks; i++ {
+		tb.sendData(1, chunk)
+	}
+	want := float64(chunks * len(chunk))
+	for {
+		m := tb.nextQueued(t, func(float64) bool { return true })
+		taken, ok := m["taken"].(float64)
+		if !ok {
+			t.Fatalf("queue report without taken: %v", m)
+		}
+		if taken > want {
+			t.Fatalf("taken %v is more than the %v bytes sent", taken, want)
+		}
+		if taken == want {
+			return
+		}
+	}
+}
+
 // nextQueued returns the next queue report whose bytes satisfy match, skipping any that do not.
 func (tb *fakeTab) nextQueued(t *testing.T, match func(float64) bool) map[string]any {
 	t.Helper()

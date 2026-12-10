@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -69,6 +70,8 @@ type controlFrame struct {
 	Port     int    `json:"port,omitempty"`
 	// Bytes is how much waits to go out to the station, on a queued frame only.
 	Bytes *uint64 `json:"bytes,omitempty"`
+	// Taken, on a queued frame, is every byte of the station's messages the endpoint has taken from the tab, counted before Bytes was measured.
+	Taken *uint64 `json:"taken,omitempty"`
 	// Ahead, on the status frame, says the endpoint reads aheadBit on a data frame's session id.
 	Ahead bool `json:"ahead,omitempty"`
 }
@@ -98,6 +101,10 @@ type session struct {
 	announced sync.Once
 	// reported is the queue last reported to the tab, which starts at nothing.
 	reported uint64
+	// taken counts the bytes of every message frame queued for the station, the ahead ones apart.
+	taken atomic.Uint64
+	// reportedTaken is taken as last reported to the tab.
+	reportedTaken uint64
 }
 
 // tab is the main screen's control socket. Writes are serialised because gorilla allows one writer.
@@ -333,12 +340,14 @@ func (e *Endpoint) reportQueues(stop <-chan struct{}) {
 			if !s.open || s.dc == nil {
 				continue
 			}
+			taken := s.taken.Load()
 			bytes := s.dc.BufferedAmount() + s.link.held()
-			if bytes == s.reported {
+			if bytes == s.reported && taken == s.reportedTaken {
 				continue
 			}
 			s.reported = bytes
-			changed[s] = controlFrame{Type: "queued", Sid: sid, Bytes: &bytes}
+			s.reportedTaken = taken
+			changed[s] = controlFrame{Type: "queued", Sid: sid, Bytes: &bytes, Taken: &taken}
 		}
 		e.mu.Unlock()
 		for s, f := range changed {
@@ -464,6 +473,7 @@ func (e *Endpoint) forward(frame []byte) {
 		return
 	}
 	s.link.send(frame[4:])
+	s.taken.Add(uint64(len(frame) - 4))
 }
 
 // closeDrained gives what the station has already been sent a moment to go out before the connection closes.

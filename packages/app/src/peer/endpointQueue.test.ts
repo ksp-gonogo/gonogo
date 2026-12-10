@@ -13,10 +13,15 @@ const TICK_MS = 10;
  * The relay's endpoint as one station's link sees it: what the main screen
  * hands it waits in a buffer that drains at the link's rate, the main screen is
  * told the buffer every 500 ms when it has changed, and a frame arriving while
- * more than 4 MiB waits closes the station as too far behind.
+ * more than 4 MiB waits closes the station as too far behind. A frame reaches
+ * the endpoint `transitMs` after it is handed over, as it does while the main
+ * screen's socket to the relay is busy, so a report can miss frames already
+ * on their way. Each report carries every byte the endpoint has taken from
+ * the main screen.
  */
-function endpointModel(linkBytesPerSecond: number) {
+function endpointModel(linkBytesPerSecond: number, transitMs = 0) {
   let buffered = 0;
+  let taken = 0;
   let reported = 0;
   let peak = 0;
   let dropped: number | null = null;
@@ -26,19 +31,24 @@ function endpointModel(linkBytesPerSecond: number) {
     "station-a",
     1,
     (_sid, frame) => {
-      if (dropped !== null) return;
-      if (buffered > ENDPOINT_MAX_BUFFERED) {
-        dropped = performance.now();
-        conn.markClosed();
-        return;
-      }
-      buffered += frame.byteLength;
-      peak = Math.max(peak, buffered);
-      const message = reader.push(frame);
-      if (message !== undefined) received.push(message);
+      if (transitMs === 0) arrive(frame);
+      else setTimeout(() => arrive(frame), transitMs);
     },
     () => {},
   );
+  function arrive(frame: Uint8Array) {
+    if (dropped !== null) return;
+    if (buffered > ENDPOINT_MAX_BUFFERED) {
+      dropped = performance.now();
+      conn.markClosed();
+      return;
+    }
+    buffered += frame.byteLength;
+    taken += frame.byteLength;
+    peak = Math.max(peak, buffered);
+    const message = reader.push(frame);
+    if (message !== undefined) received.push(message);
+  }
   conn.markOpen("lan");
   const drain = setInterval(() => {
     buffered = Math.max(0, buffered - (linkBytesPerSecond * TICK_MS) / 1000);
@@ -47,7 +57,7 @@ function endpointModel(linkBytesPerSecond: number) {
     const bytes = Math.round(buffered);
     if (dropped !== null || bytes === reported) return;
     reported = bytes;
-    conn.queuedBytes = bytes;
+    conn.reportQueue(bytes, taken);
   }, ENDPOINT_REPORT_MS);
   return {
     conn,
@@ -132,6 +142,32 @@ describe("what the main screen hands the relay's endpoint for one station", () =
         .filter((m) => m.topic === "vessel.parts")
         .map((m) => m.n),
     ).toEqual(Array.from({ length: 47 }, (_, n) => n));
+    endpoint.stop();
+  });
+
+  it("never passes what the endpoint drops a station at when a join's burst meets a link its live stream already fills and frames take time to reach it", async () => {
+    const endpoint = endpointModel(400_000, 400);
+    const burst = [
+      ...Array.from({ length: 40 }, (_, n) =>
+        frameOf("vessel.parts", n, 96_000),
+      ),
+      frameOf("planning.share", 0, 921_693),
+    ];
+    let live = 0;
+    const flight = setInterval(() => {
+      for (let n = 0; n < 2; n++)
+        endpoint.conn.send(frameOf("vessel.flight", live++, 20_000));
+    }, 100);
+
+    await vi.advanceTimersByTimeAsync(1_490);
+    for (const message of burst) endpoint.conn.send(message);
+    await vi.advanceTimersByTimeAsync(10_000);
+    clearInterval(flight);
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(endpoint.droppedAt()).toBeNull();
+    expect(endpoint.peak()).toBeLessThan(ENDPOINT_MAX_BUFFERED);
+    expect(endpoint.received).toHaveLength(burst.length + live);
     endpoint.stop();
   });
 

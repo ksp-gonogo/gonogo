@@ -285,13 +285,31 @@ describe("the main screen's endpoint socket", () => {
 
       for (let reported = 1; read().length < 2 && reported < 20; reported++) {
         const before = sentBytes();
-        endpoint.send({ type: "queued", sid, bytes: reported % 2 });
+        endpoint.send({
+          type: "queued",
+          sid,
+          bytes: reported % 2,
+          taken: sentBytes(),
+        });
         await vi.waitFor(() => expect(sentBytes()).toBeGreaterThan(before));
       }
 
       const [ping, whole] = read() as [unknown, { map: Uint8Array }];
       expect(ping).toEqual({ type: "ping" });
       expect(whole.map.byteLength).toBe(9_000_000);
+      stations.stop();
+    });
+
+    it("counts what was sent since a report that does not say how much the endpoint has taken", async () => {
+      const { endpoint, stations, conn, sid, sentBytes } = await openStation();
+
+      conn.send({ type: "map", map: new Uint8Array(9_000_000) });
+      await vi.waitFor(() => expect(sentBytes()).toBeGreaterThan(0));
+      const before = sentBytes();
+      endpoint.send({ type: "queued", sid, bytes: 0 });
+      await vi.waitFor(() => expect(conn.queuedBytes).toBe(0));
+
+      expect(sentBytes()).toBe(before);
       stations.stop();
     });
 
