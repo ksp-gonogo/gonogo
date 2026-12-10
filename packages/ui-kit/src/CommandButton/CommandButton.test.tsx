@@ -1444,53 +1444,6 @@ describe("CommandButton: the blocked phase, for an instant command", () => {
   });
 });
 
-describe("CommandButton: an advisory gate", () => {
-  const advisoryGate = {
-    blocked: false,
-    advisory: true,
-    errorCode: CommandErrorCode.NotClearToProceed,
-    detail: "Jebediah Kerman has no proficiency training for the Mk1 Pod",
-  };
-
-  it("sends the press on an instant command, which a blocked gate would stop", async () => {
-    const user = userEvent.setup();
-    const send = vi.fn(() => Promise.resolve(OK));
-    render(
-      <Button
-        command={makeHandle(send, { gate: advisoryGate, gateStopsPress: true })}
-        variant="ghost"
-      >
-        Launch
-      </Button>,
-    );
-
-    await user.click(screen.getByRole("button"));
-
-    expect(send).toHaveBeenCalledOnce();
-  });
-
-  it("stays live with the reason as its tip, without saying the game will refuse it", () => {
-    render(
-      <Button
-        command={makeHandle(() => Promise.resolve(OK), {
-          gate: advisoryGate,
-          gateStopsPress: true,
-        }).with(undefined, { label: "Launch Kerbal I" })}
-        variant="ghost"
-      >
-        Launch
-      </Button>,
-    );
-
-    const button = screen.getByRole("button");
-    expect(button).not.toHaveAttribute("aria-disabled");
-    expect(button).toHaveAttribute("data-predicted", "at-risk");
-    expect(button).toHaveAccessibleDescription(
-      "Launch Kerbal I: Jebediah Kerman has no proficiency training for the Mk1 Pod.",
-    );
-  });
-});
-
 describe("CommandButton: the advised phase, for a delayed command", () => {
   const advisedGate = {
     blocked: true,

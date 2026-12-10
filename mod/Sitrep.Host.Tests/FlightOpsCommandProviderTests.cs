@@ -484,50 +484,5 @@ namespace Sitrep.Host.Tests
 
             Assert.Equal("LaunchPad", Assert.Single(handler.Offered).Site);
         }
-
-        private sealed class QuotingLaunchHandler : ILaunchHandler, ILaunchCostQuote
-        {
-            private readonly Func<string, string, double?> _quote;
-
-            public QuotingLaunchHandler(Func<string, string, double?> quote) => _quote = quote;
-
-            public string ProviderId => "career";
-
-            public CommandResult? TryLaunch(LaunchRequest request) => null;
-
-            public double? LaunchCost(string shipName, string facility) => _quote(shipName, facility);
-        }
-
-        [Fact]
-        public void AHandlerThatQuotesALaunchItPaidForPricesItAtNothing()
-        {
-            var handler = new QuotingLaunchHandler((ship, facility) => ship == "Kerbal X" && facility == "VAB" ? 0 : (double?)null);
-
-            Assert.Equal(0, FlightOpsCommandProvider.QuotedLaunchCost(new object?[] { handler }, "Kerbal X", "VAB"));
-            Assert.Null(FlightOpsCommandProvider.QuotedLaunchCost(new object?[] { handler }, "Kerbal Y", "VAB"));
-        }
-
-        [Fact]
-        public void AHandlerWithNoQuoteLeavesTheCraftCostToStand()
-        {
-            var handler = new RecordingLaunchHandler("career", _ => CommandResult.Ok());
-
-            Assert.Null(FlightOpsCommandProvider.QuotedLaunchCost(new object?[] { handler }, "Kerbal X", "VAB"));
-            Assert.Null(FlightOpsCommandProvider.QuotedLaunchCost(null, "Kerbal X", "VAB"));
-        }
-
-        [Fact]
-        public void TheFirstHandlerThatQuotesAFigureIsTheOnePublished()
-        {
-            var declines = new QuotingLaunchHandler((_, _) => null);
-            var throws = new QuotingLaunchHandler((_, _) => throw new InvalidOperationException("boom"));
-            var nonsense = new QuotingLaunchHandler((_, _) => double.NaN);
-            var negative = new QuotingLaunchHandler((_, _) => -5);
-            var quotes = new QuotingLaunchHandler((_, _) => 1200);
-            var later = new QuotingLaunchHandler((_, _) => 7);
-
-            Assert.Equal(1200, FlightOpsCommandProvider.QuotedLaunchCost(
-                new object?[] { declines, throws, nonsense, negative, quotes, later }, "Kerbal X", "VAB"));
-        }
     }
 }

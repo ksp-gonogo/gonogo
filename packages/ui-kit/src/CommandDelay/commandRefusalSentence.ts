@@ -179,16 +179,7 @@ export function commandAdviceSentence(gate: CommandRefusalLike): string {
   return sentence(gate, "likely to be refused");
 }
 
-/**
- * The sentence for a command whose advisory requirement is not met, which the
- * game does not enforce: "Launch Kerbal X: Jebediah Kerman has no proficiency
- * training for the Mk1 Pod." Used by a command control for its tip.
- */
-export function commandAdvisorySentence(gate: CommandRefusalLike): string {
-  return sentence(gate, null);
-}
-
-function sentence(refusal: CommandRefusalLike, verb: string | null): string {
+function sentence(refusal: CommandRefusalLike, verb: string): string {
   const subject = commandRefusalSubject(refusal);
   const clause =
     (refusal.breach ? comparison(refusal.errorCode, refusal.breach) : null) ??
@@ -199,11 +190,6 @@ function sentence(refusal: CommandRefusalLike, verb: string | null): string {
     // An id nothing declares is not prose, but it beats a bare "refused." with nothing after it.
     refusal.reason ??
     refusal.errorCode;
-  if (verb === null) {
-    return subject
-      ? `${subject}: ${clause}.`
-      : `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
-  }
   return subject
     ? `${subject} ${verb}: ${clause}.`
     : `${verb.charAt(0).toUpperCase()}${verb.slice(1)}: ${clause}.`;

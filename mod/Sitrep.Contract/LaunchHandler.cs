@@ -46,34 +46,6 @@ namespace Sitrep.Contract
     }
 
     /// <summary>
-    /// What an <see cref="ILaunchHandler"/> charges for a launch it would
-    /// perform, so the saved craft list shows that figure in place of the craft
-    /// file's cost. Useful where a mod has already charged for the vehicle, such
-    /// as a career mod whose vessels are paid for while they are built, so a
-    /// launch costs nothing. Implement it on the same provider that implements
-    /// <see cref="ILaunchHandler"/>; it is optional, and a handler without it
-    /// leaves the craft file's cost standing.
-    ///
-    /// <para>Handlers are asked in resolution order, and the first one that
-    /// returns a figure is the one published. Called on the main thread at
-    /// every capture of the saved craft list, so it reads only, and quickly. A
-    /// throw is read as no figure.</para>
-    /// </summary>
-    /// <category>Host and Kernel</category>
-    public interface ILaunchCostQuote
-    {
-        /// <summary>
-        /// The funds the launch of <paramref name="shipName"/> from
-        /// <paramref name="facility"/> would charge, or <c>null</c> when this
-        /// handler would not perform that launch.
-        /// </summary>
-        /// <param name="shipName">The craft, as <see cref="LaunchRequest.ShipName"/> names it.</param>
-        /// <param name="facility">The facility it was designed in: <c>"VAB"</c> or <c>"SPH"</c>.</param>
-        /// <returns>Funds, zero or more, or <c>null</c> to leave the craft to the next handler.</returns>
-        double? LaunchCost(string shipName, string facility);
-    }
-
-    /// <summary>
     /// One <c>ksp.launch</c> as an <see cref="ILaunchHandler"/> receives it, with
     /// its arguments already checked and normalised.
     /// </summary>

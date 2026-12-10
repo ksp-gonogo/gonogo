@@ -30,7 +30,6 @@ import { commandOutcomes } from "../CommandDelay/commandOutcomes";
 import {
   type CommandRefusalLike,
   commandAdviceSentence,
-  commandAdvisorySentence,
   commandGateSentence,
   commandRefusalSentence,
 } from "../CommandDelay/commandRefusalSentence";
@@ -151,12 +150,6 @@ export interface CommandGateLike extends CommandRefusalLike {
    * `data-gate` to say so.
    */
   undetermined?: boolean;
-  /**
-   * An advisory requirement is not met: a mod's own rule the game does not
-   * enforce. The control stays pressable at any delay, with a warning edge and
-   * the reason as its tip. Never set with `blocked`.
-   */
-  advisory?: boolean;
 }
 
 /**
@@ -592,8 +585,7 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
   const gateBlocks =
     (gate?.blocked === true && stopsOnGate) || callerBlocked !== null;
   const gateAdvises =
-    ((gate?.blocked === true && !stopsOnGate) || gate?.advisory === true) &&
-    toggleBlocked === null;
+    gate?.blocked === true && !stopsOnGate && toggleBlocked === null;
 
   // A late reply must not set state after unmount or overwrite a newer dispatch's outcome.
   const mountedRef = useRef(true);
@@ -995,7 +987,7 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
     effectivePhase === "blocked" || toggleBlocked !== null
       ? null
       : gateAdvises && gate
-        ? (gate.advisory ? commandAdvisorySentence : commandAdviceSentence)({
+        ? commandAdviceSentence({
             ...gate,
             label: gate.label ?? commandLabel,
             args: gate.args ?? args,

@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.14.0
+  version: 52.13.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 102 commands it sends, each with its payload and what it
@@ -21840,12 +21840,6 @@ components:
             `GateOutcome.Abstain` because nothing further the caller supplies will
             resolve it, and distinct from `GateOutcome.Pass` because an unreadable limit
             is not the same as no limit.
-        - const: 4
-          title: Advise
-          description: |-
-            Nothing blocks this, but an advisory requirement is not met. The command is
-            sent when pressed at any delay; the verdict's error code and detail say what
-            is not met, for the control to show beside it.
     GateVerdict:
       type: object
       description: |-
@@ -26878,9 +26872,8 @@ components:
             - "null"
           x-sitrep-unit: funds
           description: |-
-            Funds needed before this can launch: the full craft cost
-            (`CraftProfileInfo.totalCost`), or what a mod that performs this launch
-            charges for it, which is zero for a vehicle it has already paid for.
+            Funds needed before this can launch, the full craft cost
+            (`CraftProfileInfo.totalCost`).
         missingParts:
           type:
             - array

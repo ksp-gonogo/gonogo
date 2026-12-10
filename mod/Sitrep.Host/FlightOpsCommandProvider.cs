@@ -177,42 +177,6 @@ namespace Sitrep.Host
             return actuator.Launch(args.ShipName, facility, args.Site, crew);
         }
 
-        /// <summary>
-        /// The funds the first <see cref="ILaunchCostQuote"/> among
-        /// <paramref name="handlers"/> says the launch of
-        /// <paramref name="shipName"/> charges, or null when none answers and
-        /// the craft file's own cost stands. A handler that throws gives no
-        /// figure, and a negative or non-finite one is not a price.
-        /// </summary>
-        public static double? QuotedLaunchCost(IEnumerable<object?>? handlers, string shipName, string facility)
-        {
-            if (handlers == null)
-            {
-                return null;
-            }
-            foreach (var active in handlers)
-            {
-                if (!(active is ILaunchCostQuote quote))
-                {
-                    continue;
-                }
-                double? cost;
-                try
-                {
-                    cost = quote.LaunchCost(shipName, facility);
-                }
-                catch (Exception)
-                {
-                    continue;
-                }
-                if (cost is double value && !double.IsNaN(value) && !double.IsInfinity(value) && value >= 0)
-                {
-                    return value;
-                }
-            }
-            return null;
-        }
-
         private static CommandResult? OfferLaunch(IFlightOpsActuator actuator, IEnumerable<object?> handlers, LaunchRequest request)
         {
             CommandResult? refusal = null;
