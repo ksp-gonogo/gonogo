@@ -58,7 +58,16 @@ uplink-tools deps verify-ckan [options]
                 its verdict is green, red, or unverified: every check passed
                 and none of them touched the new bytes, as for a mod the C#
                 reaches by reflection. Exits 0 green, 1 red, 3 unverified, 2
-                when the bump could not be applied
+                when the bump could not be applied.
+                Every mod's release archive is laid over the GameData the
+                build and mod-tests read, and mod-tests run with
+                GONOGO_RELEASE_UNDER_TEST set to the version moved to and,
+                once the archive is in place, GONOGO_COMPAT_REQUIRED=1. A
+                mod-tests source that names GONOGO_COMPAT_REQUIRED marks a
+                compatibility test that opens the release, and the bump is red
+                when that release could not be put in front of it; one that
+                names GONOGO_RELEASE_UNDER_TEST marks a version guard checked
+                against the version's name
   deps pin-ckan write mod.ckanVersion: the pinned version in the spelling
                 CKAN lists it, with its epoch and leading v, which is what a
                 relationship's min_version has to carry. It refuses, naming
@@ -74,11 +83,14 @@ uplink-tools deps verify-ckan [options]
   --gonogo latest|rc    the npm dist-tag gonogo's own packages are read on
                         (default latest)
   --include-prerelease  let a prerelease be the newest release
+  --ckan-testing        read only CKAN, and on it the newest testing release
+                        rather than the newest stable one. A bump to it may be
+                        a prerelease
   --to <version>        bump: move the one dependency to this version
-  --gamedata <dir>      bump: the GameData folder a compile-bound mod is built
+  --gamedata <dir>      bump: the GameData folder the mod is built and tested
                         against (default: the KspGameData environment
                         variable). The release archive is laid over a copy of
-                        it for the build, and the folder itself is never written
+                        it, and the folder itself is never written
   --reference-out <dir> bump: also copy the downloaded release of each bumped
                         mod here, as GameData folders, for a reference set that
                         is kept apart from the Uplink
@@ -144,7 +156,7 @@ export async function deps(
         "--result",
         "--skip",
       ],
-      switches: ["--json", "--include-prerelease"],
+      switches: ["--json", "--include-prerelease", "--ckan-testing"],
       positionals: sub === "bump" ? 64 : 0,
     },
   );
@@ -164,6 +176,7 @@ export async function deps(
     http,
     gonogo: gonogo as "latest" | "rc",
     includePrerelease: switches.has("--include-prerelease"),
+    ckanTesting: switches.has("--ckan-testing"),
   };
 
   if (sub === "pin-ckan") return pinCkan(uplinkDir, http);

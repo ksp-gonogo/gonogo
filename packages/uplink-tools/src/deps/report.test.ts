@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordedHttp } from "./recorded";
+import { RECORDED_ROUTES, recordedHttp } from "./recorded";
 import { buildReport, reportExit, reportJson, reportTable } from "./report";
 import { uplinkOn } from "./uplink-on";
 
@@ -20,7 +20,68 @@ const ex1 = (
   },
 });
 
+const CKAN_RAW = "https://raw.githubusercontent.com/KSP-CKAN/CKAN-meta/master";
+
+/** Example-1 with a testing release, 22.1, above its newest stable one. */
+const withTesting = {
+  ...RECORDED_ROUTES,
+  "https://api.github.com/repos/KSP-CKAN/CKAN-meta/contents/Example-1": [
+    { name: "Example-1-v4.8.1.0.ckan" },
+    { name: "Example-1-v22.1.ckan" },
+  ],
+  [`${CKAN_RAW}/Example-1/Example-1-v22.1.ckan`]: {
+    identifier: "Example-1",
+    version: "v22.1",
+    release_status: "testing",
+  },
+};
+
 describe("buildReport", () => {
+  it("reads CKAN's stable and testing releases separately", async () => {
+    const uplinkDir = uplinkOn(ex1("4.8.1.0"));
+    const stable = await buildReport({
+      uplinkDir,
+      http: recordedHttp(withTesting),
+    });
+    expect(stable.dependencies[0]).toMatchObject({
+      newest: "4.8.1.0",
+      state: "current",
+    });
+
+    const testing = await buildReport({
+      uplinkDir,
+      http: recordedHttp(withTesting),
+      ckanTesting: true,
+    });
+    expect(testing.dependencies[0]).toMatchObject({
+      newest: "22.1",
+      channel: "ckan Example-1",
+      state: "behind",
+    });
+    expect(testing.dependencies[0].channels.map((c) => c.channel)).toEqual([
+      "ckan Example-1",
+    ]);
+    expect(reportExit(testing)).toBe(10);
+  });
+
+  it("is current on the testing channel when CKAN lists no testing release", async () => {
+    const report = await buildReport({
+      uplinkDir: uplinkOn(ex1("4.8.1.0")),
+      http: recordedHttp({
+        ...withTesting,
+        "https://api.github.com/repos/KSP-CKAN/CKAN-meta/contents/Example-1": [
+          { name: "Example-1-v4.8.1.0.ckan" },
+        ],
+      }),
+      ckanTesting: true,
+    });
+    expect(report.dependencies[0]).toMatchObject({ state: "current" });
+    expect(report.dependencies[0].channels[0].skipped).toBe(
+      "none of its newest entries is a testing release",
+    );
+    expect(reportExit(report)).toBe(0);
+  });
+
   it("reads a pin behind two channels that agree", async () => {
     const report = await buildReport({
       uplinkDir: uplinkOn(ex1("4.7.0.0")),

@@ -64,6 +64,12 @@ export interface ReportOptions {
   /** The npm dist-tag gonogo's own packages are followed on. */
   gonogo?: "latest" | "rc";
   includePrerelease?: boolean;
+  /**
+   * Read only the CKAN channels, and on each the newest `testing` release.
+   * A dependency with no CKAN channel is unwatched, and one whose CKAN lists no
+   * testing release newer than its pin is current.
+   */
+  ckanTesting?: boolean;
 }
 
 export const GONOGO_PACKAGES = [
@@ -192,14 +198,26 @@ async function watch(
   http: Http,
   options: ReportOptions,
 ): Promise<Dependency> {
+  const read = options.ckanTesting
+    ? declared.filter((channel) => "ckan" in channel)
+    : declared;
   const channels = await Promise.all(
-    declared.map((channel) =>
+    read.map((channel) =>
       readChannel(channel, http, {
         includePrerelease: options.includePrerelease,
+        ckanTesting: options.ckanTesting,
       }),
     ),
   );
-  const { state, answer } = judge(base.pinned, channels, declared);
+  let { state, answer } = judge(base.pinned, channels, read);
+  if (
+    options.ckanTesting &&
+    read.length > 0 &&
+    state === "unwatched" &&
+    base.pinned !== null
+  ) {
+    state = "current";
+  }
   return {
     ...base,
     state,

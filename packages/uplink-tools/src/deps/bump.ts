@@ -35,6 +35,7 @@ import {
 import { isPrerelease } from "./version";
 
 export type CheckName =
+  | "reference"
   | "codegen"
   | "check"
   | "typecheck"
@@ -43,6 +44,7 @@ export type CheckName =
   | "mod-tests"
   | "docs";
 
+/** The checks `--skip` may leave out. `reference` is not one of them: it only ever reports a release that could not be put in front of the tests. */
 export const CHECK_NAMES: readonly CheckName[] = [
   "codegen",
   "check",
@@ -180,8 +182,10 @@ function chooseTargets(
 /**
  * Downloads the release archive a mod's channel names and unpacks it. The files
  * are copied to `referenceOut` when one is given, and laid over a copy of
- * `gamedata` when the mod is compiled against, which is what the build then
- * reads. The folder passed in is never written.
+ * `gamedata`, which is what the build and the tests then read. A mod reached by
+ * reflection is laid over an empty GameData when no `gamedata` is given, so its
+ * compatibility tests still find the release. The folder passed in is never
+ * written.
  */
 async function fetchReference(
   target: Dependency,
@@ -189,11 +193,12 @@ async function fetchReference(
   scratch: string,
   http: Http,
   run: Runner,
-): Promise<{ gamedata?: string; note: string }> {
+): Promise<{ gamedata?: string; laid: boolean; note: string }> {
   const download = target.answer?.download;
   if (!download) {
     return {
       gamedata: where.gamedata,
+      laid: false,
       note: "unavailable: the channel names no archive to download",
     };
   }
@@ -208,6 +213,7 @@ async function fetchReference(
   if (unzipped.status !== 0) {
     return {
       gamedata: where.gamedata,
+      laid: false,
       note: `unavailable: ${download} did not unpack`,
     };
   }
@@ -222,17 +228,57 @@ async function fetchReference(
       });
     }
   }
-  let gamedata = where.gamedata;
-  if (gamedata && target.binds === "compile") {
-    const layered = join(scratch, "GameData");
-    cpSync(gamedata, layered, { recursive: true });
-    for (const entry of readdirSync(root)) {
-      cpSync(join(root, entry), join(layered, entry), { recursive: true });
-    }
-    gamedata = layered;
+  const note = `downloaded ${download}`;
+  if (!where.gamedata && target.binds === "compile") {
+    return { gamedata: where.gamedata, laid: false, note };
   }
-  return { gamedata, note: `downloaded ${download}` };
+  const layered = join(scratch, "GameData");
+  if (where.gamedata && resolve(where.gamedata) !== layered) {
+    cpSync(where.gamedata, layered, { recursive: true });
+  }
+  mkdirSync(layered, { recursive: true });
+  for (const entry of readdirSync(root)) {
+    cpSync(join(root, entry), join(layered, entry), { recursive: true });
+  }
+  return { gamedata: layered, laid: true, note };
 }
+
+/**
+ * The switches an Uplink's tests read to check the release a bump moves to,
+ * found by name in its `mod-tests` sources.
+ *
+ * `GONOGO_COMPAT_REQUIRED` marks a test that opens the release from the
+ * GameData it was built against and fails, rather than skipping, when the
+ * release is not there. `GONOGO_RELEASE_UNDER_TEST` marks a test that checks
+ * the release's own version string, for a guard that recognises releases by
+ * name.
+ */
+export function releaseTestsOf(uplinkDir: string): {
+  installed: boolean;
+  named: boolean;
+} {
+  const found = { installed: false, named: false };
+  const walk = (dir: string) => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (entry.name !== "bin" && entry.name !== "obj") {
+          walk(join(dir, entry.name));
+        }
+        continue;
+      }
+      if (!entry.name.endsWith(".cs")) continue;
+      const text = readFileSync(join(dir, entry.name), "utf8");
+      if (text.includes(COMPAT_REQUIRED)) found.installed = true;
+      if (text.includes(RELEASE_UNDER_TEST)) found.named = true;
+    }
+  };
+  walk(join(uplinkDir, "mod-tests"));
+  return found;
+}
+
+export const COMPAT_REQUIRED = "GONOGO_COMPAT_REQUIRED";
+export const RELEASE_UNDER_TEST = "GONOGO_RELEASE_UNDER_TEST";
 
 function outcomeOf(
   name: CheckName,
@@ -286,7 +332,7 @@ export async function bumpDependencies(
     const version = options.to ?? target.newest;
     if (!version)
       throw new BumpError(`${target.name} has no newest release to move to`);
-    if (isPrerelease(version)) {
+    if (isPrerelease(version) && !options.ckanTesting) {
       throw new BumpError(
         `${version} is a prerelease. A prerelease is never a pin on main; try one on staging by editing the pin by hand.`,
       );
@@ -409,6 +455,8 @@ export async function bumpDependencies(
 
   const scratch = mkdtempSync(join(tmpdir(), "uplink-deps-"));
   let gamedata = options.gamedata ?? process.env.KspGameData;
+  const laid = new Set<string>();
+  const releaseTests = releaseTestsOf(uplinkDir);
   try {
     for (const target of targets) {
       if (target.kind !== "mod") continue;
@@ -418,7 +466,6 @@ export async function bumpDependencies(
           "unavailable: no GameData to build against; pass --gamedata";
         continue;
       }
-      if (!compiles && !options.referenceOut) continue;
       try {
         const fetched = await fetchReference(
           target,
@@ -431,6 +478,7 @@ export async function bumpDependencies(
           run,
         );
         gamedata = fetched.gamedata;
+        if (fetched.laid) laid.add(target.name);
         result.reference[target.name] = fetched.note;
       } catch (err) {
         result.reference[target.name] =
@@ -452,7 +500,21 @@ export async function bumpDependencies(
     const modProject = csprojIn(join(uplinkDir, "mod"));
     const testProject = csprojIn(join(uplinkDir, "mod-tests"));
     const hasCodegen = readJsonFile(uplinkFile).codegen !== undefined;
-    const env = gamedata ? { KspGameData: gamedata } : undefined;
+    const modTarget = targets.find((t) => t.kind === "mod");
+    const env: NodeJS.ProcessEnv = {
+      ...(gamedata ? { KspGameData: gamedata, KSP_GAMEDATA: gamedata } : {}),
+      ...(modTarget ? { [RELEASE_UNDER_TEST]: versionOf(modTarget) } : {}),
+      ...(laid.size > 0 ? { [COMPAT_REQUIRED]: "1" } : {}),
+    };
+    for (const target of targets) {
+      if (target.kind !== "mod" || !releaseTests.installed) continue;
+      if (laid.has(target.name)) continue;
+      result.checks.push({
+        name: "reference",
+        status: "fail",
+        excerpt: `${target.name} ${versionOf(target)} could not be put in front of this Uplink's compatibility tests (${result.reference[target.name] ?? "not downloaded"}), so they did not run against it`,
+      });
+    }
     const dotnetProps = gamedata ? [`-p:KspGameData=${gamedata}`] : [];
     const needsGamedata = targets.some(
       (t) => t.kind === "mod" && t.binds === "compile",
@@ -565,6 +627,16 @@ export async function bumpDependencies(
         (passed("typecheck") || passed("tests"))
       ) {
         ran.push("types and tests");
+      }
+      if (
+        passed("mod-tests") &&
+        releaseTests.installed &&
+        laid.has(target.name)
+      ) {
+        ran.push("compatibility tests");
+      }
+      if (passed("mod-tests") && releaseTests.named) {
+        ran.push("version guard");
       }
     }
     const to = options.to ?? target.newest;

@@ -86,6 +86,12 @@ export interface Http {
 
 export interface ReadOptions {
   includePrerelease?: boolean;
+  /**
+   * Read CKAN's `testing` releases instead of its stable ones: the newest entry
+   * whose `release_status` is `testing`, or a skip when its newest entries hold
+   * none.
+   */
+  ckanTesting?: boolean;
 }
 
 const KINDS = ["ckan", "github", "githubTags", "spacedock", "npm"] as const;
@@ -386,7 +392,12 @@ async function readCkan(
   for (const { file } of entries.slice(0, CKAN_CANDIDATES)) {
     const entry = await ckanEntry(channel, file, http);
     const status = str(entry.release_status) ?? "stable";
-    if (status !== "stable" && !options.includePrerelease) continue;
+    if (
+      options.ckanTesting
+        ? status !== "testing"
+        : status !== "stable" && !options.includePrerelease
+    )
+      continue;
     const version = str(entry.version);
     if (!version) return fail(channel, `${file} carries no version`);
     const download = Array.isArray(entry.download)
@@ -400,8 +411,12 @@ async function readCkan(
       download: str(download),
     };
   }
+  if (options.ckanTesting) throw new NoTestingRelease();
   return fail(channel, "none of its newest entries is a stable release");
 }
+
+/** CKAN lists no testing release among a mod's newest entries, which is the usual state and not an error. */
+class NoTestingRelease extends Error {}
 
 /** CKAN's refusal to pick one spelling: no entry matches the pin, or several do. */
 export class CkanSpellingError extends Error {}
@@ -479,6 +494,7 @@ export async function readChannel(
     const answer = await readAny(channel, http, options);
     if (
       !options.includePrerelease &&
+      !options.ckanTesting &&
       !("npm" in channel) &&
       !answer.order &&
       isPrerelease(answer.version)
@@ -490,6 +506,12 @@ export async function readChannel(
     }
     return { channel: label, answer };
   } catch (err) {
+    if (err instanceof NoTestingRelease) {
+      return {
+        channel: label,
+        skipped: "none of its newest entries is a testing release",
+      };
+    }
     const message = err instanceof Error ? err.message : String(err);
     return {
       channel: label,
