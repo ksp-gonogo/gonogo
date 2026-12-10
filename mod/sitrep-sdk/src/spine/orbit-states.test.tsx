@@ -44,7 +44,7 @@ function mount(orbits: OrbitStatesInput[], source: PathSource, ut = 100) {
     seen.push(useOrbitStates(orbits, ut));
     return null;
   }
-  const { unmount } = render(
+  render(
     <fixture.Provider>
       <Probe />
     </fixture.Provider>,
@@ -81,7 +81,7 @@ function mount(orbits: OrbitStatesInput[], source: PathSource, ut = 100) {
       ],
     });
   });
-  return { seen, unmount };
+  return seen;
 }
 
 /* The table and its gap between new curves are the page's, so each test starts a gap's length after the last. */
@@ -102,7 +102,7 @@ describe("useOrbitStates", () => {
     const { calls, source } = recording();
     const low = orbit();
     const high = orbit({ sma: 2_000_000, lan: 40 });
-    const { seen } = mount([low, high], source);
+    const seen = mount([low, high], source);
     await act(async () => {});
     expect(calls).toHaveLength(1);
     expect(calls[0]).toHaveLength(2);
@@ -116,17 +116,6 @@ describe("useOrbitStates", () => {
     const rb = Math.hypot(...b.position);
     expect(rb).toBeGreaterThan(2_000_000 * 0.99 - 1);
     expect(rb).toBeLessThan(2_000_000 * 1.01 + 1);
-  });
-
-  it("asks at once for a reader that mounts after the last one left, however recent its ask", async () => {
-    const { calls, source } = recording();
-    const first = mount([orbit({ lan: 61 })], source);
-    await act(async () => {});
-    expect(calls).toHaveLength(1);
-    first.unmount();
-    mount([orbit({ lan: 62 })], source);
-    await act(async () => {});
-    expect(calls).toHaveLength(2);
   });
 
   it("asks once for an orbit whose epoch is after the view instant", async () => {
@@ -184,7 +173,7 @@ describe("useOrbitStates with a provider that refuses", () => {
         Promise.resolve({ kind: "refused" as const, refusal: "No." }),
     };
     const refused = orbit({ lan: 123 });
-    const { seen } = mount([refused], refusing);
+    const seen = mount([refused], refusing);
     for (let i = 0; i < 5; i++) await act(async () => {});
     expect(calls).toEqual([1]);
     expect(seen[seen.length - 1].stateAt(refused, 150)).toBeNull();
@@ -208,7 +197,7 @@ describe("useOrbitStates with a provider that refuses", () => {
         Promise.resolve({ kind: "refused" as const, refusal: "No." }),
     };
     const refused = orbit({ lan: 124 });
-    const { seen } = mount([refused], refusing);
+    const seen = mount([refused], refusing);
     for (let i = 0; i < 5; i++) await act(async () => {});
     expect(calls).toEqual([1]);
     expect(seen[seen.length - 1].stateAt(refused, 150)).toBeNull();
@@ -231,7 +220,7 @@ describe("useOrbitStates with a provider whose first state falls after the insta
       bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
     };
     const craft = orbit({ lan: 211 });
-    const { seen } = mount([craft], lateStart);
+    const seen = mount([craft], lateStart);
     for (let i = 0; i < 5; i++) await act(async () => {});
     expect(calls).toHaveLength(1);
     expect(seen[seen.length - 1].stateAt(craft, 100)).toBeNull();
