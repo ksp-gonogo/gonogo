@@ -140,8 +140,10 @@ describe("FlightPlanComponent", () => {
     applyHere("v1", plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     renderPlan(fixture);
+    /* 2,000 m/s in hand and the whole 3,400 m/s of Reach orbit still to fly, with no pad reading to count what the climb has spent. */
     act(() => emitFlight(fixture, 41_600, 2_000, false));
-    await waitFor(() => expect(visibleText()).toContain("Exp. fail at step 3"));
+    await waitFor(() => expect(visibleText()).toContain("Exp. fail at step 2"));
+    expect(visibleText()).toContain("Short");
   });
 
   it("says Paused in time warp in flight outside Planning, and only in on-rails warp", async () => {

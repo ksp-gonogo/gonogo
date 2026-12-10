@@ -106,6 +106,8 @@ export interface ScoredStep {
   behindUnknown?: number;
   /** The Δv left when the step starts, for a step still ahead. */
   has?: Value<"m/s">;
+  /** For the step being flown, the Δv the craft lacks to finish it. The plan fails at this step. */
+  short?: Value<"m/s">;
   /** How many of a prediction's runs met the step. */
   runs?: PredictedStep;
 }
@@ -465,8 +467,8 @@ export function scorePlan(
 
   /*
    * The step being flown is never scored short by its own row, so a craft
-   * that cannot finish it would read as on plan with a negative margin. It
-   * fails at that step.
+   * that cannot finish it would read as on plan with a negative margin, or as
+   * failing at a later step it never gets to. It fails at that step.
    */
   const shortNow = current !== undefined && start?.carry.isNegative() === true;
   /* A step the flight has got to and cannot tell the end of leaves the plan with no verdict, whatever the steps ahead have to spend. */
@@ -477,13 +479,17 @@ export function scorePlan(
       !progress.failedAt?.has(s.id),
   );
   const state = planState(steps, unflown || needUnread || openUnknown);
+  const lacking = shortNow ? start.need.min(start.carry.abs()) : undefined;
   return {
-    steps: steps.map((s) =>
-      progress.notFlown?.has(s.step.id) ? { ...s, notFlown: true } : s,
-    ),
+    steps: steps.map((s, i) => {
+      const flown = progress.notFlown?.has(s.step.id)
+        ? { ...s, notFlown: true as const }
+        : s;
+      return lacking && i === current ? { ...flown, short: lacking } : flown;
+    }),
     current,
     state:
-      shortNow && state.kind !== "fails-at"
+      shortNow && (state.kind !== "fails-at" || state.step > (current ?? 0) + 1)
         ? { kind: "fails-at", step: (current ?? 0) + 1 }
         : state,
     need: left === undefined || needUnread ? undefined : need,

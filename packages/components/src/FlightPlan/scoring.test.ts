@@ -265,6 +265,19 @@ describe("scorePlan", () => {
     expect(scored.state).toEqual({ kind: "fails-at", step: 2 });
   });
 
+  it("fails at the step being flown, not a later short step, and says by how much it is short", () => {
+    /* 2,063 m/s of the 3,400 m/s to orbit spent and 922 m/s left: 415 m/s short of orbit, and every step after it short too. */
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 922, dvVacuum: 922 }),
+      progressAt(2_985),
+    );
+    expect(scored.current).toBe(1);
+    expect(scored.state).toEqual({ kind: "fails-at", step: 2 });
+    expect(scored.steps[1].short?.equals(415)).toBe(true);
+    expect(scored.steps[0].short).toBeUndefined();
+  });
+
   it("still fails a step that is short in m/s whatever else is not known", () => {
     const scored = scorePlan(
       plan,
@@ -460,6 +473,19 @@ describe("scorePlan", () => {
     expect(scored.current).toBe(1);
     expect(scored.margin?.isNegative()).toBe(true);
     expect(scored.state).toEqual({ kind: "fails-at", step: 2 });
+  });
+
+  it("fails at the step being flown, not a later short step, and says by how much it is short", () => {
+    /* 2,063 m/s of the 3,400 m/s to orbit spent and 922 m/s left: 415 m/s short of orbit, and every step after it short too. */
+    const scored = scorePlan(
+      plan,
+      live({ dvLeft: 922, dvVacuum: 922 }),
+      progressAt(2_985),
+    );
+    expect(scored.current).toBe(1);
+    expect(scored.state).toEqual({ kind: "fails-at", step: 2 });
+    expect(scored.steps[1].short?.equals(415)).toBe(true);
+    expect(scored.steps[0].short).toBeUndefined();
   });
 
   it("counts the Δv left in vacuum terms on the pad and through the climb", () => {

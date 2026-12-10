@@ -57,7 +57,7 @@ import { quantityOf, textOf } from "./inputs";
 import { MANUAL_KIND } from "./manualStep";
 import type { ObjectiveRow as CheckedObjective } from "./objectiveChecks";
 import type { PlanStep } from "./plan";
-import type { PlanLive, ScoredStep } from "./scoring";
+import type { PlanLive, ScoredStep, StepStatus } from "./scoring";
 import { stepKind } from "./stepKinds";
 import { unknownTargetOf } from "./stepSuggestions";
 import { useBodyNames, useTargetChoices } from "./targetChoices";
@@ -207,6 +207,9 @@ export function StepCard({
       ]
     : [];
   const armed = armedBadge(step);
+  const judged: StepStatus = scored.short
+    ? { kind: "short", by: scored.short }
+    : status;
   /* What a script makes of the step, which stands in place of the plan's own verdict on it. */
   const scripted =
     stall && !stall.failed
@@ -224,14 +227,14 @@ export function StepCard({
       ? { ...NOT_KNOWN_BADGE, figure: undefined }
       : scored.late
         ? { tone: "caution" as const, label: "Late", figure: undefined }
-        : stepBadge(status, scored.runs);
+        : stepBadge(judged, scored.runs);
   const target = stepTarget(step, burns.get(step.id));
   const hint = stepTargetHint(step);
   /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. So does the target of a step carrying the Armed or Advisory badge, whose name and badge already fill the row. */
   const long = (target?.length ?? 0) > LONG_TARGET || armed !== null;
   const failed =
     scripted !== undefined ||
-    status.kind === "short" ||
+    judged.kind === "short" ||
     status.kind === "likely-to-fail" ||
     status.kind === "failed";
   const tone = failed

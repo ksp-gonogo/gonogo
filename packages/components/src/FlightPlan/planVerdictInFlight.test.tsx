@@ -119,6 +119,13 @@ const firstBatchOnly: Fly = (() => {
   };
 })();
 
+/** A prediction whose one run meets the Transfer step. */
+const meeting: Fly = async (request) => {
+  const prediction = await missing(request);
+  if (!prediction) return prediction;
+  return { ...prediction, feasibility: [{ stepId: "out", met: 1, of: 1 }] };
+};
+
 /** A prediction that is asked and has not answered. */
 const unanswered: Fly = () => new Promise(() => undefined);
 
@@ -183,7 +190,7 @@ describe("a Transfer step's verdict beside a prediction in flight", () => {
     await act(async () => resetScreenModeForTests());
   });
 
-  async function open(fly: Fly, plan: FlightPlan = PLAN) {
+  async function open(fly: Fly, plan: FlightPlan = PLAN, dvLeft = 5_000) {
     enterScreenMode({
       mode: "planning",
       name: "Planning",
@@ -208,12 +215,12 @@ describe("a Transfer step's verdict beside a prediction in flight", () => {
       stream.emit("spaceCenter.scene", { scene: "Flight" });
       stream.emit("vessel.identity", wire["vessel.identity"]);
       stream.emit("vessel.orbit", wire["vessel.orbit"]);
-      /* Δv enough for the whole plan, so the budget alone reads the step as met. */
+      /* By default Δv enough for the whole plan, so the budget alone reads the step as met. */
       stream.emit("dv.summary", {
         stageCount: 1,
-        totalDvVac: 5_000,
-        totalDvAsl: 5_000,
-        totalDvActual: 5_000,
+        totalDvVac: dvLeft,
+        totalDvAsl: dvLeft,
+        totalDvActual: dvLeft,
       });
       setPredictionClient(client(fly));
       const started = startPlanning();
@@ -268,6 +275,25 @@ describe("a Transfer step's verdict beside a prediction in flight", () => {
     expect(screen.queryAllByText(/Simulating/).length).toBeGreaterThan(0);
     expect(screen.queryByText("On plan")).toBeNull();
     expect(screen.queryByText("Met")).toBeNull();
+    await act(async () => {});
+  }, 30_000);
+
+  it("reads Short, not On plan, on the step being flown when the plan fails at it for want of Δv", async () => {
+    /* 500 m/s in hand for a step that needs 860 m/s, whose run meets it all the same. */
+    await open(meeting, TRANSFER_ONLY, 500);
+    await waitFor(
+      () =>
+        expect(
+          screen.getAllByText("Exp. fail at step 1").length,
+        ).toBeGreaterThan(0),
+      { timeout: 20_000 },
+    );
+    await waitFor(() => expect(screen.queryByText("Simulating")).toBeNull(), {
+      timeout: 20_000,
+    });
+    expect(screen.queryByText("On plan")).toBeNull();
+    /* The pane's step and the tile's card both say it. */
+    expect(screen.getAllByText("Short")).toHaveLength(2);
     await act(async () => {});
   }, 30_000);
 });

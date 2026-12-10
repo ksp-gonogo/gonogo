@@ -759,7 +759,7 @@ async function render(scene: Scene): Promise<void> {
         ? { ...core("planning"), useTimeline: seriesTimeline }
         : core("planning")
       : scene.pane && !scene.noCraft && !scene.planningPane
-        ? core(scene.replay !== undefined ? "replay" : "default")
+        ? core(scene.replay !== undefined ? "replay" : "live")
         : core("planning");
   const widget = scene.widget ? (
     <Tile w={scene.widget.w} h={scene.widget.h}>

@@ -451,19 +451,21 @@ function FlightPlanSectionBody({
                 awaitingRuns &&
                 s.status.kind !== "done" &&
                 s.status.kind !== "failed";
-              /* The step being flown reads On plan from the craft alone, so once the prediction settles, one whose runs miss its target says so. */
+              /* The step being flown reads On plan from the craft alone, unless the craft lacks the Δv to finish it or, once the prediction settles, its runs miss its target. */
               const runs = predicting ? s.runs : undefined;
               const missed =
                 runs !== undefined && runs.of > 0 && runs.met / runs.of < 0.5;
               const badge = waiting
                 ? undefined
                 : i === scored.current && noPrediction === undefined
-                  ? missed && runs
-                    ? stepBadge(underHalf(runs))
-                    : {
-                        label: s.flagged ? "Off plan" : "On plan",
-                        tone: (s.flagged ? "caution" : "go") as Tone,
-                      }
+                  ? s.short
+                    ? stepBadge({ kind: "short", by: s.short })
+                    : missed && runs
+                      ? stepBadge(underHalf(runs))
+                      : {
+                          label: s.flagged ? "Off plan" : "On plan",
+                          tone: (s.flagged ? "caution" : "go") as Tone,
+                        }
                   : s.notFlown || s.endNotKnown
                     ? { ...NOT_KNOWN_BADGE, figure: undefined }
                     : stepBadge(s.status);
@@ -474,6 +476,7 @@ function FlightPlanSectionBody({
                   align="center"
                   data-current={i === scored.current || undefined}
                   data-failed={
+                    s.short !== undefined ||
                     s.status.kind === "short" ||
                     s.status.kind === "likely-to-fail" ||
                     s.status.kind === "failed" ||

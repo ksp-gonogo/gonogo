@@ -531,7 +531,24 @@ async function main(): Promise<void> {
                       }
                     : SET === "received"
                       ? RECEIVED
-                      : SCENES;
+                      : SET === "short-step"
+                        ? {
+                            "widget-flight-short-now": {
+                              ...SCENES["widget-flight-short"],
+                              dv: 300,
+                              padDv: 3_000,
+                            },
+                            "planning-pane-short-now": {
+                              ...DONE["apply-sheet-planning-in-flight"],
+                              t: 112,
+                              dv: 300,
+                              padDv: 3_000,
+                              series: undefined,
+                              predicted: false,
+                              click: [],
+                            },
+                          }
+                        : SCENES;
   mkdirSync(OUT, { recursive: true });
   const file = await page();
   const browser = await chromium.launch();
