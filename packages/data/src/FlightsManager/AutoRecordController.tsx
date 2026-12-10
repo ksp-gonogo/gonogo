@@ -10,6 +10,7 @@ import {
   type StreamRecorder,
   useGameStatus,
   useStreamRecorder,
+  useTelemetryClientOptional,
 } from "@ksp-gonogo/sitrep-client";
 import {
   type CareerContractEvent,
@@ -711,21 +712,6 @@ export function AutoRecordController({
           resumeParkedFlight(payload.flightId);
           recorder.start();
         }
-        /*
-         * A recording that has grown to the size of one stored part, or has
-         * run for a part's worth of page time, is stored and carried on: a long
-         * flight is neither held in memory whole nor written in one piece, and
-         * a tab that closes takes only the part in hand with it.
-         */
-        const now = performance.now();
-        partStartedAtRef.current ??= now;
-        if (
-          recorder.bufferedSize >= partSizeLimit ||
-          now - partStartedAtRef.current >= partSeconds * 1000
-        ) {
-          storePart(recorder.takePart());
-          partStartedAtRef.current = now;
-        }
         setAutoRecordStatus({
           recording: true,
           vesselName: activeVesselNameRef.current,
@@ -733,16 +719,41 @@ export function AutoRecordController({
             (missionRef.current?.meta.frameCount ?? 0) + recorder.frameCount,
         });
       },
-      [
-        recorder,
-        partSizeLimit,
-        partSeconds,
-        storePart,
-        resumeParkedFlight,
-        sceneNow,
-      ],
+      [recorder, resumeParkedFlight, sceneNow],
     ),
   );
+
+  /*
+   * A recording that has grown to the size of one stored part, or has run for
+   * a part's worth of page time, is stored and carried on: a long flight is
+   * neither held in memory whole nor written in one piece, and a tab that
+   * closes takes only the part in hand with it.
+   *
+   * It is checked as each message arrives, whatever its Topic, because that is
+   * what fills the recorder. flight.current is sent when it changes and at its
+   * keyframe, in game time, and is held back with the craft's other Topics
+   * while the craft is out of contact, so a check that waited for it would
+   * let the Topics that keep arriving pile up for as long as it stayed away.
+   * The check comes before the recorder takes the message, so the part in hand
+   * passes its limit by one message at most.
+   */
+  const client = useTelemetryClientOptional();
+  useEffect(() => {
+    if (!client || !recorder) return;
+    return client.onRawMessage(() => {
+      if (!recorder.recording) return;
+      const now = performance.now();
+      partStartedAtRef.current ??= now;
+      if (
+        recorder.bufferedSize < partSizeLimit &&
+        now - partStartedAtRef.current < partSeconds * 1000
+      ) {
+        return;
+      }
+      storePart(recorder.takePart());
+      partStartedAtRef.current = now;
+    });
+  }, [client, recorder, partSizeLimit, partSeconds, storePart]);
 
   /*
    * A contract finish is held whatever the recorder is doing, since a contract

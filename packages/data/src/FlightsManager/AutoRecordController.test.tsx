@@ -947,10 +947,59 @@ describe("AutoRecordController", () => {
 
       await Promise.allSettled(save.mock.results.map((result) => result.value));
       const [flight] = await rig.source.listFlights();
-      expect(flight).toMatchObject({ firstFrameUt: 1, lastFrameUt: 6 });
+      // The first message to arrive after the minute cuts the part, and opens the next one.
+      expect(flight).toMatchObject({ firstFrameUt: 1, lastFrameUt: 5 });
     } finally {
       pageClock.mockRestore();
     }
+    await act(async () => {});
+  });
+
+  it("holds no more than one part of a long flight while flight.current stays away", async () => {
+    const partSizeLimit = 4000;
+    const rig = buildRig();
+    const save = vi.spyOn(rig.source, "saveMissionPart");
+    render(
+      <TelemetryProvider client={rig.client} store={rig.store}>
+        <AutoRecordController
+          missionHistoryEnabled
+          partSizeLimit={partSizeLimit}
+        />
+      </TelemetryProvider>,
+    );
+
+    start(rig, 0, { flightId: "vA", vesselId: "vA", vesselName: "Alpha" });
+    tickFrame(rig, 1, "vA", "Alpha");
+    // An hour of a Topic that keeps arriving, with no flight.current among it.
+    let largestFrame = 0;
+    act(() => {
+      for (let ut = 2; ut <= 3600; ut += 1) {
+        rig.transport.emit(
+          "vessel.identity",
+          { vesselId: "vA", name: "Alpha", launchUt: 0 },
+          { validAt: ut, deliveredAt: ut },
+        );
+      }
+    });
+
+    const sizes = save.mock.calls.map(([, , fixture]) =>
+      fixture.frames.reduce((sum, frame) => {
+        largestFrame = Math.max(largestFrame, frame.length);
+        return sum + frame.length;
+      }, 0),
+    );
+    // Every part but the one still in hand was stored as the flight went, each at the limit and no larger.
+    expect(sizes.length).toBeGreaterThan(100);
+    expect(Math.max(...sizes)).toBeLessThan(partSizeLimit + largestFrame);
+    const stored = save.mock.calls.reduce(
+      (sum, [, , fixture]) => sum + fixture.frames.length,
+      0,
+    );
+    expect(getAutoRecordStatus().frameCount).toBeLessThanOrEqual(stored + 2);
+    expect(stored).toBeGreaterThan(3500);
+
+    end(rig, 3600, "vA");
+    await Promise.allSettled(save.mock.results.map((result) => result.value));
     await act(async () => {});
   });
 
