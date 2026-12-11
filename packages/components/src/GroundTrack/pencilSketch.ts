@@ -85,12 +85,32 @@ type Pt = [number, number];
 
 /**
  * Detail below this takes the remote path: a few rounded shapes in a frame, with
- * no stripes. A body one visited step above its natural detail stays on it, so a
- * stepped-up Duna keeps the shapes and not the bands of its texture.
+ * no stripes. A body seen from afar is drawn that way; one a craft is flying at
+ * is given at least this much detail.
  */
 export const REMOTE_BELOW = 0.6;
 
 /** The width of the sketch canvas the widget asks for, which its coastline weight is measured against. */
+/**
+ * How many times longer than the shortest open outline an outline that closes
+ * on itself, such as a crater, an island or a lake, must be for a close body's
+ * sketch to draw it: `fine` at full detail, `coarse` at {@link REMOTE_BELOW},
+ * the least detail the close style draws.
+ */
+export const CLOSED_OUTLINE_LENGTH = { fine: 4, coarse: 20 } as const;
+
+/**
+ * {@link CLOSED_OUTLINE_LENGTH} for a close body of this detail, moving in a
+ * straight line between its two ends, so a coarser sketch draws only its larger
+ * craters.
+ */
+export function closedOutlineLength(detail: number): number {
+  const d = Math.min(1, Math.max(REMOTE_BELOW, detail));
+  const t = (d - REMOTE_BELOW) / (1 - REMOTE_BELOW);
+  const { fine, coarse } = CLOSED_OUTLINE_LENGTH;
+  return coarse + (fine - coarse) * t;
+}
+
 export const SKETCH_WIDTH = 1024;
 export const SKETCH_HEIGHT = 512;
 
@@ -433,6 +453,21 @@ function rdp(pts: Pt[], eps: number): Pt[] {
   ];
 }
 
+function isLoop(pts: Pt[]): boolean {
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  return pts.length > 4 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+}
+
+/** {@link rdp} of a line that ends where it starts, which is simplified as two halves so it keeps its shape. */
+function rdpLoop(pts: Pt[], eps: number): Pt[] {
+  const mid = pts.length >> 1;
+  return [
+    ...rdp(pts.slice(0, mid + 1), eps).slice(0, -1),
+    ...rdp(pts.slice(mid), eps),
+  ];
+}
+
 function pathLength(p: Pt[]): number {
   let s = 0;
   for (let i = 1; i < p.length; i++)
@@ -613,12 +648,15 @@ function* planSketchSteps(
       return Math.max(...xs) - Math.min(...xs) < cols * 0.5;
     });
   }
+  const closedLength = closedOutlineLength(d);
   const kept: Pt[][] = [];
   let lineCount = 0;
   for (const line of lines) {
     if (++lineCount % 200 === 0) yield;
-    let simple = rdp(line, eps);
-    if (pathLength(simple) < minLen) continue;
+    // A remote body draws no closed outline: its few rounded shapes are the open ones.
+    const loop = !remote && isLoop(line);
+    let simple = loop ? rdpLoop(line, eps) : rdp(line, eps);
+    if (pathLength(simple) < minLen * (loop ? closedLength : 1)) continue;
     if (remote) simple = chaikin(simple, 2);
     kept.push(simple);
   }

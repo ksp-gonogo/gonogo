@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CLOSED_OUTLINE_LENGTH,
+  closedOutlineLength,
   coastBoostFor,
   DETAIL_FADE,
   detailFromApparentSize,
@@ -147,8 +149,61 @@ const wideSpan = (line: [number, number][]) => {
   return Math.max(...xs) - Math.min(...xs);
 };
 
+describe("planSketch closed outlines", () => {
+  // One half-blob on the west edge, whose outline is open, and three round craters whose outlines close.
+  const craters = [
+    { x: 0, y: 0.5, r: 0.2 },
+    { x: 0.4, y: 0.3, r: 0.2 },
+    { x: 0.6, y: 0.6, r: 0.06 },
+    { x: 0.8, y: 0.4, r: 0.01 },
+  ];
+  const closed = (detail: number) =>
+    plan(detail, craters).coast.filter(
+      (l) =>
+        Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) <
+        1,
+    );
+
+  it("outlines the larger craters of a close body and keeps their shape", () => {
+    const loops = closed(1);
+    expect(loops.length).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...loops.map(wideSpan))).toBeGreaterThan(
+      SKETCH_WIDTH * 0.08,
+    );
+  });
+
+  it("leaves out a crater too small to read", () => {
+    for (const loop of closed(1)) {
+      expect(loop.every((p) => p[0] < 0.75 * SKETCH_WIDTH)).toBe(true);
+    }
+  });
+
+  it("asks a longer closed outline of a coarser close body", () => {
+    expect(closedOutlineLength(1)).toBe(CLOSED_OUTLINE_LENGTH.fine);
+    expect(closedOutlineLength(REMOTE_BELOW)).toBe(
+      CLOSED_OUTLINE_LENGTH.coarse,
+    );
+    expect(closedOutlineLength(0.8)).toBeCloseTo(
+      (CLOSED_OUTLINE_LENGTH.fine + CLOSED_OUTLINE_LENGTH.coarse) / 2,
+      6,
+    );
+    expect(CLOSED_OUTLINE_LENGTH.coarse).toBeGreaterThan(
+      CLOSED_OUTLINE_LENGTH.fine,
+    );
+  });
+
+  it("draws only the largest crater of a body at the least close detail", () => {
+    expect(closed(REMOTE_BELOW).length).toBeGreaterThanOrEqual(1);
+    expect(closed(REMOTE_BELOW).length).toBeLessThan(closed(1).length);
+  });
+
+  it("draws no closed outline for a remote body", () => {
+    expect(closed(0.28)).toHaveLength(0);
+  });
+});
+
 describe("planSketch", () => {
-  // Half-blobs on the map's edges: a contour that closes on itself is not drawn.
+  // Half-blobs on the map's edges, whose outlines are open on every body.
   const blobs = [
     { x: 0, y: 0.45, r: 0.2 },
     { x: 1, y: 0.55, r: 0.16 },

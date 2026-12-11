@@ -1,5 +1,9 @@
 import type { BodyPlace } from "../shared/streamBody";
-import { apparentSize, detailFromApparentSize } from "./pencilSketch";
+import {
+  apparentSize,
+  detailFromApparentSize,
+  REMOTE_BELOW,
+} from "./pencilSketch";
 
 export type RosterBody = BodyPlace;
 
@@ -53,7 +57,8 @@ export function distanceFromHome(
  * How finely the map of `target` is sketched, 0 to 1. The home body is always
  * 1; any other body falls off with how small it looks from home, and a body
  * the roster cannot place is drawn in full. A craft flying at the body lifts it
- * by {@link VISITED_DETAIL_STEP}.
+ * by {@link VISITED_DETAIL_STEP}, and to at least {@link REMOTE_BELOW}, so the
+ * body the craft is at always shows its terrain.
  */
 export function bodyDetail(
   roster: readonly RosterBody[] | undefined,
@@ -68,5 +73,6 @@ export function bodyDetail(
   const distance = distanceFromHome(roster, home, body);
   if (radius === undefined || distance === undefined || distance <= 0) return 1;
   const natural = detailFromApparentSize(apparentSize(radius, distance));
-  return Math.min(1, natural + (visited ? VISITED_DETAIL_STEP : 0));
+  if (!visited) return natural;
+  return Math.min(1, Math.max(REMOTE_BELOW, natural + VISITED_DETAIL_STEP));
 }

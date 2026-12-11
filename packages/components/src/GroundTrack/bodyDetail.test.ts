@@ -5,7 +5,7 @@ import {
   type RosterBody,
   VISITED_DETAIL_STEP,
 } from "./bodyDetail";
-import { detailFromApparentSize } from "./pencilSketch";
+import { detailFromApparentSize, REMOTE_BELOW } from "./pencilSketch";
 
 const ROSTER: RosterBody[] = (
   [
@@ -99,12 +99,19 @@ describe("bodyDetail", () => {
   });
 
   it("lifts a body a craft is flying at by one step, up to full", () => {
-    const natural = bodyDetail(ROSTER, "Duna", false);
-    expect(bodyDetail(ROSTER, "Duna", true)).toBeCloseTo(
-      natural + VISITED_DETAIL_STEP,
-      6,
+    const natural = bodyDetail(ROSTER, "Mun", false);
+    expect(natural).toBeLessThan(1);
+    expect(bodyDetail(ROSTER, "Mun", true)).toBe(
+      Math.min(1, natural + VISITED_DETAIL_STEP),
     );
     expect(bodyDetail(ROSTER, "Kerbin", true)).toBe(1);
+  });
+
+  it("draws close a body a craft is flying at, however small it looks from home", () => {
+    for (const far of ["Duna", "Eeloo"]) {
+      expect(bodyDetail(ROSTER, far, false)).toBeLessThan(REMOTE_BELOW);
+      expect(bodyDetail(ROSTER, far, true)).toBe(REMOTE_BELOW);
+    }
   });
 
   it("draws in full a body the roster cannot place", () => {
