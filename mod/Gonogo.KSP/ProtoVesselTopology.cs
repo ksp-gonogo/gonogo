@@ -66,7 +66,7 @@ namespace Gonogo.KSP
             var info = pps.partInfo;
             var prefab = info?.partPrefab;
             var variant = prefab != null ? PartShapePoses.VariantFor(prefab, pps.moduleVariantName) : pps.moduleVariantName;
-            var box = Measure(info?.name, prefab, variant);
+            var box = WithSavedSize(Measure(info?.name, prefab, variant), SavedModules(pps, SavedProceduralWing.ModuleName), SavedShapeModules(pps));
 
             string? parentId = null;
             var parentIndex = PartTreeRules.ParentIndex(index, pps.parentIdx, snapshots.Count);
@@ -229,6 +229,53 @@ namespace Gonogo.KSP
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// <paramref name="box"/> replaced by the box of the procedural part the
+        /// saved modules describe, since its prefab holds only the default part: a
+        /// B9 wing's outline from its <c>WingProcedural</c> module, or a
+        /// ProceduralParts tank from its <c>ProceduralShape*</c> module. Unchanged
+        /// when the part has neither or the module saved no size.
+        /// </summary>
+        internal static PrefabBox WithSavedSize(PrefabBox box, List<ConfigNode?> wingModules, List<ConfigNode?> shapeModules)
+        {
+            var wing = wingModules.Count > 0 ? wingModules[0] : null;
+            if (wing != null && SavedProceduralWing.Measure(key => wing.GetValue(key)) is { } outline)
+            {
+                return Boxed(outline.Size, outline.Center);
+            }
+
+            var shape = shapeModules.Count > 0 ? shapeModules[0] : null;
+            if (shape != null && SavedProceduralTank.Size(key => shape.GetValue(key)) is { } size)
+            {
+                return Boxed(size, new double[3]);
+            }
+
+            return box;
+        }
+
+        private static PrefabBox Boxed(double[] size, double[] center) => new PrefabBox
+        {
+            HasMesh = true,
+            Size = new Vector3((float)size[0], (float)size[1], (float)size[2]),
+            Center = new Vector3((float)center[0], (float)center[1], (float)center[2]),
+        };
+
+        private static List<ConfigNode?> SavedShapeModules(ProtoPartSnapshot pps)
+        {
+            var found = new List<ConfigNode?>();
+            if (pps.modules != null)
+            {
+                foreach (var module in pps.modules)
+                {
+                    if (module?.moduleName != null && module.moduleName.StartsWith(SavedProceduralTank.ModulePrefix, StringComparison.Ordinal))
+                    {
+                        found.Add(module.moduleValues);
+                    }
+                }
+            }
+            return found;
         }
 
         /// <summary>The box of the part named <paramref name="partName"/>, measured once on its prefab.</summary>

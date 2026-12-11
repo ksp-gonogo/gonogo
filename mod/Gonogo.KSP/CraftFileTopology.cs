@@ -119,7 +119,10 @@ namespace Gonogo.KSP
             var framed = CraftFileTree.InRootFrame(
                 rootRotation, position[0] - rootPosition[0], position[1] - rootPosition[1], position[2] - rootPosition[2]);
             var variant = PartShapePoses.VariantFor(prefab, VariantOf(node));
-            var box = ProtoVesselTopology.Measure(info.name, prefab, variant);
+            var box = ProtoVesselTopology.WithSavedSize(
+                ProtoVesselTopology.Measure(info.name, prefab, variant),
+                SavedModules(node, SavedProceduralWing.ModuleName),
+                SavedShapeModules(node));
             var orientation = new Quaternion((float)rotation[0], (float)rotation[1], (float)rotation[2], (float)rotation[3]);
 
             var modules = new List<object?>();
@@ -182,6 +185,20 @@ namespace Gonogo.KSP
             foreach (var module in part.GetNodes("MODULE"))
             {
                 if (module.GetValue("name") == name)
+                {
+                    found.Add(module);
+                }
+            }
+            return found;
+        }
+
+        /// <summary>The part's saved ProceduralParts shape modules, in the order they were saved.</summary>
+        private static List<ConfigNode?> SavedShapeModules(ConfigNode part)
+        {
+            var found = new List<ConfigNode?>();
+            foreach (var module in part.GetNodes("MODULE"))
+            {
+                if (module.GetValue("name") is { } name && name.StartsWith(SavedProceduralTank.ModulePrefix, StringComparison.Ordinal))
                 {
                     found.Add(module);
                 }
