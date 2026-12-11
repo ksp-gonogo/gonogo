@@ -771,6 +771,19 @@ namespace Sitrep.Contract
         /// </summary>
         [SitrepUnit(Units.Text)]
         public string? Statement { get; set; }
+
+        /// <summary>
+        /// Whether a refusal from this requirement is advice rather than a
+        /// refusal: the condition is a mod's own rule that the game does not
+        /// enforce when the command runs. A Fail from an advisory requirement
+        /// is published as <see cref="GateOutcome.Advise"/>, carrying its error
+        /// code and detail, and never refuses a dispatch at any delay. An
+        /// Unknown from it is ignored. Any other requirement that does not pass
+        /// outranks it. False for a requirement whose refusal the game would
+        /// make itself.
+        /// </summary>
+        [SitrepUnit(Units.Flag)]
+        public bool Advisory { get; set; }
     }
 
     /// <summary>What a command gate concluded about one precondition: passed,
@@ -804,6 +817,13 @@ namespace Sitrep.Contract
         /// unreadable limit is not the same as no limit.
         /// </summary>
         Unknown = 3,
+
+        /// <summary>
+        /// Nothing blocks this, but an advisory requirement is not met. The
+        /// command is sent when pressed at any delay; the verdict's error code
+        /// and detail say what is not met, for the control to show beside it.
+        /// </summary>
+        Advise = 4,
     }
 
     /// <summary>

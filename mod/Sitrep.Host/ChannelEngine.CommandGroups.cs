@@ -127,7 +127,7 @@ namespace Sitrep.Host
                     RefuseGroup(group, job, "a game load replaced the timeline it was sent on");
                     return;
                 }
-                var gate = EvaluateGates(job.Command, new GateArguments(GateSubject(job.Command, job.Args)), job.Vantage);
+                var gate = Sendable(EvaluateGates(job.Command, new GateArguments(GateSubject(job.Command, job.Args)), job.Vantage));
                 if (GateDecidesOnArrival(ResolveCommandDelay(job.Command), gate))
                 {
                     gate = GateVerdict.Pass();
@@ -327,7 +327,7 @@ namespace Sitrep.Host
                     results[i] = new HandlerFault(FaultCode.CommandUnavailable, RefusalReason(command));
                     return Refused(results, members, i, "\"" + command + "\" is not available");
                 }
-                var gate = EvaluateGatesHere(command, new GateArguments(GateSubject(command, args)), null, vantage);
+                var gate = Sendable(EvaluateGatesHere(command, new GateArguments(GateSubject(command, args)), null, vantage));
                 if (gate.Outcome == GateOutcome.Fail)
                 {
                     results[i] = GateRefusalResult(gate);

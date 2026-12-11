@@ -133,6 +133,18 @@ namespace Gonogo.KSP
             _actionGroupsBackend = resolver;
         }
 
+        private Func<IEnumerable<object?>?>? _launchHandlers;
+
+        /// <summary>
+        /// Installs the resolver for the launch handlers, read on the main
+        /// thread at each capture of the saved craft list so a handler's own
+        /// launch price replaces the craft file's cost.
+        /// </summary>
+        public void SetLaunchHandlersSource(Func<IEnumerable<object?>?> resolver)
+        {
+            _launchHandlers = resolver;
+        }
+
         /// <summary>
         /// Whether any client is subscribed to the saved-craft list. While none
         /// is, the craft folders are not walked, and an unset resolver reads as
@@ -739,7 +751,7 @@ namespace Gonogo.KSP
                 {
                     AttachSpaceCenterGroup(values, "crewRoster", () => BuildCrewRoster(ut));
                     AttachSpaceCenterGroup(values, "astronautComplex", () => BuildAstronautComplex(ut));
-                    AttachSpaceCenterGroup(values, "savedShips", () => BuildSavedShips(ut, _savedShipsWanted?.Invoke() ?? true));
+                    AttachSpaceCenterGroup(values, "savedShips", () => BuildSavedShips(ut, _savedShipsWanted?.Invoke() ?? true, _launchHandlers?.Invoke()));
                     AttachSpaceCenterGroup(values, "partsAvailable", () => BuildPartsAvailable());
                     AttachSpaceCenterGroup(values, "contractTargets", BuildContractTargets);
                 }
@@ -5539,10 +5551,44 @@ namespace Gonogo.KSP
         /// <c>null</c> - the whole list - with no game loaded or before a save folder
         /// exists, so the provider reads "no data yet."
         /// </summary>
-        private static List<object?>? BuildSavedShips(double ut, bool wanted)
+        private static List<object?>? BuildSavedShips(double ut, bool wanted, IEnumerable<object?>? launchHandlers)
         {
             var ships = ScanSavedShips(ut, wanted);
-            return ships == null ? null : WithLastLaunched(ships);
+            return ships == null ? null : WithLaunchQuotes(WithLastLaunched(ships), launchHandlers);
+        }
+
+        /// <summary>
+        /// The craft with each one's <c>requiresFunds</c> replaced by what the
+        /// launch handler that would perform its launch charges, where one
+        /// quotes it. Applied on every read for the same reason as
+        /// <see cref="WithLastLaunched"/>: a vehicle a mod has paid for changes
+        /// without a rescan.
+        /// </summary>
+        private static List<object?> WithLaunchQuotes(List<object?> ships, IEnumerable<object?>? launchHandlers)
+        {
+            if (launchHandlers == null)
+            {
+                return ships;
+            }
+            foreach (var entry in ships)
+            {
+                if (entry is not Dictionary<string, object?> copy)
+                {
+                    continue;
+                }
+                var file = copy.TryGetValue("file", out var f) ? f as string : null;
+                var facility = copy.TryGetValue("facility", out var fa) ? fa as string : null;
+                if (file == null || facility == null)
+                {
+                    continue;
+                }
+                var quoted = FlightOpsCommandProvider.QuotedLaunchCost(launchHandlers, file, facility);
+                if (quoted != null)
+                {
+                    copy["requiresFunds"] = quoted.Value;
+                }
+            }
+            return ships;
         }
 
         /// <summary>
