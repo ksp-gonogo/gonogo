@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Gonogo.KSP.Tests
 {
+    [Collection(GonogoLogCapture.Name)]
     public class SolarPanelOutputsTests : IDisposable
     {
         private sealed class FixedSource : ISolarPanelOutputSource

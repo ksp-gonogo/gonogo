@@ -21,6 +21,7 @@ namespace Gonogo.KSP.Tests.Comms
     /// <para>Which router answers at all is a separate question, and it is
     /// <see cref="RouteBackendDispatchTests"/>'s.</para>
     /// </summary>
+    [Collection(GonogoLogCapture.Name)]
     public class FleetCommsReaderTests
     {
         private const double C = SignalDelay.SpeedOfLightMetersPerSecond;

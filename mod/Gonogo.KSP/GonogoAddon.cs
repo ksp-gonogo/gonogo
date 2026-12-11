@@ -110,6 +110,7 @@ namespace Gonogo.KSP
         private void Awake()
         {
             DontDestroyOnLoad(gameObject);
+            GonogoLog.BindMainThread();
             PathRedactor.AddRoot(KSPUtil.ApplicationRootPath, "<KSP>");
             PathRedactor.AddRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "<home>");
             Application.logMessageReceivedThreaded += (condition, stackTrace, type) => LogTail.Shared.Add(condition);
@@ -528,6 +529,7 @@ namespace Gonogo.KSP
         /// </summary>
         private void Update()
         {
+            GonogoLog.DrainOnMain();
             // Drain any command handler marshaled onto the engine's main-thread
             // queue (see ChannelEngine.RunPendingCommands). The Courier thread
             // blocks (bounded) waiting on exactly this drain. Never throws.
@@ -786,6 +788,8 @@ namespace Gonogo.KSP
             {
                 GonogoLog.Error("Error unhooking GameEvents", ex);
             }
+
+            GonogoLog.DrainOnMain();
         }
 
         /// <summary>

@@ -15,6 +15,9 @@ namespace Gonogo.KSP
     /// "[Gonogo] tag: message". An exception is folded onto that one line
     /// (type, message, first frame). The first time a call site reports an
     /// exception, the full stack trace follows on a second prefixed line.
+    /// A line written off the main thread is held until the next
+    /// <see cref="DrainOnMain"/>, so Unity's log is only ever called from the
+    /// main thread (see <see cref="MainThreadLog{TLevel}"/>).
     /// </summary>
     internal static class GonogoLog
     {
@@ -22,6 +25,23 @@ namespace Gonogo.KSP
 
         private static readonly LogLimiter Limiter = new LogLimiter();
         private static readonly HashSet<string> TracedSites = new HashSet<string>(StringComparer.Ordinal);
+
+        private static readonly MainThreadLog<LogType> Lines = new MainThreadLog<LogType>(
+            WriteToUnity,
+            dropped => (LogType.Warning, Prefix + dropped + " log lines written off the main thread were dropped"),
+            capacity: 1000);
+
+        /// <summary>Makes the calling thread the one Unity's log is written from; called once from the addon's Awake.</summary>
+        public static void BindMainThread()
+        {
+            Lines.BindMainThread();
+        }
+
+        /// <summary>Writes every line queued from other threads, in order. Called every frame and at shutdown.</summary>
+        public static void DrainOnMain()
+        {
+            Lines.Drain();
+        }
 
         /// <summary>An informational line from the subsystem named <paramref name="tag"/>.</summary>
         public static void Info(string tag, string message)
@@ -168,6 +188,11 @@ namespace Gonogo.KSP
         internal static Action<LogType, string>? Capture { get; set; }
 
         private static void Emit(LogType type, string text)
+        {
+            Lines.Write(type, text);
+        }
+
+        private static void WriteToUnity(LogType type, string text)
         {
             if (Capture != null)
             {
