@@ -171,6 +171,50 @@ describe("UplinkLoadGate", () => {
     await settle();
   });
 
+  it("tells a part of Gonogo that stopped while the game was running to report to Gonogo", async () => {
+    const { send } = await mount();
+    send([
+      row("comms-contacts", {
+        bundled: true,
+        author: null,
+        repo: null,
+        available: false,
+        reason: "boom",
+        stoppedWhileRunning: true,
+      }),
+    ]);
+    expect(
+      await screen.findByText("It stopped while the game was running: boom"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Restart KSP to start it again."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "github.com/ksp-gonogo/gonogo/issues" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("dashboard")).not.toBeInTheDocument();
+    await settle();
+  });
+
+  it("sends another author's stopped Uplink to the repository on its roster row", async () => {
+    const { send } = await mount();
+    send([
+      row("widget-a", {
+        repo: "https://github.com/a-mod-author/widget-a",
+        available: false,
+        reason: "boom",
+        stoppedWhileRunning: true,
+      }),
+    ]);
+    expect(
+      await screen.findByRole("link", {
+        name: "github.com/a-mod-author/widget-a",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/If it stops again/)).toBeInTheDocument();
+    await settle();
+  });
+
   it("blocks on an Uplink that tags its own state as preventing start, showing its words", async () => {
     const { send, host } = await mount();
     send([

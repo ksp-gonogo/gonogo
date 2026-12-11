@@ -37,6 +37,8 @@ function entry(
       health: { state: health, detail: null, facts: [], preventsStart: false },
     },
     bundled: false,
+    repo: null,
+    stoppedWhileRunning: false,
     outcome: null,
     state: "loaded",
     ...rest,

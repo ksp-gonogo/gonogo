@@ -82,6 +82,13 @@ export interface SystemUplinksTopicPayloadMap {
       /** Why the Uplink is not available, as a sentence, or `null` when it is. */
       reason: string | null;
       /**
+       * Whether the Uplink went unavailable by throwing while the game was
+       * running, rather than being refused at load; `reason` then carries what
+       * it threw. Restarting KSP starts it again. Absent when the running mod is
+       * older than this package, in which case read it as false.
+       */
+      stoppedWhileRunning?: boolean;
+      /**
        * The SHA-256 of the client bundle the running mod vouches for, which the
        * app compares with the bundle it loads. `null` for a mod-only Uplink
        * (no client half) or a mod build that predates the field.

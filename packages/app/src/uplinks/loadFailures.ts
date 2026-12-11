@@ -9,7 +9,20 @@ export type UplinkLoadFailureKind =
   | "assembly"
   | "integrity"
   | "client"
-  | "reported";
+  | "reported"
+  | "stopped";
+
+/** Where to report an Uplink that stopped while the game was running, and the details to paste into the report. */
+export interface UplinkFailureReport {
+  /** Gonogo, for a part of Gonogo itself, or the Uplink's own author. */
+  to: "gonogo" | "author";
+  /** The page to report it on, or null when there is none to link: another author's Uplink whose manifest names no web address. */
+  url: string | null;
+  /** The Uplink's id, version and the mod's reason, as plain text lines. */
+  details: string;
+}
+
+const GONOGO_ISSUES = "https://github.com/ksp-gonogo/gonogo/issues";
 
 /** What a station is told about a failing Uplink: its name, since the reason is worded on the main screen. */
 export type HostUplinkFailure = Pick<UplinkLoadFailure, "id" | "name">;
@@ -23,6 +36,37 @@ export interface UplinkLoadFailure {
   why: string;
   /** The one thing that fixes this kind of failure, or null where `why` already says it, as it does for an Uplink reporting in its own words. */
   fix: string | null;
+  /** Where to report it, for an Uplink that stopped while the game was running; absent for every other kind. */
+  report?: UplinkFailureReport;
+}
+
+function webAddress(repo: string | null): string | null {
+  return repo && /^https?:\/\//i.test(repo) ? repo : null;
+}
+
+function stoppedFailure(
+  entry: UplinkReadinessEntry,
+  base: Pick<UplinkLoadFailure, "id" | "name">,
+): UplinkLoadFailure {
+  const reason = entry.modReason;
+  const details = [
+    `Uplink: ${entry.id}`,
+    `Version: ${entry.version ?? "unknown"}`,
+    `Reason: ${reason ?? "none given"}`,
+  ].join("\n");
+  return {
+    ...base,
+    kind: "stopped",
+    why: reason
+      ? `It stopped while the game was running: ${reason}`
+      : "It stopped while the game was running.",
+    fix: entry.bundled
+      ? "Restart KSP to start it again."
+      : "Restart KSP to start it again. If it stops again, update the Uplink or remove it from GameData.",
+    report: entry.bundled
+      ? { to: "gonogo", url: GONOGO_ISSUES, details }
+      : { to: "author", url: webAddress(entry.repo), details },
+  };
 }
 
 function contractText(v: { major: number; minor: number }): string {
@@ -41,6 +85,10 @@ function failureOf(entry: UplinkReadinessEntry): UplinkLoadFailure | null {
       why: health.detail ?? "It blocks start and gave no reason.",
       fix: null,
     };
+  }
+  /* Checked before the load state, which still reads "loaded" for a client that loaded before its mod half stopped. */
+  if (entry.rosterEntry?.available === false && entry.stoppedWhileRunning) {
+    return stoppedFailure(entry, base);
   }
   switch (entry.state) {
     case "contract-mismatch": {

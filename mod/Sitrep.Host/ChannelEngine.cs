@@ -1614,6 +1614,13 @@ namespace Sitrep.Host
         private readonly Dictionary<string, Availability> _availability = new Dictionary<string, Availability>();
 
         /// <summary>
+        /// The Uplinks taken down by a throw while the game was running (a channel
+        /// mapper, a sampler or a sampled source's handle), as against one refused
+        /// at load. Courier-thread-owned, like <see cref="_availability"/>.
+        /// </summary>
+        private readonly HashSet<string> _stoppedWhileRunning = new HashSet<string>();
+
+        /// <summary>
         /// Commands whose handler has thrown, by command. Courier thread only,
         /// the same rule as <see cref="_availability"/>.
         ///
@@ -2918,6 +2925,9 @@ namespace Sitrep.Host
                         },
                     ["available"] = availability.IsAvailable,
                     ["reason"] = availability.Reason,
+                    // Whether it went unavailable by throwing while the game was running,
+                    // rather than being refused at load.
+                    ["stoppedWhileRunning"] = !availability.IsAvailable && _stoppedWhileRunning.Contains(id),
                     // What this uplink declared it was built against, so a client can
                     // read a version against the core's own without inferring it from
                     // prose. Null for an uplink registered outside discovery, which
@@ -3134,6 +3144,7 @@ namespace Sitrep.Host
                 ["clientSource"] = null,
                 ["available"] = false,
                 ["reason"] = refusal.Reason,
+                ["stoppedWhileRunning"] = false,
                 ["contractMajor"] = refusal.DeclaredMajor,
                 ["contractMinor"] = refusal.DeclaredMinor,
                 ["health"] = new Dictionary<string, object?>
@@ -8494,7 +8505,7 @@ namespace Sitrep.Host
             var reason = $"channel \"{topic}\" {what}: {SafeExceptionMessage(ex)}";
             if (_channelOwner.TryGetValue(topic, out var ownerId))
             {
-                MarkUplinkUnavailable(ownerId, reason);
+                StopRunningUplink(ownerId, reason);
                 return;
             }
             // No owner to attribute it to, so MarkUplinkUnavailable's LogHost
@@ -8726,7 +8737,7 @@ namespace Sitrep.Host
         /// </summary>
         private void FailSoftSampler(string ownerId, ISnapshotSampler sampler, Exception ex)
         {
-            MarkUplinkUnavailable(ownerId, $"sampler \"{sampler.GetType().Name}\" threw: {SafeExceptionMessage(ex)}");
+            StopRunningUplink(ownerId, $"sampler \"{sampler.GetType().Name}\" threw: {SafeExceptionMessage(ex)}");
             Console.Error.WriteLine("[ChannelEngine] sampler " + sampler.GetType().Name + " threw: " + SafeExceptionMessage(ex));
         }
 
@@ -8742,7 +8753,7 @@ namespace Sitrep.Host
         private void FailSoftSampledSource(SampledSource source, Exception ex)
         {
             source.Disabled = true;
-            MarkUplinkUnavailable(source.OwnerId, $"sampled source threw: {SafeExceptionMessage(ex)}");
+            StopRunningUplink(source.OwnerId, $"sampled source threw: {SafeExceptionMessage(ex)}");
             LogHostFault("sampled source (owner \"" + source.OwnerId + "\") threw (DISABLED)", ex);
         }
 
@@ -8904,6 +8915,16 @@ namespace Sitrep.Host
             {
                 LogHost(trace);
             }
+        }
+
+        /// <summary>
+        /// <see cref="MarkUplinkUnavailable"/> for an Uplink that was running and
+        /// threw, so its roster row says it stopped while the game was running.
+        /// </summary>
+        private void StopRunningUplink(string uplinkId, string reason)
+        {
+            _stoppedWhileRunning.Add(uplinkId);
+            MarkUplinkUnavailable(uplinkId, reason);
         }
 
         private void MarkUplinkUnavailable(string uplinkId, string reason)

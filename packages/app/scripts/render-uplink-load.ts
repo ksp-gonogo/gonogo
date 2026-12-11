@@ -7,7 +7,8 @@ import { chromium } from "playwright";
 /**
  * Render what a brand new browser is shown about the installed Uplinks: the
  * first-load page on the main screen and on a station, and the setup's Uplinks
- * step once the loader has run.
+ * step once the loader has run. Also the main screen's start gate over an
+ * Uplink refused at load and one that stopped while the game was running.
  *
  * Run: `pnpm --filter @ksp-gonogo/app render-uplink-load`
  * Output: local_docs/renders/uplink-load/ (UPLINK_LOAD_RENDER_OUT overrides)
@@ -27,13 +28,32 @@ const OUT_DIR =
 interface Scene {
   name: string;
   screen: "main" | "station";
-  view: "prompt" | "setup";
+  view: "prompt" | "setup" | "gate";
+  failure?: "load" | "stopped-gonogo" | "stopped-author";
 }
 
 const SCENES: Scene[] = [
   { name: "main-first-load", screen: "main", view: "prompt" },
   { name: "main-setup-uplinks", screen: "main", view: "setup" },
   { name: "station-first-load", screen: "station", view: "prompt" },
+  {
+    name: "gate-refused-at-load",
+    screen: "main",
+    view: "gate",
+    failure: "load",
+  },
+  {
+    name: "gate-stopped-gonogo-part",
+    screen: "main",
+    view: "gate",
+    failure: "stopped-gonogo",
+  },
+  {
+    name: "gate-stopped-other-author",
+    screen: "main",
+    view: "gate",
+    failure: "stopped-author",
+  },
 ];
 
 const PX_W = 720;

@@ -15,6 +15,7 @@ import { hostCompat } from "../../src/uplinks/hostCompat";
 import { loadEnabledUplinks, type RosterEntry } from "../../src/uplinks/loader";
 import { __resetUplinkOutcomes } from "../../src/uplinks/loaderState";
 import type { RegistryIndex } from "../../src/uplinks/registry";
+import { UplinkLoadGate } from "../../src/uplinks/UplinkLoadGate";
 
 /**
  * Browser entry for the Uplink first-load render harness. esbuild bundles it
@@ -26,11 +27,41 @@ import type { RegistryIndex } from "../../src/uplinks/registry";
  * hash) and one third-party Uplink. Whatever the loader asks is answered Skip,
  * then the scene draws either the page it asked with or the setup Uplinks step
  * the outcomes leave behind.
+ *
+ * A `gate` scene skips the loader and draws the main screen's start gate over
+ * one Uplink the mod reports unavailable: refused at load, or stopped while the
+ * game was running as a part of Gonogo or as another author's Uplink.
  */
+
+type GateFailure = "load" | "stopped-gonogo" | "stopped-author";
 
 interface Scene {
   screen: "main" | "station";
-  view: "prompt" | "setup";
+  view: "prompt" | "setup" | "gate";
+  failure?: GateFailure;
+}
+
+const STOPPED_REASON =
+  "sampled source threw: Collection was modified; enumeration operation may not execute.";
+
+function gateRow(failure: GateFailure) {
+  const bundled = failure !== "stopped-author";
+  return {
+    id: bundled ? "comms-contacts" : "orbitLab",
+    name: bundled ? null : "Orbit Lab",
+    version: "1.0.0",
+    available: false,
+    reason: STOPPED_REASON,
+    author: bundled ? null : "a-mod-author",
+    repo: bundled ? null : "https://github.com/a-mod-author/orbitLab",
+    bundled,
+    expectedClientHash: null,
+    clientSource: null,
+    health: { state: 2, detail: STOPPED_REASON, facts: [] },
+    contractMajor: hostCompat.contractMajor,
+    contractMinor: hostCompat.contractMinor,
+    ...(failure === "load" ? {} : { stoppedWhileRunning: true }),
+  };
 }
 
 const BYTES = new TextEncoder().encode("export const marker = 1;")
@@ -131,6 +162,11 @@ async function renderScene(scene: Scene): Promise<void> {
   localStorage.clear();
   __resetUplinkOutcomes();
 
+  if (scene.view === "gate") {
+    await renderGate(host, scene.failure ?? "load");
+    return;
+  }
+
   const integrity = await sha256Of(BYTES);
   const index = indexOf(integrity);
   window.fetch = async () => Response.json(index);
@@ -184,10 +220,37 @@ async function renderScene(scene: Scene): Promise<void> {
     </ThemeProvider>,
   );
   await twoFrames();
+  emitUplinks(transport, systemUplinks(integrity));
+  await twoFrames();
+}
+
+async function renderGate(host: HTMLElement, failure: GateFailure) {
+  const transport = new StubTransport();
+  client = new TelemetryClient(transport);
+  root = createRoot(host);
+  root.render(
+    <ThemeProvider theme={harnessThemeFull}>
+      <TelemetryProvider client={client}>
+        <UplinkLoadGate host={{ setUplinkFailures: () => {} }}>
+          <p>Dashboard</p>
+        </UplinkLoadGate>
+      </TelemetryProvider>
+    </ThemeProvider>,
+  );
+  await twoFrames();
+  emitUplinks(transport, {
+    coreContractMajor: hostCompat.contractMajor,
+    coreContractMinor: hostCompat.contractMinor,
+    uplinks: [gateRow(failure)],
+  });
+  await twoFrames();
+}
+
+function emitUplinks(transport: StubTransport, payload: unknown) {
   transport.emitRaw({
     type: "stream-data",
     topic: "system.uplinks",
-    payload: systemUplinks(integrity),
+    payload,
     meta: {
       source: "probe",
       validAt: 1,
@@ -200,7 +263,6 @@ async function renderScene(scene: Scene): Promise<void> {
       timelineEpoch: 0,
     },
   } as never);
-  await twoFrames();
 }
 
 (

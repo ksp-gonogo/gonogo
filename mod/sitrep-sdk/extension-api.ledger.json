@@ -41183,6 +41183,10 @@
         "note": "no longer reachable from the surface: only the removed functions named it"
       },
       {
+        "key": "sitrep-sdk . ~SystemUplinksTopicPayloadMap#\"system.uplinks\"",
+        "note": "system.uplinks rows gain an optional stoppedWhileRunning, true for an Uplink that threw while the game was running"
+      },
+      {
         "key": "sitrep-sdk ./frames ~Value#isWhole",
         "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       },
@@ -41233,6 +41237,10 @@
       {
         "key": "sitrep-sdk ./testing ~ReckoningBasis",
         "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~SystemUplinksTopicPayloadMap#\"system.uplinks\"",
+        "note": "system.uplinks rows gain an optional stoppedWhileRunning, true for an Uplink that threw while the game was running"
       },
       {
         "key": "sitrep-sdk ./testing ~TelemetryClient@mod/sitrep-sdk/src/spine/client#onConnectionChange",
@@ -54551,6 +54559,10 @@
         "note": "ReckoningBasis gains live-run, a value read off the simulation flown from the latest readings"
       },
       {
+        "key": "sitrep-sdk ./registry ~SystemUplinksTopicPayloadMap#\"system.uplinks\"",
+        "note": "system.uplinks rows gain an optional stoppedWhileRunning, true for an Uplink that threw while the game was running"
+      },
+      {
         "key": "sitrep-sdk ./registry ~Value#isWhole",
         "note": "Whether a value has no fractional part in its own unit, so a figure can be written with no decimals when it has none to show"
       },
@@ -54789,6 +54801,10 @@
       {
         "key": "sitrep-sdk ./spine ~MissionMeta#vesselName",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~SystemUplinksTopicPayloadMap#\"system.uplinks\"",
+        "note": "system.uplinks rows gain an optional stoppedWhileRunning, true for an Uplink that threw while the game was running"
       },
       {
         "key": "sitrep-sdk ./spine ~Value#isWhole",

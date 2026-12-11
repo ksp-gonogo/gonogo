@@ -76,6 +76,10 @@ export interface UplinkReadinessEntry {
    * bundled. The setup does not count a bundled Uplink or draw a row for it.
    */
   bundled: boolean;
+  /** The source repository the Uplink's manifest names, or null when it names none. */
+  repo: string | null;
+  /** The mod took it down after it threw while the game was running, rather than refusing it at load. */
+  stoppedWhileRunning: boolean;
   /** The recorded load outcome, or null when nothing was attempted for this id. */
   outcome: UplinkLoadOutcome | null;
   state: UplinkReadinessState;
@@ -146,6 +150,9 @@ function stateOf(
  * `bundledIds` is the ids of the Uplinks that ship inside the core mod; none
  * when the mod has not said.
  *
+ * `rows` is what the raw `system.uplinks` row says of each Uplink beyond its
+ * health: its repository and whether it stopped while the game was running.
+ *
  * `roster` is tri-state. `undefined` means the mod has not answered yet and
  * `null` means it answered with a tombstone; both contribute no roster rows,
  * and only the hook's `loading` flag tells them apart.
@@ -155,6 +162,7 @@ export function computeUplinkReadiness(
   outcomes: readonly UplinkLoadOutcome[],
   clientDeclarations?: ReadonlySet<string>,
   bundledIds?: ReadonlySet<string>,
+  rows?: ReadonlyMap<string, RosterRowFacts>,
 ): UplinkReadinessEntry[] {
   const rosterById = new Map(
     (roster?.uplinks ?? []).map((entry) => [entry.id, entry]),
@@ -190,6 +198,9 @@ export function computeUplinkReadiness(
       coreContract,
       rosterEntry: rosterEntry ?? null,
       bundled: installed && (bundledIds?.has(id) ?? false),
+      repo: rows?.get(id)?.repo ?? null,
+      stoppedWhileRunning:
+        installed && rows?.get(id)?.stoppedWhileRunning === true,
       outcome,
       state: stateOf(
         outcome,
@@ -203,10 +214,18 @@ export function computeUplinkReadiness(
 }
 
 /** The fields of a raw `system.uplinks` entry that say whether the Uplink ships a client and whether it is compiled into the core mod. */
+/** What a raw `system.uplinks` row says of an Uplink that its decoded health row does not carry. */
+export interface RosterRowFacts {
+  repo: string | null;
+  stoppedWhileRunning: boolean;
+}
+
 interface RawClientDeclarations {
   uplinks: Array<{
     id: string;
     bundled?: boolean;
+    repo?: string | null;
+    stoppedWhileRunning?: boolean;
     expectedClientHash?: string | null;
     clientSource?: unknown;
   }>;
@@ -284,11 +303,25 @@ export function useUplinkReadiness(): UseUplinkReadinessResult {
         )
       : undefined;
 
+  const rows =
+    declarations.state === "observed" || declarations.state === "held"
+      ? new Map(
+          declarations.value.uplinks.map((u) => [
+            u.id,
+            {
+              repo: u.repo ?? null,
+              stoppedWhileRunning: u.stoppedWhileRunning === true,
+            },
+          ]),
+        )
+      : undefined;
+
   const joined = computeUplinkReadiness(
     roster,
     outcomes,
     clientDeclarations,
     bundledIds,
+    rows,
   );
   const notes = useUplinkClientNotes(joined.map((entry) => entry.id));
 

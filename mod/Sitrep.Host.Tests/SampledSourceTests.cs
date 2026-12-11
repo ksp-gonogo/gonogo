@@ -143,6 +143,41 @@ namespace Sitrep.Host.Tests
         private static void ThrowFromHere() => throw new InvalidOperationException("boom");
 
         [Fact]
+        public void AThrowingHandleMarksItsRosterRowStoppedWhileRunning()
+        {
+            var throwing = new RecordingUplink("sampled.stopped", capture: _ => new object(), handle: _ => ThrowFromHere());
+            var refused = new RecordingUplink("sampled.refused", capture: _ => new object(), handle: _ => { }, throwInRegister: true);
+            var running = new RecordingUplink("sampled.running", capture: _ => new object(), handle: _ => { });
+
+            using var engine = new ChannelEngine("ws://127.0.0.1:0");
+            engine.RegisterUplink(throwing);
+            engine.RegisterUplink(refused);
+            engine.RegisterUplink(running);
+            engine.Start();
+
+            Assert.Equal(false, RosterField(engine, "sampled.stopped", "stoppedWhileRunning"));
+
+            engine.TickAndWait(1.0, new KspSnapshot { Ut = 1.0 }, Timeout);
+
+            Assert.Equal(false, RosterField(engine, "sampled.stopped", "available"));
+            Assert.Equal(true, RosterField(engine, "sampled.stopped", "stoppedWhileRunning"));
+            Assert.Contains("boom", (string)RosterField(engine, "sampled.stopped", "reason")!);
+            Assert.Equal(false, RosterField(engine, "sampled.refused", "stoppedWhileRunning"));
+            Assert.Equal(false, RosterField(engine, "sampled.running", "stoppedWhileRunning"));
+        }
+
+        private static object? RosterField(ChannelEngine engine, string id, string field)
+        {
+            var roster = (List<object?>)((Dictionary<string, object?>)engine.PayloadOf(ChannelEngine.UplinksTopic)!)["uplinks"]!;
+            foreach (var entry in roster)
+            {
+                var fields = (Dictionary<string, object?>)entry!;
+                if ((string)fields["id"]! == id) return fields.TryGetValue(field, out var value) ? value : "absent";
+            }
+            throw new InvalidOperationException("no roster row for " + id);
+        }
+
+        [Fact]
         public void ARegistrationThatAddsASampledSourceThenThrowsDisablesThatCaptureForever()
         {
             int captureCalls = 0;

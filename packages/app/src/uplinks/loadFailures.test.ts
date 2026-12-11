@@ -96,6 +96,97 @@ describe("computeUplinkLoadFailures", () => {
     expect(f.why).toContain("missing dependency Foo");
   });
 
+  describe("an Uplink that stopped while the game was running", () => {
+    const reason =
+      "sampled source threw: Collection was modified; enumeration operation may not execute.";
+    function stopped(opts: { bundled: boolean; repo: string | null }) {
+      const [f] = computeUplinkLoadFailures(
+        computeUplinkReadiness(
+          roster([
+            {
+              id: "comms-contacts",
+              name: "Contacts",
+              version: "1.4.0",
+              available: false,
+              reason,
+            },
+          ]),
+          [],
+          undefined,
+          new Set(opts.bundled ? ["comms-contacts"] : []),
+          new Map([
+            ["comms-contacts", { repo: opts.repo, stoppedWhileRunning: true }],
+          ]),
+        ),
+      );
+      return f;
+    }
+
+    it("says so, and sends a part of Gonogo's report to Gonogo", () => {
+      const f = stopped({ bundled: true, repo: null });
+      expect(f.kind).toBe("stopped");
+      expect(f.why).toBe(`It stopped while the game was running: ${reason}`);
+      expect(f.fix).toBe("Restart KSP to start it again.");
+      expect(f.report).toEqual({
+        to: "gonogo",
+        url: "https://github.com/ksp-gonogo/gonogo/issues",
+        details: `Uplink: comms-contacts\nVersion: 1.4.0\nReason: ${reason}`,
+      });
+    });
+
+    it("sends another author's report to the repository its manifest names", () => {
+      const f = stopped({
+        bundled: false,
+        repo: "https://github.com/a-mod-author/orbitLab",
+      });
+      expect(f.kind).toBe("stopped");
+      expect(f.fix).toBe(
+        "Restart KSP to start it again. If it stops again, update the Uplink or remove it from GameData.",
+      );
+      expect(f.report?.to).toBe("author");
+      expect(f.report?.url).toBe("https://github.com/a-mod-author/orbitLab");
+    });
+
+    it("gives another author's report no link when the manifest names no repository", () => {
+      expect(stopped({ bundled: false, repo: null }).report?.url).toBeNull();
+    });
+
+    it("gives no link for a repository that is not a web address", () => {
+      expect(
+        stopped({ bundled: false, repo: "javascript:alert(1)" }).report?.url,
+      ).toBeNull();
+    });
+
+    it("blocks start for an Uplink whose client had already loaded", () => {
+      const [f] = computeUplinkLoadFailures(
+        computeUplinkReadiness(
+          roster([{ id: "orbitLab", available: false, reason: "boom" }]),
+          [{ id: "orbitLab", name: "Orbit Lab", status: "loaded" }],
+          undefined,
+          undefined,
+          new Map([["orbitLab", { repo: null, stoppedWhileRunning: true }]]),
+        ),
+      );
+      expect(f.kind).toBe("stopped");
+    });
+
+    it("keeps the load wording for an Uplink refused at load", () => {
+      const [f] = computeUplinkLoadFailures(
+        computeUplinkReadiness(
+          roster([{ id: "widget-a", available: false, reason: "missing Foo" }]),
+          [],
+          undefined,
+          undefined,
+          new Map([["widget-a", { repo: null, stoppedWhileRunning: false }]]),
+        ),
+      );
+      expect(f.kind).toBe("assembly");
+      expect(f.why).toBe("The game could not start it: missing Foo");
+      expect(f.fix).toBe("Update the Uplink, or remove it from GameData.");
+      expect(f.report).toBeUndefined();
+    });
+  });
+
   it("does not count an Uplink that loaded but reports its own health unavailable", () => {
     expect(
       failures([
