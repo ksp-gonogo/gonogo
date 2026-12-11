@@ -268,6 +268,11 @@ namespace Sitrep.Host.Commcast
             _craftState = host as Sitrep.Host.Comms.ICraftStateHost;
             _craftState?.OnTimelineReset(ForgetTheTimeline);
 
+            /* Every handler sends down a lane or publishes an addressed sample, which only the Courier thread may do. */
+            foreach (var command in Manifest.Commands)
+            {
+                _streams.RunOnCourierThread(command.Command);
+            }
             host.AddVantageCommandHandler<CommcastGroupOpenArgs, CommandResult>(OpenCommand, (a, from) => { lock (_gate) { return HandleOpen(a, from); } });
             host.AddVantageCommandHandler<CommcastGroupAddArgs, CommandResult>(AddCommand, (a, from) => { lock (_gate) { return HandleAdd(a, from); } });
             host.AddVantageCommandHandler<CommcastMessageSendArgs, CommandResult>(SendCommand, (a, from) => { lock (_gate) { return HandleSend(a, from); } });

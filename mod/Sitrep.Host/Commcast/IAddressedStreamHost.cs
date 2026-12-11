@@ -22,10 +22,19 @@ namespace Sitrep.Host.Commcast
         void DeclareAddressedTopic(string topic);
 
         /// <summary>
+        /// Runs the handler of <paramref name="command"/>, a command the calling
+        /// Uplink declared, on the Courier thread and never on the game's main
+        /// thread. Registration time only. Required of every command whose
+        /// handler calls a method of this interface or of <see cref="ILaneHost"/>
+        /// that is Courier thread only.
+        /// </summary>
+        void RunOnCourierThread(string command);
+
+        /// <summary>
         /// Send <paramref name="payload"/> from <paramref name="fromCentre"/>, valid
         /// at <paramref name="validAtUt"/>, to every centre in
-        /// <paramref name="audience"/>. Courier thread only, which is where a
-        /// command handler runs.
+        /// <paramref name="audience"/>. Courier thread only: a command handler that
+        /// calls it is declared with <see cref="RunOnCourierThread"/>.
         /// </summary>
         void PublishAddressed(
             string topic,

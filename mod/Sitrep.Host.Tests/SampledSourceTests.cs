@@ -124,6 +124,25 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void AThrowingHandleIsLoggedWithTheFrameThatThrew()
+        {
+            var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var throwing = new RecordingUplink("sampled.throwing", capture: _ => new object(), handle: _ => ThrowFromHere());
+
+            using var engine = new ChannelEngine("ws://127.0.0.1:0");
+            engine.SetDiagnosticLog(lines.Enqueue);
+            engine.RegisterUplink(throwing);
+            engine.Start();
+
+            engine.TickAndWait(1.0, new KspSnapshot { Ut = 1.0 }, Timeout);
+
+            Assert.False(engine.AvailabilityOf("sampled.throwing").IsAvailable);
+            Assert.Contains(lines, line => line.Contains("threw (DISABLED)") && line.Contains(nameof(ThrowFromHere)));
+        }
+
+        private static void ThrowFromHere() => throw new InvalidOperationException("boom");
+
+        [Fact]
         public void ARegistrationThatAddsASampledSourceThenThrowsDisablesThatCaptureForever()
         {
             int captureCalls = 0;

@@ -4170,6 +4170,22 @@ namespace Sitrep.Host
          */
         private readonly HashSet<string> _addressedTopics = new HashSet<string>(StringComparer.Ordinal);
 
+        /*
+         * Commands whose handlers run on the Courier thread whatever thread the
+         * engine runs commands on. Written only while Uplinks register.
+         */
+        private readonly HashSet<string> _courierThreadCommands = new HashSet<string>(StringComparer.Ordinal);
+
+        public void RunOnCourierThread(string command)
+        {
+            if (!_commandDeclarations.ContainsKey(command))
+            {
+                throw new InvalidOperationException(
+                    $"RunOnCourierThread(\"{command}\") has no matching CommandDeclaration in the registering uplink's manifest.");
+            }
+            _courierThreadCommands.Add(command);
+        }
+
         public void DeclareAddressedTopic(string topic)
         {
             if (!_channelDeclarations.ContainsKey(topic))
@@ -8006,6 +8022,7 @@ namespace Sitrep.Host
             {
                 return new HandlerFault(FaultCode.CommandUnavailable, RefusalReason(command));
             }
+            onThisThread = onThisThread || _courierThreadCommands.Contains(command);
 
             // A vantage-aware handler is tried first, and the two stores are
             // deliberately disjoint: a command registered in both would run whichever
@@ -8096,7 +8113,7 @@ namespace Sitrep.Host
              * waiting here for the game's next frame held the whole stream, and a
              * burst of commands took one frame each.
              */
-            if (!_executeCommandsOnMainThread || _engineStopping || !IsCommandAvailable(command))
+            if (!_executeCommandsOnMainThread || _engineStopping || !IsCommandAvailable(command) || _courierThreadCommands.Contains(command))
             {
                 return false;
             }
@@ -8726,7 +8743,7 @@ namespace Sitrep.Host
         {
             source.Disabled = true;
             MarkUplinkUnavailable(source.OwnerId, $"sampled source threw: {SafeExceptionMessage(ex)}");
-            LogHost("sampled source (owner \"" + source.OwnerId + "\") threw (DISABLED): " + SafeExceptionMessage(ex));
+            LogHostFault("sampled source (owner \"" + source.OwnerId + "\") threw (DISABLED)", ex);
         }
 
         /// <summary>
