@@ -450,7 +450,6 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     vantage: "id",
   },
   "CommandRequirement": {
-    advisory: "flag",
     facility: "id",
     kind: "id",
     needs: "id",
@@ -4822,7 +4821,6 @@ export const GENERATED_ENUM_MEMBERS: Readonly<Record<string, Readonly<Record<num
     1: "Fail",
     2: "Abstain",
     3: "Unknown",
-    4: "Advise",
   },
   "JourneyEventKind": {
     0: "Held",

@@ -175,28 +175,6 @@ describe("selectCommandGate", () => {
     });
   });
 
-  it("reads an Advise as advice that does not block, with the mod's reason", () => {
-    const gate = selectCommandGate(
-      report({
-        command: "ksp.launch",
-        outcome: GateOutcome.Advise,
-        errorCode: CommandErrorCode.NotClearToProceed,
-        detail: "Jebediah Kerman has no proficiency training for the Mk1 Pod",
-      }),
-      "ksp.launch",
-    );
-
-    expect(gate).toEqual({
-      command: "ksp.launch",
-      blocked: false,
-      undetermined: false,
-      advisory: true,
-      errorCode: CommandErrorCode.NotClearToProceed,
-      breach: undefined,
-      detail: "Jebediah Kerman has no proficiency training for the Mk1 Pod",
-    });
-  });
-
   it("does not block on a Pass, and does not mark it undetermined either", () => {
     const gate = selectCommandGate(
       report({ command: "flight.launch", outcome: GateOutcome.Pass }),

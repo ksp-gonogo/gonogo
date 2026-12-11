@@ -410,7 +410,6 @@
       "vantage": "id"
     },
     "CommandRequirement": {
-      "advisory": "flag",
       "facility": "id",
       "kind": "id",
       "needs": "id",
@@ -4699,8 +4698,7 @@
       "0": "Pass",
       "1": "Fail",
       "2": "Abstain",
-      "3": "Unknown",
-      "4": "Advise"
+      "3": "Unknown"
     },
     "JourneyEventKind": {
       "0": "Held",

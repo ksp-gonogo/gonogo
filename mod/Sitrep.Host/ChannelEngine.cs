@@ -5138,7 +5138,6 @@ namespace Sitrep.Host
             if (requirements.Length == 0) return GateVerdict.Pass();
 
             var abstained = false;
-            GateVerdict? advice = null;
             foreach (var requirement in requirements)
             {
                 // Abstention, decided HERE and only here. An evaluator is never
@@ -5170,100 +5169,63 @@ namespace Sitrep.Host
                 var memoKey = memo == null || requirement.NeedsVantage || (requirement.Needs?.Length ?? 0) > 0
                     ? null
                     : RequirementKey(requirement);
-                GateVerdict verdict;
                 if (memoKey != null && memo!.TryGetValue(memoKey, out var remembered))
                 {
-                    verdict = remembered;
-                }
-                else
-                {
-                    verdict = AskEvaluator(subject, requirement, evaluator, arguments, vantage);
-                    if (memoKey != null) memo![memoKey] = verdict;
-                }
-
-                if (requirement.Advisory)
-                {
-                    // Advice never stops a command, so an advisory requirement that fails or cannot read is skipped here.
-                    if (advice == null && verdict.Outcome == GateOutcome.Fail) advice = AsAdvice(verdict);
+                    if (remembered.Outcome != GateOutcome.Pass) return remembered;
                     continue;
                 }
+
+                GateVerdict verdict;
+                try
+                {
+                    if (requirement.NeedsVantage && !(evaluator is IVantageGateEvaluator))
+                    {
+                        return GateVerdict.Unknown(
+                            $"gate kind \"{requirement.Kind}\" needs the sender but its evaluator does not read one");
+                    }
+
+                    verdict = (requirement.NeedsVantage
+                            ? ((IVantageGateEvaluator)evaluator).Evaluate(requirement, arguments, vantage!)
+                            : evaluator.Evaluate(requirement, arguments))
+                        ?? GateVerdict.Unknown($"gate kind \"{requirement.Kind}\" returned nothing");
+                }
+                catch (Exception ex)
+                {
+                    // Unknown, never Pass, and nothing else: the same answer as
+                    // an evaluator that returned nothing. An evaluator only
+                    // reads, so a throw has changed nothing an operator needs
+                    // protecting from, and the read that threw (a scene with no
+                    // flight, say) may well answer on the next ask. This also
+                    // runs on the main thread when sampling, where the
+                    // Courier-owned availability state must not be written.
+                    var reason = $"gate kind \"{requirement.Kind}\" threw: {SafeExceptionMessage(ex)}";
+                    if (_loggedGateThrows.TryAdd(subject + "\n" + requirement.Kind, 0))
+                    {
+                        LogHost($"\"{subject}\" {reason}");
+                    }
+                    return GateVerdict.Unknown(reason);
+                }
+
+                if (verdict.Outcome == GateOutcome.Abstain)
+                {
+                    // The arithmetic has leaked into an evaluator. Not honoured,
+                    // because an evaluator that abstains when the host already
+                    // decided it had everything it needs is answering a different
+                    // question than the one asked.
+                    return GateVerdict.Unknown(
+                        $"gate kind \"{requirement.Kind}\" abstained despite having its declared arguments; "
+                            + "abstention is the host's decision, not an evaluator's");
+                }
+
+                verdict = WithStatement(verdict, requirement.Statement);
+
+                if (memoKey != null) memo![memoKey] = verdict;
 
                 if (verdict.Outcome != GateOutcome.Pass) return verdict;
             }
 
-            if (abstained) return new GateVerdict { Outcome = GateOutcome.Abstain };
-            return advice ?? GateVerdict.Pass();
+            return abstained ? new GateVerdict { Outcome = GateOutcome.Abstain } : GateVerdict.Pass();
         }
-
-        /// <summary>
-        /// One requirement's verdict from its evaluator, with a throw, a null
-        /// and an evaluator's own abstention each read as Unknown.
-        /// </summary>
-        private GateVerdict AskEvaluator(
-            string subject,
-            CommandRequirement requirement,
-            ICommandGateEvaluator evaluator,
-            IGateArguments arguments,
-            string? vantage)
-        {
-            GateVerdict verdict;
-            try
-            {
-                if (requirement.NeedsVantage && !(evaluator is IVantageGateEvaluator))
-                {
-                    return GateVerdict.Unknown(
-                        $"gate kind \"{requirement.Kind}\" needs the sender but its evaluator does not read one");
-                }
-
-                verdict = (requirement.NeedsVantage
-                        ? ((IVantageGateEvaluator)evaluator).Evaluate(requirement, arguments, vantage!)
-                        : evaluator.Evaluate(requirement, arguments))
-                    ?? GateVerdict.Unknown($"gate kind \"{requirement.Kind}\" returned nothing");
-            }
-            catch (Exception ex)
-            {
-                // Unknown, never Pass, and nothing else: the same answer as
-                // an evaluator that returned nothing. An evaluator only
-                // reads, so a throw has changed nothing an operator needs
-                // protecting from, and the read that threw (a scene with no
-                // flight, say) may well answer on the next ask. This also
-                // runs on the main thread when sampling, where the
-                // Courier-owned availability state must not be written.
-                var reason = $"gate kind \"{requirement.Kind}\" threw: {SafeExceptionMessage(ex)}";
-                if (_loggedGateThrows.TryAdd(subject + "\n" + requirement.Kind, 0))
-                {
-                    LogHost($"\"{subject}\" {reason}");
-                }
-                return GateVerdict.Unknown(reason);
-            }
-
-            if (verdict.Outcome == GateOutcome.Abstain)
-            {
-                // The arithmetic has leaked into an evaluator. Not honoured,
-                // because an evaluator that abstains when the host already
-                // decided it had everything it needs is answering a different
-                // question than the one asked.
-                return GateVerdict.Unknown(
-                    $"gate kind \"{requirement.Kind}\" abstained despite having its declared arguments; "
-                        + "abstention is the host's decision, not an evaluator's");
-            }
-
-            return WithStatement(verdict, requirement.Statement);
-        }
-
-        /// <summary>
-        /// An advisory requirement's Fail as the <see cref="GateOutcome.Advise"/>
-        /// it is published as, keeping its code and detail.
-        /// </summary>
-        private static GateVerdict AsAdvice(GateVerdict verdict) => new GateVerdict
-        {
-            Outcome = GateOutcome.Advise,
-            ErrorCode = verdict.ErrorCode,
-            Breach = verdict.Breach,
-            Detail = verdict.Detail,
-            Missing = verdict.Missing,
-            Statement = verdict.Statement,
-        };
 
         /// <summary>
         /// <paramref name="verdict"/> carrying the refusing requirement's
@@ -12820,13 +12782,6 @@ namespace Sitrep.Host
         }
 
         /// <summary>
-        /// <paramref name="gate"/> as a dispatch reads it: advice is published
-        /// for the operator and never stops the command, so it sends as a Pass.
-        /// </summary>
-        private static GateVerdict Sendable(GateVerdict gate) =>
-            gate.Outcome == GateOutcome.Advise ? GateVerdict.Pass() : gate;
-
-        /// <summary>
         /// Whether a gate verdict that blocks a command is left to the arrival
         /// check rather than refused where the command was sent.
         ///
@@ -13061,7 +13016,7 @@ namespace Sitrep.Host
             // Inert until a command declares a requirement: Requires defaults
             // empty, so EvaluateGates returns Pass on the first check.
             var delayed = ResolveCommandDelay(job.Command);
-            var gate = Sendable(EvaluateGates(job.Command, new GateArguments(GateSubject(job.Command, job.Args)), job.Vantage));
+            var gate = EvaluateGates(job.Command, new GateArguments(GateSubject(job.Command, job.Args)), job.Vantage);
             if (GateDecidesOnArrival(delayed, gate))
             {
                 gate = GateVerdict.Pass();

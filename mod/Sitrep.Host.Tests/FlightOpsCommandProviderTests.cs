@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Sitrep.Contract;
-using Sitrep.Contract.TestSupport;
 using Sitrep.Host;
 using Xunit;
 
@@ -484,68 +483,6 @@ namespace Sitrep.Host.Tests
             FlightOpsCommandProvider.HandleLaunch(actuator, args, new object?[] { handler });
 
             Assert.Equal("LaunchPad", Assert.Single(handler.Offered).Site);
-        }
-
-        private sealed class QuotingLaunchHandler : ILaunchHandler, ILaunchCostQuote
-        {
-            private readonly Func<string, string, double?> _quote;
-
-            public QuotingLaunchHandler(Func<string, string, double?> quote) => _quote = quote;
-
-            public string ProviderId => "career";
-
-            public CommandResult? TryLaunch(LaunchRequest request) => null;
-
-            public double? LaunchCost(string shipName, string facility) => _quote(shipName, facility);
-        }
-
-        [Fact]
-        public void AHandlerThatQuotesALaunchItPaidForPricesItAtNothing()
-        {
-            var handler = new QuotingLaunchHandler((ship, facility) => ship == "Kerbal X" && facility == "VAB" ? 0 : (double?)null);
-
-            Assert.Equal(0, LaunchCostQuoteConformance.AssertQuoteContract(handler, "Kerbal X", "VAB"));
-            Assert.Null(LaunchCostQuoteConformance.AssertQuoteContract(handler, "Kerbal Y", "VAB"));
-            Assert.Equal(0, FlightOpsCommandProvider.QuotedLaunchCost(new object?[] { handler }, "Kerbal X", "VAB"));
-            Assert.Null(FlightOpsCommandProvider.QuotedLaunchCost(new object?[] { handler }, "Kerbal Y", "VAB"));
-        }
-
-        [Fact]
-        public void TheQuoteConformanceAssertionRefusesAQuoteThatBreaksTheContract()
-        {
-            var calls = 0;
-            var unstable = new QuotingLaunchHandler((_, _) => ++calls);
-
-            Assert.ThrowsAny<Exception>(() => LaunchCostQuoteConformance.AssertQuoteContract(
-                new QuotingLaunchHandler((_, _) => throw new InvalidOperationException("boom")), "Kerbal X", "VAB"));
-            Assert.ThrowsAny<Exception>(() => LaunchCostQuoteConformance.AssertQuoteContract(
-                new QuotingLaunchHandler((_, _) => double.NaN), "Kerbal X", "VAB"));
-            Assert.ThrowsAny<Exception>(() => LaunchCostQuoteConformance.AssertQuoteContract(
-                new QuotingLaunchHandler((_, _) => -1), "Kerbal X", "VAB"));
-            Assert.ThrowsAny<Exception>(() => LaunchCostQuoteConformance.AssertQuoteContract(unstable, "Kerbal X", "VAB"));
-        }
-
-        [Fact]
-        public void AHandlerWithNoQuoteLeavesTheCraftCostToStand()
-        {
-            var handler = new RecordingLaunchHandler("career", _ => CommandResult.Ok());
-
-            Assert.Null(FlightOpsCommandProvider.QuotedLaunchCost(new object?[] { handler }, "Kerbal X", "VAB"));
-            Assert.Null(FlightOpsCommandProvider.QuotedLaunchCost(null, "Kerbal X", "VAB"));
-        }
-
-        [Fact]
-        public void TheFirstHandlerThatQuotesAFigureIsTheOnePublished()
-        {
-            var declines = new QuotingLaunchHandler((_, _) => null);
-            var throws = new QuotingLaunchHandler((_, _) => throw new InvalidOperationException("boom"));
-            var nonsense = new QuotingLaunchHandler((_, _) => double.NaN);
-            var negative = new QuotingLaunchHandler((_, _) => -5);
-            var quotes = new QuotingLaunchHandler((_, _) => 1200);
-            var later = new QuotingLaunchHandler((_, _) => 7);
-
-            Assert.Equal(1200, FlightOpsCommandProvider.QuotedLaunchCost(
-                new object?[] { declines, throws, nonsense, negative, quotes, later }, "Kerbal X", "VAB"));
         }
     }
 }

@@ -11940,9 +11940,8 @@ export interface SavedShipEntry
 	*/
 	facilityOrdinal?: KspEditorFacility | null;
 	/**
-	* Funds needed before this can launch: the full craft cost
-	* (`CraftProfileInfo.totalCost`), or what a mod that performs this launch
-	* charges for it, which is zero for a vehicle it has already paid for.
+	* Funds needed before this can launch, the full craft cost
+	* (`CraftProfileInfo.totalCost`).
 	*/
 	requiresFunds?: Value<"funds"> | null;
 	/**
@@ -13477,13 +13476,7 @@ export enum GateOutcome {
 	* resolve it, and distinct from `GateOutcome.Pass` because an unreadable limit
 	* is not the same as no limit.
 	*/
-	Unknown = 3,
-	/**
-	* Nothing blocks this, but an advisory requirement is not met. The command is
-	* sent when pressed at any delay; the verdict's error code and detail say what
-	* is not met, for the control to show beside it.
-	*/
-	Advise = 4
+	Unknown = 3
 }
 /**
 * The comparison behind a `GateOutcome.Fail`: the limit and the actual value,

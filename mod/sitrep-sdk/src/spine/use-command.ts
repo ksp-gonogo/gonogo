@@ -699,13 +699,7 @@ export function useCommand(
         checked?.report !== gateReport &&
         hasItemVerdict(gateReport, command, args);
       const verdict =
-        answered?.blocked && !superseded
-          ? answered
-          : published?.blocked
-            ? published
-            : answered?.advisory && !superseded
-              ? answered
-              : (published ?? answered);
+        answered?.blocked && !superseded ? answered : (published ?? answered);
       if (verdict?.blocked) return verdict;
       // Advice only: the command still goes, and the game decides on arrival.
       const clock = storeRef.current?.clock;

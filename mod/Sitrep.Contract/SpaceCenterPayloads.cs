@@ -369,12 +369,7 @@ public class SavedShipEntry
     [SitrepUnit(Units.Enumeration)]
     public KspEditorFacility? FacilityOrdinal { get; set; }
 
-    /// <summary>
-    /// Funds needed before this can launch: the full craft cost
-    /// (<c>CraftProfileInfo.totalCost</c>), or what a mod that performs this
-    /// launch charges for it, which is zero for a vehicle it has already paid
-    /// for.
-    /// </summary>
+    /// <summary>Funds needed before this can launch, the full craft cost (<c>CraftProfileInfo.totalCost</c>).</summary>
     [SitrepUnit(Units.Funds)]
     public double? RequiresFunds { get; set; }
 
