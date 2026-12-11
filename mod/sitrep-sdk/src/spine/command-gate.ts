@@ -35,6 +35,13 @@ export interface CommandGateStatus {
    * diagnostic surface.
    */
   undetermined: boolean;
+  /**
+   * A requirement the game does not enforce is not met, such as a mod's own
+   * rule about who may fly a craft. Not a refusal: the control stays live at
+   * any delay and the command is sent when pressed. `detail` says what is not
+   * met, for the control to show beside it. Never set with `blocked`.
+   */
+  advisory?: boolean;
   /** The command this is about, so the reason can be shown beside the control it concerns. */
   command: string;
   /** Which authority said no. `CommandErrorCode.ModeUnavailable` when the evaluator named none. */
@@ -169,6 +176,7 @@ export function toGateStatus(
     command,
     blocked: verdict.outcome === GateOutcome.Fail,
     undetermined: verdict.outcome === GateOutcome.Unknown,
+    ...(verdict.outcome === GateOutcome.Advise ? { advisory: true } : {}),
     errorCode: verdict.errorCode ?? CommandErrorCode.ModeUnavailable,
     reason: verdict.reason,
     breach: verdict.breach ?? undefined,
