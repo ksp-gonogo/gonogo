@@ -172,4 +172,62 @@ describe("useCommand(...).check answered with advice", () => {
       ),
     ).toBeTruthy();
   });
+
+  /** One published report holding a verdict for the craft alone, as a gate that lists its craft publishes it. */
+  function craftReport(outcome: GateOutcome, detail = "") {
+    return {
+      gates: [
+        {
+          command: "ksp.launch",
+          verdict: { outcome: GateOutcome.Abstain, detail: "" },
+          itemSets: [
+            {
+              argument: "shipName",
+              items: [{ value: "Kerbal X", verdict: { outcome, detail } }],
+            },
+          ],
+        },
+      ],
+      channels: [],
+    };
+  }
+
+  async function advisedThenPublished(report: unknown) {
+    vi.useFakeTimers();
+    const transport = new StubTransport();
+    const client = new TelemetryClient(transport);
+    vi.spyOn(client, "dispatch").mockImplementation(
+      () => ({ requestId: "r1", result: Promise.resolve(ADVISED) }) as never,
+    );
+    render(
+      <TelemetryProvider client={client}>
+        <AdvisedProbe crew="Jebediah Kerman" />
+      </TelemetryProvider>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GATE_CHECK_DEBOUNCE_MS);
+    });
+    expect(screen.getByText(/^advised/)).toBeTruthy();
+    await act(async () => {
+      transport.emit("system.uplink.gates", report);
+    });
+  }
+
+  it("keeps the advice about a crew when the craft's own verdict is published after it", async () => {
+    await advisedThenPublished(craftReport(GateOutcome.Pass));
+
+    expect(
+      screen.getByText(
+        "advised: Jebediah Kerman has no proficiency training for the Mk1 Pod",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("gives way to a refusal of the craft published after the advice", async () => {
+    await advisedThenPublished(
+      craftReport(GateOutcome.Fail, "Kerbal X is not rolled out"),
+    );
+
+    expect(screen.getByText("blocked")).toBeTruthy();
+  });
 });

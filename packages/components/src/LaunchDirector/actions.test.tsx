@@ -319,6 +319,100 @@ describe("LaunchDirector actions", () => {
     expect(sent("ksp.launch")).toEqual([]);
   });
 
+  it("launch keeps a mod's advice about the seated crew while the craft's own verdict keeps being published", async () => {
+    const advice = "Gergard Kerman has not completed Mission: GeneralAviation";
+    stream.transport.setCommandHandler((command) =>
+      command === "system.gate.check"
+        ? {
+            success: true,
+            payload: {
+              outcome: GateOutcome.Advise,
+              errorCode: CommandErrorCode.NotClearToProceed,
+              detail: advice,
+            },
+          }
+        : { success: true },
+    );
+    /** The launch gate as a mod that builds its craft publishes it: one verdict per built craft, asked with no crew. */
+    const publishCraft = () =>
+      act(() => {
+        stream.emit("system.uplink.gates", {
+          gates: [
+            {
+              command: "ksp.launch",
+              verdict: { outcome: GateOutcome.Abstain, detail: "" },
+              itemSets: [
+                {
+                  argument: "shipName",
+                  items: [
+                    {
+                      value: "Hawk",
+                      verdict: { outcome: GateOutcome.Pass, detail: "" },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          channels: [],
+        });
+      });
+    const user = userEvent.setup();
+    renderWidget();
+    act(() => {
+      stream.emit("spaceCenter.scene", {
+        scene: "SpaceCenter",
+        launchSite: "Runway",
+      });
+      stream.emit("spaceCenter.launchSites", [
+        {
+          name: "Runway",
+          displayName: "Runway",
+          editorFacility: "SPH",
+          bodyIndex: 1,
+          isStock: true,
+          padOccupied: null,
+          padVesselTitle: null,
+        },
+      ]);
+      stream.emit("spaceCenter.savedShips", [
+        {
+          name: "Hawk",
+          partCount: 1,
+          totalMass: 1.2,
+          facility: "SPH",
+          facilityOrdinal: 2,
+          requiresFunds: 0,
+          missingParts: [],
+        },
+      ]);
+      stream.emit("spaceCenter.crewRoster", [
+        {
+          name: "Gergard Kerman",
+          trait: "Pilot",
+          experienceLevel: 0,
+          available: true,
+          unavailableReason: "",
+        },
+      ]);
+    });
+    publishCraft();
+    await user.click(await screen.findByText(/Hawk/));
+    await user.click(await screen.findByText(/Gergard Kerman/));
+
+    await findButtonDescribedBy(new RegExp(advice));
+    expect(sent("system.gate.check").at(-1)?.args).toMatchObject({
+      command: "ksp.launch",
+      args: { shipName: "Hawk", site: "Runway", crew: ["Gergard Kerman"] },
+    });
+
+    publishCraft();
+
+    const launch = screen.getByRole("button", { name: "Launch Hawk (1 crew)" });
+    expect(launch).toHaveAccessibleDescription(new RegExp(advice));
+    expect(launch).not.toHaveAttribute("aria-disabled");
+  });
+
   it("recover sends nothing while its gate refuses, and says why on the control", async () => {
     renderWidget();
     emitFlight({ name: "Doomed Probe" });

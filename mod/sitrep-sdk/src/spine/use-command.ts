@@ -694,6 +694,11 @@ export function useCommand(
        * changes with no change of arguments, and the report that follows is the
        * engine's current word on that item. A refusal about arguments the report
        * does not name has no other source, and stands.
+       *
+       * Advice stands too. The engine publishes an item's verdict from the
+       * item's own argument alone (a craft's name), so it cannot speak for the
+       * rest of the call (the crew seated in it), and only a published refusal
+       * outranks advice about that call.
        */
       const superseded =
         checked?.report !== gateReport &&
@@ -703,7 +708,7 @@ export function useCommand(
           ? answered
           : published?.blocked
             ? published
-            : answered?.advisory && !superseded
+            : answered?.advisory
               ? answered
               : (published ?? answered);
       if (verdict?.blocked) return verdict;
