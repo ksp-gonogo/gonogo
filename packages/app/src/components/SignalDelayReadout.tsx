@@ -11,7 +11,12 @@ import {
   useObservedVantage,
   useSelectedVantage,
 } from "@ksp-gonogo/sitrep-client";
-import { delayVisibility, heldBySilence, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  delayVisibility,
+  hasAnswered,
+  heldBySilence,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   overlayCovers,
   TelemetryOverlayProvider,
@@ -127,18 +132,25 @@ export function SignalDelayReadout({ wrap }: { wrap?: Wrap }) {
   const link = useTelemetry("comms.link");
   const delay = useTelemetry("comms.delay");
   if (mode && link.state === "pending") return <ModeSignalDelay wrap={wrap} />;
-  /*
-   * A mode that leaves the link to the live game but answers the delay has no
-   * figure of its own until its first run is worked out, and its clock runs on
-   * no delay meanwhile. Read through the mode then, a pending delay beside a
-   * link that is up would look like a switch to a craft not heard from yet, so
-   * the live game's figure stands until the mode has one.
-   */
-  const live =
+  const ownDelayLiveLink =
     mode !== undefined &&
-    delay.state === "pending" &&
     overlayCovers(mode, "comms.delay") &&
     !overlayCovers(mode, "comms.link");
+  /*
+   * A mode's view clock runs on no delay, so a figure taken from it is always
+   * zero and a zero is left out. Once the mode has a delay of its own, that
+   * figure is the one for the moment on screen, whatever the live link says.
+   */
+  if (ownDelayLiveLink && hasAnswered(delay)) {
+    return <ModeSignalDelay wrap={wrap} />;
+  }
+  /*
+   * Until its first run is worked out the mode has no figure. Read through the
+   * mode then, a pending delay beside a link that is up would look like a
+   * switch to a craft not heard from yet, so the live game's figure stands
+   * until the mode has one.
+   */
+  const live = ownDelayLiveLink && delay.state === "pending";
   return (
     <TelemetryOverlayProvider overlay={live ? undefined : mode}>
       {pilot ? (
@@ -329,9 +341,9 @@ function PilotSignalDelay({ wrap }: { wrap: Wrap | undefined }) {
 }
 
 /**
- * The delay where a mode answers for the craft and states no link report: the
- * mode's own figure for the way home at the moment on screen. No report is on
- * its way, so nothing is awaited, and the figure for home answers for no other
+ * The delay where a mode answers for the craft with a figure of its own: the
+ * mode's figure for the way home at the moment on screen. No report is on its
+ * way, so nothing is awaited, and the figure for home answers for no other
  * command centre.
  */
 function ModeSignalDelay({ wrap }: { wrap: Wrap | undefined }) {

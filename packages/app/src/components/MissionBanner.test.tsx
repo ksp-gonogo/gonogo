@@ -1985,6 +1985,7 @@ describe("MissionBanner vessel and EVA fields with the active craft out of conta
 function planningOverlay(
   delaySeconds?: number | null,
   world?: Parameters<typeof buildModeLayer>[1],
+  linkConnected?: boolean,
 ) {
   const baseUt = 1000;
   const { frames } = planningFrames({
@@ -2025,12 +2026,32 @@ function planningOverlay(
             },
           }),
         ];
+  const link =
+    linkConnected === undefined
+      ? []
+      : [
+          JSON.stringify({
+            type: "stream-data",
+            topic: "comms.link",
+            payload: { connected: linkConnected },
+            meta: {
+              source: "system",
+              validAt: baseUt,
+              deliveredAt: baseUt,
+              seq: 1001,
+              vantage: "meta",
+              active: true,
+              staleness: 0,
+              timelineEpoch: 0,
+            },
+          }),
+        ];
   const overlay = buildModeLayer(
     {
       mode: "planning",
       entry: 1,
       modelled: true,
-      frames: [...frames, ...delay],
+      frames: [...frames, ...delay, ...link],
     },
     world,
   );
@@ -2125,18 +2146,80 @@ describe("MissionBanner in Planning, in flight", () => {
   });
 });
 
+describe("MissionBanner in a replay, in flight", () => {
+  /* Fails while the figure is taken from the replay's view clock, which runs on no delay, so the field is left out as a zero. */
+  it.fails("shows the delay the recording holds beside a link it recorded as up", async () => {
+    const fixture = setupDelayedStream();
+    render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider
+          overlay={{ ...planningOverlay(4, undefined, true), mode: "replay" }}
+        >
+          <MissionBanner />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    fixture.emit("commandCentre.roster", MULTI_ROSTER, KSC);
+    fixture.emit("spaceCenter.scene", { scene: "Flight" }, KSC);
+    await screen.findByRole("button", {
+      name: "Command centre vantage: KSC (home)",
+    });
+    await settleFrames();
+    expect(screen.getByText("Delay")).toBeInTheDocument();
+    expect(delayValue()?.textContent).toMatch(/\b4\s*s$/);
+  });
+});
+
 describe("MissionBanner entering Planning with the link up", () => {
   /*
    * As the dashboard lays Planning over a screen in flight: the link to the
    * craft stays the live game's, and the plan holds no delay until its first
    * run is worked out.
    */
-  const liveLinkPlanning = () =>
-    planningOverlay(undefined, {
+  const liveLinkPlanning = (delaySeconds?: number | null) =>
+    planningOverlay(delaySeconds, {
       isWorld: isWorldTopic,
       isKeptAtHome: (topic) => topic === "comms.link",
       held: [],
     });
+
+  /** A screen in flight with the link up and a live delay, then Planning laid over it with its run worked out. */
+  async function planningOverLiveLink(delaySeconds: number | null) {
+    const atDelay = unitMarkup(187.4);
+    const fixture = setupDelayedStream();
+    const { rerender } = render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider overlay={undefined}>
+          <MissionBanner />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    await fixture.flyAt(187.4);
+    await waitFor(() => {
+      expect(delayValue()?.innerHTML).toContain(atDelay);
+    });
+    rerender(
+      <fixture.Provider>
+        <TelemetryOverlayProvider overlay={liveLinkPlanning(delaySeconds)}>
+          <MissionBanner />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    await settleFrames();
+  }
+
+  it("shows the delay the plan predicts once its run is worked out, with the live link up", async () => {
+    await planningOverLiveLink(0.078);
+    expect(screen.getByText("Delay")).toBeInTheDocument();
+    expect(delayValue()?.textContent).toMatch(/78\s*ms$/);
+  });
+
+  it("keeps the Delay field where the plan predicts no path home, never hiding it as a zero", async () => {
+    await planningOverLiveLink(null);
+    expect(screen.getByText("Delay")).toBeInTheDocument();
+    expect(delayValue()?.textContent).toContain(NULL_DISPLAY);
+    expect(screen.queryByText(/awaiting/i)).toBeNull();
+  });
 
   it("keeps showing the live delay while the plan's first run is worked out, never awaiting a signal", async () => {
     const atDelay = unitMarkup(187.4);
