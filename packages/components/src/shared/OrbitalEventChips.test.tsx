@@ -16,7 +16,11 @@ import { OrbitalEventChips } from "./OrbitalEventChips";
 const VIEW_UT = 1_000_000;
 const TRANSITION_UT = VIEW_UT + 1200;
 
-function mountAt(transitionUt: number) {
+function mountAt(
+  transitionUt: number,
+  // TransitionType.Encounter is 2: from Kerbin, into the Mun.
+  transition = { referenceBodyIndex: 1, transitionType: 2, bodyIndex: 2 },
+) {
   const fixture = setupStreamFixture({
     pinnedUt: VIEW_UT,
     suspendFrames: true,
@@ -35,7 +39,7 @@ function mountAt(transitionUt: number) {
       ],
     });
     fixture.emit("vessel.orbit", {
-      referenceBodyIndex: 1,
+      referenceBodyIndex: transition.referenceBodyIndex,
       sma: 700_000,
       ecc: 0,
       inc: 0,
@@ -44,8 +48,11 @@ function mountAt(transitionUt: number) {
       meanAnomalyAtEpoch: 0,
       epoch: VIEW_UT,
       mu: 3.5316e12,
-      // TransitionType.Encounter is 2.
-      encounter: { transitionType: 2, transitionUt, bodyIndex: 2 },
+      encounter: {
+        transitionType: transition.transitionType,
+        transitionUt,
+        bodyIndex: transition.bodyIndex,
+      },
       patches: [],
     });
   });
@@ -60,6 +67,18 @@ describe("OrbitalEventChips", () => {
     const text = visibleText();
     expect(text).toMatch(/20:00|20m/);
     expect(text).not.toContain("1000");
+  });
+
+  it("says an escape leads to the body it names, which is the one entered", async () => {
+    // TransitionType.Escape is 3: the encounter's body is Kerbin, the body entered on leaving the Mun.
+    mountAt(TRANSITION_UT, {
+      referenceBodyIndex: 2,
+      transitionType: 3,
+      bodyIndex: 1,
+    });
+
+    await screen.findByText("ESCAPE TO");
+    expect(visibleText()).toMatch(/escape to\s*kerbin/i);
   });
 
   it("shows nothing at all once the transition is in the past", () => {

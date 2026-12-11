@@ -102,7 +102,10 @@ export function OrbitalEventChips() {
               : "Sphere of influence encounter"
           }
         >
-          <ChipLabel>{encounterKind === "escape" ? "ESCAPE" : "ENC"}</ChipLabel>
+          {/* The body named is the one entered, so an escape says where it leads. */}
+          <ChipLabel>
+            {encounterKind === "escape" ? "ESCAPE TO" : "ENC"}
+          </ChipLabel>
           <ChipValue>
             {encBody as string} · <Countdown value={encIn} />
           </ChipValue>
