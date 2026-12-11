@@ -198,8 +198,7 @@ export function ShipPicker({
                         </BlockedTag>
                       )}
                     {s.requiresFunds !== null &&
-                      s.requiresFunds <= fundsAvailable &&
-                      s.requiresFunds > 0 && (
+                      s.requiresFunds <= fundsAvailable && (
                         <CostTag>
                           <Unit value={value("funds", s.requiresFunds)} />
                         </CostTag>

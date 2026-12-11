@@ -104,6 +104,26 @@ describe("LaunchDirector craft list", () => {
     expect(document.querySelectorAll("[data-pad-row]")).toHaveLength(2);
   });
 
+  it("prices a craft that costs nothing to launch, as a zero rather than no figure", async () => {
+    renderWidget();
+    emit([PAD], []);
+    act(() => {
+      stream.emit("spaceCenter.savedShips", [
+        { ...craft("Built Hawk"), requiresFunds: 0 },
+        { ...craft("Unbuilt Trainer"), requiresFunds: 339 },
+      ]);
+    });
+
+    const built = (await screen.findByText("Built Hawk")).closest(
+      "[data-ship-row]",
+    ) as HTMLElement;
+    const unbuilt = screen
+      .getByText("Unbuilt Trainer")
+      .closest("[data-ship-row]") as HTMLElement;
+    expect(within(unbuilt).getByText(/339/)).toBeInTheDocument();
+    expect(within(built).getByText(/^0/)).toBeInTheDocument();
+  });
+
   it("narrows the craft by name as the operator types", async () => {
     const user = userEvent.setup();
     renderWidget();
