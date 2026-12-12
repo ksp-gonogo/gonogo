@@ -178,25 +178,6 @@ export function seedText(input: PredictionInput): string {
   );
 }
 
-/**
- * Whether a run began at rest on the pad and ended there without the craft
- * rising off it or any engine making thrust. A craft whose engine burned and
- * could not lift it is not one: a drawn run's thrust may.
- */
-function neverLeftThePad(input: PredictionInput, run: PredictionRun): boolean {
-  if (input.launch.runway) return false;
-  if (input.start !== undefined && input.start.resting !== true) return false;
-  if (run.outcome.kind !== "flying" && run.outcome.kind !== "resting")
-    return false;
-  if (run.samples.length === 0) return false;
-  if (run.samples.some((s) => s.propulsion.currentThrust > 0)) return false;
-  const from = run.track[0]?.altitude;
-  return from !== undefined && run.apex.altitude - from < PAD_RISE;
-}
-
-/** Metres a craft rises before it has left the pad. */
-const PAD_RISE = 1;
-
 /** The aero model, the pilot and the draws of a prediction, with the way to fly any one of its runs. */
 function flights(input: PredictionInput, options: PredictOptions) {
   const aero = resolveAero(input.craft.aerodynamics, options.aero);
@@ -354,9 +335,7 @@ export async function predict(
   input: PredictionInput,
   options: PredictOptions = {},
 ): Promise<Prediction | undefined> {
-  const flight = flights(input, options);
-  const { aero, aeroData, pilot, fly } = flight;
-  let { planned } = flight;
+  const { aero, aeroData, pilot, planned, fly } = flights(input, options);
 
   const gaps: ModelGap[] = [];
   const stock = aero.id === "stock";
@@ -442,14 +421,6 @@ export async function predict(
       flown.push(run.value);
     }
     if (!options.asRunsEnd) runs.push(...flown);
-    /* A main run that never rose off the pad is flown the same by every draw, so none is flown. */
-    const main = flown.find((r) => r.run === 0);
-    if (main !== undefined && neverLeftThePad(input, main)) {
-      planned = 1;
-      latest = soFar();
-      options.onPartial?.(latest);
-      break;
-    }
     /* The last batch is handed on whatever its run numbers, so a prediction of chosen runs ends with an answer. */
     if (
       !options.asRunsEnd &&

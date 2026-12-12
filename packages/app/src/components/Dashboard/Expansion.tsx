@@ -187,7 +187,7 @@ export function useExpansion({ name }: Readonly<{ name: string }>): Expansion {
         }}
       />,
       {
-        "aria-label": name,
+        title: name,
         headerActions: <AdornmentSlot node={adornmentNode} />,
         expanded: true,
       },

@@ -14,12 +14,21 @@ import type { FleetContact } from "./fleet";
  * `overdue` is not an early `lost`: the craft is late, not gone. A silent craft with no prediction reads "no contact" and is never overdue.
  * Going overdue and a destruction (polite) and a declared loss (assertive) are announced; the per-tick countdown states are not.
  */
-export function FleetContactCell({ contact }: { contact: FleetContact }) {
-  return useContactBadge(contact);
+export function FleetContactCell({
+  contact,
+  vesselName,
+}: {
+  contact: FleetContact;
+  vesselName: string;
+}) {
+  return useContactBadge(contact, vesselName);
 }
 
 /** The badge {@link FleetContactCell} draws, or null while it draws nothing, for a caller that lays out a line only when there is a badge to put on it. */
-export function useContactBadge(contact: FleetContact): ReactElement | null {
+export function useContactBadge(
+  contact: FleetContact,
+  vesselName: string,
+): ReactElement | null {
   const nowUt = useViewUt();
   if (nowUt == null) return null;
   const phase = contactPhase(contact, nowUt.magnitude);
@@ -42,6 +51,7 @@ export function useContactBadge(contact: FleetContact): ReactElement | null {
   if (phase === "lost") {
     return (
       <Badge size="sm" tone="nogo" role="status" aria-live="polite">
+        <span style={{ textDecoration: "line-through" }}>{vesselName}</span>{" "}
         lost
       </Badge>
     );

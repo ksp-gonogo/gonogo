@@ -14,23 +14,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "./coreFigures";
-import { PlanFiguresTab, usePlanAxis } from "./planFigures";
-import { resetPlanStoreCache, savePlan } from "./planStore";
-import { applyHere, EDITOR_CRAFT, loadSave } from "./saveScene";
+import { PlanFiguresTab } from "./planFigures";
 
 const PAD_UT = 50_000;
-
-/** The steps along the whole-plan axis, by name. */
-function AxisSteps() {
-  const { phases } = usePlanAxis();
-  return (
-    <ul aria-label="Axis steps">
-      {phases.map((p) => (
-        <li key={p.stepId}>{p.label}</li>
-      ))}
-    </ul>
-  );
-}
 
 /** A sample with every group the frames are built from, holding the height and speed given. */
 const flightAt = (t: number, altitudeAsl: number, surfaceSpeed: number) => ({
@@ -160,8 +146,6 @@ describe("the Flight Plan's whole-plan figures tab", () => {
   let stop: (() => void) | undefined;
 
   beforeEach(() => {
-    localStorage.clear();
-    resetPlanStoreCache();
     for (const b of PerfBudget.getAll()) b.reset();
     registerStockBodies();
     resetPlanningRun();
@@ -199,46 +183,6 @@ describe("the Flight Plan's whole-plan figures tab", () => {
       {
         timeout: 20_000,
       },
-    );
-    await act(async () => {
-      stop?.();
-      stop = undefined;
-    });
-  }, 30_000);
-
-  it("draws the step the run ended in without meeting along the axis", async () => {
-    const launch = {
-      id: "up",
-      kind: "launch",
-      inputs: { heading: 90, clearAltitude: 10_000 },
-    };
-    savePlan({
-      id: "hop",
-      name: "Hop",
-      reserve: 0.1,
-      steps: [{ ...launch, inputs: {} }],
-    });
-    applyHere(EDITOR_CRAFT, "hop");
-    render(
-      <stream.Provider>
-        <AxisSteps />
-      </stream.Provider>,
-    );
-    await act(async () => {
-      loadSave(stream.emit);
-      stream.emit("spaceCenter.scene", { scene: "Editor" });
-      setPredictionClient(answering);
-      setPathSource(keplerSource);
-      setPlanningSteps([launch]);
-      stop = startPlanning();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    await waitFor(
-      () =>
-        expect(
-          screen.getByRole("list", { name: "Axis steps" }).textContent,
-        ).toMatch(/Launch/),
-      { timeout: 20_000 },
     );
     await act(async () => {
       stop?.();

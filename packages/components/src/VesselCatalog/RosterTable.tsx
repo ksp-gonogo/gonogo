@@ -33,7 +33,7 @@ function ContactLine({
   vessel: FleetVessel;
   onDismiss: DismissVessel;
 }) {
-  const badge = useContactBadge(v.contact);
+  const badge = useContactBadge(v.contact, v.name);
   if (badge == null) return null;
   return (
     <Cluster

@@ -2024,10 +2024,10 @@ async function flyOnce(
             ? Math.round(asked)
             : asked;
     flownThrottle = throttle;
-    /* A plan stalled with the craft still on the pad and nothing to move it has nothing left to show. An open throttle moves nothing where no engine is lit to answer it. */
+    /* A plan stalled with the craft still on the pad and nothing to move it has nothing left to show. */
     if (
       onPad &&
-      (throttle === 0 || live.wanting(throttle).length === 0) &&
+      throttle === 0 &&
       (run as Partial<LeftToScript>).stuck === true
     ) {
       outcome = { kind: "flying", t };
@@ -2042,7 +2042,6 @@ async function flyOnce(
     for (const opened of live.updateParachutes(
       pressureAtm,
       here.altitude - floor(),
-      verticalSpeed <= 0,
     ))
       parachutes.push({
         t,

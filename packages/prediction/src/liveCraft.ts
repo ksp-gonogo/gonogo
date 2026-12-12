@@ -811,27 +811,17 @@ export class LiveCraft {
       if (l.attached && l.spec && l.chute === "stowed") l.chute = "armed";
   }
 
-  /**
-   * Opens each armed parachute as the air and the height allow, and answers
-   * with each opening this made, in the order it happened. An armed parachute
-   * stays shut while `descending` is false, which stands in for the game's
-   * safe-deploy check holding a canopy closed at climbing speed.
-   */
+  /** Opens each armed parachute as the air and the height allow, and answers with each opening this made, in the order it happened. */
   updateParachutes(
     pressureAtm: number,
     altitude: number,
-    descending = true,
   ): { partId: string; state: ParachuteMark["state"] }[] {
     const opened: { partId: string; state: ParachuteMark["state"] }[] = [];
     for (const l of this.parts) {
       const chute = l.spec;
       if (!chute || !l.attached || l.chute === "stowed") continue;
       const before = l.chute;
-      if (
-        l.chute === "armed" &&
-        descending &&
-        pressureAtm >= chute.minPressure
-      ) {
+      if (l.chute === "armed" && pressureAtm >= chute.minPressure) {
         l.chute = "semi-deployed";
         opened.push({ partId: l.part.id, state: "semi-deployed" });
       }

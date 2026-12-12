@@ -84,17 +84,6 @@ describe("the craft through a run", () => {
     );
   });
 
-  it("keeps an armed parachute shut while the craft is not descending", () => {
-    const live = new LiveCraft(recordedCraft().craft);
-    live.fireStage();
-    live.fireStage();
-    expect(live.updateParachutes(0.9, 900, false)).toEqual([]);
-    expect(live.aeroParts().find((s) => s.part.parachute)?.parachute).toBe(
-      "stowed",
-    );
-    expect(live.updateParachutes(0.9, 900, true)).toHaveLength(2);
-  });
-
   it("runs an engine dry and no further", () => {
     const live = new LiveCraft(recordedCraft().craft);
     live.fireStage();

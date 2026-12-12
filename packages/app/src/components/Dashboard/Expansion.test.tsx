@@ -120,7 +120,6 @@ describe("an expandable widget's tile", () => {
     expect(within(dialog).getByLabelText("Draft")).toBe(draft);
     expect(draft.value).toBe("hello");
     expect(screen.getByText("Open in expanded view")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("heading")).toBeNull();
 
     await user.type(draft, " world");
     await user.keyboard("{Escape}");

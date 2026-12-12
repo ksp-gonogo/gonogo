@@ -30,8 +30,6 @@ export interface PlanLive {
   body: string | undefined;
   /** Whether the craft is landed or splashed down. */
   landed: boolean | undefined;
-  /** Whether the craft has been off the ground since it was seen on the pad. `undefined` for a craft not watched from the pad. */
-  airborne?: boolean;
   /** The craft's remaining Δv, from the game's stage simulation, at the air pressure it is in. A plan is scored from it only while `dvVacuum` is unknown. */
   dvLeft: Value<"m/s"> | undefined;
   /** The craft's remaining Δv in vacuum, which a plan is scored from. Its fall since lift-off is the Δv spent, whatever the air pressure did to `dvLeft`. */
@@ -188,71 +186,19 @@ function timeReached(
     : live.missionTime.compare(value("s", hold.ut - live.launchUt)) >= 0;
 }
 
-/** Set in a {@link WaitSides} when the craft was above the wait's altitude as the step began. */
-const BEGAN_ABOVE = 1;
-/** Set in a {@link WaitSides} once the craft has been seen below the wait's altitude. */
-const SEEN_BELOW = 2;
-/** Set in a {@link WaitSides} once the craft has been seen at or above the wait's altitude. */
-const SEEN_ABOVE = 4;
-
-/** Which sides of an altitude Wait's altitude the craft has been on since the step began, as bits. */
-export type WaitSides = number;
-
-/** The altitude an altitude Wait waits for, or `undefined` for any other step. */
-function waitAltitude(step: PlanStep): Value<"m"> | undefined {
-  if (step.kind !== CORE_STEPS.wait.id || waitUntil(step) !== "altitude")
-    return undefined;
-  return quantityOf(step, "altitude")?.in("m");
-}
-
-/**
- * The sides of an altitude Wait's altitude the craft has been on, with the
- * live altitude added to `sides`, the record so far. `undefined` for any other
- * step, and while the live altitude is not known.
- */
-export function waitSides(
-  step: PlanStep,
-  live: PlanLive,
-  sides: WaitSides | undefined,
-): WaitSides | undefined {
-  const wanted = waitAltitude(step);
-  if (wanted === undefined || live.altitude === undefined) return sides;
-  const above = live.altitude.compare(wanted) >= 0;
-  const began = sides ?? (above ? BEGAN_ABOVE : 0);
-  return began | (above ? SEEN_ABOVE : SEEN_BELOW);
-}
-
-/** Whether an altitude Wait has seen the crossing it waits for, as the prediction finds it on a flight path. */
-function altitudeReached(
-  step: PlanStep,
-  live: PlanLive,
-  sides: WaitSides | undefined,
-): boolean | undefined {
-  const wanted = waitAltitude(step);
-  if (wanted === undefined || live.altitude === undefined) return undefined;
-  if (sides === undefined) return false;
-  const above = live.altitude.compare(wanted) >= 0;
-  const direction = textOf(step, "direction");
-  if (direction === "rising") return above && (sides & SEEN_BELOW) !== 0;
-  if (direction === "falling") return !above && (sides & SEEN_ABOVE) !== 0;
-  return above !== ((sides & BEGAN_ABOVE) !== 0);
-}
-
 /**
  * Whether a step's own goal is reached in the live flight. `undefined` where
  * the flight cannot tell: a wait for a time with no start to count it from, a
  * take-off with no height on the pad to measure from, an Action group step with
  * no condition whose group has not been seen to change, and every kind whose
  * end is not read live, such as a wait for a moment of the flight path, picking
- * a target or a contributed kind. A pinned step, which the plan begins with,
- * is reached once the flight is judged at all. `startedAt` is the mission time
- * the step started, and `sides` the {@link waitSides} of an altitude Wait.
+ * a target or a contributed kind. `startedAt` is the mission time the step
+ * started.
  */
 export function stepReached(
   step: PlanStep,
   live: PlanLive,
   startedAt?: Value<"s">,
-  sides?: WaitSides,
 ): boolean | undefined {
   const length = (k: string) => quantityOf(step, k)?.in("m");
   const str = (k: string) => textOf(step, k);
@@ -295,8 +241,7 @@ export function stepReached(
       return (
         live.body !== undefined &&
         live.body === str("on") &&
-        live.landed === true &&
-        live.airborne !== false
+        live.landed === true
       );
     case MANEUVER: {
       /* A step anchored to a point of the orbit has no time of its own until its node gives it one. */
@@ -323,13 +268,12 @@ export function stepReached(
     }
     case CORE_STEPS.wait.id: {
       const until = waitUntil(step);
-      if (until === "altitude") return altitudeReached(step, live, sides);
       return until === "time elapsed" || until === "game time"
         ? timeReached(step, live, startedAt)
         : undefined;
     }
     default:
-      return step.pinned !== undefined ? true : undefined;
+      return undefined;
   }
 }
 

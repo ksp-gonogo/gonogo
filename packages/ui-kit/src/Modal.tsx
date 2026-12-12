@@ -437,7 +437,6 @@ const DialogHeader = styled.div`
 
 const HeaderButtons = styled.div`
   display: flex;
-  margin-inline-start: auto;
   align-items: center;
   gap: var(--gap-related);
   flex-shrink: 0;

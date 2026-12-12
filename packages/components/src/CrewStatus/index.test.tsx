@@ -296,19 +296,6 @@ describe("CrewStatusComponent", () => {
     expect(screen.getAllByText(/Valentina Kerman/)).toHaveLength(1);
   });
 
-  it("says there is no active vessel, centred, when the game is outside a flight", async () => {
-    const fixture = newFixture();
-    renderCrew(fixture);
-    act(() => {
-      fixture.emit("spaceCenter.scene", { scene: "SpaceCenter" });
-    });
-
-    await waitFor(() =>
-      expect(screen.getByText("No active vessel")).toBeInTheDocument(),
-    );
-    expect(screen.queryByText("Waiting for telemetry...")).toBeNull();
-  });
-
   it("leaves a kerbal that is not loaded out of the crew", async () => {
     const fixture = newFixture();
     renderCrew(fixture);

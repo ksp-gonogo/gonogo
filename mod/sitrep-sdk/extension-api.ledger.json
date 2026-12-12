@@ -53529,26 +53529,6 @@
         "note": "An open list of choices grouped under headings, with the kit's filter bar above it"
       },
       {
-        "key": "ui-kit . HeadedGroup",
-        "note": "A heading over content that hides itself, heading included, when the content draws nothing"
-      },
-      {
-        "key": "ui-kit . HeadedGroupProps",
-        "note": "The props of HeadedGroup"
-      },
-      {
-        "key": "ui-kit . HeadedGroupProps#children?",
-        "note": "The content under the heading"
-      },
-      {
-        "key": "ui-kit . HeadedGroupProps#gap?",
-        "note": "Gap between the heading and the content"
-      },
-      {
-        "key": "ui-kit . HeadedGroupProps#heading?",
-        "note": "The heading drawn above the content"
-      },
-      {
         "key": "ui-kit . HoverAction",
         "note": "A row with a control at its left that shows on hover or focus"
       },

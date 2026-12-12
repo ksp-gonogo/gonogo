@@ -24,9 +24,8 @@ export function usePlanFigureCategories(): readonly string[] {
  * The time axis every whole-plan figure shares: the game time the prediction
  * began, the plan's steps as stretches of it and the game time the axis ends
  * at, which is where the prediction's centre run ends, as the Timeline's does.
- * No end means there is no prediction to draw. The steps include the one the
- * run ended in without meeting, up to the run's end, and the pinned ones only
- * under a {@link PlanAxisSteps}.
+ * No end means there is no prediction to draw. The steps include the pinned
+ * ones only under a {@link PlanAxisSteps}.
  */
 export function usePlanAxis(): {
   origin: number;
@@ -40,7 +39,7 @@ export function usePlanAxis(): {
     () => withPinned(plan, pinned)?.steps ?? NO_STEPS,
     [plan, pinned],
   );
-  const all = usePlanPhases(steps, { unmet: true });
+  const all = usePlanPhases(steps);
   const axis = useMemo(() => planAxis(all), [all]);
   const runEnd = usePredictionEndUt();
   return {

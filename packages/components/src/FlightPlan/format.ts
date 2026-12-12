@@ -109,13 +109,6 @@ function wholeWhenWhole(step: PlanStep, key: string): typeof WHOLE | undefined {
   return v?.isWhole() ? WHOLE : undefined;
 }
 
-/** The altitude a Launch step clears before it hands over: its own, or the one the pilot flies to when it names none. */
-function clearAltitude(step: PlanStep): Value<"m"> {
-  return (
-    quantityOf(step, "clearAltitude") ?? CORE_STEPS.launch.inputs.clearAltitude
-  ).in("m");
-}
-
 /** The step's own target, drawn beside its name. `burned` is the time a settling step's source burns in the prediction, which stands in for the time the step was given. */
 export function stepTarget(
   step: PlanStep,
@@ -128,10 +121,10 @@ export function stepTarget(
   switch (step.kind) {
     case "launch": {
       const heading = quantity("heading", WHOLE);
-      const asked = quantityOf(step, "clearAltitude");
-      const height = asked
-        ? writeQuantity(asked, wholeWhenWhole(step, "clearAltitude"))
-        : writeQuantity(CORE_STEPS.launch.inputs.clearAltitude, WHOLE);
+      const height = quantity(
+        "clearAltitude",
+        wholeWhenWhole(step, "clearAltitude"),
+      );
       return heading !== undefined && height !== undefined
         ? `${heading} to ${height}`
         : (heading ?? height);
@@ -414,11 +407,11 @@ function endedAs(outcome: Extract<StepMiss, { outcome: unknown }>["outcome"]) {
 }
 
 /**
- * How far the prediction's main run got toward the altitude a Launch step
- * clears, as "Reached 1.7 km of 10 km", the pilot's own altitude standing in
- * for a step that names none. `apex` is the main run's highest point in metres
- * above sea level. With `named` the run's name leads, for a prediction of
- * several runs. `undefined` for any other step, or a Launch the run did reach.
+ * How far the prediction's main run got toward the altitude a Launch step asks
+ * for, as "Reached 1.7 km of 10 km". `apex` is the main run's highest point in
+ * metres above sea level. With `named` the run's name leads, for a prediction
+ * of several runs. `undefined` for a step with no altitude to reach, or one the
+ * run did reach.
  */
 export function progressToward(
   step: PlanStep,
@@ -426,8 +419,9 @@ export function progressToward(
   named: boolean,
 ): string | undefined {
   if (step.kind !== "launch" || apex === undefined) return undefined;
-  const asked = clearAltitude(step);
-  if (value("m", apex).greaterThanOrEqual(asked)) return undefined;
+  const asked = quantityOf(step, "clearAltitude");
+  if (asked === undefined || value("m", apex).greaterThanOrEqual(asked.in("m")))
+    return undefined;
   const got = writeQuantity(value("m", apex).in("km"));
   const askedKm = asked.in("km");
   const of = writeQuantity(askedKm, askedKm.isWhole() ? WHOLE : undefined);

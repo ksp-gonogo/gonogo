@@ -1,12 +1,7 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
-import {
-  AugmentSlot,
-  useContributions,
-  useGameContext,
-} from "@ksp-gonogo/core";
+import { AugmentSlot, useContributions } from "@ksp-gonogo/core";
 import { stillTrue, type Tone, VesselType } from "@ksp-gonogo/sitrep-sdk";
 import {
-  EmptyState,
   heldGradeOf,
   Panel,
   ReadoutCaption,
@@ -110,8 +105,6 @@ export function CrewStatusComponent(
   const evaKerbalName =
     known && isEVA === true && names.length === 1 ? names[0] : undefined;
 
-  const gameScene = useGameContext().scene;
-
   const avatarBound = useSlotBound("crew-status.avatar");
   const rowBadgesBound = useSlotBound("crew-status.row-badges");
 
@@ -122,22 +115,6 @@ export function CrewStatusComponent(
       rowBadgesBound ||
       rowToneByName.has(evaKerbalName) ||
       meterContributions.some((entry) => entry.row === evaKerbalName));
-
-  if (!known && !outOfContact && outside.length === 0) {
-    return (
-      <Panel
-        panelTitle="CREW STATUS"
-        compactTitle={["CREW"]}
-        sections={
-          <EmptyState layout="fill">
-            {gameScene !== "Flight" && gameScene !== "Unknown"
-              ? "No active vessel"
-              : "Waiting for telemetry..."}
-          </EmptyState>
-        }
-      />
-    );
-  }
 
   return (
     <Panel

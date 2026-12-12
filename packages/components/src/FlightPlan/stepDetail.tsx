@@ -8,7 +8,6 @@ import type { StepMeterEntry } from "@ksp-gonogo/sitrep-sdk";
 import {
   DataLine,
   DataLineGroup,
-  HeadedGroup,
   NULL_DISPLAY,
   Sparkline,
   Stack,
@@ -186,16 +185,12 @@ export function StepDetail({
         /* A group with nothing to draw leaves out its heading too. */
         if (charts.length === 0 && lines.length === 0) return null;
         return (
-          <HeadedGroup
-            key={group.source ?? "core"}
-            heading={
-              group.source ? (
-                <Text size="xs" level="muted">
-                  {group.source}
-                </Text>
-              ) : undefined
-            }
-          >
+          <Stack key={group.source ?? "core"} gap="related-compact">
+            {group.source ? (
+              <Text size="xs" level="muted">
+                {group.source}
+              </Text>
+            ) : null}
             {phase
               ? charts.map((figure) => (
                   <FigureChart
@@ -226,7 +221,7 @@ export function StepDetail({
                 ))}
               </DataLineGroup>
             ) : null}
-          </HeadedGroup>
+          </Stack>
         );
       })}
     </Stack>

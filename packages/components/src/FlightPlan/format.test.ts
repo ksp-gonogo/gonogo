@@ -282,15 +282,6 @@ describe("a Launch step's target", () => {
     expect(stepTarget(launch(90, 10))).toMatch(/^90\s?° to 10\s?km$/);
     expect(stepTarget(launch(45, 12.5))).toMatch(/^45\s?° to 12\.5\s?km$/);
   });
-
-  it("names the altitude the pilot clears where the step names none", () => {
-    const saved = {
-      id: "l",
-      kind: "launch",
-      inputs: { heading: value("°", 90) },
-    };
-    expect(stepTarget(saved)).toMatch(/^90\s?° to 10\s?km$/);
-  });
 });
 
 describe("how far a run got toward a Launch step's altitude", () => {
@@ -309,17 +300,6 @@ describe("how far a run got toward a Launch step's altitude", () => {
   it("names the run where the prediction has several", () => {
     expect(progressToward(launch, 1_700, true)).toMatch(
       /^Main run reached 1\.7\s?km of 10\s?km$/,
-    );
-  });
-
-  it("measures a step that names no altitude against the one the pilot clears", () => {
-    const saved = {
-      id: "l",
-      kind: "launch",
-      inputs: { heading: value("°", 90) },
-    };
-    expect(progressToward(saved, 110, false)).toMatch(
-      /^Reached 110(\.0)?\s?m of 10\s?km$/,
     );
   });
 

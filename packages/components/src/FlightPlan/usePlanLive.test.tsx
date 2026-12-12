@@ -594,42 +594,6 @@ describe("the plan's live flight", () => {
     });
   });
 
-  describe("a Land step on the body the craft lifts off from", () => {
-    beforeEach(() => {
-      localStorage.clear();
-    });
-
-    it("is not done in the moment the game reads the craft as landed at lift-off, and is once it comes down", () => {
-      const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
-      const flown: FlightPlan = {
-        ...plan,
-        steps: [{ id: "down", kind: "land", inputs: { on: "Kerbin" } }],
-      };
-      const hook = renderHook(() => usePlanLive(flown), {
-        wrapper: fixture.Provider,
-      });
-      act(() => {
-        fixture.emit("trackingStation.bodies", {
-          bodies: [{ index: 1, name: "Kerbin", radius: 600_000 }],
-        });
-        emitCraft(fixture, Situation.PreLaunch, null, 5_000);
-      });
-      expect(hook.result.current.live.body).toBe("Kerbin");
-      const done = () => [...hook.result.current.progress.doneAt.keys()];
-      const at = (ut: number, situation: Situation) => {
-        act(() => fixture.scrubTo(ut));
-        act(() => emitCraft(fixture, situation, 10, 4_000));
-      };
-
-      at(10, Situation.Landed);
-      expect(done()).toEqual([]);
-      at(40, Situation.Flying);
-      expect(done()).toEqual([]);
-      at(300, Situation.Landed);
-      expect(done()).toEqual(["down"]);
-    });
-  });
-
   describe("a step the flight has no way to judge, or judges from the pad", () => {
     beforeEach(() => {
       localStorage.clear();

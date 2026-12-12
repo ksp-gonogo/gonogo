@@ -2,14 +2,11 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import type { FlightPlan, PlanStep } from "./plan";
 import {
-  currentStepIndex,
   dvInHand,
   type PlanLive,
   type PlanProgress,
   scorePlan,
   stepReached,
-  type WaitSides,
-  waitSides,
 } from "./scoring";
 
 const plan: FlightPlan = {
@@ -766,99 +763,6 @@ describe("stepReached", () => {
     expect(stepReached(step, live({ body: "Kerbin", landed: true }))).toBe(
       false,
     );
-  });
-
-  it("does not land a craft watched from the pad until it has flown", () => {
-    const step = plan.steps[3];
-    if (!step) throw new Error("fixture");
-    const touching = { body: "Mun", landed: true };
-    expect(stepReached(step, { ...live(touching), airborne: false })).toBe(
-      false,
-    );
-    expect(stepReached(step, { ...live(touching), airborne: true })).toBe(true);
-  });
-
-  it("reaches a pinned step of a contributed kind once the flight is judged", () => {
-    const boot: PlanStep = {
-      id: "boot",
-      kind: "kos.boot-file",
-      inputs: {},
-      pinned: "kos",
-    };
-    expect(stepReached(boot, live())).toBe(true);
-    expect(stepReached({ ...boot, pinned: undefined }, live())).toBe(undefined);
-  });
-
-  it("counts a plan as flown once its pinned step and the steps after it are done", () => {
-    const boot: PlanStep = {
-      id: "boot",
-      kind: "kos.boot-file",
-      inputs: {},
-      pinned: "kos",
-    };
-    const up = plan.steps[0];
-    if (!up) throw new Error("fixture");
-    const flown: FlightPlan = { ...plan, steps: [boot, up] };
-    const reached = [boot, up].filter(
-      (s) => stepReached(s, live({ altitude: 12_000 })) === true,
-    );
-    expect(reached.map((s) => s.id)).toEqual(["boot", "s1"]);
-    expect(
-      currentStepIndex(flown, {
-        doneAt: new Map(reached.map((s) => [s.id, value("s", 60)])),
-        vacuumDvAtLaunch: undefined,
-      }),
-    ).toBeUndefined();
-  });
-
-  describe("an altitude Wait", () => {
-    const waitFor = (direction: string): PlanStep => ({
-      id: "w",
-      kind: "wait",
-      inputs: { until: "altitude", altitude: value("m", 5_000), direction },
-    });
-    /* Flies the altitudes in turn and answers whether the step was reached at each. */
-    const fly = (step: PlanStep, altitudes: number[]) => {
-      let sides: WaitSides | undefined;
-      return altitudes.map((altitude) => {
-        const now = live({ altitude });
-        sides = waitSides(step, now, sides);
-        return stepReached(step, now, undefined, sides);
-      });
-    };
-
-    it("ends at the first crossing either way", () => {
-      expect(fly(waitFor("either"), [1_000, 4_000, 5_200])).toEqual([
-        false,
-        false,
-        true,
-      ]);
-      expect(fly(waitFor("either"), [6_000, 4_900])).toEqual([false, true]);
-    });
-
-    it("ends rising only once the craft comes up through the altitude", () => {
-      expect(fly(waitFor("rising"), [6_000, 4_000, 5_500])).toEqual([
-        false,
-        false,
-        true,
-      ]);
-    });
-
-    it("ends falling only once the craft comes down through the altitude", () => {
-      expect(fly(waitFor("falling"), [1_000, 5_700, 4_800])).toEqual([
-        false,
-        false,
-        true,
-      ]);
-    });
-
-    it("is not known while the altitude is not", () => {
-      const step = waitFor("either");
-      const now = live({ altitude: undefined });
-      expect(stepReached(step, now, undefined, waitSides(step, now, 0))).toBe(
-        undefined,
-      );
-    });
   });
 
   it("leaves a step unscored whose Δv need arrived as null instead of throwing", () => {

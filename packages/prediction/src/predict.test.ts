@@ -26,9 +26,6 @@ const input = (): PredictionInput => ({
   },
 });
 
-/** The same craft and plan already in flight, for a test of how the drawn runs are flown that a pilot left on the pad would cut to its main run. */
-const aloft = (): PredictionInput => inOrbit(input().plan.steps);
-
 /** Seconds of flight each run is flown for in a test of how runs are asked for and answered, where how a flight ends proves nothing. */
 const BRIEF = 12;
 
@@ -327,7 +324,7 @@ describe("the client", () => {
     const asked: unknown[] = [];
     const client = createPredictionClient(fakeWorker());
     const prediction = await client.predict({
-      input: aloft(),
+      input: input(),
       pilot: {
         url: `data:text/javascript,${encodeURIComponent(source)}`,
         export: "linked",
@@ -453,7 +450,7 @@ describe("the client", () => {
     let last: Awaited<ReturnType<typeof client.predict>>;
     for (let i = 0; i < 6; i++) {
       const asked = client.predict({
-        input: aloft(),
+        input: input(),
         pilot: sessionPilot,
         pilotSettings: `p${i}`,
         relay: host.relay,
@@ -484,7 +481,7 @@ describe("the client", () => {
     const host = sessionHost(40);
     const client = createPredictionClient(fakeWorker());
     const request = {
-      input: aloft(),
+      input: input(),
       pilot: sessionPilot,
       pilotSettings: "p",
       relay: host.relay,
@@ -715,57 +712,5 @@ describe("a drawn run's track", () => {
     const { prediction, whole } = await flown([coast(3_000)]);
     expect(whole.track.length).toBeLessThan(4_000);
     expect(prediction.runs[1].track).toEqual(whole.track);
-  });
-});
-
-describe("a main run that never leaves the pad", () => {
-  const grounded = (): PredictionInput => ({
-    ...recordedCraft(),
-    plan: {
-      steps: [
-        {
-          id: "hold",
-          kind: "wait",
-          inputs: { until: "time elapsed", duration: value("s", 5) },
-        },
-      ],
-    },
-  });
-
-  it("is flown alone, as every draw rests on the pad the same", async () => {
-    const progress: [number, number][] = [];
-    const prediction = await predict(grounded(), {
-      batches: 2,
-      maxTime: BRIEF,
-      onProgress: (done, of) => progress.push([done, of]),
-    });
-    expect(prediction?.planned).toBe(1);
-    expect(prediction?.runs.map((r) => r.run)).toEqual([0]);
-    expect(progress).toEqual([[1, 17]]);
-  });
-
-  it("is followed by its drawn runs when its engine burns and cannot lift it", async () => {
-    const base = input();
-    const heavy: PredictionInput = {
-      ...base,
-      craft: {
-        ...base.craft,
-        parts: base.craft.parts.map((p) => ({
-          ...p,
-          dryMass: p.dryMass * 100,
-        })),
-      },
-    };
-    const prediction = await predict(heavy, { batches: 1, maxTime: BRIEF });
-    expect(prediction?.runs[0]?.apex.altitude).toBeLessThan(
-      (prediction?.runs[0]?.track[0]?.altitude ?? 0) + 1,
-    );
-    expect(prediction?.planned).toBe(9);
-  });
-
-  it("is followed by its drawn runs once the craft lifts off", async () => {
-    const prediction = await predict(input(), { batches: 1, maxTime: BRIEF });
-    expect(prediction?.planned).toBe(9);
-    expect(prediction?.runs).toHaveLength(9);
   });
 });

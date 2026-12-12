@@ -423,7 +423,6 @@ export {
   gridToPixels,
   ROW_HEIGHT,
 } from "./gridUnits";
-export { HeadedGroup, type HeadedGroupProps } from "./HeadedGroup";
 export { HeldFigure, type HeldFigureProps, ReckoningMark } from "./HeldMark";
 export {
   HoverAction,

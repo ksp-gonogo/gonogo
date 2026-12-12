@@ -243,9 +243,6 @@ const kerbin = () => {
  * orientation on a grid fine enough that each drawn run of a short hop
  * reaches instants the run it reads does not.
  */
-/** A day short enough that Kerbin's turn moves a station within one flight, and long enough that a craft on its pad still has to climb to orbit. */
-const FAST_DAY = 3_000;
-
 const kerbinAboutTheSun = (rotationPeriod?: number) => {
   const { bodies } = kerbin();
   return {
@@ -763,7 +760,7 @@ describe("the planning mode's source", () => {
           },
         ],
       });
-      host?.say("trackingStation.bodies", kerbinAboutTheSun(FAST_DAY));
+      host?.say("trackingStation.bodies", kerbinAboutTheSun(64));
       host?.say("editor.craft", wire.craft);
       host?.say("editor.parts", wire.parts);
       host?.say("editor.launch", wire.launch);
@@ -828,7 +825,7 @@ describe("the planning mode's source", () => {
             },
           ],
         });
-        host?.say("trackingStation.bodies", kerbinAboutTheSun(FAST_DAY));
+        host?.say("trackingStation.bodies", kerbinAboutTheSun(64));
         host?.say("editor.craft", wire.craft);
         host?.say("editor.parts", wire.parts);
         host?.say("editor.launch", wire.launch);
@@ -969,7 +966,7 @@ describe("the planning mode's source", () => {
           },
         ],
       });
-      host?.say("trackingStation.bodies", kerbinAboutTheSun(FAST_DAY));
+      host?.say("trackingStation.bodies", kerbinAboutTheSun(64));
       host?.say("editor.craft", wire.craft);
       host?.say("editor.parts", wire.parts);
       host?.say("editor.launch", wire.launch);
