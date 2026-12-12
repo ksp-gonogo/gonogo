@@ -40,6 +40,48 @@ import { TIMELINE_COMPACT_PX, TIMELINE_HEIGHT_PX, Timeline } from "./Timeline";
 
 type Detent = "peek" | "half" | "full";
 
+interface Statuses {
+  report: (id: string, status: SectionStatus | undefined) => void;
+  subscribe: (listener: () => void) => () => void;
+  /** The first of `ids`, in order, that has reported a status. */
+  first: (ids: readonly string[]) => SectionStatus | undefined;
+}
+
+/* A status is kept while its label, tone and detail are the same, so a report that says nothing new tells no one. */
+function createStatuses(): Statuses {
+  let held: Readonly<Record<string, SectionStatus | undefined>> = {};
+  const listeners = new Set<() => void>();
+  return {
+    report: (id, status) => {
+      if (
+        held[id]?.label === status?.label &&
+        held[id]?.tone === status?.tone &&
+        held[id]?.detail === status?.detail
+      )
+        return;
+      held = { ...held, [id]: status };
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    first: (ids) => ids.map((id) => held[id]).find((s) => s !== undefined),
+  };
+}
+
+/** The state of the pane's first section that has one, as a badge in the minimised sheet's header. */
+function PeekStatus({ statuses, ids }: { statuses: Statuses; ids: string }) {
+  const status = useSyncExternalStore(statuses.subscribe, () =>
+    statuses.first(ids.split("\n")),
+  );
+  return status?.label ? (
+    <Badge size="sm" tone={status.tone}>
+      {status.label}
+    </Badge>
+  ) : null;
+}
+
 /** Below this width the pane is a bottom sheet; at or above it, a side pane. */
 const SHEET_BELOW_PX = 641;
 const SHEET_QUERY = `(max-width: ${SHEET_BELOW_PX - 1}px)`;
@@ -175,24 +217,10 @@ export function ModePane({
   const timeline = (mode.useTimeline ?? NO_TIMELINE)();
   const showTimeline = timeline !== undefined || mode.noTimeline !== undefined;
   const sheet = useIsSheet();
-  const [statuses, setStatuses] = useState<
-    Record<string, SectionStatus | undefined>
-  >({});
-  const report = useCallback(
-    (id: string, status: SectionStatus | undefined) => {
-      setStatuses((prev) =>
-        prev[id]?.label === status?.label &&
-        prev[id]?.tone === status?.tone &&
-        prev[id]?.detail === status?.detail
-          ? prev
-          : { ...prev, [id]: status },
-      );
-    },
-    [],
-  );
-  const status = sections
-    .map((s) => statuses[s.id])
-    .find((s) => s !== undefined);
+  /* Held outside the pane's state: only the minimised sheet's badge reads it, and a status that moves with a prediction's progress must not draw every section again. */
+  const statuses = useRef(createStatuses()).current;
+  const report = statuses.report;
+  const sectionIds = sections.map((s) => s.id).join("\n");
 
   const [detent, setDetent] = useState<Detent>(() =>
     readStored(DETENT_KEY, DETENTS, "peek"),
@@ -301,10 +329,8 @@ export function ModePane({
     <ModePane__Title>
       <ModePane__Name>{title}</ModePane__Name>
       {/* The state shows once: in its section's heading, or here on a minimised sheet, where the section is out of sight. */}
-      {status?.label && sheet && detent === "peek" ? (
-        <Badge size="sm" tone={status.tone}>
-          {status.label}
-        </Badge>
+      {sheet && detent === "peek" ? (
+        <PeekStatus statuses={statuses} ids={sectionIds} />
       ) : null}
       {notice && sheet ? (
         <Badge size="sm" tone="warn" aria-hidden>

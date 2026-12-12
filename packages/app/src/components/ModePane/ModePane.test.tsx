@@ -398,6 +398,40 @@ describe("whole-plan figures in a planning pane", () => {
   });
 });
 
+describe("a pane whose section reports a new status", () => {
+  it("leaves the other sections as they were", () => {
+    mockWidth(false);
+    let renders = 0;
+    let flip: (label: string) => void = () => {};
+    registerAugment({
+      id: "test-status-count.planning",
+      augments: "mode-sections.planning",
+      label: "Test Status Count",
+      priority: 21,
+      component: () => {
+        renders++;
+        return <p>other section</p>;
+      },
+    });
+    registerAugment({
+      id: "test-status-flip.planning",
+      augments: "mode-sections.planning",
+      label: "Test Status Flip",
+      priority: 22,
+      component: ({ reportStatus }: ModeSectionProps) => {
+        flip = (label) => reportStatus({ label, tone: "neutral" });
+        return <p>flips</p>;
+      },
+    });
+    renderPane(DESIGN);
+    act(() => flip("Simulating 1%"));
+    const before = renders;
+    act(() => flip("Simulating 2%"));
+    act(() => flip("Simulating 3%"));
+    expect(renders - before).toBe(0);
+  });
+});
+
 describe("a pane whose layer is sent again", () => {
   it("leaves its sections as they were while the bands are the same, and draws them again when a band moves", () => {
     mockWidth(false);
