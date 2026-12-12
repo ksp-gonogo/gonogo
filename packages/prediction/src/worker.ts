@@ -16,6 +16,7 @@ import type {
   FrameSummary,
   Prediction,
   PredictionCraft,
+  PredictionEphemeris,
   PredictionInput,
   PredictionRun,
   TrackPoint,
@@ -92,6 +93,8 @@ interface PredictRequest {
   asRunsEnd?: boolean;
   /** True answers `"track"` messages while the runs fly. */
   tracked?: boolean;
+  /** Names the `"places"` whose bodies the input flies among, for an input sent with none of its own. */
+  places?: number;
 }
 
 /** What a page asks the prediction worker. */
@@ -111,6 +114,7 @@ export type WorkerRequest =
       | "waitEnds"
       | "flightSources"
       | "frames"
+      | "places"
     >)
   | ({
       /** A `"predict"` whose craft, plan and settings are the ones the `"hold"` of the same `held` gave. */
@@ -126,7 +130,13 @@ export type WorkerRequest =
       | "waitEnds"
       | "flightSources"
       | "frames"
+      | "places"
     >)
+  | ({
+      /** The provider's places of the bodies, for the worker to keep until the next ones and fly every input that names them among. */
+      type: "places";
+      key: number;
+    } & Pick<PredictionEphemeris, "bodies" | "analyticBodies">)
   | { type: "cancel"; id: number }
   | {
       /** Asks for the craft's balance under an aero model, which only the worker can load. */
@@ -493,9 +503,45 @@ export function createRequestHandler(
       }
     | undefined;
 
+  /* What the newest `"places"` gave. */
+  let places:
+    | ({ key: number } & Pick<PredictionEphemeris, "bodies" | "analyticBodies">)
+    | undefined;
+  /* The input among the places it names, `undefined` where the worker does not hold them. */
+  const among = (
+    input: PredictionInput,
+    key: number | undefined,
+  ): PredictionInput | undefined => {
+    if (key === undefined) return input;
+    const ephemeris = input.system?.ephemeris;
+    if (!input.system || !ephemeris || places?.key !== key) return undefined;
+    return {
+      ...input,
+      system: {
+        ...input.system,
+        ephemeris: {
+          ...ephemeris,
+          bodies: places.bodies,
+          analyticBodies: places.analyticBodies,
+        },
+      },
+    };
+  };
+
   return (request) => {
+    if (request.type === "places") {
+      const { type: _type, ...given } = request;
+      places = given;
+      return;
+    }
     if (request.type === "hold") {
-      const { type: _type, held: key, ...body } = request;
+      const { type: _type, held: key, places: placesKey, ...sent } = request;
+      const input = among(sent.input, placesKey);
+      if (!input) {
+        held = undefined;
+        return;
+      }
+      const body = { ...sent, input };
       held = {
         key,
         body,
@@ -569,7 +615,18 @@ export function createRequestHandler(
     }
     queued.add(request.id);
     if (request.type === "predict") {
-      queue = queue.then(() => run(request));
+      const input = among(request.input, request.places);
+      if (!input) {
+        queued.delete(request.id);
+        post({
+          type: "error",
+          id: request.id,
+          message:
+            "the worker does not hold the places this prediction flies among",
+        });
+        return;
+      }
+      queue = queue.then(() => run({ ...request, input }));
       return;
     }
     const { type: _type, held: key, ...asked } = request;

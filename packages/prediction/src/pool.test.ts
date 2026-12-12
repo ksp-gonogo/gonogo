@@ -43,7 +43,7 @@ const input = (): PredictionInput => ({
 /** A worker in this thread, each message crossing a structured clone on a later tick as a real worker's does, after `lag` milliseconds. */
 function fakeWorker(
   lag = 0,
-): WorkerLike & { asked: number[][]; bodies: number } {
+): WorkerLike & { asked: number[][]; bodies: number; written: number } {
   const listeners: Array<(event: { data: WorkerResponse }) => void> = [];
   const handle = createRequestHandler(
     (data) =>
@@ -57,9 +57,12 @@ function fakeWorker(
     asked,
     /* How many messages carried the craft, the plan and the system. */
     bodies: 0,
+    /* How many characters of JSON every message together would be. */
+    written: 0,
     postMessage: (message: WorkerRequest) => {
       if ("runs" in message) asked.push([...(message.runs ?? [])]);
       if ("input" in message) worker.bodies += 1;
+      worker.written += JSON.stringify(message).length;
       const copy = structuredClone(message);
       setTimeout(() => handle(copy), lag);
     },
@@ -67,7 +70,11 @@ function fakeWorker(
       listeners.push(listener);
     },
     terminate() {},
-  } satisfies WorkerLike & { asked: number[][]; bodies: number };
+  } satisfies WorkerLike & {
+    asked: number[][];
+    bodies: number;
+    written: number;
+  };
   return worker;
 }
 
@@ -92,6 +99,29 @@ async function predicted(
 }
 
 describe("a prediction shared among workers", () => {
+  it("sends a worker the provider's places of the bodies once while predictions fly among the same answer", async () => {
+    const worker = fakeWorker();
+    const client = createPredictionPool([worker]);
+    const first = input();
+    const places = JSON.stringify(first.system?.ephemeris?.bodies).length;
+    expect(places).toBeGreaterThan(1_000_000);
+    const before = await client.predict({
+      input: first,
+      paths: keplerSource,
+      maxTime: SECONDS,
+    });
+    const sentFirst = worker.written;
+    /* Another plan among the same answer of the provider, as an edit to a step makes. */
+    const again = await client.predict({
+      input: { ...first, plan: { steps: [...first.plan.steps] } },
+      paths: keplerSource,
+      maxTime: SECONDS,
+    });
+    client.dispose();
+    expect(again).toEqual(before);
+    expect(worker.written - sentFirst).toBeLessThan(places / 10);
+  });
+
   it("sends each worker the craft, the plan and the system once, however many batches it flies", async () => {
     const alone = fakeWorker();
     const { done } = await predicted([alone], true, SECONDS);

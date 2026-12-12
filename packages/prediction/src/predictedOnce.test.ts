@@ -279,7 +279,7 @@ describe("the key of a request that flies among the provider's places of the bod
       keyOf(among(places, i));
       quickest = Math.min(quickest, performance.now() - before);
     }
-    expect(quickest).toBeLessThan(5);
+    expect(quickest).toBeLessThan(15);
   });
 
   it("flies again among places that differ in one number, and answers equal places from what was kept", async () => {

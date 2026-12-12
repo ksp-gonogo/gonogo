@@ -287,6 +287,45 @@ export function createPredictionClient(
    */
   let held: { sharedAs: object; key: number } | undefined;
   let nextHeld = 1;
+  /*
+   * The provider's places of the bodies the worker holds. They are nearly all
+   * of a request written out, and one answer of the provider is flown among
+   * by every prediction made while it holds, so the worker is sent each
+   * answer once and every input that flies among it with none of its own.
+   */
+  let placesHeld:
+    | { bodies: object; analyticBodies: object; key: number }
+    | undefined;
+  let nextPlaces = 1;
+  const withPlacesHeld = (
+    input: PredictionInput,
+  ): { input: PredictionInput; places?: number } => {
+    const ephemeris = input.system?.ephemeris;
+    if (!input.system || !ephemeris) return { input };
+    const { bodies, analyticBodies } = ephemeris;
+    if (
+      placesHeld?.bodies !== bodies ||
+      placesHeld.analyticBodies !== analyticBodies
+    ) {
+      placesHeld = { bodies, analyticBodies, key: nextPlaces++ };
+      worker.postMessage({
+        type: "places",
+        key: placesHeld.key,
+        bodies,
+        analyticBodies,
+      });
+    }
+    return {
+      input: {
+        ...input,
+        system: {
+          ...input.system,
+          ephemeris: { ...ephemeris, bodies: {}, analyticBodies: {} },
+        },
+      },
+      places: placesHeld.key,
+    };
+  };
   const hold = (request: PredictionRequest | FramedRequest) => {
     const { sharedAs } = request;
     if (!sharedAs) return undefined;
@@ -295,7 +334,7 @@ export function createPredictionClient(
     worker.postMessage({
       type: "hold",
       held: held.key,
-      input: request.input,
+      ...withPlacesHeld(request.input),
       aero: request.aero,
       pilot: request.pilot,
       pilotSettings: request.pilotSettings,
@@ -381,7 +420,7 @@ export function createPredictionClient(
       worker.postMessage({
         type: "predict",
         ...asked,
-        input,
+        ...withPlacesHeld(input),
         aero,
         pilot,
         pilotSettings,
