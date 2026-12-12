@@ -6,6 +6,7 @@ import type { Pilot, PilotRun, PilotState } from "../providers";
 import { simulate } from "../simulate";
 import { twoStageCraft } from "../test/fixtures";
 import type { PlanStep } from "../types";
+import type { AlongsideState } from "./handOver";
 import { planPilot } from "./planPilot";
 import { withStageSteps } from "./stageSteps";
 
@@ -107,5 +108,42 @@ describe("a Stage step", () => {
     expect(run.step({ t: 5 } as PilotState)).toMatchObject({ stage: 2 });
     expect(run.reached.get("drop")).toBe(5);
     expect(run.finished).toBe(true);
+  });
+
+  it("says it is left to the script while one holds a control, once, and fires nothing", () => {
+    const reached = new Map<string, number>();
+    const inner: Pilot = {
+      id: "core",
+      begin: () =>
+        ({
+          reached,
+          covers: new Set(["up"]),
+          events: [],
+          finished: false,
+          error: undefined,
+          step: () => ({ throttle: 1 }),
+        }) satisfies PilotRun,
+    };
+    const run = withStageSteps(inner).begin([stage, launch]);
+    const held = (t: number): PilotState => {
+      const state: Partial<AlongsideState> = {
+        t,
+        alongsideHolds: ["attitude"],
+        alongsideSource: "boot/tester.ks",
+      };
+      return state as PilotState;
+    };
+    expect(run.step(held(1))).not.toHaveProperty("stage");
+    expect(run.step(held(2))).not.toHaveProperty("stage");
+    expect(run.reached.get("drop")).toBeUndefined();
+    expect(run.events).toEqual([
+      {
+        t: 1,
+        kind: "note",
+        tone: "caution",
+        text: "Controls held by boot/tester.ks",
+        step: "drop",
+      },
+    ]);
   });
 });
