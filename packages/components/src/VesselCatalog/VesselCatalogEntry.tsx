@@ -59,7 +59,7 @@ export function VesselCatalogEntry({
   /** Takes the craft off the catalog once it is destroyed: see `useDismissEnded`. Without it no dismissal is offered. */
   onDismiss?: DismissVessel;
 }) {
-  const badge = useContactBadge(vessel.contact, vessel.name);
+  const badge = useContactBadge(vessel.contact);
   const comms = COMMS[vessel.comms];
   return (
     <Stack gap="related">
