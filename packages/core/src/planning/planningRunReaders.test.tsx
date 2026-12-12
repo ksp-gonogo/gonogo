@@ -1,14 +1,11 @@
 import { act, render } from "@ksp-gonogo/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-  resetPlanningRun,
   setPlanningCentre,
   setPlanningFrom,
   usePlanningContacts,
   usePlanningFrom,
 } from "./planningRun";
-
-afterEach(() => resetPlanningRun());
 
 describe("a reader of one part of planning mode", () => {
   it("is not drawn again when another part changes", () => {
