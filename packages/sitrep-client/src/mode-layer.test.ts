@@ -524,3 +524,30 @@ describe("a layer of many frames", () => {
     expect(overlay).toBeUndefined();
   });
 });
+
+describe("the live world a layer borrows", () => {
+  it("writes a held frame's payload once, however many times the layer is built", () => {
+    let written = 0;
+    const payload = {
+      toJSON: () => {
+        written++;
+        return { tick: 1 };
+      },
+    };
+    const built = modeFrames("replay", [
+      { topic: "vessel.orbit", validAt: 1000, payload: orbit(700_000) },
+    ]);
+    if (!("frames" in built)) throw new Error(built.refused);
+    const world = {
+      isWorld: (topic: string) => topic === "world.tick",
+      held: [{ topic: "world.tick", payload, meta: { source: "game" } }],
+    };
+    for (let i = 0; i < 3; i++) {
+      buildModeLayer(
+        { mode: "replay", entry: 1, modelled: false, frames: built.frames },
+        world,
+      );
+    }
+    expect(written).toBe(1);
+  });
+});

@@ -677,21 +677,39 @@ function borrowedWorld(
         !isDashboardTopic(frame.topic) &&
         world.isWorld(frame.topic),
     )
-    .map((frame) => ({
-      topic: frame.topic,
-      frame: JSON.stringify({
-        type: "stream-data",
+    .map((frame) => {
+      const payload = writtenPayload(frame.payload);
+      const meta = JSON.stringify({
+        ...frame.meta,
+        validAt: start,
+        deliveredAt: start,
+        timelineEpoch: first.epoch,
+        mode,
+      });
+      return {
         topic: frame.topic,
-        payload: frame.payload,
-        meta: {
-          ...frame.meta,
-          validAt: start,
-          deliveredAt: start,
-          timelineEpoch: first.epoch,
-          mode,
-        },
-      }),
-    }));
+        frame: `{"type":"stream-data","topic":${JSON.stringify(frame.topic)}${
+          payload === undefined ? "" : `,"payload":${payload}`
+        },"meta":${meta}}`,
+      };
+    });
+}
+
+/*
+ * A held frame's payload is the big part of a borrowed frame and changes only
+ * when the game sends a newer one, so its text is kept for as long as the
+ * payload object is, and a layer built again reuses it.
+ */
+const writtenPayloads = new WeakMap<object, string | undefined>();
+
+function writtenPayload(payload: unknown): string | undefined {
+  if (typeof payload !== "object" || payload === null) {
+    return JSON.stringify(payload);
+  }
+  if (writtenPayloads.has(payload)) return writtenPayloads.get(payload);
+  const text = JSON.stringify(payload);
+  writtenPayloads.set(payload, text);
+  return text;
 }
 
 /* The screen's own source's layer is shown over the host's, so neither clears the other's. */
