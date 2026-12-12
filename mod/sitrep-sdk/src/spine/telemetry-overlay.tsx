@@ -83,9 +83,11 @@ export function TelemetryOverlayProvider({
 }) {
   const [cell] = useState(() => makeCell(overlay));
   const routing = useRef<OverlayRouting | undefined>(undefined);
+  const wanted = overlay
+    ? !routing.current || !sameRouting(routing.current, overlay)
+    : false;
   if (!overlay) routing.current = undefined;
-  else if (!routing.current || !sameRouting(routing.current, overlay))
-    routing.current = routingOf(overlay);
+  if (overlay && wanted) routing.current = routingOf(overlay);
   useLayoutEffect(() => cell.set(overlay), [cell, overlay]);
   return (
     <OverlayCellContext.Provider value={cell.cell}>

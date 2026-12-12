@@ -104,6 +104,10 @@ const ALLOWED_WALL_CLOCK: Record<string, number> = {
   // current a value is. The throttle itself takes the instant as an argument
   // and reads no clock, so this is the only read. 1 read.
   "packages/components/src/TrackingStation/index.tsx": 1,
+  // The slice budget of the planned run's build: how long this thread has
+  // worked since it last handed control back. Nothing here describes how
+  // current a value is. 3 reads.
+  "packages/components/src/TrackingStation/plannedRun.ts": 3,
 };
 
 function findRepoRoot(start: string): string {

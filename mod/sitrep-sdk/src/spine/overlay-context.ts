@@ -159,14 +159,14 @@ export function useTelemetryOverlay(): TelemetryOverlay | undefined {
  * Topic has runs, and not the runs themselves. `select` must return the same
  * value for the same overlay. Used by the map's telemetry read.
  */
-export function useTelemetryOverlaySelector<T>(
-  select: (overlay: TelemetryOverlay | undefined) => T,
-  isEqual: (a: T, b: T) => boolean = Object.is,
-): T {
+export function useTelemetryOverlaySelector<Selected>(
+  select: (overlay: TelemetryOverlay | undefined) => Selected,
+  isEqual: (a: Selected, b: Selected) => boolean = Object.is,
+): Selected {
   const cell = useContext(OverlayCellContext);
   const selectRef = useRef(select);
   selectRef.current = select;
-  const kept = useRef<{ value: T }>();
+  const kept = useRef<{ value: Selected }>();
   const get = useCallback(() => {
     const next = selectRef.current(cell.get());
     if (kept.current && isEqual(kept.current.value, next)) {
