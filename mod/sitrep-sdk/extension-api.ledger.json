@@ -49677,6 +49677,10 @@
         "note": "An orbit useOrbitStates places a craft on, a vessel.orbit payload among them"
       },
       {
+        "key": "sitrep-sdk ./spine OverlayRouting",
+        "note": "The part of the overlay that holds for a whole prediction, so a reader of only the mode or the store need not render for each batch of runs"
+      },
+      {
         "key": "sitrep-sdk ./spine OverlayRun",
         "note": "One alternative run an overlay holds for a Topic: its weight and its samples"
       },
@@ -50779,6 +50783,10 @@
       {
         "key": "sitrep-sdk ./spine useTelemetryOverlay",
         "note": "An overlay names the mode whose values it carries"
+      },
+      {
+        "key": "sitrep-sdk ./spine useTelemetryOverlayRouting",
+        "note": "Reads the overlay routing, which changes only when a new prediction starts"
       },
       {
         "key": "sitrep-sdk ./spine useTelemetrySourceFor",

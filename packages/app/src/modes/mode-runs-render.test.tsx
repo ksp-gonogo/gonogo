@@ -1,3 +1,4 @@
+import { useGameContext } from "@ksp-gonogo/core";
 import {
   type LayerRun,
   type ModeLayer,
@@ -234,5 +235,58 @@ describe("a mode's layer sent again with more runs", () => {
         String(call[0]).includes("Cannot update a component"),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("a mode's layer sent again with a longer forming path", () => {
+  beforeEach(() => {
+    setModeLayer(undefined);
+    resetModeViewForTests();
+  });
+
+  it("does not render a widget gate, which reads only the game and the mode on screen", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    let renders = 0;
+    function Gate() {
+      renders++;
+      useGameContext();
+      return null;
+    }
+    render(
+      <fixture.Provider>
+        <ModeLayerProvider>
+          <Gate />
+          <Tile />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("mode.state", {
+        mode: MODE,
+        name: "Runs",
+        answers: "craft",
+        modelled: true,
+        inputs: [],
+        timeline: null,
+        noTimeline: "",
+        entry: 1,
+      });
+      setModeLayer(layer([run(700_000)]));
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("orbit").textContent).not.toBe("none"),
+    );
+    await act(async () => {});
+    const before = renders;
+    await act(async () => {
+      setModeLayer({
+        ...layer([run(700_000)]),
+        forming: {
+          superseded: false,
+          paths: [{ main: true, places: [{ latitude: 1, longitude: 1 }] }],
+        },
+      });
+    });
+    expect(renders - before).toBe(0);
   });
 });

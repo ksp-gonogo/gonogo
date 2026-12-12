@@ -113,9 +113,11 @@ export function useTelemetrySourceFor(topic: string): {
 
 export {
   isDashboardTopic,
+  type OverlayRouting,
   type OverlayRun,
   type OverlaySubsolarPoint,
   overlayCovers,
   type TelemetryOverlay,
   useTelemetryOverlay,
+  useTelemetryOverlayRouting,
 };

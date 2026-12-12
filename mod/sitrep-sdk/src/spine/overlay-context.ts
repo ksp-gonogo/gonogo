@@ -104,11 +104,12 @@ export interface OverlayRun {
 }
 
 /**
- * What routes a read to the overlay: which Topics it answers and the client and
- * store it answers them from. It is the part of a {@link TelemetryOverlay} that
- * stays the same for as long as one prediction lasts, so a reader that needs
- * only this does not render again when the overlay's runs or forming paths
- * change.
+ * What routes a read to the overlay: the mode on screen, which Topics the
+ * overlay answers, and the client and store it answers them from. It holds for
+ * as long as one prediction lasts. Useful for a hook that decides where to read
+ * or how to draw and needs nothing of the runs, so the operator's screen does
+ * not redraw it for each batch of the prediction. Returned by
+ * {@link useTelemetryOverlayRouting}.
  */
 export type OverlayRouting = Pick<
   TelemetryOverlay,
@@ -143,7 +144,13 @@ export function useTelemetryOverlay(): TelemetryOverlay | undefined {
   return useSyncExternalStore(cell.subscribe, cell.get);
 }
 
-/** The routing of the overlay laid over this subtree, which changes only when a new prediction starts. */
+/**
+ * The routing of the overlay laid over this subtree, or undefined where none is.
+ * It changes only when a new prediction starts, not when the prediction's runs,
+ * forming paths or steps arrive. Useful for a hook that needs the mode on screen
+ * or the store a Topic is read from and nothing of the runs. Used by the gates
+ * that decide whether a widget draws.
+ */
 export function useTelemetryOverlayRouting(): OverlayRouting | undefined {
   return useContext(OverlayRoutingContext);
 }
@@ -163,7 +170,7 @@ const COMMAND_CENTRE_ROSTER = "commandCentre.roster";
 
 /** Whether `overlay` answers `topic`: the Topic id itself or one of its field paths. */
 export function overlayCovers(
-  overlay: TelemetryOverlay | undefined,
+  overlay: Parameters<typeof routingCovers>[0] | undefined,
   topic: string,
 ): boolean {
   return overlay ? routingCovers(overlay, topic) : false;

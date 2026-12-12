@@ -2,7 +2,7 @@ import { useStream } from "@ksp-gonogo/sitrep-client";
 import type { PartActionEntry, PartActions } from "@ksp-gonogo/sitrep-sdk";
 import {
   overlayCovers,
-  useTelemetryOverlay,
+  useTelemetryOverlayRouting,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 
 /** The dynamic per-part PAW namespace. Must match `PartActionsViewProvider.PartActionsPrefix`, which `partActions.cs-sync.test.ts` reads out of the C# source. */
@@ -45,7 +45,7 @@ export function usePartActions(flightId: number): PartActionsRead {
   const topic = partActionsTopic(flightId);
   const reading = useStream<PartActions>(topic);
   // A mode that answers for the craft is never sent what it lacks, so the wait would not end.
-  const overlay = useTelemetryOverlay();
+  const overlay = useTelemetryOverlayRouting();
   const unanswered =
     overlayCovers(overlay, topic) && !overlay?.topics.includes(topic);
   // What a part offers changes only when an action fires, so the list holds.
