@@ -85,22 +85,21 @@ export function ActiveModePane({
   }, []);
   const state = useModeState();
   const own = useScreenMode() === state && state !== undefined;
-  const layer = useSyncExternalStore(onModeLayerChange, getModeLayer);
   const declaredId = state && state.mode !== "live" ? state.mode : undefined;
   const declaredName = state?.name;
+  const entry = Number(state?.entry);
+  /* Only whether the layer is the one for this entry, so a layer sent again with new runs does not draw the pane again. */
+  const spoken = useSyncExternalStore(onModeLayerChange, () => {
+    const layer = getModeLayer();
+    return layer?.mode === declaredId && layer?.entry === entry;
+  });
   /*
    * A mode that answers Topics shows nothing of its own until its source has
    * spoken for this entry. Until then the mod's timeline, where it holds one,
    * still stands, and the pane says what it is waiting on.
    */
   const waiting =
-    declaredId !== undefined &&
-    state?.answers === "craft" &&
-    !(
-      layer &&
-      layer.mode === declaredId &&
-      layer.entry === Number(state?.entry)
-    );
+    declaredId !== undefined && state?.answers === "craft" && !spoken;
   const noTimeline = state?.noTimeline || (waiting ? WAITING : undefined);
   // The mod says which mode is on. How this screen presents it, its colour among it, is what was registered here under the same id.
   const tone = modes.find((m) => m.id === declaredId)?.tone;
