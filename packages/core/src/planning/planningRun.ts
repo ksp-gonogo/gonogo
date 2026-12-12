@@ -1012,6 +1012,8 @@ export interface PilotFlies {
   to: number;
   /** Seconds from the run's start at which the script let go of every control, when that is before the step was reached. */
   releasedAt?: number;
+  /** True when the script held the steering through a step that has a heading of its own, so the step's heading is not flown. */
+  overrides?: true;
 }
 
 /** What a script waits for, on the step of the plan that gives it. */
@@ -1167,6 +1169,9 @@ export function pilotFacts(
         controls,
         from: Math.min(...holding.map((s) => s.from)),
         to,
+        ...(controls.includes("attitude") && step.inputs.heading !== undefined
+          ? { overrides: true as const }
+          : {}),
         ...(to < stop ? { releasedAt: to } : {}),
       });
     }

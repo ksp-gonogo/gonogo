@@ -959,21 +959,23 @@ describe("the Flight Plan's planning pane", () => {
     it("says when a script let go of the controls it flew the step with", async () => {
       const row = await flown([
         {
-          t: 0.02,
+          t: 2,
           kind: "throttle",
           text: "",
           source: "boot/launch.ks",
           holds: ["attitude"],
         },
         {
-          t: 0.1,
+          t: 12,
           kind: "throttle",
           text: "",
           source: "boot/launch.ks",
           holds: [],
         },
       ]);
-      await row.findByText("flies steering, let go at T+0.1 s");
+      await row.findAllByText(
+        "flies steering, overrides heading, let go at T+12s",
+      );
     });
 
     it("says what it gives a script that waits for it", async () => {
@@ -1002,7 +1004,7 @@ describe("the Flight Plan's planning pane", () => {
           holds: ["attitude", "throttle"],
         },
       ]);
-      await row.findByText("flies throttle, steering");
+      await row.findByText("flies throttle, steering, overrides heading");
       expect(row.getByText("boot/launch.ks")).toBeTruthy();
       expect(row.queryByText(/conflict|still running/)).toBeNull();
     });

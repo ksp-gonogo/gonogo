@@ -1288,7 +1288,7 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
       steps,
       new Set(["kos.boot-file"]),
     );
-    expect(held.flies.map((f) => f.releasedAt)).toEqual([0.1, 0.1]);
+    expect(held.flies.map((f) => f.releasedAt)).toEqual([0.1]);
 
     const steady = pilotFacts(
       run([{ t: 0.02, holds: ["attitude"] }], reached),
@@ -1296,6 +1296,29 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
       new Set(["kos.boot-file"]),
     );
     expect(steady.flies.map((f) => f.releasedAt)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("marks a script holding the steering through a step with a heading of its own as overriding it", () => {
+    const withHeading = [
+      { id: "boot", kind: "kos.boot-file", inputs: {} },
+      { id: "up", kind: "launch", inputs: { heading: { value: 90 } } },
+      { id: "orbit", kind: "reach-orbit", inputs: {} },
+    ] as never;
+    const reached = { boot: 0, up: 40, orbit: 200 };
+    const flies = (holds: ("throttle" | "attitude")[]) =>
+      pilotFacts(
+        run([{ t: 1, holds }], reached),
+        withHeading,
+        new Set(["kos.boot-file"]),
+      ).flies;
+    expect(flies(["attitude"]).map((f) => f.overrides)).toEqual([
+      true,
+      undefined,
+    ]);
+    expect(flies(["throttle"]).map((f) => f.overrides)).toEqual([
       undefined,
       undefined,
     ]);
