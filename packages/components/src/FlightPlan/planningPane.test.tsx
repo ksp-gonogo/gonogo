@@ -956,6 +956,26 @@ describe("the Flight Plan's planning pane", () => {
       expect(tile().queryByText("flies throttle")).toBeNull();
     });
 
+    it("says when a script let go of the controls it flew the step with", async () => {
+      const row = await flown([
+        {
+          t: 0.02,
+          kind: "throttle",
+          text: "",
+          source: "boot/launch.ks",
+          holds: ["attitude"],
+        },
+        {
+          t: 0.1,
+          kind: "throttle",
+          text: "",
+          source: "boot/launch.ks",
+          holds: [],
+        },
+      ]);
+      await row.findByText("flies steering, let go at T+0.1 s");
+    });
+
     it("says what it gives a script that waits for it", async () => {
       const row = await flown([
         {

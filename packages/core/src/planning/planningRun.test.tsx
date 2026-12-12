@@ -1270,7 +1270,34 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
         controls: ["throttle", "attitude"],
         from: 14,
         to: 151,
+        releasedAt: 151,
       },
+    ]);
+  });
+
+  it("says when a script let go of its controls before the step was reached, and says nothing of one that held to the end", () => {
+    const reached = { boot: 0, up: 40, orbit: 200 };
+    const held = pilotFacts(
+      run(
+        [
+          { t: 0.02, holds: ["attitude"] },
+          { t: 0.1, holds: [] },
+        ],
+        reached,
+      ),
+      steps,
+      new Set(["kos.boot-file"]),
+    );
+    expect(held.flies.map((f) => f.releasedAt)).toEqual([0.1, 0.1]);
+
+    const steady = pilotFacts(
+      run([{ t: 0.02, holds: ["attitude"] }], reached),
+      steps,
+      new Set(["kos.boot-file"]),
+    );
+    expect(steady.flies.map((f) => f.releasedAt)).toEqual([
+      undefined,
+      undefined,
     ]);
   });
 
