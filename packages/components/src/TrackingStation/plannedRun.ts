@@ -6,7 +6,7 @@ import {
   type SoiCrossing,
   type SoiCrossingKind,
   stateAtEpoch,
-  useTelemetryOverlay,
+  useTelemetryOverlayRouting,
   useTelemetrySourceFor,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
@@ -233,7 +233,7 @@ export function usePlannedRun(
   bodyAt: (index: number) => RunBody | undefined,
   offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
 ): PatchChain | null {
-  const planning = useTelemetryOverlay()?.mode === "planning";
+  const planning = useTelemetryOverlayRouting()?.mode === "planning";
   const { store } = useTelemetrySourceFor(ORBIT);
   const subscribe = useCallback(
     (cb: () => void) => (store ? store.subscribeFrame(cb) : () => {}),

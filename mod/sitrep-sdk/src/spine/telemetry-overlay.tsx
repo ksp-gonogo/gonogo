@@ -17,6 +17,7 @@ import {
   type TelemetryOverlay,
   useTelemetryOverlay,
   useTelemetryOverlayRouting,
+  useTelemetryOverlaySelector,
 } from "./overlay-context";
 import type { TimelineStore } from "./timeline-store";
 
@@ -120,4 +121,5 @@ export {
   type TelemetryOverlay,
   useTelemetryOverlay,
   useTelemetryOverlayRouting,
+  useTelemetryOverlaySelector,
 };

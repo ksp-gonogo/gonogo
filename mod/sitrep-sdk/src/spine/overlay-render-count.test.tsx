@@ -10,6 +10,7 @@ import type { TelemetryOverlay } from "./overlay-context";
 import {
   TelemetryOverlayProvider,
   useTelemetryOverlay,
+  useTelemetryOverlaySelector,
 } from "./telemetry-overlay";
 import { TimelineStore } from "./timeline-store";
 import { useTelemetry } from "./use-telemetry";
@@ -87,5 +88,45 @@ describe("a Topic reader under an overlay that is sent again", () => {
     });
     expect(topicRenders - topicBefore).toBe(0);
     expect(overlayRenders - overlayBefore).toBe(1);
+  });
+});
+
+describe("a reader that selects one part of an overlay that is sent again", () => {
+  it("renders again only when what it selected changed", () => {
+    const first = overlayOf();
+    let renders = 0;
+    function Selected() {
+      renders++;
+      const paths = useTelemetryOverlaySelector(
+        (o) => o?.forming?.paths.length ?? 0,
+      );
+      return <output>{paths}</output>;
+    }
+    const children = <Selected />;
+    const tree = (overlay: TelemetryOverlay) => (
+      <TelemetryProvider client={first.client}>
+        <TelemetryOverlayProvider overlay={overlay}>
+          {children}
+        </TelemetryOverlayProvider>
+      </TelemetryProvider>
+    );
+    const view = render(tree({ ...first, forming: forming(1) }));
+    const before = renders;
+    act(() => {
+      view.rerender(tree({ ...first, forming: forming(5) }));
+    });
+    expect(renders - before).toBe(0);
+    act(() => {
+      view.rerender(
+        tree({
+          ...first,
+          forming: {
+            superseded: false,
+            paths: [...forming(1)!.paths, ...forming(1)!.paths],
+          },
+        }),
+      );
+    });
+    expect(renders - before).toBe(1);
   });
 });

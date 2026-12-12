@@ -1,4 +1,10 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { ModeForming, ModeId } from "../api/modes";
 import type { PlanDevice } from "../api/types";
 import { isWorldTopic } from "../delay-roles";
@@ -142,6 +148,34 @@ export const OverlayRoutingContext = createContext<OverlayRouting | undefined>(
 export function useTelemetryOverlay(): TelemetryOverlay | undefined {
   const cell = useContext(OverlayCellContext);
   return useSyncExternalStore(cell.subscribe, cell.get);
+}
+
+/**
+ * One part of the overlay laid over this subtree, as `select` takes it from the
+ * overlay or from none, and the same value for as long as `isEqual` calls the
+ * new one equal. A reader renders again only when the part it selected changes,
+ * not each time the overlay's runs, forming paths or steps are sent again.
+ * Useful for a widget that needs a fact about the prediction, such as whether a
+ * Topic has runs, and not the runs themselves. `select` must return the same
+ * value for the same overlay. Used by the map's telemetry read.
+ */
+export function useTelemetryOverlaySelector<T>(
+  select: (overlay: TelemetryOverlay | undefined) => T,
+  isEqual: (a: T, b: T) => boolean = Object.is,
+): T {
+  const cell = useContext(OverlayCellContext);
+  const selectRef = useRef(select);
+  selectRef.current = select;
+  const kept = useRef<{ value: T }>();
+  const get = useCallback(() => {
+    const next = selectRef.current(cell.get());
+    if (kept.current && isEqual(kept.current.value, next)) {
+      return kept.current.value;
+    }
+    kept.current = { value: next };
+    return next;
+  }, [cell, isEqual]);
+  return useSyncExternalStore(cell.subscribe, get);
 }
 
 /**

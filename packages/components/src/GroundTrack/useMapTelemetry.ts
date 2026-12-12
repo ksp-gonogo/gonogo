@@ -18,7 +18,7 @@ import type {
   VesselManeuver,
 } from "@ksp-gonogo/sitrep-sdk";
 import { readingSource, unlessLocked } from "@ksp-gonogo/sitrep-sdk";
-import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
+import { useTelemetryOverlaySelector } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useEffect, useMemo, useState } from "react";
 import { isGroundedSituation } from "../LandingStatus/grounded";
 import { type EncounterKind, encounterKindOf } from "../shared/encounterKind";
@@ -237,8 +237,9 @@ export function useMapTelemetry(
   const latAt = lat?.in("°").valueOf();
   const lonAt = lon?.in("°").valueOf();
   // Where the runs themselves are held, the map draws them, and the two lines would only repeat their extremes.
-  const runsHeld =
-    (useTelemetryOverlay()?.runs?.("vessel.flight").length ?? 0) > 0;
+  const runsHeld = useTelemetryOverlaySelector(
+    (o) => (o?.runs?.("vessel.flight").length ?? 0) > 0,
+  );
   const statedSpread = useMemo<readonly GroundPoint[] | null>(() => {
     if (runsHeld) return null;
     if (latAt === undefined || lonAt === undefined) return null;

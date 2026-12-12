@@ -50789,6 +50789,10 @@
         "note": "Reads the overlay routing, which changes only when a new prediction starts"
       },
       {
+        "key": "sitrep-sdk ./spine useTelemetryOverlaySelector",
+        "note": "Reads one selected part of the overlay, so a reader renders again only when that part changes"
+      },
+      {
         "key": "sitrep-sdk ./spine useTelemetrySourceFor",
         "note": "The client and store a read of a Topic goes to, the overlay's or the live stream's"
       },
