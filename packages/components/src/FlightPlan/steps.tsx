@@ -428,11 +428,7 @@ export function StepCard({
             key={`flies-${f.source}`}
             text={`flies ${CONTROL_WORDS.filter(([c]) => f.controls.includes(c))
               .map(([, word]) => word)
-              .join(", ")}${f.overrides ? ", overrides heading" : ""}${
-              f.releasedAt === undefined
-                ? ""
-                : `, let go at ${missionClock(value("s", f.releasedAt))}`
-            }`}
+              .join(", ")}`}
             source={f.source}
           />
         ))}

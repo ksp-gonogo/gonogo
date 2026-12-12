@@ -7,11 +7,7 @@ import {
   type TransferBurn,
   transferBurnOf,
 } from "../types";
-import {
-  type AlongsideState,
-  heldAlongside,
-  type StandingOff,
-} from "./handOver";
+import { heldAlongside, type StandingOff } from "./handOver";
 import {
   activeSince,
   type CatchesUp,
@@ -51,7 +47,6 @@ export function withStageSteps(pilot: Pilot): Pilot {
 class Stages implements PilotRun, CatchesUp {
   private readonly at = new Map<string, number>();
   private readonly own: PilotEvent[] = [];
-  private readonly left = new Set<string>();
   private started: number | undefined;
 
   constructor(
@@ -117,22 +112,7 @@ class Stages implements PilotRun, CatchesUp {
   private settle(s: PilotState): number {
     this.started ??= s.t;
     /* A Stage step waits while a pilot alongside holds a control, since the stages are that pilot's to fire then. */
-    if (heldAlongside(s)) {
-      for (const [index, step] of this.plan.entries()) {
-        if (step.kind !== STAGE_KIND || this.at.has(step.id)) continue;
-        if (this.left.has(step.id) || this.anchor(index) === undefined)
-          continue;
-        this.left.add(step.id);
-        this.own.push({
-          t: s.t,
-          kind: "note",
-          tone: "caution",
-          text: `Controls held by ${(s as AlongsideState).alongsideSource ?? "a script"}`,
-          step: step.id,
-        });
-      }
-      return 0;
-    }
+    if (heldAlongside(s)) return 0;
     let fired = 0;
     for (const [index, step] of this.plan.entries()) {
       if (step.kind !== STAGE_KIND || this.at.has(step.id)) continue;
