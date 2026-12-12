@@ -7,6 +7,7 @@ import { act, render } from "../testing";
 import { TelemetryClient } from "./client";
 import { TelemetryProvider } from "./context";
 import type { TelemetryOverlay } from "./overlay-context";
+import { usePlanForSlot } from "./plan";
 import {
   TelemetryOverlayProvider,
   useTelemetryOverlay,
@@ -88,6 +89,34 @@ describe("a Topic reader under an overlay that is sent again", () => {
     });
     expect(topicRenders - topicBefore).toBe(0);
     expect(overlayRenders - overlayBefore).toBe(1);
+  });
+});
+
+describe("the plan an augment is handed under an overlay that is sent again", () => {
+  it("is the same plan, with no render, when only the paths forming change", () => {
+    const first = overlayOf();
+    const plans = new Set<unknown>();
+    let renders = 0;
+    function Plan() {
+      renders++;
+      plans.add(usePlanForSlot());
+      return null;
+    }
+    const children = <Plan />;
+    const tree = (overlay: TelemetryOverlay) => (
+      <TelemetryProvider client={first.client}>
+        <TelemetryOverlayProvider overlay={overlay}>
+          {children}
+        </TelemetryOverlayProvider>
+      </TelemetryProvider>
+    );
+    const view = render(tree({ ...first, forming: forming(1) }));
+    const before = renders;
+    act(() => {
+      view.rerender(tree({ ...first, forming: forming(5) }));
+    });
+    expect(renders - before).toBe(0);
+    expect(plans.size).toBe(1);
   });
 });
 
