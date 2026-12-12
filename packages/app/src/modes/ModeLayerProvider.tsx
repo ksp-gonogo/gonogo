@@ -57,6 +57,16 @@ const LIVE_LINK = "comms.link";
 /** The most frames a layer holds and still builds in one go; one with more is built in slices. */
 const SLICED_FROM = 2000;
 
+/** The bytes a held payload carries as segments of an opaque frame, 0 for any other payload. */
+function byteLength(payload: unknown): number {
+  if (!Array.isArray(payload)) return 0;
+  return payload.reduce(
+    (sum: number, segment: unknown) =>
+      sum + (ArrayBuffer.isView(segment) ? segment.byteLength : 0),
+    0,
+  );
+}
+
 /**
  * Lays the dashboard's mode over the live stream for everything below it: a
  * Topic the mode answers is read from the mode's own store, at this screen's
@@ -104,9 +114,10 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
               logger.debug("mode layer: live world held at first build", {
                 mode,
                 frames: held.length,
+                byteFrames: held.filter((frame) => byteLength(frame.payload))
+                  .length,
                 bytes: held.reduce(
-                  (sum, frame) =>
-                    sum + (JSON.stringify(frame.payload)?.length ?? 0),
+                  (sum, frame) => sum + byteLength(frame.payload),
                   0,
                 ),
               });

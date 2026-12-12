@@ -566,6 +566,34 @@ describe("the live world a layer borrows", () => {
     ).toBe(0);
   });
 
+  it("sends a read of a world Topic to the live game, whether or not the layer borrowed its frame", () => {
+    const built = modeFrames("replay", [
+      { topic: "vessel.orbit", validAt: 1000, payload: orbit(700_000) },
+    ]);
+    if (!("frames" in built)) throw new Error(built.refused);
+    const overlay = buildModeLayer(
+      { mode: "replay", entry: 1, modelled: false, frames: built.frames },
+      {
+        isWorld: (topic: string) => topic.startsWith("world."),
+        held: [
+          {
+            topic: "world.map",
+            payload: [new Uint8Array(8).fill(3)],
+            meta: { source: "game" },
+          },
+          {
+            topic: "world.tick",
+            payload: { tick: 1 },
+            meta: { source: "game" },
+          },
+        ],
+      },
+    );
+    expect(overlayCovers(overlay, "world.map")).toBe(false);
+    expect(overlayCovers(overlay, "world.tick")).toBe(false);
+    expect(overlayCovers(overlay, "vessel.orbit")).toBe(true);
+  });
+
   it("writes a held frame's payload once, however many times the layer is built", () => {
     let written = 0;
     const payload = {
