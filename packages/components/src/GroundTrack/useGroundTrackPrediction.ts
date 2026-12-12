@@ -413,18 +413,25 @@ async function askRound(
   if (!plan || viewUt === undefined) return;
   const windows = new Map(latest.windows);
   const asks = stale.flatMap((s) => (s.ask === null ? [] : [s.ask]));
+  const answered: (() => void)[] = [];
   if (asks.length > 0) {
     const answers = await source.paths(asks);
     /* No answer at all is a source that could not be asked, such as a send the link lost. */
     if (answers === undefined) unanswered(stale, paths);
     (answers === undefined ? [] : stale).forEach((segment, i) => {
       const held = answeredStates(answers?.[i]);
-      paths.set(segment.slot, held);
-      askedKey.set(segment.slot, segment.key);
-      if (segment.ask !== null)
-        askedFrom.set(segment.slot, segment.ask.fromUt ?? segment.ask.ut);
-      if (!isDecline(held))
+      /* A track is swapped in with the body's turning at its instants, so what is drawn never has states that are not yet placed. */
+      const commit = () => {
+        paths.set(segment.slot, held);
+        askedKey.set(segment.slot, segment.key);
+        if (segment.ask !== null)
+          askedFrom.set(segment.slot, segment.ask.fromUt ?? segment.ask.ut);
+      };
+      if (isDecline(held)) commit();
+      else {
+        answered.push(commit);
         windows.set(segment.slot, windowOf(held, viewUt, segment.toUt));
+      }
     });
   }
 
@@ -435,7 +442,14 @@ async function askRound(
       ),
     ),
   ].sort((a, b) => a - b);
-  if (uts.length === 0 || turns.bodyIndex !== plan.body.index) return;
+  if (turns.bodyIndex !== plan.body.index) {
+    for (const commit of answered) commit();
+    return;
+  }
+  if (uts.length === 0) {
+    for (const commit of answered) commit();
+    return;
+  }
   const answer = await turnsAt(
     source,
     plan.body,
@@ -444,6 +458,7 @@ async function askRound(
   );
   if (!Array.isArray(answer)) {
     turns.declined = answer as ReckoningDecline;
+    for (const commit of answered) commit();
     return;
   }
   turns.declined = null;
@@ -457,4 +472,5 @@ async function askRound(
   uts.forEach((ut, i) => {
     turns.at.set(ut, answer[i]?.orientation ?? null);
   });
+  for (const commit of answered) commit();
 }
