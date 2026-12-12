@@ -264,6 +264,8 @@ export function TimePartsField({
   const id = useId();
   const fields = useRef<Record<string, HTMLInputElement | null>>({});
   const reselect = useRef<string | null>(null);
+  /* The part the operator selected with select-all, whose next digit or deletion replaces it rather than extending the draft. */
+  const allSelected = useRef<string | null>(null);
   const [draft, setDraft] = useState<{
     key: string;
     text: string;
@@ -326,6 +328,16 @@ export function TimePartsField({
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>, index: number) => {
     const part = parts[index];
     const { key } = event;
+    const replacing = allSelected.current === part.key;
+    allSelected.current = null;
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      key.toLowerCase() === "a"
+    ) {
+      allSelected.current = part.key;
+      return;
+    }
     if (key === "ArrowUp" || key === "ArrowDown") {
       event.preventDefault();
       if (value === null) return;
@@ -345,7 +357,7 @@ export function TimePartsField({
      * number input exposes no caret, and whether its selection survives a
      * re-render differs by engine. The first digit in a part replaces it.
      */
-    const typing = standing(part);
+    const typing = replacing ? null : standing(part);
     if (key === "Backspace") {
       event.preventDefault();
       if (typing === null && value !== null) {
@@ -431,7 +443,10 @@ export function TimePartsField({
               value={text.endsWith(".") ? text.slice(0, -1) : text}
               onFocus={(event) => event.currentTarget.select()}
               onMouseUp={(event) => event.preventDefault()}
-              onBlur={() => setDraft(null)}
+              onBlur={() => {
+                allSelected.current = null;
+                setDraft(null);
+              }}
               onKeyDown={(event) => onKeyDown(event, index)}
               onChange={(event) =>
                 type(

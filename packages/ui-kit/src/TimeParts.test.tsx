@@ -95,6 +95,20 @@ describe.each([
     );
   });
 
+  it("replaces the whole part when it is selected with select-all and typed over", async () => {
+    setKspCalendar(calendar);
+    const onValue = vi.fn();
+    const user = userEvent.setup();
+    render(<Duration start={60} onValue={onValue} />);
+
+    await user.click(part("Wait min"));
+    await user.keyboard("7");
+    await user.keyboard("{Control>}a{/Control}");
+    await user.keyboard("30");
+
+    expect(onValue).toHaveBeenLastCalledWith(30 * calendar.minute);
+  });
+
   it("carries an arrow step into the next part on the game's day", async () => {
     setKspCalendar(calendar);
     const onValue = vi.fn();
