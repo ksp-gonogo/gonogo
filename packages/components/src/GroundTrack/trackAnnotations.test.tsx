@@ -457,4 +457,150 @@ describe("a map drawn again with what it was drawn from", () => {
     view.rerender(tree());
     expect(placed).toBe(before);
   });
+
+  /** A map over a prediction of a hundred runs of three hundred places each, with how often a place on the map was worked out and how often one was read. */
+  function heavy() {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    const finished = Array.from({ length: 100 }, (_, run) => ({
+      weight: 0.001,
+      landed: true,
+      samples: Array.from({ length: 300 }, (_, i) => ({
+        validAt: i,
+        payload: { latitude: run / 10, longitude: -150 + i },
+      })),
+    }));
+    const counts = { placed: 0, read: 0 };
+    const project = (lat: number, lon: number) => {
+      counts.placed++;
+      return {
+        get x() {
+          counts.read++;
+          return lon;
+        },
+        y: -lat,
+      };
+    };
+    let given = finished;
+    const runs = () => given;
+    /* The prediction gains a run of two places, and is published with the runs it had. */
+    const gain = () => {
+      given = [
+        ...given.map((run) => ({ ...run })),
+        {
+          weight: 0.001,
+          landed: true,
+          samples: [
+            { validAt: 0, payload: { latitude: 30, longitude: 0 } },
+            { validAt: 1, payload: { latitude: 30, longitude: 1 } },
+          ],
+        },
+      ];
+    };
+    const tree = (forming?: TelemetryOverlay["forming"]) => (
+      <fixture.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel"],
+            client: fixture.client,
+            store: fixture.store,
+            runs,
+            ...(forming ? { forming } : {}),
+          }}
+        >
+          <TrackAnnotations project={project} period={360} />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>
+    );
+    return { tree, counts, gain };
+  }
+
+  it("places only the run a prediction gained when it is published with one more", () => {
+    const { tree, counts, gain } = heavy();
+    const view = render(tree());
+    const before = counts.placed;
+    gain();
+    view.rerender(tree());
+    expect(
+      view.container.querySelectorAll('[data-track-line="run"]'),
+    ).toHaveLength(101);
+    /* Its two places, and the corner of the landing heat its landing moved. */
+    expect(counts.placed - before).toBe(3);
+  });
+
+  it("does not write its lines out a second time", () => {
+    const { tree, counts } = heavy();
+    const view = render(tree());
+    expect(
+      view.container.querySelectorAll('[data-track-line="run"]'),
+    ).toHaveLength(100);
+    const before = counts.read;
+    expect(before).toBeGreaterThanOrEqual(30_000);
+    view.rerender(tree());
+    expect(counts.read).toBe(before);
+  });
+
+  it("sets how faint the other runs are by how many there are, however many pieces each is drawn in", () => {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    const run = (...longitudes: number[]) => ({
+      weight: 0.5,
+      landed: false,
+      samples: longitudes.map((longitude, i) => ({
+        validAt: i,
+        payload: { latitude: 0, longitude },
+      })),
+    });
+    const faintness = (runs: ReturnType<typeof run>[]) => {
+      const view = render(
+        <fixture.Provider>
+          <TelemetryOverlayProvider
+            overlay={{
+              mode: "planning",
+              topics: ["vessel"],
+              client: fixture.client,
+              store: fixture.store,
+              runs: () => runs,
+            }}
+          >
+            <TrackAnnotations
+              project={(lat, lon) => ({ x: lon, y: -lat })}
+              period={360}
+            />
+          </TelemetryOverlayProvider>
+        </fixture.Provider>,
+      );
+      const lines = view.container.querySelectorAll('[data-track-line="run"]');
+      const said = lines[0]?.getAttribute("stroke-opacity");
+      view.unmount();
+      return { lines: lines.length, said };
+    };
+    const crossed = faintness([run(170, 179, -179, -170), run(10, 20, 30)]);
+    const kept = faintness([run(10, 20, 30), run(40, 50, 60)]);
+    expect(crossed.lines).toBe(3);
+    expect(kept.lines).toBe(2);
+    expect(crossed.said).toBe(kept.said);
+  });
+
+  it("places only the path that grew when a forming prediction is laid over it again", () => {
+    const { tree, counts } = heavy();
+    const flown = (to: number) => ({
+      superseded: false,
+      paths: [
+        {
+          places: Array.from({ length: to }, (_, i) => ({
+            latitude: 20,
+            longitude: -150 + i,
+          })),
+        },
+      ],
+    });
+    const view = render(tree(flown(50)));
+    const before = { ...counts };
+    view.rerender(tree(flown(60)));
+    expect(
+      view.container.querySelectorAll('[data-track-line="run"]'),
+    ).toHaveLength(101);
+    expect(counts.placed - before.placed).toBe(60);
+    expect(counts.read - before.read).toBeLessThan(1_000);
+  });
 });

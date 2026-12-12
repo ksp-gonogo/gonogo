@@ -14,11 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { TrackEventTarget } from "./GroundTrack.styles";
-import {
-  drawnRuns,
-  splitAtAntimeridian,
-  splitAtSeam,
-} from "./groundTrackPaths";
+import { splitAtAntimeridian, splitAtSeam } from "./groundTrackPaths";
 import {
   heatColour,
   LANDING_FIELD,
@@ -74,6 +70,19 @@ function places(
       ? []
       : [{ ut: sample.validAt, lat, lon }];
   });
+}
+
+/* The places of each run's samples, read once for as long as the samples stand: a prediction that gains a run is published again with the runs it had, each with the samples it had. */
+const placesOfRun = new WeakMap<object, RunPlace[]>();
+
+function runPlaces(
+  samples: readonly { validAt: number; payload: unknown }[],
+): RunPlace[] {
+  const had = placesOfRun.get(samples);
+  if (had) return had;
+  const read = places(samples);
+  placesOfRun.set(samples, read);
+  return read;
 }
 
 /** Which keys the annotations on the map need in the legend. */
@@ -150,7 +159,7 @@ export function TrackAnnotations({
         .map((run) => ({
           weight: run.weight,
           landed: run.landed,
-          path: places(run.samples),
+          path: runPlaces(run.samples),
         }))
         .filter((run) => run.weight > 0 && run.path.length > 1),
     [overlay, overRunsBody],
@@ -205,49 +214,60 @@ export function TrackAnnotations({
   const bounds = landings?.field.bounds;
   /* Worked out again only when what it is drawn from changes: a heavy run set is thousands of points to project, and this redraws for every batch of a forming prediction. */
   const forms = forming?.paths;
+  /*
+   * Each path's lines as the map draws them, written out once for as long as
+   * the path and the map stand. A forming prediction lays itself over the map
+   * again each time one of its paths grows, and the finished runs beside it
+   * are tens of thousands of places to put on the map and write out.
+   */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the lines kept are of one projection and one period, and are let go when either changes
+  const written = useMemo(
+    () => new WeakMap<readonly { lat: number; lon: number }[], string[]>(),
+    [project, period],
+  );
   const { drawn, oldCount, othersCount } = useMemo(() => {
-    // Each other run to its end: the craft's own marker is what shows the Timeline's moment.
-    const lines: { kind: string; points: { lat: number; lon: number }[] }[] = [
-      ...drawnRuns(old?.runs ?? NO_RUNS).pieces.map((points) => ({
-        kind: "old-run",
-        points,
-      })),
-      ...(old && old.path.length > 1
-        ? splitAtAntimeridian(old.path).map((points) => ({
-            kind: "old-main",
-            points,
-          }))
-        : []),
-    ];
+    const linesOf = (path: readonly { lat: number; lon: number }[]) => {
+      const had = written.get(path);
+      if (had) return had;
+      const lines = splitAtAntimeridian(path)
+        .flatMap((points) =>
+          splitAtSeam(
+            points.map((p) => project(p.lat, p.lon)),
+            period,
+          ),
+        )
+        .map((at) => at.map((p) => `${p.x},${p.y}`).join(" "));
+      written.set(path, lines);
+      return lines;
+    };
+    const as = (kind: string, path: readonly { lat: number; lon: number }[]) =>
+      linesOf(path).map((points) => ({ kind, points }));
+    const flown = (runs: readonly { path: readonly RunPlace[] }[]) =>
+      runs.map((run) => run.path).filter((path) => path.length > 1);
     /* The paths being flown are about the body the prediction starts over, like its finished runs: on another body's map they would land on that body's ground. */
     const flying = (overRunsBody ? (forms ?? []) : []).map((p) => ({
       main: p.main === true,
       path: p.places.map(({ latitude, longitude }) => ({
+        ut: 0,
         lat: latitude,
         lon: longitude,
       })),
     }));
-    const others = drawnRuns([...freshRuns, ...flying.filter((p) => !p.main)]);
+    // Each other run to its end: the craft's own marker is what shows the Timeline's moment.
+    const oldRuns = flown(old?.runs ?? NO_RUNS);
+    const others = flown([...freshRuns, ...flying.filter((p) => !p.main)]);
     const main =
       flying.find((p) => p.main)?.path ?? (superseded ? NO_PATH : plannedPath);
-    lines.push(
-      ...others.pieces.map((points) => ({ kind: "run", points })),
-      ...(main.length > 1
-        ? splitAtAntimeridian(main).map((points) => ({ kind: "main", points }))
-        : []),
-    );
-    const drawn = lines.flatMap(({ kind, points }) =>
-      splitAtSeam(
-        points.map((p) => project(p.lat, p.lon)),
-        period,
-      ).map((at) => ({ kind, at })),
-    );
     return {
-      drawn,
-      oldCount: drawnRuns(old?.runs ?? NO_RUNS).count,
-      othersCount: others.count,
+      drawn: [
+        ...oldRuns.flatMap((path) => as("old-run", path)),
+        ...(old && old.path.length > 1 ? as("old-main", old.path) : []),
+        ...others.flatMap((path) => as("run", path)),
+        ...(main.length > 1 ? as("main", main) : []),
+      ],
+      oldCount: oldRuns.length,
+      othersCount: others.length,
     };
-    // biome-ignore lint/correctness/useExhaustiveDependencies: `forms` stands for `forming?.paths`, which is all of `forming` that is read
   }, [
     old,
     freshRuns,
@@ -257,6 +277,7 @@ export function TrackAnnotations({
     plannedPath,
     project,
     period,
+    written,
   ]);
   const STROKE: Record<string, { opacity: number; width: number }> = {
     "old-run": {
@@ -372,12 +393,12 @@ export function TrackAnnotations({
           height: "100%",
         }}
       >
-        {drawn.map(({ kind, at }, index) => (
+        {drawn.map(({ kind, points }, index) => (
           <polyline
             // biome-ignore lint/suspicious/noArrayIndexKey: runs arrive in order and keep it for as long as the layer stands
             key={index}
             data-track-line={kind}
-            points={at.map((p) => `${p.x},${p.y}`).join(" ")}
+            points={points}
             fill="none"
             stroke={RECKONING_MARK.modelled.color}
             strokeOpacity={STROKE[kind]?.opacity}
