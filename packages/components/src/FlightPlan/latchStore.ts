@@ -27,6 +27,8 @@ export interface Latch {
   firedAt: Map<number, Value<"s">>;
   /** Each ended step as it stood when it was judged, by step id: an edit made since does not change what it ended against. */
   judged: Map<string, PlanStep>;
+  /** The sides of its altitude the craft has been on since each altitude Wait began, by step id, as `waitSides` records them. */
+  sides: Map<string, number>;
 }
 
 /** A latch as it is kept, and as the main screen tells it to a joined screen. */
@@ -43,6 +45,7 @@ export interface StoredLatch {
   padAlt?: number;
   groupsAtApply?: Record<string, boolean | null>;
   judged?: Record<string, PlanStep>;
+  sides?: Record<string, number>;
 }
 
 /*
@@ -152,6 +155,7 @@ export function emptyLatch(epoch?: number, apply = 0): Latch {
     groupsAtApply: undefined,
     firedAt: new Map(),
     judged: new Map(),
+    sides: new Map(),
   };
 }
 
@@ -208,6 +212,7 @@ export function toLatch(s: StoredLatch | undefined): Latch {
     judged: new Map(
       Object.entries(s.judged ?? {}).map(([k, step]) => [k, hydrateStep(step)]),
     ),
+    sides: new Map(Object.entries(s.sides ?? {})),
   };
 }
 
@@ -251,6 +256,7 @@ export function writeLatch(key: string, l: Latch): StoredLatch | undefined {
         ? { groupsAtApply: Object.fromEntries(l.groupsAtApply) }
         : {}),
       ...(l.judged.size > 0 ? { judged: Object.fromEntries(l.judged) } : {}),
+      ...(l.sides.size > 0 ? { sides: Object.fromEntries(l.sides) } : {}),
     };
   }
   const raw = JSON.stringify(next);

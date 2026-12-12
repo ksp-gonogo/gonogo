@@ -47,6 +47,7 @@ import {
   planStart,
   stepReached,
   stepStartedAt,
+  waitSides,
 } from "./scoring";
 import { type StepSpans, usePlanStepSpans } from "./stepSpans";
 
@@ -332,10 +333,13 @@ export function usePlanLive(
       if (spec && spec.when !== "none" && !live.firedAt.has(spec.group)) {
         break;
       }
+      const sides = waitSides(step, live, l.sides.get(step.id));
+      if (judges && sides !== undefined) l.sides.set(step.id, sides);
       const reached = stepReached(
         step,
         live,
         stepStartedAt(plan, l, index, planStart(l)),
+        sides,
       );
       if (reached === undefined) {
         notKnown.add(step.id);
@@ -363,6 +367,7 @@ export function usePlanLive(
     l.padAltitude?.valueOf(),
     l.groupsAtApply ? [...l.groupsAtApply] : null,
     [...l.judged.keys()],
+    [...l.sides],
   ]);
   const shown = latch.current;
   useEffect(() => {
