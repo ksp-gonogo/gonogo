@@ -117,6 +117,7 @@ export function ClusterLayer({
   width,
   openId,
   onToggle,
+  onPickPart,
 }: {
   clusters: readonly DenseCluster[];
   /** A metre-space lateral and axial position as a point in the SVG's own pixels. */
@@ -125,6 +126,8 @@ export function ClusterLayer({
   /** The cluster pinned open, which stays until it is toggled off or Escape is pressed. */
   openId: string | null;
   onToggle: (id: string | null) => void;
+  /** A part chosen in the popover: the cluster closes and the part's own menu opens. */
+  onPickPart?: (part: ProjectedPart) => void;
 }) {
   const iconRefs = useRef(new Map<string, SVGGElement>());
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -216,6 +219,11 @@ export function ClusterLayer({
           iconRect={() =>
             iconRefs.current.get(shown.id)?.getBoundingClientRect()
           }
+          onPick={(part) => {
+            setHoverId(null);
+            onToggle(null);
+            onPickPart?.(part);
+          }}
           onEnter={() => holdHover(shown.id)}
           onLeave={releaseHover}
           onClose={() => {
@@ -328,6 +336,7 @@ function ClusterPopover({
   cluster,
   pinned,
   iconRect,
+  onPick,
   onEnter,
   onLeave,
   onClose,
@@ -336,6 +345,7 @@ function ClusterPopover({
   pinned: boolean;
   /** Where the cluster's icon is on screen, so the popover sits beside it rather than over it. */
   iconRect: () => DOMRect | undefined;
+  onPick: (part: ProjectedPart) => void;
   onEnter: () => void;
   onLeave: () => void;
   onClose: () => void;
@@ -408,6 +418,7 @@ function ClusterPopover({
               y: titleH + pad + Math.floor(i / columns) * (tileH + gap),
             }}
             scale={k}
+            onPick={() => onPick(p)}
           />
         ))}
       </svg>
@@ -426,10 +437,12 @@ function MemberTile({
   part: p,
   tile,
   scale: k,
+  onPick,
 }: {
   part: ProjectedPart;
   tile: Point;
   scale: number;
+  onPick: () => void;
 }) {
   const pw = Math.max(p.body.latMax - p.body.latMin, 1e-3);
   const ph = Math.max(p.body.axialMax - p.body.axialMin, 1e-3);
@@ -441,7 +454,20 @@ function MemberTile({
   const box = { x: tile.x + (tileW - w) / 2, y: tile.y + 8 * k, w, h };
   const label = p.title || p.name;
   return (
-    <g data-role="cluster-member" data-part-id={p.flightId}>
+    <PartGroup
+      data-role="cluster-member"
+      data-part-id={p.flightId}
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      style={{ cursor: "pointer" }}
+      onClick={onPick}
+      onKeyDown={(e: React.KeyboardEvent) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        onPick();
+      }}
+    >
       <rect
         x={tile.x}
         y={tile.y}
@@ -461,6 +487,18 @@ function MemberTile({
         1,
         chuteStateOf(p.partState),
       )}
+      <rect
+        className="focus-ring"
+        visibility="hidden"
+        x={tile.x}
+        y={tile.y}
+        width={tileW}
+        height={tileH}
+        rx={4}
+        fill="none"
+        stroke="var(--color-focus)"
+        strokeWidth={2}
+      />
       <text
         x={tile.x + tileW / 2}
         y={tile.y + tileH - 8 * k}
@@ -471,6 +509,6 @@ function MemberTile({
         {label.length > 18 ? `${label.slice(0, 16)}...` : label}
       </text>
       <title>{label}</title>
-    </g>
+    </PartGroup>
   );
 }

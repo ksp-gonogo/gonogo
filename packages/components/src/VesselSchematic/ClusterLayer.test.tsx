@@ -303,3 +303,44 @@ describe("the expand icon on a dense cluster", () => {
     await expectNoA11yViolations(container);
   });
 });
+
+describe("choosing a part in the cluster popover", () => {
+  const mount = () =>
+    render(
+      <ShipDiagram
+        parts={partsOf(lfv2WaveProbe as Fixture)}
+        width={600}
+        height={700}
+        partActionCommand={vi.fn(() => ({}) as never)}
+        setPartField={{} as never}
+      />,
+    );
+  const pinned = () => {
+    fireEvent.click(screen.getByRole("button", { name: /Expand the 9 parts/ }));
+    return document.body.querySelectorAll('[data-role="cluster-member"]');
+  };
+
+  it("closes the popover and opens that part's menu on a click", () => {
+    mount();
+    const tile = pinned()[0];
+    const id = tile.getAttribute("data-part-id");
+    fireEvent.click(tile);
+    expect(document.body.querySelector('[data-role="cluster-box"]')).toBeNull();
+    const menu = document.body.querySelector('[aria-label$=" window"]');
+    expect(menu).not.toBeNull();
+    expect(
+      document.body.querySelector(`[data-flight-id="${id}"]`),
+    ).not.toBeNull();
+  });
+
+  it("does the same on Enter and Space", () => {
+    for (const key of ["Enter", " "]) {
+      const { unmount } = mount();
+      fireEvent.keyDown(pinned()[1], { key });
+      expect(
+        document.body.querySelector('[aria-label$=" window"]'),
+      ).not.toBeNull();
+      unmount();
+    }
+  });
+});

@@ -14,7 +14,7 @@ import {
   type AnchorPoint,
   anchoredPosition,
 } from "./anchoredPosition";
-import { FloatingHostContext } from "./floatingHost";
+import { FLOATING_LAYER_ATTRIBUTE, FloatingHostContext } from "./floatingHost";
 
 /**
  * The props of {@link Floating}.
@@ -75,7 +75,9 @@ export interface FloatingProps extends HTMLAttributes<HTMLDivElement> {
  * and anchored menus, placed against the viewport so no panel clips them.
  */
 export function Floating({ anchor, style, children, ...rest }: FloatingProps) {
-  const portalHost = useContext(FloatingHostContext);
+  const contextHost = useContext(FloatingHostContext);
+  const [layerHost, setLayerHost] = useState<HTMLElement | null>(null);
+  const portalHost = contextHost ?? layerHost;
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<AnchoredPosition | null>(null);
   const anchorRef = useRef(anchor);
@@ -100,6 +102,13 @@ export function Floating({ anchor, style, children, ...rest }: FloatingProps) {
   // Every render re-places, since the anchor may have moved with it; an unchanged position is not a state change.
   useLayoutEffect(() => {
     place();
+    /* A widget drawn through a portal into a dialog keeps the context of the tile it came from, so the dialog's layer is found from what sits at the anchor in the document. */
+    const current = anchorRef.current;
+    const at = typeof current === "function" ? current() : current;
+    const under = at ? document.elementFromPoint?.(at.x, at.y) : null;
+    const found =
+      under?.closest<HTMLElement>(`[${FLOATING_LAYER_ATTRIBUTE}]`) ?? null;
+    setLayerHost((prev) => (prev === found ? prev : found));
   });
 
   useLayoutEffect(() => {

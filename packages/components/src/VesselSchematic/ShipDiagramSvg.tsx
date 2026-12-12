@@ -269,6 +269,17 @@ export function ShipDiagramSvg({
           width={width}
           openId={openClusterId}
           onToggle={(id) => onToggleCluster?.(id)}
+          onPickPart={
+            onPartActivate
+              ? (part) => {
+                  const c = toBase(part.lat, part.axial);
+                  onPartActivate(part, {
+                    x: c.x * cam.zoom + cam.panX,
+                    y: c.y * cam.zoom + cam.panY,
+                  });
+                }
+              : undefined
+          }
         />
       )}
     </svg>

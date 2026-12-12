@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import styled from "styled-components";
 import { Button, IconButton } from "./Button";
 import { DelayRailProvider } from "./CommandDelay/DelayRailContext";
-import { FloatingHostContext } from "./floatingHost";
+import { FLOATING_LAYER_ATTRIBUTE, FloatingHostContext } from "./floatingHost";
 import { FOCUS_RESTORE_ATTRIBUTE } from "./focusRestore";
 import { CloseIcon } from "./Icons";
 import { ModalChromeContext, type ModalChromeValue } from "./ModalSaveBar";
@@ -300,6 +300,7 @@ function ModalDialog({ entry, isTop, onClose }: Readonly<ModalDialogProps>) {
         // Interactive, so it cannot also be role="presentation"; keyboard users close with Escape.
         <Backdrop
           ref={setLayer}
+          {...{ [FLOATING_LAYER_ATTRIBUTE]: "" }}
           onMouseDown={(e) => {
             downOnBackdropRef.current = e.target === e.currentTarget;
           }}
