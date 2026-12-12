@@ -123,6 +123,53 @@ describe("a mode's layer sent again with more runs and a longer forming path", (
   });
 });
 
+describe("a mode's layer sent again with runs that change no band", () => {
+  beforeEach(() => {
+    setModeLayer(undefined);
+    resetModeViewForTests();
+  });
+
+  it("does not render a tile whose figure and bands are as they were", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    let renders = 0;
+    function CountedTile() {
+      renders++;
+      useTelemetry("vessel.orbit");
+      return null;
+    }
+    render(
+      <fixture.Provider>
+        <ModeLayerProvider>
+          <CountedTile />
+          <Tile />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("mode.state", {
+        mode: MODE,
+        name: "Runs",
+        answers: "craft",
+        modelled: true,
+        inputs: [],
+        timeline: null,
+        noTimeline: "",
+        entry: 1,
+      });
+      setModeLayer(layer([run(700_000), run(700_000)]));
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("orbit").textContent).not.toBe("none"),
+    );
+    await act(async () => {});
+    const before = renders;
+    await act(async () => {
+      setModeLayer(layer([run(700_000), run(700_000), run(700_000)]));
+    });
+    expect(renders - before).toBe(0);
+  });
+});
+
 describe("a mode's layer sent again with more runs", () => {
   beforeEach(() => {
     setModeLayer(undefined);
