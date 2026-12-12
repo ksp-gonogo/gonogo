@@ -32,7 +32,7 @@ interface PlanningRelay {
  * prediction that settles publishes its result again, built afresh to the same
  * content.
  */
-function unchangedKept(
+export function unchangedKept(
   before: ModeSourceOutput | undefined,
   next: ModeSourceOutput | undefined,
 ): ModeSourceOutput | undefined {
@@ -42,17 +42,58 @@ function unchangedKept(
   let same = was.size === Object.keys(next).length;
   for (const [key, value] of Object.entries(next)) {
     const held = was.get(key);
-    if (
-      held === value ||
-      (held !== undefined && JSON.stringify(held) === JSON.stringify(value))
-    )
-      kept[key] = held;
+    if (held !== undefined && saysTheSame(held, value)) kept[key] = held;
     else {
       kept[key] = value;
       same = false;
     }
   }
   return same ? before : { ...next, ...kept };
+}
+
+/* Whether two values of a result hold the same content, read in place: a result is megabytes written out, and one that settles is published again to the same content. Values that differ only in the order of their keys, or in a key that holds `undefined`, say the same. */
+function saysTheSame(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b)
+    return Number.isNaN(a) && Number.isNaN(b);
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1)
+      if (!saysTheSame(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const one = a as Record<string, unknown>;
+  const other = b as Record<string, unknown>;
+  if (one.byteLength !== undefined || other.byteLength !== undefined)
+    return sameBytes(a, b);
+  const keys = Object.keys(one);
+  let stated = 0;
+  for (let i = 0; i < keys.length; i += 1) {
+    const value = one[keys[i]];
+    if (value === undefined) continue;
+    stated += 1;
+    if (!saysTheSame(value, other[keys[i]])) return false;
+  }
+  const others = Object.keys(other);
+  if (others.length === stated) return true;
+  for (let i = 0; i < others.length; i += 1)
+    if (other[others[i]] !== undefined) stated -= 1;
+  return stated === 0;
+}
+
+function sameBytes(a: object, b: object): boolean {
+  if (
+    !ArrayBuffer.isView(a) ||
+    !ArrayBuffer.isView(b) ||
+    Object.getPrototypeOf(a) !== Object.getPrototypeOf(b) ||
+    a.byteLength !== b.byteLength
+  )
+    return false;
+  const one = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  const other = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+  for (let i = 0; i < one.length; i += 1) if (one[i] !== other[i]) return false;
+  return true;
 }
 
 /**
