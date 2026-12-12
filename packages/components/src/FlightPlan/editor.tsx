@@ -6,6 +6,7 @@ import {
   usePlanningDeviceNames,
   usePlanningEngineTitles,
   usePlanningSettles,
+  useTelemetry,
   WAIT_INPUTS,
 } from "@ksp-gonogo/core";
 import { CELESTIAL_FACTS, useProcessor } from "@ksp-gonogo/sitrep-client";
@@ -16,6 +17,7 @@ import {
   type PlanStepKind,
   type PlanStepPickActions,
   type PlanStepValue,
+  stillTrue,
   type Value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -52,6 +54,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useBodyName } from "../shared/useBodyName";
 import { aboardProgram } from "./aboardProgram";
 import { EditActionGroup } from "./actionGroupEditor";
 import { stepName } from "./format";
@@ -195,15 +198,59 @@ function shownInputs(
   return all.filter(([k]) => k === "until" || (reads ?? []).includes(k));
 }
 
-function newStep(def: PlanStepKind, id: string): PlanStep {
+/**
+ * The body a Land step added after `steps` comes down on: the body the last
+ * Transfer goes to, else the body of the last orbit reached, else
+ * `launchBody`. `undefined` when none of them is known.
+ */
+export function landingBody(
+  steps: readonly PlanStep[],
+  launchBody: string | undefined,
+): string | undefined {
+  const named = (kind: string, key: string) => {
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const step = steps[i];
+      const body = step?.kind === kind ? step.inputs[key] : undefined;
+      if (typeof body === "string" && body !== "") return body;
+    }
+    return undefined;
+  };
+  return (
+    named(CORE_STEPS.transfer.id, "to") ??
+    named(CORE_STEPS.reachOrbit.id, "body") ??
+    launchBody
+  );
+}
+
+/** The body a plan starts from: in the editor the body of the craft's launch site, in flight the body the craft is at. */
+function useLaunchBody(planning: boolean): string | undefined {
+  const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
+  const here = useBodyName(identity?.parentBodyIndex) ?? undefined;
+  const site =
+    stillTrue(useTelemetry("editor.launch"), undefined)?.bodyName ?? undefined;
+  return planning ? (site ?? here) : (here ?? site);
+}
+
+function newStep(
+  def: PlanStepKind,
+  id: string,
+  steps: readonly PlanStep[],
+  launchBody: string | undefined,
+): PlanStep {
   const defaults = Object.fromEntries(
     shownInputs(def, undefined)
       .filter(([, i]) => !i.optional)
       .map(([k, i]) => [k, i.default]),
   );
+  const landOn =
+    def.id === CORE_STEPS.land.id ? landingBody(steps, launchBody) : undefined;
   /* A manoeuvre is anchored from the start, so the prediction comes to it and says what orbit it begins on. */
   const inputs =
-    def.id === MANEUVER ? { ...defaults, moment: "apoapsis" } : defaults;
+    def.id === MANEUVER
+      ? { ...defaults, moment: "apoapsis" }
+      : landOn !== undefined
+        ? { ...defaults, on: landOn }
+        : defaults;
   return {
     id,
     kind: def.id,
@@ -329,6 +376,7 @@ export function AddFlightStep({
   onManeuver: () => void;
 }) {
   const settles = usePlanningSettles();
+  const launchBody = useLaunchBody(false);
   const kinds = useStepKinds().filter(
     (k) =>
       !k.pinned &&
@@ -345,7 +393,10 @@ export function AddFlightStep({
           ? onManeuver()
           : updatePlan(plan.id, (p) => ({
               ...p,
-              steps: [...p.steps, newStep(k, freshStepId(p, k.id))],
+              steps: [
+                ...p.steps,
+                newStep(k, freshStepId(p, k.id), p.steps, launchBody),
+              ],
             }))
       }
       onAddObjective={(o, step) =>
@@ -371,6 +422,7 @@ export function PlanEditor({
 }) {
   /* Settling propellant matters only where a model in force says a relight can fail unsettled. A plan already holding the step keeps it. */
   const settles = usePlanningSettles();
+  const launchBody = useLaunchBody(true);
   const kinds = useStepKinds().filter(
     (k) => !k.pinned && (settles || k.id !== CORE_STEPS.settle.id),
   );
@@ -495,7 +547,10 @@ export function PlanEditor({
         onAdd={(k) =>
           updatePlan(plan.id, (p) => ({
             ...p,
-            steps: [...p.steps, newStep(k, freshStepId(p, k.id))],
+            steps: [
+              ...p.steps,
+              newStep(k, freshStepId(p, k.id), p.steps, launchBody),
+            ],
           }))
         }
         onAddObjective={(o, step) =>
@@ -944,7 +999,7 @@ function EditStep({
             onSave({
               ...step,
               inputs,
-              needsDv: def.needsDv?.(inputs) ?? step.needsDv,
+              needsDv: def.needsDv ? def.needsDv(inputs) : step.needsDv,
             });
           }}
         >
