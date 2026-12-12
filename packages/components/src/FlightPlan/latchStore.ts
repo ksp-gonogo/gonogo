@@ -19,6 +19,8 @@ export interface Latch {
   fromPad: boolean;
   /** The mission time the plan became active on a craft first seen already flying. */
   activeFrom: Value<"s"> | undefined;
+  /** True once the craft has been seen off the ground since the latch was last emptied. */
+  airborne: boolean;
   /** The craft's height above the datum when it was last seen on the pad. */
   padAltitude: Value<"m"> | undefined;
   groupsAtApply: Map<number, boolean | null> | undefined;
@@ -37,6 +39,7 @@ export interface StoredLatch {
   padDv?: number;
   fromPad?: true;
   activeFrom?: number;
+  airborne?: true;
   padAlt?: number;
   groupsAtApply?: Record<string, boolean | null>;
   judged?: Record<string, PlanStep>;
@@ -144,6 +147,7 @@ export function emptyLatch(epoch?: number, apply = 0): Latch {
     vacuumDvAtLaunch: undefined,
     fromPad: false,
     activeFrom: undefined,
+    airborne: false,
     padAltitude: undefined,
     groupsAtApply: undefined,
     firedAt: new Map(),
@@ -193,6 +197,7 @@ export function toLatch(s: StoredLatch | undefined): Latch {
     fromPad: s.fromPad === true,
     activeFrom:
       s.activeFrom === undefined ? undefined : value("s", s.activeFrom),
+    airborne: s.airborne === true,
     padAltitude: s.padAlt === undefined ? undefined : value("m", s.padAlt),
     groupsAtApply: s.groupsAtApply
       ? new Map(Object.entries(s.groupsAtApply).map(([k, v]) => [Number(k), v]))
@@ -221,6 +226,7 @@ export function writeLatch(key: string, l: Latch): StoredLatch | undefined {
     !hasHistory(l) &&
     l.vacuumDvAtLaunch === undefined &&
     !l.fromPad &&
+    !l.airborne &&
     l.activeFrom === undefined &&
     l.groupsAtApply === undefined
   ) {
@@ -239,6 +245,7 @@ export function writeLatch(key: string, l: Latch): StoredLatch | undefined {
       ...(l.activeFrom === undefined
         ? {}
         : { activeFrom: Number(l.activeFrom) }),
+      ...(l.airborne ? { airborne: true } : {}),
       ...(l.padAltitude === undefined ? {} : { padAlt: Number(l.padAltitude) }),
       ...(l.groupsAtApply
         ? { groupsAtApply: Object.fromEntries(l.groupsAtApply) }

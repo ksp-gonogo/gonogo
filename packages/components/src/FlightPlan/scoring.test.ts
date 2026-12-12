@@ -765,6 +765,16 @@ describe("stepReached", () => {
     );
   });
 
+  it("does not land a craft watched from the pad until it has flown", () => {
+    const step = plan.steps[3];
+    if (!step) throw new Error("fixture");
+    const touching = { body: "Mun", landed: true };
+    expect(stepReached(step, { ...live(touching), airborne: false })).toBe(
+      false,
+    );
+    expect(stepReached(step, { ...live(touching), airborne: true })).toBe(true);
+  });
+
   it("leaves a step unscored whose Δv need arrived as null instead of throwing", () => {
     const withNull: FlightPlan = {
       ...plan,

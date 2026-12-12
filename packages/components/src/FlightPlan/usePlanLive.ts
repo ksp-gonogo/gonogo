@@ -296,6 +296,11 @@ export function usePlanLive(
     l.activeFrom = missionTime;
   }
   live.padAltitude = l.padAltitude;
+  /* At lift-off the game reads the craft as landed until it clears the pad, so landed means nothing for a craft watched from the pad until it has flown. */
+  if (!onPad && !planning && kept && judges && live.landed === false) {
+    l.airborne = true;
+  }
+  live.airborne = l.fromPad ? l.airborne : l.airborne || undefined;
 
   const notKnown = new Set<string>();
   if (plan && kept && !planning && !onPad && missionTime !== undefined) {
@@ -354,6 +359,7 @@ export function usePlanLive(
     l.vacuumDvAtLaunch?.valueOf(),
     l.fromPad,
     l.activeFrom?.valueOf(),
+    l.airborne,
     l.padAltitude?.valueOf(),
     l.groupsAtApply ? [...l.groupsAtApply] : null,
     [...l.judged.keys()],

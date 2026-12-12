@@ -30,6 +30,8 @@ export interface PlanLive {
   body: string | undefined;
   /** Whether the craft is landed or splashed down. */
   landed: boolean | undefined;
+  /** Whether the craft has been off the ground since it was seen on the pad. `undefined` for a craft not watched from the pad. */
+  airborne?: boolean;
   /** The craft's remaining Δv, from the game's stage simulation, at the air pressure it is in. A plan is scored from it only while `dvVacuum` is unknown. */
   dvLeft: Value<"m/s"> | undefined;
   /** The craft's remaining Δv in vacuum, which a plan is scored from. Its fall since lift-off is the Δv spent, whatever the air pressure did to `dvLeft`. */
@@ -241,7 +243,8 @@ export function stepReached(
       return (
         live.body !== undefined &&
         live.body === str("on") &&
-        live.landed === true
+        live.landed === true &&
+        live.airborne !== false
       );
     case MANEUVER: {
       /* A step anchored to a point of the orbit has no time of its own until its node gives it one. */
