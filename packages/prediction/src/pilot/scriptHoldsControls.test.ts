@@ -333,6 +333,16 @@ describe("a plan stalled on a script with the craft on the ground", () => {
     expect(run.outcome.t).toBeLessThan(10);
   });
 
+  it("ends the run where the script holds the throttle open with no engine lit", async () => {
+    const { run } = await fly(
+      { stallsAt: 2, later: true, throttle: true },
+      stalled,
+      600,
+    );
+
+    expect(run.outcome.t).toBeLessThan(10);
+  });
+
   it("flies on while a script is still going to stage", async () => {
     const { run } = await fly(
       { stallsAt: 2, later: true, willStageUntil: 60 },
