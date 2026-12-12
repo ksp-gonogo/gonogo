@@ -21,28 +21,31 @@ const MAP_OVERLAY: SlotProps<"ground-track.overlay"> = {
   held: undefined,
 };
 
+/* One array for as long as the overlay stands, as a layer's runs are. */
+const RUNS = [
+  {
+    weight: 1,
+    landed: false,
+    samples: [
+      {
+        validAt: 1,
+        payload: { latitude: 0, longitude: 0, altitudeAsl: 80_000 },
+      },
+      {
+        validAt: 2,
+        payload: { latitude: 0, longitude: 1, altitudeAsl: 80_000 },
+      },
+    ],
+  },
+];
+
 const overlay = (mode: string): TelemetryOverlay =>
   ({
     mode,
     topics: [],
     client: undefined as never,
     store: undefined as never,
-    runs: () => [
-      {
-        weight: 1,
-        landed: false,
-        samples: [
-          {
-            validAt: 1,
-            payload: { latitude: 0, longitude: 0, altitudeAsl: 80_000 },
-          },
-          {
-            validAt: 2,
-            payload: { latitude: 0, longitude: 1, altitudeAsl: 80_000 },
-          },
-        ],
-      },
-    ],
+    runs: () => RUNS,
     subsolar: [{ ut: 1, latitude: 0, longitude: 10 }],
   }) as TelemetryOverlay;
 
