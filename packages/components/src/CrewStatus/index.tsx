@@ -28,6 +28,7 @@ registerComponent<CrewStatusConfig>({
   name: "Crew Status",
   description: "The kerbals aboard your active vessel.",
   tags: ["telemetry", "crew"],
+  seats: ["mission-control", "pilot"],
   defaultSize: { w: 7, h: 8 },
   minSize: { w: 4, h: 5 },
   component: CrewStatusComponent,

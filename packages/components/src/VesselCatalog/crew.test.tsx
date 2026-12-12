@@ -85,6 +85,15 @@ describe("VesselCatalog: what a centre knows of a craft's crew", () => {
     expect(screen.getByText(/presumed lost/)).toBeInTheDocument();
   });
 
+  it("badges a craft declared lost with the word alone, never a struck copy of its name", async () => {
+    mount(craft(CatalogCrew.PresumedLost, CatalogContact.Lost));
+
+    const badge = await screen.findByText("lost", {
+      selector: "[role=status]",
+    });
+    expect(badge.children).toHaveLength(0);
+  });
+
   it("marks the crew of a craft heard destroyed as lost", async () => {
     const { container } = mount(craft(CatalogCrew.Lost, CatalogContact.Gone));
 
