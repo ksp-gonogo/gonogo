@@ -68,6 +68,61 @@ function Forming() {
   );
 }
 
+function Counted({ onRender }: { onRender: () => void }) {
+  useTelemetryOverlay();
+  onRender();
+  return null;
+}
+
+describe("a mode's layer sent again with more runs and a longer forming path", () => {
+  beforeEach(() => {
+    setModeLayer(undefined);
+    resetModeViewForTests();
+  });
+
+  it("changes what a reader of the overlay sees once, not once for the runs and again for the path", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: now + 60 });
+    let renders = 0;
+    render(
+      <fixture.Provider>
+        <ModeLayerProvider>
+          <Counted onRender={() => renders++} />
+          <Tile />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("mode.state", {
+        mode: MODE,
+        name: "Runs",
+        answers: "craft",
+        modelled: true,
+        inputs: [],
+        timeline: null,
+        noTimeline: "",
+        entry: 1,
+      });
+      setModeLayer(layer([run(700_000)]));
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("orbit").textContent).not.toBe("none"),
+    );
+    await act(async () => {});
+    const place = { latitude: 1, longitude: 2 };
+    const before = renders;
+    await act(async () => {
+      setModeLayer({
+        ...layer([run(700_000), run(800_000)]),
+        forming: {
+          superseded: false,
+          paths: [{ main: true, places: [place, place] }],
+        },
+      });
+    });
+    expect(renders - before).toBe(1);
+  });
+});
+
 describe("a mode's layer sent again with more runs", () => {
   beforeEach(() => {
     setModeLayer(undefined);

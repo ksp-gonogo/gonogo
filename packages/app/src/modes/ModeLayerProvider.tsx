@@ -120,23 +120,20 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   }
   before.current = built;
   const runs = shown?.runs;
-  /*
-   * Handing a store its runs starts a frame, which updates every tile reading
-   * it, so it waits for the render to be committed. Until then a store just
-   * built is shown as it is, and one already shown keeps the runs it had.
-   */
-  const [withRuns, setWithRuns] = useState<TelemetryOverlay>();
-  useLayoutEffect(() => {
-    setWithRuns(built ? withModeRuns(built, runs) : undefined);
-  }, [built, runs]);
-  const latest = built && withRuns?.store === built.store ? withRuns : built;
   /* The paths still forming change what a map draws and nothing a store holds, so they are laid on the overlay without building it again. */
   const forming = shown?.forming;
-  const overlay = useMemo(
-    () =>
-      latest && latest.forming !== forming ? { ...latest, forming } : latest,
-    [latest, forming],
-  );
+  /*
+   * Handing a store its runs starts a frame, which updates every tile reading
+   * it, so it waits for the render to be committed. The overlay a reader sees
+   * is made there with the runs and the forming paths together, so a batch of
+   * both reaches readers as one change. Until then a store just built is shown
+   * as it is, and one already shown keeps the runs it had.
+   */
+  const [applied, setApplied] = useState<TelemetryOverlay>();
+  useLayoutEffect(() => {
+    setApplied(built ? { ...withModeRuns(built, runs), forming } : undefined);
+  }, [built, runs, forming]);
+  const overlay = built && applied?.store === built.store ? applied : built;
   return (
     <TelemetryOverlayProvider overlay={overlay}>
       {overlay ? <ModeCursor overlay={overlay} /> : null}
