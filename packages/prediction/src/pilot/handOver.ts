@@ -24,8 +24,6 @@ import { awaiting } from "./stepChain";
 /** The state the plan's own pilot is asked with: the controls a pilot flying alongside it held at its last answer, which the plan's pilot leaves to it. */
 export type AlongsideState = PilotState & {
   alongsideHolds?: readonly ("throttle" | "attitude")[];
-  /** What holds them, such as the script's file, when the pilot alongside reports it. */
-  alongsideSource?: string;
   /** True while that pilot is going to stage. */
   alongsideWillStage?: true;
   /** True once that pilot has staged the craft. */
@@ -332,9 +330,7 @@ class Scheduled implements PilotRun, LeftToScript {
         holds.length > 0 || l.willStage || l.abandoned || this.leadStaged
           ? {
               ...state,
-              ...(holds.length > 0
-                ? { alongsideHolds: holds, ...sourceOf(this.lead) }
-                : {}),
+              ...(holds.length > 0 ? { alongsideHolds: holds } : {}),
               ...(l.willStage ? { alongsideWillStage: true as const } : {}),
               ...(this.leadStaged ? { alongsideStaged: true as const } : {}),
               ...(l.abandoned ? { alongsideAbandoned: true as const } : {}),
@@ -364,17 +360,6 @@ class Scheduled implements PilotRun, LeftToScript {
     if (copy.review) copy.review = () => lead.review?.() ?? Promise.reject();
     return copy;
   }
-}
-
-/** The source named by the latest event of `run` that says it holds a control, as a field to spread. */
-function sourceOf(run: PilotRun): { alongsideSource?: string } {
-  const events = run.events;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i];
-    if (e.source !== undefined && e.holds !== undefined && !e.ends)
-      return e.holds.length > 0 ? { alongsideSource: e.source } : {};
-  }
-  return {};
 }
 
 /* A run with the events of a pilot that covers none of the plan, which say why its steps have no answer, added to its own. */
