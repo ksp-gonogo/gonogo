@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it } from "vitest";
+import type { Transport, TransportStatus } from "../api/transport";
+import type { ClientMessage, ServerMessage } from "../envelope";
+import { act, render } from "../testing";
+import { TelemetryClient } from "./client";
+import { TelemetryProvider } from "./context";
+import type { TelemetryOverlay } from "./overlay-context";
+import {
+  TelemetryOverlayProvider,
+  useTelemetryOverlay,
+} from "./telemetry-overlay";
+import { TimelineStore } from "./timeline-store";
+import { useTelemetry } from "./use-telemetry";
+import { ViewClock } from "./view-clock";
+
+class SilentTransport implements Transport {
+  status: TransportStatus = "connected";
+  send(_message: ClientMessage) {}
+  onMessage(_listener: (m: ServerMessage) => void) {
+    return () => {};
+  }
+  onStatusChange() {
+    return () => {};
+  }
+}
+
+const overlayOf = (): TelemetryOverlay => ({
+  mode: "planning",
+  topics: [],
+  wholeCraft: true,
+  client: new TelemetryClient(new SilentTransport()),
+  store: new TimelineStore(
+    new ViewClock({ delaySeconds: () => 0, warpRate: () => 1 }),
+  ),
+});
+
+const forming = (places: number): TelemetryOverlay["forming"] => ({
+  superseded: false,
+  paths: [
+    {
+      main: true,
+      places: Array.from({ length: places }, () => ({
+        latitude: 0,
+        longitude: 0,
+      })),
+    },
+  ],
+});
+
+describe("a Topic reader under an overlay that is sent again", () => {
+  it("does not render again when only the paths forming change", () => {
+    const first = overlayOf();
+    let topicRenders = 0;
+    let overlayRenders = 0;
+    function Topic() {
+      topicRenders++;
+      useTelemetry("vessel.orbit");
+      return null;
+    }
+    function Parts() {
+      overlayRenders++;
+      return (
+        <output>{useTelemetryOverlay()?.forming?.paths.length ?? 0}</output>
+      );
+    }
+    /* One element, so a render of the provider alone leaves its children as they were. */
+    const children = (
+      <>
+        <Topic />
+        <Parts />
+      </>
+    );
+    const tree = (overlay: TelemetryOverlay) => (
+      <TelemetryProvider client={first.client}>
+        <TelemetryOverlayProvider overlay={overlay}>
+          {children}
+        </TelemetryOverlayProvider>
+      </TelemetryProvider>
+    );
+    const view = render(tree({ ...first, forming: forming(1) }));
+    const topicBefore = topicRenders;
+    const overlayBefore = overlayRenders;
+    act(() => {
+      view.rerender(tree({ ...first, forming: forming(2) }));
+    });
+    expect(topicRenders - topicBefore).toBe(0);
+    expect(overlayRenders - overlayBefore).toBe(1);
+  });
+});
