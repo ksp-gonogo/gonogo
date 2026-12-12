@@ -41,7 +41,9 @@ const input = (): PredictionInput => ({
 });
 
 /** A worker in this thread, each message crossing a structured clone on a later tick as a real worker's does, after `lag` milliseconds. */
-function fakeWorker(lag = 0): WorkerLike & { asked: number[][] } {
+function fakeWorker(
+  lag = 0,
+): WorkerLike & { asked: number[][]; bodies: number } {
   const listeners: Array<(event: { data: WorkerResponse }) => void> = [];
   const handle = createRequestHandler(
     (data) =>
@@ -51,10 +53,13 @@ function fakeWorker(lag = 0): WorkerLike & { asked: number[][] } {
     { batches: BATCHES },
   );
   const asked: number[][] = [];
-  return {
+  const worker = {
     asked,
+    /* How many messages carried the craft, the plan and the system. */
+    bodies: 0,
     postMessage: (message: WorkerRequest) => {
-      if (message.type === "predict") asked.push([...(message.runs ?? [])]);
+      if ("runs" in message) asked.push([...(message.runs ?? [])]);
+      if ("input" in message) worker.bodies += 1;
       const copy = structuredClone(message);
       setTimeout(() => handle(copy), lag);
     },
@@ -62,7 +67,8 @@ function fakeWorker(lag = 0): WorkerLike & { asked: number[][] } {
       listeners.push(listener);
     },
     terminate() {},
-  };
+  } satisfies WorkerLike & { asked: number[][]; bodies: number };
+  return worker;
 }
 
 /** Every partial prediction handed on, and the finished one. */
@@ -86,6 +92,18 @@ async function predicted(
 }
 
 describe("a prediction shared among workers", () => {
+  it("sends each worker the craft, the plan and the system once, however many batches it flies", async () => {
+    const alone = fakeWorker();
+    const { done } = await predicted([alone], true, SECONDS);
+    expect(done?.runs.length).toBe(done?.planned);
+    expect(alone.asked.length).toBe(1 + BATCHES);
+    expect(alone.bodies).toBe(1);
+
+    const workers = [fakeWorker(), fakeWorker(), fakeWorker()];
+    await predicted(workers, true, SECONDS);
+    expect(workers.map((w) => w.bodies).every((n) => n <= 1)).toBe(true);
+  });
+
   it("is the prediction one worker flies, run for run, with every partial in the same order, whichever worker flew which batch", async () => {
     const alone = await predicted([fakeWorker()], false, SECONDS);
     const one = await predicted([fakeWorker()], true, SECONDS);

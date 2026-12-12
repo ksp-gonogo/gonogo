@@ -62,6 +62,13 @@ export interface PredictionRequest {
   asRunsEnd?: boolean;
   /** Called while a run flies, with its track so far cut to what a screen draws of it, at most twice a second for each run. */
   onTrack?: (run: number, track: readonly TrackPoint[]) => void;
+  /**
+   * Given by a caller whose requests differ only in `runs` and in what they
+   * call back, as the batches of one prediction do: the same object on each
+   * of them. The worker is then sent the craft, the plan and the settings
+   * once, and each later request as its runs alone.
+   */
+  sharedAs?: object;
 }
 
 /** A {@link PredictionRequest} answered with {@link FramedRun}s: `frames` is what the worker's frame builder builds each run's frames from, and must survive a structured clone. */
@@ -113,12 +120,20 @@ export interface PredictionClient {
   dispose(): void;
 }
 
+/** A {@link PredictionClient} that can be sent a request ahead of the runs it will be asked to fly. */
+export interface HoldingPredictionClient extends PredictionClient {
+  /** Sends the worker what `request` shares under its `sharedAs`, unless the worker holds it already. Does nothing for a request with no `sharedAs`. */
+  hold(request: PredictionRequest | FramedRequest): void;
+}
+
 /**
  * Runs predictions in a web worker, off the page's own thread. The caller
  * makes the worker from this package's `./worker` entry, since how a worker
  * is built is the bundler's business.
  */
-export function createPredictionClient(worker: WorkerLike): PredictionClient {
+export function createPredictionClient(
+  worker: WorkerLike,
+): HoldingPredictionClient {
   let nextId = 1;
   /* The newest prediction. It stays after it is finished, so its runs can still be asked for in full. */
   let current:
@@ -264,6 +279,35 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     drop();
   });
 
+  /*
+   * What the worker holds of the newest shared request. Each message to a
+   * worker is copied on the page's own thread, and a request holds the whole
+   * craft, plan and system, so a prediction of a dozen batches sent whole
+   * each time is a dozen such copies.
+   */
+  let held: { sharedAs: object; key: number } | undefined;
+  let nextHeld = 1;
+  const hold = (request: PredictionRequest | FramedRequest) => {
+    const { sharedAs } = request;
+    if (!sharedAs) return undefined;
+    if (held?.sharedAs === sharedAs) return held.key;
+    held = { sharedAs, key: nextHeld++ };
+    worker.postMessage({
+      type: "hold",
+      held: held.key,
+      input: request.input,
+      aero: request.aero,
+      pilot: request.pilot,
+      pilotSettings: request.pilotSettings,
+      ...(request.waitEnds?.length ? { waitEnds: request.waitEnds } : {}),
+      ...(request.flightSources?.length
+        ? { flightSources: request.flightSources }
+        : {}),
+      ...("frames" in request ? { frames: request.frames } : {}),
+    });
+    return held.key;
+  };
+
   const cancel = () => {
     if (!current) return;
     /* A run asked for in full flies on after its prediction has been answered, and holds what any other run holds. */
@@ -277,31 +321,34 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
     drop();
   };
 
-  const predict = ({
-    input,
-    aero,
-    pilot,
-    pilotSettings,
-    relay,
-    relayKey: _relayKey,
-    waitEnds,
-    flightSources,
-    paths,
-    batches,
-    maxTime,
-    coastTurn,
-    runs,
-    onProgress,
-    onFlown,
-    onPartial,
-    asRunsEnd,
-    onTrack,
-    ...rest
-  }: PredictionRequest | FramedRequest): Promise<
-    Prediction<AnyRun> | undefined
-  > => {
+  const predict = (
+    request: PredictionRequest | FramedRequest,
+  ): Promise<Prediction<AnyRun> | undefined> => {
+    const {
+      input,
+      aero,
+      pilot,
+      pilotSettings,
+      relay,
+      relayKey: _relayKey,
+      waitEnds,
+      flightSources,
+      paths,
+      batches,
+      maxTime,
+      coastTurn,
+      runs,
+      onProgress,
+      onFlown,
+      onPartial,
+      asRunsEnd,
+      onTrack,
+      sharedAs: _sharedAs,
+      ...rest
+    } = request;
     cancel();
     const id = nextId++;
+    const heldAs = hold(request);
     return new Promise((resolve, reject) => {
       current = {
         id,
@@ -316,16 +363,9 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         latest: undefined,
         fulls: new Map(),
       };
-      worker.postMessage({
-        type: "predict",
+      const asked = {
         id,
-        input,
-        aero,
-        pilot,
-        pilotSettings,
         ...(relay ? { relayed: true } : {}),
-        ...(waitEnds?.length ? { waitEnds } : {}),
-        ...(flightSources?.length ? { flightSources } : {}),
         ...(paths ? { pathed: true, orbitsBy: orbitsBy() } : {}),
         ...(batches === undefined ? {} : { batches }),
         ...(maxTime === undefined ? {} : { maxTime }),
@@ -333,6 +373,20 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
         ...(runs === undefined ? {} : { runs }),
         ...(asRunsEnd ? { asRunsEnd } : {}),
         ...(onTrack ? { tracked: true } : {}),
+      };
+      if (heldAs !== undefined) {
+        worker.postMessage({ type: "predict-held", held: heldAs, ...asked });
+        return;
+      }
+      worker.postMessage({
+        type: "predict",
+        ...asked,
+        input,
+        aero,
+        pilot,
+        pilotSettings,
+        ...(waitEnds?.length ? { waitEnds } : {}),
+        ...(flightSources?.length ? { flightSources } : {}),
         ...("frames" in rest ? { frames: rest.frames } : {}),
       });
     });
@@ -340,6 +394,9 @@ export function createPredictionClient(worker: WorkerLike): PredictionClient {
 
   return {
     predict: predict as PredictionClient["predict"],
+    hold(request) {
+      hold(request);
+    },
     full(run) {
       if (!current) return Promise.resolve(undefined);
       const asked = current.fulls.get(run);

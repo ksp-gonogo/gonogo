@@ -87,14 +87,15 @@ export function createPredictionPool(
     const progress = (_done: number, of: number) => {
       if (!mine.cancelled) onProgress?.(++done, of);
     };
-    /* Each worker's request differs only in the runs it flies. */
+    /* Each worker's request differs only in the runs it flies, so a worker is sent the rest once. */
+    const shared = { ...rest, sharedAs: mine } as FramedRequest;
     const fly = (
       client: PredictionClient,
       runs: readonly number[],
       ended?: (runs: readonly AnyRun[]) => void,
     ) =>
       client.predict({
-        ...rest,
+        ...shared,
         runs,
         ...(onTrack
           ? {
@@ -118,7 +119,24 @@ export function createPredictionPool(
         some === undefined || some[0] === 0
           ? [0]
           : some.slice(0, RUNS_PER_BATCH);
-      const main = await fly(first, headRuns);
+      const flying = fly(first, headRuns);
+      /*
+       * The other workers are sent the request while the main run flies, one
+       * in each turn of the page: sent together once it has flown, their
+       * copies are made in one turn, which holds the screen for all of them.
+       */
+      const drawnRunsFollow =
+        rest.batches !== 0 &&
+        (some === undefined || some.length > headRuns.length);
+      if (drawnRunsFollow)
+        void (async () => {
+          for (const client of clients.slice(1)) {
+            await new Promise((turn) => setTimeout(turn, 0));
+            if (mine.cancelled || round !== mine) return;
+            client.hold(shared);
+          }
+        })();
+      const main = await flying;
       if (!main || mine.cancelled) return undefined;
       let latest = main;
       handOn?.(latest);
