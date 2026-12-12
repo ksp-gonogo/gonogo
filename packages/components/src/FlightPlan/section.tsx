@@ -250,7 +250,11 @@ function starterPlan(
         kind: "take-off",
         inputs: { pitch: value("°", 12), until: value("m", 150) },
       }
-    : { id: "s1", kind: "launch", inputs: { heading: value("°", 90) } };
+    : {
+        id: "s1",
+        kind: "launch",
+        inputs: { heading: value("°", 90), clearAltitude: value("km", 10) },
+      };
   return {
     id,
     name: "New plan",
