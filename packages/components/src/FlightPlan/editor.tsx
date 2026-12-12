@@ -47,7 +47,10 @@ import {
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import {
+  type ComponentProps,
+  memo,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -64,13 +67,13 @@ import { useIntentGroups } from "./intentGroups";
 import { EditManeuver } from "./maneuver";
 import { useContractObjectives, useObjectiveChecks } from "./objectiveChecks";
 import { manualStepForObjective, type PlanObjective } from "./objectives";
-import { usePlanPhases } from "./phases";
+import { type PlanPhase, usePlanPhases } from "./phases";
 import { PlanPinnedSlotContext } from "./pinnedSlot";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { PlannedStepCard } from "./plannedStep";
 import { updatePlan } from "./planStore";
 import { MoveStep, moveStep, StepList } from "./reorder";
-import type { PlanLive, ScoredPlan } from "./scoring";
+import type { PlanLive, ScoredPlan, ScoredStep } from "./scoring";
 import { stepKind, useStepKinds } from "./stepKinds";
 import {
   maneuverNodeChoices,
@@ -471,6 +474,18 @@ export function PlanEditor({
       }
     />
   );
+  /* A row keeps the same two handlers for good and reaches for the latest actions of its step when one is pressed, so a redraw of the pane gives it nothing new. */
+  const latest = useRef(
+    new Map<string, { edit: (() => void) | undefined; remove: () => void }>(),
+  );
+  const editStep = useCallback(
+    (stepId: string) => latest.current.get(stepId)?.edit?.(),
+    [],
+  );
+  const removeStep = useCallback(
+    (stepId: string) => latest.current.get(stepId)?.remove(),
+    [],
+  );
   return (
     <Stack gap="related-compact">
       <StepList
@@ -526,42 +541,20 @@ export function PlanEditor({
                         openStep(s.step.id, stepName(s.step));
                       }
                     : undefined;
+          latest.current.set(s.step.id, { edit, remove });
           return (
-            <HoverAction
-              resting={<span aria-hidden={named || undefined}>{i + 1}</span>}
-              below={
-                edit ? (
-                  <IconButton
-                    aria-label={`Edit ${stepName(s.step)}`}
-                    onClick={edit}
-                  >
-                    <PencilIcon />
-                  </IconButton>
-                ) : undefined
-              }
-              action={
-                s.step.pinned === undefined ? (
-                  <IconButton
-                    aria-label={`Remove step ${i + 1}`}
-                    onClick={remove}
-                  >
-                    <CloseIcon size={12} />
-                  </IconButton>
-                ) : null
-              }
-            >
-              <PlannedStepCard
-                phase={phases.find((p) => p.stepId === s.step.id)}
-                index={i}
-                scored={s}
-                current={false}
-                live={live}
-                planning
-                gutterNumber={{ named }}
-                objective={checks.rows.get(s.step.id)}
-                onEdit={edit}
-              />
-            </HoverAction>
+            <PlannedRow
+              scored={s}
+              index={i}
+              phase={phases.find((p) => p.stepId === s.step.id)}
+              live={live}
+              objective={checks.rows.get(s.step.id)}
+              named={named}
+              editable={edit !== undefined}
+              removable={s.step.pinned === undefined}
+              onEdit={editStep}
+              onRemove={removeStep}
+            />
           );
         }}
       </StepList>
@@ -1022,3 +1015,93 @@ function EditStep({
     </Stack>
   );
 }
+
+interface PlannedRowProps {
+  scored: ScoredStep;
+  index: number;
+  phase: PlanPhase | undefined;
+  live: PlanLive;
+  objective: ComponentProps<typeof PlannedStepCard>["objective"];
+  named: boolean;
+  editable: boolean;
+  removable: boolean;
+  onEdit: (stepId: string) => void;
+  onRemove: (stepId: string) => void;
+}
+
+/** True when two values draw the same, which plain data compares by what it holds and not by which object carries it. */
+function sameData(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+function sameRow(a: PlannedRowProps, b: PlannedRowProps): boolean {
+  return (
+    a.index === b.index &&
+    a.live === b.live &&
+    a.named === b.named &&
+    a.editable === b.editable &&
+    a.removable === b.removable &&
+    a.onEdit === b.onEdit &&
+    a.onRemove === b.onRemove &&
+    sameData(a.scored, b.scored) &&
+    sameData(a.phase, b.phase) &&
+    sameData(a.objective, b.objective)
+  );
+}
+
+/**
+ * One step of the plan being edited, with the controls that edit and remove
+ * it, drawn again only when what it shows changes.
+ */
+const PlannedRow = memo(function PlannedRow({
+  scored,
+  index,
+  phase,
+  live,
+  objective,
+  named,
+  editable,
+  removable,
+  onEdit,
+  onRemove,
+}: PlannedRowProps) {
+  const id = scored.step.id;
+  const edit = editable ? () => onEdit(id) : undefined;
+  return (
+    <HoverAction
+      resting={<span aria-hidden={named || undefined}>{index + 1}</span>}
+      below={
+        edit ? (
+          <IconButton
+            aria-label={`Edit ${stepName(scored.step)}`}
+            onClick={edit}
+          >
+            <PencilIcon />
+          </IconButton>
+        ) : undefined
+      }
+      action={
+        removable ? (
+          <IconButton
+            aria-label={`Remove step ${index + 1}`}
+            onClick={() => onRemove(id)}
+          >
+            <CloseIcon size={12} />
+          </IconButton>
+        ) : null
+      }
+    >
+      <PlannedStepCard
+        phase={phase}
+        index={index}
+        scored={scored}
+        current={false}
+        live={live}
+        planning
+        gutterNumber={{ named }}
+        objective={objective}
+        onEdit={edit}
+      />
+    </HoverAction>
+  );
+}, sameRow);
