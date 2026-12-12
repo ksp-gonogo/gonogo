@@ -981,6 +981,28 @@ describe("the Flight Plan's planning pane", () => {
       expect(tile().queryByText("flies throttle")).toBeNull();
     });
 
+    it("says when a script let go of the controls it flew the step with", async () => {
+      const row = await flown([
+        {
+          t: 2,
+          kind: "throttle",
+          text: "",
+          source: "boot/launch.ks",
+          holds: ["attitude"],
+        },
+        {
+          t: 12,
+          kind: "throttle",
+          text: "",
+          source: "boot/launch.ks",
+          holds: [],
+        },
+      ]);
+      await row.findAllByText(
+        "flies steering, overrides heading, let go at T+12s",
+      );
+    });
+
     it("says what it gives a script that waits for it", async () => {
       const row = await flown([
         {
@@ -1007,7 +1029,7 @@ describe("the Flight Plan's planning pane", () => {
           holds: ["attitude", "throttle"],
         },
       ]);
-      await row.findByText("flies throttle, steering");
+      await row.findByText("flies throttle, steering, overrides heading");
       expect(row.getByText("boot/launch.ks")).toBeTruthy();
       expect(row.queryByText(/conflict|still running/)).toBeNull();
     });
