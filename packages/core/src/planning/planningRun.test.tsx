@@ -896,6 +896,8 @@ describe("the planning mode's source", () => {
           expect(screen.getByTestId("contacts").textContent).toMatch(/^ready:/),
         { timeout: 20_000 },
       );
+      /* The asks that never answer keep timing out and updating the screen, so the body ends inside an act that waits for them. */
+      await sweptThrough();
     });
 
     it("says the contacts were not heard after three asks with no answer", async () => {
