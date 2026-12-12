@@ -79,7 +79,7 @@ function orbitAt(ut: number, bodyIndex: number) {
   };
 }
 
-function mount(mode: "planning" | undefined) {
+function mount(mode: "planning" | undefined, moments = 40) {
   const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
   const overlay: TelemetryOverlay | undefined =
     mode === undefined
@@ -111,13 +111,13 @@ function mount(mode: "planning" | undefined) {
       situation: 3,
       parentBodyIndex: 1,
     });
-    for (let ut = 1; ut <= 40; ut++) {
-      fixture.emit("vessel.orbit", orbitAt(ut, ut <= 20 ? 1 : 2), {
+    for (let ut = 1; ut <= moments; ut++) {
+      fixture.emit("vessel.orbit", orbitAt(ut, ut <= moments / 2 ? 1 : 2), {
         validAt: ut,
         deliveredAt: ut * 1000,
       });
     }
-    fixture.scrubTo(40);
+    fixture.scrubTo(moments);
   });
   return { ...view, fixture };
 }
@@ -132,6 +132,17 @@ describe("System View over a Planning run", () => {
     });
     expect(view.container.textContent).toContain("→ Mun");
     expect(view.container.textContent).toContain("Predicted path");
+    await act(async () => {});
+  });
+
+  it("draws a long run once it is worked out in slices", async () => {
+    const view = mount("planning", 600);
+    await waitFor(() => {
+      expect(
+        view.container.querySelector("path[data-planned-run]"),
+      ).not.toBeNull();
+    });
+    expect(view.container.textContent).toContain("→ Mun");
     await act(async () => {});
   });
 

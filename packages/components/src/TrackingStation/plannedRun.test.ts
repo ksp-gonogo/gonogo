@@ -1,6 +1,6 @@
 import { stateAtEpoch } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it } from "vitest";
-import { plannedRunChain, type RunBody } from "./plannedRun";
+import { plannedRunChain, plannedRunSteps, type RunBody } from "./plannedRun";
 
 const KERBIN_MU = 3.5316e12;
 const MUN_MU = 6.5138398e10;
@@ -88,5 +88,37 @@ describe("plannedRunChain over a thinned coast into another body's sphere of inf
     const chain = crossing();
     const points = chain?.arcs[0]?.points ?? [];
     expect(points.length).toBeGreaterThan(8);
+  });
+});
+
+describe("plannedRunSteps", () => {
+  const bodyAt = (index: number) => (index === 1 ? KERBIN : MUN);
+  const offsetAt = () => ({ x: 0, y: 0, z: 0 });
+  const run = Array.from({ length: 30 }, (_, i) =>
+    sample(1, {
+      ...KERBIN_ELEMENTS,
+      epoch: i * 100,
+      meanAnomalyAtEpoch: i * 0.1,
+    }),
+  );
+
+  it("hands control back once for each moment, so a long run can be worked out between frames", () => {
+    const steps = plannedRunSteps(run, "Kerbin", bodyAt, offsetAt);
+    let yields = 0;
+    for (;;) {
+      const step = steps.next();
+      if (step.done) break;
+      yields++;
+    }
+    expect(yields).toBe(run.length);
+  });
+
+  it("ends in the chain the whole run gives", () => {
+    const steps = plannedRunSteps(run, "Kerbin", bodyAt, offsetAt);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    expect(step.value).toEqual(
+      plannedRunChain(run, "Kerbin", bodyAt, offsetAt),
+    );
   });
 });

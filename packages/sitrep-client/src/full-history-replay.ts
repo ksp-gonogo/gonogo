@@ -194,22 +194,29 @@ export function buildFullHistory(
 /** The longest a slice of {@link buildFullHistoryAsync} holds the main thread before it gives it back, in milliseconds. */
 export const SLICE_MS = 6;
 
-const yieldChannel =
-  typeof MessageChannel === "undefined" ? undefined : new MessageChannel();
 const yielded: Array<() => void> = [];
-if (yieldChannel) {
+let yieldChannel: MessageChannel | undefined;
+
+/* Made on first use: a port with a listener keeps a Node process alive, so a script that only imports this module must not hold one. */
+function channelToMain(): MessageChannel | undefined {
+  if (yieldChannel || typeof MessageChannel === "undefined") {
+    return yieldChannel;
+  }
+  yieldChannel = new MessageChannel();
   yieldChannel.port1.onmessage = () => yielded.shift()?.();
+  return yieldChannel;
 }
 
 /** Gives the main thread back until the next task, sooner than a timer is allowed to. */
-function backToMain(): Promise<void> {
+export function backToMain(): Promise<void> {
   return new Promise((resolve) => {
-    if (!yieldChannel) {
+    const channel = channelToMain();
+    if (!channel) {
       setTimeout(resolve, 0);
       return;
     }
     yielded.push(resolve);
-    yieldChannel.port2.postMessage(null);
+    channel.port2.postMessage(null);
   });
 }
 

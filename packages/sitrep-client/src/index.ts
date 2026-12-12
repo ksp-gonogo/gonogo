@@ -237,10 +237,12 @@ export {
   deriveCurrentStageResourceMax,
 } from "./dv-stage-resources";
 export {
+  backToMain,
   buildFullHistory,
   buildFullHistoryAsync,
   buildFullHistoryStore,
   InstantClock,
+  SLICE_MS,
   stripEpochs,
 } from "./full-history-replay";
 export type { HeartbeatTrackerOptions } from "./heartbeat-tracker";
