@@ -1,6 +1,6 @@
 import { readingSource } from "@ksp-gonogo/sitrep-sdk";
 import { overlayCovers } from "@ksp-gonogo/sitrep-sdk/spine";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { stripEpochs } from "./full-history-replay";
 import {
   applyLayerDelta,
@@ -549,5 +549,35 @@ describe("the live world a layer borrows", () => {
       );
     }
     expect(written).toBe(1);
+  });
+
+  it("reads a held frame once when the layer is built in slices again", async () => {
+    const built = modeFrames("replay", [
+      { topic: "vessel.orbit", validAt: 1000, payload: orbit(700_000) },
+    ]);
+    if (!("frames" in built)) throw new Error(built.refused);
+    const world = {
+      isWorld: (topic: string) => topic === "world.tick",
+      held: [
+        {
+          topic: "world.tick",
+          payload: { marker: "held-world-frame" },
+          meta: { source: "game" },
+        },
+      ],
+    };
+    const parse = vi.spyOn(JSON, "parse");
+    for (let i = 0; i < 3; i++) {
+      await buildModeLayerSliced(
+        { mode: "replay", entry: 1, modelled: false, frames: built.frames },
+        world,
+        () => true,
+      );
+    }
+    const reads = parse.mock.calls.filter(
+      ([text]) => typeof text === "string" && text.includes("held-world-frame"),
+    ).length;
+    parse.mockRestore();
+    expect(reads).toBe(1);
   });
 });

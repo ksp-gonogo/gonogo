@@ -1,4 +1,5 @@
 import { getModes, modeOnSeat } from "@ksp-gonogo/core";
+import { logger } from "@ksp-gonogo/logger";
 import {
   buildModeLayer,
   buildModeLayerSliced,
@@ -91,16 +92,33 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
    * it holds.
    */
   const frames = shown?.revision ?? shown?.frames;
+  const heldReported = useRef(false);
   const world = useMemo(
     () =>
       client && store
-        ? (mode: string | undefined) => ({
-            isWorld: (topic: string) => isWorldTopicFor(store, topic),
-            isKeptAtHome: (topic: string) =>
-              (mode === "planning" && topic === LIVE_LINK) ||
-              isKeptAtHomeTopicFor(store, topic),
-            held: heldFrames(client),
-          })
+        ? (mode: string | undefined) => {
+            const held = heldFrames(client);
+            /* Once per screen: how much of the live game a layer is built beside, which is what each build reads again. */
+            if (!heldReported.current && held.length > 0) {
+              heldReported.current = true;
+              logger.debug("mode layer: live world held at first build", {
+                mode,
+                frames: held.length,
+                bytes: held.reduce(
+                  (sum, frame) =>
+                    sum + (JSON.stringify(frame.payload)?.length ?? 0),
+                  0,
+                ),
+              });
+            }
+            return {
+              isWorld: (topic: string) => isWorldTopicFor(store, topic),
+              isKeptAtHome: (topic: string) =>
+                (mode === "planning" && topic === LIVE_LINK) ||
+                isKeptAtHomeTopicFor(store, topic),
+              held,
+            };
+          }
         : undefined,
     [client, store],
   );

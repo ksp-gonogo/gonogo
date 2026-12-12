@@ -233,6 +233,7 @@ export async function buildFullHistoryAsync(
   mode: TimelineStoreOptions["mode"] | undefined,
   epochs: "strip" | "all-zero",
   current: () => boolean,
+  prepared: readonly StreamMessage[] = [],
 ): Promise<{ client: TelemetryClient; store: TimelineStore } | undefined> {
   const clock = new ViewClock({ delaySeconds: () => 0, warpRate: () => 1 });
   const store = new TimelineStore(clock, {
@@ -260,7 +261,11 @@ export async function buildFullHistoryAsync(
   const client = new TelemetryClient(transport);
   client.attachStore(store);
 
-  const parsed: Array<StreamMessage> = [];
+  const parsed: Array<StreamMessage> = prepared.map((message) =>
+    epochs === "strip"
+      ? { ...message, meta: { ...message.meta, timelineEpoch: 0 } }
+      : { ...message },
+  );
   let sliceEnds = performance.now() + SLICE_MS;
   const slice = async (): Promise<boolean> => {
     if (performance.now() < sliceEnds) return true;
@@ -287,4 +292,17 @@ export async function buildFullHistoryAsync(
   return { client, store };
 }
 
-type StreamMessage = Extract<ServerMessage, { type: "stream-data" | "event" }>;
+export type StreamMessage = Extract<
+  ServerMessage,
+  { type: "stream-data" | "event" }
+>;
+
+/** A frame's text read into the message the client ingests, with its payload hydrated, or `undefined` for a message that is neither data nor an event. */
+export function prepareFrame(raw: string): StreamMessage | undefined {
+  const message = parseServerMessage(raw);
+  if (message.type !== "stream-data" && message.type !== "event") {
+    return undefined;
+  }
+  if (message.type === "stream-data") hydratePayload(message.payload);
+  return message;
+}

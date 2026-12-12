@@ -12,7 +12,12 @@ import {
   type TelemetryOverlay,
   type TimelineStore,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { buildFullHistory, buildFullHistoryAsync } from "./full-history-replay";
+import {
+  buildFullHistory,
+  buildFullHistoryAsync,
+  prepareFrame,
+  type StreamMessage,
+} from "./full-history-replay";
 
 /**
  * Everything a mode shows on one screen: the mode, whether its values are a
@@ -526,7 +531,14 @@ export function buildModeLayer(
   return finishModeLayer(
     layer,
     plan,
-    buildFullHistory(plan.fixture, plan.options, plan.epochs),
+    buildFullHistory(
+      {
+        subscribedTopics: plan.fixture.subscribedTopics,
+        frames: [...plan.borrowed.map((b) => b.text()), ...plan.fixture.frames],
+      },
+      plan.options,
+      plan.epochs,
+    ),
     world,
   );
 }
@@ -549,12 +561,15 @@ export async function buildModeLayerSliced(
     plan.options,
     plan.epochs,
     current,
+    plan.borrowed.flatMap((b) => b.message() ?? []),
   );
   return built ? finishModeLayer(layer, plan, built, world) : undefined;
 }
 
 interface ModeLayerPlan {
-  fixture: { subscribedTopics: string[]; frames: string[] };
+  /** The layer's own frames, without the live world frames it borrows. */
+  fixture: { subscribedTopics: string[]; frames: readonly string[] };
+  borrowed: BorrowedFrame[];
   options: NonNullable<Parameters<typeof buildFullHistory>[1]>;
   epochs: "strip" | "all-zero";
   topics: readonly string[];
@@ -589,8 +604,9 @@ function planModeLayer(
   return {
     fixture: {
       subscribedTopics: [...topics, ...borrowed.map((b) => b.topic)],
-      frames: [...borrowed.map((b) => b.frame), ...layer.frames],
+      frames: layer.frames,
     },
+    borrowed,
     options: {
       id: layer.mode,
       modelled: layer.modelled,
@@ -667,7 +683,7 @@ function borrowedWorld(
   first: { validAt: number; epoch: number },
   topics: readonly string[],
   world: LiveWorld,
-): { topic: string; frame: string }[] {
+): BorrowedFrame[] {
   const start = first.validAt;
   const has = new Set(topics);
   return world.held
@@ -678,21 +694,62 @@ function borrowedWorld(
         world.isWorld(frame.topic),
     )
     .map((frame) => {
-      const payload = writtenPayload(frame.payload);
-      const meta = JSON.stringify({
-        ...frame.meta,
-        validAt: start,
-        deliveredAt: start,
-        timelineEpoch: first.epoch,
-        mode,
-      });
+      const text = () => {
+        const payload = writtenPayload(frame.payload);
+        const meta = JSON.stringify({
+          ...frame.meta,
+          validAt: start,
+          deliveredAt: start,
+          timelineEpoch: first.epoch,
+          mode,
+        });
+        return `{"type":"stream-data","topic":${JSON.stringify(frame.topic)}${
+          payload === undefined ? "" : `,"payload":${payload}`
+        },"meta":${meta}}`;
+      };
       return {
         topic: frame.topic,
-        frame: `{"type":"stream-data","topic":${JSON.stringify(frame.topic)}${
-          payload === undefined ? "" : `,"payload":${payload}`
-        },"meta":${meta}}`,
+        text,
+        message: () =>
+          preparedFrame(frame, `${mode}|${start}|${first.epoch}`, text),
       };
     });
+}
+
+/** A live world frame stamped for a layer, as text for a replay and as the message it reads into. */
+interface BorrowedFrame {
+  topic: string;
+  text: () => string;
+  message: () => StreamMessage | undefined;
+}
+
+/*
+ * A held frame is read into a message once for each place it is stamped at,
+ * for as long as its payload object is held, so each batch of a prediction
+ * reuses it instead of reading the same world again.
+ */
+const preparedFrames = new WeakMap<
+  object,
+  Map<string, StreamMessage | undefined>
+>();
+
+function preparedFrame(
+  frame: { topic: string; payload: unknown; meta: object },
+  stamp: string,
+  text: () => string,
+): StreamMessage | undefined {
+  const holder = frame.payload;
+  if (typeof holder !== "object" || holder === null) {
+    return prepareFrame(text());
+  }
+  const key = `${stamp}|${frame.topic}|${JSON.stringify(frame.meta)}`;
+  let byStamp = preparedFrames.get(holder);
+  if (!byStamp) {
+    byStamp = new Map();
+    preparedFrames.set(holder, byStamp);
+  }
+  if (!byStamp.has(key)) byStamp.set(key, prepareFrame(text()));
+  return byStamp.get(key);
 }
 
 /*
