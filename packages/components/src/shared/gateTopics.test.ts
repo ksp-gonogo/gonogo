@@ -54,7 +54,6 @@ describe("the built-in catalogue, gated by the Topics it reads", () => {
         "semi-major-axis",
         "target-picker",
         "thermal-status",
-        "transfer-window",
         "twr",
         "vessel-schematic",
       ]
@@ -79,6 +78,7 @@ describe("the built-in catalogue, gated by the Topics it reads", () => {
       "science-data",
       "vessel-catalog",
       "astronaut-complex",
+      "transfer-window",
     ]) {
       expect(vessel).not.toContain(id);
       expect(career).not.toContain(id);

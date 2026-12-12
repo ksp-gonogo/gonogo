@@ -331,6 +331,14 @@ function captureRadiusOf(body: CelestialBody): number | null {
   return body.radius + (body.maxAtmosphere ?? 0) + CAPTURE_CLEARANCE_M;
 }
 
+/**
+ * The altitude of a low circular parking orbit round a body, clear of its
+ * atmosphere (m): the same clearance the reach figures assume at the destination.
+ */
+export function lowParkingAltitude(body: CelestialBody): number {
+  return (body.maxAtmosphere ?? 0) + CAPTURE_CLEARANCE_M;
+}
+
 /** What a transfer to one destination costs and when it can be flown. */
 export interface ReachEntry {
   body: CelestialBody;

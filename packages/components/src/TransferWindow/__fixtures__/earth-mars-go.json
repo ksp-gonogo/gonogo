@@ -47,6 +47,7 @@
               "radius": 6371000,
               "gravParameter": 3.986004418e14,
               "sphereOfInfluence": 924000000,
+              "isHome": true,
               "hasOcean": true,
               "atmosphere": {
                 "depth": 140000,
