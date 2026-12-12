@@ -98,7 +98,7 @@ import {
   setPlanningResources as setPageResources,
 } from "@ksp-gonogo/sitrep-sdk/registry";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useRef, useSyncExternalStore } from "react";
 import { heldBodyPlaces, systemPlacesKey } from "../liveRun/bodyPlaces";
 import { type CommsModelSource, followCommsModel } from "../liveRun/commsModel";
 import { STOCK_CUSTOM_GROUP_COUNT } from "../stockActionGroups";
@@ -753,12 +753,25 @@ export function planningInputFromWire(
     return { kind: "centre", run: input.run };
   return undefined;
 }
-const usePlanningState = (): State =>
-  useSyncExternalStore(
-    subscribe,
-    () => state,
-    () => state,
-  );
+/**
+ * The named fields of the planning state, read together. Re-renders only when
+ * one of those fields is replaced, so a reader of the contacts does not redraw
+ * for each batch of the prediction.
+ */
+function usePlanningFields<K extends keyof State>(
+  ...keys: readonly K[]
+): Pick<State, K> {
+  const last = useRef<Pick<State, K> | undefined>(undefined);
+  const pick = (): Pick<State, K> => {
+    const held = last.current;
+    if (held && keys.every((k) => held[k] === state[k])) return held;
+    const next = {} as Pick<State, K>;
+    for (const k of keys) next[k] = state[k];
+    last.current = next;
+    return next;
+  };
+  return useSyncExternalStore(subscribe, pick, pick);
+}
 
 /**
  * The bodies and craft a "Pick target" step can name, from the live game. The
@@ -766,7 +779,7 @@ const usePlanningState = (): State =>
  * reading of it is the predicted craft's, which has none.
  */
 export function usePlanningTargetNames(): PlanningTargetNames {
-  return usePlanningState().targetNames;
+  return usePlanningFields("targetNames").targetNames;
 }
 
 /**
@@ -871,7 +884,7 @@ export function setPlanningFrom(ut: number | undefined): void {
 
 /** The game time a plan in flight starts from, or `undefined` for now. */
 export function usePlanningFrom(): number | undefined {
-  return usePlanningState().from;
+  return usePlanningFields("from").from;
 }
 
 /**
@@ -889,7 +902,7 @@ export function setPlanningCentre(run: number): void {
 
 /** The number of the prediction's run the planning tiles read. 0 is the main run. */
 export function usePlanningCentre(): number {
-  return usePlanningState().centre;
+  return usePlanningFields("centre").centre;
 }
 
 /**
@@ -899,12 +912,16 @@ export function usePlanningCentre(): number {
  * step.
  */
 export function usePlanningStartUt(): number {
-  return usePlanningState().startUt;
+  return usePlanningFields("startUt").startUt;
 }
 
 /** Each switchable device of the craft as the run the planning tiles read has it, on the game's clock. `undefined` without a prediction, or where no model declares a device. */
 export function usePlanningDevices(): readonly PlanDevice[] | undefined {
-  const { run, centre, startUt } = usePlanningState();
+  const { run, centre, startUt } = usePlanningFields(
+    "run",
+    "centre",
+    "startUt",
+  );
   return useMemo(() => {
     if (run.status !== "ready") return undefined;
     const reading =
@@ -916,7 +933,7 @@ export function usePlanningDevices(): readonly PlanDevice[] | undefined {
 
 /** Where planning mode's prediction stands. */
 export function usePlanningRun(): PlanningRun {
-  return usePlanningState().run;
+  return usePlanningFields("run").run;
 }
 
 /**
@@ -925,7 +942,7 @@ export function usePlanningRun(): PlanningRun {
  * batch replaces it.
  */
 export function usePlanningSimulating(): PlanningSimulating | undefined {
-  return usePlanningState().simulating;
+  return usePlanningFields("simulating").simulating;
 }
 
 /**
@@ -934,12 +951,12 @@ export function usePlanningSimulating(): PlanningSimulating | undefined {
  * not yet replaced it.
  */
 export function usePlanningOutOfDate(): boolean {
-  return usePlanningState().outOfDate;
+  return usePlanningFields("outOfDate").outOfDate;
 }
 
 /** The ids of the plan steps the ready prediction was flown for. `undefined` without a ready prediction. */
 export function usePlanningFlownFor(): readonly string[] | undefined {
-  const { run, flownFor } = usePlanningState();
+  const { run, flownFor } = usePlanningFields("run", "flownFor");
   return run.status === "ready" ? flownFor : undefined;
 }
 
@@ -947,7 +964,7 @@ export function usePlanningFlownFor(): readonly string[] | undefined {
 export function usePlanningFeasibility():
   | ReadonlyMap<string, StepFeasibility>
   | undefined {
-  const { run } = usePlanningState();
+  const { run } = usePlanningFields("run");
   return useMemo(
     () =>
       run.status === "ready"
@@ -988,7 +1005,7 @@ export function controlLoss(prediction: {
 
 /** How many of the prediction's runs lose control and when the first does. `undefined` without a prediction, and when no run loses control. */
 export function usePlanningControlLoss(): ControlLoss | undefined {
-  const { run } = usePlanningState();
+  const { run } = usePlanningFields("run");
   return useMemo(
     () => (run.status === "ready" ? controlLoss(run.prediction) : undefined),
     [run],
@@ -1250,7 +1267,7 @@ export function settleBurns(
 
 /** {@link settleBurns} of the run the planning tiles read. Empty without a ready prediction. */
 export function usePlanningSettleBurns(): ReadonlyMap<string, number> {
-  const { run, centre } = usePlanningState();
+  const { run, centre } = usePlanningFields("run", "centre");
   return useMemo(() => {
     if (run.status !== "ready") return NO_BURNS;
     const reading =
@@ -1286,7 +1303,7 @@ export function stepReasons(
 
 /** {@link stepReasons} of the run the planning tiles read. Empty without a ready prediction. */
 export function usePlanningStepReasons(): ReadonlyMap<string, string> {
-  const { run, centre } = usePlanningState();
+  const { run, centre } = usePlanningFields("run", "centre");
   return useMemo(() => {
     if (run.status !== "ready") return NO_REASONS;
     const reading =
@@ -1324,7 +1341,7 @@ export function stepMisses(
 
 /** {@link stepMisses} of the run the planning tiles read. Empty without a ready prediction. */
 export function usePlanningStepMisses(): ReadonlyMap<string, StepMiss> {
-  const { run, centre } = usePlanningState();
+  const { run, centre } = usePlanningFields("run", "centre");
   return useMemo(() => {
     if (run.status !== "ready") return NO_MISSES;
     const reading =
@@ -1338,7 +1355,7 @@ const NO_MISSES: ReadonlyMap<string, StepMiss> = new Map();
 
 /** The highest point, in metres above sea level, of the prediction's main run, the one flown with no variation. `undefined` without a ready prediction. */
 export function usePlanningApexAltitude(): number | undefined {
-  const { run } = usePlanningState();
+  const { run } = usePlanningFields("run");
   if (run.status !== "ready") return undefined;
   return run.prediction.runs.find((r) => r.run === 0)?.apex.altitude;
 }
@@ -1371,7 +1388,11 @@ export function stepOrbitIn(
 export function usePlanningStepOrbit(
   stepId: string,
 ): PlanningStepOrbit | undefined {
-  const { run, centre, startUt } = usePlanningState();
+  const { run, centre, startUt } = usePlanningFields(
+    "run",
+    "centre",
+    "startUt",
+  );
   return useMemo(() => {
     if (run.status !== "ready") return undefined;
     const reading =
@@ -1383,7 +1404,7 @@ export function usePlanningStepOrbit(
 
 /** The arrival at the body the plan transfers to, in the run the planning tiles read. `undefined` without a ready prediction, and for a run that has not entered that body's sphere of influence. */
 export function usePlanningArrival(): Arrival | undefined {
-  const { run, centre } = usePlanningState();
+  const { run, centre } = usePlanningFields("run", "centre");
   if (run.status !== "ready") return undefined;
   const reading =
     run.prediction.runs.find((r) => r.run === centre) ?? run.prediction.runs[0];
@@ -1421,7 +1442,11 @@ function transferBurnIn(
 export function usePlanningTransferBurn(
   stepId: string,
 ): PlanningTransferBurn | undefined {
-  const { run, centre, startUt } = usePlanningState();
+  const { run, centre, startUt } = usePlanningFields(
+    "run",
+    "centre",
+    "startUt",
+  );
   return useMemo(() => {
     if (run.status !== "ready") return undefined;
     const reading =
@@ -1433,7 +1458,7 @@ export function usePlanningTransferBurn(
 
 /** {@link engineRefusals} of the run the planning tiles read. Empty without a ready prediction. */
 export function usePlanningEngineRefusals(): readonly EngineRefusal[] {
-  const { run, centre, steps } = usePlanningState();
+  const { run, centre, steps } = usePlanningFields("run", "centre", "steps");
   return useMemo(() => {
     if (run.status !== "ready" || !steps) return NO_REFUSALS;
     const reading =
@@ -1456,17 +1481,17 @@ export function deviceNamesOf(
 
 /** The names of the craft's switchable devices the prediction models declare, each once, for a step that names a device. */
 export function usePlanningDeviceNames(): readonly string[] {
-  return usePlanningState().devices;
+  return usePlanningFields("devices").devices;
 }
 
 /** The titles of the engine parts on the editor craft, each once, for a step that names an engine. */
 export function usePlanningEngineTitles(): readonly string[] {
-  return usePlanningState().engines;
+  return usePlanningFields("engines").engines;
 }
 
 /** Whether a prediction model in force settles propellant, which only then makes a step that settles it worth adding. False until the planning source has built its models. */
 export function usePlanningSettles(): boolean {
-  return usePlanningState().settles;
+  return usePlanningFields("settles").settles;
 }
 
 /** The {@link pilotFacts} of the run the planning tiles read, for the steps planning mode predicts through. Empty without a ready prediction. */
@@ -1477,7 +1502,7 @@ export function usePlanningPilotFacts(): {
   stalls: readonly PilotStall[];
   errors: readonly PilotError[];
 } {
-  const { run, centre, steps } = usePlanningState();
+  const { run, centre, steps } = usePlanningFields("run", "centre", "steps");
   return useMemo(() => {
     if (run.status !== "ready" || !steps) return NO_FACTS;
     const reading =
@@ -1499,12 +1524,12 @@ const NO_FACTS = {
 
 /** Where, when and how fast the run the planning tiles read comes down, with the spread across the drawn runs. `undefined` without a ready prediction. */
 export function usePlanningLanding(): PlanningLanding | undefined {
-  return usePlanningState().landing;
+  return usePlanningFields("landing").landing;
 }
 
 /** How the craft's take-off from a runway went in the main run and across the drawn runs. `undefined` without a prediction, and for a craft that does not start on a runway. */
 export function usePlanningTakeoff(): PlanningTakeoff | undefined {
-  const { run } = usePlanningState();
+  const { run } = usePlanningFields("run");
   return useMemo(
     () =>
       run.status === "ready" ? summariseTakeoff(run.prediction) : undefined,
@@ -1514,12 +1539,12 @@ export function usePlanningTakeoff(): PlanningTakeoff | undefined {
 
 /** Where the editor craft's mass, thrust and lift act, and what they say of its balance. `undefined` while the craft's flight-model figures have not arrived. */
 export function usePlanningBalance(): Balance | undefined {
-  return usePlanningState().balance;
+  return usePlanningFields("balance").balance;
 }
 
 /** What the models in a prediction leave out, such as random failures, each with the words to show. Empty without a prediction. */
 export function usePlanningModelGaps(): readonly PredictionGap[] {
-  const { run, coastGaps } = usePlanningState();
+  const { run, coastGaps } = usePlanningFields("run", "coastGaps");
   return useMemo(() => {
     if (run.status === "refused") return coastGaps;
     if (run.status !== "ready") return NO_MODEL_GAPS;
@@ -1623,7 +1648,7 @@ export function usePlanningStepUnknown(stepId: string): readonly {
   name?: string;
   from: number;
 }[] {
-  const { run } = usePlanningState();
+  const { run } = usePlanningFields("run");
   return useMemo(() => {
     if (run.status !== "ready") return NO_UNKNOWN;
     const main = run.prediction.runs[run.prediction.centre];
@@ -1682,7 +1707,7 @@ const awaitedSteps = (steps: readonly PlanStep[]): readonly PlanStep[] =>
 
 /** Whether the prediction's main run ended before a step it never flew. `false` without a prediction. */
 export function usePlanningUnflown(): boolean {
-  const { run, steps } = usePlanningState();
+  const { run, steps } = usePlanningFields("run", "steps");
   return useMemo(() => {
     if (run.status !== "ready" || !steps) return false;
     const main = run.prediction.runs[run.prediction.centre];
@@ -1697,17 +1722,17 @@ export function usePlanningUnflown(): boolean {
  * pane's heading and by the Flight Plan tile.
  */
 export function usePlanningWarpHeld(): boolean {
-  return usePlanningState().warpHeld;
+  return usePlanningFields("warpHeld").warpHeld;
 }
 
 /** Whether planning has a prediction client, so a plan not yet predicted is to be. */
 export function usePlanningPredicts(): boolean {
-  return usePlanningState().predicts;
+  return usePlanningFields("predicts").predicts;
 }
 
 /** Whether the prediction's main run is a plan that can never end. `false` without a prediction. */
 export function usePlanningNeverEnds(): boolean {
-  const { run } = usePlanningState();
+  const { run } = usePlanningFields("run");
   return useMemo(() => {
     if (run.status !== "ready") return false;
     const main = run.prediction.runs[run.prediction.centre];
@@ -1717,7 +1742,7 @@ export function usePlanningNeverEnds(): boolean {
 
 /** Whether the prediction's main run was cut at its time limit before a step of the plan. `false` without a prediction. */
 export function usePlanningRunCut(): boolean {
-  const { run } = usePlanningState();
+  const { run } = usePlanningFields("run");
   return useMemo(() => {
     if (run.status !== "ready") return false;
     const main = run.prediction.runs[run.prediction.centre];
@@ -1727,7 +1752,7 @@ export function usePlanningRunCut(): boolean {
 
 /** The ids of the steps the prediction's main run reached before a propagation provider refused it, or `undefined` unless it was refused before its last step. */
 export function usePlanningRefusedMainRun(): ReadonlySet<string> | undefined {
-  const { run } = usePlanningState();
+  const { run } = usePlanningFields("run");
   return useMemo(() => {
     if (run.status === "refused") return NO_STEPS_REACHED;
     if (run.status !== "ready") return undefined;
@@ -1741,7 +1766,7 @@ export function usePlanningRefusedMainRun(): ReadonlySet<string> | undefined {
 
 /** When the craft can and cannot be reached along the predicted flight, or `undefined` while there is no prediction to sweep. */
 export function usePlanningContacts(): PlanningContacts | undefined {
-  return usePlanningState().contacts;
+  return usePlanningFields("contacts").contacts;
 }
 
 /** The Flight Plan steps the prediction is flying, as they stand now, for a reading drawn on demand rather than subscribed to. */
@@ -1756,7 +1781,7 @@ export function planningContactsNow(): PlanningContacts | undefined {
 
 /** What the prediction leaves out for this craft and plan. Empty without a prediction. */
 export function usePlanningGaps(): readonly ModelGap[] {
-  return usePlanningState().gaps;
+  return usePlanningFields("gaps").gaps;
 }
 
 /**
