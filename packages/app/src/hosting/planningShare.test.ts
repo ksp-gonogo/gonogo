@@ -23,7 +23,7 @@ function result(apoapsis = 80_000): ModeSourceOutput {
       id: `run-${run}`,
       samples: samples.slice(0, 400),
     })),
-  } as unknown as ModeSourceOutput;
+  };
 }
 
 describe("a result the planning host publishes again", () => {

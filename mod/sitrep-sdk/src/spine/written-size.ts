@@ -8,8 +8,8 @@ export function writtenSize(value: unknown, most: number): number {
     left -= sizeOfOwn(v);
     if (left < 0 || typeof v !== "object" || v === null) return left >= 0;
     if (Array.isArray(v)) return v.every(walk);
-    if (ArrayBuffer.isView(v) && !(v instanceof DataView)) {
-      left -= sizeOfElements(v as unknown as ArrayLike<unknown>, left);
+    if (isTypedArray(v)) {
+      left -= sizeOfElements(v, left);
       return left >= 0;
     }
     for (const k of Object.keys(v)) {
@@ -19,6 +19,10 @@ export function writtenSize(value: unknown, most: number): number {
     return left >= 0;
   };
   return walk(value) ? most - left : most + 1;
+}
+
+function isTypedArray(v: object): v is ArrayLike<unknown> {
+  return ArrayBuffer.isView(v) && !(v instanceof DataView);
 }
 
 /**

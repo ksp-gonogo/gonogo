@@ -8,7 +8,7 @@ describe("writtenSize of a byte array", () => {
   it("counts what its JSON writes, an entry for each element under its index", () => {
     for (const length of [0, 1, 9, 10, 11, 99, 100, 101, 1234]) {
       const bytes = new Uint8Array(length).fill(7);
-      const written = JSON.parse(JSON.stringify(bytes)) as object;
+      const written: unknown = JSON.parse(JSON.stringify(bytes));
       expect(writtenSize(bytes, 1e9)).toBe(writtenSize(written, 1e9));
       expect(writtenSize([bytes], 1e9)).toBe(writtenSize([written], 1e9));
     }
