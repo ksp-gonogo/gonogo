@@ -41,6 +41,7 @@ export function renderRoster({
   known,
   outOfContact,
   crewCount,
+  outsideCount = 0,
   names,
   seats,
   avatarSizePx,
@@ -53,6 +54,8 @@ export function renderRoster({
   /** The craft has no link home, so a roster that never arrived is not one still to come. */
   outOfContact: boolean;
   crewCount: number | undefined;
+  /** Kerbals of this craft who are outside it: it is not unmanned while any are. */
+  outsideCount?: number;
   names: string[];
   /** The title of the part each kerbal sits in, by name, for the ones the vessel says. */
   seats: ReadonlyMap<string, string>;
@@ -81,7 +84,11 @@ export function renderRoster({
   }
 
   if (crewCount === 0) {
-    return <EmptyState>Unmanned, no kerbals aboard</EmptyState>;
+    return (
+      <EmptyState>
+        {outsideCount > 0 ? "No kerbals aboard" : "Unmanned, no kerbals aboard"}
+      </EmptyState>
+    );
   }
 
   const rosterListStyle = {

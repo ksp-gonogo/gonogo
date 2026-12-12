@@ -160,6 +160,7 @@ export function CrewStatusComponent(
               known,
               outOfContact,
               crewCount: crewCount?.magnitude,
+              outsideCount: outside.length,
               names,
               seats,
               avatarSizePx,
