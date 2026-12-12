@@ -88,6 +88,28 @@ const EMPTY: AnyAugment[] = [];
 const slotCache = new Map<string, AnyAugment[]>();
 onAugmentsChange(() => slotCache.clear());
 
+/*
+ * A source sends its layer again with every batch of runs, and each send holds
+ * a bands array of its own. The pane draws everything below it again whenever
+ * what it reads changes, so it reads the bands themselves and keeps the array
+ * it had while the new one holds the same stretches.
+ */
+function useLayerBands(modeId: string): readonly ModeBand[] | undefined {
+  const kept = useRef<{ bands: readonly ModeBand[]; key: string }>();
+  const read = useCallback(() => {
+    const layer = getModeLayer();
+    const next = layer?.mode === modeId ? layer.bands : undefined;
+    if (!next) {
+      kept.current = undefined;
+      return undefined;
+    }
+    const key = JSON.stringify(next);
+    if (kept.current?.key !== key) kept.current = { bands: next, key };
+    return kept.current.bands;
+  }, [modeId]);
+  return useSyncExternalStore(onModeLayerChange, read);
+}
+
 function useSections(slot: string): AnyAugment[] {
   const read = () => {
     let list = slotCache.get(slot);
@@ -189,9 +211,7 @@ export function ModePane({
   // A docked pane slides out to its rule at the screen's left edge; a sheet minimises to its own smallest height.
   const minimised = pane && !sheet && collapsed;
   const showBar = showTimeline;
-  const layer = useSyncExternalStore(onModeLayerChange, getModeLayer);
-  const bands: readonly ModeBand[] | undefined =
-    layer?.mode === mode.id ? layer.bands : undefined;
+  const bands = useLayerBands(mode.id);
 
   /*
    * The region the tiles have: the screen less the docked pane on the left and

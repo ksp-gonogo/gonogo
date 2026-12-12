@@ -1,4 +1,5 @@
 import { CORE_UPLINK_CLIENT, registerAugment } from "@ksp-gonogo/core";
+import { setModeLayer } from "@ksp-gonogo/sitrep-client";
 import type {
   ModeDefinition,
   ModeSectionProps,
@@ -394,5 +395,40 @@ describe("whole-plan figures in a planning pane", () => {
     );
     expect(named.filter((n) => n === "Test Boot")).toHaveLength(1);
     await act(async () => {});
+  });
+});
+
+describe("a pane whose layer is sent again", () => {
+  it("leaves its sections as they were while the bands are the same, and draws them again when a band moves", () => {
+    mockWidth(false);
+    let renders = 0;
+    registerAugment({
+      id: "test-count.planning",
+      augments: "mode-sections.planning",
+      label: "Test Count",
+      priority: 20,
+      component: () => {
+        renders++;
+        return <p>counted</p>;
+      },
+    });
+    const layer = (hi: number) => ({
+      mode: "planning" as const,
+      entry: 1,
+      modelled: true,
+      frames: [],
+      revision: 1,
+      bands: [
+        { startUt: 0, endUt: 10, tone: "caution" as const, label: String(hi) },
+      ],
+    });
+    renderPane(DESIGN);
+    act(() => setModeLayer(layer(1) as never));
+    const before = renders;
+    act(() => setModeLayer(layer(1) as never));
+    expect(renders - before).toBe(0);
+    act(() => setModeLayer(layer(2) as never));
+    expect(renders - before).toBeGreaterThan(0);
+    act(() => setModeLayer(undefined));
   });
 });
