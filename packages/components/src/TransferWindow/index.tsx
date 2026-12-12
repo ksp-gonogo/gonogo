@@ -22,9 +22,11 @@ import {
   derivedMarking,
   ephemerisFigureOf,
   FieldLabel,
+  Input,
   kspCalendar,
   Panel,
   Section,
+  Select,
   Unit,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useMemo, useState } from "react";
@@ -56,6 +58,7 @@ import {
 import read from "./transfer-window.declarations.g";
 import {
   computeTransfer,
+  lowParkingAltitude,
   porkchopGridQuantum,
   quantiseGridUt,
   reachEntries,
@@ -68,13 +71,13 @@ import { WindowsList } from "./WindowsList";
 export type { TransferWindowActions } from "./config";
 
 const topics = defineTopicManifest({
-  channels: [
-    "trackingStation.bodies",
+  channels: ["trackingStation.bodies"],
+  optionalChannels: [
     "vessel.orbit",
     "target.available",
     "dv.summary",
+    ...read.optionalChannels,
   ],
-  optionalChannels: read.optionalChannels,
 });
 
 /** Stable empty catalogue: `useProcessor` answers undefined before the first frame. */
@@ -146,7 +149,48 @@ function TransferWindowComponent({
           : "unusable";
   const createAlarm = useAlarmCreator<TimeTrigger>();
 
-  const origin = bodyAtIndex(facts, orbit?.referenceBodyIndex);
+  // With no active vessel there is no orbit to depart from, so the operator picks the origin body and a circular parking altitude instead.
+  const noFlight = orbit === undefined && orbitConfirmedAbsent;
+  const [pickedOriginIndex, setPickedOriginIndex] = useState<number | null>(
+    null,
+  );
+  const [altitudeKmText, setAltitudeKmText] = useState<string | null>(null);
+  const wireBodies = topics.useTelemetry("trackingStation.bodies");
+  const homeIndex =
+    wireBodies.state === "observed" || wireBodies.state === "held"
+      ? wireBodies.value.bodies.find((b) => b.isHome === true)?.index
+      : undefined;
+  const originChoices = useMemo(
+    () =>
+      bodies.filter(
+        (b) =>
+          b.radius != null &&
+          Number.isFinite(b.radius) &&
+          transferDestinations(b, bodies).length > 0,
+      ),
+    [bodies],
+  );
+  const chosenOrigin = noFlight
+    ? (originChoices.find((b) => b.index === pickedOriginIndex) ??
+      originChoices.find((b) => b.index === homeIndex) ??
+      originChoices[0])
+    : undefined;
+  const defaultAltitudeKm = chosenOrigin
+    ? Math.round(lowParkingAltitude(chosenOrigin) / 1000)
+    : 0;
+  const typedAltitudeKm =
+    altitudeKmText === null ? Number.NaN : Number(altitudeKmText);
+  const altitudeKm =
+    altitudeKmText !== null &&
+    altitudeKmText.trim() !== "" &&
+    Number.isFinite(typedAltitudeKm) &&
+    typedAltitudeKm >= 0
+      ? typedAltitudeKm
+      : defaultAltitudeKm;
+
+  const origin = noFlight
+    ? chosenOrigin
+    : bodyAtIndex(facts, orbit?.referenceBodyIndex);
 
   const dests = useMemo(
     () => (origin ? transferDestinations(origin, bodies) : []),
@@ -202,10 +246,15 @@ function TransferWindowComponent({
   });
 
   // Periapsis radius, `a(1 - e)`, kept in the algebra.
-  const parkingRadius =
+  const flightParkingRadius =
     orbit?.sma != null && orbit?.ecc != null
       ? orbit.sma.times(value("1", 1).minus(orbit.ecc)).magnitude
       : null;
+  const parkingRadius = noFlight
+    ? chosenOrigin?.radius != null
+      ? chosenOrigin.radius + altitudeKm * 1000
+      : null
+    : flightParkingRadius;
 
   const solution: TransferSolution | null = useMemo(
     () =>
@@ -313,7 +362,7 @@ function TransferWindowComponent({
     [solvedWindows, selIdx, focusedDeltaV],
   );
 
-  if (!orbit || !origin) {
+  if ((!orbit && !noFlight) || !origin) {
     return (
       <Panel
         panelTitle="Transfer Window"
@@ -351,6 +400,39 @@ function TransferWindowComponent({
       sections={
         <Section>
           <Body>
+            {noFlight && (
+              <Cluster>
+                <FieldLabel htmlFor="transfer-origin">Start from</FieldLabel>
+                <Select
+                  id="transfer-origin"
+                  fit
+                  value={origin.index}
+                  onChange={(e) => {
+                    setPickedOriginIndex(Number(e.target.value));
+                    setAltitudeKmText(null);
+                  }}
+                >
+                  {originChoices.map((b) => (
+                    <option key={b.index} value={b.index}>
+                      {bodyLabel(b)}
+                    </option>
+                  ))}
+                </Select>
+                <FieldLabel htmlFor="transfer-altitude">
+                  Parking altitude (km)
+                </FieldLabel>
+                <Input
+                  id="transfer-altitude"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={1}
+                  value={altitudeKmText ?? String(defaultAltitudeKm)}
+                  onChange={(e) => setAltitudeKmText(e.target.value)}
+                  style={{ width: "8ch" }}
+                />
+              </Cluster>
+            )}
             <ReachList
               entries={reach}
               originName={origin.name ?? "here"}

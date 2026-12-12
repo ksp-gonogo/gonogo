@@ -198,14 +198,15 @@ describe("TransferWindow when the parking orbit is held", () => {
   });
 
   it("does not mark a confirmed tombstone as a held orbit", async () => {
-    // `absent` is the subject answering, not the link failing: the orbitless wording and no held mark.
+    // `absent` is the subject answering, not the link failing: the origin picker and no held mark.
     const { fixture, view } = setup();
     act(() => {
       fixture.emit("trackingStation.bodies", { bodies: [SUN, EARTH, MARS] });
       fixture.emit("vessel.orbit", null);
     });
-    await waitFor(() => expect(visibleText(view.container)).toMatch(NO_ORBIT));
+    expect(await screen.findByLabelText("Start from")).toBeInTheDocument();
     expect(view.container.querySelector("[data-held]")).toBeNull();
+    expect(visibleText(view.container)).not.toMatch(NO_ORBIT);
     expect(visibleText(view.container)).not.toContain(COLD_PLACEHOLDER);
   });
 });

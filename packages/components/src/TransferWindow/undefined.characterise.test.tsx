@@ -1,5 +1,11 @@
 import { clearRegistry, DashboardItemContext } from "@ksp-gonogo/core";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -186,8 +192,8 @@ describe("TransferWindow: the absence gates fire today", () => {
     expect(screen.queryByText("Current phase")).not.toBeInTheDocument();
   });
 
-  /** `absent` is the subject confirming there is no orbit, which gets its own wording rather than a wait. */
-  it("names the confirmed vessel.orbit tombstone as no orbit rather than a wait", async () => {
+  /** `absent` is the subject confirming there is no vessel, so the operator chooses the origin instead. */
+  it("offers an origin body and parking altitude on the confirmed vessel.orbit tombstone", async () => {
     const { fixture } = setup();
     await screen.findByText("Waiting for vessel orbit...");
     act(() => {
@@ -198,10 +204,49 @@ describe("TransferWindow: the absence gates fire today", () => {
     });
     // The tombstone genuinely reached the store.
     expect((await landedOrbitPoint(fixture)).payload).toBeNull();
-    expect(screen.getByText(/No parking orbit/)).toBeInTheDocument();
+    expect(await screen.findByLabelText("Start from")).toBeInTheDocument();
+    expect(screen.getByLabelText("Parking altitude (km)")).toBeInTheDocument();
+    expect(screen.getByText("Current phase")).toBeInTheDocument();
+    expect(screen.queryByText(/No parking orbit/)).not.toBeInTheDocument();
     expect(
       screen.queryByText("Waiting for vessel orbit..."),
     ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Earth", { ...EARTH, isHome: true }, MARS],
+    ["Mars", EARTH, { ...MARS, isHome: true }],
+  ])("starts from the home body (%s) with no vessel", async (home, earth, mars) => {
+    const { fixture } = setup();
+    await screen.findByText("Waiting for vessel orbit...");
+    act(() => {
+      fixture.emit("trackingStation.bodies", {
+        bodies: [SUN, earth, mars, VENUS],
+      });
+      fixture.emit("vessel.orbit", null);
+    });
+    const picker = await screen.findByLabelText("Start from");
+    expect(picker).toHaveTextContent(home);
+  });
+
+  it("costs the departure from the chosen parking altitude with no vessel", async () => {
+    const { fixture } = setup();
+    await screen.findByText("Waiting for vessel orbit...");
+    act(() => {
+      fixture.emit("trackingStation.bodies", {
+        bodies: [SUN, EARTH, MARS, VENUS],
+      });
+      fixture.emit("vessel.orbit", null);
+    });
+    const altitude = await screen.findByLabelText("Parking altitude (km)");
+    const before =
+      screen.getByText("Ejection Δv").nextElementSibling?.textContent;
+    fireEvent.change(altitude, { target: { value: "2000" } });
+    await waitFor(() =>
+      expect(
+        screen.getByText("Ejection Δv").nextElementSibling?.textContent,
+      ).not.toBe(before),
+    );
   });
 
   it("treats a null referenceBodyIndex the same as an absent one", async () => {
