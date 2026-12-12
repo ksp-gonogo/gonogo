@@ -35,7 +35,6 @@ import editor from "../../../core/src/planning/__fixtures__/editor-scripted-laun
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
-import { PlanPinnedSlotContext } from "./pinnedSlot";
 import type { FlightPlan } from "./plan";
 import {
   readFlightPlanSet,
@@ -310,9 +309,6 @@ describe("the Flight Plan's planning pane", () => {
     clearPredictionModels();
   });
 
-  /** The element a pane would hold under its scroller, when a test gives the editor one. */
-  let pinnedSlot: HTMLElement | null = null;
-
   const open = async (
     plan: FlightPlan,
     client: Client = silent,
@@ -325,9 +321,7 @@ describe("the Flight Plan's planning pane", () => {
     const view = render(
       <stream.Provider>
         <ModalProvider>
-          <PlanPinnedSlotContext.Provider value={pinnedSlot}>
-            <Headed reportStatus={reportStatus} />
-          </PlanPinnedSlotContext.Provider>
+          <Headed reportStatus={reportStatus} />
           <DashboardItemContext.Provider value={{ instanceId: "plan-tile" }}>
             <div data-testid="plan-tile">
               <FlightPlanComponent config={{}} id="plan-tile" h={12} />
@@ -397,25 +391,6 @@ describe("the Flight Plan's planning pane", () => {
   });
 
   describe("the Add step list", () => {
-    it("is drawn in the pane's pinned section, closed, when the pane has one", async () => {
-      pinnedSlot = document.createElement("div");
-      document.body.append(pinnedSlot);
-      try {
-        await open(launch);
-        const toggle = await screen.findByRole("button", { name: "Add step" });
-        expect(pinnedSlot.contains(toggle)).toBe(true);
-        expect(toggle.getAttribute("aria-expanded")).toBe("false");
-        fireEvent.click(toggle);
-        expect(
-          within(pinnedSlot).getByRole("button", { name: "+ Launch" }),
-        ).toBeTruthy();
-        await act(async () => {});
-      } finally {
-        pinnedSlot.remove();
-        pinnedSlot = null;
-      }
-    });
-
     it("opens by default and folds away under its own Add step control", async () => {
       await open(launch);
       const toggle = await screen.findByRole("button", { name: "Add step" });

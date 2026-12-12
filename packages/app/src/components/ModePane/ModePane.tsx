@@ -1,6 +1,5 @@
 import {
   PlanFiguresTab,
-  PlanPinnedSlotContext,
   usePlanFigureCategories,
 } from "@ksp-gonogo/components";
 import { getModeLayer, onModeLayerChange } from "@ksp-gonogo/sitrep-client";
@@ -400,7 +399,6 @@ function LedSections({
   const onAvailable = useCallback((id: string, on: boolean) => {
     setAvailable((prev) => (prev[id] === on ? prev : { ...prev, [id]: on }));
   }, []);
-  const [pinnedSlot, setPinnedSlot] = useState<HTMLElement | null>(null);
   const shown = rest.filter((s) => available[s.id] !== false);
   const tabs = [
     ...shown.map((s) => ({
@@ -431,12 +429,9 @@ function LedSections({
       {rest.map((s) => (
         <SectionAvailability key={s.id} augment={s} onAvailable={onAvailable} />
       ))}
-      <PlanPinnedSlotContext.Provider value={pinnedSlot}>
-        <ModePane__Lead>
-          <PaneSection augment={leading} report={report} lead />
-        </ModePane__Lead>
-      </PlanPinnedSlotContext.Provider>
-      <ModePane__Pinned ref={setPinnedSlot} data-pane-pinned="" />
+      <ModePane__Lead>
+        <PaneSection augment={leading} report={report} lead />
+      </ModePane__Lead>
       {tabs.length > 0 ? (
         <ModePane__Group data-pane-tabs="">
           <Tabs aria-label="More sections" tabs={tabs} />
@@ -942,19 +937,6 @@ const ModePane__Led = styled.div`
 const ModePane__Lead = styled(ScrollArea)`
   --bleed-inline: 0px;
   flex: 0 1 auto;
-`;
-
-/* Holds what a section keeps in view under the scrolling lead: nothing, so no space, unless a section puts a control there. Its open height is capped and scrolls, so the lead and the tabs below keep theirs. */
-const ModePane__Pinned = styled.div`
-  flex: 0 0 auto;
-  max-height: 30%;
-  overflow-y: auto;
-  padding: var(--inset-frame-panel);
-  border-top: 1px solid var(--color-border-subtle);
-
-  &:empty {
-    display: none;
-  }
 `;
 
 const ModePane__Group = styled.div`

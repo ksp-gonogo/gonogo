@@ -471,7 +471,6 @@ export {
   aboardProgram,
 } from "./aboardProgram";
 export { useCraftPlanId, useCraftPlanUnsent } from "./craftPlan";
-export { PlanPinnedSlotContext } from "./pinnedSlot";
 export type { FlightPlan } from "./plan";
 export {
   type PlanAlarmRequest,
