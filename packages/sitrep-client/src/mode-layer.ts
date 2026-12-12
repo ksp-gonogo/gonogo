@@ -691,7 +691,8 @@ function borrowedWorld(
       (frame) =>
         !has.has(frame.topic) &&
         !isDashboardTopic(frame.topic) &&
-        world.isWorld(frame.topic),
+        world.isWorld(frame.topic) &&
+        !isBytes(frame.payload),
     )
     .map((frame) => {
       const text = () => {
@@ -714,6 +715,23 @@ function borrowedWorld(
           preparedFrame(frame, `${mode}|${start}|${first.epoch}`, text),
       };
     });
+}
+
+/**
+ * Whether a held payload is the segments of an opaque frame, as a body's
+ * biome map is.
+ */
+function isBytes(payload: unknown): boolean {
+  /*
+   * Such a payload is left with the live game. Its bytes have no JSON form,
+   * so a layer's copy would be megabytes of text read back as an object keyed
+   * by every index, which no reader could use and each build would pay for.
+   */
+  return (
+    Array.isArray(payload) &&
+    payload.length > 0 &&
+    payload.every((segment) => ArrayBuffer.isView(segment))
+  );
 }
 
 /** A live world frame stamped for a layer, as text for a replay and as the message it reads into. */

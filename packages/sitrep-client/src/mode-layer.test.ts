@@ -526,6 +526,46 @@ describe("a layer of many frames", () => {
 });
 
 describe("the live world a layer borrows", () => {
+  it("leaves a held frame of bytes with the live game", async () => {
+    const built = modeFrames("replay", [
+      { topic: "vessel.orbit", validAt: 1000, payload: orbit(700_000) },
+    ]);
+    if (!("frames" in built)) throw new Error(built.refused);
+    const world = {
+      isWorld: (topic: string) => topic.startsWith("world."),
+      held: [
+        {
+          topic: "world.map",
+          payload: [new Uint8Array(2_000_000).fill(3)],
+          meta: { source: "game" },
+        },
+        { topic: "world.tick", payload: { tick: 1 }, meta: { source: "game" } },
+      ],
+    };
+    const layer = {
+      mode: "replay",
+      entry: 1,
+      modelled: false,
+      frames: built.frames,
+    };
+    let quickest = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 3; i++) {
+      const before = performance.now();
+      const overlay = await buildModeLayerSliced(layer, world, () => true);
+      quickest = Math.min(quickest, performance.now() - before);
+      const held = (topic: string) =>
+        overlay?.store.sampleRange(topic, 0, Number.POSITIVE_INFINITY) ?? [];
+      expect(held("world.tick").map((p) => p.payload)).toEqual([{ tick: 1 }]);
+      expect(held("world.map").length).toBe(0);
+    }
+    expect(quickest).toBeLessThan(30);
+    const whole = buildModeLayer(layer, world);
+    expect(
+      whole?.store.sampleRange("world.map", 0, Number.POSITIVE_INFINITY)
+        ?.length ?? 0,
+    ).toBe(0);
+  });
+
   it("writes a held frame's payload once, however many times the layer is built", () => {
     let written = 0;
     const payload = {
