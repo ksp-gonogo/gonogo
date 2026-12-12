@@ -1,6 +1,7 @@
 import { getModes, modeOnSeat } from "@ksp-gonogo/core";
 import {
   buildModeLayer,
+  buildModeLayerSliced,
   getModeLayer,
   onModeLayerChange,
   withModeRuns,
@@ -52,6 +53,9 @@ function ModeCursor({ overlay }: { overlay: TelemetryOverlay }) {
  */
 const LIVE_LINK = "comms.link";
 
+/** The most frames a layer holds and still builds in one go; one with more is built in slices. */
+const SLICED_FROM = 2000;
+
 /**
  * Lays the dashboard's mode over the live stream for everything below it: a
  * Topic the mode answers is read from the mode's own store, at this screen's
@@ -87,25 +91,59 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
    * it holds.
    */
   const frames = shown?.revision ?? shown?.frames;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: built again when the frames change, which `frames` stands for; a change of runs alone must not build it again
-  const built = useMemo(
+  const world = useMemo(
     () =>
-      shown
-        ? buildModeLayer(
-            { ...shown, runs: undefined },
-            client && store
-              ? {
-                  isWorld: (topic: string) => isWorldTopicFor(store, topic),
-                  isKeptAtHome: (topic: string) =>
-                    (shown.mode === "planning" && topic === LIVE_LINK) ||
-                    isKeptAtHomeTopicFor(store, topic),
-                  held: heldFrames(client),
-                }
-              : undefined,
-          )
+      client && store
+        ? (mode: string | undefined) => ({
+            isWorld: (topic: string) => isWorldTopicFor(store, topic),
+            isKeptAtHome: (topic: string) =>
+              (mode === "planning" && topic === LIVE_LINK) ||
+              isKeptAtHomeTopicFor(store, topic),
+            held: heldFrames(client),
+          })
         : undefined,
-    [shown?.mode, shown?.entry, frames, client, store],
+    [client, store],
   );
+  const large = (shown?.frames.length ?? 0) > SLICED_FROM;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: built again when the frames change, which `frames` stands for; a change of runs alone must not build it again
+  const builtNow = useMemo(
+    () =>
+      shown && !large
+        ? buildModeLayer({ ...shown, runs: undefined }, world?.(shown.mode))
+        : undefined,
+    [shown?.mode, shown?.entry, frames, large, world],
+  );
+  /*
+   * A layer of many frames is built in slices, so the screen keeps drawing
+   * while it is read. The store it replaces stays shown until the new one is
+   * ready, unless the mode or its entry has changed, when it no longer applies.
+   */
+  const [sliced, setSliced] = useState<{
+    mode: string;
+    entry: number | undefined;
+    overlay: TelemetryOverlay;
+  }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: built again when the frames change, which `frames` stands for; a change of runs alone must not build it again
+  useEffect(() => {
+    if (!shown || !large) return;
+    let wanted = true;
+    const { mode, entry } = shown;
+    buildModeLayerSliced(
+      { ...shown, runs: undefined },
+      world?.(mode),
+      () => wanted,
+    ).then((overlay) => {
+      if (wanted && overlay) setSliced({ mode, entry, overlay });
+    });
+    return () => {
+      wanted = false;
+    };
+  }, [shown?.mode, shown?.entry, frames, large, world]);
+  const built =
+    builtNow ??
+    (sliced && sliced.mode === shown?.mode && sliced.entry === shown?.entry
+      ? sliced.overlay
+      : undefined);
   /*
    * A store built in place of another while the mode stays on starts at the
    * moment the one before it stood at, so tiles do not show the start of the

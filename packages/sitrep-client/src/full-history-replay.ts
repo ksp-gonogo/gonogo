@@ -1,5 +1,9 @@
-import type { ServerMessage } from "@ksp-gonogo/sitrep-sdk";
-import { DYNAMIC_WHOLE_TOPIC_PREFIXES } from "@ksp-gonogo/sitrep-sdk";
+import type { ServerMessage, Transport } from "@ksp-gonogo/sitrep-sdk";
+import {
+  DYNAMIC_WHOLE_TOPIC_PREFIXES,
+  hydratePayload,
+  parseServerMessage,
+} from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryClient } from "./client";
 import type { Clock } from "./clock";
 import { publishProcessorsOn } from "./context";
@@ -186,3 +190,94 @@ export function buildFullHistory(
 
   return { client, store };
 }
+
+/** The longest a slice of {@link buildFullHistoryAsync} holds the main thread before it gives it back, in milliseconds. */
+export const SLICE_MS = 6;
+
+const yieldChannel =
+  typeof MessageChannel === "undefined" ? undefined : new MessageChannel();
+const yielded: Array<() => void> = [];
+if (yieldChannel) {
+  yieldChannel.port1.onmessage = () => yielded.shift()?.();
+}
+
+/** Gives the main thread back until the next task, sooner than a timer is allowed to. */
+function backToMain(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!yieldChannel) {
+      setTimeout(resolve, 0);
+      return;
+    }
+    yielded.push(resolve);
+    yieldChannel.port2.postMessage(null);
+  });
+}
+
+/**
+ * {@link buildFullHistory}, built in slices of at most {@link SLICE_MS} so the
+ * screen keeps drawing while a large recording is read and filled into the
+ * store. Resolves with the pair when every frame is in, or `undefined` when
+ * `current` said it was no longer wanted between slices. Each frame goes the
+ * same way as in the whole build, through the client's own ingest in
+ * `deliveredAt` order.
+ */
+export async function buildFullHistoryAsync(
+  fixture: ReplayFixture,
+  mode: TimelineStoreOptions["mode"] | undefined,
+  epochs: "strip" | "all-zero",
+  current: () => boolean,
+): Promise<{ client: TelemetryClient; store: TimelineStore } | undefined> {
+  const clock = new ViewClock({ delaySeconds: () => 0, warpRate: () => 1 });
+  const store = new TimelineStore(clock, {
+    mode,
+    timelineOptions: {
+      retentionSeconds: Number.POSITIVE_INFINITY,
+      maxPoints: Number.POSITIVE_INFINITY,
+    },
+    dynamicWholeTopicPrefixes: DYNAMIC_WHOLE_TOPIC_PREFIXES,
+  });
+  publishProcessorsOn(store);
+
+  const listeners = new Set<(message: ServerMessage) => void>();
+  const transport: Transport = {
+    status: "connected",
+    send() {},
+    onMessage(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    onStatusChange() {
+      return () => {};
+    },
+  };
+  const client = new TelemetryClient(transport);
+  client.attachStore(store);
+
+  const parsed: Array<StreamMessage> = [];
+  let sliceEnds = performance.now() + SLICE_MS;
+  const slice = async (): Promise<boolean> => {
+    if (performance.now() < sliceEnds) return true;
+    await backToMain();
+    sliceEnds = performance.now() + SLICE_MS;
+    return current();
+  };
+  for (const raw of fixture.frames) {
+    const message = parseServerMessage(raw);
+    if (message.type === "stream-data" || message.type === "event") {
+      if (message.type === "stream-data") hydratePayload(message.payload);
+      if (epochs === "strip") {
+        message.meta = { ...message.meta, timelineEpoch: 0 };
+      }
+      parsed.push(message);
+    }
+    if (!(await slice())) return undefined;
+  }
+  parsed.sort((a, b) => a.meta.deliveredAt - b.meta.deliveredAt);
+  for (const message of parsed) {
+    for (const listener of listeners) listener(message);
+    if (!(await slice())) return undefined;
+  }
+  return { client, store };
+}
+
+type StreamMessage = Extract<ServerMessage, { type: "stream-data" | "event" }>;

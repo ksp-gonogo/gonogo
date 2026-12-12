@@ -5,6 +5,7 @@ import { stripEpochs } from "./full-history-replay";
 import {
   applyLayerDelta,
   buildModeLayer,
+  buildModeLayerSliced,
   getModeLayer,
   getRelayedModeLayer,
   layerDelta,
@@ -478,5 +479,48 @@ describe("a layer's summary", () => {
     expect(
       overlay?.store.sampleRange("vessel.orbit", 0, Number.POSITIVE_INFINITY),
     ).toHaveLength(2);
+  });
+});
+
+describe("a layer of many frames", () => {
+  const samples = Array.from({ length: 19_000 }, (_, i) => ({
+    topic: "vessel.orbit",
+    validAt: 1000 + i,
+    payload: orbit(700_000 + i),
+  }));
+  const built = modeFrames("planning", samples);
+  if (!("frames" in built)) throw new Error(built.refused);
+  const layer: ModeLayer = {
+    mode: "planning",
+    entry: 1,
+    modelled: true,
+    frames: built.frames,
+    summary: built.summary,
+  };
+
+  it("is built in slices, so the screen is handed back to between them", async () => {
+    let handedBack = 0;
+    const overlay = await buildModeLayerSliced(layer, undefined, () => {
+      handedBack += 1;
+      return true;
+    });
+    expect(handedBack).toBeGreaterThan(3);
+    const whole = buildModeLayer(layer);
+    const read = (o: typeof overlay) =>
+      o?.store.sampleRange("vessel.orbit", 0, Number.POSITIVE_INFINITY);
+    expect(read(overlay)?.length).toBe(19_000);
+    expect(read(overlay)?.map((p) => p.validAt)).toEqual(
+      read(whole)?.map((p) => p.validAt),
+    );
+  });
+
+  it("is dropped when it is no longer wanted before it is done", async () => {
+    let asks = 0;
+    const overlay = await buildModeLayerSliced(
+      layer,
+      undefined,
+      () => ++asks < 2,
+    );
+    expect(overlay).toBeUndefined();
   });
 });

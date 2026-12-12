@@ -238,6 +238,7 @@ export {
 } from "./dv-stage-resources";
 export {
   buildFullHistory,
+  buildFullHistoryAsync,
   buildFullHistoryStore,
   InstantClock,
   stripEpochs,
@@ -334,6 +335,7 @@ export {
 export {
   applyLayerDelta,
   buildModeLayer,
+  buildModeLayerSliced,
   getModeLayer,
   getRelayedModeLayer,
   joinedSummary,

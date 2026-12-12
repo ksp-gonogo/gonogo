@@ -12,7 +12,7 @@ import {
   type TelemetryOverlay,
   type TimelineStore,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { buildFullHistory } from "./full-history-replay";
+import { buildFullHistory, buildFullHistoryAsync } from "./full-history-replay";
 
 /**
  * Everything a mode shows on one screen: the mode, whether its values are a
@@ -521,6 +521,51 @@ export function buildModeLayer(
   layer: ModeLayer,
   world?: LiveWorld,
 ): TelemetryOverlay | undefined {
+  const plan = planModeLayer(layer, world);
+  if (!plan) return undefined;
+  return finishModeLayer(
+    layer,
+    plan,
+    buildFullHistory(plan.fixture, plan.options, plan.epochs),
+    world,
+  );
+}
+
+/**
+ * {@link buildModeLayer}, built in slices so a layer of tens of thousands of
+ * frames does not hold the screen. Resolves `undefined` when the layer holds
+ * no sample, or when `current` said the result was no longer wanted between
+ * slices.
+ */
+export async function buildModeLayerSliced(
+  layer: ModeLayer,
+  world: LiveWorld | undefined,
+  current: () => boolean,
+): Promise<TelemetryOverlay | undefined> {
+  const plan = planModeLayer(layer, world);
+  if (!plan) return undefined;
+  const built = await buildFullHistoryAsync(
+    plan.fixture,
+    plan.options,
+    plan.epochs,
+    current,
+  );
+  return built ? finishModeLayer(layer, plan, built, world) : undefined;
+}
+
+interface ModeLayerPlan {
+  fixture: { subscribedTopics: string[]; frames: string[] };
+  options: NonNullable<Parameters<typeof buildFullHistory>[1]>;
+  epochs: "strip" | "all-zero";
+  topics: readonly string[];
+  runsOf: (topic: string) => readonly OverlayRun[];
+  setRuns: (next: ModeLayer["runs"]) => number;
+}
+
+function planModeLayer(
+  layer: ModeLayer,
+  world?: LiveWorld,
+): ModeLayerPlan | undefined {
   if (layer.frames.length === 0) return undefined;
   const summary = summaryOf(layer);
   const read = summary ? undefined : readFrames(layer.frames);
@@ -541,22 +586,37 @@ export function buildModeLayer(
     world && first ? borrowedWorld(layer.mode, first, topics, world) : [];
   /* Every frame of a layer is written by JSON.stringify, so where each one's epoch reads 0 the replay's stripping would give back the same text. The borrowed frames carry the epoch of the layer's first frame. */
   const allZero = summary !== undefined || read?.allZero === true;
-  const built = buildFullHistory(
-    {
+  return {
+    fixture: {
       subscribedTopics: [...topics, ...borrowed.map((b) => b.topic)],
       frames: [...borrowed.map((b) => b.frame), ...layer.frames],
     },
-    {
+    options: {
       id: layer.mode,
       modelled: layer.modelled,
       bands: (topic, validAt) => bandsAcross(runsOf(topic), validAt),
       bandsVersion: () => runsVersion,
     },
-    allZero ? "all-zero" : "strip",
-  );
+    epochs: allZero ? "all-zero" : "strip",
+    topics,
+    runsOf,
+    setRuns: (next) => {
+      runs = runsByTopic(next);
+      runsVersion += 1;
+      return runsVersion;
+    },
+  };
+}
+
+function finishModeLayer(
+  layer: ModeLayer,
+  plan: ModeLayerPlan,
+  built: ReturnType<typeof buildFullHistory>,
+  world?: LiveWorld,
+): TelemetryOverlay {
+  const { topics, runsOf } = plan;
   runSetters.set(built.store, (next) => {
-    runs = runsByTopic(next);
-    runsVersion += 1;
+    plan.setRuns(next);
     /* A new frame tells every reader of the store to read again, which is how a chart shading the bands learns they changed. */
     built.store.beginFrame();
   });
