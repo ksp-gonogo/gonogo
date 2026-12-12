@@ -419,3 +419,42 @@ describe("a prediction as it forms", () => {
     expect(drawn("run")).toHaveLength(1);
   });
 });
+
+describe("a map drawn again with what it was drawn from", () => {
+  it("does not place the runs on the map a second time", () => {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    const landing = (longitude: number) => ({
+      weight: 1,
+      landed: true,
+      samples: [
+        { validAt: 1, payload: { latitude: 0, longitude: 10 } },
+        { validAt: 2, payload: { latitude: -1, longitude } },
+      ],
+    });
+    const given = [landing(20), landing(30)];
+    const overlay: TelemetryOverlay = {
+      mode: "planning",
+      topics: ["vessel"],
+      client: fixture.client,
+      store: fixture.store,
+      runs: () => given,
+    };
+    let placed = 0;
+    const project = (lat: number, lon: number) => {
+      placed++;
+      return { x: lon, y: -lat };
+    };
+    const tree = () => (
+      <fixture.Provider>
+        <TelemetryOverlayProvider overlay={overlay}>
+          <TrackAnnotations project={project} period={360} />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>
+    );
+    const view = render(tree());
+    expect(placed).toBeGreaterThan(0);
+    const before = placed;
+    view.rerender(tree());
+    expect(placed).toBe(before);
+  });
+});
