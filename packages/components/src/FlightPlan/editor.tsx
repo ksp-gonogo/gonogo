@@ -1034,10 +1034,10 @@ function sameData(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
+/* The flight a row is handed is read only for the step being flown, which an editor row never is, so it does not decide whether the row draws again. */
 function sameRow(a: PlannedRowProps, b: PlannedRowProps): boolean {
   return (
     a.index === b.index &&
-    a.live === b.live &&
     a.named === b.named &&
     a.editable === b.editable &&
     a.removable === b.removable &&

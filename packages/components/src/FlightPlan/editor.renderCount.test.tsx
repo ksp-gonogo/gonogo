@@ -72,13 +72,13 @@ const scoredAgain = (): ScoredPlan => ({
 });
 
 describe("a step row in the plan editor", () => {
-  it("is not drawn again when the plan around it is scored again to the same figures", async () => {
+  it("is not drawn again when the plan around it is scored again to the same figures and the flight read again", async () => {
     savePlan(PLAN);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     const tree = (scored: ScoredPlan) => (
       <fixture.Provider>
         <ModalProvider>
-          <PlanEditor plan={PLAN} scored={scored} live={LIVE} />
+          <PlanEditor plan={PLAN} scored={scored} live={{ ...LIVE }} />
         </ModalProvider>
       </fixture.Provider>
     );
