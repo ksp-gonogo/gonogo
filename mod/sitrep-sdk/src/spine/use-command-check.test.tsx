@@ -231,3 +231,135 @@ describe("useCommand(...).check answered with advice", () => {
     expect(screen.getByText("blocked")).toBeTruthy();
   });
 });
+
+describe("useCommand(...).check across a rollout", () => {
+  const ARGS = {
+    shipName: "WAC-Corporal",
+    facility: "VAB",
+    site: "LaunchPad",
+    crew: [],
+  } as never;
+
+  function reply(outcome: GateOutcome, detail = "") {
+    return { success: true, payload: { outcome, detail } };
+  }
+
+  /** A report as the engine publishes it: the craft is listed while it refuses and absent once it passes. */
+  function report(detail?: string) {
+    return {
+      gates: [
+        {
+          command: "ksp.launch",
+          verdict: { outcome: GateOutcome.Abstain, detail: "" },
+          itemSets: [
+            {
+              argument: "shipName",
+              items: detail
+                ? [
+                    {
+                      value: "WAC-Corporal",
+                      verdict: { outcome: GateOutcome.Fail, detail },
+                    },
+                  ]
+                : [],
+            },
+          ],
+        },
+      ],
+      channels: [],
+    };
+  }
+
+  function RolloutProbe() {
+    const launch = useCommand("ksp.launch", { rail: false });
+    const { check } = launch;
+    // biome-ignore lint/correctness/useExhaustiveDependencies: mount is the trigger
+    useEffect(() => void check?.(ARGS), [check]);
+    const gate = launch.gateFor(ARGS);
+    return <p>{gate?.blocked ? `blocked: ${gate.detail}` : "live"}</p>;
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("clears a refusal once the craft has been rolled out and the engine stops listing it", async () => {
+    vi.useFakeTimers();
+    const transport = new StubTransport();
+    const client = new TelemetryClient(transport);
+    const replies = [
+      reply(GateOutcome.Fail, "in the warehouse and not rolled out"),
+      reply(GateOutcome.Pass),
+    ];
+    const dispatch = vi.spyOn(client, "dispatch").mockImplementation(
+      () =>
+        ({
+          requestId: "r",
+          result: Promise.resolve(replies.shift() ?? reply(GateOutcome.Pass)),
+        }) as never,
+    );
+    render(
+      <TelemetryProvider client={client}>
+        <RolloutProbe />
+      </TelemetryProvider>,
+    );
+
+    await act(async () => {
+      transport.emit("system.uplink.gates", report("not rolled out"));
+      await vi.advanceTimersByTimeAsync(GATE_CHECK_DEBOUNCE_MS);
+    });
+    expect(screen.getByText("blocked: not rolled out")).toBeTruthy();
+
+    await act(async () => {
+      transport.emit("system.uplink.gates", report("still rolling out"));
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(screen.getByText("blocked: still rolling out")).toBeTruthy();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      transport.emit("system.uplink.gates", report());
+    });
+    expect(
+      screen.getByText("blocked: in the warehouse and not rolled out"),
+    ).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GATE_CHECK_DEBOUNCE_MS);
+    });
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("live")).toBeTruthy();
+  });
+
+  it("does not ask again while the report still names the craft", async () => {
+    vi.useFakeTimers();
+    const transport = new StubTransport();
+    const client = new TelemetryClient(transport);
+    const dispatch = vi.spyOn(client, "dispatch").mockImplementation(
+      () =>
+        ({
+          requestId: "r",
+          result: Promise.resolve(reply(GateOutcome.Fail, "not rolled out")),
+        }) as never,
+    );
+    render(
+      <TelemetryProvider client={client}>
+        <RolloutProbe />
+      </TelemetryProvider>,
+    );
+
+    await act(async () => {
+      transport.emit("system.uplink.gates", report("not rolled out"));
+      await vi.advanceTimersByTimeAsync(GATE_CHECK_DEBOUNCE_MS);
+    });
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        transport.emit("system.uplink.gates", report("not rolled out"));
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+    }
+
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+});

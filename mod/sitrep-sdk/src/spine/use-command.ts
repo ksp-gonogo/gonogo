@@ -672,6 +672,7 @@ export function useCommand(
   const [checked, setChecked] = useState<
     | {
         key: string;
+        args: unknown;
         status: CommandGateStatus;
         report: CommandGateReport | undefined;
       }
@@ -764,6 +765,7 @@ export function useCommand(
                 status
                   ? {
                       key: gateCheckKey(args),
+                      args,
                       status,
                       report: gateReportRef.current,
                     }
@@ -776,6 +778,26 @@ export function useCommand(
     },
     [client, command, vantage],
   );
+  /*
+   * The engine publishes an item's verdict only while it refuses, so a craft
+   * that has since become launchable simply leaves the report and nothing
+   * supersedes the refusal the last check drew. The report dropping an item it
+   * named before is the signal that the refusal is stale, and the mod is asked
+   * once more about that call. Skipped when another ask has started since, so a
+   * new choice is never replaced by a repeat of the old one.
+   */
+  const previousReportRef = useRef(gateReport);
+  useEffect(() => {
+    const previous = previousReportRef.current;
+    previousReportRef.current = gateReport;
+    if (!checked?.status.blocked || previous === gateReport) return;
+    if (
+      hasItemVerdict(previous, command, checked.args) &&
+      !hasItemVerdict(gateReport, command, checked.args)
+    ) {
+      void check(checked.args);
+    }
+  }, [checked, gateReport, command, check]);
   // An answer is about one command from one centre, and a pending ask is about the same.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the identity of the asker is the trigger
   useEffect(() => {
