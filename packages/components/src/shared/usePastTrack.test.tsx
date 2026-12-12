@@ -88,6 +88,45 @@ describe("usePastTrack", () => {
     expect(budget.windowTotal()).toBe(0);
   });
 
+  /* At high warp the osculating angles move by more than the frame tolerance every frame, so a drifting frame must not make every frame solve the whole window again. */
+  it("solves the window at most once per new sample while the frame drifts every frame", async () => {
+    const budget = PerfBudget.getAll().find((b) =>
+      b.name.startsWith("usePastTrack"),
+    );
+    if (!budget) throw new Error("the usePastTrack budget is not registered");
+    const { fixture, view } = mount();
+    for (let t = NOW - WINDOW - 10; t <= NOW + 5; t += 5) deliver(fixture, t);
+    act(() => fixture.scrubTo(NOW));
+    const inWindow = trail.length;
+    expect(inWindow).toBeGreaterThan(40);
+    budget.reset();
+    for (let i = 1; i <= 60; i++) {
+      view.rerender(
+        <fixture.Provider>
+          <Probe frame={{ ...orbit, argPe: orbit.argPe + i * 5e-3 }} />
+        </fixture.Provider>,
+      );
+    }
+    expect(budget.windowTotal()).toBe(0);
+    const frameAfter = { ...orbit, argPe: orbit.argPe + 60 * 5e-3 };
+    for (let i = 1; i <= 3; i++) {
+      act(() => deliver(fixture, NOW + 5 + i * 5));
+      for (let j = 1; j <= 20; j++) {
+        view.rerender(
+          <fixture.Provider>
+            <Probe
+              frame={{
+                ...frameAfter,
+                argPe: frameAfter.argPe + (i * 20 + j) * 5e-3,
+              }}
+            />
+          </fixture.Provider>,
+        );
+      }
+    }
+    expect(budget.windowTotal()).toBeLessThanOrEqual(3 * (inWindow + 1));
+  });
+
   it("draws the same trail pastTrack does over the same samples, through a tombstone and a change of body", async () => {
     const { fixture } = mount();
     for (let t = NOW - WINDOW; t <= NOW; t += 10) {

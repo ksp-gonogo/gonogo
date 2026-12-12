@@ -100,7 +100,22 @@ export function usePastTrack(
     );
     if (!samples) return [];
     let cache = solved.current;
-    if (cache === null || !sameFrame(cache.frame, frame)) {
+    /*
+     * A drifting frame re-places every held point, and at high warp the angles
+     * leave the tolerance on every frame, so re-placing on each one would solve
+     * the window once per frame. The held points are left where they are until
+     * a sample arrives that has to be placed anyway, which bounds the work by
+     * the rate samples arrive at. A change of body cannot wait: points placed
+     * against another body are in a different frame altogether.
+     */
+    const newest = samples[samples.length - 1]?.payload as object | null;
+    const arrived =
+      cache === null || (newest != null && !cache.bySample.has(newest));
+    if (
+      cache === null ||
+      cache.frame.body !== frame.body ||
+      (arrived && !sameFrame(cache.frame, frame))
+    ) {
       cache = { frame, bySample: new WeakMap(), last: [] };
       solved.current = cache;
     }
