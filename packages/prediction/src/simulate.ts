@@ -2042,6 +2042,7 @@ async function flyOnce(
     for (const opened of live.updateParachutes(
       pressureAtm,
       here.altitude - floor(),
+      verticalSpeed <= 0,
     ))
       parachutes.push({
         t,
