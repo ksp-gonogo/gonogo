@@ -48,12 +48,14 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import {
   type ReactNode,
+  useContext,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useBodyName } from "../shared/useBodyName";
 import { aboardProgram } from "./aboardProgram";
 import { EditActionGroup } from "./actionGroupEditor";
@@ -63,6 +65,7 @@ import { EditManeuver } from "./maneuver";
 import { useContractObjectives, useObjectiveChecks } from "./objectiveChecks";
 import { manualStepForObjective, type PlanObjective } from "./objectives";
 import { usePlanPhases } from "./phases";
+import { PlanPinnedSlotContext } from "./pinnedSlot";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { PlannedStepCard } from "./plannedStep";
 import { updatePlan } from "./planStore";
@@ -436,6 +439,7 @@ export function PlanEditor({
   const phases = usePlanPhases(shown, { unmet: true });
   const checks = useObjectiveChecks(plan);
   const objectives = offeredObjectives(useContractObjectives(), plan.steps);
+  const pinnedSlot = useContext(PlanPinnedSlotContext);
   const pinned = scored.steps.filter((s) => s.step.pinned !== undefined).length;
   const movable = scored.steps.length - pinned;
   /* Opens a step's dialog, with the controls that move it under what the dialog holds. */
@@ -447,6 +451,26 @@ export function PlanEditor({
       </Stack>,
       { title },
     );
+  /* Pinned under the pane's scroller when there is one, closed until opened, so at the pane's smallest height it is the one row. */
+  const addStep = (
+    <AddStep
+      kinds={kinds}
+      objectives={objectives}
+      pinned={pinnedSlot !== null}
+      onAdd={(k) =>
+        updatePlan(plan.id, (p) => ({
+          ...p,
+          steps: [
+            ...p.steps,
+            newStep(k, freshStepId(p, k.id), p.steps, launchBody),
+          ],
+        }))
+      }
+      onAddObjective={(o, step) =>
+        updatePlan(plan.id, (p) => addObjectiveStep(p, o, step))
+      }
+    />
+  );
   return (
     <Stack gap="related-compact">
       <StepList
@@ -541,22 +565,7 @@ export function PlanEditor({
           );
         }}
       </StepList>
-      <AddStep
-        kinds={kinds}
-        objectives={objectives}
-        onAdd={(k) =>
-          updatePlan(plan.id, (p) => ({
-            ...p,
-            steps: [
-              ...p.steps,
-              newStep(k, freshStepId(p, k.id), p.steps, launchBody),
-            ],
-          }))
-        }
-        onAddObjective={(o, step) =>
-          updatePlan(plan.id, (p) => addObjectiveStep(p, o, step))
-        }
-      />
+      {pinnedSlot ? createPortal(addStep, pinnedSlot) : addStep}
     </Stack>
   );
 }
@@ -569,10 +578,13 @@ export function PlanEditor({
 export function AddStep({
   kinds,
   objectives,
+  pinned = false,
   onAdd,
   onAddObjective,
 }: {
   kinds: readonly PlanStepKind[];
+  /** Whether it sits in its own pinned section, where it starts closed unless this screen last left it open. */
+  pinned?: boolean;
   /** The contract and mission objectives that have a step to add, each with that step. */
   objectives: ReadonlyArray<{
     objective: PlanObjective;
@@ -650,7 +662,7 @@ export function AddStep({
         label="Add step"
         variant="inline"
         panelHeight="auto"
-        defaultOpen={addStepOpen()}
+        defaultOpen={addStepOpen(pinned)}
       >
         <GroupedFilterList
           groups={groups}
@@ -667,12 +679,13 @@ export function AddStep({
 /* Where this screen keeps whether Add step was left open. */
 const ADD_STEP_OPEN_KEY = "gonogo.flightPlan.addStepOpen";
 
-/** Whether this screen last left Add step open, which it is until it is closed. */
-function addStepOpen(): boolean {
+/** Whether this screen last left Add step open, which it is until it is closed unless it is pinned and has never been opened. */
+function addStepOpen(pinned: boolean): boolean {
   try {
-    return globalThis.localStorage?.getItem(ADD_STEP_OPEN_KEY) !== "0";
+    const kept = globalThis.localStorage?.getItem(ADD_STEP_OPEN_KEY);
+    return pinned ? kept === "1" : kept !== "0";
   } catch {
-    return true;
+    return !pinned;
   }
 }
 
