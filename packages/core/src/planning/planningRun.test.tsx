@@ -81,6 +81,7 @@ import {
   setPlanningPublishSpacingForTests,
   setPlanningSettleForTests,
   setPlanningSteps,
+  setPlanningSweptSpacingForTests,
   setPredictionClient,
   setTerrainSource,
   settleBurns,
@@ -717,6 +718,69 @@ describe("the planning mode's source", () => {
     expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
     expect(client.asked).toBe(1);
     await sweptThrough();
+  });
+
+  it("publishes the sweeps of the drawn runs together, not the whole result again for each", async () => {
+    host = started();
+    const client = inThread();
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    render(<Screen />);
+    const wire = editorWire();
+    wire.parts.parts[0].modules = [
+      ...wire.parts.parts[0].modules,
+      "ModuleDataTransmitter",
+    ];
+    const radius = Number(kerbin().bodies[0].radius);
+    await flown(client, () => {
+      host?.say("trackingStation.bodies", kerbinAboutTheSun());
+      host?.say("comms.occlusion", {
+        modelId: "commnet",
+        modelName: "CommNet",
+        bodies: [
+          {
+            index: 1,
+            name: "Kerbin",
+            radiusMeters: radius,
+            hasAtmosphere: true,
+            occludingRadiusMeters: radius * 0.75,
+          },
+        ],
+      });
+      host?.say("editor.craft", wire.craft);
+      host?.say("editor.parts", wire.parts);
+      host?.say("editor.launch", wire.launch);
+      host?.say("editor.physics", wire.physics);
+    });
+    await sweptThrough();
+    const before = { published: host.published.length, swept: sweeper.asked() };
+    /* Longer than the sweeps take on any machine, so only the last sweep back says the drawn runs. */
+    setPlanningSweptSpacingForTests(60_000);
+    await act(async () => {
+      host?.say("comms.groundStations", {
+        stations: [
+          {
+            id: "ksc",
+            name: "KSC",
+            bodyName: wire.launch.bodyName,
+            latitude: -0.1,
+            longitude: -74.5,
+            altitude: 0,
+          },
+        ],
+      });
+    });
+    await sweptThrough();
+    /* The run the tiles read and every drawn run are swept, each answered in its own turn of the page. */
+    const swept = sweeper.asked() - before.swept;
+    expect(swept).toBeGreaterThan(10);
+    /* One publish for the stations heard, one for how the launch body turns, one for the contacts of the run the tiles read, and one for the drawn runs' sweeps together. */
+    expect(host.published.length - before.published).toBe(4);
+    const last = host.published.at(-1);
+    expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
+    expect(last?.runs?.length).toBeGreaterThan(10);
+    setPlanningSweptSpacingForTests(undefined);
   });
 
   it("asks how the launch body turns once for the run it reads and once for every drawn run, not once for each batch", async () => {

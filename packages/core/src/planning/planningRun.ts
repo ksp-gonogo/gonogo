@@ -2073,6 +2073,15 @@ const PLANNING_MODE = "planning";
 /** What planning mode last published, which the next round marks as superseded while it flies. */
 let onShow: ModeSourceOutput | undefined;
 
+/** The least time, in milliseconds, between two publishes of drawn runs' contact sweeps while more are awaited. */
+const SWEPT_SAY_SPACING_MS = 100;
+let sweptSaySpacingMs = SWEPT_SAY_SPACING_MS;
+
+/** Sets the least time between two publishes of drawn runs' contact sweeps while more are awaited, for a test. `undefined` puts back the usual one. */
+export function setPlanningSweptSpacingForTests(ms: number | undefined): void {
+  sweptSaySpacingMs = ms ?? SWEPT_SAY_SPACING_MS;
+}
+
 /** The least time, in milliseconds, between two publishes of a result still forming. */
 const PLANNING_PUBLISH_SPACING_MS = 1000;
 let publishSpacingMs = PLANNING_PUBLISH_SPACING_MS;
@@ -2502,9 +2511,28 @@ function newRound(of: RoundOf) {
                 payload: { oneWaySeconds: d.seconds },
               })),
             ];
-      resay?.();
+      sweptSay(reading);
     });
     return found;
+  };
+  /*
+   * Each sweep is answered in its own turn of the page, and saying the result
+   * again publishes all of it. The run the tiles read is said at once. The
+   * drawn runs' sweeps are said together: when the last one awaited is back,
+   * and meanwhile no more often than {@link SWEPT_SAY_SPACING_MS}.
+   */
+  let sweptDue: ReturnType<typeof setTimeout> | undefined;
+  const sweptSay = (reading: boolean) => {
+    if (!reading && awaited.size > 0) {
+      sweptDue ??= setTimeout(() => {
+        sweptDue = undefined;
+        if (!sweepsEnded) resay?.();
+      }, sweptSaySpacingMs);
+      return;
+    }
+    clearTimeout(sweptDue);
+    sweptDue = undefined;
+    resay?.();
   };
   /* The contacts of a world that names why it has none, which asks no comms model and is made here. */
   const unswept = new WeakMap<
@@ -3427,6 +3455,7 @@ function newRound(of: RoundOf) {
       stopSpacing();
       if (onSwept === relink) onSwept = undefined;
       sweepsEnded = true;
+      clearTimeout(sweptDue);
       sweepRound?.end();
       flying.cancel();
     };

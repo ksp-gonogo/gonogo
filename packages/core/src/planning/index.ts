@@ -111,6 +111,7 @@ export {
   setPlanningPublishSpacingForTests,
   setPlanningSettleForTests,
   setPlanningSteps,
+  setPlanningSweptSpacingForTests,
   setPredictionClient,
   setTerrainSource,
   startPlanningRunner,
