@@ -1,6 +1,11 @@
 import type { PlanningContacts } from "@ksp-gonogo/core";
+import { render } from "@ksp-gonogo/sitrep-sdk/testing";
 import { describe, expect, it } from "vitest";
-import { contactsReason, outOfContactLabel } from "./commsSection";
+import {
+  ContactFigures,
+  contactsReason,
+  outOfContactLabel,
+} from "./commsSection";
 import { relayNotice } from "./relayNotice";
 
 const contacts = (state: PlanningContacts["state"]): PlanningContacts => ({
@@ -72,5 +77,25 @@ describe("the Planning Comms section", () => {
     expect(
       outOfContactLabel(contacts("no-antenna"), { from: 0, to: 90 }),
     ).toBeUndefined();
+  });
+});
+
+describe("the Comms section's figures", () => {
+  const written = (figures: Partial<PlanningContacts>) =>
+    render(<ContactFigures contacts={{ ...contacts("ready"), ...figures }} />)
+      .container.textContent ?? "";
+
+  it("are not zeros for a flight none of which has been swept", () => {
+    expect(written({})).not.toMatch(/0/);
+  });
+
+  it("are not zeros where the unknown stretches leave a rounding remainder", () => {
+    expect(
+      written({ coveredSeconds: 1e-9, notKnown: [{ from: 0, to: 600 }] }),
+    ).not.toMatch(/0/);
+  });
+
+  it("are written where the flight is known and never in contact", () => {
+    expect(written({ coveredSeconds: 600, lossCount: 1 })).toContain("0s");
   });
 });

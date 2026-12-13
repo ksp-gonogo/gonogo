@@ -238,6 +238,41 @@ function ContactCharts({
 }
 
 /**
+ * How long the predicted flight is in contact, the longest stretch out of it
+ * and the number of losses, each a dash while no part of the flight is known.
+ */
+export function ContactFigures({ contacts }: { contacts: PlanningContacts }) {
+  const someUnknown = (contacts.notKnown?.length ?? 0) > 0;
+  /* Under a second of known flight is none: it writes as 0s, and taking the unknown stretches from the whole can leave a rounding remainder. */
+  const nothingKnown = contacts.coveredSeconds < 1;
+  return (
+    <DataLineGroup>
+      <DataLine label="In contact" aligned>
+        {nothingKnown ? (
+          <NullValue />
+        ) : (
+          <>
+            <Unit value={value("s", contacts.contactSeconds)} /> of{" "}
+            <Unit value={value("s", contacts.coveredSeconds)} />
+            {someUnknown ? " known" : null}
+          </>
+        )}
+      </DataLine>
+      <DataLine label="Longest gap" aligned>
+        {nothingKnown ? (
+          <NullValue />
+        ) : (
+          <Unit value={value("s", contacts.longestGapSeconds)} />
+        )}
+      </DataLine>
+      <DataLine label="Losses of signal" aligned>
+        {nothingKnown ? <NullValue /> : contacts.lossCount}
+      </DataLine>
+    </DataLineGroup>
+  );
+}
+
+/**
  * The Comms section of the Planning pane: how long the predicted flight is in
  * contact with a ground station, drawn along the flight for all stations and
  * for each, the longest stretch out of contact, the number of times contact is
@@ -264,34 +299,10 @@ function CommsSectionBody() {
     [...contacts.stations, ...contacts.relays].map((st) => st.name),
   );
   const delay = contacts.maxDelaySeconds;
-  const someUnknown = (contacts.notKnown?.length ?? 0) > 0;
-  const nothingKnown = someUnknown && contacts.coveredSeconds <= 0;
   return (
     <Stack gap="related-compact">
       {series ? <ContactCharts series={series} gutter={gutter} /> : null}
-      <DataLineGroup>
-        <DataLine label="In contact" aligned>
-          {nothingKnown ? (
-            <NullValue />
-          ) : (
-            <>
-              <Unit value={value("s", contacts.contactSeconds)} /> of{" "}
-              <Unit value={value("s", contacts.coveredSeconds)} />
-              {someUnknown ? " known" : null}
-            </>
-          )}
-        </DataLine>
-        <DataLine label="Longest gap" aligned>
-          {nothingKnown ? (
-            <NullValue />
-          ) : (
-            <Unit value={value("s", contacts.longestGapSeconds)} />
-          )}
-        </DataLine>
-        <DataLine label="Losses of signal" aligned>
-          {nothingKnown ? <NullValue /> : contacts.lossCount}
-        </DataLine>
-      </DataLineGroup>
+      <ContactFigures contacts={contacts} />
       {delay !== undefined && delay > DELAY_SHOWN_ABOVE_SECONDS ? (
         <PlanFigures category={CATEGORY} yGutter={gutter} />
       ) : null}
