@@ -5,6 +5,7 @@ import {
   type ModSettingsModel,
   observedAt,
   PerfBudget,
+  type Reading,
   type TopicCurrency,
   type TopicId,
   topicReading,
@@ -44,6 +45,7 @@ import {
   type DomainAvailabilityStore,
   useDomainAvailabilityStore,
 } from "./domainAvailability";
+import { heldGradeOf, heldMarking } from "./readingCurrency";
 import type { Store } from "./store/createStore";
 import { useWidgetMeta } from "./WidgetMetaContext";
 
@@ -102,11 +104,39 @@ function getContributionsForSlotCached(slot: string): AnyContribution[] {
   return cached;
 }
 
+/** True for a value that is a Topic's reading rather than a row's own data. */
+function isReading(x: unknown): x is Reading<unknown> {
+  return (
+    typeof x === "object" && x !== null && "state" in x && "reckoning" in x
+  );
+}
+
+/**
+ * True when two readings carried on a row mark it the same way. A row draws its
+ * reading only as a held or modelled mark, so a newer sample that is still
+ * current changes nothing on screen.
+ */
+function sameReadingMark(a: unknown, b: unknown): boolean {
+  if (!isReading(a) || !isReading(b)) return false;
+  const markA = heldMarking(a);
+  const markB = heldMarking(b);
+  return (
+    heldGradeOf(a) === heldGradeOf(b) &&
+    markA?.kind === markB?.kind &&
+    markA?.caption === markB?.caption &&
+    sameInstant(
+      a.state === "held" ? a.asOfUt : undefined,
+      b.state === "held" ? b.asOfUt : undefined,
+    )
+  );
+}
+
 /**
  * True when the two entries carry the same value: the same reference, or two
- * objects shallow-equal over their own keys. Reference equality alone would
- * never hold, since the aggregation stamps provenance onto a fresh row every
- * frame. Shallow, because the rows are flat.
+ * objects shallow-equal over their own keys, where two readings are equal if
+ * they mark the row the same way. Reference equality alone would never hold,
+ * since the aggregation stamps provenance onto a fresh row every frame. Shallow,
+ * because the rows are flat.
  */
 function entryUnchanged(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -116,12 +146,9 @@ function entryUnchanged(a: unknown, b: unknown): boolean {
   const aKeys = Object.keys(a);
   if (aKeys.length !== Object.keys(b).length) return false;
   for (const key of aKeys) {
-    if (
-      !Object.is(
-        (a as Record<string, unknown>)[key],
-        (b as Record<string, unknown>)[key],
-      )
-    ) {
+    const before = (a as Record<string, unknown>)[key];
+    const after = (b as Record<string, unknown>)[key];
+    if (!Object.is(before, after) && !sameReadingMark(before, after)) {
       return false;
     }
   }

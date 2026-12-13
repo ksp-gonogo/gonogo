@@ -1,4 +1,5 @@
 import {
+  type Reading,
   type TopicCurrency,
   topicReading,
   value,
@@ -25,7 +26,9 @@ import { WidgetMetaContext } from "./WidgetMetaContext";
 
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface ContributionRegistry {
-    "topic-reading-probe.rows": { entry: { label: string } };
+    "topic-reading-probe.rows": {
+      entry: { label: string; held?: Reading<unknown> };
+    };
   }
 }
 
@@ -36,6 +39,15 @@ function Probe() {
     label: string;
   }[];
   return <output>{entries.map((e) => e.label).join("|")}</output>;
+}
+
+/** Each distinct entry list the slot has held, oldest first. */
+const writes: (readonly unknown[])[] = [];
+
+function WriteProbe() {
+  const entries = useContributionsBySlotId(SLOT) as readonly unknown[];
+  if (writes.at(-1) !== entries) writes.push(entries);
+  return null;
 }
 
 function mount() {
@@ -50,6 +62,7 @@ function mount() {
       >
         <ContributionsProvider>
           <Probe />
+          <WriteProbe />
         </ContributionsProvider>
       </WidgetMetaContext.Provider>
     </stream.Provider>,
@@ -60,6 +73,7 @@ function mount() {
 // beforeEach, never afterEach: clearing while the previous test's tree is still mounted notifies SlotAggregator's subscription outside act()
 beforeEach(() => {
   clearContributions();
+  writes.length = 0;
 });
 
 describe("a contribution's Topic dep", () => {
@@ -91,6 +105,39 @@ describe("a contribution's Topic dep", () => {
 
     act(() => stopArriving(stream));
     expect(screen.getByRole("status")).toHaveTextContent("held:true");
+  });
+
+  it("does not rewrite rows that carry their reading while it stays current and they draw the same", () => {
+    registerContribution({
+      id: "carries-reading",
+      contributes: SLOT,
+      deps: ["crash.hasRecent"],
+      compute: (topics) => {
+        const reading = topics["crash.hasRecent"];
+        return reading.state === "observed" || reading.state === "held"
+          ? [{ label: String(reading.value.recent), held: reading }]
+          : [];
+      },
+    });
+    const stream = mount();
+    const arrive = (recent: boolean) =>
+      act(() => {
+        stream.emit("crash.hasRecent", { recent });
+        stream.store.beginFrame();
+      });
+    arrive(true);
+    const afterFirst = writes.length;
+
+    for (let i = 0; i < 40; i++) arrive(true);
+    expect(writes.length).toBe(afterFirst);
+
+    arrive(false);
+    expect(writes.length).toBe(afterFirst + 1);
+
+    act(() => stopArriving(stream));
+    const rows = writes.at(-1) as readonly { held?: Reading<unknown> }[];
+    expect(writes.length).toBe(afterFirst + 2);
+    expect(rows[0]?.held?.state).toBe("held");
   });
 
   it("receives a never-arrived reading for each declared Topic when no store is mounted", () => {
