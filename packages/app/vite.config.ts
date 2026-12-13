@@ -295,6 +295,18 @@ const versionMeta = (): PluginOption => ({
   },
 });
 
+/**
+ * Lets styled-components add rules through the browser's rule list in a built page. It otherwise
+ * adds each rule as a text node of its own, which costs several times as long when a layout
+ * mounts, because it only chooses the rule list for itself where `process` exists and a built page
+ * has none. The dev server keeps the text nodes, which the browser's style inspector can edit.
+ */
+const fastStyleInsertion = (): PluginOption => ({
+  name: "gonogo-fast-style-insertion",
+  apply: "build",
+  config: () => ({ define: { SC_DISABLE_SPEEDY: "false" } }),
+});
+
 export default defineConfig({
   plugins: [
     /*
@@ -318,6 +330,7 @@ export default defineConfig({
       appVersion: pkg.version,
     }),
     spaFallback(),
+    fastStyleInsertion(),
   ],
   resolve: { alias: workspaceAlias },
   build: {
