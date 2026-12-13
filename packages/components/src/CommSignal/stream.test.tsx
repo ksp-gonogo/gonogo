@@ -489,7 +489,7 @@ describe("CommSignal: genuinely runs off the stream", () => {
         meta: { source: "vessel:probe" },
       });
     });
-    expect(await screen.findByText("ProbeFull")).toBeTruthy();
+    expect(await screen.findByText("Full (probe core)")).toBeTruthy();
 
     act(() => {
       fixture.emit("comms.delay", {
@@ -498,7 +498,9 @@ describe("CommSignal: genuinely runs off the stream", () => {
       });
       fixture.emit("comms.link", { connected: false });
     });
-    await waitFor(() => expect(screen.queryByText("ProbeFull")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText("Full (probe core)")).toBeNull(),
+    );
   });
 
   it("stays on the hop-count hint (not the full chain) at the registered default size", async () => {

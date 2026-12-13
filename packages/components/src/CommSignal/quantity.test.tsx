@@ -20,7 +20,7 @@ function mount() {
 }
 
 describe("CommSignal says which quantity the strength is", () => {
-  it("names the ladder position of the strength sent to the command centre", async () => {
+  it("says what the strength is graded by, for the strength sent to the command centre", async () => {
     const { fixture, container } = mount();
 
     act(() => {
@@ -39,7 +39,7 @@ describe("CommSignal says which quantity the strength is", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByText("Data-rate ladder position")).toBeTruthy(),
+      expect(screen.getByText("Graded by data rate")).toBeTruthy(),
     );
     expect(screen.queryByText(/range left/)).toBeNull();
     await expectNoA11yViolations(container);
@@ -63,7 +63,7 @@ describe("CommSignal says which quantity the strength is", () => {
           el.getAttribute("data-tooltip"),
         ),
       ).toContain(
-        "The craft's own radio reports 60% (data-rate ladder position), on the route it was using. The strength of the active route has not arrived yet",
+        "The craft's own radio reports 60% (graded by data rate), on the route it was using. The strength of the active route has not arrived yet",
       ),
     );
   });
@@ -114,7 +114,7 @@ describe("describeQuantity", () => {
   it("words only the quantities the headline figure does not already say", () => {
     expect(describeQuantity(SignalQuantity.RangeFraction)).toBeNull();
     expect(describeQuantity(SignalQuantity.DataRateHeadroom)).toBe(
-      "Data-rate ladder position",
+      "Graded by data rate",
     );
     expect(describeQuantity(SignalQuantity.NoModel)).toBe("Not modelled");
     expect(describeQuantity(SignalQuantity.Unknown)).toBeNull();

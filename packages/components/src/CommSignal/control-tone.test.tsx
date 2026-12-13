@@ -29,19 +29,29 @@ type Tone = keyof typeof BAR_FILL;
 
 // `Unknown` (11) carries no verdict, so it reads neutral rather than lost.
 
-const CASES: ReadonlyArray<{ ordinal: number; name: string; tone: Tone }> = [
-  { ordinal: 0, name: "None", tone: "lost" },
-  { ordinal: 1, name: "Probe", tone: "ok" },
-  { ordinal: 2, name: "Kerbal", tone: "ok" },
-  { ordinal: 3, name: "Partial", tone: "warn" },
-  { ordinal: 4, name: "Full", tone: "ok" },
-  { ordinal: 5, name: "ProbeNone", tone: "lost" },
-  { ordinal: 6, name: "ProbePartial", tone: "warn" },
-  { ordinal: 7, name: "ProbeFull", tone: "ok" },
-  { ordinal: 8, name: "KerbalNone", tone: "lost" },
-  { ordinal: 9, name: "KerbalPartial", tone: "warn" },
-  { ordinal: 10, name: "KerbalFull", tone: "ok" },
-  { ordinal: 11, name: "Unknown", tone: "neutral" },
+const CASES: ReadonlyArray<{
+  ordinal: number;
+  name: string;
+  words: string;
+  tone: Tone;
+}> = [
+  { ordinal: 0, name: "None", words: "None", tone: "lost" },
+  { ordinal: 1, name: "Probe", words: "Probe core", tone: "ok" },
+  { ordinal: 2, name: "Kerbal", words: "Crew", tone: "ok" },
+  { ordinal: 3, name: "Partial", words: "Partial", tone: "warn" },
+  { ordinal: 4, name: "Full", words: "Full", tone: "ok" },
+  { ordinal: 5, name: "ProbeNone", words: "None (probe core)", tone: "lost" },
+  {
+    ordinal: 6,
+    name: "ProbePartial",
+    words: "Partial (probe core)",
+    tone: "warn",
+  },
+  { ordinal: 7, name: "ProbeFull", words: "Full (probe core)", tone: "ok" },
+  { ordinal: 8, name: "KerbalNone", words: "None (crew)", tone: "lost" },
+  { ordinal: 9, name: "KerbalPartial", words: "Partial (crew)", tone: "warn" },
+  { ordinal: 10, name: "KerbalFull", words: "Full (crew)", tone: "ok" },
+  { ordinal: 11, name: "Unknown", words: "Unknown", tone: "neutral" },
 ];
 
 const renderedTrees: Array<() => void> = [];
@@ -90,7 +100,7 @@ afterEach(() => {
 });
 
 describe("CommSignal control tone", () => {
-  for (const { ordinal, name, tone } of CASES) {
+  for (const { ordinal, name, words, tone } of CASES) {
     it(`paints ${name} (${ordinal}) as ${tone} in both the bars and the Control row`, async () => {
       const fixture = newFixture();
       renderComm(fixture);
@@ -105,7 +115,7 @@ describe("CommSignal control tone", () => {
         fixture.emit("comms.signal", { strength: 0.82, modelled: false });
       });
 
-      await waitFor(() => expect(controlValueCell()).toHaveTextContent(name));
+      await waitFor(() => expect(controlValueCell()).toHaveTextContent(words));
 
       // Soft, so one run names both surfaces that got it wrong.
       expect.soft(controlValueStyle()).toContain(TEXT_COLOR[tone]);

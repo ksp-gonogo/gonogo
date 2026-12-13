@@ -20,8 +20,20 @@ export function describeControl(
   return { label: controlLabel(name, state), tone: controlTone(state) };
 }
 
+/** The game's control state names that would not read as words, spelled out. */
+const CONTROL_WORDS: ReadonlyMap<string, string> = new Map([
+  ["Probe", "Probe core"],
+  ["Kerbal", "Crew"],
+  ["ProbeNone", "None (probe core)"],
+  ["ProbePartial", "Partial (probe core)"],
+  ["ProbeFull", "Full (probe core)"],
+  ["KerbalNone", "None (crew)"],
+  ["KerbalPartial", "Partial (crew)"],
+  ["KerbalFull", "Full (crew)"],
+]);
+
 function controlLabel(name: string | undefined, state: number | undefined) {
-  if (name && name.length > 0) return name;
+  if (name && name.length > 0) return CONTROL_WORDS.get(name) ?? name;
   if (state === 2) return "Full";
   if (state === 1) return "Partial";
   if (state === 0) return "None";
@@ -118,7 +130,7 @@ export function describeQuantity(
 ): string | null {
   switch (quantity) {
     case SignalQuantity.DataRateHeadroom:
-      return "Data-rate ladder position";
+      return "Graded by data rate";
     case SignalQuantity.NoModel:
       return "Not modelled";
     default:
