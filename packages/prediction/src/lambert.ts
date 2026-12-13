@@ -196,8 +196,9 @@ export function solveLambert(
 }
 
 /**
- * The hyperbolic excess speed at each end of a transfer (m/s): `departure` is
- * |v1 − vDeparture| and `arrival` is |v2 − vArrival|, where `vDeparture` and
+ * The hyperbolic excess speed at each end of a transfer (m/s): the departure
+ * speed is the transfer's first velocity less `vDeparture`, and the arrival
+ * speed its last velocity less `vArrival`, both as magnitudes. `vDeparture` and
  * `vArrival` are the origin and destination bodies' own velocities at the
  * respective UTs. Useful for costing the ejection burn and the capture burn
  * separately, as the porkchop's best cell does.
