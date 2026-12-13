@@ -83,6 +83,7 @@ const REWIND_TOLERANCE_SECONDS = 1;
 const STORAGE_KEY = "gonogo.alarms.list";
 const WARP_MARGIN_STORAGE_KEY = "gonogo.alarms.warpSafetyMargin";
 const SCET_ARMED_STORAGE_KEY = "gonogo.alarms.scetArmed";
+const ACKNOWLEDGED_STORAGE_KEY = "gonogo.alarms.acknowledged";
 
 type SnapshotListener = (snapshot: AlarmSnapshot) => void;
 type FireListener = (alarm: Alarm) => void;
@@ -385,6 +386,11 @@ export class AlarmHostService {
       },
       armedIds: new LocalStorageStore<readonly string[]>({
         key: SCET_ARMED_STORAGE_KEY,
+        defaults: [],
+        storage: this.storage,
+      }),
+      acknowledgedIds: new LocalStorageStore<readonly string[]>({
+        key: ACKNOWLEDGED_STORAGE_KEY,
         defaults: [],
         storage: this.storage,
       }),
@@ -794,6 +800,7 @@ export class AlarmHostService {
    */
   acknowledgeAlarm(id: string): void {
     if (this.foreignFires.delete(id)) {
+      this.scetBridge.acknowledged(id);
       this.emit();
       return;
     }

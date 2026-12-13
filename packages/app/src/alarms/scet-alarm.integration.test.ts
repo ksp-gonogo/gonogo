@@ -1344,6 +1344,69 @@ describe("SCET alarms", () => {
     }
   });
 
+  it("keeps its own acknowledged alarm acknowledged after a reload", async () => {
+    const session = startSession(OWLT);
+    session.emitAt(UT_START);
+    const storage = memoryStorage();
+    const make = () =>
+      new AlarmHostService(null, {
+        nowMs: () => nowMs,
+        tickIntervalMs: DT * 1000,
+        storage,
+        getOwltSeconds: () => OWLT,
+      });
+    const first = make();
+    const alarm = first.addAlarm({
+      name: "Apoapsis",
+      trigger: { kind: "time", ut: UT_START + 3 * DT, leadSeconds: 0 },
+    });
+    await run(session, UT_START + 8 * DT);
+    first.acknowledgeAlarm(alarm.id);
+    await runFrom(session, UT_START + 8 * DT, UT_START + 12 * DT);
+    expect(session.armed()).toEqual([]);
+    first.dispose();
+
+    const reloaded = make();
+    session.reconnect();
+    await runFrom(session, UT_START + 12 * DT, UT_START + 16 * DT);
+    expect(reloaded.snapshot().scetForeignFired).toBeUndefined();
+    reloaded.dispose();
+  });
+
+  it("keeps another screen's acknowledged fire acknowledged after a reload, and announces it once it is armed again", async () => {
+    const session = startSession(OWLT);
+    session.emitAt(UT_START);
+    const storage = memoryStorage();
+    const make = () =>
+      new AlarmHostService(null, {
+        nowMs: () => nowMs,
+        tickIntervalMs: DT * 1000,
+        storage,
+        getOwltSeconds: () => OWLT,
+      });
+    const first = make();
+    session.armForeign("planted-fund-target");
+    await run(session, UT_START + 2 * DT);
+    session.fireForVantage("planted-fund-target");
+    await runFrom(session, UT_START + 2 * DT, UT_START + 4 * DT);
+    first.acknowledgeAlarm("planted-fund-target");
+    first.dispose();
+
+    const reloaded = make();
+    session.reconnect();
+    await runFrom(session, UT_START + 4 * DT, UT_START + 8 * DT);
+    expect(reloaded.snapshot().scetForeignFired).toBeUndefined();
+
+    session.armForeign("planted-fund-target");
+    await runFrom(session, UT_START + 8 * DT, UT_START + 10 * DT);
+    session.fireForVantage("planted-fund-target");
+    await runFrom(session, UT_START + 10 * DT, UT_START + 12 * DT);
+    expect(reloaded.snapshot().scetForeignFired?.map((f) => f.id)).toEqual([
+      "planted-fund-target",
+    ]);
+    reloaded.dispose();
+  });
+
   it("lists an alarm it never asked for, and disarms it when told to", async () => {
     const session = startSession(OWLT);
     session.emitAt(UT_START);
