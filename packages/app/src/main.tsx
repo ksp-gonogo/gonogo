@@ -22,6 +22,7 @@ import "./notes/NotesComponent"; // app-level component: registers on import
 import App from "./App";
 import { CrashScreen } from "./CrashScreen";
 import { kspHostSeeded } from "./dataSources"; // importing it triggers all data source self-registration
+import { installLongTaskLog } from "./logs/longTaskLog";
 import { stampBootRole } from "./screens/bootIdentity";
 import { bootsWithoutDirectMod } from "./screens/route";
 import { ThemeHost } from "./theme/ThemeHost";
@@ -47,6 +48,7 @@ pageCounter().countPage();
 logger.info(`gonogo v${VERSION} (build ${BUILD_TIME})`);
 installSocketTrace();
 installGlobalErrorHooks(window, logger);
+installLongTaskLog(logger);
 
 registerStockBodies();
 

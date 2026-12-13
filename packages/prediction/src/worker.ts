@@ -16,6 +16,7 @@ import type {
   FrameSummary,
   Prediction,
   PredictionCraft,
+  PredictionEphemeris,
   PredictionInput,
   PredictionRun,
   TrackPoint,
@@ -58,42 +59,84 @@ export interface AeroRef {
   data: unknown;
 }
 
+/** A prediction asked for whole, with the craft, the plan and the settings it flies. */
+interface PredictRequest {
+  type: "predict";
+  /** Echoed on every answer to this request. */
+  id: number;
+  input: PredictionInput;
+  /** The aero model for a craft the game flies with a mod's aerodynamics, and what its registration built for this craft. */
+  aero?: AeroRef;
+  pilot?: ProviderModule;
+  /** What the pilot's registration built from the Topics it reads, handed to each run it begins. */
+  pilotSettings?: unknown;
+  /** True when the pilot's registration has a relay, so its runs are given a link to the page. */
+  relayed?: boolean;
+  /** The wait-end rules of the plan's steps, each with the module that holds it and what its registration built. */
+  waitEnds?: readonly WaitEndRef[];
+  flightSources?: readonly FlightSourceRef[];
+  /** True when the page has a propagation provider for the runs to ask. */
+  pathed?: boolean;
+  /** What the runs' sentences call whatever works out where a craft goes. */
+  orbitsBy?: string;
+  /** How many batches of drawn runs to fly after the main run. Absent flies the worker's own number. */
+  batches?: number;
+  /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
+  maxTime?: number;
+  /** Radians of true anomaly between two samples of a coast that keeps to its conic, in place of the spacing by height. Absent spaces every coast by height. */
+  coastTurn?: number;
+  /** What the worker's frame builder builds each run's frames from, for a page that holds frames in place of samples. Absent hands on every run whole. */
+  frames?: unknown;
+  /** The runs of the prediction to fly, by their own numbers, for a page that shares one prediction among workers. Absent flies them all. */
+  runs?: readonly number[];
+  /** True answers a `"partial"` as each run ends, in place of each batch. */
+  asRunsEnd?: boolean;
+  /** True answers `"track"` messages while the runs fly. */
+  tracked?: boolean;
+  /** Names the `"places"` whose bodies the input flies among, for an input sent with none of its own. */
+  places?: number;
+}
+
 /** What a page asks the prediction worker. */
 export type WorkerRequest =
-  | {
-      type: "predict";
-      /** Echoed on every answer to this request. */
-      id: number;
-      input: PredictionInput;
-      /** The aero model for a craft the game flies with a mod's aerodynamics, and what its registration built for this craft. */
-      aero?: AeroRef;
-      pilot?: ProviderModule;
-      /** What the pilot's registration built from the Topics it reads, handed to each run it begins. */
-      pilotSettings?: unknown;
-      /** True when the pilot's registration has a relay, so its runs are given a link to the page. */
-      relayed?: boolean;
-      /** The wait-end rules of the plan's steps, each with the module that holds it and what its registration built. */
-      waitEnds?: readonly WaitEndRef[];
-      flightSources?: readonly FlightSourceRef[];
-      /** True when the page has a propagation provider for the runs to ask. */
-      pathed?: boolean;
-      /** What the runs' sentences call whatever works out where a craft goes. */
-      orbitsBy?: string;
-      /** How many batches of drawn runs to fly after the main run. Absent flies the worker's own number. */
-      batches?: number;
-      /** Seconds of flight after which a run that has not ended otherwise stops as still flying. */
-      maxTime?: number;
-      /** Radians of true anomaly between two samples of a coast that keeps to its conic, in place of the spacing by height. Absent spaces every coast by height. */
-      coastTurn?: number;
-      /** What the worker's frame builder builds each run's frames from, for a page that holds frames in place of samples. Absent hands on every run whole. */
-      frames?: unknown;
-      /** The runs of the prediction to fly, by their own numbers, for a page that shares one prediction among workers. Absent flies them all. */
-      runs?: readonly number[];
-      /** True answers a `"partial"` as each run ends, in place of each batch. */
-      asRunsEnd?: boolean;
-      /** True answers `"track"` messages while the runs fly. */
-      tracked?: boolean;
-    }
+  | PredictRequest
+  | ({
+      /** The part of a prediction request that is the same for every batch of its runs, for the worker to keep until the next one. */
+      type: "hold";
+      /** Names what is held, for the `"predict-held"` requests that fly it. */
+      held: number;
+    } & Pick<
+      PredictRequest,
+      | "input"
+      | "aero"
+      | "pilot"
+      | "pilotSettings"
+      | "waitEnds"
+      | "flightSources"
+      | "frames"
+      | "places"
+    >)
+  | ({
+      /** A `"predict"` whose craft, plan and settings are the ones the `"hold"` of the same `held` gave. */
+      type: "predict-held";
+      held: number;
+    } & Omit<
+      PredictRequest,
+      | "type"
+      | "input"
+      | "aero"
+      | "pilot"
+      | "pilotSettings"
+      | "waitEnds"
+      | "flightSources"
+      | "frames"
+      | "places"
+    >)
+  | ({
+      /** The provider's places of the bodies, for the worker to keep until the next ones and fly every input that names them among. */
+      type: "places";
+      key: number;
+    } & Pick<PredictionEphemeris, "bodies" | "analyticBodies">)
   | { type: "cancel"; id: number }
   | {
       /** Asks for the craft's balance under an aero model, which only the worker can load. */
@@ -346,7 +389,8 @@ export function createRequestHandler(
   };
 
   const run = async (
-    request: Extract<WorkerRequest, { type: "predict" }>,
+    request: PredictRequest,
+    restored?: { ask: unknown },
   ): Promise<void> => {
     const { id } = request;
     try {
@@ -403,9 +447,10 @@ export function createRequestHandler(
       };
       /* The ask crossed a structured clone, which strips each value of its methods. */
       const frames =
-        request.frames === undefined
+        restored ??
+        (request.frames === undefined
           ? undefined
-          : { ask: hydratePayload(request.frames) };
+          : { ask: hydratePayload(request.frames) });
       latest = {
         id,
         input: request.input,
@@ -449,7 +494,63 @@ export function createRequestHandler(
     }
   };
 
+  /* What the newest `"hold"` gave, with its frame ask restored once for every request that flies it. */
+  let held:
+    | {
+        key: number;
+        body: Pick<PredictRequest, "input"> & Partial<PredictRequest>;
+        frames?: { ask: unknown };
+      }
+    | undefined;
+
+  /* What the newest `"places"` gave. */
+  let places:
+    | ({ key: number } & Pick<PredictionEphemeris, "bodies" | "analyticBodies">)
+    | undefined;
+  /* The input among the places it names, `undefined` where the worker does not hold them. */
+  const among = (
+    input: PredictionInput,
+    key: number | undefined,
+  ): PredictionInput | undefined => {
+    if (key === undefined) return input;
+    const ephemeris = input.system?.ephemeris;
+    if (!input.system || !ephemeris || places?.key !== key) return undefined;
+    return {
+      ...input,
+      system: {
+        ...input.system,
+        ephemeris: {
+          ...ephemeris,
+          bodies: places.bodies,
+          analyticBodies: places.analyticBodies,
+        },
+      },
+    };
+  };
+
   return (request) => {
+    if (request.type === "places") {
+      const { type: _type, ...given } = request;
+      places = given;
+      return;
+    }
+    if (request.type === "hold") {
+      const { type: _type, held: key, places: placesKey, ...sent } = request;
+      const input = among(sent.input, placesKey);
+      if (!input) {
+        held = undefined;
+        return;
+      }
+      const body = { ...sent, input };
+      held = {
+        key,
+        body,
+        ...(body.frames === undefined
+          ? {}
+          : { frames: { ask: hydratePayload(body.frames) } }),
+      };
+      return;
+    }
     if (request.type === "cancel") {
       /* A prediction that has ended, with no run of it asked for in full still flying, has no runs left to close, so the page is told at once. */
       cancelled.add(request.id);
@@ -513,7 +614,35 @@ export function createRequestHandler(
       return;
     }
     queued.add(request.id);
-    queue = queue.then(() => run(request));
+    if (request.type === "predict") {
+      const input = among(request.input, request.places);
+      if (!input) {
+        queued.delete(request.id);
+        post({
+          type: "error",
+          id: request.id,
+          message:
+            "the worker does not hold the places this prediction flies among",
+        });
+        return;
+      }
+      queue = queue.then(() => run({ ...request, input }));
+      return;
+    }
+    const { type: _type, held: key, ...asked } = request;
+    const kept = held;
+    if (kept === undefined || kept.key !== key) {
+      queued.delete(request.id);
+      post({
+        type: "error",
+        id: request.id,
+        message: "the worker does not hold this prediction's request",
+      });
+      return;
+    }
+    queue = queue.then(() =>
+      run({ ...kept.body, ...asked, type: "predict" }, kept.frames),
+    );
   };
 }
 

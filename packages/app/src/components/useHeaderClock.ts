@@ -1,6 +1,6 @@
 import { getModes } from "@ksp-gonogo/core";
 import {
-  useTelemetryOverlay,
+  useTelemetryOverlayRouting,
   useTelemetryStoreOptional,
   useViewClockOptional,
   type ViewClockView,
@@ -13,7 +13,7 @@ import {
  * replay follows the recording.
  */
 export function useHeaderClock(): ViewClockView | undefined {
-  const overlay = useTelemetryOverlay();
+  const overlay = useTelemetryOverlayRouting();
   // gonogo:reads none
   const live = useTelemetryStoreOptional()?.clock;
   const shown = useViewClockOptional();

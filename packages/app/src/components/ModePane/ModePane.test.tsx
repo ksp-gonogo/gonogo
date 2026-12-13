@@ -1,4 +1,5 @@
 import { CORE_UPLINK_CLIENT, registerAugment } from "@ksp-gonogo/core";
+import { setModeLayer } from "@ksp-gonogo/sitrep-client";
 import type {
   ModeDefinition,
   ModeSectionProps,
@@ -394,5 +395,74 @@ describe("whole-plan figures in a planning pane", () => {
     );
     expect(named.filter((n) => n === "Test Boot")).toHaveLength(1);
     await act(async () => {});
+  });
+});
+
+describe("a pane whose section reports a new status", () => {
+  it("leaves the other sections as they were", () => {
+    mockWidth(false);
+    let renders = 0;
+    let flip: (label: string) => void = () => {};
+    registerAugment({
+      id: "test-status-count.planning",
+      augments: "mode-sections.planning",
+      label: "Test Status Count",
+      priority: 21,
+      component: () => {
+        renders++;
+        return <p>other section</p>;
+      },
+    });
+    registerAugment({
+      id: "test-status-flip.planning",
+      augments: "mode-sections.planning",
+      label: "Test Status Flip",
+      priority: 22,
+      component: ({ reportStatus }: ModeSectionProps) => {
+        flip = (label) => reportStatus({ label, tone: "neutral" });
+        return <p>flips</p>;
+      },
+    });
+    renderPane(DESIGN);
+    act(() => flip("Simulating 1%"));
+    const before = renders;
+    act(() => flip("Simulating 2%"));
+    act(() => flip("Simulating 3%"));
+    expect(renders - before).toBe(0);
+  });
+});
+
+describe("a pane whose layer is sent again", () => {
+  it("leaves its sections as they were while the bands are the same, and draws them again when a band moves", () => {
+    mockWidth(false);
+    let renders = 0;
+    registerAugment({
+      id: "test-count.planning",
+      augments: "mode-sections.planning",
+      label: "Test Count",
+      priority: 20,
+      component: () => {
+        renders++;
+        return <p>counted</p>;
+      },
+    });
+    const layer = (hi: number) => ({
+      mode: "planning" as const,
+      entry: 1,
+      modelled: true,
+      frames: [],
+      revision: 1,
+      bands: [
+        { startUt: 0, endUt: 10, tone: "caution" as const, label: String(hi) },
+      ],
+    });
+    renderPane(DESIGN);
+    act(() => setModeLayer(layer(1) as never));
+    const before = renders;
+    act(() => setModeLayer(layer(1) as never));
+    expect(renders - before).toBe(0);
+    act(() => setModeLayer(layer(2) as never));
+    expect(renders - before).toBeGreaterThan(0);
+    act(() => setModeLayer(undefined));
   });
 });

@@ -12,7 +12,12 @@ import {
   type TelemetryOverlay,
   type TimelineStore,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { buildFullHistory } from "./full-history-replay";
+import {
+  buildFullHistory,
+  buildFullHistoryAsync,
+  prepareFrame,
+  type StreamMessage,
+} from "./full-history-replay";
 
 /**
  * Everything a mode shows on one screen: the mode, whether its values are a
@@ -521,6 +526,61 @@ export function buildModeLayer(
   layer: ModeLayer,
   world?: LiveWorld,
 ): TelemetryOverlay | undefined {
+  const plan = planModeLayer(layer, world);
+  if (!plan) return undefined;
+  return finishModeLayer(
+    layer,
+    plan,
+    buildFullHistory(
+      {
+        subscribedTopics: plan.fixture.subscribedTopics,
+        frames: [...plan.borrowed.map((b) => b.text()), ...plan.fixture.frames],
+      },
+      plan.options,
+      plan.epochs,
+    ),
+    world,
+  );
+}
+
+/**
+ * {@link buildModeLayer}, built in slices so a layer of tens of thousands of
+ * frames does not hold the screen. Resolves `undefined` when the layer holds
+ * no sample, or when `current` said the result was no longer wanted between
+ * slices.
+ */
+export async function buildModeLayerSliced(
+  layer: ModeLayer,
+  world: LiveWorld | undefined,
+  current: () => boolean,
+): Promise<TelemetryOverlay | undefined> {
+  const plan = planModeLayer(layer, world);
+  if (!plan) return undefined;
+  const built = await buildFullHistoryAsync(
+    plan.fixture,
+    plan.options,
+    plan.epochs,
+    current,
+    plan.borrowed.flatMap((b) => b.message() ?? []),
+  );
+  return built ? finishModeLayer(layer, plan, built, world) : undefined;
+}
+
+interface ModeLayerPlan {
+  /** The layer's own frames, without the live world frames it borrows. */
+  fixture: { subscribedTopics: string[]; frames: readonly string[] };
+  borrowed: BorrowedFrame[];
+  options: NonNullable<Parameters<typeof buildFullHistory>[1]>;
+  epochs: "strip" | "all-zero";
+  topics: readonly string[];
+  runsOf: (topic: string) => readonly OverlayRun[];
+  setRuns: (next: ModeLayer["runs"]) => number;
+}
+
+function planModeLayer(
+  layer: ModeLayer,
+  world?: LiveWorld,
+): ModeLayerPlan | undefined {
   if (layer.frames.length === 0) return undefined;
   const summary = summaryOf(layer);
   const read = summary ? undefined : readFrames(layer.frames);
@@ -541,22 +601,38 @@ export function buildModeLayer(
     world && first ? borrowedWorld(layer.mode, first, topics, world) : [];
   /* Every frame of a layer is written by JSON.stringify, so where each one's epoch reads 0 the replay's stripping would give back the same text. The borrowed frames carry the epoch of the layer's first frame. */
   const allZero = summary !== undefined || read?.allZero === true;
-  const built = buildFullHistory(
-    {
+  return {
+    fixture: {
       subscribedTopics: [...topics, ...borrowed.map((b) => b.topic)],
-      frames: [...borrowed.map((b) => b.frame), ...layer.frames],
+      frames: layer.frames,
     },
-    {
+    borrowed,
+    options: {
       id: layer.mode,
       modelled: layer.modelled,
       bands: (topic, validAt) => bandsAcross(runsOf(topic), validAt),
       bandsVersion: () => runsVersion,
     },
-    allZero ? "all-zero" : "strip",
-  );
+    epochs: allZero ? "all-zero" : "strip",
+    topics,
+    runsOf,
+    setRuns: (next) => {
+      runs = runsByTopic(next);
+      runsVersion += 1;
+      return runsVersion;
+    },
+  };
+}
+
+function finishModeLayer(
+  layer: ModeLayer,
+  plan: ModeLayerPlan,
+  built: ReturnType<typeof buildFullHistory>,
+  world?: LiveWorld,
+): TelemetryOverlay {
+  const { topics, runsOf } = plan;
   runSetters.set(built.store, (next) => {
-    runs = runsByTopic(next);
-    runsVersion += 1;
+    plan.setRuns(next);
     /* A new frame tells every reader of the store to read again, which is how a chart shading the bands learns they changed. */
     built.store.beginFrame();
   });
@@ -607,7 +683,7 @@ function borrowedWorld(
   first: { validAt: number; epoch: number },
   topics: readonly string[],
   world: LiveWorld,
-): { topic: string; frame: string }[] {
+): BorrowedFrame[] {
   const start = first.validAt;
   const has = new Set(topics);
   return world.held
@@ -615,23 +691,100 @@ function borrowedWorld(
       (frame) =>
         !has.has(frame.topic) &&
         !isDashboardTopic(frame.topic) &&
-        world.isWorld(frame.topic),
+        world.isWorld(frame.topic) &&
+        !isBytes(frame.payload),
     )
-    .map((frame) => ({
-      topic: frame.topic,
-      frame: JSON.stringify({
-        type: "stream-data",
-        topic: frame.topic,
-        payload: frame.payload,
-        meta: {
+    .map((frame) => {
+      const text = () => {
+        const payload = writtenPayload(frame.payload);
+        const meta = JSON.stringify({
           ...frame.meta,
           validAt: start,
           deliveredAt: start,
           timelineEpoch: first.epoch,
           mode,
-        },
-      }),
-    }));
+        });
+        return `{"type":"stream-data","topic":${JSON.stringify(frame.topic)}${
+          payload === undefined ? "" : `,"payload":${payload}`
+        },"meta":${meta}}`;
+      };
+      return {
+        topic: frame.topic,
+        text,
+        message: () =>
+          preparedFrame(frame, `${mode}|${start}|${first.epoch}`, text),
+      };
+    });
+}
+
+/**
+ * Whether a held payload is the segments of an opaque frame, as a body's
+ * biome map is.
+ */
+function isBytes(payload: unknown): boolean {
+  /*
+   * Such a payload is left with the live game. Its bytes have no JSON form,
+   * so a layer's copy would be megabytes of text read back as an object keyed
+   * by every index, which no reader could use and each build would pay for.
+   */
+  return (
+    Array.isArray(payload) &&
+    payload.length > 0 &&
+    payload.every((segment) => ArrayBuffer.isView(segment))
+  );
+}
+
+/** A live world frame stamped for a layer, as text for a replay and as the message it reads into. */
+interface BorrowedFrame {
+  topic: string;
+  text: () => string;
+  message: () => StreamMessage | undefined;
+}
+
+/*
+ * A held frame is read into a message once for each place it is stamped at,
+ * for as long as its payload object is held, so each batch of a prediction
+ * reuses it instead of reading the same world again.
+ */
+const preparedFrames = new WeakMap<
+  object,
+  Map<string, StreamMessage | undefined>
+>();
+
+function preparedFrame(
+  frame: { topic: string; payload: unknown; meta: object },
+  stamp: string,
+  text: () => string,
+): StreamMessage | undefined {
+  const holder = frame.payload;
+  if (typeof holder !== "object" || holder === null) {
+    return prepareFrame(text());
+  }
+  const key = `${stamp}|${frame.topic}|${JSON.stringify(frame.meta)}`;
+  let byStamp = preparedFrames.get(holder);
+  if (!byStamp) {
+    byStamp = new Map();
+    preparedFrames.set(holder, byStamp);
+  }
+  if (!byStamp.has(key)) byStamp.set(key, prepareFrame(text()));
+  return byStamp.get(key);
+}
+
+/*
+ * A held frame's payload is the big part of a borrowed frame and changes only
+ * when the game sends a newer one, so its text is kept for as long as the
+ * payload object is, and a layer built again reuses it.
+ */
+const writtenPayloads = new WeakMap<object, string | undefined>();
+
+function writtenPayload(payload: unknown): string | undefined {
+  if (typeof payload !== "object" || payload === null) {
+    return JSON.stringify(payload);
+  }
+  if (writtenPayloads.has(payload)) return writtenPayloads.get(payload);
+  const text = JSON.stringify(payload);
+  writtenPayloads.set(payload, text);
+  return text;
 }
 
 /* The screen's own source's layer is shown over the host's, so neither clears the other's. */

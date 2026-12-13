@@ -1,4 +1,10 @@
-import { createContext, useContext } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { ModeForming, ModeId } from "../api/modes";
 import type { PlanDevice } from "../api/types";
 import { isWorldTopic } from "../delay-roles";
@@ -103,12 +109,84 @@ export interface OverlayRun {
   samples: readonly { validAt: number; payload: unknown }[];
 }
 
-export const TelemetryOverlayContext = createContext<
-  TelemetryOverlay | undefined
->(undefined);
+/**
+ * What routes a read to the overlay: the mode on screen, which Topics the
+ * overlay answers, and the client and store it answers them from. It holds for
+ * as long as one prediction lasts. Useful for a hook that decides where to read
+ * or how to draw and needs nothing of the runs, so the operator's screen does
+ * not redraw it for each batch of the prediction. Returned by
+ * {@link useTelemetryOverlayRouting}.
+ */
+export type OverlayRouting = Pick<
+  TelemetryOverlay,
+  | "mode"
+  | "topics"
+  | "wholeCraft"
+  | "isWorld"
+  | "isKeptAtHome"
+  | "client"
+  | "store"
+>;
 
+/** The overlay as a subscribable value, so a reader renders again for the parts it reads and not for every new object. */
+export interface OverlayCell {
+  get(): TelemetryOverlay | undefined;
+  subscribe(listener: () => void): () => void;
+}
+
+const NO_CELL: OverlayCell = {
+  get: () => undefined,
+  subscribe: () => () => {},
+};
+
+export const OverlayCellContext = createContext<OverlayCell>(NO_CELL);
+export const OverlayRoutingContext = createContext<OverlayRouting | undefined>(
+  undefined,
+);
+
+/** The overlay laid over this subtree, as it is now. A reader renders again whenever it is sent again. */
 export function useTelemetryOverlay(): TelemetryOverlay | undefined {
-  return useContext(TelemetryOverlayContext);
+  const cell = useContext(OverlayCellContext);
+  return useSyncExternalStore(cell.subscribe, cell.get);
+}
+
+/**
+ * One part of the overlay laid over this subtree, as `select` takes it from the
+ * overlay or from none, and the same value for as long as `isEqual` calls the
+ * new one equal. A reader renders again only when the part it selected changes,
+ * not each time the overlay's runs, forming paths or steps are sent again.
+ * Useful for a widget that needs a fact about the prediction, such as whether a
+ * Topic has runs, and not the runs themselves. `select` must return the same
+ * value for the same overlay. Used by the map's telemetry read.
+ */
+export function useTelemetryOverlaySelector<Selected>(
+  select: (overlay: TelemetryOverlay | undefined) => Selected,
+  isEqual: (a: Selected, b: Selected) => boolean = Object.is,
+): Selected {
+  const cell = useContext(OverlayCellContext);
+  const selectRef = useRef(select);
+  selectRef.current = select;
+  const kept = useRef<{ value: Selected }>();
+  const get = useCallback(() => {
+    const next = selectRef.current(cell.get());
+    if (kept.current && isEqual(kept.current.value, next)) {
+      return kept.current.value;
+    }
+    kept.current = { value: next };
+    return next;
+  }, [cell, isEqual]);
+  return useSyncExternalStore(cell.subscribe, get);
+}
+
+/**
+ * The routing of the overlay laid over this subtree, or undefined where none is.
+ * It changes only when a new prediction starts, not when the prediction's runs,
+ * forming paths or steps arrive. Useful for a hook that needs the mode on screen
+ * or the store a Topic is read from and nothing of the runs. Used by the gates
+ * that decide whether a widget draws.
+ */
+export function useTelemetryOverlayRouting(): OverlayRouting | undefined {
+  return useContext(OverlayRoutingContext);
 }
 
 const DASHBOARD_PREFIXES = ["mode.", "system.", "host.", "settings."] as const;
@@ -126,10 +204,20 @@ const COMMAND_CENTRE_ROSTER = "commandCentre.roster";
 
 /** Whether `overlay` answers `topic`: the Topic id itself or one of its field paths. */
 export function overlayCovers(
-  overlay: TelemetryOverlay | undefined,
+  overlay: Parameters<typeof routingCovers>[0] | undefined,
   topic: string,
 ): boolean {
-  if (!overlay) return false;
+  return overlay ? routingCovers(overlay, topic) : false;
+}
+
+/** Whether a read of `topic` goes to the overlay with this routing. */
+export function routingCovers(
+  overlay: Pick<
+    TelemetryOverlay,
+    "topics" | "wholeCraft" | "isWorld" | "isKeptAtHome"
+  >,
+  topic: string,
+): boolean {
   const held = () =>
     overlay.topics.some((t) => topic === t || topic.startsWith(`${t}.`));
   if (!overlay.wholeCraft) return held();

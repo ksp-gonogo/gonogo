@@ -102,7 +102,7 @@ import { CommandError } from "./lifecycle";
 import { useClaimCapability } from "./lock-scope";
 import { commandDelayed } from "./map-command";
 import { modeAnswersGate } from "./mode-command-gate";
-import { useTelemetryOverlay } from "./overlay-context";
+import { useTelemetryOverlayRouting } from "./overlay-context";
 import { useRailRegistry } from "./rail-registry";
 import {
   type PendingUplinkQueueLike,
@@ -479,7 +479,7 @@ function useActiveCraftLink(): {
  * whole store, for as long as one of them did.
  */
 function useModeGate(command: string): CommandGateStatus | undefined {
-  const overlay = useTelemetryOverlay();
+  const overlay = useTelemetryOverlayRouting();
   return useMemo(() => modeAnswersGate(overlay, command), [overlay, command]);
 }
 

@@ -1,3 +1,4 @@
+import { backToMain, SLICE_MS } from "@ksp-gonogo/sitrep-client";
 import { isValue, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   type PatchChain,
@@ -6,12 +7,21 @@ import {
   type SoiCrossing,
   type SoiCrossingKind,
   stateAtEpoch,
-  useTelemetryOverlay,
+  useTelemetryOverlayRouting,
   useTelemetrySourceFor,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 const ORBIT = "vessel.orbit";
+
+/** A run of more moments than this is worked out in slices, so drawing it does not hold the screen. */
+const SLICED_FROM = 500;
 
 /** Most points one arc of the run is drawn with; a longer stretch is thinned evenly, keeping its first and last. */
 const MOST_POINTS_PER_ARC = 400;
@@ -119,6 +129,24 @@ export function plannedRunChain(
   bodyAt: (index: number) => RunBody | undefined,
   offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
 ): PatchChain | null {
+  const steps = plannedRunSteps(samples, frameBodyName, bodyAt, offsetAt);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * {@link plannedRunChain} as a sequence of steps, one per moment of the run,
+ * so a caller with a long run can hand the screen back between them. The
+ * result is the chain, or null when the run places nothing.
+ */
+export function* plannedRunSteps(
+  samples: readonly { payload: unknown }[],
+  frameBodyName: string,
+  bodyAt: (index: number) => RunBody | undefined,
+  offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
+): Generator<void, PatchChain | null> {
   const moments: {
     body: RunBody;
     elements: OrbitElements;
@@ -171,20 +199,22 @@ export function plannedRunChain(
       z: state.pos[2] + origin.z,
     };
   };
-  moments.forEach((moment, i) => {
+  for (let i = 0; i < moments.length; i++) {
+    yield;
+    const moment = moments[i] as (typeof moments)[number];
     const point = place(moment.body, moment.elements, moment.epoch);
-    if (point === null) return;
+    if (point === null) continue;
     const last = groups[groups.length - 1];
     const group =
       last && sameBody(last.body.name, moment.body.name)
         ? last
         : groups[groups.push({ body: moment.body, points: [], ut: [] }) - 1];
-    if (group === undefined) return;
+    if (group === undefined) continue;
     group.points.push(point);
     group.ut.push(moment.epoch);
     /* A coast is recorded thinly, so the moments are drawn joined along the conic the earlier one is on. */
     const next = moments[i + 1];
-    if (next === undefined || next.epoch <= moment.epoch) return;
+    if (next === undefined || next.epoch <= moment.epoch) continue;
     const times = timesBetween(moment, next.epoch);
     /* The next moment about the same body draws its own place at `next.epoch`. */
     if (sameBody(next.body.name, moment.body.name)) times.pop();
@@ -194,7 +224,7 @@ export function plannedRunChain(
       group.points.push(between);
       group.ut.push(ut);
     }
-  });
+  }
   if (groups.length === 0) return null;
 
   const arcs: PatchChainArc[] = [];
@@ -233,7 +263,7 @@ export function usePlannedRun(
   bodyAt: (index: number) => RunBody | undefined,
   offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
 ): PatchChain | null {
-  const planning = useTelemetryOverlay()?.mode === "planning";
+  const planning = useTelemetryOverlayRouting()?.mode === "planning";
   const { store } = useTelemetrySourceFor(ORBIT);
   const subscribe = useCallback(
     (cb: () => void) => (store ? store.subscribeFrame(cb) : () => {}),
@@ -245,10 +275,12 @@ export function usePlannedRun(
         0)
       : 0,
   );
+  const large = held > SLICED_FROM;
+  const [sliced, setSliced] = useState<PatchChain | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `held` changes when the store holds another sample, which is when the range must be read again
-  return useMemo(
+  const direct = useMemo(
     () =>
-      !planning || store === undefined || frameBodyName === null
+      !planning || large || store === undefined || frameBodyName === null
         ? null
         : plannedRunChain(
             store.sampleRange<unknown>(
@@ -260,6 +292,38 @@ export function usePlannedRun(
             bodyAt,
             offsetAt,
           ),
-    [planning, store, held, frameBodyName, bodyAt, offsetAt],
+    [planning, large, store, held, frameBodyName, bodyAt, offsetAt],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `held` changes when the store holds another sample, which is when the range must be read again
+  useEffect(() => {
+    if (!large || !planning || store === undefined || frameBodyName === null)
+      return;
+    let wanted = true;
+    const steps = plannedRunSteps(
+      store.sampleRange<unknown>(ORBIT, Number.NEGATIVE_INFINITY, Infinity) ??
+        [],
+      frameBodyName,
+      bodyAt,
+      offsetAt,
+    );
+    void (async () => {
+      let sliceEnds = performance.now() + SLICE_MS;
+      for (;;) {
+        const step = steps.next();
+        if (step.done) {
+          if (wanted) setSliced(step.value);
+          return;
+        }
+        if (performance.now() < sliceEnds) continue;
+        await backToMain();
+        if (!wanted) return;
+        sliceEnds = performance.now() + SLICE_MS;
+      }
+    })();
+    return () => {
+      wanted = false;
+    };
+  }, [planning, large, store, held, frameBodyName, bodyAt, offsetAt]);
+  if (!large) return direct;
+  return planning ? sliced : null;
 }
