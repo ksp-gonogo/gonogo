@@ -27,6 +27,7 @@ import { useId, useMemo, useState } from "react";
 import { READING_NAME } from "./format";
 import type { IntentGroup } from "./intentGroups";
 import type { PlanStep } from "./plan";
+import { useEnterSaves } from "./useEnterSaves";
 
 /** What an active step can wait for besides, as the dialog words them. */
 const WHEN_LABELS: Readonly<Record<ActionGroupSpec["when"], string>> = {
@@ -144,8 +145,10 @@ export function EditActionGroup({
   const thresholdInvalid =
     draft.when === "threshold" &&
     (draft.reading === undefined || draft.limit === undefined);
+  const save = () => onSave({ ...step, inputs: inputsOf(draft) });
+  const onKeyDown = useEnterSaves(save, thresholdInvalid);
   return (
-    <Stack gap="related">
+    <Stack gap="related" onKeyDown={onKeyDown}>
       <Field>
         <FieldLabel htmlFor={`${idBase}-group`}>Group</FieldLabel>
         <Select
@@ -306,7 +309,7 @@ export function EditActionGroup({
               ? "A threshold needs a reading and a value"
               : undefined
           }
-          onClick={() => onSave({ ...step, inputs: inputsOf(draft) })}
+          onClick={save}
         >
           Save
         </Button>

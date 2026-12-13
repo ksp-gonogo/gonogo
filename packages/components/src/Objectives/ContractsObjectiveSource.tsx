@@ -32,9 +32,15 @@ import type {
 } from "./types";
 
 export const contractsTopics = defineTopicManifest({
-  channels: ["career.status", "career.contractEvent", "spaceCenter.scene"],
+  channels: [
+    "career.status",
+    "career.mode",
+    "career.contractEvent",
+    "spaceCenter.scene",
+  ],
   optionalChannels: ["commandCentre.roster", "trackingStation.catalog"],
   fields: [
+    "career.mode.mode",
     "career.status.contracts.active",
     "career.status.objectivesSettled",
     "commandCentre.roster.id",

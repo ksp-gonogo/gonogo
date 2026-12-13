@@ -427,6 +427,17 @@ describe("the Flight Plan's planning pane", () => {
       await act(async () => {});
     });
 
+    it("closes once a step is added, and keeps the screen's choice as it was", async () => {
+      await open(launch);
+      const toggle = await screen.findByRole("button", { name: "Add step" });
+      fireEvent.click(screen.getByRole("button", { name: "+ Launch" }));
+      expect(toggle.isConnected).toBe(true);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(toggle);
+      expect(localStorage.getItem("gonogo.flightPlan.addStepOpen")).toBeNull();
+      await act(async () => {});
+    });
+
     it("reads Add step once, on its control, with the filter box still named by it", async () => {
       await open(launch);
       await screen.findByRole("button", { name: "Add step" });

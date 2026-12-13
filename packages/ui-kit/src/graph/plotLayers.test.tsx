@@ -335,6 +335,34 @@ describe("plot layers", () => {
     ).toContain("URGENT, slow now");
   });
 
+  it("breaks a readout wider than the plot onto further lines", () => {
+    const { container } = render(
+      <LineChart
+        series={[]}
+        xDomain={[0, 100]}
+        yDomainPrimary={[0, 1000]}
+        layers={[
+          {
+            kind: "caption",
+            id: "awaiting",
+            anchor: "top-left",
+            text: "Awaiting a landing prediction",
+          },
+        ]}
+        aria-label="Test plot"
+        width={180}
+        height={180}
+      />,
+    );
+    const lines = [
+      ...(drawn(container, "awaiting")?.querySelectorAll("tspan") ?? []),
+    ];
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.map((l) => l.textContent).join("")).toBe(
+      "Awaiting a landing prediction",
+    );
+  });
+
   it("gives every chart its own gradient ids, so two on a dashboard cannot collide", () => {
     const field: PlotLayer = {
       kind: "field",

@@ -81,6 +81,7 @@ import {
   unknownTargetOf,
 } from "./stepSuggestions";
 import { targetChoices, useBodyNames, useTargetChoices } from "./targetChoices";
+import { useEnterSaves } from "./useEnterSaves";
 
 /** Whether an input is a quantity, which carries its unit in its default. */
 const isQuantity = (
@@ -591,6 +592,15 @@ export function AddStep({
     step: { kind: string; inputs: Readonly<Record<string, PlanStepValue>> },
   ) => void;
 }) {
+  const holder = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(() => addStepOpen(pinned));
+  /* Closing after an add is not remembered: what this screen keeps is how the operator last left it. Focus goes to the control first, so a dialog the add opens returns it there. */
+  const close = () => {
+    holder.current
+      ?.querySelector<HTMLElement>("button[aria-expanded]")
+      ?.focus();
+    setOpen(false);
+  };
   const groups: FilterGroup[] = [...new Set(kinds.map((k) => k.group))].map(
     (g) => ({
       id: g ?? "core",
@@ -600,7 +610,10 @@ export function AddStep({
         .map((k) => ({
           id: k.id,
           label: `+ ${k.name}`,
-          onSelect: () => onAdd(k),
+          onSelect: () => {
+            close();
+            onAdd(k);
+          },
         })),
     }),
   );
@@ -622,40 +635,24 @@ export function AddStep({
           ...(manual ? ["Manual"] : []),
           ...(objective.optional ? ["Optional"] : []),
         ],
-        onSelect: () => onAddObjective(objective, step),
+        onSelect: () => {
+          close();
+          onAddObjective(objective, step);
+        },
       })),
     });
   }
-  /* Disclosure keeps its own open state, so the turn a click or Escape is about to make is read off its trigger as the event reaches it. */
-  const holder = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = holder.current;
-    if (!el) return;
-    const turned = (e: Event) => {
-      const trigger = el.querySelector("button[aria-expanded]");
-      if (!trigger) return;
-      const open = trigger.getAttribute("aria-expanded") === "true";
-      if (e.type === "click" && trigger.contains(e.target as Node)) {
-        rememberAddStepOpen(!open);
-        return;
-      }
-      if (e instanceof KeyboardEvent && e.key === "Escape" && open)
-        rememberAddStepOpen(false);
-    };
-    el.addEventListener("click", turned, true);
-    el.addEventListener("keydown", turned, true);
-    return () => {
-      el.removeEventListener("click", turned, true);
-      el.removeEventListener("keydown", turned, true);
-    };
-  }, []);
   return (
     <div ref={holder}>
       <Disclosure
         label="Add step"
         variant="inline"
         panelHeight="auto"
-        defaultOpen={addStepOpen(pinned)}
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          rememberAddStepOpen(next);
+        }}
       >
         <GroupedFilterList
           groups={groups}
@@ -874,8 +871,17 @@ function EditStep({
       (v) =>
         v === undefined || v === "" || (isValue(v) && !hydrate(v).isFinite()),
     );
+  const save = () => {
+    const inputs = values as Record<string, PlanStepValue>;
+    onSave({
+      ...step,
+      inputs,
+      needsDv: def.needsDv ? def.needsDv(inputs) : step.needsDv,
+    });
+  };
+  const onKeyDown = useEnterSaves(save, invalid);
   return (
-    <Stack gap="related">
+    <Stack gap="related" onKeyDown={onKeyDown}>
       {shown.map(([k, input]) =>
         isQuantity(input) ? (
           <Stack key={k} gap="related-dense">
@@ -1000,14 +1006,7 @@ function EditStep({
               ? `${unlisted[1].label} "${String(values[unlisted[0]])}" is not one of its choices`
               : "Every input needs a value"
           }
-          onClick={() => {
-            const inputs = values as Record<string, PlanStepValue>;
-            onSave({
-              ...step,
-              inputs,
-              needsDv: def.needsDv ? def.needsDv(inputs) : step.needsDv,
-            });
-          }}
+          onClick={save}
         >
           Save
         </Button>

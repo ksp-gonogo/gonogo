@@ -1,4 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
+import { GameMode } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import { ReadingProbe } from "../test/ReadingProbe";
@@ -47,6 +48,22 @@ describe("Objectives: nothing has arrived at all", () => {
     expect(status).toHaveTextContent("Awaiting contract data");
     expect(status).not.toHaveTextContent("No active objectives");
     expect(objectivesList()).toBeNull();
+  });
+});
+
+describe("Objectives: a save with no contracts", () => {
+  it.each([
+    [GameMode.Sandbox, "Sandbox has no contracts"],
+    [GameMode.Science, "Science mode has no contracts"],
+  ])("says so in mode %s rather than awaiting them", (mode, sentence) => {
+    const fixture = newFixture();
+    renderObjectives(fixture);
+
+    act(() => {
+      fixture.emit("career.mode", { mode });
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(sentence);
   });
 });
 

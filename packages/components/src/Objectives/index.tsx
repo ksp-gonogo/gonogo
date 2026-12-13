@@ -5,8 +5,9 @@ import {
   registerComponent,
   useTelemetry,
 } from "@ksp-gonogo/core";
-import { SettingKind } from "@ksp-gonogo/sitrep-sdk";
+import { SettingKind, stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import { AutoEmptyState, EmptyState, Panel, Section } from "@ksp-gonogo/ui-kit";
+import { noCareerLabel } from "../shared/noCareerLabel";
 import {
   ContractsObjectiveSource,
   contractsTopics,
@@ -32,6 +33,11 @@ const OBJECTIVES_SLOT: ObjectiveSourceContext = { Section: ObjectivesSection };
 function ObjectivesComponent(_: Readonly<ComponentProps<ObjectivesConfig>>) {
   // Before the career record has arrived there is nothing to say about contracts, so the empty frame must not claim there are none.
   const heardNothing = useTelemetry("career.status").state === "pending";
+  // A save with no contracts has no career record to wait for, so the frame says that instead.
+  const noContracts = noCareerLabel(
+    stillTrue(useTelemetry("career.mode"), undefined)?.mode,
+    "contracts",
+  );
   return (
     <Panel
       panelTitle="OBJECTIVES"
@@ -41,9 +47,10 @@ function ObjectivesComponent(_: Readonly<ComponentProps<ObjectivesConfig>>) {
             gap="section"
             fallback={
               <EmptyState role="status">
-                {heardNothing
-                  ? "Awaiting contract data"
-                  : "No active objectives"}
+                {noContracts ??
+                  (heardNothing
+                    ? "Awaiting contract data"
+                    : "No active objectives")}
               </EmptyState>
             }
           >
@@ -55,7 +62,7 @@ function ObjectivesComponent(_: Readonly<ComponentProps<ObjectivesConfig>>) {
   );
 }
 
-// gonogo:augment-reads objectives-contracts career.status career.contractEvent spaceCenter.scene commandCentre.roster trackingStation.catalog
+// gonogo:augment-reads objectives-contracts career.status career.mode career.contractEvent spaceCenter.scene commandCentre.roster trackingStation.catalog
 registerComponent<ObjectivesConfig>({
   id: "objectives",
   name: "Objectives",
@@ -80,6 +87,7 @@ registerAugment({
   component: ContractsObjectiveSource,
   channels: [
     "career.status",
+    "career.mode",
     "career.contractEvent",
     "spaceCenter.scene",
     "commandCentre.roster",
