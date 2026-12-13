@@ -30,6 +30,13 @@ describe("hohmannPhaseAngle (moved to core)", () => {
   it("Earth→Venus ≈ −54° (inner target, trails)", () => {
     expect(hohmannPhaseAngle(1, 0.723)).toBeCloseTo(-54.2, 0);
   });
+  it("reads a far inner target in the same (−180, 180] range as the current phase", () => {
+    // Kerbin→Moho: the raw coplanar figure is −251.8°, which is 108.2° ahead.
+    expect(hohmannPhaseAngle(13_599_840_256, 5_263_138_304)).toBeCloseTo(
+      108.2,
+      1,
+    );
+  });
 });
 
 describe("angleDelta + transferStatus", () => {

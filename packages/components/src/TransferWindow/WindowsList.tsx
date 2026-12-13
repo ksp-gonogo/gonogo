@@ -62,6 +62,7 @@ export function WindowsList({
               >
                 <ColWait>{fmtCountdown(w.waitSeconds)}</ColWait>
                 <ColDv>
+                  v∞{" "}
                   {w.deltaV === null ? (
                     NULL_DISPLAY
                   ) : (

@@ -127,7 +127,7 @@ function figureBeside(label: string): HTMLElement {
   return value;
 }
 
-/** Every reach-table "Δv needed" figure, one per destination row. */
+/** Every reach-table "Eject + capture" figure, one per destination row. */
 function reachDeltaVFigures(container: HTMLElement): Element[] {
   return [...container.querySelectorAll("tbody tr")].map(
     (row) => row.children[1],

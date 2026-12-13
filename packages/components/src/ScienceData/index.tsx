@@ -15,6 +15,7 @@ import {
   readingOf,
   SITUATION_NAMES,
   type SituationName,
+  type StreamStatusValue,
   stillTrue,
   type VesselIdentity,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -54,6 +55,13 @@ const topics = defineTopicManifest({
 });
 
 type ScienceDataConfig = Record<string, never>;
+
+/** The stream statuses that are about the game or the connection to it, and not about a craft. */
+const GAME_STATUSES: ReadonlySet<StreamStatusValue> = new Set([
+  "disconnected",
+  "no-game",
+  "loading",
+]);
 
 function ScienceDataComponent({
   w,
@@ -153,11 +161,17 @@ function ScienceDataComponent({
     },
   ];
 
+  // With no vessel there is no craft's link to grade, only whether the game is there to be read.
+  const panelStatus =
+    !noVessel || GAME_STATUSES.has(breakdownStreamStatus)
+      ? breakdownStreamStatus
+      : undefined;
+
   return (
     <Panel
       panelTitle="SCIENCE DATA"
       compactTitle={["SCI DATA", "SCI"]}
-      panelStatus={breakdownStreamStatus}
+      panelStatus={panelStatus}
       /* The balance sits in the body, not the aside, which folds away at narrow widths. */
       sections={
         <Section full>

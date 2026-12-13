@@ -473,7 +473,8 @@ namespace Sitrep.Contract
         /// Useful for a channel whose values stay true when the craft that made
         /// them is not the one on screen: a mode that answers for a craft, such
         /// as the Planning mode of the vehicle editor, leaves these Topics to the
-        /// live game and does not mark them "not known".
+        /// live game and does not mark them "not known". A change of active craft
+        /// leaves the value standing for the same reason.
         ///
         /// <para>Has no effect on a <see cref="DelayRole.TrueNow"/> channel or a
         /// <see cref="HeldAtHome"/> one, which a mode already leaves to the live

@@ -240,6 +240,19 @@ describe("TransferWindow widget", () => {
     ).toBeGreaterThanOrEqual(2);
   });
 
+  it("names the reach figure as two burns and the window figure as an excess speed, v∞", async () => {
+    setup();
+    await waitFor(() =>
+      expect(screen.getByText("Eject + capture")).toBeInTheDocument(),
+    );
+    const firstRow = screen.getAllByRole("button", { expanded: true })[0];
+    expect(firstRow.textContent).toContain("v∞");
+    expect(
+      await screen.findByText("Excess speed v∞: departure vs arrival"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Transfer Δv/)).toBeNull();
+  });
+
   it("draws the Δv grid and the window Δv as not known, with the provider's words, when it refuses", async () => {
     setup(undefined, { refuses: true });
     expect(
@@ -247,7 +260,9 @@ describe("TransferWindow widget", () => {
         "Not known. this fixture elects no propagation provider",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("grid", { name: /Δv contour/i })).toBeNull();
+    expect(
+      screen.queryByRole("grid", { name: /excess speed contour/i }),
+    ).toBeNull();
     // The windows keep their timing, which the phase solution gives without the grid.
     expect(
       screen.getAllByRole("button", { name: /in |now/i }).length,
@@ -298,7 +313,7 @@ describe("TransferWindow widget", () => {
     setup();
     await waitFor(() =>
       expect(
-        screen.getByRole("grid", { name: /Δv contour/i }),
+        screen.getByRole("grid", { name: /excess speed contour/i }),
       ).toBeInTheDocument(),
     );
   });
@@ -307,7 +322,7 @@ describe("TransferWindow widget", () => {
     const { view } = setup();
     await waitFor(() =>
       expect(
-        screen.getByRole("grid", { name: /Δv contour/i }),
+        screen.getByRole("grid", { name: /excess speed contour/i }),
       ).toBeInTheDocument(),
     );
     const rect = view.container.querySelector(".porkchop-cell");
@@ -326,7 +341,9 @@ describe("TransferWindow widget", () => {
   describe("keyboard route through the Δv grid", () => {
     it("draws the project focus ring on the grid itself", async () => {
       setup();
-      const grid = await screen.findByRole("grid", { name: /Δv contour/i });
+      const grid = await screen.findByRole("grid", {
+        name: /excess speed contour/i,
+      });
       expect(emittedFocusVisibleRule(grid)).toContain(
         "outline:2px solid var(--color-focus)",
       );
@@ -337,7 +354,9 @@ describe("TransferWindow widget", () => {
 
     async function focusGrid() {
       const { view } = setup();
-      const grid = await screen.findByRole("grid", { name: /Δv contour/i });
+      const grid = await screen.findByRole("grid", {
+        name: /excess speed contour/i,
+      });
       const user = userEvent.setup();
       return { view, grid, user };
     }
@@ -450,7 +469,7 @@ describe("TransferWindow reach list", () => {
     expect(screen.queryByText("Affords")).not.toBeInTheDocument();
     expect(screen.queryByText("GO")).not.toBeInTheDocument();
     // The costs and windows are still fully useful without it.
-    expect(screen.getByText("Δv needed")).toBeInTheDocument();
+    expect(screen.getByText("Eject + capture")).toBeInTheDocument();
     expect(screen.getByText("Window")).toBeInTheDocument();
   });
 
@@ -524,7 +543,7 @@ describe("TransferWindow reach list: a budget that is not a figure", () => {
     expect(screen.queryByText("Affords")).not.toBeInTheDocument();
     expect(screen.queryByText("NO")).not.toBeInTheDocument();
     // The costs and windows do not depend on the budget, so they stay.
-    expect(screen.getByText("Δv needed")).toBeInTheDocument();
+    expect(screen.getByText("Eject + capture")).toBeInTheDocument();
   });
 
   it("not heard yet: shows the token and says it is waiting, never that the game has none", async () => {

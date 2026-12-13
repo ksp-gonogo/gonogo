@@ -34,16 +34,17 @@ import type { Severity } from "@ksp-gonogo/ui-kit";
  *
  *   θ = 180° × (1 − ((rA + rB) / (2 rB))^1.5)
  *
- * Positive → the target should be that many degrees ahead at burn time (outer
- * target, rB > rA); negative → behind (inner target). Earth→Mars ≈ +44.3°,
- * Earth→Venus ≈ −54.2°.
+ * wrapped to (−180, 180], the range a current phase angle is read in. Positive →
+ * the target should be that many degrees ahead at burn time; negative → behind.
+ * Earth→Mars ≈ +44.3°, Earth→Venus ≈ −54.2°, and a target far inside the origin,
+ * such as Kerbin→Moho, comes out ahead at ≈ +108.2°.
  */
 export function hohmannPhaseAngle(rA: number, rB: number): number {
   if (!Number.isFinite(rA) || !Number.isFinite(rB) || rA <= 0 || rB <= 0) {
     return Number.NaN;
   }
   const ratio = ((rA + rB) / (2 * rB)) ** 1.5;
-  return 180 * (1 - ratio);
+  return angleDelta(180 * (1 - ratio), 0);
 }
 
 /**
