@@ -6,12 +6,14 @@
  * profile, which costs enough to move the counts, so counts that are compared
  * come from runs without it.
  *
- *   node scripts/rig/replay-measure.mjs --url <app> --seconds <n> --out <dir> [--storage <file.json>] [--click <button>] [--profile] [--headed]
+ *   node scripts/rig/replay-measure.mjs --url <app> --seconds <n> --out <dir> [--storage <file.json>] [--click <button>] [--profile] [--counts <n>] [--headed]
  *
  * `--storage` is a JSON object of localStorage entries written before the app
  * loads, which is how a run chooses its layout, and `--click` presses one button
- * by its name once the app is up ("Add default layouts"). Writes `held.json`,
- * `end.png` and, with `--profile`, `page.cpuprofile` into `--out`.
+ * by its name once the app is up ("Add default layouts"). `--counts <n>` counts
+ * every call of every function over the last `n` seconds, which is how many
+ * times each component rendered. Writes `held.json`, `end.png` and, with
+ * `--profile`, `page.cpuprofile`, and with `--counts`, `calls.json` into `--out`.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -157,7 +159,36 @@ if (flags["all-widgets"]) {
   console.log(`all widgets: ${placed}`);
   await page.reload();
 }
-await page.waitForTimeout(Number(flags.seconds) * 1000);
+const countedSeconds = Number(flags.counts ?? 0);
+await page.waitForTimeout((Number(flags.seconds) - countedSeconds) * 1000);
+if (countedSeconds > 0) {
+  await cdp.send("Profiler.enable");
+  await cdp.send("Profiler.startPreciseCoverage", {
+    callCount: true,
+    detailed: false,
+  });
+  await page.waitForTimeout(countedSeconds * 1000);
+  const { result } = await cdp.send("Profiler.takePreciseCoverage");
+  await cdp.send("Profiler.stopPreciseCoverage");
+  const calls = [];
+  for (const script of result) {
+    for (const fn of script.functions) {
+      const count = fn.ranges[0]?.count ?? 0;
+      if (count < countedSeconds) continue;
+      calls.push({
+        count,
+        name: fn.functionName,
+        file: script.url.split("/").pop(),
+        offset: fn.ranges[0].startOffset,
+      });
+    }
+  }
+  calls.sort((a, b) => b.count - a.count);
+  writeFileSync(
+    join(flags.out, "calls.json"),
+    JSON.stringify({ seconds: countedSeconds, calls }),
+  );
+}
 
 const held = await page.evaluate(() => window.__held);
 if (flags.dump) {
