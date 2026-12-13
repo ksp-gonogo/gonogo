@@ -62,8 +62,7 @@ describe("a slot that moves more than its budget", () => {
       String(message).includes(`"${SLOT}" moves`),
     );
     expect(logged).toHaveLength(1);
-    const { moves } = logged[0][1] as { moves: Record<string, number> };
-    const fields = Object.keys(moves).join("\n");
+    const fields = JSON.stringify(logged[0][1]);
     expect(fields).toMatch(/mount \d+: trip-probe-counter row 0 label/);
     expect(fields).not.toContain("steady");
     ownBudget()?.reset();
