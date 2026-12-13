@@ -226,7 +226,7 @@ export class ConsoleLogger implements Logger {
    */
   markDelivered(entry: LogEntry): void {
     entry.delivered = true;
-    this.buffer.entryChanged();
+    this.buffer.entryChanged(entry);
   }
 
   /** Serialises the buffer as a pretty-printed JSON array for download. */

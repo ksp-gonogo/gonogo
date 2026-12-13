@@ -292,7 +292,7 @@ describe("LogRingBuffer persistence", () => {
       timestamp: "2026-05-07T00:00:00.000Z",
     });
     first.flush();
-    expect(storage.getItem("test")).toContain("alpha");
+    expect(storage.getItem("test.0")).toContain("alpha");
 
     const restored = new LogRingBuffer(10, { key: "test", storage });
     expect(restored.snapshot()).toHaveLength(1);
@@ -309,7 +309,7 @@ describe("LogRingBuffer persistence", () => {
     });
     buffer.flush();
     buffer.clear();
-    expect(storage.getItem("test")).toBeNull();
+    expect(storage.length).toBe(0);
     const restored = new LogRingBuffer(10, { key: "test", storage });
     expect(restored.snapshot()).toHaveLength(0);
   });
@@ -335,14 +335,110 @@ describe("LogRingBuffer persistence", () => {
     }
     buffer.flush();
     expect(buffer.size()).toBe(2);
-    expect(JSON.parse(storage.getItem("test") ?? "[]")).toHaveLength(2);
+    const restored = new LogRingBuffer(4, { key: "test", storage });
+    expect(restored.snapshot().map((e) => e.message)).toEqual(["m2", "m3"]);
+  });
+
+  function entry(message: string) {
+    return {
+      level: "info" as const,
+      message,
+      timestamp: "2026-05-07T00:00:00.000Z",
+    };
+  }
+
+  function storedCharacters(storage: Storage): number {
+    let total = 0;
+    for (let i = 0; i < storage.length; i++) {
+      total += storage.getItem(storage.key(i) ?? "")?.length ?? 0;
+    }
+    return total;
+  }
+
+  function countWrites(storage: Storage) {
+    const written = { characters: 0 };
+    const setItem = storage.setItem;
+    storage.setItem = (k, v) => {
+      written.characters += v.length;
+      setItem(k, v);
+    };
+    return written;
+  }
+
+  it("writes a small part of a full buffer when one entry arrives", () => {
+    const storage = makeStorage();
+    const written = countWrites(storage);
+    const buffer = new LogRingBuffer(5000, { key: "test", storage });
+    for (let i = 0; i < 5000; i++) buffer.push(entry(`m${i}`));
+    buffer.flush();
+
+    written.characters = 0;
+    buffer.push(entry("one more"));
+    buffer.flush();
+
+    expect(written.characters).toBeGreaterThan(0);
+    expect(written.characters).toBeLessThan(storedCharacters(storage) / 20);
+  });
+
+  it("restores the newest entries after many flushes past capacity, and keeps storage bounded", () => {
+    const storage = makeStorage();
+    const buffer = new LogRingBuffer(250, { key: "test", storage });
+    for (let i = 0; i < 1000; i++) {
+      buffer.push(entry(`m${i}`));
+      if (i % 7 === 0) buffer.flush();
+    }
+    buffer.flush();
+
+    const restored = new LogRingBuffer(250, { key: "test", storage });
+    expect(restored.snapshot()).toEqual(buffer.snapshot());
+    expect(storage.length).toBeLessThanOrEqual(4);
+
+    restored.push(entry("after reload"));
+    restored.flush();
+    const again = new LogRingBuffer(250, { key: "test", storage });
+    expect(again.snapshot()).toEqual(restored.snapshot());
+  });
+
+  it("persists a change to an entry written by an earlier flush", () => {
+    const storage = makeStorage();
+    const buffer = new LogRingBuffer(500, { key: "test", storage });
+    const changed = entry("shipped");
+    buffer.push(changed);
+    for (let i = 0; i < 300; i++) buffer.push(entry(`m${i}`));
+    buffer.flush();
+
+    Object.assign(changed, { delivered: true });
+    buffer.entryChanged(changed);
+
+    const restored = new LogRingBuffer(500, { key: "test", storage });
+    expect(restored.snapshot()[0]).toEqual(changed);
+  });
+
+  it("starts empty, and clears what was stored, when a stored chunk is not the shape it was written in", () => {
+    const storage = makeStorage();
+    storage.setItem("test.0", JSON.stringify({ entries: [{ message: "a" }] }));
+    const buffer = new LogRingBuffer(10, { key: "test", storage });
+    expect(buffer.snapshot()).toHaveLength(0);
+    expect(storage.getItem("test.0")).toBeNull();
+  });
+
+  it("starts empty, and clears what was stored, when the stored trail is corrupt", () => {
+    const storage = makeStorage();
+    const first = new LogRingBuffer(500, { key: "test", storage });
+    for (let i = 0; i < 300; i++) first.push(entry(`m${i}`));
+    first.flush();
+    storage.setItem(storage.key(0) ?? "", "{");
+
+    const restored = new LogRingBuffer(500, { key: "test", storage });
+    expect(restored.snapshot()).toHaveLength(0);
+    expect(storage.length).toBe(0);
   });
 
   it("survives a corrupt cache by dropping it", () => {
     const storage = makeStorage();
-    storage.setItem("test", "{not json");
+    storage.setItem("test.0", "{not json");
     const buffer = new LogRingBuffer(10, { key: "test", storage });
     expect(buffer.snapshot()).toHaveLength(0);
-    expect(storage.getItem("test")).toBeNull();
+    expect(storage.getItem("test.0")).toBeNull();
   });
 });

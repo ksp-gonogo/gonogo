@@ -225,6 +225,10 @@ describe("AxiomConsentController backfill of delivered entries", () => {
   it("still skips it after the buffer is restored from storage on a reload", () => {
     const values = new Map<string, string>();
     const storage = {
+      get length() {
+        return values.size;
+      },
+      key: (i: number) => Array.from(values.keys())[i] ?? null,
       getItem: (k: string) => values.get(k) ?? null,
       setItem: (k: string, v: string) => void values.set(k, v),
       removeItem: (k: string) => void values.delete(k),
@@ -270,21 +274,28 @@ describe("AxiomConsentController backfill across reloads and roles", () => {
   it("does not ship entries restored from an earlier page load", () => {
     const values = new Map<string, string>();
     const storage = {
+      get length() {
+        return values.size;
+      },
+      key: (i: number) => Array.from(values.keys())[i] ?? null,
       getItem: (k: string) => values.get(k) ?? null,
       setItem: (k: string, v: string) => void values.set(k, v),
       removeItem: (k: string) => void values.delete(k),
     } as Storage;
     const persist = { key: "reload-test", storage };
     values.set(
-      "reload-test",
-      JSON.stringify([
-        {
-          level: "info",
-          message: "from the earlier load",
-          timestamp: "2026-10-18T00:00:00.000Z",
-          sessionId: "an-earlier-load",
-        },
-      ]),
+      "reload-test.0",
+      JSON.stringify({
+        from: 0,
+        entries: [
+          {
+            level: "info",
+            message: "from the earlier load",
+            timestamp: "2026-10-18T00:00:00.000Z",
+            sessionId: "an-earlier-load",
+          },
+        ],
+      }),
     );
     const after = new ConsoleLogger({ enabled: true, persist });
     after.info("from this load");
