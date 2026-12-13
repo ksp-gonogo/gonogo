@@ -70,7 +70,9 @@ function advance(to) {
   while (cursor < frames.length && frames[cursor].at <= to) {
     const frame = frames[cursor++];
     if (frame.type === "stream-data") newest.set(frame.topic, frame);
-    else if (!frame.topic) newestOfKind.set(frame.type, frame);
+    if (frame.type !== "stream-data" && !frame.topic) {
+      newestOfKind.set(frame.type, frame);
+    }
     due.push(frame);
   }
   return due;
@@ -135,26 +137,31 @@ wss.on("connection", (ws) => {
     if (hostRecord.handle(ws, message)) return;
     if (message.type === "ping") {
       ws.send(JSON.stringify({ type: "pong", nonce: message.nonce }));
-    } else if (message.type === "unsubscribe") {
-      topics.delete(message.topic);
-    } else if (message.type === "subscribe" && !topics.has(message.topic)) {
-      topics.add(message.topic);
-      const held = newest.get(message.topic);
-      if (held) {
-        ws.send(held.raw);
-      } else if (message.topic in SNAPSHOT) {
-        ws.send(
-          JSON.stringify({
-            type: "stream-data",
-            topic: message.topic,
-            payload: SNAPSHOT[message.topic],
-            meta: fallbackMeta(),
-          }),
-        );
-      } else {
-        unanswered.add(message.topic);
-      }
+      return;
     }
+    if (message.type === "unsubscribe") {
+      topics.delete(message.topic);
+      return;
+    }
+    if (message.type !== "subscribe" || topics.has(message.topic)) return;
+    topics.add(message.topic);
+    const held = newest.get(message.topic);
+    if (held) {
+      ws.send(held.raw);
+      return;
+    }
+    if (!(message.topic in SNAPSHOT)) {
+      unanswered.add(message.topic);
+      return;
+    }
+    ws.send(
+      JSON.stringify({
+        type: "stream-data",
+        topic: message.topic,
+        payload: SNAPSHOT[message.topic],
+        meta: fallbackMeta(),
+      }),
+    );
   });
   ws.on("close", () => {
     sockets.delete(ws);
