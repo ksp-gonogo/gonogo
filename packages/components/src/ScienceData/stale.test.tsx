@@ -1,4 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
+import { Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
@@ -171,5 +172,35 @@ describe("ScienceData when its reads are held", () => {
     await waitFor(() =>
       expect(visibleText(container)).toContain("Awaiting situation telemetry"),
     );
+  });
+
+  it("marks a ledger sent before a loss of signal as a blackout", async () => {
+    renderData();
+    emitLandedWithScience();
+    act(() => {
+      stream.emit("science.experimentBreakdown", [], {
+        staleness: Staleness.LastBeforeBlackout,
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText("BLACKOUT")).toBeInTheDocument(),
+    );
+  });
+
+  it("claims no blackout with no vessel, where there is no link to lose", async () => {
+    const { container } = renderData();
+    emitLandedWithScience();
+    act(() => {
+      stream.emit("science.experimentBreakdown", [], {
+        staleness: Staleness.LastBeforeBlackout,
+      });
+      stream.emit("spaceCenter.scene", { scene: "SpaceCenter" });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Aboard" })).toBeDisabled(),
+    );
+    expect(visibleText(container)).not.toContain("BLACKOUT");
   });
 });

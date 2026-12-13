@@ -104,6 +104,11 @@ describe("the hosting piece's connection", () => {
       onArmAccepted: () => {},
       onOtherSave: () => {},
       onSaveLearned: () => {},
+      acknowledgedIds: new LocalStorageStore<readonly string[]>({
+        key: "acknowledged",
+        defaults: [],
+        storage: memoryStorage(),
+      }),
       armedIds: new LocalStorageStore<readonly string[]>({
         key: "armed",
         defaults: [],

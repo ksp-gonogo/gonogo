@@ -11294,6 +11294,9 @@ namespace Sitrep.Host
         /// at once, since the switch is the ground's own act and no signal carries it, so a
         /// subscriber reads no reading instead of another craft's. The new craft's own
         /// samples reach the ground after its delay, or when its link comes up.
+        /// A channel that declared <see cref="ChannelDeclaration.KeptAtHome"/> is left
+        /// standing: its value is not about the craft on screen, and its source may
+        /// publish only a change, which would never put a withdrawn value back.
         /// </summary>
         private void WithdrawTheCraftSwitchedAwayFrom(double ut, bool leftFlight = false)
         {
@@ -11302,6 +11305,7 @@ namespace Sitrep.Host
                 var topic = entry.Key;
                 if (entry.Value.Delay != DelayRole.Delayed
                     || IsFreezeExempt(topic)
+                    || IsKeptAtHome(topic)
                     || NodeFor(topic) != NodeId)
                 {
                     continue;
@@ -11348,6 +11352,22 @@ namespace Sitrep.Host
                 // first sample from the new craft would be suppressed.
                 _emitter.Rebaseline(topic);
             }
+        }
+
+        private bool IsKeptAtHome(string topic)
+        {
+            if (_keptAtHomeTopics.Contains(topic))
+            {
+                return true;
+            }
+            foreach (var prefix in _keptAtHomePrefixes)
+            {
+                if (topic.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void MarkSubjectLink(string node, bool connected, double ut)
