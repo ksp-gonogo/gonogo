@@ -1,6 +1,7 @@
 import {
   ACTION_GROUP_KIND,
   actionGroupOf,
+  useGameContext,
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { useManeuverNodes, useTimelineEpoch } from "@ksp-gonogo/data";
@@ -8,6 +9,8 @@ import {
   CELESTIAL_FACTS,
   DELTA_V_BUDGET,
   useProcessor,
+  useTelemetryClientOptional,
+  useTelemetryStoreOptional,
   useViewUt,
 } from "@ksp-gonogo/sitrep-client";
 import {
@@ -22,7 +25,13 @@ import {
   type TimelineStore,
   useTelemetryOverlayRouting,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { useBodyName } from "../shared/useBodyName";
 import {
   emptyLatch,
@@ -135,29 +144,53 @@ export function usePlanLive(
     periapsis: apsis(orbit, radius, -1),
     atmosphereTop,
     body,
-    landed:
-      identity === undefined
-        ? undefined
-        : identity.situation === Situation.Landed ||
-          identity.situation === Situation.Splashed,
+    landed: landedOf(identity),
     dvLeft: budgetValue?.totalActual ?? undefined,
     dvVacuum: budgetValue?.totalVac ?? undefined,
     nodesLeft,
     firedAt: new Map(),
   };
-  /* A predicted craft has no burns of its own to plan: the run flies the step as it stands. */
-  if (orbit && plan && overlay?.mode !== "planning") {
+  /*
+   * While Planning is on, the craft every read above answers with is the
+   * predicted one. The burns a Reach orbit step still takes are those from the
+   * orbit the craft is really in, which is where the prediction starts, so they
+   * do not change as the moment on screen does. The vehicle editor has no such
+   * orbit, whatever the last flight left in the stream.
+   */
+  const gameIdentity =
+    useGameValue<NonNullable<typeof identity>>("vessel.identity");
+  const gameOrbit = useGameValue<NonNullable<typeof orbit>>("vessel.orbit");
+  const gameBody = useBodyName(gameIdentity?.parentBodyIndex) ?? undefined;
+  const scene = useGameContext().scene;
+  const inPlanning = overlay?.mode === "planning";
+  const flownIdentity = inPlanning ? gameIdentity : identity;
+  const flownOrbit = inPlanning
+    ? scene === "Editor"
+      ? undefined
+      : gameOrbit
+    : orbit;
+  if (flownOrbit && plan) {
+    const flownRadius =
+      bodyAtIndex(known, flownOrbit.referenceBodyIndex)?.radius ?? undefined;
     live.reachBurns = reachBurns(
       plan.steps,
-      live,
       {
-        sma: orbit.sma?.in("m").valueOf(),
-        ecc: orbit.ecc?.in("1").valueOf(),
-        mu: orbit.mu?.in("m³/s²").valueOf(),
-        timeToAp: orbit.timeToAp?.in("s").valueOf(),
-        timeToPe: orbit.timeToPe?.in("s").valueOf(),
+        body: inPlanning ? gameBody : body,
+        landed: landedOf(flownIdentity),
+        apoapsis: apsis(flownOrbit, flownRadius, 1),
+        periapsis: apsis(flownOrbit, flownRadius, -1),
+        atmosphereTop:
+          bodyAtIndex(known, flownIdentity?.parentBodyIndex)?.figures
+            .atmosphereDepth ?? undefined,
       },
-      radius,
+      {
+        sma: flownOrbit.sma?.in("m").valueOf(),
+        ecc: flownOrbit.ecc?.in("1").valueOf(),
+        mu: flownOrbit.mu?.in("m³/s²").valueOf(),
+        timeToAp: flownOrbit.timeToAp?.in("s").valueOf(),
+        timeToPe: flownOrbit.timeToPe?.in("s").valueOf(),
+      },
+      flownRadius,
     );
   }
 
@@ -537,6 +570,38 @@ function latchGroups(
  * forward, such as one dipping into the atmosphere on the way up, still has
  * them.
  */
+const landedOf = (
+  identity: { situation: Situation } | undefined,
+): boolean | undefined =>
+  identity === undefined
+    ? undefined
+    : identity.situation === Situation.Landed ||
+      identity.situation === Situation.Splashed;
+
+/**
+ * A raw Topic's value as the game has it, read past any mode laid over the
+ * screen. `undefined` while nothing of it is known.
+ */
+function useGameValue<Payload>(topic: string): Payload | undefined {
+  const client = useTelemetryClientOptional();
+  const store = useTelemetryStoreOptional();
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!client || !store) return () => {};
+      const release = client.subscribe(topic, () => {});
+      const stop = store.subscribeFrame(onChange);
+      return () => {
+        stop();
+        release();
+      };
+    },
+    [client, store, topic],
+  );
+  const read = () => store?.sampleReading<Payload>(topic, store.currentFrame());
+  const reading = useSyncExternalStore(subscribe, read, read);
+  return reading && stillTrue(reading, undefined);
+}
+
 function apsis(
   elements: { sma: Value<"m">; ecc: Value<"1"> } | undefined,
   radius: number | undefined,

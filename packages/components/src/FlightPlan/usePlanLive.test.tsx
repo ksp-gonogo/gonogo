@@ -3,6 +3,8 @@ import { Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, renderHook } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import twoStage from "../../../core/src/planning/__fixtures__/editor-two-stage.json";
+import { flightWire } from "../../../core/src/planning/flightFixture";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { resetManualDoneCache } from "./manualStep";
 import type { FlightPlan, PlanStep } from "./plan";
@@ -140,6 +142,78 @@ describe("the plan's live flight", () => {
     expect(result.current.progress.vacuumDvAtLaunch?.in("m/s").valueOf()).toBe(
       5_000,
     );
+  });
+
+  it("plans a Reach orbit step's burns from the craft's own orbit while Planning shows a predicted one", () => {
+    const kerbin = {
+      bodies: [
+        {
+          name: "Kerbin",
+          index: 1,
+          radius: twoStage.body.radius,
+          gravParameter: twoStage.body.mu,
+          rotationPeriod: twoStage.body.rotationPeriod,
+        },
+      ],
+    };
+    const circular = (altitude: number) =>
+      flightWire(twoStage as never, kerbin as never, 100, { altitude });
+    const toHigher: FlightPlan = {
+      ...plan,
+      steps: [
+        {
+          id: "up",
+          kind: "reach-orbit",
+          inputs: { body: "Kerbin", periapsis: value("km", 300) },
+        },
+      ],
+    };
+    act(() =>
+      setModeLayer({
+        mode: "planning",
+        entry: 1,
+        modelled: true,
+        frames: [],
+      }),
+    );
+    const live = setupStreamFixture({ pinnedUt: 100, suspendFrames: true });
+    const run = setupStreamFixture({ pinnedUt: 100, suspendFrames: true });
+    const { result } = renderHook(() => usePlanLive(toHigher), {
+      wrapper: ({ children }) => (
+        <live.Provider>
+          <run.Provider>
+            <span />
+          </run.Provider>
+          <TelemetryOverlayProvider
+            overlay={{
+              mode: "planning",
+              topics: ["vessel", "dv"],
+              client: run.client,
+              store: run.store,
+            }}
+          >
+            {children}
+          </TelemetryOverlayProvider>
+        </live.Provider>
+      ),
+    });
+    act(() => {
+      loadSave(live.emit);
+      live.emit("trackingStation.bodies", kerbin);
+      const craft = circular(250_000);
+      live.emit("vessel.identity", craft["vessel.identity"]);
+      live.emit("vessel.orbit", craft["vessel.orbit"]);
+      /* The prediction at the moment on screen has the craft in the orbit the step asks for. */
+      const ahead = circular(300_000);
+      run.emit("vessel.identity", ahead["vessel.identity"]);
+      run.emit("vessel.orbit", ahead["vessel.orbit"]);
+    });
+
+    expect(
+      result.current.live.reachBurns
+        ?.get("up")
+        ?.map((b) => Math.round(b.prograde.in("m/s").valueOf())),
+    ).toEqual([29, 29]);
   });
 
   describe("the latch across a reload and a revert", () => {
