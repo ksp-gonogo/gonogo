@@ -1247,7 +1247,7 @@ namespace Gonogo.KSP
             // the stock sim is ready, the TryBuildGroup + null-return pattern
             // already carries "not ready yet" through to the provider as a null
             // payload.
-            PartsGroup("deltaV", () => BuildDeltaV(vessel));
+            PartsGroup("deltaV", () => StageFigures(vessel, ut));
             return entry;
         }
 
@@ -10325,11 +10325,21 @@ namespace Gonogo.KSP
         /// switched off is left off and the group omitted: the switch is the
         /// player's ΔV setting or a mod that replaces the calculation, and
         /// turning it back on overrides either.</para>
+        ///
+        /// <para>Only the flown vessel is simulated: see
+        /// <see cref="Sitrep.Host.StageFigureHold{T}"/> for what any other craft
+        /// reads.</para>
         /// </summary>
         /// <summary>The craft whose stock ΔV sim was last asked to calculate and has not answered yet.</summary>
         private static Guid _deltaVAskedFor;
 
         private static readonly PausedStageWatch PausedStages = new PausedStageWatch();
+
+        private static readonly StageFigureHold<Dictionary<string, object?>> FlownStageFigures =
+            new StageFigureHold<Dictionary<string, object?>>();
+
+        private static Dictionary<string, object?>? StageFigures(Vessel vessel, double ut) =>
+            FlownStageFigures.Read(vessel.id.ToString(), vessel == ActiveVesselScope.Focused, ut, () => BuildDeltaV(vessel));
 
         private static Dictionary<string, object?>? BuildDeltaV(Vessel vessel)
         {
