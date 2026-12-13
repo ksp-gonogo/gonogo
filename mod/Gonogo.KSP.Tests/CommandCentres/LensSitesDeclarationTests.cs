@@ -98,6 +98,31 @@ namespace Gonogo.KSP.Tests.CommandCentres
             Assert.EndsWith("pick=none", lines[1]);
         }
 
+        [Fact]
+        public void APointThatJittersIsNotANewQuestionUntilTheAnswerChanges()
+        {
+            var lines = new List<string>();
+            var stations = new List<ICommandCentre> { Station("ground:Kerbin: KSC", "Kerbin: KSC", 1, -0.1, -74.6) };
+            var registry = new CommandCentreRegistry();
+            registry.RegisterSource(new StaticSource(stations));
+            var kernel = new Kernel();
+            new CommandCentreDelayUplink(registry, lensEngine: new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0), lensSitesLog: lines.Add).DeclareCapabilities(kernel);
+            kernel.Resolve(new ResolveOptions { KernelVersion = "1.0.0" });
+            var sites = kernel.Query<ILensSites>(LensSitesCapability.Id);
+
+            for (var i = 0; i < 100; i++)
+            {
+                sites.GroundStationNear(1, -0.09721, -74.55742 - (i % 3) * 0.00001);
+            }
+            Assert.Single(lines);
+
+            stations.Add(Station("ground:Cove", "Cove", 1, -0.097, -74.557));
+            sites.GroundStationNear(1, -0.09721, -74.55742);
+
+            Assert.Equal(2, lines.Count);
+            Assert.EndsWith("pick=ground:Cove", lines[1]);
+        }
+
         private static ILensSites SitesOver(params KspCommandCentre[] centres)
         {
             var registry = new CommandCentreRegistry();

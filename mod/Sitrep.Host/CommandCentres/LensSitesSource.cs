@@ -64,15 +64,27 @@ namespace Sitrep.Host.CommandCentres
             {
                 return StationNear(_stations(), bodyIndex, latitude, longitude);
             }
+            var stations = new List<NamedGroundStation>(_stations());
             var trace = new StringBuilder();
-            var pick = StationNear(_stations(), bodyIndex, latitude, longitude, trace);
-            var key = bodyIndex.ToString(CultureInfo.InvariantCulture) + "|" + latitude.ToString("R", CultureInfo.InvariantCulture) + "|" + longitude.ToString("R", CultureInfo.InvariantCulture);
-            var line = "GroundStationNear body=" + bodyIndex + " lat=" + latitude.ToString("0.#####", CultureInfo.InvariantCulture)
-                + " lon=" + longitude.ToString("0.#####", CultureInfo.InvariantCulture) + ": " + trace + " pick=" + (pick ?? "none");
-            if (!_lastNear.TryGetValue(key, out var last) || last != line)
+            var pick = StationNear(stations, bodyIndex, latitude, longitude, trace);
+            /*
+             * A caller asks every tick for a point that jitters in its last
+             * digits, and the distances in the trace jitter with it. The point is
+             * therefore taken to two decimals, and the answer is which stations
+             * were weighed and which was picked.
+             */
+            var key = bodyIndex.ToString(CultureInfo.InvariantCulture) + "|" + latitude.ToString("F2", CultureInfo.InvariantCulture) + "|" + longitude.ToString("F2", CultureInfo.InvariantCulture);
+            var weighed = new StringBuilder();
+            foreach (var station in stations)
             {
-                _lastNear[key] = line;
-                _log(line);
+                weighed.Append(station.Id).Append('@').Append(station.BodyIndex?.ToString(CultureInfo.InvariantCulture)).Append(';');
+            }
+            var answer = weighed.Append(pick ?? "none").ToString();
+            if (!_lastNear.TryGetValue(key, out var last) || last != answer)
+            {
+                _lastNear[key] = answer;
+                _log("GroundStationNear body=" + bodyIndex + " lat=" + latitude.ToString("0.#####", CultureInfo.InvariantCulture)
+                    + " lon=" + longitude.ToString("0.#####", CultureInfo.InvariantCulture) + ": " + trace + " pick=" + (pick ?? "none"));
             }
             return pick;
         }
