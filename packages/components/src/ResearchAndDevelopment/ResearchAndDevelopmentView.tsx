@@ -38,6 +38,8 @@ export interface ResearchAndDevelopmentViewProps {
   chargesScience: boolean;
   unlockCmd: CommandButtonHandle;
   unlockBlocked: boolean;
+  /** Why this save will never send a tree, shown in place of the wait for one. */
+  noTree?: string | null;
 }
 
 /** The frame takes the section's height, so the graph scrolls inside it instead of the frame stopping at the graph's own height. */
@@ -96,6 +98,7 @@ export function ResearchAndDevelopmentView({
   chargesScience,
   unlockCmd,
   unlockBlocked,
+  noTree = null,
 }: Readonly<ResearchAndDevelopmentViewProps>) {
   const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -115,14 +118,14 @@ export function ResearchAndDevelopmentView({
     [allNodes],
   );
 
-  if (allNodes === null) {
+  if (noTree !== null || allNodes === null) {
     return (
       <Panel
         panelTitle="Research and Development"
         compactTitle={["R&D"]}
         sections={
           <Section full>
-            <EmptyState>Awaiting tech telemetry</EmptyState>
+            <EmptyState>{noTree ?? "Awaiting tech telemetry"}</EmptyState>
           </Section>
         }
       />

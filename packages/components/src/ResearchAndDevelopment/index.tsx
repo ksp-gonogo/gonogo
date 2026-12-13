@@ -6,12 +6,14 @@ import {
 } from "@ksp-gonogo/core";
 import { useCommand } from "@ksp-gonogo/sitrep-client";
 import {
+  GameMode,
   readingOf,
   stillTrue,
   type TinyEssential,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOf } from "../shared/magnitude";
+import { noCareerLabel } from "../shared/noCareerLabel";
 import { computeResearchable } from "./graph-layout";
 import { ResearchAndDevelopmentView } from "./ResearchAndDevelopmentView";
 import read from "./research-and-development.declarations.g";
@@ -28,6 +30,7 @@ const topics = defineTopicManifest({
     "career.status.tech.unlockedCount",
     "career.status.tech.unlockedIds",
     "career.status.balances.science",
+    "career.mode",
   ],
 });
 
@@ -62,6 +65,10 @@ function ResearchAndDevelopmentComponent({
     (c) => c.balances?.science ?? undefined,
   );
   const { chargesScience } = useGameContext();
+  // A sandbox save sends no tech tree, so the mode is the only word that none is coming. Science mode has one.
+  const mode = stillTrue(topics.useTelemetry("career.mode"), undefined)?.mode;
+  const noTree =
+    mode === GameMode.Sandbox ? noCareerLabel(mode, "tech tree") : null;
   const unlockCmd = useCommand("career.tech.unlock");
   // A career model that refuses `career.tech.unlock` (one that researches through a queue of its own) refuses for a reason the balance has no part in, so no affordability verdict is drawn.
   const unlockBlocked = unlockCmd.gate?.blocked === true;
@@ -80,6 +87,7 @@ function ResearchAndDevelopmentComponent({
       chargesScience={chargesScience}
       unlockCmd={unlockCmd}
       unlockBlocked={unlockBlocked}
+      noTree={noTree}
     />
   );
 }

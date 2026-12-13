@@ -1,4 +1,5 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
+import { GameMode } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
@@ -165,6 +166,32 @@ describe("ResearchAndDevelopment: null versus undefined", () => {
     });
 
     await screen.findByText("career.status: absent");
+    expect(screen.getByText(/Awaiting tech telemetry/i)).toBeInTheDocument();
+  });
+});
+
+describe("ResearchAndDevelopment: a save with no tech tree", () => {
+  it("says Sandbox has no tech tree instead of waiting for one", async () => {
+    const fixture = newFixture();
+    renderTree(fixture);
+
+    act(() => {
+      fixture.emit("career.mode", { mode: GameMode.Sandbox });
+    });
+
+    await screen.findByText("Sandbox has no tech tree");
+    expect(screen.queryByText(/Awaiting tech telemetry/i)).toBeNull();
+  });
+
+  it("keeps waiting in Science mode, which has a tree", async () => {
+    const fixture = newFixture();
+    renderTree(fixture, { probe: true });
+
+    act(() => {
+      fixture.emit("career.mode", { mode: GameMode.Science });
+    });
+    await act(async () => {});
+
     expect(screen.getByText(/Awaiting tech telemetry/i)).toBeInTheDocument();
   });
 });
