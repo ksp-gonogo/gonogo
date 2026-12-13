@@ -27,6 +27,7 @@ const plan: FlightPlan = {
       kind: "reach-orbit",
       inputs: { body: "Kerbin", periapsis: value("km", 80) },
       needsDv: value("m/s", 3_400),
+      flown: true,
     },
   ],
 };

@@ -12,6 +12,7 @@ import {
   onActiveTimelineFrame,
   ProviderOrbitSolver,
 } from "@ksp-gonogo/sitrep-client";
+import { atmosphereDepthOf } from "@ksp-gonogo/sitrep-sdk";
 import { buildCurrentOrbit } from "./planning";
 import { fireTriggerPlan } from "./triggerDispatch";
 import type {
@@ -193,6 +194,7 @@ export class LocalManeuverTriggerService implements ManeuverTriggerService {
       targetTrueAnomaly: targetSolved?.trueAnomaly ?? undefined,
       targetPeriod: targetSolved?.period ?? undefined,
       bodyRadius: this.readBodyRadius(),
+      atmosphereDepth: this.readAtmosphereDepth(),
     };
   }
 
@@ -203,6 +205,13 @@ export class LocalManeuverTriggerService implements ManeuverTriggerService {
       bodyRadiusOf(bodies, getVesselIdentity()?.parentBodyIndex) ??
       bodyRadiusOf(bodies, getVesselOrbit()?.referenceBodyIndex) ??
       undefined
+    );
+  }
+
+  private readAtmosphereDepth(): number | undefined {
+    return atmosphereDepthOf(
+      getSystemBodies(),
+      getVesselOrbit()?.referenceBodyIndex,
     );
   }
 

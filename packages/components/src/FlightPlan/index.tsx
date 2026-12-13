@@ -60,6 +60,7 @@ import { usePinnedSteps, withPinned } from "./pinned";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { useOnRailsWarp, usePlanningProgress } from "./planningProgress";
 import { useFlightPlan, useFlightPlanChangeBlock } from "./planStore";
+import { nodesOf } from "./reachBurns";
 import { dvInHand, type ScoredPlan } from "./scoring";
 import { StepCard } from "./steps";
 import {
@@ -225,6 +226,8 @@ function FlightPlanTile({
   const unplaced = places
     ? plan.steps.flatMap((s) => {
         if (s.id === transferStep?.id) return [placeable(s)];
+        /* A Reach orbit step is placed as the burns that take the craft to its orbit, until it has nodes for them. */
+        if (live.reachBurns?.has(s.id) && nodesOf(s).length === 0) return [s];
         return s.kind === MANEUVER &&
           s.pinned === undefined &&
           nodeOf(s) === undefined &&
@@ -260,6 +263,7 @@ function FlightPlanTile({
       <PlaceNode
         planId={plan.id}
         step={placing ?? step}
+        burns={live.reachBurns?.get(step.id)}
         launchUt={launchUt}
         add={add}
         named

@@ -10,7 +10,8 @@ import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { quantityOf, textOf } from "./inputs";
 import { MANUAL_KIND, manualDueAt } from "./manualStep";
 import type { FlightPlan, PlanStep } from "./plan";
-import { MANEUVER, reserveDv } from "./plan";
+import { FLOWN_COST, MANEUVER } from "./plan";
+import { nodesOf, orbitHeld, type ReachBurn } from "./reachBurns";
 
 /** The flight as the plan reads it. Every field is `undefined` when the stream has not given it; none of them defaults to zero. */
 export interface PlanLive {
@@ -40,6 +41,8 @@ export interface PlanLive {
   firedAt: ReadonlyMap<number, Value<"s">>;
   /** The Δv each of the game's maneuver nodes has left to burn, as the game reckons it, by node id. A node the game gives no figure for is absent. */
   nodesLeft?: ReadonlyMap<string, Value<"m/s">>;
+  /** The burns that would take the craft from the path it is on to a Reach orbit step's orbit, by step id. */
+  reachBurns?: ReadonlyMap<string, readonly ReachBurn[]>;
 }
 
 /** What the flight has latched while flying the plan. */
@@ -131,7 +134,7 @@ export interface ScoredPlan {
   need: Value<"m/s"> | undefined;
   left: Value<"m/s"> | undefined;
   margin: Value<"m/s"> | undefined;
-  reserve: Value<"m/s">;
+  reserve: Value<"m/s"> | undefined;
 }
 
 const ZERO = value("m/s", 0);
@@ -280,14 +283,12 @@ export function stepReached(
       if (body !== undefined && live.body !== body) return false;
       // A path that does not close has no apoapsis, and is a pass of the body however low it comes.
       if (live.apoapsis === undefined) return false;
-      // An orbit whose lowest point is in the air decays, so it is not one the step asked for, however near the target it is.
-      if (
-        live.atmosphereTop !== undefined &&
-        live.periapsis.compare(live.atmosphereTop) <= 0
-      ) {
-        return false;
-      }
-      return live.periapsis.compare(target.times(0.95)) >= 0;
+      return orbitHeld(
+        target,
+        live.periapsis,
+        live.apoapsis,
+        live.atmosphereTop,
+      );
     }
     case "transfer":
       return live.body !== undefined && live.body === str("to");
@@ -374,7 +375,7 @@ export function scorePlan(
   reachedBeforeRefusal?: ReadonlySet<string>,
 ): ScoredPlan {
   const current = planning ? undefined : currentStepIndex(plan, progress);
-  const reserve = reserveDv(plan);
+  const reserve = reserveOf(plan, live, progress, current);
   const left = dvInHand(live);
 
   /* Whether a step behind the current one may or may not have spent its Δv, which leaves what the rest of the plan needs unknown. */
@@ -383,6 +384,16 @@ export function scorePlan(
     .some(
       (s) => progress.notKnown?.has(s.id) && s.needsDv?.isPositive() === true,
     );
+  /* The first step still to fly that nothing has put a figure on. What is left after it cannot be said, so neither can what the plan needs. */
+  const unfigured = plan.steps.findIndex(
+    (s, i) =>
+      i >= (current ?? 0) &&
+      !progress.doneAt.has(s.id) &&
+      !progress.failedAt?.has(s.id) &&
+      FLOWN_COST.has(s.kind) &&
+      figureOf(s, live) === undefined,
+  );
+  const noNeed = needUnread || unfigured >= 0;
   const start = needUnread
     ? undefined
     : startingCarry(plan, progress, live, current, planning);
@@ -416,14 +427,16 @@ export function scorePlan(
       progress.failedAt?.get(step.id),
       i === current,
     ) ?? { kind: "unscored" };
+    if (i === unfigured) carry = undefined;
+    const figure = figureOf(step, live);
     if (
       status.kind === "unscored" &&
       !progress.notKnown?.has(step.id) &&
       carry !== undefined &&
-      step.needsDv != null
+      figure !== undefined
     ) {
       const stepNeed = planning
-        ? step.needsDv
+        ? figure
         : stepRemaining(plan, progress, live, i);
       has = carry;
       need = need.plus(stepNeed);
@@ -534,7 +547,7 @@ export function scorePlan(
       !progress.doneAt.has(s.id) &&
       !progress.failedAt?.has(s.id),
   );
-  const state = planState(steps, unflown || needUnread || openUnknown);
+  const state = planState(steps, unflown || noNeed || openUnknown);
   const lacking = shortNow ? start.need.min(start.carry.abs()) : undefined;
   return {
     steps: steps.map((s, i) => {
@@ -548,10 +561,10 @@ export function scorePlan(
       shortNow && (state.kind !== "fails-at" || state.step > (current ?? 0) + 1)
         ? { kind: "fails-at", step: (current ?? 0) + 1 }
         : state,
-    need: left === undefined || needUnread ? undefined : need,
+    need: left === undefined || noNeed ? undefined : need,
     left,
-    margin: left === undefined || needUnread ? undefined : left.minus(need),
-    reserve,
+    margin: left === undefined || noNeed ? undefined : left.minus(need),
+    reserve: left === undefined || noNeed ? undefined : reserve,
   };
 }
 
@@ -574,7 +587,12 @@ export function scoreToApply(
     steps: steps.map((s, i) => {
       if (s.status.kind !== "current") return s;
       /* An unknown need is an unknown Δv left, or a step behind this one that may or may not have spent its own */
-      if (left === undefined || need === undefined || s.step.needsDv == null)
+      if (
+        left === undefined ||
+        need === undefined ||
+        reserve === undefined ||
+        figureOf(s.step, live) === undefined
+      )
         return { ...s, status: { kind: "unscored" } };
       const remaining = stepRemaining(plan, progress, live, i);
       return {
@@ -584,6 +602,25 @@ export function scoreToApply(
       };
     }),
   };
+}
+
+/** The plan's reserve: its fraction of the whole plan's need, each step still to fly counted by the figure its Need is taken from and an ended one by the figure saved on it. */
+function reserveOf(
+  plan: FlightPlan,
+  live: PlanLive,
+  progress: PlanProgress,
+  current: number | undefined,
+): Value<"m/s"> {
+  return plan.steps
+    .reduce((sum, step, i) => {
+      const ended =
+        i < (current ?? 0) ||
+        progress.doneAt.has(step.id) ||
+        progress.failedAt?.has(step.id);
+      const figure = ended ? step.needsDv : figureOf(step, live);
+      return figure ? sum.plus(figure) : sum;
+    }, ZERO)
+    .times(plan.reserve);
 }
 
 /** Whether the manual step being flown has passed its target time without being marked done. */
@@ -691,6 +728,22 @@ function needSinceNode(
     .max(0);
 }
 
+/** What a step has left to burn as the flight gives it: what its nodes in the game have left while the game lists one for every burn, and otherwise the burns that would take the craft from its path to the step's orbit. */
+function burnAhead(step: PlanStep, live: PlanLive): Value<"m/s"> | undefined {
+  const listed = [step.inputs.node, ...nodesOf(step)].flatMap((id) =>
+    typeof id === "string" ? (live.nodesLeft?.get(id) ?? []) : [],
+  );
+  const burns = live.reachBurns
+    ?.get(step.id)
+    ?.map((b) => value("m/s", Math.abs(b.prograde.in("m/s").valueOf())));
+  const left = listed.length >= (burns?.length ?? 1) ? listed : burns;
+  return left?.reduce((sum, dv) => sum.plus(dv), ZERO);
+}
+
+/** The Δv figure a step has to be judged by, or `undefined` while nothing has given one. */
+const figureOf = (step: PlanStep, live: PlanLive): Value<"m/s"> | undefined =>
+  burnAhead(step, live) ?? step.needsDv ?? undefined;
+
 /**
  * What a step still needs: what its node in the game has left to burn while
  * the game lists it, and otherwise the steps through it, less the Δv spent
@@ -705,10 +758,8 @@ function stepRemaining(
   current: number,
 ): Value<"m/s"> {
   const step = plan.steps[current];
-  const node =
-    step && typeof step.inputs.node === "string" ? step.inputs.node : "";
-  const nodeLeft = node ? live.nodesLeft?.get(node) : undefined;
-  if (nodeLeft !== undefined) return nodeLeft;
+  const ahead = step && burnAhead(step, live);
+  if (ahead !== undefined) return ahead;
   const own = step?.needsDv ?? ZERO;
   const atLaunch = progress.vacuumDvAtLaunch;
   if (atLaunch === undefined || live.dvVacuum === undefined)

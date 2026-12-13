@@ -910,3 +910,58 @@ describe("ManeuverPlanner: augment slots (Uplink §4)", () => {
     expect(screen.getByText("from-sections-augment")).toBeInTheDocument();
   });
 });
+
+describe("Hohmann to altitude from inside the atmosphere", () => {
+  afterEach(() => {
+    unmountAll();
+  });
+
+  it("shows the first burn made at apoapsis", async () => {
+    const { container } = render(
+      <utFixture.Provider>
+        <ManeuverPlannerComponent id="mnv" config={{}} />
+      </utFixture.Provider>,
+    );
+    const [periapsis, apoapsis, target] = [640_000, 680_000, 700_000];
+    const sma = (periapsis + apoapsis) / 2;
+    act(() => {
+      utFixture.emit(
+        "vessel.orbit",
+        {
+          ...VESSEL_ORBIT_STREAM_FIXTURE,
+          sma,
+          ecc: apoapsis / sma - 1,
+          meanAnomalyAtEpoch: 3,
+        },
+        { validAt: UT_FIXTURE_VALUE },
+      );
+      utFixture.emit("vessel.identity", VESSEL_IDENTITY_STREAM_FIXTURE);
+      utFixture.emit("trackingStation.bodies", {
+        bodies: [
+          {
+            name: "Kerbin",
+            index: 1,
+            parentIndex: 0,
+            radius: 600_000,
+            atmosphere: { depth: 70_000 },
+            orbit: null,
+          },
+        ],
+      });
+    });
+    await userEvent.selectOptions(
+      await screen.findByRole("combobox"),
+      "hohmann-to-altitude",
+    );
+    const { mu } = VESSEL_ORBIT_STREAM_FIXTURE;
+    const speed = (r: number, a: number) => Math.sqrt(mu * (2 / r - 1 / a));
+    const fromApoapsis =
+      speed(apoapsis, (apoapsis + target) / 2) - speed(apoapsis, sma);
+    await waitFor(() =>
+      expect(visibleText(container)).toContain(
+        `Burn 1ΔV${fromApoapsis.toFixed(1)}`,
+      ),
+    );
+    await act(async () => {});
+  });
+});

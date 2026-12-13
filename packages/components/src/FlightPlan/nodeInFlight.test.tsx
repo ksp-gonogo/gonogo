@@ -1,5 +1,5 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
-import { Situation, value } from "@ksp-gonogo/sitrep-sdk";
+import { ManeuverFrame, Situation, value } from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { commandArgs } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
@@ -25,6 +25,7 @@ import { type FlightPlan, MANEUVER } from "./plan";
 import { readFlightPlanSet, resetPlanStoreCache, savePlan } from "./planStore";
 import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanSection } from "./section";
+import { FlightPlanUpkeep } from "./upkeep";
 
 /** Where a Maneuver step's node can be placed in flight: from the Maneuver Planner, and nowhere that shows a predicted flight. */
 
@@ -704,6 +705,203 @@ describe("Place node on the Flight Plan widget's step", () => {
 
     expect(await screen.findByText(/Maneuver/)).toBeTruthy();
     expect(screen.queryByText("No plan applied")).toBeNull();
+    await act(async () => {});
+  });
+});
+
+describe("a Reach orbit step on a path out of the air", () => {
+  const ORBIT: FlightPlan = {
+    id: "to-orbit",
+    name: "To orbit",
+    reserve: 0.1,
+    steps: [
+      {
+        id: "reach-orbit-1",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
+      },
+    ],
+  };
+  const RADIUS = 600_000;
+  const MU = 3.5316e12;
+  /* Apoapsis 80 km up, periapsis deep inside the body. */
+  const APOAPSIS = RADIUS + 80_000;
+  const SMA = (APOAPSIS + 100_000) / 2;
+
+  beforeEach(() => {
+    localStorage.clear();
+    resetPlanStoreCache();
+    savePlan(ORBIT);
+    applyHere(VESSEL, ORBIT.id);
+  });
+
+  async function flying(handler: (command: string, args: unknown) => unknown) {
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    fixture.transport.setCommandHandler(handler);
+    render(
+      <fixture.Provider>
+        <FlightPlanUpkeep />
+        <ModalProvider>
+          <DashboardItemContext.Provider value={{ instanceId: "tile" }}>
+            <FlightPlanComponent config={{}} id="tile" h={20} />
+          </DashboardItemContext.Provider>
+        </ModalProvider>
+      </fixture.Provider>,
+    );
+    act(() => loadSave(fixture.emit));
+    act(() => {
+      inFlight(fixture);
+      fixture.emit("trackingStation.bodies", {
+        bodies: [
+          {
+            index: 1,
+            name: "Kerbin",
+            radius: RADIUS,
+            atmosphere: { depth: 70_000 },
+          },
+        ],
+      });
+      fixture.emit(
+        "vessel.orbit",
+        {
+          referenceBodyIndex: 1,
+          sma: SMA,
+          ecc: APOAPSIS / SMA - 1,
+          inc: 0,
+          lan: 0,
+          argPe: 0,
+          meanAnomalyAtEpoch: 3,
+          epoch: NOW,
+          mu: MU,
+          patches: [],
+          horizon: ANALYTIC_UNBOUNDED_HORIZON,
+        },
+        { validAt: NOW },
+      );
+      fixture.emitFrame();
+    });
+
+    return fixture;
+  }
+
+  it("places the burn that circularises it at apoapsis", async () => {
+    const handler = vi.fn((_command: string, _args: unknown) => ({
+      success: true,
+      payload: "node-3",
+    }));
+    await flying(handler);
+
+    const button = await screen.findByRole("button", {
+      name: /^Place node at/,
+    });
+    await waitFor(() =>
+      expect(button.getAttribute("aria-disabled")).toBeNull(),
+    );
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(handler).toHaveBeenCalledWith(
+        "vessel.maneuver.add",
+        expect.anything(),
+      ),
+    );
+    const sent = commandArgs<"vessel.maneuver.add">(
+      handler.mock.calls.find((c) => c[0] === "vessel.maneuver.add")?.[1],
+    );
+    expect(sent.prograde).toBeCloseTo(
+      Math.sqrt(MU / APOAPSIS) - Math.sqrt(MU * (2 / APOAPSIS - 1 / SMA)),
+      0,
+    );
+    await waitFor(() =>
+      expect(readFlightPlanSet().plans[0]?.steps[0]?.inputs.nodes).toBe(
+        "node-3",
+      ),
+    );
+    expect(
+      readFlightPlanSet().plans[0]?.steps[0]?.inputs.prograde,
+    ).toBeUndefined();
+    await act(async () => {});
+  });
+
+  const listing = (ids: string[]) => ({
+    planner: "stock",
+    nodes: ids.map((id, i) => ({
+      id,
+      ut: NOW + 600 + i * 600,
+      dvRadial: 0,
+      dvNormal: 0,
+      dvPrograde: 100,
+      dvTotal: 100,
+      dvRemaining: 100,
+      frame: ManeuverFrame.RadialNormalPrograde,
+      patches: [],
+    })),
+  });
+
+  it("places both burns to an orbit above where the path comes to", async () => {
+    savePlan({
+      ...ORBIT,
+      steps: ORBIT.steps.map((s) => ({
+        ...s,
+        inputs: { ...s.inputs, periapsis: value("m", 200_000) },
+      })),
+    });
+    resetPlanStoreCache();
+    let placed = 0;
+    const handler = vi.fn((_command: string, _args: unknown) => {
+      placed += 1;
+      return { success: true, payload: `node-${placed}` };
+    });
+    const fixture = await flying(handler);
+
+    const button = await screen.findByRole("button", {
+      name: /^Place 2 nodes/,
+    });
+    await waitFor(() =>
+      expect(button.getAttribute("aria-disabled")).toBeNull(),
+    );
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(readFlightPlanSet().plans[0]?.steps[0]?.inputs.nodes).toBe(
+        "node-1 node-2",
+      ),
+    );
+    const sent = handler.mock.calls
+      .filter((c) => c[0] === "vessel.maneuver.add")
+      .map((c) => commandArgs<"vessel.maneuver.add">(c[1]));
+    expect(sent).toHaveLength(2);
+    const circular = (r: number) => Math.sqrt(MU / r);
+    const raised = APOAPSIS + RADIUS + 200_000;
+    expect(sent[0]?.prograde).toBeCloseTo(
+      Math.sqrt(MU * (2 / APOAPSIS - 2 / raised)) -
+        Math.sqrt(MU * (2 / APOAPSIS - 1 / SMA)),
+      0,
+    );
+    expect(sent[1]?.prograde).toBeCloseTo(
+      circular(RADIUS + 200_000) -
+        Math.sqrt(MU * (2 / (RADIUS + 200_000) - 2 / raised)),
+      0,
+    );
+    /* Half an orbit of the transfer between the two. */
+    expect(Number(sent[1]?.ut) - Number(sent[0]?.ut)).toBeCloseTo(
+      Math.PI * Math.sqrt((raised / 2) ** 3 / MU),
+      0,
+    );
+
+    act(() => fixture.emit("vessel.maneuver", listing(["node-1", "node-2"])));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: /^Place (node|2 nodes)/ }),
+      ).toBeNull(),
+    );
+    act(() => fixture.emit("vessel.maneuver", listing([])));
+    await waitFor(() =>
+      expect(
+        readFlightPlanSet().plans[0]?.steps[0]?.inputs.nodes,
+      ).toBeUndefined(),
+    );
+    await screen.findByRole("button", { name: /^Place 2 nodes/ });
     await act(async () => {});
   });
 });

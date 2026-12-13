@@ -41,6 +41,7 @@ import { useContractObjectives } from "./objectiveChecks";
 import type { FlightPlan } from "./plan";
 import { usePlanStepsFired } from "./planFired";
 import { useApplyCount, useLoadedSave } from "./planStore";
+import { reachBurns } from "./reachBurns";
 import {
   type PlanLive,
   type PlanProgress,
@@ -144,6 +145,21 @@ export function usePlanLive(
     nodesLeft,
     firedAt: new Map(),
   };
+  /* A predicted craft has no burns of its own to plan: the run flies the step as it stands. */
+  if (orbit && plan && overlay?.mode !== "planning") {
+    live.reachBurns = reachBurns(
+      plan.steps,
+      live,
+      {
+        sma: orbit.sma?.in("m").valueOf(),
+        ecc: orbit.ecc?.in("1").valueOf(),
+        mu: orbit.mu?.in("m³/s²").valueOf(),
+        timeToAp: orbit.timeToAp?.in("s").valueOf(),
+        timeToPe: orbit.timeToPe?.in("s").valueOf(),
+      },
+      radius,
+    );
+  }
 
   const epoch = useTimelineEpoch();
   const vesselId = identity?.vesselId ?? "";

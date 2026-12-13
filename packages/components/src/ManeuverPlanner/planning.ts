@@ -48,6 +48,8 @@ export interface PlanInputs {
   lan: number | undefined;
   /** Body radius: converts the Hohmann altitude input into a radius. */
   bodyRadius: number | undefined;
+  /** Height of the atmosphere in metres; undefined on a body with none. */
+  atmosphereDepth?: number;
   /** Hohmann target altitude (km above the reference body). */
   targetAltitudeKm: number;
   /** Live target orbit fields for hohmann-rendezvous-target. */
@@ -92,12 +94,14 @@ export interface SurfaceMeetingInputs {
 /**
  * Whether an orbit with its periapsis below the surface meets the surface
  * before the apsis a burn preset is placed at, so that burn point is never
- * reached. Only the four presets placed at an apsis can be affected: a burn at
- * a chosen instant is the operator's own to place.
+ * reached. A Hohmann to altitude is one of them, since it starts at apoapsis on
+ * such an orbit. A burn at a chosen instant is the operator's own to place.
  */
 export function meetsSurfaceBeforeBurn(i: SurfaceMeetingInputs): boolean {
   const atApoapsis =
-    i.preset === "circularize-apo" || i.preset === "custom-apo";
+    i.preset === "circularize-apo" ||
+    i.preset === "custom-apo" ||
+    i.preset === "hohmann-to-altitude";
   const atPeriapsis =
     i.preset === "circularize-peri" || i.preset === "custom-peri";
   if (!atApoapsis && !atPeriapsis) return false;
@@ -178,6 +182,19 @@ export function computePlan(i: PlanInputs): PlanResult | null {
   }
 }
 
+/**
+ * The apsis a Hohmann to altitude must start at: apoapsis where the periapsis
+ * is in the air or below the surface, and undefined where either will do and
+ * the target decides.
+ */
+export function hohmannStart(
+  orbit: Pick<CurrentOrbit, "PeR">,
+  bodyRadius: number,
+  atmosphereDepth: number | undefined,
+): "apo" | undefined {
+  return orbit.PeR > bodyRadius + (atmosphereDepth ?? 0) ? undefined : "apo";
+}
+
 function planHohmann(i: PlanInputs): ManeuverSequence | null {
   if (
     !i.currentOrbit ||
@@ -189,7 +206,13 @@ function planHohmann(i: PlanInputs): ManeuverSequence | null {
   }
   const targetR = i.bodyRadius + i.targetAltitudeKm * 1000;
   if (!(targetR > 0)) return null;
-  return hohmannToRadius(i.currentOrbit, i.mu, i.currentUT, targetR);
+  return hohmannToRadius(
+    i.currentOrbit,
+    i.mu,
+    i.currentUT,
+    targetR,
+    hohmannStart(i.currentOrbit, i.bodyRadius, i.atmosphereDepth),
+  );
 }
 
 /** A burn state for a plan whose provider path has not answered: nothing is known anywhere. */

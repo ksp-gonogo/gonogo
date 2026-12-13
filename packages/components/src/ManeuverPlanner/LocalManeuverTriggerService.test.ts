@@ -111,8 +111,8 @@ function fixture() {
   setActiveTimelineStoreForTests(store);
   setActiveTelemetryClientForTests(client);
 
-  const emit = (topic: string, payload: unknown) => {
-    transport.emit(topic, payload);
+  const emit = (topic: string, payload: unknown, validAt?: number) => {
+    transport.emit(topic, payload, validAt === undefined ? {} : { validAt });
     store.beginFrame();
   };
 
@@ -219,6 +219,54 @@ describe("LocalManeuverTriggerService", () => {
         inputs: FROZEN,
       });
       await vi.waitFor(() => expect(commands).toContain("vessel.maneuver.add"));
+    } finally {
+      svc.dispose();
+    }
+  });
+
+  it.each([
+    ["the ground", 4_000_000, 6_771_000],
+    ["the air", 6_471_000, 6_771_000],
+  ])("starts a transfer at apoapsis on a path that comes down into %s", async (_, periapsis, apoapsis) => {
+    const falling = {
+      ...ORBIT,
+      sma: (periapsis + apoapsis) / 2,
+      ecc: (apoapsis - periapsis) / (apoapsis + periapsis),
+      // A little short of the apoapsis, and above the atmosphere
+      meanAnomalyAtEpoch: Math.PI - 0.1,
+    };
+    setLiveRun(orbitLiveRun(falling));
+    const { calls, emit } = fixture();
+    emit("trackingStation.bodies", {
+      bodies: [
+        {
+          index: 1,
+          name: "Earth",
+          radius: value("m", 6_371_000),
+          atmosphere: { depth: value("m", 140_000) },
+        },
+      ],
+    });
+    emit("vessel.orbit", falling, PINNED_UT);
+    const svc = new LocalManeuverTriggerService();
+    try {
+      svc.arm({
+        dataKey: "vessel.orbit.sma",
+        op: ">=",
+        value: 5_000_000,
+        // Above the orbit, so a clear periapsis would have been the place to start
+        inputs: { ...FROZEN, targetAltitudeKm: 500 },
+      });
+      await vi.waitFor(() =>
+        expect(calls.map((c) => c.command)).toContain("vessel.maneuver.add"),
+      );
+      const args = calls.find((c) => c.command === "vessel.maneuver.add")?.args;
+      const ut =
+        typeof args === "object" && args !== null && "ut" in args
+          ? args.ut
+          : undefined;
+      const toApoapsis = 0.1 / Math.sqrt(falling.mu / falling.sma ** 3);
+      expect(ut).toBeCloseTo(PINNED_UT + toApoapsis, 0);
     } finally {
       svc.dispose();
     }

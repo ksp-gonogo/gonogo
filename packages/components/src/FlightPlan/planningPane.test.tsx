@@ -345,6 +345,46 @@ describe("the Flight Plan's planning pane", () => {
     return view;
   };
 
+  describe("the Δv the prediction used", () => {
+    const toOrbit: FlightPlan = {
+      ...launch,
+      steps: [
+        ...launch.steps,
+        {
+          id: "orbit",
+          kind: "reach-orbit",
+          inputs: { body: "Kerbin", periapsis: value("km", 80) },
+        },
+      ],
+    };
+
+    it("is kept on the steps it flew, without asking for the run again", async () => {
+      const { client, asks } = byHand();
+      await open(toOrbit, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      const flown = predictionOf(["go", "orbit"], ["go", "orbit"], 3, 3);
+      const used = (median: number) => ({ median, min: median, max: median });
+      await act(async () =>
+        asks[0].answer({
+          ...flown,
+          feasibility: flown.feasibility.map((f) => ({
+            ...f,
+            dvUsed: used(f.stepId === "go" ? 900 : 2_300),
+          })),
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          readFlightPlanSet().plans[0]?.steps.map((s) =>
+            s.needsDv?.in("m/s").valueOf(),
+          ),
+        ).toEqual([900, 2_300]),
+      );
+      await act(async () => {});
+      expect(asks).toHaveLength(1);
+    });
+  });
+
   describe("Add step", () => {
     it("leaves out settling propellant where no model in force settles it", async () => {
       await open(launch);

@@ -9,6 +9,7 @@ import { useCommand, useViewUt } from "@ksp-gonogo/sitrep-client";
 import {
   buildElements,
   CommandErrorCode,
+  commandSet,
   dehydrateArgs,
   type Value,
   value,
@@ -19,6 +20,7 @@ import { missionClock } from "./format";
 import { quantityOf } from "./inputs";
 import type { PlanStep } from "./plan";
 import { updatePlan } from "./planStore";
+import type { ReachBurn } from "./reachBurns";
 
 /** What a Maneuver step says in flight when its time from lift-off can no longer be reached. */
 export const MANEUVER_TIME_PASSED = "This time has already passed";
@@ -199,14 +201,19 @@ function setPlacing(key: string, on: boolean) {
  * width in every row. A plain function rather than a component, so a control
  * that turns live keeps its element.
  */
-const heldButton = (add: AddNode, name: string, reason: string) => (
+const heldButton = (
+  add: AddNode,
+  name: string,
+  reason: string,
+  label = "Place node",
+) => (
   <Button
     aria-label={name}
     blockedAriaLabel={name}
     command={add}
     unavailable={reason}
   >
-    Place node
+    {label}
   </Button>
 );
 
@@ -226,15 +233,77 @@ export function HeldPlaceNode({
   return heldButton(add, placeNodeName(step, named), reason);
 }
 
+/** A Reach orbit step as one of its burns is placed: that burn, at its point of the orbit. */
+const burning = (step: PlanStep, burn: ReachBurn): PlanStep => ({
+  ...step,
+  inputs: {
+    ...step.inputs,
+    moment: burn.moment,
+    prograde: burn.prograde,
+    normal: value("m/s", 0),
+    radial: value("m/s", 0),
+  },
+});
+
+/*
+ * The press that adds a node for each burn, the first at `ut`. Each is sent
+ * after the last is answered, and the first refusal stops the rest.
+ */
+function reachNodes(
+  add: AddNode,
+  step: PlanStep,
+  burns: readonly ReachBurn[],
+  ut: Value<"ut">,
+  on: { before: () => void; settled: (ids: readonly string[]) => void },
+) {
+  const ids: string[] = [];
+  return commandSet(
+    burns.map((burn, index) =>
+      add.with(nodeArgs(burning(step, burn), ut.plus(burn.after)), {
+        label: "Add maneuver node",
+        before: () => {
+          if (index === 0) on.before();
+        },
+        onConfirmed: (reply) => {
+          const node = reply?.payload;
+          if (typeof node === "string" && node) ids.push(node);
+        },
+      }),
+    ),
+    {
+      order: "one-at-a-time",
+      stopAtFirstFailure: true,
+      onSettled: () => on.settled(ids),
+    },
+  );
+}
+
+/* The nodes are recorded together once every send has settled, so the control stays up while they go. */
+const keepNodes = (
+  planId: string,
+  stepId: string,
+  ids: readonly string[],
+): void => {
+  updatePlan(planId, (p) => ({
+    ...p,
+    steps: p.steps.map((s) =>
+      s.id === stepId
+        ? { ...s, inputs: { ...s.inputs, nodes: ids.join(" ") } }
+        : s,
+    ),
+  }));
+};
+
 /**
  * The control that places a Maneuver or Transfer step's node in the game, with
- * the step's Δv as planned. A step whose time has passed offers nothing to send
+ * the step's Δv as planned, or the nodes for the `burns` of a Reach orbit step. A step whose time has passed offers nothing to send
  * and says so. The node's id is kept on the step once the game takes it, and
  * until the game answers, every control for the step is held.
  */
 export function PlaceNode({
   planId,
   step,
+  burns,
   launchUt,
   add,
   keep,
@@ -243,6 +312,8 @@ export function PlaceNode({
 }: {
   planId: string;
   step: PlanStep;
+  /** The burns a Reach orbit step takes, each placed as a node, in this order. */
+  burns?: readonly ReachBurn[];
   launchUt: number | undefined;
   add: AddNode;
   /** Saves the step with its node's id, for a caller whose step differs from the stored one. By default the id alone is added to the stored step. */
@@ -252,8 +323,12 @@ export function PlaceNode({
   /** Set where several steps may be on show, so the control's name says which burn it places. */
   named?: boolean;
 }) {
-  const placement = usePlacement(step, launchUt, add);
-  const name = placeNodeName(step, named);
+  /* The first of the burns says when the nodes are reachable; the others follow it. */
+  const first = burns?.[0] ? burning(step, burns[0]) : step;
+  const placement = usePlacement(first, launchUt, add);
+  const several = burns !== undefined && burns.length > 1;
+  const label = several ? `Place ${burns.length} nodes` : "Place node";
+  const name = several ? label : placeNodeName(first, named);
   const key = `${planId}/${step.id}`;
   const beingPlaced = useSyncExternalStore(subscribePlacing, () =>
     placing.has(key),
@@ -281,6 +356,24 @@ export function PlaceNode({
         : placement.kind === "no-point"
           ? placement.reason
           : "Waiting for a settled orbit",
+      label,
+    );
+  if (burns)
+    return (
+      <Button
+        aria-label={name}
+        blockedAriaLabel={name}
+        command={reachNodes(add, step, burns, placement.ut, {
+          before: () => setPlacing(key, true),
+          settled: (ids) => {
+            if (ids.length > 0) keepNodes(planId, step.id, ids);
+            setPlacing(key, false);
+            onPlaced?.();
+          },
+        })}
+      >
+        {label}
+      </Button>
     );
   return (
     <Button

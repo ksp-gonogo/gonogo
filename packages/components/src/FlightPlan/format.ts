@@ -1,6 +1,7 @@
 /**
  * Words for the Flight Plan's steps and figures, pure so the card, the heading and the tests share them.
  */
+
 import {
   ACTION_GROUP_KIND,
   ACTION_GROUP_READINGS,
@@ -26,7 +27,7 @@ import {
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { countOf, quantityOf, textOf } from "./inputs";
-import { MANEUVER, type PlanStep } from "./plan";
+import { FLOWN_COST, MANEUVER, type PlanStep } from "./plan";
 import type { PlanState, StepStatus } from "./scoring";
 import { stepKind } from "./stepKinds";
 import { NO_PREDICTION } from "./unsupported";
@@ -352,7 +353,11 @@ export function planningBadge(
 
 /** True when some step of the plan needs Δv, so its Need, Left, Margin and Reserve say something. */
 export const needsAnyDv = (steps: readonly { step: PlanStep }[]): boolean =>
-  steps.some((s) => s.step.needsDv?.isPositive() === true);
+  steps.some(
+    (s) =>
+      s.step.needsDv?.isPositive() === true ||
+      (s.step.needsDv === undefined && FLOWN_COST.has(s.step.kind)),
+  );
 
 /** How many unknown resources a step card names in its line before the rest sit behind a disclosure. */
 const UNKNOWN_NAMED = 3;

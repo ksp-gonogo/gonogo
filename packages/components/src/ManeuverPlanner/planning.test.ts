@@ -9,6 +9,7 @@ import {
   computeMu,
   computePlan,
   computeRelInc,
+  isSequence,
   meetsSurfaceBeforeBurn,
   type PlanInputs,
 } from "./planning";
@@ -321,6 +322,17 @@ describe("meetsSurfaceBeforeBurn", () => {
     ).toBe(false);
   });
 
+  it("is true for a Hohmann transfer started at an apoapsis the path meets the surface before", () => {
+    expect(
+      meetsSurfaceBeforeBurn({
+        ...base,
+        preset: "hohmann-to-altitude",
+        timeToPe: 300,
+        timeToAp: 300 + half,
+      }),
+    ).toBe(true);
+  });
+
   it("is false for a burn at a chosen instant", () => {
     expect(
       meetsSurfaceBeforeBurn({
@@ -365,5 +377,66 @@ describe("captureFault", () => {
 
   it("bounds nothing above when the sphere of influence is unknown", () => {
     expect(captureFault(1e12, BODY_R, ATMOSPHERE, undefined)).toBeNull();
+  });
+});
+
+describe("computePlan for a Hohmann from a path that does not stay above the air", () => {
+  const RADIUS = 600_000;
+  const MU = 3.5316e12;
+  const inputs = (periapsis: number, apoapsis: number): PlanInputs => ({
+    preset: "hohmann-to-altitude",
+    currentOrbit: {
+      sma: RADIUS + (apoapsis + periapsis) / 2,
+      eccentricity:
+        (apoapsis - periapsis) / (2 * RADIUS + apoapsis + periapsis),
+      ApR: RADIUS + apoapsis,
+      PeR: RADIUS + periapsis,
+      timeToAp: value("s", 100),
+      timeToPe: value("s", 700),
+    },
+    currentUT: value("ut", 1000),
+    mu: MU,
+    prograde: 0,
+    normal: 0,
+    radial: 0,
+    burnInSeconds: 0,
+    utMode: "relative",
+    burnAtUT: 0,
+    trueAnomaly: 0,
+    argPe: 0,
+    inclination: 0,
+    targetInclination: 0,
+    targetInclinationLive: undefined,
+    targetLanLive: undefined,
+    lan: 0,
+    bodyRadius: RADIUS,
+    atmosphereDepth: 70_000,
+    targetAltitudeKm: 200,
+    targetSma: undefined,
+    targetPeA: undefined,
+    targetArgPe: undefined,
+    targetTrueAnomaly: undefined,
+    targetPeriod: undefined,
+    standoffMeters: 0,
+  });
+  const first = (periapsis: number, apoapsis: number) => {
+    const plan = computePlan(inputs(periapsis, apoapsis));
+    if (!plan || !isSequence(plan)) throw new Error("no sequence");
+    return plan.burns;
+  };
+
+  it("starts at apoapsis where the periapsis is under the surface", () => {
+    const [raise, round] = first(-500_000, 80_000);
+    expect(raise?.ut.magnitude).toBe(1100);
+    expect(raise?.prograde).toBeCloseTo(1216, 0);
+    expect(round?.prograde).toBeCloseTo(87, 0);
+  });
+
+  it("starts at apoapsis where the periapsis is inside the atmosphere", () => {
+    expect(first(40_000, 80_000)[0]?.ut.magnitude).toBe(1100);
+  });
+
+  it("starts at periapsis to raise an orbit that is clear of the air", () => {
+    expect(first(75_000, 80_000)[0]?.ut.magnitude).toBe(1700);
   });
 });

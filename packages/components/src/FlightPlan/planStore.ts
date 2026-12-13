@@ -8,7 +8,7 @@ import {
   setRemoteLatches,
   subscribeLatches,
 } from "./latchStore";
-import type { FlightPlan } from "./plan";
+import { FLOWN_COST, type FlightPlan } from "./plan";
 import {
   type PlanStepFire,
   readPlanFires,
@@ -59,6 +59,18 @@ function hydratePlan(plan: FlightPlan): FlightPlan {
       inputs: hydrateInputs(s.inputs),
       ...(needsDv ? { needsDv: hydrateDv(needsDv) } : {}),
     })),
+  };
+}
+
+/* A step only a run can cost takes no figure from storage unless a run measured it: any other is a fixed table's. */
+function withoutUnflownFigures(plan: FlightPlan): FlightPlan {
+  return {
+    ...plan,
+    steps: plan.steps.map((step) => {
+      if (step.flown || !FLOWN_COST.has(step.kind)) return step;
+      const { needsDv: _, ...without } = step;
+      return without;
+    }),
   };
 }
 
@@ -222,7 +234,7 @@ function read(): readonly FlightPlan[] {
     const entries: FlightPlan[] = Array.isArray(parsed) ? parsed : [];
     for (const entry of entries) {
       const [plan] = readable(entry);
-      if (plan) plans.push(plan);
+      if (plan) plans.push(withoutUnflownFigures(plan));
       else failed.push(unreadableEntry(entry));
     }
   } catch {

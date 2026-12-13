@@ -73,8 +73,8 @@ function emitVessel(
 function emitInOrbit(fixture: Fixture, dv: number) {
   emitVessel(fixture, { situation: Situation.Orbiting, dv });
   fixture.emit("vessel.flight", { altitudeAsl: 120_000 });
-  const apoapsis = 757_000;
-  const periapsis = 689_000;
+  const apoapsis = 683_000;
+  const periapsis = 679_000;
   fixture.emit("vessel.orbit", {
     referenceBodyIndex: KERBIN.index,
     sma: (apoapsis + periapsis) / 2,

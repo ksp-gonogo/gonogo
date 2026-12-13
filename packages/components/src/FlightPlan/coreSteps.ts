@@ -3,7 +3,6 @@ import {
   CORE_STEPS,
   CORE_UPLINK_CLIENT,
   type StepVocabulary,
-  stringInput,
   WAIT_UNTIL,
 } from "@ksp-gonogo/core";
 import {
@@ -18,36 +17,9 @@ import {
   vectorMagnitude,
 } from "@ksp-gonogo/sitrep-sdk";
 
-/*
- * Rule-of-thumb Δv needs, in m/s, for the stock system's common goals: the
- * community Δv map's figures for a 80 km Kerbin orbit and transfers and
- * landings from there. A prediction's measured cost replaces them once a run
- * has flown the step.
- */
-const ORBIT_DV: Record<string, number> = {
-  Kerbin: 3_400,
-  Mun: 580,
-  Minmus: 180,
-};
-const TRANSFER_DV: Record<string, number> = {
-  Mun: 860,
-  Minmus: 930,
-  Duna: 1_060,
-  Eve: 1_030,
-};
-const LAND_DV: Record<string, number> = { Mun: 890, Minmus: 340, Kerbin: 0 };
-
 /* A Maneuver input as a speed, or none when the step holds no quantity there. */
 const speed = (v: PlanStepValue | undefined): Value<"m/s"> =>
   isValue(v) ? hydrate(v).in("m/s") : value("m/s", 0);
-
-const dv = (
-  table: Record<string, number>,
-  name: string | undefined,
-): Value<"m/s"> | undefined => {
-  const need = table[name ?? ""];
-  return need === undefined ? undefined : value("m/s", need);
-};
 
 /* Typed by the step's own inputs, so an input the vocabulary has and this list lacks, or the reverse, does not compile. */
 function kind<Step extends StepVocabulary>(
@@ -100,8 +72,6 @@ const CORE_KINDS: readonly PlanStepKind[] = [
       body: { label: "Body" },
       periapsis: { label: "Periapsis" },
     },
-    needsDv: (inputs) =>
-      dv(ORBIT_DV, stringInput({ inputs }, CORE_STEPS.reachOrbit, "body")),
   }),
   kind(CORE_STEPS.transfer, {
     represents: { concept: "transfer", widget: "maneuver-planner" },
@@ -110,8 +80,6 @@ const CORE_KINDS: readonly PlanStepKind[] = [
       to: { label: "To" },
       arrivalPeriapsis: { label: "Arrival periapsis" },
     },
-    needsDv: (inputs) =>
-      dv(TRANSFER_DV, stringInput({ inputs }, CORE_STEPS.transfer, "to")),
   }),
   kind(CORE_STEPS.target, {
     represents: { widget: null, reason: "It only names a body" },
@@ -122,8 +90,6 @@ const CORE_KINDS: readonly PlanStepKind[] = [
     represents: { concept: "landing", widget: "landing-status" },
     name: "Land",
     inputs: { on: { label: "On" } },
-    needsDv: (inputs) =>
-      dv(LAND_DV, stringInput({ inputs }, CORE_STEPS.land, "on")),
   }),
   /* A step the models fly: the source burns for the given time ahead of the next relight, so the propellant is settled when the engine lights. */
   kind(CORE_STEPS.settle, {

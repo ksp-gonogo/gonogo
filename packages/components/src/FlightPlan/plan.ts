@@ -1,3 +1,4 @@
+import { CORE_STEPS } from "@ksp-gonogo/core";
 import { type PlanStepValue, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 
 /** The step kinds core scores. A contributed step type uses its own id. */
@@ -24,6 +25,8 @@ export interface PlanStep {
   inputs: Readonly<Record<string, PlanStepValue>>;
   /** The Δv the step needs, recorded when the plan was scored. Absent for a step with no Δv of its own. */
   needsDv?: Value<"m/s">;
+  /** Set where a run of the prediction measured `needsDv`. A stored figure without it is not read back for a step only a run can cost. */
+  flown?: true;
   /** Set on a step placed by the pinned steps contribution: where the operator removes it instead. Never saved with the plan. */
   pinned?: string;
   /** The contract objective the step was added for, by the key of its `PlanObjective`. The step's card shows whether the prediction meets it. */
@@ -61,15 +64,17 @@ export interface PlannedTransfer {
   radial: number;
 }
 
+/** The step kinds whose Δv only a run of the prediction can say. A step of one holds no figure until a run has flown it. */
+export const FLOWN_COST: ReadonlySet<string> = new Set([
+  CORE_STEPS.reachOrbit.id,
+  CORE_STEPS.transfer.id,
+  CORE_STEPS.land.id,
+]);
+
 /** The plan's total Δv need. */
 export function totalNeed(plan: FlightPlan): Value<"m/s"> {
   return plan.steps.reduce(
     (sum, s) => (s.needsDv ? sum.plus(s.needsDv) : sum),
     value("m/s", 0),
   );
-}
-
-/** The reserve as a Δv. */
-export function reserveDv(plan: FlightPlan): Value<"m/s"> {
-  return totalNeed(plan).times(plan.reserve);
 }

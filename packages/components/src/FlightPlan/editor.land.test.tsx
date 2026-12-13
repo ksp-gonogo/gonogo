@@ -75,13 +75,12 @@ describe("Add step's Land in the editor", () => {
     resetPlanStoreCache();
   });
 
-  it("lands where the plan's last Transfer goes, with that body's Δv", async () => {
+  it("lands where the plan's last Transfer goes", async () => {
     const land = await addLand([
       step("o", "reach-orbit", { body: "Kerbin" }),
       step("t", "transfer", { to: "Minmus" }),
     ]);
     expect(land?.inputs.on).toBe("Minmus");
-    expect(land?.needsDv).toBeDefined();
   });
 
   it("lands on the launch body when the plan names none", async () => {

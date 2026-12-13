@@ -94,7 +94,7 @@ export const PRESETS: Array<{
     id: "hohmann-to-altitude",
     label: "Hohmann to altitude",
     description:
-      "Two-burn transfer to a circular orbit at the given altitude. Burn 1 at the closer apsis, burn 2 half a transfer period later.",
+      "Two-burn transfer to a circular orbit at the given altitude. Burn 1 at the closer apsis, or at apoapsis when the path meets the surface or the air; burn 2 half a transfer period later.",
     needsCustomInput: true,
   },
   {

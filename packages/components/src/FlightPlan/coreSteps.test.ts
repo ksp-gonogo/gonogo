@@ -50,4 +50,12 @@ describe("the Flight Plan's core step kinds", () => {
       quantityInput(step, CORE_STEPS.transfer, "arrival", "m"),
     ).toBeUndefined();
   });
+
+  it.each([
+    ["reach-orbit", { body: "Kerbin", periapsis: value("m", 80_000) }],
+    ["transfer", { to: "Mun" }],
+    ["land", { on: "Mun" }],
+  ])("gives a %s step no Δv of its own, which only a prediction can say", (id, inputs) => {
+    expect(stepKind(id)?.needsDv?.(inputs)).toBeUndefined();
+  });
 });

@@ -91,6 +91,19 @@ const live = (over: LiveNumbers = {}): PlanLive => {
   };
 };
 
+/** The burns the plan's Reach orbit step would take from the craft's path, each of `dv` m/s. */
+const burning = (...dv: number[]): PlanLive["reachBurns"] =>
+  new Map([
+    [
+      "s2",
+      dv.map((v) => ({
+        moment: "apoapsis" as const,
+        prograde: value("m/s", v),
+        after: value("s", 0),
+      })),
+    ],
+  ]);
+
 const progressAt = (vacuumDvAtLaunch: number): PlanProgress => ({
   doneAt: new Map([["s1", value("s", 58)]]),
   vacuumDvAtLaunch: value("m/s", vacuumDvAtLaunch),
@@ -109,7 +122,7 @@ describe("scorePlan", () => {
     ]);
     expect(scored.need?.equals(1_700 + 860 + 890)).toBe(true);
     expect(scored.margin?.equals(470)).toBe(true);
-    expect(scored.reserve.equals(515)).toBe(true);
+    expect(scored.reserve?.equals(515)).toBe(true);
     expect(scored.state).toEqual({ kind: "marginal" });
   });
 
@@ -717,7 +730,150 @@ describe("scorePlan before flight, with a prediction", () => {
   });
 });
 
+describe("scorePlan with a step only a prediction can cost", () => {
+  const onPad: PlanProgress = {
+    doneAt: new Map(),
+    vacuumDvAtLaunch: undefined,
+  };
+  const without = (id: string): FlightPlan => ({
+    ...plan,
+    steps: plan.steps.map(({ needsDv, ...s }) =>
+      s.id === id || needsDv === undefined ? s : { ...s, needsDv },
+    ),
+  });
+
+  it.each([
+    ["reach orbit", "s2"],
+    ["transfer", "s3"],
+    ["land", "s4"],
+  ])("gives no Need while the %s step has no figure", (_, id) => {
+    const scored = scorePlan(
+      without(id),
+      live({ dvLeft: 9_000 }),
+      onPad,
+      undefined,
+      true,
+    );
+    expect(scored.need).toBeUndefined();
+    expect(scored.margin).toBeUndefined();
+    expect(scored.state).toEqual({ kind: "unknown" });
+  });
+
+  it("still judges the steps ahead of the one with no figure", () => {
+    const scored = scorePlan(
+      without("s3"),
+      live({ dvLeft: 9_000 }),
+      onPad,
+      undefined,
+      true,
+    );
+    expect(scored.steps.map((s) => s.status.kind)).toEqual([
+      "unscored",
+      "met",
+      "unscored",
+      "unscored",
+    ]);
+  });
+
+  it("counts a reach orbit step as the circularise burn of the path the craft is on", () => {
+    const scored = scorePlan(
+      without("s2"),
+      { ...live(), reachBurns: burning(750) },
+      {
+        ...onPad,
+        doneAt: new Map([["s1", value("s", 40)]]),
+      },
+    );
+    expect(scored.need?.in("m/s")).toBeCloseTo(750 + 860 + 890, 3);
+  });
+
+  it("counts every burn a reach orbit step takes, a retrograde one by its size", () => {
+    const scored = scorePlan(
+      without("s2"),
+      { ...live(), reachBurns: burning(1_125, 90, -60) },
+      { ...onPad, doneAt: new Map([["s1", value("s", 40)]]) },
+    );
+    expect(scored.need?.in("m/s")).toBeCloseTo(1_275 + 860 + 890, 3);
+  });
+
+  it("counts what the listed nodes of a reach orbit step have left", () => {
+    const steps = without("s2").steps.map((s) =>
+      s.id === "s2" ? { ...s, inputs: { ...s.inputs, nodes: "a b c" } } : s,
+    );
+    const scored = scorePlan(
+      { ...without("s2"), steps },
+      {
+        ...live(),
+        reachBurns: burning(2_000),
+        nodesLeft: new Map([
+          ["b", value("m/s", 90)],
+          ["c", value("m/s", 80)],
+        ]),
+      },
+      { ...onPad, doneAt: new Map([["s1", value("s", 40)]]) },
+    );
+    expect(scored.need?.in("m/s")).toBeCloseTo(170 + 860 + 890, 3);
+  });
+
+  it("counts every burn of a reach orbit step where not all of them have a node", () => {
+    const steps = without("s2").steps.map((s) =>
+      s.id === "s2" ? { ...s, inputs: { ...s.inputs, nodes: "a" } } : s,
+    );
+    const scored = scorePlan(
+      { ...without("s2"), steps },
+      {
+        ...live(),
+        reachBurns: burning(1_125, 90, -60),
+        nodesLeft: new Map([["a", value("m/s", 1_125)]]),
+      },
+      { ...onPad, doneAt: new Map([["s1", value("s", 40)]]) },
+    );
+    expect(scored.need?.in("m/s")).toBeCloseTo(1_275 + 860 + 890, 3);
+  });
+
+  it("takes the reserve from the same figures as the Need", () => {
+    const scored = scorePlan(
+      without("s2"),
+      { ...live(), reachBurns: burning(750) },
+      {
+        ...onPad,
+        doneAt: new Map([["s1", value("s", 40)]]),
+      },
+    );
+    expect(scored.reserve?.in("m/s")).toBeCloseTo((750 + 860 + 890) / 10, 3);
+  });
+
+  it("gives no reserve while it gives no Need", () => {
+    const scored = scorePlan(
+      without("s3"),
+      live({ dvLeft: 9_000 }),
+      onPad,
+      undefined,
+      true,
+    );
+    expect(scored.reserve).toBeUndefined();
+  });
+});
+
 describe("stepReached", () => {
+  it.each([
+    [
+      "is met by an orbit within a twentieth of its altitude",
+      83_000,
+      77_000,
+      true,
+    ],
+    [
+      "is not met by an orbit whose apoapsis is far above it",
+      300_000,
+      79_000,
+      false,
+    ],
+  ])("%s", (_, apoapsis, periapsis, held) => {
+    const step = plan.steps[1] as PlanStep;
+    expect(stepReached(step, live({ apoapsis, periapsis }))).toBe(held);
+  });
+
   it("reaches orbit at 95% of the target periapsis over the named body", () => {
     const step = plan.steps[1];
     if (!step) throw new Error("fixture");
@@ -753,9 +909,9 @@ describe("stepReached", () => {
       ...plan.steps[1],
       inputs: { body: "Mun", periapsis: value("m", 10_000) },
     } as PlanStep;
-    const pass = live({ body: "Mun", periapsis: 15_000, apoapsis: undefined });
+    const pass = live({ body: "Mun", periapsis: 9_800, apoapsis: undefined });
     expect(stepReached(step, pass)).toBe(false);
-    const captured = live({ body: "Mun", periapsis: 15_000, apoapsis: 40_000 });
+    const captured = live({ body: "Mun", periapsis: 9_800, apoapsis: 10_400 });
     expect(stepReached(step, captured)).toBe(true);
   });
 

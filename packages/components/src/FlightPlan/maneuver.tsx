@@ -45,6 +45,7 @@ import {
 } from "./nodePlacement";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
 import { updatePlan } from "./planStore";
+import { nodesOf } from "./reachBurns";
 import { StepDvInputs, StepPresetPicker, StepPreview } from "./stepEditor";
 import { type StepDv, useStepOrbitPlan } from "./stepOrbitPlan";
 import {
@@ -451,6 +452,17 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
     /* Transfer steps whose burn was flown before the game dropped their node: the burn kept for them is from before it. */
     const flown = new Set<string>();
     const changed = plan.steps.flatMap((step) => {
+      /* A Reach orbit step's nodes are dropped once the game lists none of them, and what is left to burn is worked out again from the orbit they left. */
+      const ids = nodesOf(step);
+      if (ids.length > 0) {
+        const gone =
+          listed &&
+          ids.some((id) => seen.current.has(id)) &&
+          !ids.some((id) => nodes.some((n) => n.id === id));
+        if (!gone) return [];
+        const { nodes: _, ...inputs } = step.inputs;
+        return [{ ...step, inputs }];
+      }
       const id = nodeOf(step);
       if (!id) return [];
       const node = nodes.find((n) => n.id === id);

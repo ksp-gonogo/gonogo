@@ -62,6 +62,7 @@ import { createPortal } from "react-dom";
 import { useBodyName } from "../shared/useBodyName";
 import { aboardProgram } from "./aboardProgram";
 import { EditActionGroup } from "./actionGroupEditor";
+import { figureAfterEdit } from "./flownCost";
 import { stepName } from "./format";
 import { useIntentGroups } from "./intentGroups";
 import { EditManeuver } from "./maneuver";
@@ -876,7 +877,9 @@ function EditStep({
     onSave({
       ...step,
       inputs,
-      needsDv: def.needsDv ? def.needsDv(inputs) : step.needsDv,
+      needsDv: def.needsDv
+        ? def.needsDv(inputs)
+        : figureAfterEdit(step, inputs),
     });
   };
   const onKeyDown = useEnterSaves(save, invalid);

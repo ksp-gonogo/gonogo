@@ -167,6 +167,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
         targetLanLive,
         lan,
         bodyRadius: body?.radius,
+        atmosphereDepth: craftBody?.atmosphere?.depth ?? undefined,
         targetAltitudeKm,
         targetSma,
         targetPeA,
@@ -209,6 +210,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
       standoffMeters,
       transferPlan,
       burnState,
+      craftBody,
     ],
   );
 

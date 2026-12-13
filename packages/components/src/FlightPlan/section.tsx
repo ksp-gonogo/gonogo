@@ -7,6 +7,7 @@ import {
   usePlanningActive,
   usePlanningContacts,
   usePlanningControlLoss,
+  usePlanningFeasibility,
   usePlanningModelGaps,
   usePlanningNeverEnds,
   usePlanningOutOfDate,
@@ -44,6 +45,7 @@ import {
   useModal,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useState } from "react";
+import { withFlownCosts } from "./flownCost";
 import {
   controlLossLabel,
   forecastDvDetail,
@@ -63,6 +65,7 @@ import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan, PlanStep } from "./plan";
 import { MANEUVER, totalNeed } from "./plan";
 import { useOnRailsWarp, usePlanningProgress } from "./planningProgress";
+import { burnSteps } from "./reachBurns";
 import { relayNotice } from "./relayNotice";
 import "./coreFigures";
 import "./coreSteps";
@@ -112,11 +115,14 @@ export const CRAFT_HAS_THIS_PLAN = "The craft has this plan";
  * `at`, `prograde`, `normal` and `radial`, naming its node by `node` once one
  * is placed, so the prediction flies the step and its node once.
  */
-export function asFlown(step: PlanStep): PlanStep {
+export function asFlown(planned: PlanStep): PlanStep {
+  /* The measured Δv is written from the run, so a run is not asked for again because of it. */
+  const { needsDv, ...bare } = planned;
+  const step: PlanStep = needsDv === undefined ? planned : bare;
   if (stepKind(step.kind)?.setsDevice)
     return { ...step, kind: CORE_STEPS.switchDevice.id };
-  if (step.kind !== MANEUVER) return step;
   const { node } = step.inputs;
+  if (step.kind !== MANEUVER) return step;
   const moment = burnMomentOf(step);
   const at = quantityOf(step, "at");
   return {
@@ -160,14 +166,30 @@ export function useAppliedPlan(): {
   const score = usePlanScore(shown, true);
   const { planning } = score;
   const steps = shown?.steps;
+  /* What the run of a craft being built used on each step is that step's figure, and is kept with the plan. */
+  const runs = usePlanningFeasibility();
+  const outOfDate = usePlanningOutOfDate();
+  useEffect(() => {
+    if (!planning || !plan || !runs || outOfDate) return;
+    const measured = withFlownCosts(plan.steps, runs);
+    if (measured) savePlan({ ...plan, steps: measured });
+  }, [planning, plan, runs, outOfDate]);
+  const { reachBurns } = score.live;
   /* In flight the prediction starts from now, so it flies the plan from the first step the craft has not done. */
   const from = planning ? 0 : firstNotDone(steps, score.latched);
   /* The plan applied to the craft is the one its flight is predicted through, in the editor and in planning mode in flight. */
   const predicting = usePlanningActive();
   useEffect(() => {
     if (planning || predicting)
-      setPlanningSteps(steps?.slice(from).map(asFlown), from + 1);
-  }, [planning, predicting, steps, from]);
+      setPlanningSteps(
+        steps?.slice(from).flatMap((s) => {
+          /* A Reach orbit step the craft is on its way to is flown as the burns that get it there. */
+          const burns = reachBurns?.get(s.id);
+          return burns ? burnSteps(s, burns) : [asFlown(s)];
+        }),
+        from + 1,
+      );
+  }, [planning, predicting, steps, from, reachBurns]);
   return {
     plan,
     scored: planning ? score.forecast : score.scored,
