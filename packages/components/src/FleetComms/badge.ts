@@ -47,9 +47,17 @@ export function commsLinkBadge(link: CommsLinkState | undefined): BadgeEntry[] {
 CORE_UPLINK_CLIENT.registerContribution({
   id: "fleet-comms-badge",
   contributes: "tracking-station.badges",
-  deps: ["comms.link", "commandCentre.activeVesselDelay"],
-  compute: (topics) =>
-    commsLinkBadge(
+  deps: ["comms.link", "commandCentre.activeVesselDelay", "spaceCenter.scene"],
+  compute: (topics) => {
+    const scene = topics["spaceCenter.scene"];
+    // Outside a flight there is no craft, so no link to judge. A scene not yet heard from says nothing either way.
+    if (
+      (scene.state === "observed" || scene.state === "held") &&
+      scene.value.scene !== "Flight"
+    ) {
+      return [];
+    }
+    return commsLinkBadge(
       commsLinkState(
         topics["comms.link"],
         readNoRoute(topics["commandCentre.activeVesselDelay"]),
@@ -57,5 +65,6 @@ CORE_UPLINK_CLIENT.registerContribution({
     ).map((badge) => ({
       ...badge,
       held: topics["comms.link"],
-    })),
+    }));
+  },
 });
