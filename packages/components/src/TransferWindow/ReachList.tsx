@@ -179,8 +179,9 @@ export function ReachList({
         </ReachTable>
       </ReachScroll>
       <ReachFooter>
-        Coplanar circular model, plane change not included. Capture circularises
-        10 km above the destination's atmosphere.
+        Uses the porkchop's best transfer where there is one, otherwise a
+        coplanar circular model without plane change. Capture circularises 10 km
+        above the destination's atmosphere.
       </ReachFooter>
     </ListWrap>
   );

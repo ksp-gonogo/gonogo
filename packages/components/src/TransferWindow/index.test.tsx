@@ -690,7 +690,9 @@ describe("TransferWindow reach list", () => {
       expect(screen.getByText("Affords")).toBeInTheDocument(),
     );
     expect(visibleText()).toMatch(/vac/);
-    expect(visibleText()).toMatch(/plane change not included/i);
+    expect(visibleText()).toContain(
+      "Uses the porkchop's best transfer where there is one, otherwise a coplanar circular model without plane change. Capture circularises 10 km above the destination's atmosphere.",
+    );
   });
 
   it("has no accessibility violations with the reach list populated", async () => {
