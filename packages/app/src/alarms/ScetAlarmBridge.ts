@@ -59,9 +59,6 @@ const MAX_UNANSWERED_ARMS = 5;
  * `buildArmArgs`'s answer when the arm cannot be stated yet: no vantage has
  * been observed, or no vessel identity has arrived to name the craft.
  */
-/** How many acknowledged ids are remembered. The mod replays only its latest fire, so old ones are never asked about. */
-const MAX_ACKNOWLEDGED_KEPT = 200;
-
 const NOT_YET = Symbol("not-yet");
 
 export const SCET_ROSTER_TOPIC = "alarm.activeList";
@@ -87,14 +84,6 @@ const THRESHOLD_OP_MEMBER: Readonly<Record<ThresholdOp, ScetAlarmThresholdOp>> =
     "==": ScetAlarmThresholdOp.Equal,
     "!=": ScetAlarmThresholdOp.NotEqual,
   };
-
-function readStoredIds(stored: unknown): Set<string> {
-  return new Set(
-    Array.isArray(stored)
-      ? stored.filter((id): id is string => typeof id === "string")
-      : [],
-  );
-}
 
 export interface ScetAlarmBridgeContext {
   /**
@@ -147,11 +136,6 @@ export interface ScetAlarmBridgeContext {
    * alarm deleted while the link was down is still retracted when it returns.
    */
   armedIds: {
-    get(): readonly string[];
-    set(ids: readonly string[]): void;
-  };
-  /** The ids of acknowledged fires, kept across a reload so a replayed notice stays read. */
-  acknowledgedIds: {
     get(): readonly string[];
     set(ids: readonly string[]): void;
   };
@@ -283,12 +267,11 @@ export class ScetAlarmBridge {
   private readonly heldIds = new Set<string>();
 
   /**
-   * Alarms the operator acknowledged after they fired, this list's own and
-   * other screens'. Kept across a reload, because the mod replays its last fire
-   * notice to every new connection. An id leaves when the mod holds it unfired
-   * again, so that its next fire is announced.
+   * Alarms the operator acknowledged after they fired. The mod can bring one
+   * back (a quickload restores its roster row), and a fire of it after that is
+   * news to announce, where a replay of the notice already read is not.
    */
-  private readonly dismissed: Set<string>;
+  private readonly dismissed = new Set<string>();
 
   /** The dismissed alarms a load has put back on the roster since. */
   private readonly broughtBack = new Set<string>();
@@ -296,8 +279,12 @@ export class ScetAlarmBridge {
 
   constructor(ctx: ScetAlarmBridgeContext) {
     this.ctx = ctx;
-    this.armedIds = readStoredIds(ctx.armedIds.get());
-    this.dismissed = readStoredIds(ctx.acknowledgedIds.get());
+    const stored: unknown = ctx.armedIds.get();
+    this.armedIds = new Set(
+      Array.isArray(stored)
+        ? stored.filter((id): id is string => typeof id === "string")
+        : [],
+    );
   }
 
   /**
@@ -324,24 +311,6 @@ export class ScetAlarmBridge {
   /** The operator acknowledged this alarm after it fired. */
   acknowledged(id: string): void {
     this.dismissed.add(id);
-    this.saveDismissed();
-  }
-
-  private saveDismissed(): void {
-    this.ctx.acknowledgedIds.set(
-      [...this.dismissed].slice(-MAX_ACKNOWLEDGED_KEPT),
-    );
-  }
-
-  /** Forget the acknowledgement of an alarm the roster holds unfired again. */
-  private forgetAcknowledgedRearms(): void {
-    let changed = false;
-    for (const row of this.rosterAlarms) {
-      if (row.state !== "fired" && this.dismissed.delete(row.id)) {
-        changed = true;
-      }
-    }
-    if (changed) this.saveDismissed();
   }
 
   /** Drop any arm still owed for this alarm, for one that is not to be armed again. */
@@ -843,7 +812,6 @@ export class ScetAlarmBridge {
       for (const id of restored) {
         if (this.dismissed.has(id)) this.broughtBack.add(id);
       }
-      this.forgetAcknowledgedRearms();
       this.oweRestored(restored);
       this.latchFiredRows();
       this.reconcile();
@@ -856,13 +824,10 @@ export class ScetAlarmBridge {
         this.ctx.onFired(notice.id, notice.firedAtUt, notice.actionsWithheld);
         return;
       }
-      const known =
-        this.heldIds.has(notice.id) ||
-        this.armedIds.has(notice.id) ||
-        this.dismissed.has(notice.id);
+      const known = this.heldIds.has(notice.id) || this.armedIds.has(notice.id);
       if (known && !this.broughtBack.has(notice.id)) return;
       this.broughtBack.delete(notice.id);
-      if (this.dismissed.delete(notice.id)) this.saveDismissed();
+      this.dismissed.delete(notice.id);
       this.ctx.onForeignFired(notice.id, notice.firedAtUt);
     });
   }

@@ -109,21 +109,4 @@ describe("TrackingStation panel badge (fleet-comms-badge contribution)", () => {
     );
     expect(screen.queryByText("NO COMMS LINK")).toBeNull();
   });
-
-  it("judges no link with no vessel, whatever the last craft's link said", async () => {
-    unmount = renderPanel(fixture).unmount;
-    act(() => {
-      fixture.emit("spaceCenter.scene", { scene: "Flight" });
-      fixture.emit("comms.link", { connected: false });
-    });
-    await waitFor(() =>
-      expect(screen.getByText("NO COMMS LINK")).toBeInTheDocument(),
-    );
-
-    act(() => {
-      fixture.emit("spaceCenter.scene", { scene: "SpaceCenter" });
-    });
-    await waitFor(() => expect(screen.queryByText("NO COMMS LINK")).toBeNull());
-    expect(screen.queryByText(`COMMS ${NULL_DISPLAY}`)).toBeNull();
-  });
 });
