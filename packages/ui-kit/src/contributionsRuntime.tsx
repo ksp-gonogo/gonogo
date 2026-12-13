@@ -75,6 +75,63 @@ function getSlotPerfBudget(slot: string): PerfBudget {
   return budget;
 }
 
+/*
+ * The budget says only that a slot moved too often. These keep what each recent
+ * move changed, so the warning can name the row, the field and the mount that
+ * wrote it. Field names only, never values.
+ */
+const slotMoves = new Map<string, { at: number; what: string[] }[]>();
+const slotMovesLoggedAt = new Map<string, number>();
+let mounts = 0;
+
+function movedFields(
+  previous: readonly unknown[] | undefined,
+  next: readonly unknown[],
+): string[] {
+  if (previous === undefined) return ["first write"];
+  if (previous.length !== next.length) {
+    return [`rows ${previous.length} to ${next.length}`];
+  }
+  return next.flatMap((entry, i) => {
+    const before = previous[i];
+    if (entryUnchanged(before, entry)) return [];
+    if (typeof before !== "object" || typeof entry !== "object") {
+      return [`row ${i}`];
+    }
+    const a = (before ?? {}) as Record<string, unknown>;
+    const b = (entry ?? {}) as Record<string, unknown>;
+    return Object.keys({ ...a, ...b })
+      .filter((k) => !Object.is(a[k], b[k]) && !sameReadingMark(a[k], b[k]))
+      .map((k) => `${String(b.contributionId)} row ${i} ${k}`);
+  });
+}
+
+/** Records one move against the slot's budget and, when that trips it, logs what moved in the window, once per window. */
+function recordMove(
+  slot: string,
+  budget: PerfBudget,
+  mount: number,
+  moved: readonly string[],
+): void {
+  const now = Date.now();
+  const recent = (slotMoves.get(slot) ?? []).filter(
+    (m) => m.at >= now - budget.windowMs,
+  );
+  recent.push({ at: now, what: moved.map((f) => `mount ${mount}: ${f}`) });
+  slotMoves.set(slot, recent);
+  budget.record(1, now);
+  if (budget.windowTotal(now) <= budget.threshold) return;
+  if (now - (slotMovesLoggedAt.get(slot) ?? 0) < budget.windowMs) return;
+  slotMovesLoggedAt.set(slot, now);
+  const moves: Record<string, number> = {};
+  for (const { what } of recent) {
+    for (const field of what) moves[field] = (moves[field] ?? 0) + 1;
+  }
+  const message = `[perf-budget] Contributions "${slot}" moves in the last window`;
+  if (hasHost()) logger.warn(message, { moves });
+  else console.warn(message, { moves });
+}
+
 // What a declared Topic reads as while no store exists to sample it: the same never-arrived reading a widget gets with no provider mounted, shared so the snapshot keeps its identity.
 const NEVER_ARRIVED: Currency = topicReading<never>({
   state: "pending",
@@ -398,6 +455,7 @@ function SlotAggregator({
     () => presenceKey(contribs, availability),
   );
   const budget = useMemo(() => getSlotPerfBudget(slot), [slot]);
+  const mount = useMemo(() => ++mounts, []);
   const deregisterRef = useRef<(() => void) | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `presence` is an intentional trigger, since the store keeps its identity when a Domain comes or goes.
@@ -432,13 +490,22 @@ function SlotAggregator({
     const current = store.getSnapshot().find((e) => e.id === slot);
     if (current && entriesUnchanged(current.entries, collected)) return;
     // After the guard, so one record is one entry set that genuinely moved.
-    budget.record();
+    recordMove(slot, budget, mount, movedFields(current?.entries, collected));
     store.update(slot, { entries: collected });
     // update() returns early on an unknown id, so the first write registers.
     if (!current) {
       deregisterRef.current = store.register({ id: slot, entries: collected });
     }
-  }, [contribs, topicValues, slot, store, budget, availability, presence]);
+  }, [
+    contribs,
+    topicValues,
+    slot,
+    store,
+    budget,
+    mount,
+    availability,
+    presence,
+  ]);
 
   // The aggregator is keyed by its slot, so unmounting is the slot leaving the list; its entries go with it so a reader never sees what nothing is computing.
   useEffect(
