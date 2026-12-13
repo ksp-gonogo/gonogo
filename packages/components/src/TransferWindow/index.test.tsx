@@ -336,10 +336,13 @@ describe("TransferWindow widget", () => {
     );
     // Past the pause before the later windows are asked for.
     await act(() => new Promise<void>((done) => setTimeout(done, 450)));
-    // The chosen destination is asked about once, for its next window.
+    // The chosen destination is asked about once, for its next window, and no other destination is
     expect(
       asks.filter((a) => isStatesAtArgs(a) && a.bodyIndex === MARS.index),
     ).toHaveLength(1);
+    expect(
+      asks.filter((a) => isStatesAtArgs(a) && a.bodyIndex === VENUS.index),
+    ).toHaveLength(0);
   });
 
   it("solves every listed window, not only the selected one", async () => {

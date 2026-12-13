@@ -31,7 +31,7 @@ const sameWindow = (a: PorkchopWindow, b: PorkchopWindow) =>
 /**
  * The next window's porkchop for every destination, by body index. The chosen
  * destination's is asked for at once; the rest follow one at a time, once it has
- * answered. `feeds` must be rendered for any grid to be solved. A grid that has
+ * solved. `feeds` must be rendered for any grid to be solved. A grid that has
  * solved stays in `results` while its successor is pending.
  */
 export function useNextWindowGrids({
@@ -58,12 +58,10 @@ export function useNextWindowGrids({
     return !held || !sameWindow(held.window, w.window);
   });
   const chosen = stale.find((w) => w.dest.index === selectedIndex);
-  // A refusal is an answer too: another destination may still solve.
-  const chosenStatus =
-    selectedIndex === null
-      ? undefined
-      : answers.get(routeOf(selectedIndex))?.status;
-  const chosenAnswered = chosenStatus === "ready" || chosenStatus === "refused";
+  // Not after a refusal: an unreachable game would log a failed command per destination
+  const chosenAnswered =
+    selectedIndex !== null &&
+    answers.get(routeOf(selectedIndex))?.status === "ready";
   const turnOf = (w: WantedGrid) =>
     asked.get(routeOf(w.dest.index))?.turn ?? -1;
   const queued = chosenAnswered
