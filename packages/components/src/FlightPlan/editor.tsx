@@ -81,6 +81,7 @@ import {
   unknownTargetOf,
 } from "./stepSuggestions";
 import { targetChoices, useBodyNames, useTargetChoices } from "./targetChoices";
+import { useEnterSaves } from "./useEnterSaves";
 
 /** Whether an input is a quantity, which carries its unit in its default. */
 const isQuantity = (
@@ -874,8 +875,17 @@ function EditStep({
       (v) =>
         v === undefined || v === "" || (isValue(v) && !hydrate(v).isFinite()),
     );
+  const save = () => {
+    const inputs = values as Record<string, PlanStepValue>;
+    onSave({
+      ...step,
+      inputs,
+      needsDv: def.needsDv ? def.needsDv(inputs) : step.needsDv,
+    });
+  };
+  const onKeyDown = useEnterSaves(save, invalid);
   return (
-    <Stack gap="related">
+    <Stack gap="related" onKeyDown={onKeyDown}>
       {shown.map(([k, input]) =>
         isQuantity(input) ? (
           <Stack key={k} gap="related-dense">
@@ -1000,14 +1010,7 @@ function EditStep({
               ? `${unlisted[1].label} "${String(values[unlisted[0]])}" is not one of its choices`
               : "Every input needs a value"
           }
-          onClick={() => {
-            const inputs = values as Record<string, PlanStepValue>;
-            onSave({
-              ...step,
-              inputs,
-              needsDv: def.needsDv ? def.needsDv(inputs) : step.needsDv,
-            });
-          }}
+          onClick={save}
         >
           Save
         </Button>
