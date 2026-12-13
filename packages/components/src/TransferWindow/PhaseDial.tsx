@@ -8,7 +8,14 @@ function phaseColor(status: TransferSolution["status"]): string {
   return "var(--color-text-dim)";
 }
 
-export function PhaseDial({ solution }: { solution: TransferSolution }) {
+export function PhaseDial({
+  solution,
+  status,
+}: {
+  solution: TransferSolution;
+  /** The verdict for the date the window list shows. */
+  status: TransferSolution["status"];
+}) {
   const R = 40;
   const cx = 50;
   const cy = 50;
@@ -18,12 +25,12 @@ export function PhaseDial({ solution }: { solution: TransferSolution }) {
   };
   const cur = point(solution.currentPhaseDeg);
   const ideal = point(solution.idealPhaseDeg);
-  const color = phaseColor(solution.status);
+  const color = phaseColor(status);
   return (
     <PhaseDialSvg
       viewBox="0 0 100 100"
       role="img"
-      aria-label={`Current phase ${solution.currentPhaseDeg.toFixed(0)} degrees, ideal ${solution.idealPhaseDeg.toFixed(0)} degrees, ${STATUS_LABEL[solution.status]}`}
+      aria-label={`Current phase ${solution.currentPhaseDeg.toFixed(0)} degrees, ideal ${solution.idealPhaseDeg.toFixed(0)} degrees, ${STATUS_LABEL[status]}`}
     >
       <circle
         cx={cx}

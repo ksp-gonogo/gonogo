@@ -60,11 +60,7 @@ export function WindowsList({
                 aria-expanded={isSel}
                 onClick={() => onSelect(w.index)}
               >
-                <ColWait>
-                  {w.waitSeconds === null
-                    ? NULL_DISPLAY
-                    : fmtCountdown(w.waitSeconds)}
-                </ColWait>
+                <ColWait>{fmtCountdown(w.waitSeconds)}</ColWait>
                 <ColDv>
                   v∞{" "}
                   {w.deltaV === null ? (
@@ -76,73 +72,49 @@ export function WindowsList({
                     />
                   )}
                 </ColDv>
-                <ColTof>
-                  {w.transferTimeSec === null
-                    ? NULL_DISPLAY
-                    : fmtDays(w.transferTimeSec)}
-                </ColTof>
+                <ColTof>{fmtDays(w.transferTimeSec)}</ColTof>
               </SelectableRow>
               {isSel && (
                 <Expander>
                   <ExpRow>
                     <ExpLabel>Departs</ExpLabel>
-                    <ExpValue>
-                      {w.waitSeconds === null
-                        ? NULL_DISPLAY
-                        : `+${fmtDays(w.waitSeconds)}`}
-                    </ExpValue>
+                    <ExpValue>+{fmtDays(w.waitSeconds)}</ExpValue>
                   </ExpRow>
                   <ExpRow>
                     <ExpLabel>Arrives</ExpLabel>
                     <ExpValue>
-                      {w.waitSeconds === null || w.transferTimeSec === null
-                        ? NULL_DISPLAY
-                        : `+${fmtDays(w.waitSeconds + w.transferTimeSec)}`}
+                      +{fmtDays(w.waitSeconds + w.transferTimeSec)}
                     </ExpValue>
                   </ExpRow>
                   <ExpRow>
                     <ExpLabel>Transfer time</ExpLabel>
-                    <ExpValue>
-                      {w.transferTimeSec === null
-                        ? NULL_DISPLAY
-                        : fmtDays(w.transferTimeSec)}
-                    </ExpValue>
+                    <ExpValue>{fmtDays(w.transferTimeSec)}</ExpValue>
                   </ExpRow>
                   <ExpRow>
                     <ExpLabel>Ejection Δv</ExpLabel>
                     <ExpValue>
-                      {w.ejectionDeltaV === null ? (
-                        NULL_DISPLAY
-                      ) : (
-                        <Unit
-                          value={value("m/s", w.ejectionDeltaV)}
-                          marked={orbitMarking}
-                          decimals={0}
-                        />
-                      )}
+                      <Unit
+                        value={value("m/s", w.ejectionDeltaV)}
+                        marked={orbitMarking}
+                        decimals={0}
+                      />
                     </ExpValue>
                   </ExpRow>
                   <ExpRow>
                     <ExpLabel>Ejection angle</ExpLabel>
                     <ExpValue>
-                      {w.ejectionAngleDeg === null ? (
-                        NULL_DISPLAY
-                      ) : (
-                        <>
-                          <Unit
-                            value={value("°", w.ejectionAngleDeg)}
-                            marked={orbitMarking}
-                            decimals={0}
-                          />{" "}
-                          to prograde
-                        </>
-                      )}
+                      <Unit
+                        value={value("°", w.ejectionAngleDeg)}
+                        marked={orbitMarking}
+                        decimals={0}
+                      />{" "}
+                      to prograde
                     </ExpValue>
                   </ExpRow>
-                  {createAlarm && w.departureUt !== null && (
+                  {createAlarm && (
                     <Button
                       type="button"
-                      onClick={() => createAlarm(w.departureUt as number)}
+                      onClick={() => createAlarm(w.departureUt)}
                     >
                       Set window alarm
                     </Button>

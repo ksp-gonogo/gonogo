@@ -15,6 +15,7 @@
 import {
   type LambertResult,
   lambertDeltaV,
+  lambertExcessSpeeds,
   type StateLike,
   solveLambert,
   type Vec3Tuple,
@@ -57,6 +58,10 @@ export interface PorkchopBest {
   arrUt: number;
   tofSec: number;
   deltaV: number;
+  /** Excess speed leaving the origin body (m/s), what the ejection burn is costed from. */
+  departureVInf: number;
+  /** Excess speed arriving at the destination (m/s), what the capture burn is costed from. */
+  arrivalVInf: number;
   /** Cell indices (departure row, arrival column). */
   i: number;
   j: number;
@@ -176,7 +181,22 @@ export function buildPorkchop(input: PorkchopInput): PorkchopGrid {
       if (minDeltaV === null || deltaV < minDeltaV) minDeltaV = deltaV;
       if (maxDeltaV === null || deltaV > maxDeltaV) maxDeltaV = deltaV;
       if (!best || deltaV < best.deltaV) {
-        best = { depUt, arrUt, tofSec, deltaV, i, j, solution: sol };
+        const excess = lambertExcessSpeeds(
+          sol,
+          depState.velocity,
+          arrState.velocity,
+        );
+        best = {
+          depUt,
+          arrUt,
+          tofSec,
+          deltaV,
+          departureVInf: excess.departure,
+          arrivalVInf: excess.arrival,
+          i,
+          j,
+          solution: sol,
+        };
       }
     }
     cells.push(row);

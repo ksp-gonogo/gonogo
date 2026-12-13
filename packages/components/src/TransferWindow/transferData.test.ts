@@ -20,9 +20,11 @@ import {
   quantiseGridUt,
   type ReachEntry,
   reachEntries,
+  reachFromPorkchops,
   reachVerdict,
   transferDestinations,
   upcomingWindows,
+  windowStatus,
 } from "./transferData";
 
 const MU_SUN = 1.32712440018e20;
@@ -338,7 +340,12 @@ describe("upcomingWindows", () => {
   const DAY = 86400;
   const SYNODIC = 780 * DAY;
 
-  function mkGrid(bestDepUt: number, bestDv: number): PorkchopGrid {
+  function mkGrid(
+    bestDepUt: number,
+    bestDv: number,
+    departureVInf = 2945,
+    arrivalVInf = 2650,
+  ): PorkchopGrid {
     return {
       cells: [
         [
@@ -359,6 +366,8 @@ describe("upcomingWindows", () => {
         deltaV: bestDv,
         i: 0,
         j: 0,
+        departureVInf,
+        arrivalVInf,
         solution: { v1: [0, 0, 0], v2: [0, 0, 0] },
       },
       minDeltaV: bestDv,
@@ -387,7 +396,17 @@ describe("upcomingWindows", () => {
     };
   }
 
-  it("returns [] when no transfer solves", () => {
+  /** A 200 km-ish parking orbit about Earth, the one `mkSolution`'s coplanar burn was worked for. */
+  const DEPARTURE = { muOrigin: MU_EARTH, parkingRadius: 6.571e6 };
+  const listed = (
+    solution: TransferSolution,
+    grids: readonly (PorkchopGrid | null)[],
+    nowUt: number,
+    count: number,
+  ) => upcomingWindows(solution, grids, DEPARTURE, nowUt, count);
+
+  it("gives a window with no porkchop its phase-angle date and transit, and no v∞", () => {
+    const sol = mkSolution({ departureUt: 100 * DAY });
     const empty: PorkchopGrid = {
       cells: [],
       departureUts: [],
@@ -396,27 +415,26 @@ describe("upcomingWindows", () => {
       minDeltaV: null,
       maxDeltaV: null,
     };
-    expect(upcomingWindows(mkSolution(), [empty], 0, 4)).toEqual([]);
-  });
-
-  it("gives a window with no grid no date, transfer time or Δv", () => {
-    const sol = mkSolution({ departureUt: 100 * DAY });
-    const windows = upcomingWindows(sol, [], 0, 4);
-    expect(windows.map((w) => w.index)).toEqual([0, 1, 2, 3]);
-    for (const w of windows) {
-      expect(w).toMatchObject({
-        departureUt: null,
-        waitSeconds: null,
-        transferTimeSec: null,
-        arrivalUt: null,
-        deltaV: null,
-      });
+    for (const grids of [[], [empty]]) {
+      const windows = listed(sol, grids, 0, 3);
+      expect(windows.map((w) => w.departureUt)).toEqual([
+        100 * DAY,
+        100 * DAY + SYNODIC,
+        100 * DAY + 2 * SYNODIC,
+      ]);
+      for (const w of windows) {
+        expect(w).toMatchObject({
+          transferTimeSec: 259 * DAY,
+          arrivalUt: (w.departureUt ?? 0) + 259 * DAY,
+          deltaV: null,
+        });
+      }
     }
   });
 
   it("takes each window's date, transfer time and Δv from its own grid's optimum", () => {
     const sol = mkSolution({ departureUt: 100 * DAY });
-    const windows = upcomingWindows(
+    const windows = listed(
       sol,
       [mkGrid(130 * DAY, 5600), mkGrid(905 * DAY, 5900), null],
       0,
@@ -430,25 +448,39 @@ describe("upcomingWindows", () => {
     expect(windows[1].departureUt).toBe(905 * DAY);
   });
 
-  // The coplanar ejection burn depends on the two orbit radii and the parking radius, which every synodic repeat shares.
-  it("gives every window the ejection burn", () => {
-    const windows = upcomingWindows(mkSolution(), [mkGrid(0, 5600)], 0, 3);
-    expect(windows.map((w) => w.ejectionDeltaV)).toEqual([3511, 3511, 3511]);
-    expect(windows.map((w) => w.ejectionAngleDeg)).toEqual([151, 151, 151]);
+  it("works each window's ejection burn from that window's own departure v∞", () => {
+    const windows = listed(
+      mkSolution(),
+      [mkGrid(0, 5600, 2945), mkGrid(SYNODIC, 7000, 5000), null],
+      0,
+      3,
+    );
+    expect(windows[0].ejectionDeltaV).toBeCloseTo(3613, -1);
+    expect(windows[1].ejectionDeltaV).toBeCloseTo(4308, -1);
+    expect(windows[1].ejectionAngleDeg).toBeCloseTo(135.1, 0);
+    // The coplanar figure stands in where there is no porkchop
+    expect(windows[2].ejectionDeltaV).toBe(3511);
+    expect(windows[2].ejectionAngleDeg).toBe(151);
+  });
+
+  it("reads the phase verdict from the listed window's date", () => {
+    const sol = mkSolution({ status: "off" });
+    const statusAt = (departUt: number) =>
+      windowStatus(listed(sol, [mkGrid(departUt, 5600)], 0, 1)[0], sol);
+    expect(statusAt(0)).toBe("go");
+    // 780 d synodic: 10 d is 4.6 degrees off, 100 d is 46
+    expect(statusAt(10 * DAY)).toBe("soon");
+    expect(statusAt(100 * DAY)).toBe("off");
+    expect(windowStatus(undefined, sol)).toBe("off");
   });
 
   it("clamps a negative countdown to zero (window already at now)", () => {
-    const windows = upcomingWindows(
-      mkSolution(),
-      [mkGrid(0, 5600)],
-      500 * DAY,
-      1,
-    );
+    const windows = listed(mkSolution(), [mkGrid(0, 5600)], 500 * DAY, 1);
     expect(windows[0].waitSeconds).toBe(0);
   });
 
   it("returns a single window when the synodic period is degenerate", () => {
-    const windows = upcomingWindows(
+    const windows = listed(
       mkSolution({ synodicPeriodSec: Number.POSITIVE_INFINITY }),
       [mkGrid(0, 5600)],
       0,
@@ -535,6 +567,42 @@ describe("reachEntries: what this craft can get to, and on what", () => {
     expect(mars_.ejectionDeltaV).toBeCloseTo(3613, -2);
     expect(mars_.captureDeltaV).toBeCloseTo(2081, -2);
     expect(mars_.totalDeltaV).toBeCloseTo(3613 + 2081, -2);
+  });
+
+  it("costs a destination from its porkchop's departure and arrival v∞", () => {
+    const grid = {
+      cells: [],
+      departureUts: [],
+      arrivalUts: [],
+      minDeltaV: 15000,
+      maxDeltaV: 15000,
+      best: {
+        depUt: 0,
+        arrUt: 1e7,
+        tofSec: 1e7,
+        deltaV: 15000,
+        departureVInf: 9000,
+        arrivalVInf: 6000,
+        i: 0,
+        j: 0,
+        solution: { v1: [0, 0, 0], v2: [0, 0, 0] },
+      },
+    } satisfies PorkchopGrid;
+    const rows = reachFromPorkchops(
+      entries(),
+      new Map([[marsWithSurface.index, grid]]),
+      { muOrigin: MU_EARTH, parkingRadius: R_LEO },
+    );
+    const mars_ = rowFor(rows, "Mars");
+    const burn = (vInf: number, mu: number, r: number) =>
+      Math.sqrt(vInf * vInf + (2 * mu) / r) - Math.sqrt(mu / r);
+    expect(mars_.ejectionDeltaV).toBeCloseTo(burn(9000, MU_EARTH, R_LEO), 3);
+    expect(mars_.captureDeltaV).toBeCloseTo(
+      burn(6000, MU_MARS, 3.3895e6 + 1.25e5 + 1e4),
+      3,
+    );
+    // Sorted on the figure shown, so Mars now comes after Venus
+    expect(rows.map((r) => r.body.name)).toEqual(["Venus", "Mars"]);
   });
 
   // A destination whose elements have not arrived is a row with no numbers, NOT a row that vanishes.

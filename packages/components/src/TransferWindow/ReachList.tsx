@@ -167,14 +167,10 @@ export function ReachList({
                     </ReachTd>
                   )}
                   <ReachTdNum>
-                    {next?.waitSeconds != null
-                      ? fmtCountdown(next.waitSeconds)
-                      : NULL_DISPLAY}
+                    {next ? fmtCountdown(next.waitSeconds) : NULL_DISPLAY}
                   </ReachTdNum>
                   <ReachTdNum>
-                    {next?.transferTimeSec != null
-                      ? fmtDays(next.transferTimeSec)
-                      : NULL_DISPLAY}
+                    {next ? fmtDays(next.transferTimeSec) : NULL_DISPLAY}
                   </ReachTdNum>
                 </tr>
               );

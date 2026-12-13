@@ -128,6 +128,34 @@ export interface EjectionResult {
   ejectionAngleDeg: number;
 }
 
+export interface HyperbolicBurn {
+  /** Burn between the circular orbit and the hyperbola (m/s). */
+  deltaV: number;
+  /** Angle from the burn (the hyperbola's periapsis) to the asymptote's direction, as `180° − arccos(1/e)`. */
+  angleDeg: number;
+}
+
+/**
+ * The burn joining a circular orbit of radius `radius` about a body of
+ * gravitational parameter `mu` to the hyperbola with excess speed `vInf`:
+ * `√(v∞² + 2μ/r) − √(μ/r)`, with eccentricity `e = 1 + r·v∞²/μ`. Useful for
+ * showing what leaving or capturing at a body costs the craft. Used by
+ * {@link ejectionBurn}, {@link captureBurn} and the Transfer Window widget.
+ */
+export function hyperbolicBurn(input: {
+  vInf: number;
+  mu: number;
+  radius: number;
+}): HyperbolicBurn {
+  const { vInf, mu, radius } = input;
+  const vHyp = Math.sqrt(vInf * vInf + (2 * mu) / radius);
+  const e = 1 + (radius * vInf * vInf) / mu;
+  return {
+    deltaV: vHyp - Math.sqrt(mu / radius),
+    angleDeg: 180 - (Math.acos(1 / e) * 180) / Math.PI,
+  };
+}
+
 /**
  * Ejection (departure-hyperbola) figures for a coplanar Hohmann transfer.
  *
@@ -149,14 +177,16 @@ export function ejectionBurn(input: EjectionInput): EjectionResult {
   const vOrigin = Math.sqrt(muParent / originRadius);
   const vInf = Math.abs(vTransfer - vOrigin);
 
-  const vHyp = Math.sqrt(vInf * vInf + (2 * muOriginBody) / parkingRadius);
-  const vCirc = Math.sqrt(muOriginBody / parkingRadius);
-  const ejectionDeltaV = vHyp - vCirc;
-
-  const e = 1 + (parkingRadius * vInf * vInf) / muOriginBody;
-  const ejectionAngleDeg = 180 - (Math.acos(1 / e) * 180) / Math.PI;
-
-  return { vInf, ejectionDeltaV, ejectionAngleDeg };
+  const burn = hyperbolicBurn({
+    vInf,
+    mu: muOriginBody,
+    radius: parkingRadius,
+  });
+  return {
+    vInf,
+    ejectionDeltaV: burn.deltaV,
+    ejectionAngleDeg: burn.angleDeg,
+  };
 }
 
 export interface CaptureInput {
@@ -218,9 +248,11 @@ export function captureBurn(input: CaptureInput): CaptureResult | null {
   const vDest = Math.sqrt(muParent / destRadius);
   const vInf = Math.abs(vTransfer - vDest);
 
-  const vHyp = Math.sqrt(vInf * vInf + (2 * muDestBody) / captureRadius);
-  const vCirc = Math.sqrt(muDestBody / captureRadius);
-  const captureDeltaV = vHyp - vCirc;
+  const { deltaV: captureDeltaV } = hyperbolicBurn({
+    vInf,
+    mu: muDestBody,
+    radius: captureRadius,
+  });
   if (!Number.isFinite(vInf) || !Number.isFinite(captureDeltaV)) return null;
 
   return { vInf, captureDeltaV };

@@ -20,6 +20,7 @@ import {
 } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AlarmsLauncherProvider } from "../shared/AlarmsLauncher";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { TransferWindowComponent } from "./index";
 
@@ -93,10 +94,10 @@ const isStatesAtArgs = (
   Array.isArray(v.uts);
 
 /** The bodies on their catalogue conics, answering `trackingStation.bodies.statesAt` the way a provider would. */
-function conicProvider(args: unknown) {
+function conicProvider(args: unknown, mars: typeof MARS) {
   if (!isStatesAtArgs(args)) throw new Error("not a bodies.statesAt ask");
   const { bodyIndex, uts } = args;
-  const body = [EARTH, MARS, VENUS].find((b) => b.index === bodyIndex);
+  const body = [EARTH, mars, VENUS].find((b) => b.index === bodyIndex);
   if (!body) throw new Error(`no fixture body ${bodyIndex}`);
   const elements = { ...body.orbit, mu: SUN.gravParameter };
   return {
@@ -120,8 +121,15 @@ function conicProvider(args: unknown) {
 
 function setup(
   targetBodyIndex?: number,
-  opts?: { budgetDvVac?: number; refuses?: boolean },
+  opts?: {
+    budgetDvVac?: number;
+    refuses?: boolean;
+    /** Elements to move Mars by, over its circular orbit. */
+    mars?: Partial<typeof MARS.orbit>;
+    createAlarm?: (alarm: unknown) => void;
+  },
 ) {
+  const mars = { ...MARS, orbit: { ...MARS.orbit, ...opts?.mars } };
   const fixture = setupStreamFixture({
     pinnedUt: 0,
     suspendFrames: true,
@@ -136,15 +144,17 @@ function setup(
           stillWorking: false,
           refusal: "this fixture elects no propagation provider",
         }
-      : conicProvider(args);
+      : conicProvider(args, mars);
   });
   const tree = () => (
     <fixture.Provider>
       <DashboardItemContext.Provider value={{ instanceId: "transfer-test" }}>
-        <TransferWindowComponent
-          id="transfer-test"
-          config={{ showPorkchop: true }}
-        />
+        <AlarmsLauncherProvider launcher={() => {}} creator={opts?.createAlarm}>
+          <TransferWindowComponent
+            id="transfer-test"
+            config={{ showPorkchop: true }}
+          />
+        </AlarmsLauncherProvider>
       </DashboardItemContext.Provider>
     </fixture.Provider>
   );
@@ -152,7 +162,7 @@ function setup(
   // Inside `act`: the fixture's clock is suspended, so each emit publishes and renders on the spot.
   act(() => {
     fixture.emit("trackingStation.bodies", {
-      bodies: [SUN, EARTH, MARS, VENUS],
+      bodies: [SUN, EARTH, mars, VENUS],
     });
     // Vessel in a 700 km-ish LEO around Earth (index 1).
     fixture.emit("vessel.orbit", {
@@ -415,18 +425,64 @@ describe("TransferWindow widget", () => {
     await act(async () => {});
   });
 
-  it("dates no window the porkchop has not answered for", async () => {
+  it("dates every window from the phase angle where there is no porkchop", async () => {
     setup(undefined, { refuses: true });
     await screen.findByText(
       "Not known. this fixture elects no propagation provider",
     );
     for (const name of ["Mars", "Venus"]) {
-      expect(reachCells(name)).toEqual({
-        window: NULL_DISPLAY,
-        transit: NULL_DISPLAY,
-      });
+      expect(reachCells(name).window).not.toBe(NULL_DISPLAY);
+      expect(reachCells(name).transit).not.toBe(NULL_DISPLAY);
     }
-    expect(openRows()[0].textContent).not.toMatch(/in \d|now| d$/);
+    const listed = openRows()[0].textContent ?? "";
+    expect(listed.startsWith(reachCells("Mars").window)).toBe(true);
+    expect(listed.endsWith(reachCells("Mars").transit)).toBe(true);
+  });
+
+  it("keeps the window alarm where there is no porkchop", async () => {
+    const createAlarm = vi.fn();
+    setup(undefined, { refuses: true, createAlarm });
+    await screen.findByText(
+      "Not known. this fixture elects no propagation provider",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Set window alarm" }));
+    expect(createAlarm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        trigger: expect.objectContaining({ kind: "time" }),
+      }),
+    );
+  });
+
+  const reachCost = (name: string) =>
+    screen
+      .getByRole("button", { name, pressed: name === "Mars" })
+      .closest("tr")
+      ?.querySelectorAll("td")[1]?.textContent ?? "";
+
+  it("costs the reach table from the porkchop once it has answered", async () => {
+    const refused = setup(undefined, { refuses: true });
+    await screen.findByText(
+      "Not known. this fixture elects no propagation provider",
+    );
+    const coplanar = reachCost("Mars");
+    refused.view.unmount();
+
+    setup();
+    await screen.findByRole("grid", { name: /excess speed contour/i });
+    await waitFor(() => expect(reachCost("Mars")).not.toBe(coplanar));
+    await act(async () => {});
+  });
+
+  it("shows the phase verdict of the date the window list shows", async () => {
+    // An eccentric Mars on the Hohmann ideal now, whose porkchop departs some days later
+    setup(undefined, {
+      mars: { ecc: 0.09, meanAnomalyAtEpoch: 37.435 * DEG },
+    });
+    await screen.findByRole("grid", { name: /excess speed contour/i });
+    await waitFor(() => expect(openRows()[0].textContent).toMatch(/^in \d+ d/));
+    expect(screen.getByText("NEAR")).toBeInTheDocument();
+    expect(screen.queryByText("IDEAL")).toBeNull();
+    await act(async () => {});
   });
 
   it("lets the operator pick the destination (labelled select)", async () => {

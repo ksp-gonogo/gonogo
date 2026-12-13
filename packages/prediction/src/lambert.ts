@@ -196,6 +196,31 @@ export function solveLambert(
 }
 
 /**
+ * The hyperbolic excess speed at each end of a transfer (m/s): `departure` is
+ * |v1 − vDeparture| and `arrival` is |v2 − vArrival|, where `vDeparture` and
+ * `vArrival` are the origin and destination bodies' own velocities at the
+ * respective UTs. Useful for costing the ejection burn and the capture burn
+ * separately, as the porkchop's best cell does.
+ */
+export function lambertExcessSpeeds(
+  sol: LambertResult,
+  vDeparture: Vec3Tuple,
+  vArrival: Vec3Tuple,
+): { departure: number; arrival: number } {
+  const departure = Math.hypot(
+    sol.v1[0] - vDeparture[0],
+    sol.v1[1] - vDeparture[1],
+    sol.v1[2] - vDeparture[2],
+  );
+  const arrival = Math.hypot(
+    sol.v2[0] - vArrival[0],
+    sol.v2[1] - vArrival[1],
+    sol.v2[2] - vArrival[2],
+  );
+  return { departure, arrival };
+}
+
+/**
  * Total impulsive Δv for a porkchop cell: the departure hyperbolic-excess
  * magnitude |v1 − vDeparture| plus the arrival excess |v2 − vArrival|, where
  * `vDeparture`/`vArrival` are the origin/destination bodies' own velocities at
@@ -208,15 +233,6 @@ export function lambertDeltaV(
   vDeparture: Vec3Tuple,
   vArrival: Vec3Tuple,
 ): number {
-  const dep = Math.hypot(
-    sol.v1[0] - vDeparture[0],
-    sol.v1[1] - vDeparture[1],
-    sol.v1[2] - vDeparture[2],
-  );
-  const arr = Math.hypot(
-    sol.v2[0] - vArrival[0],
-    sol.v2[1] - vArrival[1],
-    sol.v2[2] - vArrival[2],
-  );
-  return dep + arr;
+  const excess = lambertExcessSpeeds(sol, vDeparture, vArrival);
+  return excess.departure + excess.arrival;
 }

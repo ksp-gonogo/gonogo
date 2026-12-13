@@ -6,10 +6,12 @@ import {
   buildPorkchop,
   captureBurn,
   hohmannTransferTime,
+  hyperbolicBurn,
   keplerTransferSolver,
   type PorkchopGrid,
   type StateLike,
   type TransferSolution,
+  transferStatus,
 } from "@ksp-gonogo/core";
 import type { OrbitElements, SystemPoses } from "@ksp-gonogo/sitrep-client";
 import { orbitGravParameterOf } from "@ksp-gonogo/sitrep-sdk";
@@ -251,62 +253,99 @@ export function buildTransferPorkchop(
 export interface TransferWindowEntry {
   /** 0 = the next window; higher = successive synodic repeats. */
   index: number;
-  /** Departure UT of this window's porkchop optimum. Null until that porkchop has solved, like every figure read off it. */
-  departureUt: number | null;
+  /** Departure UT: the porkchop optimum's, or the phase-angle date while there is no porkchop. */
+  departureUt: number;
   /** Seconds from now until departure. */
-  waitSeconds: number | null;
-  /** Characteristic transfer Δv (m/s): the porkchop optimum. */
+  waitSeconds: number;
+  /** Characteristic transfer Δv (m/s): the porkchop optimum. Null while there is no porkchop. */
   deltaV: number | null;
-  /** Ejection burn Δv from the parking orbit (m/s), the same for every window. */
+  /** Ejection burn Δv from the parking orbit (m/s). */
   ejectionDeltaV: number;
-  /** Ejection angle from the parent's prograde (deg), the same for every window. */
+  /** Ejection angle from the parent's prograde (deg). */
   ejectionAngleDeg: number;
   /** Transfer time (s). */
-  transferTimeSec: number | null;
+  transferTimeSec: number;
   /** Arrival UT. */
-  arrivalUt: number | null;
+  arrivalUt: number;
+}
+
+/** The parking orbit a window's ejection burn starts from. */
+export interface DepartureOrbit {
+  muOrigin: number;
+  parkingRadius: number;
 }
 
 /**
- * One window as the operator reads it: its date, transfer time and Δv are its
- * porkchop's optimum. The phase solution supplies only the ejection figures.
+ * One window as the operator reads it. Its date, transfer time, Δv and ejection
+ * burn come from its porkchop's optimum. With no porkchop the date and transfer
+ * time are the phase solution's, the burn is the coplanar one and there is no Δv.
  */
 export function windowEntry(
   index: number,
   grid: PorkchopGrid | null | undefined,
   solution: TransferSolution,
+  departure: DepartureOrbit,
   nowUt: number,
 ): TransferWindowEntry {
   const best = grid?.best;
+  const departureUt =
+    best?.depUt ??
+    // Window 0 takes no multiple of the synodic period, which is infinite for co-orbital bodies
+    solution.departureUt +
+      (index === 0 ? 0 : index * solution.synodicPeriodSec);
+  const transferTimeSec = best?.tofSec ?? solution.transferTimeSec;
+  const burn = best
+    ? hyperbolicBurn({
+        vInf: best.departureVInf,
+        mu: departure.muOrigin,
+        radius: departure.parkingRadius,
+      })
+    : {
+        deltaV: solution.ejectionDeltaV,
+        angleDeg: solution.ejectionAngleDeg,
+      };
   return {
     index,
-    departureUt: best?.depUt ?? null,
-    waitSeconds: best ? Math.max(0, best.depUt - nowUt) : null,
+    departureUt,
+    waitSeconds: Math.max(0, departureUt - nowUt),
     deltaV: best?.deltaV ?? null,
-    ejectionDeltaV: solution.ejectionDeltaV,
-    ejectionAngleDeg: solution.ejectionAngleDeg,
-    transferTimeSec: best?.tofSec ?? null,
-    arrivalUt: best ? best.depUt + best.tofSec : null,
+    ejectionDeltaV: burn.deltaV,
+    ejectionAngleDeg: burn.angleDeg,
+    transferTimeSec,
+    arrivalUt: departureUt + transferTimeSec,
   };
 }
 
-/**
- * The next `count` transfer windows. `grids[k]` is window `k`'s own porkchop.
- * Empty when the next window's grid holds no transfer.
- */
+/** The next `count` transfer windows. `grids[k]` is window `k`'s own porkchop. */
 export function upcomingWindows(
   solution: TransferSolution,
   grids: readonly (PorkchopGrid | null)[],
+  departure: DepartureOrbit,
   nowUt: number,
   count: number,
 ): TransferWindowEntry[] {
-  if (grids[0] && !grids[0].best) return [];
   const synodic = solution.synodicPeriodSec;
   // Co-orbital bodies have no repeat, so only the one window means anything.
   const listed = Number.isFinite(synodic) && synodic > 0 ? count : 1;
   return Array.from({ length: listed }, (_, k) =>
-    windowEntry(k, grids[k], solution, nowUt),
+    windowEntry(k, grids[k], solution, departure, nowUt),
   );
+}
+
+/**
+ * The phase verdict for the date the window list shows, as the angle the two
+ * bodies still have to close before it. The phase solution's own verdict stands
+ * where there is no window to read.
+ */
+export function windowStatus(
+  window: TransferWindowEntry | undefined,
+  solution: TransferSolution,
+): TransferSolution["status"] {
+  const synodic = solution.synodicPeriodSec;
+  if (!window || !Number.isFinite(synodic) || synodic <= 0) {
+    return solution.status;
+  }
+  return transferStatus((360 * window.waitSeconds) / synodic);
 }
 
 /** The bodies eligible as transfer destinations from `origin`: its solvable siblings. */
@@ -367,7 +406,8 @@ export interface ReachComputeInput {
 
 /**
  * Every sibling destination with what it costs this craft, cheapest first.
- * Closed-form throughout; window dates come from each destination's porkchop. A
+ * Closed-form throughout, on the coplanar model: {@link reachFromPorkchops}
+ * replaces a destination's figures once its porkchop has answered. A
  * destination whose elements have not arrived keeps its row with null figures:
  * a missing row and an unaffordable one are not the same fact.
  */
@@ -426,13 +466,52 @@ export function reachEntries(input: ReachComputeInput): ReachEntry[] {
     },
   );
 
-  // Cheapest first; rows with no cost sort last, where a null cannot read as free.
-  return entries.sort((a, b) => {
-    if (a.totalDeltaV == null && b.totalDeltaV == null) return 0;
-    if (a.totalDeltaV == null) return 1;
-    if (b.totalDeltaV == null) return -1;
-    return a.totalDeltaV - b.totalDeltaV;
-  });
+  return entries.sort(cheapestFirst);
+}
+
+/** Cheapest first; rows with no cost sort last, where a null cannot read as free. */
+function cheapestFirst(a: ReachEntry, b: ReachEntry): number {
+  if (a.totalDeltaV == null && b.totalDeltaV == null) return 0;
+  if (a.totalDeltaV == null) return 1;
+  if (b.totalDeltaV == null) return -1;
+  return a.totalDeltaV - b.totalDeltaV;
+}
+
+/**
+ * The reach entries with each destination that has a porkchop costed from its
+ * optimum's departure and arrival excess speeds, sorted again. Destinations
+ * without one keep their coplanar figures.
+ */
+export function reachFromPorkchops(
+  entries: readonly ReachEntry[],
+  grids: ReadonlyMap<number, PorkchopGrid | null>,
+  departure: DepartureOrbit,
+): ReachEntry[] {
+  return entries
+    .map((entry) => {
+      const best = grids.get(entry.body.index)?.best;
+      if (!best || entry.totalDeltaV === null) return entry;
+      const mu = entry.body.gravParameter;
+      const radius = captureRadiusOf(entry.body);
+      if (mu == null || radius == null) return entry;
+      const ejectionDeltaV = hyperbolicBurn({
+        vInf: best.departureVInf,
+        mu: departure.muOrigin,
+        radius: departure.parkingRadius,
+      }).deltaV;
+      const captureDeltaV = hyperbolicBurn({
+        vInf: best.arrivalVInf,
+        mu,
+        radius,
+      }).deltaV;
+      return {
+        ...entry,
+        ejectionDeltaV,
+        captureDeltaV,
+        totalDeltaV: ejectionDeltaV + captureDeltaV,
+      };
+    })
+    .sort(cheapestFirst);
 }
 
 /**

@@ -63,9 +63,11 @@ import {
   porkchopGridQuantum,
   quantiseGridUt,
   reachEntries,
+  reachFromPorkchops,
   transferDestinations,
   upcomingWindows,
   windowEntry,
+  windowStatus,
 } from "./transferData";
 import { useNextWindowGrids } from "./useNextWindowGrids";
 import { type PorkchopResult, usePorkchops } from "./usePorkchop";
@@ -345,20 +347,29 @@ function TransferWindowComponent({
   const results = [baseResult, ...laterResults];
 
   const grids = results.map((r) => r.grid);
-  const windows = solution
-    ? upcomingWindows(solution, grids, nowUt, WINDOW_COUNT)
-    : [];
+  const departure =
+    origin?.gravParameter != null && parkingRadius != null
+      ? { muOrigin: origin.gravParameter, parkingRadius }
+      : null;
+  const windows =
+    solution && departure
+      ? upcomingWindows(solution, grids, departure, nowUt, WINDOW_COUNT)
+      : [];
   const nextWindows = new Map(
-    solutions.map((s) => [
-      s.dest.index,
-      windowEntry(
-        0,
-        nextGrids.results.get(s.dest.index)?.grid,
-        s.solution,
-        nowUt,
-      ),
-    ]),
+    departure
+      ? solutions.map((s) => [
+          s.dest.index,
+          windowEntry(
+            0,
+            nextGrids.results.get(s.dest.index)?.grid,
+            s.solution,
+            departure,
+            nowUt,
+          ),
+        ])
+      : [],
   );
+  const phaseStatus = solution ? windowStatus(windows[0], solution) : null;
 
   const [selectedWindow, setSelectedWindow] = useState(0);
   const destKey = dest?.index ?? -1;
@@ -375,7 +386,7 @@ function TransferWindowComponent({
   const reachUtBucket = Math.floor(nowUt / reachRecomputeUt);
 
   // Keyed on a coarse view time so a list of closed-form solves stays off the per-frame path.
-  const reach = useMemo(
+  const coplanarReach = useMemo(
     () =>
       origin && parkingRadius != null && Number.isFinite(parkingRadius)
         ? reachEntries({
@@ -388,6 +399,16 @@ function TransferWindowComponent({
         : [],
     [origin, bodies, poses, parkingRadius, reachUtBucket, reachRecomputeUt],
   );
+
+  const reach = departure
+    ? reachFromPorkchops(
+        coplanarReach,
+        new Map(
+          [...nextGrids.results].map(([index, result]) => [index, result.grid]),
+        ),
+        departure,
+      )
+    : coplanarReach;
 
   if ((!orbit && !noFlight) || !origin) {
     return (
@@ -477,15 +498,15 @@ function TransferWindowComponent({
             {/* Container-queried on the body's own width. Renders whether or not a transfer solves, so the destination select stays reachable. */}
             <ContentGrid>
               <LeftCol>
-                {solution ? (
+                {solution && phaseStatus ? (
                   <NowRow>
-                    <PhaseDial solution={solution} />
+                    <PhaseDial solution={solution} status={phaseStatus} />
                     <NowFacts>
                       <Cluster justify="between">
                         <NowLabel>Current phase</NowLabel>
                         {/* Only the verdict is announced: the phase moves every frame. */}
-                        <Badge tone={STATUS_SEVERITY[solution.status]} live>
-                          {STATUS_LABEL[solution.status]}
+                        <Badge tone={STATUS_SEVERITY[phaseStatus]} live>
+                          {STATUS_LABEL[phaseStatus]}
                         </Badge>
                       </Cluster>
                       <NowValue>
