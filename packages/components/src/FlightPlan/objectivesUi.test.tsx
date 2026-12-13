@@ -311,14 +311,20 @@ describe("the editor's Add step with a contract active", () => {
     expect(within(manual).getByText("Optional")).toBeTruthy();
     expect(within(add).queryByText("Manual")).toBeNull();
     fireEvent.click(manual);
-    await waitFor(() => expect(visibleText()).toContain("Manual step"));
-    fireEvent.click(add);
     await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: "+ Fly high: Reach 70 km" }),
-      ).toBeNull(),
+      expect(visibleText()).toContain("ManualCollect science"),
     );
-    expect(visibleText()).toContain("Wait70.0 km rising");
+    const reopen = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Add step" }));
+    reopen();
+    fireEvent.click(
+      screen.getByRole("button", { name: "+ Fly high: Reach 70 km" }),
+    );
+    await waitFor(() => expect(visibleText()).toContain("Wait70.0 km rising"));
+    reopen();
+    expect(
+      screen.queryByRole("button", { name: "+ Fly high: Reach 70 km" }),
+    ).toBeNull();
     expect(visibleText()).toContain("rising");
     await act(async () => {});
   });
