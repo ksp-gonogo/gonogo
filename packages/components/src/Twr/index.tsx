@@ -14,7 +14,6 @@ import {
   stillTrue,
   type TinyEssential,
   type Value,
-  VesselType,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { Sparkline } from "@ksp-gonogo/ui";
@@ -91,10 +90,6 @@ function useTwrReading(): {
   const propulsionReading = useTelemetry("vessel.propulsion");
   const structureReading = useTelemetry("vessel.structure");
   const currentStage = stillTrue(structureReading, undefined)?.currentStage;
-  // A kerbal on EVA has no engines, so its zero thrust is not a ratio to draw.
-  const onEva =
-    stillTrue(useTelemetry("vessel.identity"), undefined)?.vesselType ===
-    VesselType.EVA;
   const budgetReading = useProcessor(DELTA_V_BUDGET);
   const stages =
     budgetReading?.state === "observed" || budgetReading?.state === "held"
@@ -130,16 +125,6 @@ function useTwrReading(): {
         ? value("1", 1)
         : undefined,
   ).value;
-  if (onEva) {
-    return {
-      reading: combineReadings(
-        [propulsionReading.totalMass],
-        (): Value<"1"> | undefined => undefined,
-      ),
-      gravity,
-      engine: false,
-    };
-  }
   const idle = live.value?.isZero() === true;
   const next = idle
     ? nextStageWithThrust(stages, currentStage, gravity)

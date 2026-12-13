@@ -17,7 +17,6 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { magnitudeOf } from "../shared/magnitude";
-import { stageToFire } from "../shared/stageToFire";
 import {
   DELTA_V_MODE_SHORT,
   type DeltaVMode,
@@ -61,22 +60,6 @@ function useFuelEssentials({
     },
     { label: "Burn", value: dated(pickBurnTime(budget, mode)) },
   ];
-}
-
-/**
- * The stage the caption names: the one the stage fuel bars are read from, which
- * is the highest listed stage at or below the vessel's counter. Before anything
- * has fired the counter is one above the top stage, so it is not a stage itself.
- * With no stage list, the stage the next press fires.
- */
-function captionStage(
-  currentStage: number,
-  stages: readonly { stage: number }[],
-): number {
-  const listed = stages.filter((s) => s.stage <= currentStage);
-  return listed.length === 0
-    ? stageToFire(currentStage)
-    : Math.max(...listed.map((s) => s.stage));
 }
 
 function FuelStatusComponent({
@@ -173,9 +156,7 @@ function FuelStatusComponent({
         /* The caption and the totals span the row: they describe the columns rather than sit beside them. */
         showSubtitle && currentStage !== undefined && (
           <Section key="stage" full>
-            <ReadoutCaption>
-              Stage {captionStage(currentStage, stages)}
-            </ReadoutCaption>
+            <ReadoutCaption>Stage {currentStage}</ReadoutCaption>
           </Section>
         ),
         budgetReported && (

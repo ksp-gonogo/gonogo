@@ -1,5 +1,4 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
-import { VesselType } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import {
@@ -303,36 +302,5 @@ describe("TwrComponent at the gravity of the body the craft is at", () => {
       emitLander(fixture);
     });
     await waitFor(() => expect(visibleText()).toContain(NULL_DISPLAY));
-  });
-
-  it("shows the no-engines state for a kerbal on EVA rather than a zero", async () => {
-    const fixture = setupStreamFixture({
-      pinnedUt: 10,
-      suspendFrames: true,
-    });
-    renderTwr(fixture);
-    act(() => {
-      emitTwr(fixture, 1.832);
-    });
-    await waitFor(() => expect(visibleText()).toContain("1.83"));
-
-    act(() => {
-      fixture.emit("vessel.identity", {
-        vesselId: "kerbal-1",
-        name: "Jebediah Kerman",
-        vesselType: VesselType.EVA,
-        situation: 1,
-        parentBodyIndex: KERBIN.index,
-        launchUt: 0,
-      });
-      fixture.emit("vessel.propulsion", {
-        totalMass: 0.094,
-        dryMass: 0.094,
-        currentThrust: 0,
-        availableThrust: 0,
-      });
-    });
-    expect(await screen.findByText(/no engine data/i)).toBeInTheDocument();
-    expect(visibleText()).not.toContain("0.00");
   });
 });

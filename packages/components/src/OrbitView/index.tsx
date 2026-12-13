@@ -25,7 +25,6 @@ import {
   derivedMarking,
   type PanelBadge,
 } from "@ksp-gonogo/ui-kit";
-import { apsidesHavePlaces } from "../shared/apsidesHavePlaces";
 import { countdownOf } from "../shared/countdownOf";
 import { craftOnOrbit } from "../shared/craftOnOrbit";
 import { OrbitDiagram } from "../shared/OrbitDiagram";
@@ -230,10 +229,6 @@ function OrbitViewComponent({
     noOrbit &&
     modelDeclined?.reason === "beyond-horizon" &&
     modelDeclined.input === "@vessel.orbit";
-  // A held orbit with no model still has its shape, so its apsides are read off the last elements and marked held. Not past a change of body, where they are the departed one's.
-  const heldApsides =
-    orbitHeld && declined?.reason !== "beyond-horizon" ? apsisShape : undefined;
-  const countsToApsides = apsidesHavePlaces(eccentricity);
   const figures = (
     <OrbitFigures
       bodyName={refBody ?? parentBodyName}
@@ -252,16 +247,10 @@ function OrbitViewComponent({
         showEccentricityRows: layout.showEccentricityAndPeriod,
         apsides,
         noApsidesHere: apsides === "invalid",
-        apoapsisAltitude:
-          heldApsides?.apoapsisAlt ?? current(solve?.apoapsisAlt),
-        periapsisAltitude:
-          heldApsides?.periapsisAlt ?? current(solve?.periapsisAlt),
-        timeToAp: countsToApsides
-          ? current(countdownOf(solveReading, (s) => s.timeToAp))
-          : undefined,
-        timeToPe: countsToApsides
-          ? current(countdownOf(solveReading, (s) => s.timeToPe))
-          : undefined,
+        apoapsisAltitude: current(solve?.apoapsisAlt),
+        periapsisAltitude: current(solve?.periapsisAlt),
+        timeToAp: current(countdownOf(solveReading, (s) => s.timeToAp)),
+        timeToPe: current(countdownOf(solveReading, (s) => s.timeToPe)),
         inclination: orbitUnsolved ? undefined : orbitReading.inc,
         eccentricity: orbitUnsolved ? undefined : orbitReading.ecc,
         period: current(solve?.period),
@@ -316,7 +305,7 @@ function OrbitViewComponent({
       craft={craft}
       spread={orbitSpread(orbitReading, orbitObserved)}
       argPe={argPe.magnitude}
-      showMarkers={showMarkers && apsidesHavePlaces(eccentricity)}
+      showMarkers={showMarkers}
       bodyColor={body?.color}
       bodyRadius={body?.radius}
       isOrbiting={isOrbiting}

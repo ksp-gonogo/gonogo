@@ -69,24 +69,20 @@ describe("a result the planning host publishes again", () => {
   it("finds a result of thousands of samples the same in well under the time it takes to write both out", () => {
     const before = result();
     const again = result();
-    const timed = (work: () => unknown) => {
-      const start = performance.now();
-      work();
-      return performance.now() - start;
+    const quickest = (work: () => unknown) => {
+      let least = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 20; i++) {
+        const start = performance.now();
+        work();
+        least = Math.min(least, performance.now() - start);
+      }
+      return least;
     };
-    /* The two sides are timed in turn, so a slow spell on a loaded machine falls on both and not on whichever was being timed during it. */
-    let written = Number.POSITIVE_INFINITY;
-    let compared = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 20; i++) {
-      written = Math.min(
-        written,
-        timed(() => JSON.stringify(before) === JSON.stringify(again)),
-      );
-      compared = Math.min(
-        compared,
-        timed(() => unchangedKept(before, again)),
-      );
-    }
-    expect(compared).toBeLessThan(written * 0.7);
+    const written = quickest(
+      () => JSON.stringify(before) === JSON.stringify(again),
+    );
+    expect(quickest(() => unchangedKept(before, again))).toBeLessThan(
+      written * 0.7,
+    );
   });
 });

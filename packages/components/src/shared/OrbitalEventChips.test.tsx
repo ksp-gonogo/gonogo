@@ -91,46 +91,6 @@ describe("OrbitalEventChips", () => {
   });
 });
 
-describe("OrbitalEventChips on a circular orbit", () => {
-  it.each([
-    { ecc: 0.0000002, shown: false },
-    { ecc: 0.001, shown: true },
-  ])("at eccentricity $ecc names a next apsis: $shown", async ({
-    ecc,
-    shown,
-  }) => {
-    const { fixture } = mountAt(TRANSITION_UT);
-    act(() => {
-      fixture.emit("vessel.orbit", {
-        referenceBodyIndex: 1,
-        sma: 700_000,
-        ecc,
-        inc: 0,
-        lan: 0,
-        argPe: 137,
-        meanAnomalyAtEpoch: 1,
-        epoch: VIEW_UT,
-        mu: 3.5316e12,
-        horizon: {
-          kind: PropagationHorizonKind.Unbounded,
-          trajectoryKind: TrajectoryKind.Analytic,
-        },
-        encounter: {
-          transitionType: 2,
-          transitionUt: TRANSITION_UT,
-          bodyIndex: 2,
-        },
-        patches: [],
-      });
-    });
-
-    await screen.findByText(/ENC/);
-    if (shown) expect(visibleText()).toMatch(/(Ap|Pe) ·/);
-    else expect(visibleText()).not.toMatch(/(Ap|Pe) ·/);
-    await act(async () => {});
-  });
-});
-
 describe("OrbitalEventChips under signal delay", () => {
   it("counts down from the received edge, with the conic's figure for the craft's present beside it", async () => {
     const owlt = 240;

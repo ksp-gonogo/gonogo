@@ -117,34 +117,8 @@ describe("FuelStatusComponent", () => {
       fixture.emit("vessel.structure", { currentStage: 2 });
     });
 
-    // No stage list to read, so the stage the next press fires.
-    await screen.findByText(/Stage 1/i);
+    await screen.findByText(/Stage 2/i);
     expect(screen.queryByText("No fuel data")).toBeNull();
-  });
-
-  it("names the highest stage there is before anything has fired, never one past it", async () => {
-    const fixture = makeFixture();
-    renderFuel(fixture);
-
-    act(() => {
-      fixture.emit("vessel.structure", { currentStage: 2 });
-      fixture.emit("dv.stages", [makeStage(1, 100), makeStage(0, 50)]);
-    });
-
-    await screen.findByText("Stage 1");
-    expect(screen.queryByText("Stage 2")).toBeNull();
-  });
-
-  it("names the burning stage once it has fired, not the one still to fire", async () => {
-    const fixture = makeFixture();
-    renderFuel(fixture);
-
-    act(() => {
-      fixture.emit("vessel.structure", { currentStage: 1 });
-      fixture.emit("dv.stages", [makeStage(1, 100), makeStage(0, 50)]);
-    });
-
-    await screen.findByText("Stage 1");
   });
 
   it("renders a meter for each resource with a non-zero max", async () => {

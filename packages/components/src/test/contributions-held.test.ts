@@ -41,8 +41,6 @@ function held(
 
 const PENDING = { state: "pending", reckoning: { status: "none" } } as const;
 
-const IN_FLIGHT = observed({ scene: "Flight" });
-
 function compute(slot: string, id: string, topics: Record<string, unknown>) {
   const contribution = getContributionsForSlot(slot).find((c) => c.id === id);
   if (!contribution) throw new Error(`the ${id} contribution is missing`);
@@ -76,7 +74,6 @@ describe("the built-in contributions draw a held value as held", () => {
     const [badge] =
       compute("tracking-station.badges", "core:fleet-comms-badge", {
         "comms.link": held({ connected: true }),
-        "spaceCenter.scene": IN_FLIGHT,
       }) ?? [];
     expect(badge).toMatchObject({
       label: "COMMS LINKED",
@@ -88,7 +85,6 @@ describe("the built-in contributions draw a held value as held", () => {
     const [badge] =
       compute("tracking-station.badges", "core:fleet-comms-badge", {
         "comms.link": PENDING,
-        "spaceCenter.scene": IN_FLIGHT,
       }) ?? [];
     expect(badge).toMatchObject({ label: "Awaiting first signal" });
   });

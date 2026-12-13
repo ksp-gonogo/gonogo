@@ -111,7 +111,7 @@ export function ReachList({
           <thead>
             <tr>
               <ReachTh scope="col">Destination</ReachTh>
-              <ReachTh scope="col">Eject + capture</ReachTh>
+              <ReachTh scope="col">Δv needed</ReachTh>
               {haveBudget && <ReachTh scope="col">Affords</ReachTh>}
               <ReachTh scope="col">Window</ReachTh>
               <ReachTh scope="col">Transit</ReachTh>
