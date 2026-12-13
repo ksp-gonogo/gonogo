@@ -14,8 +14,9 @@ import { OrbitViewComponent } from "./index";
 /**
  * A stale orbit with no model is still drawn, as the last orbit there was: the
  * elements wear the held mark, the diagram draws the craft held at its last place, and the panel
- * says the orbit is held. Figures that place the craft now (apsis altitudes,
- * countdowns, period) stay null.
+ * says the orbit is held. The apsis altitudes are the last orbit's shape, so they
+ * are shown held. Figures that place the craft now (the countdowns and the
+ * period) stay null.
  */
 describe("Orbit View figures: a stale orbit with no model", () => {
   it("draws the last orbit held rather than nothing", async () => {
@@ -125,6 +126,15 @@ describe("Orbit View figures: a stale orbit with no model", () => {
     expect(screen.getByRole("img", { name: "Orbital diagram" })).toBeVisible();
     expect(vesselDot(container)).toHaveAttribute("data-vessel-mark", "held");
     expect(screen.getByText("HELD")).toBeInTheDocument();
+
+    // The shape of that orbit, held and marked; nothing about when it gets anywhere.
+    expect(rowText("Ap")).toContain("85");
+    expect(rowText("Pe")).toContain("80");
+    expect(heldMark("Ap")).not.toBeNull();
+    expect(heldMark("Pe")).not.toBeNull();
+    for (const row of ["t-Ap", "t-Pe", "T"]) {
+      expect(rowText(row), `${row} row`).toBe(NULL_DISPLAY);
+    }
   });
 });
 
@@ -135,8 +145,11 @@ function vesselDot(container: HTMLElement): Element | null {
 
 /** The value cell beside a readout label, found through the label's text. */
 function rowCell(label: string): Element | null {
-  const labelCell = screen.getByText(label, { exact: true });
-  return labelCell.nextElementSibling;
+  // The diagram labels its apsides too, so the readout's own label is the one outside the drawing.
+  const labelCell = screen
+    .getAllByText(label, { exact: true })
+    .find((el) => !(el instanceof SVGElement));
+  return labelCell?.nextElementSibling ?? null;
 }
 
 function rowText(label: string): string {

@@ -229,6 +229,9 @@ function OrbitViewComponent({
     noOrbit &&
     modelDeclined?.reason === "beyond-horizon" &&
     modelDeclined.input === "@vessel.orbit";
+  // A held orbit with no model still has its shape, so its apsides are read off the last elements and marked held. Not past a change of body, where they are the departed one's.
+  const heldApsides =
+    orbitHeld && declined?.reason !== "beyond-horizon" ? apsisShape : undefined;
   const figures = (
     <OrbitFigures
       bodyName={refBody ?? parentBodyName}
@@ -247,8 +250,10 @@ function OrbitViewComponent({
         showEccentricityRows: layout.showEccentricityAndPeriod,
         apsides,
         noApsidesHere: apsides === "invalid",
-        apoapsisAltitude: current(solve?.apoapsisAlt),
-        periapsisAltitude: current(solve?.periapsisAlt),
+        apoapsisAltitude:
+          heldApsides?.apoapsisAlt ?? current(solve?.apoapsisAlt),
+        periapsisAltitude:
+          heldApsides?.periapsisAlt ?? current(solve?.periapsisAlt),
         timeToAp: current(countdownOf(solveReading, (s) => s.timeToAp)),
         timeToPe: current(countdownOf(solveReading, (s) => s.timeToPe)),
         inclination: orbitUnsolved ? undefined : orbitReading.inc,
