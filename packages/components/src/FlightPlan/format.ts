@@ -274,6 +274,12 @@ export function stepBadge(
 /** The badge for a plan, or a step of one, that there is no verdict on. */
 export const NOT_KNOWN_BADGE = { label: "Not known", tone: "neutral" } as const;
 
+/** The badge of a step the predicted run ended without reaching. */
+export const NOT_REACHED_BADGE = {
+  label: "Not reached",
+  tone: "neutral",
+} as const;
+
 /* A failing verdict is a forecast from Δv or from predicted runs, so it is worded as one. */
 const FAIL_LABEL = "Exp. fail at step";
 

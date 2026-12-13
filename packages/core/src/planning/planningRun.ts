@@ -1675,30 +1675,39 @@ const NO_UNKNOWN: readonly {
 }[] = [];
 
 /**
- * Whether a run ended with a step it never flew, with nothing before it gone
- * wrong: the run was not stopped by an error, no control was lost, and a step
- * after the last one the run flew was never covered or reached. A step in the
- * middle that the run does not fly, such as one done by hand, does not count.
- * The plan has no verdict then, since it is not known whether that step would
- * be met.
+ * The steps a run ended without ever flying, with nothing before them gone
+ * wrong: the run was not stopped by an error, no control was lost, and each
+ * comes after the last step the run flew and was never covered or reached. A
+ * step in the middle that the run does not fly, such as one done by hand, is
+ * not one of them.
  */
-export function endedBeforeAStep(
+export function neverFlown(
   run: FramedRun,
   steps: readonly PlanStep[],
-): boolean {
-  if (run.error !== undefined || run.departedAt !== undefined) return false;
+): readonly string[] {
+  if (run.error !== undefined || run.departedAt !== undefined) return [];
   let lastFlown = -1;
   run.steps.forEach((s, i) => {
     if (s.covered || s.reachedAt !== undefined) lastFlown = i;
   });
   const byId = new Map(steps.map((s) => [s.id, s]));
-  return run.steps.some(
-    (s, i) =>
-      i > lastFlown &&
-      s.covered === false &&
-      s.reachedAt === undefined &&
-      !notFlownByAnyPilot(byId.get(s.stepId)),
-  );
+  return run.steps
+    .filter(
+      (s, i) =>
+        i > lastFlown &&
+        s.covered === false &&
+        s.reachedAt === undefined &&
+        !notFlownByAnyPilot(byId.get(s.stepId)),
+    )
+    .map((s) => s.stepId);
+}
+
+/** Whether a run has a step it {@link neverFlown}. The plan has no verdict then, since it is not known whether that step would be met. */
+export function endedBeforeAStep(
+  run: FramedRun,
+  steps: readonly PlanStep[],
+): boolean {
+  return neverFlown(run, steps).length > 0;
 }
 
 /** The step kinds the prediction does not fly, which a run never covers: one done by hand, and one that settles the propellant. */
@@ -1715,15 +1724,17 @@ const notFlownByAnyPilot = (step: PlanStep | undefined): boolean =>
 const awaitedSteps = (steps: readonly PlanStep[]): readonly PlanStep[] =>
   steps.filter((s) => s.kind !== ACTION_GROUP_KIND);
 
-/** Whether the prediction's main run ended before a step it never flew. `false` without a prediction. */
-export function usePlanningUnflown(): boolean {
+/** The steps the prediction's main run {@link neverFlown}, by id. Empty without a prediction. */
+export function usePlanningUnflown(): readonly string[] {
   const { run, steps } = usePlanningFields("run", "steps");
   return useMemo(() => {
-    if (run.status !== "ready" || !steps) return false;
+    if (run.status !== "ready" || !steps) return NONE_UNFLOWN;
     const main = run.prediction.runs[run.prediction.centre];
-    return main !== undefined && endedBeforeAStep(main, steps);
+    return main === undefined ? NONE_UNFLOWN : neverFlown(main, steps);
   }, [run, steps]);
 }
+
+const NONE_UNFLOWN: readonly string[] = [];
 
 /**
  * True while the game is in on-rails time warp and planning holds its
