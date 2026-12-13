@@ -42,7 +42,7 @@ export function PorkchopUnknown({
 }) {
   return (
     <PorkchopWrap>
-      <PorkchopTitle>Transfer Δv: departure vs arrival</PorkchopTitle>
+      <PorkchopTitle>Excess speed v∞: departure vs arrival</PorkchopTitle>
       <Inspector aria-live="polite">
         {result.status === "refused"
           ? `Not known. ${result.why}`
@@ -130,7 +130,7 @@ export function Porkchop({
 
   return (
     <PorkchopWrap>
-      <PorkchopTitle>Transfer Δv: departure vs arrival</PorkchopTitle>
+      <PorkchopTitle>Excess speed v∞: departure vs arrival</PorkchopTitle>
       <Inspector aria-live="polite">
         {shown && (hover == null || hover.deltaV != null)
           ? describe(shown)
@@ -146,7 +146,7 @@ export function Porkchop({
           onKeyDown={onKeyDown}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          aria-label={`Transfer Δv contour plot, departure against arrival date. Arrow keys move between cells. Best transfer ${best ? `${Math.round(best.deltaV)} metres per second departing ${dayOffset(best.depUt)} days from now` : "none"}.`}
+          aria-label={`Excess speed contour plot, departure against arrival date. Arrow keys move between cells. Best transfer ${best ? `${Math.round(best.deltaV)} metres per second of excess speed departing ${dayOffset(best.depUt)} days from now` : "none"}.`}
         >
           <defs>
             {/* Legend ramp: worst at top, cheap at bottom, matching the plot's scale. */}
@@ -330,7 +330,7 @@ export function Porkchop({
             textAnchor="start"
             fill="var(--color-text-muted)"
           >
-            Δv km/s
+            v∞ km/s
           </text>
         </MapSvg>
       </MapBox>
