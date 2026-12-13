@@ -32,7 +32,8 @@ export interface SelectableRowProps
   /**
    * How the children sit. `stack` (default) is a column of lines. `split` is
    * one line whose first child takes the free width and whose other children
-   * keep their own, for a name with a figure or tag trailing it.
+   * keep their own, for a name with a figure or tag trailing it. In a row too
+   * narrow for both, the trailing children move to the next line.
    */
   layout?: "stack" | "split";
   /**
@@ -196,9 +197,11 @@ const SelectableRow__Root = styled.button<{
       ? css`
           justify-content: space-between;
           align-items: baseline;
+          /* A trailing figure that would squeeze the name below its longest word drops to the next line instead of printing over it. */
+          flex-wrap: wrap;
           > :first-child {
-            flex: 1;
-            min-width: 0;
+            flex: 1 1 0;
+            min-width: min-content;
           }
         `
       : css`

@@ -299,6 +299,9 @@ export const CraftDiagramFrame = styled.div`
   top: 0;
   aspect-ratio: 3 / 4;
   min-height: 120px;
+  /* Without these the minimum height sets a minimum width through the aspect ratio, wider than a narrow tile's column. */
+  min-width: 0;
+  width: 100%;
   border: var(--border-width-hairline) solid var(--color-border-subtle);
   border-radius: var(--radius-regular);
   background: var(--color-surface-app);

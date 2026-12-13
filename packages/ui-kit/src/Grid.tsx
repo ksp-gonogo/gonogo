@@ -1,5 +1,5 @@
 import { Children, type HTMLAttributes, type ReactNode } from "react";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import {
   squareAreaRules,
   squareGridRules,
@@ -193,6 +193,22 @@ export function Grid({
   );
 }
 
+/** The label and value template, which stacks on a panel too narrow to hold the two side by side. */
+const LABEL_VALUE_COLS = "auto 1fr";
+
+const labelValueStacks = css`
+  @container (max-width: 6rem) {
+    grid-template-columns: minmax(0, 1fr);
+    /* Half the panel's right gutter, which a long label needs more than the margin does. */
+    margin-right: calc(-0.5 * var(--gutter-panel));
+
+    & > * {
+      min-width: 0;
+      overflow-wrap: break-word;
+    }
+  }
+`;
+
 const Grid__Root = styled.div<{
   $cols?: string;
   $minColWidth?: string;
@@ -213,6 +229,7 @@ const Grid__Root = styled.div<{
       return `repeat(${$fit ? "auto-fit" : "auto-fill"}, minmax(min(${$minColWidth}, 100%), 1fr))`;
     return "1fr";
   }};
+  ${({ $cols }) => ($cols === LABEL_VALUE_COLS ? labelValueStacks : "")}
 `;
 
 const Grid__SquaresWidth = styled.div<{ $rowMin?: string }>`

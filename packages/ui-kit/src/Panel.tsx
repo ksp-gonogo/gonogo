@@ -261,8 +261,9 @@ const PanelHeader__Aside = styled.div`
   /* Never grows or wraps: an aside that stops fitting collapses to the dots. */
   justify-content: flex-end;
   flex-shrink: 0;
-  /* Mirrors PanelTitle's inset so the badges line up with the title. */
+  /* Mirrors PanelTitle's inset so the badges line up with the title. No left inset: the title's own and the row's gap already part the two. */
   padding: var(--inset-panel-header);
+  padding-left: 0;
 `;
 
 /**

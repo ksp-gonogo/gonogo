@@ -31,6 +31,9 @@ import {
 import { TONE_TEXT_COLOR } from "./tones";
 import { useSignalVerdict } from "./useSignalVerdict";
 
+/** For a tile too narrow for the whole name; the full one stays its accessible name and tooltip. */
+const COMPACT_TITLE = ["COMMS", "COMM"] as const;
+
 /** The figure beside the bars. Nulled when the link is held, including the control label, which is read off the held `vessel.comms`. */
 function signalHeadline({
   noSignal,
@@ -152,6 +155,7 @@ export function CommSignalComponent({
     return (
       <Panel
         panelTitle="COMMNET"
+        compactTitle={COMPACT_TITLE}
         sections={
           <Section>
             <EmptyState>
@@ -217,6 +221,7 @@ export function CommSignalComponent({
   return (
     <Panel
       panelTitle="COMMNET"
+      compactTitle={COMPACT_TITLE}
       sections={[
         showSubtitle && (
           <Section key="caption" full>

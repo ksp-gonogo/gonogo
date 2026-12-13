@@ -860,7 +860,7 @@ function figuresFitBeside(stack: HTMLElement): boolean {
     if (part.dataset.meterPart === "label") {
       label = Math.max(label, unwrappedWidth(part));
     } else {
-      figure = Math.max(figure, part.scrollWidth);
+      figure = Math.max(figure, unwrappedWidth(part));
     }
   }
   const style = getComputedStyle(stack);
@@ -872,14 +872,14 @@ function figuresFitBeside(stack: HTMLElement): boolean {
 }
 
 /**
- * A label's width on one line, read with wrapping briefly turned off, since a
- * wrapped label takes the column's width rather than its own.
+ * A part's width on one line, read with wrapping briefly turned off, since a
+ * wrapped part takes the column's width rather than its own.
  */
-function unwrappedWidth(label: HTMLElement): number {
-  const before = label.style.whiteSpace;
-  label.style.whiteSpace = "nowrap";
-  const width = label.scrollWidth;
-  label.style.whiteSpace = before;
+function unwrappedWidth(part: HTMLElement): number {
+  const before = part.style.whiteSpace;
+  part.style.whiteSpace = "nowrap";
+  const width = part.scrollWidth;
+  part.style.whiteSpace = before;
   return width;
 }
 
@@ -1023,6 +1023,20 @@ const rowMarkInTheInset = css`
   }
 `;
 
+/* A pair wider than the row breaks between its two figures, so neither is cut. */
+const rowFigureWraps = css`
+  white-space: normal;
+  text-align: right;
+`;
+
+/* Beside a row's control the figure wraps in its own column, and the control stays on its right. A mark sits before the control, so no room is held past it. */
+const rowFigureBesideAction = css`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 0;
+`;
+
 /* The row form writes its figure a step smaller, so a dense list keeps one line per meter. */
 const Meter__Value = styled.span<{ $row: boolean; $hasAction?: boolean }>`
   font-size: ${({ $row }) =>
@@ -1040,6 +1054,8 @@ const Meter__Value = styled.span<{ $row: boolean; $hasAction?: boolean }>`
   /* Room for the mark at the end of the figure, held whether or not there is one, so a figure that stops updating moves nothing. */
   padding-right: max(calc(${WIDEST_MARK} + ${MARK_GAP}), var(--inset-meter-mark));
   ${({ $row }) => ($row ? rowMarkInTheInset : "")}
+  ${({ $row }) => ($row ? rowFigureWraps : "")}
+  ${({ $row, $hasAction }) => ($row && $hasAction ? rowFigureBesideAction : "")}
 `;
 
 /* The figure under a bar drawn alone: the row form's smaller step, since it annotates the bar rather than heading it. */
@@ -1086,6 +1102,9 @@ const Meter__Amount = styled(Unit)`
 
 /* One nowrap box for the row form's pair, so its single mark sits after the whole phrase and the figures inside it carry none. */
 const Meter__Pair = styled(HeldHost)`
+  /* One box the row's figure can wrap inside, so the mark still sits at its end. */
+  display: inline-block;
+  white-space: inherit;
   & > span > [data-held-mark] {
     display: none;
   }
