@@ -137,7 +137,7 @@ function setup(
         }
       : conicProvider(args);
   });
-  const view = render(
+  const tree = () => (
     <fixture.Provider>
       <DashboardItemContext.Provider value={{ instanceId: "transfer-test" }}>
         <TransferWindowComponent
@@ -145,8 +145,9 @@ function setup(
           config={{ showPorkchop: true }}
         />
       </DashboardItemContext.Provider>
-    </fixture.Provider>,
+    </fixture.Provider>
   );
+  const view = render(tree());
   // Inside `act`: the fixture's clock is suspended, so each emit publishes and renders on the spot.
   act(() => {
     fixture.emit("trackingStation.bodies", {
@@ -184,7 +185,12 @@ function setup(
     }
   });
   renderedTrees.push(view.unmount);
-  return { fixture, view, asks };
+  /** Renders the widget afresh at about frame rate, as a running clock does, until stopped. */
+  const rerenderEveryFrame = () => {
+    const timer = setInterval(() => act(() => view.rerender(tree())), 16);
+    return () => clearInterval(timer);
+  };
+  return { fixture, view, asks, rerenderEveryFrame };
 }
 
 // Unmounted before clearRegistry, whose notification on a mounted widget lands outside act().
@@ -233,13 +239,13 @@ describe("TransferWindow widget", () => {
 
   it("lists several upcoming windows to the target", async () => {
     setup();
+    // One selectable row per upcoming window, each dated once its grid answers.
     await waitFor(() =>
-      expect(screen.getByText(/^Windows to$/)).toBeInTheDocument(),
+      expect(
+        screen.getAllByRole("button", { name: /in |now/i }).length,
+      ).toBeGreaterThanOrEqual(2),
     );
-    // One selectable row per upcoming window.
-    expect(
-      screen.getAllByRole("button", { name: /in |now/i }).length,
-    ).toBeGreaterThanOrEqual(2);
+    await act(async () => {});
   });
 
   it("names the reach figure as two burns and the window figure as an excess speed, v∞", async () => {
@@ -249,8 +255,9 @@ describe("TransferWindow widget", () => {
     );
     const firstRow = screen.getAllByRole("button", { expanded: true })[0];
     expect(firstRow.textContent).toContain("v∞");
+    await screen.findByRole("grid", { name: /excess speed contour/i });
     expect(
-      await screen.findByText("Excess speed v∞: departure vs arrival"),
+      screen.getByText("Excess speed v∞: departure vs arrival"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Transfer Δv/)).toBeNull();
   });
@@ -265,9 +272,9 @@ describe("TransferWindow widget", () => {
     expect(
       screen.queryByRole("grid", { name: /excess speed contour/i }),
     ).toBeNull();
-    // The windows keep their timing, which the phase solution gives without the grid.
+    // The rows stay listed, so the operator sees that there are windows.
     expect(
-      screen.getAllByRole("button", { name: /in |now/i }).length,
+      screen.getAllByRole("button", { name: /v∞/ }).length,
     ).toBeGreaterThanOrEqual(2);
     const firstRow = screen.getAllByRole("button", { expanded: true })[0];
     expect(firstRow.textContent).toContain(NULL_DISPLAY);
@@ -304,8 +311,10 @@ describe("TransferWindow widget", () => {
     );
     // Past the pause before the later windows are asked for.
     await act(() => new Promise<void>((done) => setTimeout(done, 450)));
-    // One ask for the origin's states and one for the destination's.
-    expect(asks).toHaveLength(2);
+    // The chosen destination is asked about once, for its next window.
+    expect(
+      asks.filter((a) => isStatesAtArgs(a) && a.bodyIndex === MARS.index),
+    ).toHaveLength(1);
   });
 
   it("solves every listed window, not only the selected one", async () => {
@@ -325,6 +334,71 @@ describe("TransferWindow widget", () => {
     await act(async () => {});
     const burn = screen.getByText("Ejection Δv").parentElement;
     expect(burn?.textContent).not.toContain(NULL_DISPLAY);
+  });
+
+  const openRows = () =>
+    screen
+      .getAllByRole("button", { expanded: true })
+      .filter((b) => b.textContent?.includes("v∞"));
+  const reachCells = (name: string) => {
+    const row = screen
+      .getByRole("button", { name, pressed: name === "Mars" })
+      .closest("tr");
+    const cells = [...(row?.querySelectorAll("td") ?? [])].map(
+      (td) => td.textContent ?? "",
+    );
+    return { window: cells.at(-2) ?? "", transit: cells.at(-1) ?? "" };
+  };
+
+  it("dates each reach row from the same porkchop as the window list", async () => {
+    setup();
+    await waitFor(() => {
+      for (const name of ["Mars", "Venus"]) {
+        expect(reachCells(name).window).not.toBe(NULL_DISPLAY);
+      }
+    });
+    const venus = reachCells("Venus");
+    const mars = reachCells("Mars");
+    const listed = () => openRows()[0].textContent ?? "";
+    await waitFor(() => {
+      expect(listed().startsWith(mars.window)).toBe(true);
+      expect(listed().endsWith(mars.transit)).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Venus" }));
+    await waitFor(() => {
+      expect(listed().startsWith(venus.window)).toBe(true);
+      expect(listed().endsWith(venus.transit)).toBe(true);
+    });
+    await act(async () => {});
+  });
+
+  it("dates the other destinations while the widget re-renders every frame", async () => {
+    const { rerenderEveryFrame } = setup();
+    const stop = rerenderEveryFrame();
+    try {
+      await waitFor(
+        () => expect(reachCells("Venus").window).not.toBe(NULL_DISPLAY),
+        { timeout: 3000 },
+      );
+    } finally {
+      stop();
+    }
+    await act(async () => {});
+  });
+
+  it("dates no window the porkchop has not answered for", async () => {
+    setup(undefined, { refuses: true });
+    await screen.findByText(
+      "Not known. this fixture elects no propagation provider",
+    );
+    for (const name of ["Mars", "Venus"]) {
+      expect(reachCells(name)).toEqual({
+        window: NULL_DISPLAY,
+        transit: NULL_DISPLAY,
+      });
+    }
+    expect(openRows()[0].textContent).not.toMatch(/in \d|now| d$/);
   });
 
   it("lets the operator pick the destination (labelled select)", async () => {

@@ -165,6 +165,9 @@ export interface PorkchopAxes {
   muParent: number;
 }
 
+/** Each grid axis reaches this fraction of the Hohmann transfer time either side of its centre. */
+const GRID_HALF_SPAN = 0.4;
+
 /**
  * The grid's two time axes, without solving anything on them, so a caller can
  * pre-fetch body states for exactly the instants the grid will plot.
@@ -197,8 +200,8 @@ export function porkchopAxes(input: PorkchopAxesInput): PorkchopAxes | null {
     origin.semiMajorAxis,
     dest.semiMajorAxis,
   );
-  const depHalf = Math.min(0.4 * tHohmann, synodic / 2);
-  const arrHalf = 0.4 * tHohmann;
+  const depHalf = Math.min(GRID_HALF_SPAN * tHohmann, synodic / 2);
+  const arrHalf = GRID_HALF_SPAN * tHohmann;
   const centerDep = input.centerDepUt ?? nowUt;
   const centerArr = centerDep + tHohmann;
 
@@ -248,49 +251,48 @@ export function buildTransferPorkchop(
 export interface TransferWindowEntry {
   /** 0 = the next window; higher = successive synodic repeats. */
   index: number;
-  /** Departure UT of this window's optimum. */
-  departureUt: number;
+  /** Departure UT of this window's porkchop optimum. Null until that porkchop has solved, like every figure read off it. */
+  departureUt: number | null;
   /** Seconds from now until departure. */
-  waitSeconds: number;
-  /** Characteristic transfer Δv (m/s): the porkchop optimum. Null until this window's own porkchop has solved. */
+  waitSeconds: number | null;
+  /** Characteristic transfer Δv (m/s): the porkchop optimum. */
   deltaV: number | null;
   /** Ejection burn Δv from the parking orbit (m/s), the same for every window. */
   ejectionDeltaV: number;
   /** Ejection angle from the parent's prograde (deg), the same for every window. */
   ejectionAngleDeg: number;
   /** Transfer time (s). */
-  transferTimeSec: number;
+  transferTimeSec: number | null;
   /** Arrival UT. */
-  arrivalUt: number;
+  arrivalUt: number | null;
 }
 
-function makeWindow(
+/**
+ * One window as the operator reads it: its date, transfer time and Δv are its
+ * porkchop's optimum. The phase solution supplies only the ejection figures.
+ */
+export function windowEntry(
   index: number,
-  phaseDepartureUt: number,
   grid: PorkchopGrid | null | undefined,
   solution: TransferSolution,
   nowUt: number,
 ): TransferWindowEntry {
   const best = grid?.best;
-  const departureUt = best?.depUt ?? phaseDepartureUt;
-  const transferTimeSec = best?.tofSec ?? solution.transferTimeSec;
   return {
     index,
-    departureUt,
-    waitSeconds: Math.max(0, departureUt - nowUt),
+    departureUt: best?.depUt ?? null,
+    waitSeconds: best ? Math.max(0, best.depUt - nowUt) : null,
     deltaV: best?.deltaV ?? null,
     ejectionDeltaV: solution.ejectionDeltaV,
     ejectionAngleDeg: solution.ejectionAngleDeg,
-    transferTimeSec,
-    arrivalUt: departureUt + transferTimeSec,
+    transferTimeSec: best?.tofSec ?? null,
+    arrivalUt: best ? best.depUt + best.tofSec : null,
   };
 }
 
 /**
- * The next `count` transfer windows. `grids[k]` is window `k`'s own porkchop,
- * whose optimum gives that window's departure, transfer time and Δv. A window
- * with no grid yet is placed on the phase solution's date, a synodic period
- * after the one before, with no Δv. Empty when no transfer solves.
+ * The next `count` transfer windows. `grids[k]` is window `k`'s own porkchop.
+ * Empty when the next window's grid holds no transfer.
  */
 export function upcomingWindows(
   solution: TransferSolution,
@@ -300,18 +302,10 @@ export function upcomingWindows(
 ): TransferWindowEntry[] {
   if (grids[0] && !grids[0].best) return [];
   const synodic = solution.synodicPeriodSec;
-  if (!Number.isFinite(synodic) || synodic <= 0) {
-    // Co-orbital / degenerate: only the one window is meaningful.
-    return [makeWindow(0, solution.departureUt, grids[0], solution, nowUt)];
-  }
-  return Array.from({ length: count }, (_, k) =>
-    makeWindow(
-      k,
-      solution.departureUt + k * synodic,
-      grids[k],
-      solution,
-      nowUt,
-    ),
+  // Co-orbital bodies have no repeat, so only the one window means anything.
+  const listed = Number.isFinite(synodic) && synodic > 0 ? count : 1;
+  return Array.from({ length: listed }, (_, k) =>
+    windowEntry(k, grids[k], solution, nowUt),
   );
 }
 
@@ -360,12 +354,6 @@ export interface ReachEntry {
   captureDeltaV: number | null;
   /** `ejectionDeltaV + captureDeltaV`, the figure a budget is compared against. */
   totalDeltaV: number | null;
-  /** Ideal departure UT of the next window, null when unsolvable. */
-  departureUt: number | null;
-  /** Seconds from now until that departure. */
-  waitSeconds: number | null;
-  /** Coasting time on the transfer (s). */
-  transferTimeSec: number | null;
 }
 
 export interface ReachComputeInput {
@@ -378,8 +366,8 @@ export interface ReachComputeInput {
 }
 
 /**
- * Every sibling destination with what it costs this craft and when it can go,
- * cheapest first. Closed-form throughout, with no porkchop per destination. A
+ * Every sibling destination with what it costs this craft, cheapest first.
+ * Closed-form throughout; window dates come from each destination's porkchop. A
  * destination whose elements have not arrived keeps its row with null figures:
  * a missing row and an unaffordable one are not the same fact.
  */
@@ -394,9 +382,6 @@ export function reachEntries(input: ReachComputeInput): ReachEntry[] {
         ejectionDeltaV: null,
         captureDeltaV: null,
         totalDeltaV: null,
-        departureUt: null,
-        waitSeconds: null,
-        transferTimeSec: null,
       };
 
       const solution = computeTransfer({
@@ -437,9 +422,6 @@ export function reachEntries(input: ReachComputeInput): ReachEntry[] {
           ejectionDeltaV != null && captureDeltaV != null
             ? ejectionDeltaV + captureDeltaV
             : null,
-        departureUt: solution.departureUt,
-        waitSeconds: solution.waitSeconds,
-        transferTimeSec: solution.transferTimeSec,
       };
     },
   );
@@ -501,4 +483,20 @@ export function porkchopGridQuantum(transferTimeSec: number): number | null {
 export function quantiseGridUt(ut: number, quantum: number | null): number {
   if (quantum === null || !Number.isFinite(ut)) return ut;
   return Math.floor(ut / quantum) * quantum;
+}
+
+/**
+ * Where the next window's grid sits. Its UTs are quantised, and the present is
+ * passed only while it cuts into the departure axis, so a distant window's grid
+ * is not rebuilt as time passes.
+ */
+export function nextGridWindow(
+  solution: TransferSolution,
+  nowUt: number,
+): { nowUt: number; centerDepUt: number } {
+  const quantum = porkchopGridQuantum(solution.transferTimeSec);
+  const now = quantiseGridUt(nowUt, quantum);
+  const center = quantiseGridUt(solution.departureUt, quantum);
+  const earliest = center - GRID_HALF_SPAN * solution.transferTimeSec;
+  return { nowUt: now > earliest ? now : 0, centerDepUt: center };
 }

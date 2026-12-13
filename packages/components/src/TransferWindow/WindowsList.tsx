@@ -42,7 +42,7 @@ export function WindowsList({
   ephemerisFigure: EphemerisFigure;
   /** The destination select, on this section's heading line: it scopes this list. */
   destPicker: ReactNode;
-  createAlarm: ((w: TransferWindowEntry) => void) | null;
+  createAlarm: ((departureUt: number) => void) | null;
 }) {
   return (
     <ListWrap>
@@ -60,7 +60,11 @@ export function WindowsList({
                 aria-expanded={isSel}
                 onClick={() => onSelect(w.index)}
               >
-                <ColWait>{fmtCountdown(w.waitSeconds)}</ColWait>
+                <ColWait>
+                  {w.waitSeconds === null
+                    ? NULL_DISPLAY
+                    : fmtCountdown(w.waitSeconds)}
+                </ColWait>
                 <ColDv>
                   v∞{" "}
                   {w.deltaV === null ? (
@@ -72,23 +76,37 @@ export function WindowsList({
                     />
                   )}
                 </ColDv>
-                <ColTof>{fmtDays(w.transferTimeSec)}</ColTof>
+                <ColTof>
+                  {w.transferTimeSec === null
+                    ? NULL_DISPLAY
+                    : fmtDays(w.transferTimeSec)}
+                </ColTof>
               </SelectableRow>
               {isSel && (
                 <Expander>
                   <ExpRow>
                     <ExpLabel>Departs</ExpLabel>
-                    <ExpValue>+{fmtDays(w.waitSeconds)}</ExpValue>
+                    <ExpValue>
+                      {w.waitSeconds === null
+                        ? NULL_DISPLAY
+                        : `+${fmtDays(w.waitSeconds)}`}
+                    </ExpValue>
                   </ExpRow>
                   <ExpRow>
                     <ExpLabel>Arrives</ExpLabel>
                     <ExpValue>
-                      +{fmtDays(w.waitSeconds + w.transferTimeSec)}
+                      {w.waitSeconds === null || w.transferTimeSec === null
+                        ? NULL_DISPLAY
+                        : `+${fmtDays(w.waitSeconds + w.transferTimeSec)}`}
                     </ExpValue>
                   </ExpRow>
                   <ExpRow>
                     <ExpLabel>Transfer time</ExpLabel>
-                    <ExpValue>{fmtDays(w.transferTimeSec)}</ExpValue>
+                    <ExpValue>
+                      {w.transferTimeSec === null
+                        ? NULL_DISPLAY
+                        : fmtDays(w.transferTimeSec)}
+                    </ExpValue>
                   </ExpRow>
                   <ExpRow>
                     <ExpLabel>Ejection Δv</ExpLabel>
@@ -121,8 +139,11 @@ export function WindowsList({
                       )}
                     </ExpValue>
                   </ExpRow>
-                  {createAlarm && (
-                    <Button type="button" onClick={() => createAlarm(w)}>
+                  {createAlarm && w.departureUt !== null && (
+                    <Button
+                      type="button"
+                      onClick={() => createAlarm(w.departureUt as number)}
+                    >
                       Set window alarm
                     </Button>
                   )}

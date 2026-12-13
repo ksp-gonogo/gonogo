@@ -12,6 +12,7 @@ import {
   buildTransferPorkchop,
   celestialToOrbitElements,
   computeTransfer,
+  nextGridWindow,
   parentMu,
   phaseAngleDeg,
   porkchopAxes,
@@ -398,14 +399,19 @@ describe("upcomingWindows", () => {
     expect(upcomingWindows(mkSolution(), [empty], 0, 4)).toEqual([]);
   });
 
-  it("places a window with no grid on the phase solution's date, one synodic apart, with no Δv", () => {
+  it("gives a window with no grid no date, transfer time or Δv", () => {
     const sol = mkSolution({ departureUt: 100 * DAY });
     const windows = upcomingWindows(sol, [], 0, 4);
     expect(windows.map((w) => w.index)).toEqual([0, 1, 2, 3]);
-    expect(windows[0].departureUt).toBeCloseTo(100 * DAY, 6);
-    expect(windows[3].departureUt).toBeCloseTo(100 * DAY + 3 * SYNODIC, 6);
-    expect(windows[1].transferTimeSec).toBe(259 * DAY);
-    expect(windows.map((w) => w.deltaV)).toEqual([null, null, null, null]);
+    for (const w of windows) {
+      expect(w).toMatchObject({
+        departureUt: null,
+        waitSeconds: null,
+        transferTimeSec: null,
+        arrivalUt: null,
+        deltaV: null,
+      });
+    }
   });
 
   it("takes each window's date, transfer time and Δv from its own grid's optimum", () => {
@@ -529,12 +535,6 @@ describe("reachEntries: what this craft can get to, and on what", () => {
     expect(mars_.ejectionDeltaV).toBeCloseTo(3613, -2);
     expect(mars_.captureDeltaV).toBeCloseTo(2081, -2);
     expect(mars_.totalDeltaV).toBeCloseTo(3613 + 2081, -2);
-  });
-
-  it("carries the window timing alongside the cost", () => {
-    const mars_ = rowFor(entries(), "Mars");
-    expect(mars_.departureUt).toBeGreaterThanOrEqual(0);
-    expect(mars_.transferTimeSec).toBeCloseTo(258.9 * DAY, -4);
   });
 
   // A destination whose elements have not arrived is a row with no numbers, NOT a row that vanishes.
@@ -689,7 +689,7 @@ describe("reach list recompute quantum: derived from what the column can show", 
   });
 
   it("does not move the delta-v columns at all, which is why coarsening it is safe", () => {
-    // The costs are functions of radii and μ, so only the timing columns may differ across UTs.
+    // The costs are functions of radii and μ alone.
     const mk = (nowUt: number) =>
       reachEntries({
         origin: earth,
@@ -701,10 +701,27 @@ describe("reach list recompute quantum: derived from what the column can show", 
     const early = mk(0).find((r) => r.body.name === "Mars");
     const late = mk(500 * DAY).find((r) => r.body.name === "Mars");
     expect(early?.totalDeltaV).toBeCloseTo(late?.totalDeltaV as number, 6);
-    expect(early?.transferTimeSec).toBeCloseTo(
-      late?.transferTimeSec as number,
-      6,
+  });
+});
+
+describe("nextGridWindow", () => {
+  const solution = {
+    transferTimeSec: 1000,
+    departureUt: 5000,
+  } as TransferSolution;
+
+  it("leaves the present out while the departure axis starts after it", () => {
+    expect(nextGridWindow(solution, 100)).toEqual({
+      nowUt: 0,
+      centerDepUt: 5000,
+    });
+    expect(nextGridWindow(solution, 4000)).toEqual(
+      nextGridWindow(solution, 100),
     );
+  });
+
+  it("bounds the grid at the present once that cuts into the departure axis", () => {
+    expect(nextGridWindow(solution, 4800).nowUt).toBe(4800);
   });
 });
 

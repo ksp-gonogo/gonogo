@@ -59,12 +59,15 @@ import read from "./transfer-window.declarations.g";
 import {
   computeTransfer,
   lowParkingAltitude,
+  nextGridWindow,
   porkchopGridQuantum,
   quantiseGridUt,
   reachEntries,
   transferDestinations,
   upcomingWindows,
+  windowEntry,
 } from "./transferData";
+import { useNextWindowGrids } from "./useNextWindowGrids";
 import { type PorkchopResult, usePorkchops } from "./usePorkchop";
 import { WindowsList } from "./WindowsList";
 
@@ -278,29 +281,44 @@ function TransferWindowComponent({
   );
 
   /**
-   * What the porkchop's inputs are rounded to before they reach a memo: the
-   * grid is 1,024 Lambert solves and `useViewUt` notifies every frame. The
-   * quantum scales with the Hohmann transfer time the axes are drawn in, so it
-   * holds at any warp.
+   * The porkchop's inputs are rounded before they reach a memo: a grid is 1,024
+   * Lambert solves and `useViewUt` notifies every frame. The quantum scales with
+   * the Hohmann transfer time the axes are drawn in, so it holds at any warp.
    */
   const gridQuantum = solution
     ? porkchopGridQuantum(solution.transferTimeSec)
     : null;
   const quantise = (ut: number): number => quantiseGridUt(ut, gridQuantum);
-  // `departureUt` is re-derived every frame and jitters in the low bits, so it is quantised too.
-  const gridNowUt = quantise(nowUt);
-  const gridCenterDepUt =
-    solution?.departureUt === undefined
-      ? undefined
-      : quantise(solution.departureUt);
 
-  // The next window's grid is bounded by the present, so it is rebuilt as time passes; it is asked for on its own.
-  const [baseResult] = usePorkchops({
+  // Every destination's next window, for the reach table and the list alike.
+  const solutions =
+    origin && parkingRadius != null && Number.isFinite(parkingRadius)
+      ? dests.flatMap((d) => {
+          const found = computeTransfer({
+            origin,
+            dest: d,
+            bodies,
+            poses,
+            parkingRadius,
+            nowUt,
+          });
+          return found ? [{ dest: d, solution: found }] : [];
+        })
+      : [];
+  const nextGrids = useNextWindowGrids({
     origin,
-    dest,
     bodies,
-    windows: [{ nowUt: gridNowUt, centerDepUt: gridCenterDepUt }],
+    selectedIndex: dest?.index ?? null,
+    wanted: solutions.map((s) => ({
+      dest: s.dest,
+      window: nextGridWindow(s.solution, nowUt),
+    })),
   });
+  const baseResult: PorkchopResult = (dest &&
+    nextGrids.results.get(dest.index)) ?? {
+    grid: null,
+    status: solution ? "pending" : "idle",
+  };
   // Later windows lie wholly in the future, so their grids hold still until the windows themselves move.
   const synodic = solution?.synodicPeriodSec;
   const route = `${origin?.index}:${dest?.index}`;
@@ -326,11 +344,21 @@ function TransferWindowComponent({
   });
   const results = [baseResult, ...laterResults];
 
-  // Timing stands on the phase solution without a grid; with one it is the optimum's, so the list and the chart name the same date.
   const grids = results.map((r) => r.grid);
   const windows = solution
     ? upcomingWindows(solution, grids, nowUt, WINDOW_COUNT)
     : [];
+  const nextWindows = new Map(
+    solutions.map((s) => [
+      s.dest.index,
+      windowEntry(
+        0,
+        nextGrids.results.get(s.dest.index)?.grid,
+        s.solution,
+        nowUt,
+      ),
+    ]),
+  );
 
   const [selectedWindow, setSelectedWindow] = useState(0);
   const destKey = dest?.index ?? -1;
@@ -342,7 +370,7 @@ function TransferWindowComponent({
       ? baseResult
       : (results[selIdx] ?? { grid: null, status: "pending" });
 
-  // One game day, the finest step the reach Window column shows; the windows list keeps the exact countdown.
+  // The reach costs move with nothing finer than a game day.
   const reachRecomputeUt = kspCalendar().day;
   const reachUtBucket = Math.floor(nowUt / reachRecomputeUt);
 
@@ -398,6 +426,7 @@ function TransferWindowComponent({
       panelTitle="Transfer Window"
       sections={
         <Section>
+          {nextGrids.feeds}
           <Body>
             {noFlight && (
               <Cluster>
@@ -434,6 +463,7 @@ function TransferWindowComponent({
             )}
             <ReachList
               entries={reach}
+              nextWindows={nextWindows}
               originName={origin.name ?? "here"}
               budgetDeltaV={budgetDeltaV}
               reserveDeltaV={reserveDeltaV}
@@ -508,12 +538,12 @@ function TransferWindowComponent({
                   }
                   createAlarm={
                     createAlarm
-                      ? (w) =>
+                      ? (departureUt) =>
                           createAlarm({
                             name: `Transfer: ${bodyLabel(origin)} to ${bodyLabel(dest)}`,
                             trigger: {
                               kind: "time",
-                              ut: w.departureUt,
+                              ut: departureUt,
                               leadSeconds,
                             },
                           })

@@ -29,7 +29,11 @@ import {
   ReachTdNum,
   ReachTh,
 } from "./styles";
-import { type ReachEntry, reachVerdict } from "./transferData";
+import {
+  type ReachEntry,
+  reachVerdict,
+  type TransferWindowEntry,
+} from "./transferData";
 
 /** Why a budget figure is missing: the game confirmed it has none, none has arrived yet, or what arrived is not a number. */
 export type BudgetGap = "absent" | "pending" | "unusable";
@@ -49,6 +53,7 @@ const BUDGET_GAP_TIP: Record<BudgetGap, string> = {
  */
 export function ReachList({
   entries,
+  nextWindows,
   originName,
   budgetDeltaV,
   reserveDeltaV,
@@ -60,6 +65,8 @@ export function ReachList({
   orbitMarking,
 }: {
   entries: ReachEntry[];
+  /** Each destination's next window by body index, the same one the windows list shows. */
+  nextWindows: ReadonlyMap<number, TransferWindowEntry>;
   originName: string;
   budgetDeltaV: number | null;
   reserveDeltaV: number;
@@ -120,6 +127,7 @@ export function ReachList({
           <tbody>
             {entries.map((entry) => {
               const verdict = reachVerdict(entry, budgetDeltaV, reserveDeltaV);
+              const next = nextWindows.get(entry.body.index);
               return (
                 <tr key={entry.body.index}>
                   <ReachTd>
@@ -159,13 +167,13 @@ export function ReachList({
                     </ReachTd>
                   )}
                   <ReachTdNum>
-                    {entry.waitSeconds != null
-                      ? fmtCountdown(entry.waitSeconds)
+                    {next?.waitSeconds != null
+                      ? fmtCountdown(next.waitSeconds)
                       : NULL_DISPLAY}
                   </ReachTdNum>
                   <ReachTdNum>
-                    {entry.transferTimeSec != null
-                      ? fmtDays(entry.transferTimeSec)
+                    {next?.transferTimeSec != null
+                      ? fmtDays(next.transferTimeSec)
                       : NULL_DISPLAY}
                   </ReachTdNum>
                 </tr>
