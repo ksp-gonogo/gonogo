@@ -483,7 +483,7 @@ describe("the planning mode's source", () => {
     });
     /* A run already published is the same object in the next publish. */
     expect(later[1].runs?.[0].samples).toBe(later[0].runs?.[0].samples);
-    await act(async () => {});
+    await sweptThrough();
   });
 
   it("logs one line, tagged for Axiom, with the time, asks and bytes of each pass once the prediction is left", async () => {
@@ -520,6 +520,7 @@ describe("the planning mode's source", () => {
       lines[0].message,
     );
     expect(Number(firstBytes?.[1])).toBeGreaterThan(0);
+    await sweptThrough();
   });
 
   it("gives each device of the run the screen reads on the game's clock", async () => {
@@ -569,6 +570,7 @@ describe("the planning mode's source", () => {
     );
     view.unmount();
     clearPredictionModels();
+    await sweptThrough();
   });
 
   it("flies nothing while the game time the craft was read at is not known", async () => {
@@ -624,7 +626,7 @@ describe("the planning mode's source", () => {
     expect(screen.getByTestId("status").textContent).toBe("unsupported");
     expect(screen.getByTestId("gaps").textContent).toBe("");
     expect(client.asked).toBe(0);
-    await act(async () => {});
+    await sweptThrough();
   });
 
   it("predicts again when the game goes to flight and comes back to the editor with a new revision", async () => {
@@ -656,7 +658,7 @@ describe("the planning mode's source", () => {
     expect(host.published.length).toBeGreaterThan(published);
     expect(client.asked).toBeGreaterThan(asked);
     expect(screen.getByTestId("status").textContent).toBe("ready");
-    await act(async () => {});
+    await sweptThrough();
   });
 
   it("sweeps the flight for contact once the comms Topics are heard, even after the prediction was flown", async () => {
@@ -1040,7 +1042,7 @@ describe("the planning mode's source", () => {
     await act(async () => setPlanningCentre(40));
     await act(async () => {});
     expect(screen.getByTestId("centre").textContent).toBe("11");
-    await act(async () => {});
+    await sweptThrough();
   });
 
   it("predicts again when the plan changes, and not when nothing has or a value is not the editor's present one", async () => {
@@ -1074,7 +1076,7 @@ describe("the planning mode's source", () => {
       endUt: 0,
       noTimeline: "No simulated run",
     });
-    await act(async () => {});
+    await sweptThrough();
   });
 
   it.each([
@@ -1101,7 +1103,7 @@ describe("the planning mode's source", () => {
     });
 
     expect(seen.at(-1)).toBeUndefined();
-    await act(async () => {});
+    await sweptThrough();
   });
 
   it("predicts nothing until the game has listed the launch body's radius, gravity and rotation", async () => {
@@ -1120,7 +1122,7 @@ describe("the planning mode's source", () => {
       "up:16/16 orbit:0/16",
     );
     expect(client.asked).toBe(1);
-    await act(async () => {});
+    await sweptThrough();
   });
 });
 
@@ -1745,6 +1747,7 @@ describe("an Uplink's prediction model", () => {
     await act(async () => resetPlanningRun());
     expect(seen.at(-1)).toBeUndefined();
     host.stop();
+    await sweptThrough();
   });
 
   it("keeps the moment a figure stops being known for the sections of the pane and leaves it off the Timeline", async () => {
@@ -1791,6 +1794,7 @@ describe("an Uplink's prediction model", () => {
     expect(drawn.map((m) => m.label)).not.toContain("ElectricCharge not known");
     await act(async () => resetPlanningRun());
     host.stop();
+    await sweptThrough();
   });
 
   it("says where the plan ends, the moment its last step is reached, while the series runs on past it", async () => {
@@ -1829,6 +1833,7 @@ describe("an Uplink's prediction model", () => {
     );
     await act(async () => resetPlanningRun());
     host.stop();
+    await sweptThrough();
   });
 
   it("is built again, and the craft flown again, once a model is registered after the editor has opened", async () => {
