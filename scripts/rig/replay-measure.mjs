@@ -12,9 +12,10 @@
  * loads, which is how a run chooses its layout, and `--click` presses one button
  * by its name once the app is up ("Add default layouts"). `--counts <n>` counts
  * every call of every function over the last `n` seconds, which is how many
- * times each component rendered. `--add <widget>` then adds that widget to the
- * layout through the Add widget picker, `--adds` times (5 unless given), and
- * prints the frames held in the 2 s after each. Writes `held.json`, `end.png` and, with
+ * times each component rendered. `--add <widgets>` then adds those widgets
+ * (names separated by commas, taken in turn) to the layout through the Add
+ * widget picker, `--adds` times in all (5 unless given), and prints how long
+ * each press took to reach the next frame. Writes `held.json`, `end.png` and, with
  * `--profile`, `page.cpuprofile`, and with `--counts`, `calls.json` into `--out`.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -192,23 +193,41 @@ if (countedSeconds > 0) {
   );
 }
 
-/** When each `--add` was pressed, in the page's own milliseconds, so a held frame can be laid against the add that caused it. */
+/**
+ * One entry per `--add`: when it was pressed, in the page's own milliseconds,
+ * which widget it added, and how long the page took from that press to the
+ * next frame it drew, which is the pause the person adding it sees.
+ */
 const adds = [];
 if (flags.add) {
+  await page.evaluate(() => {
+    window.__presses = [];
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (entry.name !== "click") continue;
+        window.__presses.push({ at: entry.startTime, ms: entry.duration });
+      }
+    }).observe({ type: "event", durationThreshold: 16 });
+  });
+  const names = String(flags.add).split(",");
   for (let n = 0; n < Number(flags.adds ?? 5); n++) {
+    const name = names[n % names.length];
     await page.keyboard.press("Control+K");
-    await page
-      .getByRole("combobox", { name: "Search widgets" })
-      .fill(flags.add);
+    await page.getByRole("combobox", { name: "Search widgets" }).fill(name);
     const option = page
       .getByRole("dialog", { name: "Add a widget" })
       .getByRole("option")
       .first();
     await option.waitFor();
     await page.waitForTimeout(1000);
-    adds.push(await page.evaluate(() => performance.now()));
+    const at = await page.evaluate(() => performance.now());
     await option.click();
     await page.waitForTimeout(2000);
+    const press = await page.evaluate(
+      (since) => window.__presses.find((entry) => entry.at >= since),
+      at,
+    );
+    adds.push({ at, name, ms: press?.ms ?? 0 });
   }
 }
 
@@ -238,9 +257,15 @@ console.log(
     `frames >=50: ${frames.length}, >=100: ${over(frames, 100)}, longest ${Math.max(0, ...frames.map((f) => f.ms))} ms; ` +
     `console errors: ${consoleErrors.length}`,
 );
-for (const at of adds) {
-  const after = frames.filter((f) => f.at >= at && f.at < at + 2000);
+for (const add of adds) {
+  const after = frames.filter((f) => f.at >= add.at && f.at < add.at + 2000);
   console.log(
-    `add at ${Math.round(at)} ms: ${after.length} frames >=50 in the next 2 s, longest ${Math.max(0, ...after.map((f) => f.ms))} ms, held ${after.reduce((sum, f) => sum + f.ms, 0)} ms in all`,
+    `add ${add.name}: ${add.ms} ms from the press to the next frame; ${after.length} frames >=50 in the next 2 s, longest ${Math.max(0, ...after.map((f) => f.ms))} ms`,
+  );
+}
+if (adds.length > 0) {
+  const sorted = adds.map((add) => add.ms).sort((a, b) => a - b);
+  console.log(
+    `adds: ${adds.length}, median ${sorted[sorted.length >> 1]} ms, longest ${sorted.at(-1)} ms`,
   );
 }
