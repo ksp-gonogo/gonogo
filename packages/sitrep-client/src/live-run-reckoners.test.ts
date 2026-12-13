@@ -971,3 +971,31 @@ describe("the figures the live run computes beside the craft's path", () => {
       expect(reading(topic, payload).reckoning.status, topic).toBe("declined");
   });
 });
+
+describe("the store of a mode's samples", () => {
+  it("takes no modelled value from the live run, which is flown from the live craft", () => {
+    const planned = new TimelineStore(
+      new ViewClock({
+        nowWall: () => wall,
+        warpRate: () => 1,
+        delaySeconds: () => DELAY,
+      }),
+      { mode: { id: "planning", modelled: true } },
+    );
+    planned.setTransportConnected(false);
+    planned.ingest("vessel.flight", point(0, flight));
+    setLiveRun(run());
+    wall = SHOWN;
+    planned.beginFrame();
+
+    const reading = planned.sampleReading(
+      "vessel.flight",
+      planned.beginFrame(),
+    );
+
+    expect(reading).toMatchObject({
+      value: { altitudeAsl: value("m", 10_000) },
+    });
+    expect(reading.reckoning.status).not.toBe("available");
+  });
+});

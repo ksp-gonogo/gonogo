@@ -74,6 +74,7 @@ import {
   type HeartbeatTrackerOptions,
 } from "./heartbeat-tracker";
 import { type LiveRunState, liveRunGeneration, withSpanRun } from "./live-run";
+import { withoutLiveRun } from "./live-run-withheld";
 import { PREDICTED_TOPICS } from "./prediction-adapter";
 import {
   processorInputTopics,
@@ -3394,13 +3395,16 @@ export class TimelineStore {
       resolved[index] = value;
     }
     const viewUt = this.viewUtFor(token, this.laneForTopic(topic));
-    const answer = definition.reckon(point, resolved, {
-      grade,
-      reckonUt,
-      viewUt,
-      history: own.points,
-      ...(this.catalogFallbackPoints.has(point) ? { fromCatalog: true } : {}),
-    });
+    const ask = () =>
+      definition.reckon(point, resolved, {
+        grade,
+        reckonUt,
+        viewUt,
+        history: own.points,
+        ...(this.catalogFallbackPoints.has(point) ? { fromCatalog: true } : {}),
+      });
+    const answer =
+      this.options.mode === undefined ? ask() : withoutLiveRun(ask);
     if ("declined" in answer) return { declined: answer.declined };
 
     /*

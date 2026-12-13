@@ -1,3 +1,4 @@
+import { liveRunWithheld } from "./live-run-withheld";
 import { bumpReckonerGeneration } from "./reckoner-generation";
 
 /**
@@ -412,6 +413,7 @@ export function onLiveRunRead(listen: () => void): () => void {
 /** The live run that stands, for a reading that takes a modelled value from it, which tells the controller the run is read. */
 export function liveRunForReading(): LiveRun | undefined {
   if (spanRun !== undefined) return spanRun;
+  if (liveRunWithheld()) return undefined;
   read?.();
   return current;
 }
