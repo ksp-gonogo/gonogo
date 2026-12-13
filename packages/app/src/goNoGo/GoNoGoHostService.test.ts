@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asHostService } from "../test/peerFakes";
+import { sameSnapshot } from "./GoNoGoHostContext";
 import { GoNoGoHostService, type Vote } from "./GoNoGoHostService";
 
 type Listener = (...args: unknown[]) => void;
@@ -103,5 +104,32 @@ describe("countdown events", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("two snapshots of the poll", () => {
+  it("say the same thing until a vote, a name or the countdown changes", () => {
+    const { peers, service } = scene([
+      ["a", "go"],
+      ["b", "no-go"],
+    ]);
+    const before = service.getSnapshot();
+    expect(service.getSnapshot()).not.toBe(before);
+    expect(sameSnapshot(before, service.getSnapshot())).toBe(true);
+
+    peers.fire("info", "a", { name: "Flight" });
+    const renamed = service.getSnapshot();
+    expect(sameSnapshot(before, renamed)).toBe(false);
+
+    peers.fire("vote", "b", "go");
+    const counting = service.getSnapshot();
+    expect(counting.countdown).not.toBeNull();
+    expect(sameSnapshot(renamed, counting)).toBe(false);
+
+    peers.fire("vote", "b", "no-go");
+    const held = service.getSnapshot();
+    expect(held.notice).not.toBeNull();
+    expect(sameSnapshot(renamed, held)).toBe(false);
+    expect(sameSnapshot(held, service.getSnapshot())).toBe(true);
   });
 });

@@ -40,7 +40,37 @@ export function useGoNoGoSnapshot(): GoNoGoSnapshot | null {
       return;
     }
     setSnapshot(service.getSnapshot());
-    return service.subscribe(() => setSnapshot(service.getSnapshot()));
+    /* The service notifies on every frame once a craft has launched, so a snapshot that says what the last one said keeps the last one's identity and renders nothing. */
+    return service.subscribe(() =>
+      setSnapshot((shown) => {
+        const next = service.getSnapshot();
+        return shown !== null && sameSnapshot(shown, next) ? shown : next;
+      }),
+    );
   }, [service]);
   return snapshot;
+}
+
+/** Whether two snapshots say the same thing. The abort and the notice are compared by identity, which the service keeps until either changes. */
+export function sameSnapshot(a: GoNoGoSnapshot, b: GoNoGoSnapshot): boolean {
+  return (
+    a.centre === b.centre &&
+    a.launched === b.launched &&
+    a.reopened === b.reopened &&
+    a.abort === b.abort &&
+    a.notice === b.notice &&
+    a.countdown?.t0Ms === b.countdown?.t0Ms &&
+    a.config.countdownLengthMs === b.config.countdownLengthMs &&
+    a.config.onGo === b.config.onGo &&
+    a.config.onGoLabel === b.config.onGoLabel &&
+    a.stations.length === b.stations.length &&
+    a.stations.every((station, i) => {
+      const other = b.stations[i];
+      return (
+        station.peerId === other?.peerId &&
+        station.name === other.name &&
+        station.status === other.status
+      );
+    })
+  );
 }
