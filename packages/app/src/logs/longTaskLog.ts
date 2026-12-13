@@ -5,6 +5,10 @@ export const HELD_AT_LEAST_MS = 100;
 /** The most holds logged in one minute. The next entry after that says how many were left out. */
 export const MOST_A_MINUTE = 30;
 const MOST_SCRIPTS = 4;
+/** How often the count of every hold is logged, in milliseconds. */
+export const COUNT_EVERY_MS = 60_000;
+/** The lengths of hold the count is broken down by, in milliseconds, shortest first. */
+const COUNTED_AT_MS = [50, 100, 200] as const;
 
 /** One script of a frame, as the browser reports it for a long animation frame. */
 interface FrameScript {
@@ -49,8 +53,13 @@ function fileOf(url: string | undefined): string | undefined {
  * carries the frame's longest scripts in `context.scripts`, each with its
  * milliseconds, the function or callback it ran from and the file it is in,
  * and the milliseconds the frame spent drawing in `context.renderMs`.
- * Otherwise it logs long tasks, which carry the time alone. Does nothing in a
- * browser that reports neither. Returns a function that stops it.
+ * Otherwise it logs long tasks, which carry the time alone. Those entries stop
+ * at {@link MOST_A_MINUTE} a minute, so every {@link COUNT_EVERY_MS} in which
+ * the thread was held at all it also logs one `info` entry counting every
+ * hold, logged or not: `context.held50`, `context.held100` and
+ * `context.held200` are the holds of at least that many milliseconds, and
+ * `context.longestMs` the longest of them. Does nothing in a browser that
+ * reports neither. Returns a function that stops it.
  */
 export function installLongTaskLog(
   log: Logger,
@@ -73,8 +82,25 @@ export function installLongTaskLog(
   let minute = Number.NEGATIVE_INFINITY;
   let logged = 0;
   let leftOut = 0;
+  let held = COUNTED_AT_MS.map(() => 0);
+  let longest = 0;
+  const count = setInterval(() => {
+    const [held50, held100, held200] = held;
+    if (!held50) return;
+    const longestMs = Math.round(longest);
+    stall.info(
+      `page thread held ${held50} times in a minute: ${held100} for 100 ms or more, ${held200} for 200 ms or more, longest ${longestMs} ms`,
+      { held50, held100, held200, longestMs },
+    );
+    held = COUNTED_AT_MS.map(() => 0);
+    longest = 0;
+  }, COUNT_EVERY_MS);
   const observer = new Observer((list) => {
     for (const entry of list.getEntries() as readonly HeldEntry[]) {
+      held = held.map((n, i) =>
+        entry.duration >= COUNTED_AT_MS[i] ? n + 1 : n,
+      );
+      longest = Math.max(longest, entry.duration);
       if (entry.duration < HELD_AT_LEAST_MS) continue;
       const at = now();
       if (at - minute >= 60_000) {
@@ -120,5 +146,8 @@ export function installLongTaskLog(
     }
   });
   observer.observe({ type, buffered: true });
-  return () => observer.disconnect();
+  return () => {
+    clearInterval(count);
+    observer.disconnect();
+  };
 }

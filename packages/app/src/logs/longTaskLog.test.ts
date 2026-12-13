@@ -1,6 +1,7 @@
 import type { Logger, TaggedLogger } from "@ksp-gonogo/logger";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  COUNT_EVERY_MS,
   type HeldObserver,
   installLongTaskLog,
   MOST_A_MINUTE,
@@ -8,9 +9,10 @@ import {
 
 function setup(supported: string[]) {
   const said: { tag: string; message: string; context: unknown }[] = [];
+  const counted: { tag: string; message: string; context: unknown }[] = [];
   const tagged = (tag: string): TaggedLogger => ({
     debug: (message, context) => said.push({ tag, message, context }),
-    info: () => {},
+    info: (message, context) => counted.push({ tag, message, context }),
     warn: () => {},
     error: () => {},
   });
@@ -34,10 +36,12 @@ function setup(supported: string[]) {
   }
   let clock = 0;
   const stop = installLongTaskLog(log, Observer as HeldObserver, () => clock);
-  return { said, seen, stop, tick: (ms: number) => (clock += ms) };
+  return { said, counted, seen, stop, tick: (ms: number) => (clock += ms) };
 }
 
 describe("the log of the page's thread being held", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("logs a long animation frame with its longest scripts and where each is from", () => {
     const { said, seen } = setup(["longtask", "long-animation-frame"]);
     expect(seen.observed).toEqual([
@@ -120,6 +124,51 @@ describe("the log of the page's thread being held", () => {
     seen.report([held]);
     expect(said).toHaveLength(MOST_A_MINUTE + 1);
     expect(said.at(-1)?.context).toMatchObject({ leftOut: 7 });
+  });
+
+  it("counts every hold of a minute by length, the ones it left out too, and says nothing of a minute with none", () => {
+    vi.useFakeTimers();
+    const { said, counted, seen, stop } = setup(["long-animation-frame"]);
+    const frame = (duration: number) => ({
+      entryType: "long-animation-frame",
+      startTime: 0,
+      duration,
+    });
+    seen.report([
+      frame(60),
+      frame(99.6),
+      ...Array.from({ length: MOST_A_MINUTE + 5 }, () => frame(150)),
+      frame(240.4),
+    ]);
+    expect(said).toHaveLength(MOST_A_MINUTE);
+    expect(counted).toEqual([]);
+    vi.advanceTimersByTime(COUNT_EVERY_MS);
+    expect(counted).toEqual([
+      {
+        tag: "stall",
+        message: `page thread held ${MOST_A_MINUTE + 8} times in a minute: ${MOST_A_MINUTE + 6} for 100 ms or more, 1 for 200 ms or more, longest 240 ms`,
+        context: {
+          held50: MOST_A_MINUTE + 8,
+          held100: MOST_A_MINUTE + 6,
+          held200: 1,
+          longestMs: 240,
+        },
+      },
+    ]);
+    vi.advanceTimersByTime(COUNT_EVERY_MS);
+    expect(counted).toHaveLength(1);
+    seen.report([frame(70)]);
+    vi.advanceTimersByTime(COUNT_EVERY_MS);
+    expect(counted.at(-1)?.context).toEqual({
+      held50: 1,
+      held100: 0,
+      held200: 0,
+      longestMs: 70,
+    });
+    seen.report([frame(70)]);
+    stop();
+    vi.advanceTimersByTime(COUNT_EVERY_MS);
+    expect(counted).toHaveLength(2);
   });
 
   it("does nothing where the browser reports neither, and stops when asked", () => {
