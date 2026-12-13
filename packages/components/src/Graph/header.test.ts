@@ -28,4 +28,30 @@ describe("computeFullTitle", () => {
   it("has no title while no series is labelled", () => {
     expect(computeFullTitle([altitude], new Map())).toBeUndefined();
   });
+
+  it("writes a name two series share once, with their qualifiers together", () => {
+    const meta = new Map([
+      [
+        "vessel.flight.altitude",
+        { label: "Altitude (above terrain)" } as DataKeyMeta,
+      ],
+      ["vessel.flight.speed", { label: "Altitude (sea level)" } as DataKeyMeta],
+    ]);
+    expect(computeFullTitle([altitude, speed], meta)).toBe(
+      "Altitude (above terrain / sea level)",
+    );
+  });
+
+  it("keeps names that differ apart", () => {
+    const meta = new Map([
+      [
+        "vessel.flight.altitude",
+        { label: "Altitude (sea level)" } as DataKeyMeta,
+      ],
+      ["vessel.flight.speed", { label: "Speed (surface)" } as DataKeyMeta],
+    ]);
+    expect(computeFullTitle([altitude, speed], meta)).toBe(
+      "Altitude (sea level) / Speed (surface)",
+    );
+  });
 });
