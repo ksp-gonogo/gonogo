@@ -44,6 +44,7 @@ import {
   likelyToFailTip,
   missionClock,
   NOT_KNOWN_BADGE,
+  NOT_REACHED_BADGE,
   progressToward,
   runCutTip,
   stepBadge,
@@ -223,11 +224,13 @@ export function StepCard({
     ? inRow
       ? undefined
       : { tone: "nogo" as const, label: scripted, figure: undefined }
-    : scored.notFlown || scored.endNotKnown
-      ? { ...NOT_KNOWN_BADGE, figure: undefined }
-      : scored.late
-        ? { tone: "caution" as const, label: "Late", figure: undefined }
-        : stepBadge(judged, scored.runs);
+    : scored.notReached
+      ? { ...NOT_REACHED_BADGE, figure: undefined }
+      : scored.notFlown || scored.endNotKnown
+        ? { ...NOT_KNOWN_BADGE, figure: undefined }
+        : scored.late
+          ? { tone: "caution" as const, label: "Late", figure: undefined }
+          : stepBadge(judged, scored.runs);
   const target = stepTarget(step, burns.get(step.id));
   const hint = stepTargetHint(step);
   /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. So does the target of a step carrying the Armed or Advisory badge, whose name and badge already fill the row. */
