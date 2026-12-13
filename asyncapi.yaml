@@ -23742,10 +23742,11 @@ components:
             - "null"
           x-sitrep-unit: m/s
           description: |-
-            The delta-v this node still has left to burn from the vessel's current
-            orbit, in m/s, as the game's own maneuver display reckons it. It equals
+            The delta-v this node still has left to burn, in m/s. On the first node it
+            is the game's own maneuver display figure, which equals
             `ManeuverNode.dvTotal` until the burn starts and falls towards zero as it is
-            flown, while `ManeuverNode.dvTotal` stays at the planned figure. Null where
+            flown, while `ManeuverNode.dvTotal` stays at the planned figure. On a later
+            node it equals `ManeuverNode.dvTotal` until the node is first. Null where
             the game has no figure to give: a plan restored from a save while a kerbal
             is out of the craft, or a non-finite reading this tick.
         patches:

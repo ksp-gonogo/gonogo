@@ -138,15 +138,17 @@ public class ManeuverNode
     public double? DvTotal { get; set; }
 
     /// <summary>
-    /// The delta-v this node still has left to burn from the vessel's current
-    /// orbit, in m/s, as the game's own maneuver display reckons it. It equals
+    /// The delta-v this node still has left to burn, in m/s. On the first node
+    /// it is the game's own maneuver display figure, which equals
     /// <see cref="DvTotal"/> until the burn starts and falls towards zero as it
-    /// is flown, while <see cref="DvTotal"/> stays at the planned figure. Null
+    /// is flown, while <see cref="DvTotal"/> stays at the planned figure. On a
+    /// later node it equals <see cref="DvTotal"/> until the node is first. Null
     /// where the game has no figure to give: a plan restored from a save while
     /// a kerbal is out of the craft, or a non-finite reading this tick.
     /// <internal>
-    /// <c>ManeuverNode.GetBurnVector(vessel.orbit).magnitude</c>, the figure
-    /// stock's navball and node gizmo show.
+    /// The first node's is <c>ManeuverNode.GetBurnVector(vessel.orbit).magnitude</c>.
+    /// From the current orbit a later node's burn vector also holds every burn
+    /// ahead of it, so it is not used there.
     /// </internal>
     /// </summary>
     [SitrepUnit(Units.MetresPerSecond)]
