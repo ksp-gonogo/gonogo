@@ -6,13 +6,15 @@
  * profile, which costs enough to move the counts, so counts that are compared
  * come from runs without it.
  *
- *   node scripts/rig/replay-measure.mjs --url <app> --seconds <n> --out <dir> [--storage <file.json>] [--click <button>] [--profile] [--counts <n>] [--headed]
+ *   node scripts/rig/replay-measure.mjs --url <app> --seconds <n> --out <dir> [--storage <file.json>] [--click <button>] [--profile] [--counts <n>] [--add <widget> [--adds <n>]] [--headed]
  *
  * `--storage` is a JSON object of localStorage entries written before the app
  * loads, which is how a run chooses its layout, and `--click` presses one button
  * by its name once the app is up ("Add default layouts"). `--counts <n>` counts
  * every call of every function over the last `n` seconds, which is how many
- * times each component rendered. Writes `held.json`, `end.png` and, with
+ * times each component rendered. `--add <widget>` then adds that widget to the
+ * layout through the Add widget picker, `--adds` times (5 unless given), and
+ * prints the frames held in the 2 s after each. Writes `held.json`, `end.png` and, with
  * `--profile`, `page.cpuprofile`, and with `--counts`, `calls.json` into `--out`.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -190,6 +192,26 @@ if (countedSeconds > 0) {
   );
 }
 
+/** When each `--add` was pressed, in the page's own milliseconds, so a held frame can be laid against the add that caused it. */
+const adds = [];
+if (flags.add) {
+  for (let n = 0; n < Number(flags.adds ?? 5); n++) {
+    await page.keyboard.press("Control+K");
+    await page
+      .getByRole("combobox", { name: "Search widgets" })
+      .fill(flags.add);
+    const option = page
+      .getByRole("dialog", { name: "Add a widget" })
+      .getByRole("option")
+      .first();
+    await option.waitFor();
+    await page.waitForTimeout(1000);
+    adds.push(await page.evaluate(() => performance.now()));
+    await option.click();
+    await page.waitForTimeout(2000);
+  }
+}
+
 const held = await page.evaluate(() => window.__held);
 if (flags.dump) {
   writeFileSync(
@@ -203,7 +225,7 @@ if (flags.profile) {
 }
 writeFileSync(
   join(flags.out, "held.json"),
-  JSON.stringify({ seconds: Number(flags.seconds), consoleErrors, held }),
+  JSON.stringify({ seconds: Number(flags.seconds), consoleErrors, adds, held }),
 );
 await page.screenshot({ path: join(flags.out, "end.png") });
 await browser.close();
@@ -216,3 +238,9 @@ console.log(
     `frames >=50: ${frames.length}, >=100: ${over(frames, 100)}, longest ${Math.max(0, ...frames.map((f) => f.ms))} ms; ` +
     `console errors: ${consoleErrors.length}`,
 );
+for (const at of adds) {
+  const after = frames.filter((f) => f.at >= at && f.at < at + 2000);
+  console.log(
+    `add at ${Math.round(at)} ms: ${after.length} frames >=50 in the next 2 s, longest ${Math.max(0, ...after.map((f) => f.ms))} ms, held ${after.reduce((sum, f) => sum + f.ms, 0)} ms in all`,
+  );
+}
