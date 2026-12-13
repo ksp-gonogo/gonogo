@@ -1,4 +1,4 @@
-import { getSharedAudioContext, pulse } from "./audio";
+import { getSharedAudioContext, pulse, warmSharedAudioContext } from "./audio";
 
 /**
  * Main-screen sound effects: the alarm chime, the per-second GO/NO-GO
@@ -38,6 +38,8 @@ export function initSoundSettings(service: {
   subscribe(key: string, cb: (value: boolean) => void): () => void;
 }): () => void {
   soundEnabled = service.get(SOUND_ENABLED_SETTING, true);
+  // A screen with sound off never builds a context at all.
+  if (soundEnabled) warmSharedAudioContext();
   return service.subscribe(SOUND_ENABLED_SETTING, (value) => {
     soundEnabled = value;
   });

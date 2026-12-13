@@ -15,16 +15,10 @@ let sharedAudioContext: AudioContext | null = null;
  * exposes neither `AudioContext` nor `webkitAudioContext`).
  */
 export function getSharedAudioContext(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  /* Safari still ships the prefixed constructor and no other, so a browser
-     with one and not the other is the case this reads for. */
-  const prefixed: unknown = Reflect.get(window, "webkitAudioContext");
-  const Ctor =
-    window.AudioContext ??
-    (typeof prefixed === "function" ? (prefixed as typeof AudioContext) : null);
-  if (!Ctor) return null;
   try {
-    if (!sharedAudioContext) sharedAudioContext = new Ctor();
+    const context = existingOrNewContext();
+    if (!context) return null;
+    sharedAudioContext = context;
     if (sharedAudioContext.state === "suspended") {
       void sharedAudioContext.resume();
     }
@@ -32,6 +26,35 @@ export function getSharedAudioContext(): AudioContext | null {
   } catch {
     // Autoplay policy or context-limit error: caller treats null as "no audio right now"; the paired visual cue still alerts the operator.
     return null;
+  }
+}
+
+/** The shared context, built now if no tone has needed one yet. Throws what the constructor throws. */
+function existingOrNewContext(): AudioContext | null {
+  if (sharedAudioContext) return sharedAudioContext;
+  if (typeof window === "undefined") return null;
+  /* Safari still ships the prefixed constructor and no other, so a browser
+     with one and not the other is the case this reads for. */
+  const prefixed: unknown = Reflect.get(window, "webkitAudioContext");
+  const Ctor =
+    window.AudioContext ??
+    (typeof prefixed === "function" ? (prefixed as typeof AudioContext) : null);
+  return Ctor ? new Ctor() : null;
+}
+
+/**
+ * Build the shared AudioContext ahead of the first tone, without asking it to
+ * play. Call while the page is still starting.
+ *
+ * The first context a browser builds takes a few hundred milliseconds of the
+ * main thread while it opens the sound output. Left to the first tone, that
+ * pause lands in the middle of a flight, at the moment an alarm fires.
+ */
+export function warmSharedAudioContext(): void {
+  try {
+    sharedAudioContext = existingOrNewContext();
+  } catch {
+    // The first tone tries again and reports nothing either: the paired visual cue still alerts the operator.
   }
 }
 

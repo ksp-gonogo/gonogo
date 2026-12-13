@@ -56,6 +56,40 @@ describe("sound settings gating", () => {
     expect(oscillators.length).toBeGreaterThan(0);
   });
 
+  it("builds the audio context as the settings load, so the first tone does not wait for it", () => {
+    let built = 0;
+    const Fake = Reflect.get(window, "AudioContext") as new () => object;
+    class Counted extends Fake {
+      constructor() {
+        super();
+        built += 1;
+      }
+    }
+    Reflect.set(window, "AudioContext", Counted);
+
+    unsub = initSoundSettings(makeSoundService(true));
+    expect(built).toBe(1);
+    expect(oscillators).toHaveLength(0);
+
+    playAbortTone();
+    expect(built).toBe(1);
+  });
+
+  it("builds no audio context while sound is off", () => {
+    let built = 0;
+    const Fake = Reflect.get(window, "AudioContext") as new () => object;
+    class Counted extends Fake {
+      constructor() {
+        super();
+        built += 1;
+      }
+    }
+    Reflect.set(window, "AudioContext", Counted);
+
+    unsub = initSoundSettings(makeSoundService(false));
+    expect(built).toBe(0);
+  });
+
   it("uses a distinct (higher) frequency for the T-0 commit tone", () => {
     unsub = initSoundSettings(makeSoundService(true));
 
