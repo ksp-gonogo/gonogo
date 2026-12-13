@@ -408,7 +408,7 @@ describe("upcomingWindows", () => {
     expect(windows.map((w) => w.deltaV)).toEqual([null, null, null, null]);
   });
 
-  it("takes each window's Δv from its own grid's optimum", () => {
+  it("takes each window's date, transfer time and Δv from its own grid's optimum", () => {
     const sol = mkSolution({ departureUt: 100 * DAY });
     const windows = upcomingWindows(
       sol,
@@ -416,7 +416,12 @@ describe("upcomingWindows", () => {
       0,
       3,
     );
+    expect(windows[0].departureUt).toBe(130 * DAY);
+    expect(windows[0].waitSeconds).toBe(130 * DAY);
+    expect(windows[0].transferTimeSec).toBe(259 * DAY);
+    expect(windows[0].arrivalUt).toBe(389 * DAY);
     expect(windows.map((w) => w.deltaV)).toEqual([5600, 5900, null]);
+    expect(windows[1].departureUt).toBe(905 * DAY);
   });
 
   // The coplanar ejection burn depends on the two orbit radii and the parking radius, which every synodic repeat shares.
@@ -700,5 +705,34 @@ describe("reach list recompute quantum: derived from what the column can show", 
       late?.transferTimeSec as number,
       6,
     );
+  });
+});
+
+describe("porkchopAxes departure span", () => {
+  it("stays within one synodic period, so a window's grid never holds its neighbour's optimum", () => {
+    const sun = mkBody({ index: 0, name: "Sun", gravParameter: MU_SUN });
+    const inner = mkBody({
+      index: 1,
+      name: "Inner",
+      referenceBody: "Sun",
+      semiMajorAxis: 1.5e11,
+    });
+    const far = mkBody({
+      index: 2,
+      name: "Far",
+      referenceBody: "Sun",
+      semiMajorAxis: 1.4e12,
+    });
+    const period = (sma: number) => 2 * Math.PI * Math.sqrt(sma ** 3 / MU_SUN);
+    const synodicPeriodSec = 1 / (1 / period(1.5e11) - 1 / period(1.4e12));
+    const axes = porkchopAxes({
+      origin: inner,
+      dest: far,
+      bodies: [sun, inner, far],
+      nowUt: 0,
+      centerDepUt: 5000 * 86400,
+    });
+    const uts = axes?.departureUts ?? [];
+    expect(uts[uts.length - 1] - uts[0]).toBeCloseTo(synodicPeriodSec, 3);
   });
 });

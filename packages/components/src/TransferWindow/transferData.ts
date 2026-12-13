@@ -169,6 +169,12 @@ export interface PorkchopAxes {
  * The grid's two time axes, without solving anything on them, so a caller can
  * pre-fetch body states for exactly the instants the grid will plot.
  */
+/** Seconds between successive alignments of two circular orbits about one parent, infinite when their periods match. */
+function synodicPeriod(mu: number, smaA: number, smaB: number): number {
+  const period = (sma: number) => 2 * Math.PI * Math.sqrt(sma ** 3 / mu);
+  return 1 / Math.abs(1 / period(smaA) - 1 / period(smaB));
+}
+
 export function porkchopAxes(input: PorkchopAxesInput): PorkchopAxes | null {
   const { origin, dest, bodies, nowUt } = input;
   const muParent = parentMu(origin, bodies);
@@ -185,7 +191,13 @@ export function porkchopAxes(input: PorkchopAxesInput): PorkchopAxes | null {
     origin.semiMajorAxis,
     dest.semiMajorAxis,
   );
-  const depHalf = 0.4 * tHohmann;
+  // Kept within half a synodic period either side, so no grid reaches into the neighbouring window.
+  const synodic = synodicPeriod(
+    muParent,
+    origin.semiMajorAxis,
+    dest.semiMajorAxis,
+  );
+  const depHalf = Math.min(0.4 * tHohmann, synodic / 2);
   const arrHalf = 0.4 * tHohmann;
   const centerDep = input.centerDepUt ?? nowUt;
   const centerArr = centerDep + tHohmann;
@@ -260,8 +272,8 @@ function makeWindow(
   nowUt: number,
 ): TransferWindowEntry {
   const best = grid?.best;
-  const departureUt = phaseDepartureUt;
-  const transferTimeSec = solution.transferTimeSec;
+  const departureUt = best?.depUt ?? phaseDepartureUt;
+  const transferTimeSec = best?.tofSec ?? solution.transferTimeSec;
   return {
     index,
     departureUt,
@@ -275,9 +287,10 @@ function makeWindow(
 }
 
 /**
- * The next `count` transfer windows, each a synodic period after the one
- * before. `grids[k]` is window `k`'s own porkchop, whose optimum gives its Δv,
- * null while that grid is unsolved. Empty when no transfer solves.
+ * The next `count` transfer windows. `grids[k]` is window `k`'s own porkchop,
+ * whose optimum gives that window's departure, transfer time and Δv. A window
+ * with no grid yet is placed on the phase solution's date, a synodic period
+ * after the one before, with no Δv. Empty when no transfer solves.
  */
 export function upcomingWindows(
   solution: TransferSolution,
