@@ -913,6 +913,17 @@ export class TimelineStore {
     string,
     PublishedProcessorDefinition
   >();
+  /*
+   * What each topic last resolved to. A read resolves its topic several times and every reader
+   * reads on every frame, so the answers are kept. A lane depends on the published processors and
+   * on the roles the mod states, so `lanes` is emptied when either changes. A split depends only on
+   * the Topic registry, which refuses a registration that would change a split already handed out.
+   */
+  private readonly lanes = new Map<string, DelayLane>();
+  private readonly rawFieldSplits = new Map<
+    string,
+    { rawTopic: string; fieldPath: string[] } | null
+  >();
   private readonly frameListeners = new Set<() => void>();
   /* Seconds each raw Topic's readers draw, one entry per live hold. Only read while a history source is set. */
   private readonly heldWindows = new Map<string, Set<{ seconds: number }>>();
@@ -1394,6 +1405,7 @@ export class TimelineStore {
     }
     if (topic === UPLINK_ROSTER_TOPIC) {
       this.declaredRoles = readDeclaredDelayRoles(point.payload);
+      this.lanes.clear();
       this.declaredKinds = readDeclaredSampleKinds(point.payload);
     }
     this.clock.observeSample(
@@ -1643,6 +1655,7 @@ export class TimelineStore {
     ) => Payload | null | undefined;
   }): void {
     this.publishedRegistrations++;
+    this.lanes.clear();
     this.publishedProcessors.set(def.topic, {
       ...def,
       id: def.id ?? def.topic,
@@ -2979,6 +2992,14 @@ export class TimelineStore {
    * topic is delayed.
    */
   private laneForTopic(topic: string): DelayLane {
+    const known = this.lanes.get(topic);
+    if (known !== undefined) return known;
+    const lane = this.resolveLane(topic);
+    this.lanes.set(topic, lane);
+    return lane;
+  }
+
+  private resolveLane(topic: string): DelayLane {
     const derived = this.resolvePublishedTopic(topic);
     if (derived) return processorLane(derived.def, this.declaredLane);
     /* The whole topic is asked first because a topic under a TrueNow dynamic
@@ -4432,6 +4453,16 @@ export class TimelineStore {
    * `fields: true` subtopics keep using that mechanism unchanged.
    */
   private resolveRawFieldSubtopic(
+    topic: string,
+  ): { rawTopic: string; fieldPath: string[] } | undefined {
+    const known = this.rawFieldSplits.get(topic);
+    if (known !== undefined) return known ?? undefined;
+    const split = this.splitRawField(topic);
+    this.rawFieldSplits.set(topic, split ?? null);
+    return split;
+  }
+
+  private splitRawField(
     topic: string,
   ): { rawTopic: string; fieldPath: string[] } | undefined {
     /* A topic under an injected `dynamicWholeTopicPrefixes` entry IS its own
