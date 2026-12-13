@@ -240,12 +240,12 @@ export interface TransferWindowEntry {
   departureUt: number;
   /** Seconds from now until departure. */
   waitSeconds: number;
-  /** Characteristic transfer Δv (m/s): the porkchop optimum. Null for a later window until a porkchop centred on its own departure has solved. */
+  /** Characteristic transfer Δv (m/s): the porkchop optimum. Null until this window's own porkchop has solved. */
   deltaV: number | null;
-  /** Ejection burn Δv from the parking orbit (m/s). Null for a later window, which is solved for the next one only. */
-  ejectionDeltaV: number | null;
-  /** Ejection angle from the parent's prograde (deg). Null for a later window, which is solved for the next one only. */
-  ejectionAngleDeg: number | null;
+  /** Ejection burn Δv from the parking orbit (m/s), the same for every window. */
+  ejectionDeltaV: number;
+  /** Ejection angle from the parent's prograde (deg), the same for every window. */
+  ejectionAngleDeg: number;
   /** Transfer time (s). */
   transferTimeSec: number;
   /** Arrival UT. */
@@ -254,53 +254,52 @@ export interface TransferWindowEntry {
 
 function makeWindow(
   index: number,
-  departureUt: number,
-  deltaV: number | null,
-  transferTimeSec: number,
+  phaseDepartureUt: number,
+  grid: PorkchopGrid | null | undefined,
   solution: TransferSolution,
   nowUt: number,
 ): TransferWindowEntry {
-  // The figures were solved for the next window; a later one repeats its timing, never its figures.
-  const solved = index === 0;
+  const best = grid?.best;
+  const departureUt = phaseDepartureUt;
+  const transferTimeSec = solution.transferTimeSec;
   return {
     index,
     departureUt,
     waitSeconds: Math.max(0, departureUt - nowUt),
-    deltaV: solved ? deltaV : null,
-    ejectionDeltaV: solved ? solution.ejectionDeltaV : null,
-    ejectionAngleDeg: solved ? solution.ejectionAngleDeg : null,
+    deltaV: best?.deltaV ?? null,
+    ejectionDeltaV: solution.ejectionDeltaV,
+    ejectionAngleDeg: solution.ejectionAngleDeg,
     transferTimeSec,
     arrivalUt: departureUt + transferTimeSec,
   };
 }
 
 /**
- * The next `count` transfer windows, each a synodic period after the last.
- * Window timing comes from the phase solution, not the porkchop's global-min
- * departure (which can land a synodic away); the Δv magnitude comes from the
- * porkchop optimum, and is null while there is no grid. Empty when no transfer
- * solves.
+ * The next `count` transfer windows, each a synodic period after the one
+ * before. `grids[k]` is window `k`'s own porkchop, whose optimum gives its Δv,
+ * null while that grid is unsolved. Empty when no transfer solves.
  */
 export function upcomingWindows(
   solution: TransferSolution,
-  grid: PorkchopGrid | null,
+  grids: readonly (PorkchopGrid | null)[],
   nowUt: number,
   count: number,
 ): TransferWindowEntry[] {
-  if (grid && !grid.best) return [];
-  const baseDep = solution.departureUt;
-  const tof = solution.transferTimeSec;
-  const dv = grid?.best?.deltaV ?? null;
+  if (grids[0] && !grids[0].best) return [];
   const synodic = solution.synodicPeriodSec;
   if (!Number.isFinite(synodic) || synodic <= 0) {
     // Co-orbital / degenerate: only the one window is meaningful.
-    return [makeWindow(0, baseDep, dv, tof, solution, nowUt)];
+    return [makeWindow(0, solution.departureUt, grids[0], solution, nowUt)];
   }
-  const out: TransferWindowEntry[] = [];
-  for (let k = 0; k < count; k++) {
-    out.push(makeWindow(k, baseDep + k * synodic, dv, tof, solution, nowUt));
-  }
-  return out;
+  return Array.from({ length: count }, (_, k) =>
+    makeWindow(
+      k,
+      solution.departureUt + k * synodic,
+      grids[k],
+      solution,
+      nowUt,
+    ),
+  );
 }
 
 /** The bodies eligible as transfer destinations from `origin`: its solvable siblings. */

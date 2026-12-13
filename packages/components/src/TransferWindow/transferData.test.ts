@@ -395,47 +395,41 @@ describe("upcomingWindows", () => {
       minDeltaV: null,
       maxDeltaV: null,
     };
-    expect(upcomingWindows(mkSolution(), empty, 0, 4)).toEqual([]);
+    expect(upcomingWindows(mkSolution(), [empty], 0, 4)).toEqual([]);
   });
 
-  it("enumerates `count` windows from solution.departureUt, one synodic apart", () => {
+  it("places a window with no grid on the phase solution's date, one synodic apart, with no Δv", () => {
     const sol = mkSolution({ departureUt: 100 * DAY });
-    const windows = upcomingWindows(sol, mkGrid(0, 5600), 0, 4);
-    expect(windows).toHaveLength(4);
+    const windows = upcomingWindows(sol, [], 0, 4);
     expect(windows.map((w) => w.index)).toEqual([0, 1, 2, 3]);
-    // Window 0 departs at the phase-based next window.
     expect(windows[0].departureUt).toBeCloseTo(100 * DAY, 6);
-    expect(windows[1].departureUt).toBeCloseTo(100 * DAY + SYNODIC, 6);
     expect(windows[3].departureUt).toBeCloseTo(100 * DAY + 3 * SYNODIC, 6);
-  });
-
-  it("carries countdown, Δv (porkchop), transfer time, arrival + ejection per window", () => {
-    const sol = mkSolution({ departureUt: 100 * DAY });
-    const windows = upcomingWindows(sol, mkGrid(0, 5600), 0, 2);
-    const w = windows[0];
-    expect(w.waitSeconds).toBeCloseTo(100 * DAY, 6);
-    expect(w.deltaV).toBe(5600); // from the porkchop optimum
-    expect(w.transferTimeSec).toBe(259 * DAY); // from the solution
-    expect(w.arrivalUt).toBeCloseTo(100 * DAY + 259 * DAY, 6);
-    expect(w.ejectionDeltaV).toBe(3511);
-    expect(w.ejectionAngleDeg).toBe(151);
-  });
-
-  it("leaves a later window's solved figures unknown rather than repeating the next window's", () => {
-    const sol = mkSolution({ departureUt: 100 * DAY });
-    const windows = upcomingWindows(sol, mkGrid(0, 5600), 0, 3);
-    for (const later of windows.slice(1)) {
-      expect(later.deltaV).toBeNull();
-      expect(later.ejectionDeltaV).toBeNull();
-      expect(later.ejectionAngleDeg).toBeNull();
-    }
     expect(windows[1].transferTimeSec).toBe(259 * DAY);
+    expect(windows.map((w) => w.deltaV)).toEqual([null, null, null, null]);
+  });
+
+  it("takes each window's Δv from its own grid's optimum", () => {
+    const sol = mkSolution({ departureUt: 100 * DAY });
+    const windows = upcomingWindows(
+      sol,
+      [mkGrid(130 * DAY, 5600), mkGrid(905 * DAY, 5900), null],
+      0,
+      3,
+    );
+    expect(windows.map((w) => w.deltaV)).toEqual([5600, 5900, null]);
+  });
+
+  // The coplanar ejection burn depends on the two orbit radii and the parking radius, which every synodic repeat shares.
+  it("gives every window the ejection burn", () => {
+    const windows = upcomingWindows(mkSolution(), [mkGrid(0, 5600)], 0, 3);
+    expect(windows.map((w) => w.ejectionDeltaV)).toEqual([3511, 3511, 3511]);
+    expect(windows.map((w) => w.ejectionAngleDeg)).toEqual([151, 151, 151]);
   });
 
   it("clamps a negative countdown to zero (window already at now)", () => {
     const windows = upcomingWindows(
       mkSolution(),
-      mkGrid(0, 5600),
+      [mkGrid(0, 5600)],
       500 * DAY,
       1,
     );
@@ -445,7 +439,7 @@ describe("upcomingWindows", () => {
   it("returns a single window when the synodic period is degenerate", () => {
     const windows = upcomingWindows(
       mkSolution({ synodicPeriodSec: Number.POSITIVE_INFINITY }),
-      mkGrid(0, 5600),
+      [mkGrid(0, 5600)],
       0,
       4,
     );

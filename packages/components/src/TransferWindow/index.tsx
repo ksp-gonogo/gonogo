@@ -65,7 +65,7 @@ import {
   transferDestinations,
   upcomingWindows,
 } from "./transferData";
-import { usePorkchop } from "./usePorkchop";
+import { type PorkchopResult, usePorkchops } from "./usePorkchop";
 import { WindowsList } from "./WindowsList";
 
 export type { TransferWindowActions } from "./config";
@@ -84,6 +84,19 @@ const topics = defineTopicManifest({
 const NO_BODIES: CelestialBody[] = [];
 
 const WINDOW_COUNT = 5;
+
+/** How long a route stays chosen before its later windows are solved, so stepping through destinations builds one grid each. */
+const LATER_WINDOWS_DELAY_MS = 300;
+
+/** `value`, once it has stayed the same for `delayMs`. */
+function useSettled(value: string, delayMs: number): string | null {
+  const [settled, setSettled] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
+}
 
 /**
  * Transfer Window: departure planning derived client-side from the body
@@ -281,35 +294,46 @@ function TransferWindowComponent({
       ? undefined
       : quantise(solution.departureUt);
 
-  // The base porkchop is windowed on the next window's ideal departure.
-  const baseResult = usePorkchop({
+  // The next window's grid is bounded by the present, so it is rebuilt as time passes; it is asked for on its own.
+  const [baseResult] = usePorkchops({
     origin,
     dest,
     bodies,
-    nowUt: gridNowUt,
-    centerDepUt: gridCenterDepUt,
+    windows: [{ nowUt: gridNowUt, centerDepUt: gridCenterDepUt }],
   });
-
-  const basePorkchop = baseResult.grid;
-
-  // Timing is the phase solution's and stands without the grid; the Δv is the grid's and reads as not known until the provider has given it.
-  const solvedWindows = useMemo(
-    () =>
-      solution
-        ? upcomingWindows(solution, basePorkchop, nowUt, WINDOW_COUNT)
+  // Later windows lie wholly in the future, so their grids hold still until the windows themselves move.
+  const synodic = solution?.synodicPeriodSec;
+  const route = `${origin?.index}:${dest?.index}`;
+  const settled = useSettled(route, LATER_WINDOWS_DELAY_MS) === route;
+  const laterResults = usePorkchops({
+    origin,
+    dest,
+    bodies,
+    windows:
+      settled && solution && synodic !== undefined && Number.isFinite(synodic)
+        ? Array.from({ length: WINDOW_COUNT - 1 }, (_, k) => ({
+            nowUt: 0,
+            centerDepUt: quantise(solution.departureUt + (k + 1) * synodic),
+          }))
         : [],
-    [solution, basePorkchop, nowUt],
-  );
+  });
+  const results = [baseResult, ...laterResults];
+
+  // Timing stands on the phase solution without a grid; with one it is the optimum's, so the list and the chart name the same date.
+  const grids = results.map((r) => r.grid);
+  const windows = solution
+    ? upcomingWindows(solution, grids, nowUt, WINDOW_COUNT)
+    : [];
 
   const [selectedWindow, setSelectedWindow] = useState(0);
   const destKey = dest?.index ?? -1;
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only on destination change, not on selection.
   useEffect(() => setSelectedWindow(0), [destKey]);
-  const selIdx = Math.min(
-    selectedWindow,
-    Math.max(0, solvedWindows.length - 1),
-  );
-  const selected = solvedWindows[selIdx] ?? null;
+  const selIdx = Math.min(selectedWindow, Math.max(0, windows.length - 1));
+  const selectedPorkchop: PorkchopResult =
+    selIdx === 0
+      ? baseResult
+      : (results[selIdx] ?? { grid: null, status: "pending" });
 
   // One game day, the finest step the reach Window column shows; the windows list keeps the exact countdown.
   const reachRecomputeUt = kspCalendar().day;
@@ -328,38 +352,6 @@ function TransferWindowComponent({
           })
         : [],
     [origin, bodies, poses, parkingRadius, reachUtBucket, reachRecomputeUt],
-  );
-
-  // Later windows rebuild centred on their own departure. Depends on the two quantised numbers, not on `selected`, which is a fresh object every rebuild.
-  const focusedIsBase = !selected || selected.index === 0;
-  const focusedCenterDepUt = selected
-    ? quantise(selected.departureUt)
-    : undefined;
-  const focusedOwnGrid = !focusedIsBase && focusedCenterDepUt !== undefined;
-  const focusedResult = usePorkchop({
-    origin,
-    dest,
-    bodies,
-    nowUt: gridNowUt,
-    centerDepUt: focusedCenterDepUt,
-    enabled: focusedOwnGrid,
-  });
-  const focusedGrid = focusedResult.grid;
-  const focusedPorkchop =
-    origin && dest && focusedOwnGrid ? focusedResult : baseResult;
-
-  // The selected later window takes its Δv from the grid centred on its own departure; the others stay unsolved.
-  const focusedDeltaV = focusedOwnGrid
-    ? (focusedGrid?.best?.deltaV ?? null)
-    : null;
-  const windows = useMemo(
-    () =>
-      solvedWindows.map((w) =>
-        w.index === selIdx && w.deltaV === null && focusedDeltaV !== null
-          ? { ...w, deltaV: focusedDeltaV }
-          : w,
-      ),
-    [solvedWindows, selIdx, focusedDeltaV],
   );
 
   if ((!orbit && !noFlight) || !origin) {
@@ -524,10 +516,10 @@ function TransferWindowComponent({
               </LeftCol>
 
               {showPorkchop &&
-                (focusedPorkchop.grid ? (
-                  <Porkchop grid={focusedPorkchop.grid} nowUt={nowUt} />
+                (selectedPorkchop.grid ? (
+                  <Porkchop grid={selectedPorkchop.grid} nowUt={nowUt} />
                 ) : (
-                  <PorkchopUnknown result={focusedPorkchop} />
+                  <PorkchopUnknown result={selectedPorkchop} />
                 ))}
             </ContentGrid>
           </Body>

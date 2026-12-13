@@ -30,14 +30,15 @@ import { PerfBudget } from "@ksp-gonogo/sitrep-sdk";
  * loudly; a grid rebuilt every frame just burns 42% of a core for an answer that does
  * not change, and nothing notices for a month.
  *
- * Threshold is four full grids per second: generous for any real interaction (picking a
+ * Threshold is eight full grids per second: a change of destination builds five, one per
+ * listed window, which leaves room for any real interaction (picking a
  * window, changing destination) and still 15x under the 60Hz rebuild this was written to
  * catch. Sized against the grid, not the frame, so it stays meaningful if the sample
  * count changes.
  */
 export const PORKCHOP_SOLVE_BUDGET = new PerfBudget({
   name: "Porkchop Lambert solves/sec",
-  threshold: 4 * 32 * 32,
+  threshold: 8 * 32 * 32,
   windowMs: 1000,
   unit: "solves",
 });

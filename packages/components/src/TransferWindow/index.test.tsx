@@ -295,6 +295,25 @@ describe("TransferWindow widget", () => {
     await act(async () => {});
   });
 
+  it("solves every listed window, not only the selected one", async () => {
+    setup();
+    await screen.findByText("Excess speed v∞: departure vs arrival");
+    const windowRows = () =>
+      [
+        ...screen.queryAllByRole("button", { expanded: true }),
+        ...screen.queryAllByRole("button", { expanded: false }),
+      ].filter((b) => b.textContent?.includes("v∞"));
+    await waitFor(() => {
+      expect(windowRows()).toHaveLength(5);
+      for (const row of windowRows())
+        expect(row.textContent).not.toContain(NULL_DISPLAY);
+    });
+    fireEvent.click(windowRows()[2]);
+    await act(async () => {});
+    const burn = screen.getByText("Ejection Δv").parentElement;
+    expect(burn?.textContent).not.toContain(NULL_DISPLAY);
+  });
+
   it("lets the operator pick the destination (labelled select)", async () => {
     setup();
     const select = await screen.findByLabelText(/Windows to/);

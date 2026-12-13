@@ -14,58 +14,80 @@ export type PorkchopResult =
   | { grid: null; status: "idle" | "pending" }
   | { grid: null; status: "refused"; why: string };
 
+/** Where one grid sits: `nowUt` bounds its earliest departure, `centerDepUt` centres it. */
+export interface PorkchopWindow {
+  nowUt: number;
+  centerDepUt: number | undefined;
+}
+
 /**
- * One porkchop grid centred on `centerDepUt`. Its axes come first so body
- * states can be asked of the game; there is no grid until the provider has
- * answered the whole of both. `idle` without both bodies, or while `enabled` is
- * false.
+ * One porkchop grid per entry of `windows`, in order. The axes come first so
+ * body states can be asked of the game, once for all of them; no grid exists
+ * until the provider has answered the whole. `idle` without both bodies.
  */
-export function usePorkchop({
+export function usePorkchops({
   origin,
   dest,
   bodies,
-  nowUt,
-  centerDepUt,
-  enabled = true,
+  windows,
 }: {
   origin: CelestialBody | null | undefined;
   dest: CelestialBody | null | undefined;
   bodies: CelestialBody[];
-  nowUt: number;
-  centerDepUt: number | undefined;
-  enabled?: boolean;
-}): PorkchopResult {
-  const axes = useMemo(
+  windows: readonly PorkchopWindow[];
+}): PorkchopResult[] {
+  // The callers build a fresh array each frame; the grids move only when its numbers do.
+  const key = windows.map((w) => `${w.nowUt}:${w.centerDepUt}`).join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `windows`.
+  const asked = useMemo(
     () =>
-      enabled && origin && dest
-        ? porkchopAxes({ origin, dest, bodies, nowUt, centerDepUt })
-        : null,
-    [enabled, origin, dest, bodies, nowUt, centerDepUt],
+      windows.map((w) => ({
+        ...w,
+        axes:
+          origin && dest ? porkchopAxes({ origin, dest, bodies, ...w }) : null,
+      })),
+    [key, origin, dest, bodies],
   );
+  const axes = useMemo(() => {
+    const all = asked.flatMap((w) => (w.axes ? [w.axes] : []));
+    return all.length === 0
+      ? null
+      : {
+          muParent: all[0].muParent,
+          departureUts: all.flatMap((a) => a.departureUts),
+          arrivalUts: all.flatMap((a) => a.arrivalUts),
+        };
+  }, [asked]);
   const answer = useBodyStatePropagators(
     origin ?? null,
     dest ?? null,
     bodies,
     axes,
   );
-  return useMemo((): PorkchopResult => {
-    if (answer.status !== "ready") {
-      return answer.status === "refused"
-        ? { grid: null, status: "refused", why: answer.why }
-        : { grid: null, status: answer.status };
-    }
-    const grid =
-      enabled && origin && dest
-        ? buildTransferPorkchop({
-            origin,
-            dest,
-            bodies,
-            nowUt,
-            centerDepUt,
-            propagateOrigin: answer.propagateOrigin,
-            propagateDest: answer.propagateDest,
-          })
-        : null;
-    return grid ? { grid, status: "ready" } : { grid: null, status: "idle" };
-  }, [enabled, origin, dest, bodies, nowUt, centerDepUt, answer]);
+  return useMemo(
+    () =>
+      asked.map((w): PorkchopResult => {
+        if (answer.status !== "ready") {
+          return answer.status === "refused"
+            ? { grid: null, status: "refused", why: answer.why }
+            : { grid: null, status: answer.status };
+        }
+        const grid =
+          w.axes && origin && dest
+            ? buildTransferPorkchop({
+                origin,
+                dest,
+                bodies,
+                nowUt: w.nowUt,
+                centerDepUt: w.centerDepUt,
+                propagateOrigin: answer.propagateOrigin,
+                propagateDest: answer.propagateDest,
+              })
+            : null;
+        return grid
+          ? { grid, status: "ready" }
+          : { grid: null, status: "idle" };
+      }),
+    [asked, origin, dest, bodies, answer],
+  );
 }
