@@ -125,16 +125,18 @@ function setup(
     pinnedUt: 0,
     suspendFrames: true,
   });
-  fixture.transport.setCommandHandler((_command, args) =>
-    opts?.refuses
+  const asks: unknown[] = [];
+  fixture.transport.setCommandHandler((_command, args) => {
+    asks.push(args);
+    return opts?.refuses
       ? {
           solved: false,
           states: [],
           stillWorking: false,
           refusal: "this fixture elects no propagation provider",
         }
-      : conicProvider(args),
-  );
+      : conicProvider(args);
+  });
   const view = render(
     <fixture.Provider>
       <DashboardItemContext.Provider value={{ instanceId: "transfer-test" }}>
@@ -182,7 +184,7 @@ function setup(
     }
   });
   renderedTrees.push(view.unmount);
-  return { fixture, view };
+  return { fixture, view, asks };
 }
 
 // Unmounted before clearRegistry, whose notification on a mounted widget lands outside act().
@@ -293,6 +295,17 @@ describe("TransferWindow widget", () => {
     expect(collapsed[0]).toHaveAttribute("aria-expanded", "true");
     // Selecting a window re-asks for the body states, answered after the body returns, so the scope is held open across it.
     await act(async () => {});
+  });
+
+  it("asks for no later window while the next window's grid is refused", async () => {
+    const { asks } = setup(undefined, { refuses: true });
+    await screen.findByText(
+      "Not known. this fixture elects no propagation provider",
+    );
+    // Past the pause before the later windows are asked for.
+    await act(() => new Promise<void>((done) => setTimeout(done, 450)));
+    // One ask for the origin's states and one for the destination's.
+    expect(asks).toHaveLength(2);
   });
 
   it("solves every listed window, not only the selected one", async () => {

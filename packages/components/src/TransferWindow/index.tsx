@@ -304,7 +304,14 @@ function TransferWindowComponent({
   // Later windows lie wholly in the future, so their grids hold still until the windows themselves move.
   const synodic = solution?.synodicPeriodSec;
   const route = `${origin?.index}:${dest?.index}`;
-  const settled = useSettled(route, LATER_WINDOWS_DELAY_MS) === route;
+  // A game that has not answered for the next window is not asked for four more.
+  const [answeredRoute, setAnsweredRoute] = useState<string | null>(null);
+  useEffect(() => {
+    if (baseResult.status === "ready") setAnsweredRoute(route);
+  }, [baseResult.status, route]);
+  const settled =
+    useSettled(route, LATER_WINDOWS_DELAY_MS) === route &&
+    answeredRoute === route;
   const laterResults = usePorkchops({
     origin,
     dest,
