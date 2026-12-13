@@ -924,6 +924,22 @@ export class TimelineStore {
     string,
     { rawTopic: string; fieldPath: string[] } | null
   >();
+
+  /*
+   * The readings and statuses already worked out in one frame and one epoch, by Topic alone.
+   * Every reader asks again on every frame, and the frame's own cache is keyed by a string built
+   * for each call, so a repeated read is answered from here before that key is built. It only
+   * ever holds what that cache holds, and is emptied when a processor is published, since that
+   * can change which answer a Topic resolves to.
+   */
+  private frameReads:
+    | {
+        token: FrameToken;
+        epoch: number;
+        readings: Map<string, unknown>;
+        statuses: Map<string, StreamStatusValue>;
+      }
+    | undefined;
   private readonly frameListeners = new Set<() => void>();
   /* Seconds each raw Topic's readers draw, one entry per live hold. Only read while a history source is set. */
   private readonly heldWindows = new Map<string, Set<{ seconds: number }>>();
@@ -1656,6 +1672,7 @@ export class TimelineStore {
   }): void {
     this.publishedRegistrations++;
     this.lanes.clear();
+    this.frameReads = undefined;
     this.publishedProcessors.set(def.topic, {
       ...def,
       id: def.id ?? def.topic,
@@ -3929,6 +3946,34 @@ export class TimelineStore {
       token.generation === this.generation ? token : this.currentToken;
     // Epoch-folded like every sibling read: a reading memoized before a mid-frame epoch bump (quickload rewind) must not survive it.
     const epoch = this.clock.getEpoch();
+    if (laneOverride === undefined) {
+      const reads = this.frameReadsFor(effectiveToken, epoch);
+      const known = reads.readings.get(topic);
+      if (known !== undefined) return known as TopicReading<Payload>;
+      const reading = this.computeReading<Payload>(
+        topic,
+        effectiveToken,
+        epoch,
+        undefined,
+      );
+      reads.readings.set(topic, reading);
+      return reading;
+    }
+    return this.computeReading<Payload>(
+      topic,
+      effectiveToken,
+      epoch,
+      laneOverride,
+    );
+  }
+
+  /** The reading of `topic` for `effectiveToken`, worked out once per frame, epoch and lane. */
+  private computeReading<Payload>(
+    topic: string,
+    effectiveToken: FrameToken,
+    epoch: number,
+    laneOverride: DelayLane | undefined,
+  ): TopicReading<Payload> {
     const lane = laneOverride ?? this.laneForTopic(topic);
     // Only a read in the topic's own lane is the reading a widget holds, so only that one may take part in its identity.
     const ownLane = lane === this.laneForTopic(topic);
@@ -4126,7 +4171,29 @@ export class TimelineStore {
   ): StreamStatusValue {
     const effectiveToken =
       token.generation === this.generation ? token : this.currentToken;
+    const reads = this.frameReadsFor(effectiveToken, this.clock.getEpoch());
+    const known = reads.statuses.get(topic);
+    if (known !== undefined) return known;
+    const status = this.computeStatus(topic, effectiveToken);
+    reads.statuses.set(topic, status);
+    return status;
+  }
 
+  /** The answers already given for `token` in `epoch`, started empty when either has moved on. */
+  private frameReadsFor(token: FrameToken, epoch: number) {
+    let reads = this.frameReads;
+    if (reads?.token !== token || reads.epoch !== epoch) {
+      reads = { token, epoch, readings: new Map(), statuses: new Map() };
+      this.frameReads = reads;
+    }
+    return reads;
+  }
+
+  /** The status of `topic` for `effectiveToken`, by the precedence {@link sampleStatus} documents. */
+  private computeStatus(
+    topic: string,
+    effectiveToken: FrameToken,
+  ): StreamStatusValue {
     const resolved = this.resolvePublishedTopic(topic);
     if (resolved) {
       const parentTopic = resolved.def.topic;
