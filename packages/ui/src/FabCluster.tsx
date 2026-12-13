@@ -212,12 +212,16 @@ export function FabClusterProvider({
     const onPointerDown = (e: PointerEvent) => {
       if (!regionRef.current?.contains(e.target as Node)) dismiss();
     };
-    // Capture phase: a tooltip open on a focused button stops Escape there, and the cluster must close on the same press.
+    /*
+     * Capture phase: a tooltip on a focused button stops Escape there, and some
+     * widgets stop a pointer on their own controls. The cluster must close on
+     * that same press.
+     */
     document.addEventListener("keydown", onKeyDown, true);
-    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("pointerdown", onPointerDown, true);
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
-      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown, true);
     };
   }, [expanded, hovered, clearPendingClose]);
 

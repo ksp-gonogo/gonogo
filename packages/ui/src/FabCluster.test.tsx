@@ -195,6 +195,21 @@ describe("FabCluster", () => {
 
       expect(toggle).toHaveAttribute("aria-expanded", "false");
     });
+
+    it("closes for a pointer on something that stops the event for itself", async () => {
+      const user = userEvent.setup();
+      const { toggle } = renderWithToggle();
+      render(
+        <button type="button" onPointerDown={(e) => e.stopPropagation()}>
+          part window
+        </button>,
+      );
+      await user.click(toggle);
+
+      await user.click(screen.getByRole("button", { name: "part window" }));
+
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+    });
   });
 });
 
