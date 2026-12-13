@@ -1038,8 +1038,8 @@ export class TimelineStore {
        * Its own input, because it is a function of other topics' data.
        */
       declineKey: string | undefined;
-      /** The bands the mode worked out for the Topic, flattened to a comparable string. */
-      bandsKey: string | undefined;
+      /** The mode's `bandsVersion` the reading was built at. */
+      bandsVersion: number | undefined;
       /** The live run the reading was built against. */
       liveRun: number;
       reading: TopicReading<unknown>;
@@ -3947,15 +3947,15 @@ export class TimelineStore {
          * model declined would serve a second model for one topic and hand two
          * answers to one widget.
          */
-        const worked =
-          this.options.mode && point
-            ? this.options.mode.bands?.(topic, point.validAt, point.payload)
-            : undefined;
         const statedBands = this.options.mode
-          ? modeBands(point?.payload, point?.meta, worked)
+          ? modeBands(
+              point?.payload,
+              point?.meta,
+              point
+                ? this.options.mode.bands?.(topic, point.validAt, point.payload)
+                : undefined,
+            )
           : undefined;
-        // The bands worked out for this Topic alone, so a batch of runs that moves another Topic's bands leaves this reading as it was.
-        const bandsKey = worked ? JSON.stringify(worked) : undefined;
         const from = this.options.mode
           ? {
               mode: this.options.mode.id,
@@ -4005,10 +4005,11 @@ export class TimelineStore {
           ? `${declined.reason}\0${declined.input ?? ""}`
           : undefined;
         const previous = ownLane ? this.readings.get(topic) : undefined;
+        const bandsVersion = this.options.mode?.bandsVersion?.();
         const sameInputs =
           previous !== undefined &&
           previous.point === point &&
-          previous.bandsKey === bandsKey &&
+          previous.bandsVersion === bandsVersion &&
           previous.liveRun === liveRunGeneration() &&
           previous.status === status &&
           previous.epoch === epoch &&
@@ -4079,7 +4080,7 @@ export class TimelineStore {
           receivedUt,
           unowned,
           declineKey,
-          bandsKey,
+          bandsVersion,
           liveRun: liveRunGeneration(),
           reading: reading as TopicReading<unknown>,
         });

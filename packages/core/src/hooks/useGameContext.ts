@@ -3,7 +3,7 @@ import type { ModeId } from "@ksp-gonogo/sitrep-sdk";
 import {
   type Seat,
   useSeat,
-  useTelemetryOverlayRouting,
+  useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { usePlanningActive, useReplayActive } from "../modes";
 import { useTelemetry } from "./useTelemetry";
@@ -169,7 +169,7 @@ export function useGameContext(): GameContext {
 
   const inFlight = scene === "Flight";
   const seat = useSeat();
-  const overlay = useTelemetryOverlayRouting();
+  const overlay = useTelemetryOverlay();
   const planningActive = usePlanningActive();
   const replayActive = useReplayActive();
   const mode: ModeId =

@@ -5,7 +5,7 @@ import {
   type OverlayRun,
   type OverlaySubsolarPoint,
   type TelemetryOverlay,
-  useTelemetryOverlaySelector,
+  useTelemetryOverlay,
 } from "./overlay-context";
 
 const FLIGHT = "vessel.flight";
@@ -70,70 +70,29 @@ function subsolarBetween(
   return { latitude: a.latitude + (b.latitude - a.latitude) * f, longitude };
 }
 
-/* What a plan is made of, and nothing else an overlay holds. */
-interface PlanParts {
-  runs: readonly OverlayRun[];
-  points: readonly OverlaySubsolarPoint[];
-  steps: TelemetryOverlay["steps"];
-}
-
-const partsOf = (
-  overlay: TelemetryOverlay | undefined,
-): PlanParts | undefined =>
-  overlay?.mode === "planning"
-    ? {
-        runs: overlay.runs?.(FLIGHT) ?? [],
-        points: overlay.subsolar ?? [],
-        steps: overlay.steps,
-      }
-    : undefined;
-
-const sameJson = (a: unknown, b: unknown) =>
-  a === b || JSON.stringify(a) === JSON.stringify(b);
-
-/* The runs a layer sends again keep their samples array, so a run is the same by that and by what it says of its weight, devices and steps. */
-const samePlanParts = (
-  a: PlanParts | undefined,
-  b: PlanParts | undefined,
-): boolean =>
-  a === b ||
-  (a !== undefined &&
-    b !== undefined &&
-    a.runs.length === b.runs.length &&
-    a.runs.every((run, i) => {
-      const other = b.runs[i] as OverlayRun;
-      return (
-        run.samples === other.samples &&
-        run.weight === other.weight &&
-        sameJson(run.devices, other.devices) &&
-        sameJson(run.steps, other.steps)
-      );
-    }) &&
-    sameJson(a.points, b.points) &&
-    sameJson(a.steps, b.steps));
-
-function planFrom({ runs, points, steps }: PlanParts): SlotPlan {
+/** The plan an overlay holds, as an augment's `planning` component is given it. */
+export function planOf(overlay: TelemetryOverlay): SlotPlan {
+  const points = overlay.subsolar ?? [];
   return {
-    runs: runs
+    runs: (overlay.runs?.(FLIGHT) ?? [])
       .map(flightRun)
       .filter((run) => run.weight > 0 && run.samples.length > 1),
     subsolarAt: (ut) => subsolarBetween(points, ut),
-    ...(steps && steps.length > 0 ? { steps } : {}),
+    ...(overlay.steps && overlay.steps.length > 0
+      ? { steps: overlay.steps }
+      : {}),
   };
-}
-
-/** The plan an overlay holds, as an augment's `planning` component is given it. */
-export function planOf(overlay: TelemetryOverlay): SlotPlan {
-  return planFrom(partsOf({ ...overlay, mode: "planning" }) as PlanParts);
 }
 
 /**
  * The plan the screen's mode predicts, for the host of a slot to hand an
  * augment's `planning` component: `undefined` unless the screen is in planning
- * mode. The same object for as long as the overlay holds the same runs, steps
- * and sun, and the caller renders again only when one of them changes.
+ * mode. The same object for as long as the overlay holds the same runs and sun.
  */
 export function usePlanForSlot(): SlotPlan | undefined {
-  const parts = useTelemetryOverlaySelector(partsOf, samePlanParts);
-  return useMemo(() => (parts ? planFrom(parts) : undefined), [parts]);
+  const overlay = useTelemetryOverlay();
+  return useMemo(
+    () => (overlay?.mode === "planning" ? planOf(overlay) : undefined),
+    [overlay],
+  );
 }

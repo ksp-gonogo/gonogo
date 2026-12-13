@@ -1,6 +1,6 @@
 import { burnMomentOf, registerAugment, useTelemetry } from "@ksp-gonogo/core";
 import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
-import { useTelemetryOverlayRouting } from "@ksp-gonogo/sitrep-sdk/spine";
+import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
 import { Cluster, Grid, Section, Text } from "@ksp-gonogo/ui-kit";
 import { useContext } from "react";
 import { useCraftPlanId } from "./craftPlan";
@@ -21,7 +21,7 @@ import { useFlightPlan, useFlightPlanChangeBlock } from "./planStore";
 function PlanNodes() {
   const flying =
     stillTrue(useTelemetry("spaceCenter.scene"), undefined)?.scene === "Flight";
-  const answered = useTelemetryOverlayRouting()?.wholeCraft === true;
+  const answered = useTelemetryOverlay()?.wholeCraft === true;
   const changeBlock = useFlightPlanChangeBlock();
   const plan = useFlightPlan(useCraftPlanId());
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);

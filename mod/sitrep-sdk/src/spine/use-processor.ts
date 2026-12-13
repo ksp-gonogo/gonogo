@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { Reading } from "../reading";
 import { useTelemetryStoreOptional } from "./context";
-import {
-  type OverlayRouting,
-  overlayCovers,
-  useTelemetryOverlayRouting,
-} from "./overlay-context";
+import { overlayCovers, useTelemetryOverlay } from "./overlay-context";
 import {
   processorInputTopics,
   processorRuntimeFor,
@@ -36,7 +32,7 @@ export function useProcessor<Result, Carried extends boolean>(
   handle: ProcessorHandle<Result, string, Carried>,
 ): ProcessorResult<Result, Carried> | undefined {
   const live = useTelemetryStoreOptional();
-  const overlay = useTelemetryOverlayRouting();
+  const overlay = useTelemetryOverlay();
   const store = overlayAnswers(overlay, handle.id) ? overlay?.store : live;
   const runtime = store ? processorRuntimeFor(store) : undefined;
 
@@ -62,7 +58,7 @@ export function useProcessor<Result, Carried extends boolean>(
  * stays on the live store.
  */
 function overlayAnswers(
-  overlay: OverlayRouting | undefined,
+  overlay: ReturnType<typeof useTelemetryOverlay>,
   id: string,
 ): boolean {
   if (!overlay) return false;

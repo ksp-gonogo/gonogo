@@ -1,8 +1,6 @@
 import { getModes, modeOnSeat } from "@ksp-gonogo/core";
-import { logger } from "@ksp-gonogo/logger";
 import {
   buildModeLayer,
-  buildModeLayerSliced,
   getModeLayer,
   onModeLayerChange,
   withModeRuns,
@@ -54,19 +52,6 @@ function ModeCursor({ overlay }: { overlay: TelemetryOverlay }) {
  */
 const LIVE_LINK = "comms.link";
 
-/** The most frames a layer holds and still builds in one go; one with more is built in slices. */
-const SLICED_FROM = 2000;
-
-/** The bytes a held payload carries as segments of an opaque frame, 0 for any other payload. */
-function byteLength(payload: unknown): number {
-  if (!Array.isArray(payload)) return 0;
-  return payload.reduce(
-    (sum: number, segment: unknown) =>
-      sum + (ArrayBuffer.isView(segment) ? segment.byteLength : 0),
-    0,
-  );
-}
-
 /**
  * Lays the dashboard's mode over the live stream for everything below it: a
  * Topic the mode answers is read from the mode's own store, at this screen's
@@ -102,77 +87,25 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
    * it holds.
    */
   const frames = shown?.revision ?? shown?.frames;
-  const heldReported = useRef(false);
-  const world = useMemo(
-    () =>
-      client && store
-        ? (mode: string | undefined) => {
-            const held = heldFrames(client);
-            /* Once per screen: how much of the live game a layer is built beside, which is what each build reads again. */
-            if (!heldReported.current && held.length > 0) {
-              heldReported.current = true;
-              logger.debug("mode layer: live world held at first build", {
-                mode,
-                frames: held.length,
-                byteFrames: held.filter((frame) => byteLength(frame.payload))
-                  .length,
-                bytes: held.reduce(
-                  (sum, frame) => sum + byteLength(frame.payload),
-                  0,
-                ),
-              });
-            }
-            return {
-              isWorld: (topic: string) => isWorldTopicFor(store, topic),
-              isKeptAtHome: (topic: string) =>
-                (mode === "planning" && topic === LIVE_LINK) ||
-                isKeptAtHomeTopicFor(store, topic),
-              held,
-            };
-          }
-        : undefined,
-    [client, store],
-  );
-  const large = (shown?.frames.length ?? 0) > SLICED_FROM;
   // biome-ignore lint/correctness/useExhaustiveDependencies: built again when the frames change, which `frames` stands for; a change of runs alone must not build it again
-  const builtNow = useMemo(
+  const built = useMemo(
     () =>
-      shown && !large
-        ? buildModeLayer({ ...shown, runs: undefined }, world?.(shown.mode))
+      shown
+        ? buildModeLayer(
+            { ...shown, runs: undefined },
+            client && store
+              ? {
+                  isWorld: (topic: string) => isWorldTopicFor(store, topic),
+                  isKeptAtHome: (topic: string) =>
+                    (shown.mode === "planning" && topic === LIVE_LINK) ||
+                    isKeptAtHomeTopicFor(store, topic),
+                  held: heldFrames(client),
+                }
+              : undefined,
+          )
         : undefined,
-    [shown?.mode, shown?.entry, frames, large, world],
+    [shown?.mode, shown?.entry, frames, client, store],
   );
-  /*
-   * A layer of many frames is built in slices, so the screen keeps drawing
-   * while it is read. The store it replaces stays shown until the new one is
-   * ready, unless the mode or its entry has changed, when it no longer applies.
-   */
-  const [sliced, setSliced] = useState<{
-    mode: string;
-    entry: number | undefined;
-    overlay: TelemetryOverlay;
-  }>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: built again when the frames change, which `frames` stands for; a change of runs alone must not build it again
-  useEffect(() => {
-    if (!shown || !large) return;
-    let wanted = true;
-    const { mode, entry } = shown;
-    buildModeLayerSliced(
-      { ...shown, runs: undefined },
-      world?.(mode),
-      () => wanted,
-    ).then((overlay) => {
-      if (wanted && overlay) setSliced({ mode, entry, overlay });
-    });
-    return () => {
-      wanted = false;
-    };
-  }, [shown?.mode, shown?.entry, frames, large, world]);
-  const built =
-    builtNow ??
-    (sliced && sliced.mode === shown?.mode && sliced.entry === shown?.entry
-      ? sliced.overlay
-      : undefined);
   /*
    * A store built in place of another while the mode stays on starts at the
    * moment the one before it stood at, so tiles do not show the start of the
@@ -187,20 +120,23 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   }
   before.current = built;
   const runs = shown?.runs;
-  /* The paths still forming change what a map draws and nothing a store holds, so they are laid on the overlay without building it again. */
-  const forming = shown?.forming;
   /*
    * Handing a store its runs starts a frame, which updates every tile reading
-   * it, so it waits for the render to be committed. The overlay a reader sees
-   * is made there with the runs and the forming paths together, so a batch of
-   * both reaches readers as one change. Until then a store just built is shown
-   * as it is, and one already shown keeps the runs it had.
+   * it, so it waits for the render to be committed. Until then a store just
+   * built is shown as it is, and one already shown keeps the runs it had.
    */
-  const [applied, setApplied] = useState<TelemetryOverlay>();
+  const [withRuns, setWithRuns] = useState<TelemetryOverlay>();
   useLayoutEffect(() => {
-    setApplied(built ? { ...withModeRuns(built, runs), forming } : undefined);
-  }, [built, runs, forming]);
-  const overlay = built && applied?.store === built.store ? applied : built;
+    setWithRuns(built ? withModeRuns(built, runs) : undefined);
+  }, [built, runs]);
+  const latest = built && withRuns?.store === built.store ? withRuns : built;
+  /* The paths still forming change what a map draws and nothing a store holds, so they are laid on the overlay without building it again. */
+  const forming = shown?.forming;
+  const overlay = useMemo(
+    () =>
+      latest && latest.forming !== forming ? { ...latest, forming } : latest,
+    [latest, forming],
+  );
   return (
     <TelemetryOverlayProvider overlay={overlay}>
       {overlay ? <ModeCursor overlay={overlay} /> : null}

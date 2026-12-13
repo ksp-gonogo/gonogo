@@ -2,7 +2,6 @@ import type { SlotPlan } from "@ksp-gonogo/sitrep-sdk";
 import { usePlanForSlot } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   type ComponentType,
-  memo,
   type ReactElement,
   useSyncExternalStore,
 } from "react";
@@ -198,27 +197,6 @@ export function useAugmentAvailable(augment: AnyAugment): boolean {
   return !augment.requires || available;
 }
 
-/* Held to the slot's props by value: a parent that draws again builds the same props in a new object. */
-function sameEntry(
-  a: {
-    augment: AnyAugment;
-    slotProps: Record<string, unknown>;
-    asSection: boolean;
-  },
-  b: {
-    augment: AnyAugment;
-    slotProps: Record<string, unknown>;
-    asSection: boolean;
-  },
-): boolean {
-  if (a.augment !== b.augment || a.asSection !== b.asSection) return false;
-  const keys = Object.keys(a.slotProps);
-  return (
-    keys.length === Object.keys(b.slotProps).length &&
-    keys.every((k) => Object.is(a.slotProps[k], b.slotProps[k]))
-  );
-}
-
 /**
  * One augment behind its gate, isolated so the gate hook's position is stable
  * as the registered set changes.
@@ -229,7 +207,7 @@ function sameEntry(
  * augment uses. A locked augment in a sections slot draws the missing unlock
  * under its label; anywhere else (an overlay, a badge) it draws nothing.
  */
-const AugmentEntry = memo(function AugmentEntry({
+function AugmentEntry({
   augment,
   slotProps,
   asSection,
@@ -272,4 +250,4 @@ const AugmentEntry = memo(function AugmentEntry({
       )}
     </LockScope>
   );
-}, sameEntry);
+}

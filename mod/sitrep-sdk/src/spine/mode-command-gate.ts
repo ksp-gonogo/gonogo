@@ -26,7 +26,7 @@ const SHOWN: Readonly<Record<string, string>> = {
  * @internal
  */
 export function modeAnswersGate(
-  overlay: Pick<TelemetryOverlay, "wholeCraft" | "mode"> | undefined,
+  overlay: TelemetryOverlay | undefined,
   command: string,
 ): CommandGateStatus | undefined {
   if (!overlay?.wholeCraft) return undefined;

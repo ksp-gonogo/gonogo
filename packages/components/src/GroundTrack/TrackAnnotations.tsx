@@ -14,7 +14,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { TrackEventTarget } from "./GroundTrack.styles";
-import { splitAtAntimeridian, splitAtSeam } from "./groundTrackPaths";
+import {
+  drawnRuns,
+  splitAtAntimeridian,
+  splitAtSeam,
+} from "./groundTrackPaths";
 import {
   heatColour,
   LANDING_FIELD,
@@ -70,19 +74,6 @@ function places(
       ? []
       : [{ ut: sample.validAt, lat, lon }];
   });
-}
-
-/* The places of each run's samples, read once for as long as the samples stand: a prediction that gains a run is published again with the runs it had, each with the samples it had. */
-const placesOfRun = new WeakMap<object, RunPlace[]>();
-
-function runPlaces(
-  samples: readonly { validAt: number; payload: unknown }[],
-): RunPlace[] {
-  const had = placesOfRun.get(samples);
-  if (had) return had;
-  const read = places(samples);
-  placesOfRun.set(samples, read);
-  return read;
 }
 
 /** Which keys the annotations on the map need in the legend. */
@@ -159,7 +150,7 @@ export function TrackAnnotations({
         .map((run) => ({
           weight: run.weight,
           landed: run.landed,
-          path: runPlaces(run.samples),
+          path: places(run.samples),
         }))
         .filter((run) => run.weight > 0 && run.path.length > 1),
     [overlay, overRunsBody],
@@ -212,80 +203,50 @@ export function TrackAnnotations({
   const oldHeat = oldLandings !== null;
   const landings = oldLandings ?? freshLandings;
   const bounds = landings?.field.bounds;
-  /* Worked out again only when what it is drawn from changes: a heavy run set is thousands of points to project, and this redraws for every batch of a forming prediction. */
-  const forms = forming?.paths;
-  /*
-   * Each path's lines as the map draws them, written out once for as long as
-   * the path and the map stand. A forming prediction lays itself over the map
-   * again each time one of its paths grows, and the finished runs beside it
-   * are tens of thousands of places to put on the map and write out.
-   */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the lines kept are of one projection and one period, and are let go when either changes
-  const written = useMemo(
-    () => new WeakMap<readonly { lat: number; lon: number }[], string[]>(),
-    [project, period],
+  // Each other run to its end: the craft's own marker is what shows the Timeline's moment.
+  const lines: { kind: string; points: { lat: number; lon: number }[] }[] = [
+    ...drawnRuns(old?.runs ?? NO_RUNS).pieces.map((points) => ({
+      kind: "old-run",
+      points,
+    })),
+    ...(old && old.path.length > 1
+      ? splitAtAntimeridian(old.path).map((points) => ({
+          kind: "old-main",
+          points,
+        }))
+      : []),
+  ];
+  /* The paths being flown are about the body the prediction starts over, like its finished runs: on another body's map they would land on that body's ground. */
+  const flying = (overRunsBody ? (forming?.paths ?? []) : []).map((p) => ({
+    main: p.main === true,
+    path: p.places.map(({ latitude, longitude }) => ({
+      lat: latitude,
+      lon: longitude,
+    })),
+  }));
+  const others = drawnRuns([...freshRuns, ...flying.filter((p) => !p.main)]);
+  const main =
+    flying.find((p) => p.main)?.path ?? (superseded ? NO_PATH : plannedPath);
+  lines.push(
+    ...others.pieces.map((points) => ({ kind: "run", points })),
+    ...(main.length > 1
+      ? splitAtAntimeridian(main).map((points) => ({ kind: "main", points }))
+      : []),
   );
-  const { drawn, oldCount, othersCount } = useMemo(() => {
-    const linesOf = (path: readonly { lat: number; lon: number }[]) => {
-      const had = written.get(path);
-      if (had) return had;
-      const lines = splitAtAntimeridian(path)
-        .flatMap((points) =>
-          splitAtSeam(
-            points.map((p) => project(p.lat, p.lon)),
-            period,
-          ),
-        )
-        .map((at) => at.map((p) => `${p.x},${p.y}`).join(" "));
-      written.set(path, lines);
-      return lines;
-    };
-    const as = (kind: string, path: readonly { lat: number; lon: number }[]) =>
-      linesOf(path).map((points) => ({ kind, points }));
-    const flown = (runs: readonly { path: readonly RunPlace[] }[]) =>
-      runs.map((run) => run.path).filter((path) => path.length > 1);
-    /* The paths being flown are about the body the prediction starts over, like its finished runs: on another body's map they would land on that body's ground. */
-    const flying = (overRunsBody ? (forms ?? []) : []).map((p) => ({
-      main: p.main === true,
-      path: p.places.map(({ latitude, longitude }) => ({
-        ut: 0,
-        lat: latitude,
-        lon: longitude,
-      })),
-    }));
-    // Each other run to its end: the craft's own marker is what shows the Timeline's moment.
-    const oldRuns = flown(old?.runs ?? NO_RUNS);
-    const others = flown([...freshRuns, ...flying.filter((p) => !p.main)]);
-    const main =
-      flying.find((p) => p.main)?.path ?? (superseded ? NO_PATH : plannedPath);
-    return {
-      drawn: [
-        ...oldRuns.flatMap((path) => as("old-run", path)),
-        ...(old && old.path.length > 1 ? as("old-main", old.path) : []),
-        ...others.flatMap((path) => as("run", path)),
-        ...(main.length > 1 ? as("main", main) : []),
-      ],
-      oldCount: oldRuns.length,
-      othersCount: others.length,
-    };
-  }, [
-    old,
-    freshRuns,
-    forms,
-    overRunsBody,
-    superseded,
-    plannedPath,
-    project,
-    period,
-    written,
-  ]);
+  const drawn = lines.flatMap(({ kind, points }) =>
+    splitAtSeam(
+      points.map((p) => project(p.lat, p.lon)),
+      period,
+    ).map((at) => ({ kind, at })),
+  );
+  const oldCount = drawnRuns(old?.runs ?? NO_RUNS).count;
   const STROKE: Record<string, { opacity: number; width: number }> = {
     "old-run": {
       opacity: runLineOpacity(oldCount) * OLD_STRENGTH,
       width: 1.5,
     },
     "old-main": { opacity: OLD_STRENGTH, width: 2.5 },
-    run: { opacity: runLineOpacity(othersCount), width: 1.5 },
+    run: { opacity: runLineOpacity(others.count), width: 1.5 },
     main: { opacity: 1, width: 2.5 },
   };
   const predictedSpread = drawn.length > 0;
@@ -300,15 +261,12 @@ export function TrackAnnotations({
   const side = bounds ? (bounds.side / 360) * period : 0;
   /* The map ends at its poles, so a square reaching past one is placed from a latitude on the map, at the map's scale of a degree. */
   const onMap = bounds ? Math.max(-90, Math.min(90, bounds.north)) : 0;
-  const north = bounds?.north;
-  const corner = useMemo(() => {
-    if (north === undefined) return undefined;
-    const top = project(onMap, middle);
-    return {
-      x: top.x - side / 2,
-      y: top.y - ((north - onMap) / 360) * period,
-    };
-  }, [north, onMap, middle, side, project, period]);
+  const corner = bounds
+    ? {
+        x: project(onMap, middle).x - side / 2,
+        y: project(onMap, middle).y - ((bounds.north - onMap) / 360) * period,
+      }
+    : undefined;
   const ratio =
     typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   // The canvas has as many pixels as the screen shows it at, up to a limit.
@@ -393,12 +351,12 @@ export function TrackAnnotations({
           height: "100%",
         }}
       >
-        {drawn.map(({ kind, points }, index) => (
+        {drawn.map(({ kind, at }, index) => (
           <polyline
             // biome-ignore lint/suspicious/noArrayIndexKey: runs arrive in order and keep it for as long as the layer stands
             key={index}
             data-track-line={kind}
-            points={points}
+            points={at.map((p) => `${p.x},${p.y}`).join(" ")}
             fill="none"
             stroke={RECKONING_MARK.modelled.color}
             strokeOpacity={STROKE[kind]?.opacity}

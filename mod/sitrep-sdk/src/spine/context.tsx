@@ -43,7 +43,7 @@ import {
 import { commandDelayed } from "./map-command";
 import { DYNAMIC_WHOLE_TOPIC_PREFIXES, resolveValueTopic } from "./map-topic";
 import { type OrbitalSolve, solveSelfOrbit } from "./orbital-solve";
-import { useTelemetryOverlayRouting } from "./overlay-context";
+import { useTelemetryOverlay } from "./overlay-context";
 import { OwnCraftDelayGate } from "./own-craft-vantage";
 import { processorRuntimeFor } from "./processorEvaluator";
 import {
@@ -616,7 +616,7 @@ function removeLast<Item>(stack: Item[], item: Item): void {
 export function useViewClock(): ViewClockView {
   // gonogo:reads none
   const live = useTelemetryStore();
-  return (useTelemetryOverlayRouting()?.store ?? live).clock;
+  return (useTelemetryOverlay()?.store ?? live).clock;
 }
 
 /**
@@ -631,7 +631,7 @@ export function useViewClock(): ViewClockView {
 export function useViewClockOptional(): ViewClockView | undefined {
   // gonogo:reads none
   const live = useTelemetryStoreOptional();
-  return (useTelemetryOverlayRouting()?.store ?? live)?.clock;
+  return (useTelemetryOverlay()?.store ?? live)?.clock;
 }
 
 /**

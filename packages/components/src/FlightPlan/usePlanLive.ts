@@ -20,7 +20,7 @@ import {
 import {
   conicApsides,
   type TimelineStore,
-  useTelemetryOverlayRouting,
+  useTelemetryOverlay,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useBodyName } from "../shared/useBodyName";
@@ -92,7 +92,7 @@ export function usePlanLive(
     [nodes],
   );
   const viewUt = useViewUt();
-  const overlay = useTelemetryOverlayRouting();
+  const overlay = useTelemetryOverlay();
   const spans = usePlanStepSpans();
   const facts = useProcessor(CELESTIAL_FACTS);
   const body = useBodyName(identity?.parentBodyIndex) ?? undefined;

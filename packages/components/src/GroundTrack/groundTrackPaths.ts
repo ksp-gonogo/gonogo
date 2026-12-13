@@ -67,6 +67,18 @@ export function splitAtSeam<P extends { x: number }>(
   return pieces.filter((p) => p.length > 1);
 }
 
+/**
+ * The other runs, each whole, in the pieces between its crossings of
+ * the antimeridian, with how many runs are drawn. A run that crosses is several
+ * pieces and still one run, which is the count each line's faintness is set by.
+ */
+export function drawnRuns<P extends { lon: number }>(
+  runs: readonly { path: readonly P[] }[],
+): { pieces: P[][]; count: number } {
+  const flown = runs.map((run) => run.path).filter((path) => path.length > 1);
+  return { pieces: flown.flatMap(splitAtAntimeridian), count: flown.length };
+}
+
 /** The most points one track is asked for, the same ceiling the patch walk kept. */
 export const TRACK_POINTS = 500;
 

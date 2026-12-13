@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  drawnRuns,
   groundPointsOf,
   refusedTrack,
   splitAtAntimeridian,
   splitAtSeam,
 } from "./groundTrackPaths";
+import { runLineOpacity } from "./runDensity";
 
 const turned = (degrees: number) => {
   const half = (degrees * Math.PI) / 360;
@@ -112,6 +114,34 @@ describe("splitAtAntimeridian", () => {
         { lon: -179, lat: 0 },
       ]),
     ).toEqual([]);
+  });
+});
+
+describe("drawnRuns", () => {
+  const crossing = [
+    { ut: 0, lon: 170, lat: 0 },
+    { ut: 1, lon: 179, lat: 0 },
+    { ut: 2, lon: -179, lat: 0 },
+    { ut: 3, lon: -170, lat: 0 },
+  ];
+  const whole = [
+    { ut: 0, lon: 10, lat: 0 },
+    { ut: 1, lon: 20, lat: 0 },
+    { ut: 2, lon: 30, lat: 0 },
+    { ut: 3, lon: 40, lat: 0 },
+  ];
+
+  it("counts a run that crosses once, however many pieces it is drawn in", () => {
+    const crossed = drawnRuns([{ path: crossing }, { path: whole }]);
+    const kept = drawnRuns([{ path: whole }, { path: whole }]);
+
+    expect(crossed.pieces).toHaveLength(3);
+    expect(crossed.count).toBe(2);
+    expect(runLineOpacity(crossed.count)).toBe(runLineOpacity(kept.count));
+  });
+
+  it("draws each run to its end, wherever the Timeline stands", () => {
+    expect(drawnRuns([{ path: whole }]).pieces).toEqual([whole]);
   });
 });
 

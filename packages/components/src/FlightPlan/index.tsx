@@ -13,7 +13,7 @@ import {
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
-import { useTelemetryOverlayRouting } from "@ksp-gonogo/sitrep-sdk/spine";
+import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   Button,
   DataLine,
@@ -147,7 +147,7 @@ function FlightPlanTile({
     gap.id.startsWith(PATH_REFUSED),
   );
   const flying = useGameContext().scene === "Flight";
-  const answered = useTelemetryOverlayRouting()?.wholeCraft === true;
+  const answered = useTelemetryOverlay()?.wholeCraft === true;
   const changeBlock = useFlightPlanChangeBlock();
   const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
   const launchUt =

@@ -1,7 +1,7 @@
 import { isValue } from "@ksp-gonogo/sitrep-sdk";
 import {
   overlayCovers,
-  useTelemetryOverlayRouting,
+  useTelemetryOverlay,
   useTelemetrySourceFor,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { rangePart } from "@ksp-gonogo/ui-kit";
@@ -60,7 +60,7 @@ export function useSeriesTrail():
       impact: { lat: number; lon: number } | undefined;
     }
   | undefined {
-  const overlay = useTelemetryOverlayRouting();
+  const overlay = useTelemetryOverlay();
   const { store } = useTelemetrySourceFor("vessel.flight");
   const ref = useRef<TrajectoryPoint[]>([]);
   const whole = overlayCovers(overlay, "vessel.flight") && store !== undefined;

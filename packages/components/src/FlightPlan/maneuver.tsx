@@ -19,7 +19,7 @@ import {
   value,
   vectorMagnitude,
 } from "@ksp-gonogo/sitrep-sdk";
-import { useTelemetryOverlayRouting } from "@ksp-gonogo/sitrep-sdk/spine";
+import { useTelemetryOverlay } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   AugmentSlot,
   Button,
@@ -151,7 +151,7 @@ export function EditManeuver({
 }) {
   const launchUt = useLaunchUt();
   const flying = useGameContext().scene === "Flight";
-  const answered = useTelemetryOverlayRouting()?.wholeCraft === true;
+  const answered = useTelemetryOverlay()?.wholeCraft === true;
   const add = useAddNode();
   const [picked, setPreset] = useState(() => presetOf(step));
   const escaping = (usePlanningStepOrbit(step.id)?.orbit.ecc ?? 0) >= 1;

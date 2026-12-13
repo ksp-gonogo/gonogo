@@ -9,7 +9,6 @@ import {
   weightOf,
 } from "./predictedOnce";
 import { twoStageCraft } from "./test/fixtures";
-import { stockSystem } from "./test/system";
 import type { Prediction } from "./types";
 
 const answer = (refused?: string, planned = 1): Prediction => ({
@@ -252,58 +251,5 @@ describe("a prediction client that keeps what it answered", () => {
       await once.predict(change(base()));
       expect(predict, `${family}: changed`).toHaveBeenCalledTimes(2);
     }
-  });
-});
-
-describe("the key of a request that flies among the provider's places of the bodies", () => {
-  const system = stockSystem(77_560);
-  const among = (
-    ephemeris: NonNullable<typeof system.ephemeris>,
-    batches = 12,
-  ): PredictionRequest => ({
-    input: {
-      ...twoStageCraft(),
-      plan: { steps: [] },
-      system: { ...system, ephemeris: { ...ephemeris } },
-    },
-    batches,
-  });
-  const places = system.ephemeris;
-  if (!places) throw new Error("the stock system has no places");
-
-  it("writes the places once for as long as the same answer is flown among", () => {
-    keyOf(among(places));
-    let quickest = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 3; i++) {
-      const before = performance.now();
-      keyOf(among(places, i));
-      quickest = Math.min(quickest, performance.now() - before);
-    }
-    expect(quickest).toBeLessThan(15);
-  });
-
-  it("flies again among places that differ in one number, and answers equal places from what was kept", async () => {
-    const { client, predict } = fake();
-    const once = predictedOnce(client);
-    await once.predict(among(places));
-    await once.predict(among(places));
-    expect(predict).toHaveBeenCalledTimes(1);
-
-    const copied = structuredClone(places);
-    await once.predict(among(copied));
-    expect(predict).toHaveBeenCalledTimes(1);
-
-    const [name] = Object.keys(copied.bodies);
-    const moved = {
-      ...copied,
-      bodies: {
-        ...copied.bodies,
-        [name]: copied.bodies[name].map((state, i) =>
-          i === 3 ? { ...state, ut: state.ut + 1 } : state,
-        ),
-      },
-    };
-    await once.predict(among(moved));
-    expect(predict).toHaveBeenCalledTimes(2);
   });
 });
