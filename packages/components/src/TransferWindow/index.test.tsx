@@ -3,6 +3,7 @@ import {
   clearRegistry,
   DashboardItemContext,
   dispatchAction,
+  PORKCHOP_SOLVE_BUDGET,
 } from "@ksp-gonogo/core";
 import { solve } from "@ksp-gonogo/sitrep-client";
 import {
@@ -18,7 +19,7 @@ import {
   visibleText,
 } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { TransferWindowComponent } from "./index";
 
@@ -245,6 +246,30 @@ describe("TransferWindow widget", () => {
         screen.getAllByRole("button", { name: /in |now/i }).length,
       ).toBeGreaterThanOrEqual(2),
     );
+    await act(async () => {});
+  });
+
+  it("solves no two porkchop grids in the same task", async () => {
+    let inThisTask = 0;
+    let most = 0;
+    let solved = 0;
+    const record = vi
+      .spyOn(PORKCHOP_SOLVE_BUDGET, "record")
+      .mockImplementation(() => {
+        solved++;
+        inThisTask++;
+        most = Math.max(most, inThisTask);
+        setTimeout(() => {
+          inThisTask = 0;
+        }, 0);
+      });
+    setup();
+    // The first destination's next window, then its four later ones
+    await waitFor(() => expect(solved).toBeGreaterThanOrEqual(5), {
+      timeout: 3000,
+    });
+    record.mockRestore();
+    expect(most).toBe(1);
     await act(async () => {});
   });
 

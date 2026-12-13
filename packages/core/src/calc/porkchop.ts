@@ -30,11 +30,11 @@ import { PerfBudget } from "@ksp-gonogo/sitrep-sdk";
  * loudly; a grid rebuilt every frame just burns 42% of a core for an answer that does
  * not change, and nothing notices for a month.
  *
- * Threshold is eight full grids per second: a change of destination builds five, one per
- * listed window, which leaves room for any real interaction (picking a
- * window, changing destination) and still 15x under the 60Hz rebuild this was written to
- * catch. Sized against the grid, not the frame, so it stays meaningful if the sample
- * count changes.
+ * Threshold is eight full grids per second. Opening the Transfer Window solves one
+ * grid per destination and one per later window, each once, so this leaves room
+ * for that and for real interaction (changing destination) while staying 7x under
+ * the 60Hz rebuild it was written to catch. Sized against the grid, not the frame,
+ * so it stays meaningful if the sample count changes.
  */
 export const PORKCHOP_SOLVE_BUDGET = new PerfBudget({
   name: "Porkchop Lambert solves/sec",
