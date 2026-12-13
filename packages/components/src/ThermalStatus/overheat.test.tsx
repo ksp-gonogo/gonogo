@@ -84,6 +84,31 @@ describe("ThermalStatus: the live run's predicted overheat", () => {
     await act(async () => {});
   });
 
+  it("shows an overheat the run gains after the widget is on screen", async () => {
+    setLiveRun(overheatsAt());
+    const fixture = setupStreamFixture({ pinnedUt: 1000, suspendFrames: true });
+    const { container } = render(
+      <fixture.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "therm-late" }}>
+          <ThermalStatusComponent id="therm-late" w={8} h={7} />
+        </DashboardItemContext.Provider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("vessel.thermal", RE_ENTRY, {
+        validAt: 1000,
+        deliveredAt: 1000,
+      });
+    });
+    expect(visibleText(container)).not.toContain("Overheating risk");
+    setLiveRun(overheatsAt(1042));
+    act(() => fixture.emitFrame());
+    await waitFor(() =>
+      expect(visibleText(container)).toContain("Mk1 Command Pod"),
+    );
+    await act(async () => {});
+  });
+
   it("skips an overheat the craft is already past", () => {
     expect(nextOverheat(overheatsAt(990, 1100), 1000)?.part).toBe(
       "Mk16 Parachute",

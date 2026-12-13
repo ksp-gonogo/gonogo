@@ -545,6 +545,7 @@ export {
   type ControlStreamOptions,
   useControlStream,
 } from "./use-control-stream";
+export { useFrameSelect, utNowOf } from "./use-frame-select";
 export { useGameStatus } from "./use-game-status";
 export {
   LAST_KNOWN_PATH_COMMAND,

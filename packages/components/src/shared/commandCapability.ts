@@ -1,5 +1,5 @@
 import { useTelemetry } from "@ksp-gonogo/core";
-import { useUtNow } from "@ksp-gonogo/sitrep-client";
+import { useFrameSelect, utNowOf } from "@ksp-gonogo/sitrep-client";
 import { type TopicPayload, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 
 /** What a command needs of the craft that `vessel.control` states, and the words for it when the craft lacks it. */
@@ -49,11 +49,18 @@ export function useCommandCapabilityWarning(
   command: string | null,
 ): CapabilityWarning | null {
   const control = useTelemetry("vessel.control");
-  const utNow = useUtNow();
   const capability = command === null ? undefined : CAPABILITIES[command];
+  const lacking =
+    capability !== undefined &&
+    (control.state === "observed" || control.state === "held") &&
+    capability.missing(control.value);
+  /* The clock is followed only while there is a warning to age. */
+  const utNow = useFrameSelect((clock) =>
+    lacking ? utNowOf(clock) : undefined,
+  );
   if (!capability) return null;
   if (control.state !== "observed" && control.state !== "held") return null;
-  if (!capability.missing(control.value)) return null;
+  if (!lacking) return null;
   const readAt = control.state === "observed" ? control.atUt : control.asOfUt;
   return {
     name: capability.name,

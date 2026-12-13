@@ -1,4 +1,4 @@
-import { useUtNow } from "@ksp-gonogo/sitrep-client";
+import { useFrameSelect, utNowOf } from "@ksp-gonogo/sitrep-client";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { type LiveRun, liveRunForReading } from "@ksp-gonogo/sitrep-sdk/spine";
 
@@ -32,5 +32,15 @@ export function nextOverheat(
 
 /** The live run's first predicted overheat ahead of the craft's present. */
 export function useOverheat(): Overheat | undefined {
-  return nextOverheat(liveRunForReading(), useUtNow());
+  /* The run is asked for on every frame, which keeps it flown, and the clock is followed only while the run has an overheat to count down to. */
+  const utNow = useFrameSelect((clock) =>
+    predictsOverheat(liveRunForReading()) ? utNowOf(clock) : undefined,
+  );
+  return nextOverheat(liveRunForReading(), utNow);
+}
+
+/** Whether the run has any part passing its limit, at any time. */
+function predictsOverheat(run: LiveRun | undefined): boolean {
+  if (!run || run.notKnown !== undefined) return false;
+  return (run.events ?? []).some((e) => e.condition === OVERHEAT);
 }

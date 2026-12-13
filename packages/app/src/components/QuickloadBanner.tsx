@@ -1,7 +1,7 @@
 import { useTelemetry } from "@ksp-gonogo/core";
 import {
+  useFrameSelect,
   useTelemetryStoreOptional,
-  useUtNow,
   useViewClockOptional,
 } from "@ksp-gonogo/sitrep-client";
 import {
@@ -87,7 +87,10 @@ export function QuickloadBanner() {
   const reading = useTelemetry("ksp.gameLoaded");
   const event = stillTrue(reading, undefined);
   const clock = useViewClockOptional();
-  const utNow = useUtNow();
+  const clockHasTime = useFrameSelect(
+    () =>
+      clock !== undefined && Number.isFinite(clock.confirmedEdgeUt("true-now")),
+  );
   const store = useTelemetryStoreOptional();
   const seenRef = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState<{
@@ -95,7 +98,7 @@ export function QuickloadBanner() {
     from: Value<"ut"> | null;
   } | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: utNow re-runs the judgement once the clock has a time
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clockHasTime re-runs the judgement once the clock has a time
   useEffect(() => {
     if (!event?.loadId || event.loadId === seenRef.current) return;
     // A fresh connection is replayed the last load before the clock has a time, so the load cannot be judged yet.
@@ -112,7 +115,7 @@ export function QuickloadBanner() {
       event,
       from: before === undefined ? null : value("ut", before),
     });
-  }, [event, clock, utNow, store]);
+  }, [event, clock, clockHasTime, store]);
 
   useEffect(() => {
     if (announcement === null) return;
