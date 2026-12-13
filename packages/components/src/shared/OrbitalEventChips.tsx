@@ -12,6 +12,7 @@ import {
   Tooltip,
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
+import { apsidesHavePlaces } from "./apsidesHavePlaces";
 import { countdownOf } from "./countdownOf";
 import { encounterKindOf } from "./encounterKind";
 import { useBodyName } from "./useBodyName";
@@ -44,7 +45,10 @@ export function OrbitalEventChips() {
     encIn.value?.greaterThan(0) === true;
 
   const kind = useTrajectoryKind();
-  const apsisType = orbit === undefined ? null : (solve?.nextApsisType ?? null);
+  const apsisType =
+    orbit === undefined || !apsidesHavePlaces(orbit.ecc)
+      ? null
+      : (solve?.nextApsisType ?? null);
   // The model's countdown is offered only while it counts to the same apsis.
   const timeToApsis =
     orbit === undefined
