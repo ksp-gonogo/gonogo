@@ -6,19 +6,9 @@ import type { GraphSeries } from "./types";
 export { axisTitle };
 
 /**
- * The names of an axis's series as one title. Two that differ only by their
- * closing qualifier ("Altitude (sea level)" and "Altitude (above terrain)") are
- * named by the quantity they share, since the legend says which is which.
- */
-function joinedName(names: readonly string[]): string {
-  const [first, second] = names.map((n) => n.replace(/ \([^()]*\)$/, ""));
-  return names.length === 2 && first === second ? first : names.join(" / ");
-}
-
-/**
  * The title of one y axis: the caller's own name where it gave one, else, with
- * `derive`, the names of the series drawn on it (one name, or two joined or
- * reduced to the quantity they share; more than two name nothing). The unit is the caller's, else the one every series
+ * `derive`, the names of the series drawn on it (one name, or two joined; more
+ * than two name nothing). The unit is the caller's, else the one every series
  * on the axis shares.
  */
 export function yAxisTitle({
@@ -59,7 +49,7 @@ export function yAxisTitle({
   return axisTitle(
     name ??
       (derive && names.length > 0 && names.length <= 2
-        ? joinedName(names)
+        ? names.join(" / ")
         : undefined),
     unit ?? (units.length === 1 ? units[0] : undefined),
   );

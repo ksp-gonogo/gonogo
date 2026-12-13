@@ -89,8 +89,6 @@ export interface ManeuverPreviewProps {
 export function ManeuverPreview(props: ManeuverPreviewProps) {
   const { plan } = props;
   if (!plan) return null;
-  const nodes = isSequence(plan) ? plan.burns.length : 1;
-  const addLabel = nodes > 1 ? `Add ${nodes} nodes` : "Add node";
   return (
     <Stack style={PREVIEW_STYLE}>
       <div style={CONTAINER_STYLE}>
@@ -157,7 +155,7 @@ export function ManeuverPreview(props: ManeuverPreviewProps) {
             <Button
               data-add-node=""
               command={props.commitCommand}
-              blockedAriaLabel={addLabel}
+              blockedAriaLabel="Add node"
               unavailable={props.committing ? "The node is being added" : null}
               advise={
                 props.feasible === false
@@ -165,7 +163,7 @@ export function ManeuverPreview(props: ManeuverPreviewProps) {
                   : null
               }
             >
-              {addLabel}
+              Add node
             </Button>
           )}
         </SendGroup>

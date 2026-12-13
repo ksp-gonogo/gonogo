@@ -927,51 +927,19 @@ function MarkerLayer({
 }
 
 /** Captions sharing an anchor stack as a list rather than overprinting. */
-/** A corner readout's words broken into lines of at most `maxChars`, at spaces only. */
-function wrapCaption(text: string, maxChars: number): string[] {
-  const lines: string[] = [];
-  for (const word of text.split(" ")) {
-    const last = lines[lines.length - 1];
-    if (last === undefined || last.length + 1 + word.length > maxChars) {
-      lines.push(word);
-    } else {
-      lines[lines.length - 1] = `${last} ${word}`;
-    }
-  }
-  return lines;
-}
-
-/** The lines a corner readout's words take on this plot, which is one wherever they fit across it. */
-function captionWords(
-  text: string,
-  frame: PlotLayerFrame,
-  edges: { left: boolean; right: boolean },
-): string[] {
-  const room =
-    frame.plotX1 -
-    frame.plotX0 -
-    CAPTION_PAD -
-    (edges.left ? EDGE_STRIP_PX : 0) -
-    (edges.right ? EDGE_STRIP_PX : 0) -
-    CAPTION_BACK_PAD;
-  return wrapCaption(text, Math.floor(room / CAPTION_CHAR_PX));
-}
-
 function CaptionLayer({
   layer,
   frame,
   row,
-  taken,
   edges,
 }: {
   layer: Extract<PlotLayer, { kind: "caption" }>;
   frame: PlotLayerFrame;
   row: number;
-  /** Height in px of the readouts already stacked in this corner. */
-  taken: number;
   /** Edge strips already taken by rotated text, which a corner readout must step inboard of. */
   edges: { left: boolean; right: boolean };
 }) {
+  const lines = layer.caption ? 2 : 1;
   if (layer.anchor === "left-edge" || layer.anchor === "right-edge") {
     const x =
       layer.anchor === "left-edge"
@@ -1002,17 +970,15 @@ function CaptionLayer({
   const x = right
     ? frame.plotX1 - inset(edges.right)
     : frame.plotX0 + inset(edges.left);
-  const words = captionWords(layer.text, frame, edges);
-  const lines = words.length + (layer.caption ? 1 : 0);
-  /* A bottom corner stacks upward, so the last of the words sits on the corner's baseline. */
+  const block = row * (lines * CAPTION_LINE + 2);
   const baseY = top
-    ? frame.plotY0 + CAPTION_PAD + CAPTION_SIZE + taken
-    : frame.plotY1 - CAPTION_PAD - taken - (words.length - 1) * CAPTION_LINE;
-  const captionY = baseY - CAPTION_LINE;
+    ? frame.plotY0 + CAPTION_PAD + CAPTION_SIZE + block
+    : frame.plotY1 - CAPTION_PAD - block;
+  const captionY = top ? baseY - CAPTION_LINE : baseY - CAPTION_LINE;
   // A backing under the words, so a ring or an edge passing a corner does not run between the letters.
   const backWidth =
     Math.max(
-      Math.max(...words.map((w) => w.length)) * CAPTION_CHAR_PX,
+      layer.text.length * CAPTION_CHAR_PX,
       (layer.caption?.length ?? 0) * LABEL_CHAR_PX,
     ) +
     2 * CAPTION_BACK_PAD;
@@ -1058,18 +1024,7 @@ function CaptionLayer({
         stroke="var(--color-surface-raised)"
         {...TEXT_HALO}
       >
-        {words.length === 1
-          ? layer.text
-          : words.map((word, i) => (
-              <tspan
-                // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one sentence, which never reorder
-                key={i}
-                x={x}
-                dy={i === 0 ? 0 : CAPTION_LINE}
-              >
-                {i < words.length - 1 ? `${word} ` : word}
-              </tspan>
-            ))}
+        {layer.text}
       </text>
     </g>
   );
@@ -1122,7 +1077,7 @@ export function PlotLayers({
         a.index - b.index,
     );
 
-  const captionRows = new Map<string, { row: number; taken: number }>();
+  const captionRows = new Map<string, number>();
   const placedLabels: PlacedLabel[] = [];
   const edges = {
     left: layers.some(
@@ -1166,24 +1121,14 @@ export function PlotLayers({
           case "marker":
             return <MarkerLayer key={key} layer={layer} frame={frame} />;
           case "caption": {
-            const { row, taken } = captionRows.get(layer.anchor) ?? {
-              row: 0,
-              taken: 0,
-            };
-            const lines =
-              captionWords(layer.text, frame, edges).length +
-              (layer.caption ? 1 : 0);
-            captionRows.set(layer.anchor, {
-              row: row + 1,
-              taken: taken + lines * CAPTION_LINE + 2,
-            });
+            const row = captionRows.get(layer.anchor) ?? 0;
+            captionRows.set(layer.anchor, row + 1);
             return (
               <CaptionLayer
                 key={key}
                 layer={layer}
                 frame={frame}
                 row={row}
-                taken={taken}
                 edges={edges}
               />
             );

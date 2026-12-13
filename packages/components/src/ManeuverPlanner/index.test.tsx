@@ -832,30 +832,6 @@ describe("ManeuverPlannerComponent", () => {
     expect(sent.normal).toBe(0);
     expect(sent.prograde).toBeGreaterThan(0);
   });
-
-  it("says how many nodes its press adds where the plan has more than one", async () => {
-    const user = userEvent.setup();
-    render(
-      <utFixture.Provider>
-        <ManeuverPlannerComponent id="mnv" config={{}} />
-      </utFixture.Provider>,
-    );
-    act(() => {
-      emitFullOrbit();
-    });
-    expect(
-      await screen.findByRole("button", { name: "Add node" }),
-    ).toBeInTheDocument();
-
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Maneuver preset" }),
-      "hohmann-to-altitude",
-    );
-
-    expect(
-      await screen.findByRole("button", { name: "Add 2 nodes" }),
-    ).toBeInTheDocument();
-  });
 });
 
 describe("ManeuverPlanner: augment slots (Uplink §4)", () => {
