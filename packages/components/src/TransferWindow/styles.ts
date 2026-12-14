@@ -60,7 +60,10 @@ export const NowRow = styled.div`
 `;
 
 // Grows to fill the tile down to a minimum height; the SVG scales to fit undistorted.
+/* The SVG is taken out of flow, so its measured size never feeds back into the box that was measured. */
 export const MapBox = styled.div`
+  position: relative;
+  aspect-ratio: 6 / 5;
   flex: 1 1 auto;
   min-height: 220px;
   min-width: 0;
@@ -71,6 +74,8 @@ export const MapBox = styled.div`
 `;
 
 export const MapSvg = styled.svg`
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;

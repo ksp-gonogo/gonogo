@@ -1,5 +1,5 @@
 import type { PorkchopCell } from "@ksp-gonogo/core";
-import { kspCalendar, NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
+import { kspCalendar, NULL_DISPLAY, useElementSize } from "@ksp-gonogo/ui-kit";
 import { type KeyboardEvent, useId, useState } from "react";
 import {
   Inspector,
@@ -20,12 +20,11 @@ function clamp01(t: number): number {
 const rampColor = (t: number): string =>
   `hsl(${(258 * (1 - clamp01(t))).toFixed(1)}, 66%, 48%)`;
 
-// Plot geometry (SVG user units); margins leave room for the ticks and the Δv legend.
-const VB_W = 360;
-const VB_H = 300;
+/* The drawing is one SVG unit to the screen pixel, so the labels keep their size and only the plot grows. Margins leave room for the ticks and the Δv legend. */
+const UNMEASURED = { w: 360, h: 300 };
 const M = { top: 12, right: 74, bottom: 34, left: 50 };
-const PLOT_W = VB_W - M.left - M.right;
-const PLOT_H = VB_H - M.top - M.bottom;
+const TICK_SIZE = 10;
+const TITLE_SIZE = 11;
 
 /** Three tick indices (first, middle, last) for an axis of `n` samples. */
 const tickIndices = (n: number): number[] =>
@@ -65,6 +64,9 @@ export function Porkchop({
   const [active, setActive] = useState<{ i: number; j: number } | null>(null);
   const [focused, setFocused] = useState(false);
   const gradientId = useId();
+  const { ref: boxRef, size } = useElementSize(UNMEASURED);
+  const plotW = Math.max(1, size.w - M.left - M.right);
+  const plotH = Math.max(1, size.h - M.top - M.bottom);
   const cols = grid.cells.length; // departure axis (x), cells[i]
   const rows = grid.cells[0]?.length ?? 0; // arrival axis (y), cells[i][j]
   const min = grid.minDeltaV;
@@ -74,8 +76,8 @@ export function Porkchop({
   const scaleMax = Math.min(max, min * 1.8);
   const scaleSpan = scaleMax - min || 1;
   const capped = scaleMax < max;
-  const cellW = PLOT_W / cols;
-  const cellH = PLOT_H / rows;
+  const cellW = plotW / cols;
+  const cellH = plotH / rows;
   const days = (sec: number) => Math.round(sec / kspCalendar().day);
   const dayOffset = (ut: number) => days(ut - nowUt);
   const kms = (ms: number) => (ms / 1000).toFixed(1);
@@ -136,10 +138,9 @@ export function Porkchop({
           ? describe(shown)
           : `Best ${best ? `${kms(best.deltaV)} km/s, depart +${dayOffset(best.depUt)}d` : NULL_DISPLAY} · hover a cell or use the arrow keys for its numbers.`}
       </Inspector>
-      <MapBox>
+      <MapBox ref={boxRef}>
         <MapSvg
-          viewBox={`0 0 ${VB_W} ${VB_H}`}
-          preserveAspectRatio="xMidYMid meet"
+          viewBox={`0 0 ${size.w} ${size.h}`}
           role="grid"
           tabIndex={0}
           aria-activedescendant={cellId(current.i, current.j)}
@@ -162,8 +163,8 @@ export function Porkchop({
           <rect
             x={M.left}
             y={M.top}
-            width={PLOT_W}
-            height={PLOT_H}
+            width={plotW}
+            height={plotH}
             fill={rampColor(1)}
             pointerEvents="none"
           />
@@ -237,8 +238,8 @@ export function Porkchop({
           <rect
             x={M.left}
             y={M.top}
-            width={PLOT_W}
-            height={PLOT_H}
+            width={plotW}
+            height={plotH}
             fill="none"
             stroke="var(--color-border-subtle)"
             strokeWidth={1}
@@ -249,8 +250,8 @@ export function Porkchop({
             <text
               key={`xt-${i}`}
               x={cellX(i) + cellW / 2}
-              y={M.top + PLOT_H + 12}
-              fontSize={9}
+              y={M.top + plotH + 12}
+              fontSize={TICK_SIZE}
               textAnchor="middle"
               fill="var(--color-text-dim)"
             >
@@ -258,9 +259,9 @@ export function Porkchop({
             </text>
           ))}
           <text
-            x={M.left + PLOT_W / 2}
-            y={VB_H - 4}
-            fontSize={9}
+            x={M.left + plotW / 2}
+            y={size.h - 4}
+            fontSize={TITLE_SIZE}
             textAnchor="middle"
             fill="var(--color-text-muted)"
           >
@@ -272,7 +273,7 @@ export function Porkchop({
               key={`yt-${j}`}
               x={M.left - 6}
               y={cellY(j) + cellH / 2 + 3}
-              fontSize={9}
+              fontSize={TICK_SIZE}
               textAnchor="end"
               fill="var(--color-text-dim)"
             >
@@ -281,26 +282,26 @@ export function Porkchop({
           ))}
           <text
             x={12}
-            y={M.top + PLOT_H / 2}
-            fontSize={9}
+            y={M.top + plotH / 2}
+            fontSize={TITLE_SIZE}
             textAnchor="middle"
             fill="var(--color-text-muted)"
-            transform={`rotate(-90 12 ${M.top + PLOT_H / 2})`}
+            transform={`rotate(-90 12 ${M.top + plotH / 2})`}
           >
             arrival: days from now
           </text>
 
           <rect
-            x={VB_W - M.right + 20}
+            x={size.w - M.right + 20}
             y={M.top}
             width={12}
-            height={PLOT_H}
+            height={plotH}
             fill={`url(#${gradientId})`}
           />
           <text
-            x={VB_W - M.right + 38}
+            x={size.w - M.right + 38}
             y={M.top + 7}
-            fontSize={9}
+            fontSize={TICK_SIZE}
             textAnchor="start"
             fill="var(--color-text-dim)"
           >
@@ -308,27 +309,27 @@ export function Porkchop({
             {kms(scaleMax)}
           </text>
           <text
-            x={VB_W - M.right + 38}
-            y={M.top + PLOT_H / 2 + 3}
-            fontSize={9}
+            x={size.w - M.right + 38}
+            y={M.top + plotH / 2 + 3}
+            fontSize={TICK_SIZE}
             textAnchor="start"
             fill="var(--color-text-dim)"
           >
             {kms((min + scaleMax) / 2)}
           </text>
           <text
-            x={VB_W - M.right + 38}
-            y={M.top + PLOT_H}
-            fontSize={9}
+            x={size.w - M.right + 38}
+            y={M.top + plotH}
+            fontSize={TICK_SIZE}
             textAnchor="start"
             fill="var(--color-text-dim)"
           >
             {kms(min)}
           </text>
           <text
-            x={VB_W - M.right + 20}
-            y={M.top + PLOT_H + 12}
-            fontSize={9}
+            x={size.w - M.right + 20}
+            y={M.top + plotH + 12}
+            fontSize={TITLE_SIZE}
             textAnchor="start"
             fill="var(--color-text-muted)"
           >
