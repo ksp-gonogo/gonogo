@@ -178,10 +178,14 @@ export function usePlanScore(
       if (
         ahead === undefined ||
         step.status.kind === "done" ||
-        step.status.kind === "failed" ||
-        step.status.kind === "current" ||
-        step.notFlown ||
-        step.endNotKnown
+        step.status.kind === "failed"
+      ) {
+        return step;
+      }
+      /* A step the prediction never flew is not reached at every moment on screen, including those the cursor reads as not known. */
+      if (
+        !ahead.notReached &&
+        (step.status.kind === "current" || step.notFlown || step.endNotKnown)
       ) {
         return step;
       }

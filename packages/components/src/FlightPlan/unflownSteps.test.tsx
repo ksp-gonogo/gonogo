@@ -8,8 +8,12 @@ import {
   setPredictionClient,
 } from "@ksp-gonogo/core";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import { setModeLayer } from "@ksp-gonogo/sitrep-client";
 import { getModeSource } from "@ksp-gonogo/sitrep-sdk";
-import { resetScreenModeForTests } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  resetScreenModeForTests,
+  TelemetryOverlayProvider,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
@@ -111,50 +115,81 @@ describe("a plan the prediction cannot follow to its end", () => {
   });
 
   afterEach(() => {
-    act(() => resetScreenModeForTests());
+    act(() => {
+      resetScreenModeForTests();
+      setModeLayer(undefined);
+    });
     stop?.();
     stop = undefined;
   });
 
-  it("marks each step it never flew as not reached, so the operator can see where it stopped", async () => {
-    const steps: Parameters<typeof setPlanningSteps>[0] = [
-      { id: "up", kind: "launch", inputs: {} },
-      { id: "again", kind: "launch", inputs: {} },
-      { id: "orbit", kind: "reach-orbit", inputs: { body: "Kerbin" } },
-    ];
-    savePlan({ id: "twice", name: "Twice", reserve: 0.1, steps });
-    applyHere(EDITOR_CRAFT, "twice");
-    const stream = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
-    render(
-      <stream.Provider>
-        <ModalProvider>
-          <FlightPlanSection />
-        </ModalProvider>
-        <DashboardItemContext.Provider value={{ instanceId: "plan-twice" }}>
-          <FlightPlanComponent config={{}} id="plan-twice" h={14} />
-        </DashboardItemContext.Provider>
-      </stream.Provider>,
-    );
-    await act(async () => {
-      loadSave(stream.emit);
-      stream.emit("spaceCenter.scene", { scene: "Editor" });
-      setPredictionClient(answering);
-      setPathSource(keplerSource);
-      setPlanningSteps(steps);
-      stop = startPlanning();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
-    /* Steps 2 and 3, in the pane's section and on the widget. */
-    await waitFor(
-      () => expect(screen.queryAllByText("Not reached")).toHaveLength(4),
-      { timeout: 10_000 },
-    );
-    /* The plan's own badge, in the widget's header. */
-    expect(screen.queryAllByText("Not known")).toHaveLength(1);
-    await act(async () => {
-      stop?.();
-      stop = undefined;
-    });
-  }, 30_000);
+  it.each([
+    ["at the start of the flight", 10],
+    ["past the last step flown", 40],
+  ])(
+    "marks each step it never flew as not reached, with the timeline %s",
+    async (_, cursor) => {
+      act(() =>
+        setModeLayer({
+          mode: "planning",
+          entry: 1,
+          modelled: true,
+          frames: [],
+          steps: [{ id: "up", kind: "step", fromUt: 0, toUt: 20 }],
+        }),
+      );
+      const steps: Parameters<typeof setPlanningSteps>[0] = [
+        { id: "up", kind: "launch", inputs: {} },
+        { id: "again", kind: "launch", inputs: {} },
+        { id: "orbit", kind: "reach-orbit", inputs: { body: "Kerbin" } },
+      ];
+      savePlan({ id: "twice", name: "Twice", reserve: 0.1, steps });
+      applyHere(EDITOR_CRAFT, "twice");
+      const stream = setupStreamFixture({
+        pinnedUt: cursor,
+        suspendFrames: true,
+      });
+      render(
+        <stream.Provider>
+          <TelemetryOverlayProvider
+            overlay={{
+              mode: "planning",
+              topics: ["dv"],
+              client: stream.client,
+              store: stream.store,
+            }}
+          >
+            <ModalProvider>
+              <FlightPlanSection />
+            </ModalProvider>
+            <DashboardItemContext.Provider value={{ instanceId: "plan-twice" }}>
+              <FlightPlanComponent config={{}} id="plan-twice" h={14} />
+            </DashboardItemContext.Provider>
+          </TelemetryOverlayProvider>
+        </stream.Provider>,
+      );
+      await act(async () => {
+        loadSave(stream.emit);
+        stream.emit("spaceCenter.scene", { scene: "Editor" });
+        setPredictionClient(answering);
+        setPathSource(keplerSource);
+        setPlanningSteps(steps);
+        stop = startPlanning();
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
+      /* Steps 2 and 3, in the pane's section and on the widget. */
+      await waitFor(
+        () => expect(screen.queryAllByText("Not reached")).toHaveLength(4),
+        { timeout: 10_000 },
+      );
+      /* The plan's own badge, in the widget's header. */
+      expect(screen.queryAllByText("Not known")).toHaveLength(1);
+      await act(async () => {
+        stop?.();
+        stop = undefined;
+      });
+    },
+    30_000,
+  );
 });
