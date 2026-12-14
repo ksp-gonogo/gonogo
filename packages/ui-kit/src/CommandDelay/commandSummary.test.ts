@@ -35,7 +35,7 @@ describe("commandSummary", () => {
     ).toBe("2 failed, 2 answered commands");
     expect(
       commandSummary({ unconfirmed: 0, failed: 0, answered: 2, tiny: false }),
-    ).toBe("2 unconfirmed commands answered");
+    ).toBe("2 answered");
   });
 
   it("shortens for a tile too small for the full words", () => {
