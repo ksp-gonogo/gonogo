@@ -72,6 +72,8 @@ export const FORWARD_PRIMITIVES: readonly ForwardPrimitive[] = [
   { name: "predict", module: `${PREDICTION}/predict` },
   { name: "stateOn", module: `${PREDICTION}/conic` },
   { name: "solveLambert", module: `${PREDICTION}/lambert` },
+  { name: "solveMidCoursePlaneChange", module: `${PREDICTION}/lambert` },
+  { name: "solveMidCoursePlaneChange", module: `${PREDICTION}/lambert` },
   { name: "solveSuicideBurn", module: `${PREDICTION}/solveLanding` },
   { name: "solve", module: `${SPINE}/kepler` },
   { name: "solveAnomalies", module: `${SPINE}/kepler` },

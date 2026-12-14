@@ -71,3 +71,48 @@ describe("buildPorkchop", () => {
     expect(grid.best?.deltaV).toBeCloseTo(grid.minDeltaV, 6);
   });
 });
+
+/* A circular orbit tilted about the y axis, so it is furthest from the plane on the x axis. */
+function tiltedBody(radius: number, mu: number, theta0: number, tilt: number) {
+  const flat = circularBody(radius, mu, theta0);
+  const turn = ([x, y]: Vec3Tuple): Vec3Tuple => [
+    x * Math.cos(tilt),
+    y,
+    x * Math.sin(tilt),
+  ];
+  return (ut: number): StateLike => {
+    const s = flat(ut);
+    return { position: turn(s.position), velocity: turn(s.velocity) };
+  };
+}
+
+describe("buildPorkchop near a 180 degree transfer to an inclined body", () => {
+  const day = 86400;
+  const lead = Math.PI * 0.15;
+  /* The arrival that puts the two places 179.9 degrees apart for a departure at 0, some way off the cheapest window. */
+  const opposite =
+    (Math.PI * (179.9 / 180) - lead) / Math.sqrt(MU_SUN / R2 ** 3);
+  /* The first departure and arrival are close to the cheapest window. */
+  const grid = buildPorkchop({
+    muParent: MU_SUN,
+    propagateOrigin: circularBody(R1, MU_SUN, 0),
+    propagateDest: tiltedBody(R2, MU_SUN, lead, 0.01),
+    departureUts: [-37 * day, 0],
+    arrivalUts: [200 * day, opposite],
+  });
+  const ridge = grid.cells[1][1];
+
+  it("costs the ridge cell as a flight with a mid-course plane change", () => {
+    expect(ridge.midCourseDeltaV).toBeGreaterThan(0);
+    expect(ridge.deltaV).toBeLessThan(10_000);
+    expect(grid.maxDeltaV).toBeLessThan(10_000);
+  });
+
+  it("keeps the quoted best a ballistic transfer that no cell undercuts", () => {
+    for (const cell of grid.cells.flat())
+      expect(cell.deltaV).toBeGreaterThanOrEqual(grid.best?.deltaV ?? 0);
+    expect(
+      grid.best && grid.cells[grid.best.i][grid.best.j],
+    ).not.toHaveProperty("midCourseDeltaV");
+  });
+});

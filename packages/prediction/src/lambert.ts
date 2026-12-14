@@ -37,6 +37,13 @@ const cross = (a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple => [
   a[0] * b[1] - a[1] * b[0],
 ];
 
+const scale = (a: Vec3Tuple, k: number): Vec3Tuple => [
+  a[0] * k,
+  a[1] * k,
+  a[2] * k,
+];
+const unit = (a: Vec3Tuple): Vec3Tuple => scale(a, 1 / mag(a));
+
 /** Stumpff C(z). */
 function stumpffC(z: number): number {
   if (z > 0) return (1 - Math.cos(Math.sqrt(z))) / z;
@@ -193,6 +200,76 @@ export function solveLambert(
 
   for (const c2 of [...v1, ...v2]) if (!Number.isFinite(c2)) return null;
   return { v1, v2 };
+}
+
+/** A transfer flown in the departure orbit's plane, turned out of it by one burn on the way. */
+export interface MidCourseResult extends LambertResult {
+  /** The size of the plane-change burn (m/s). */
+  midCourseDeltaV: number;
+}
+
+/**
+ * The transfer from `r1` to `r2` that leaves in the plane of the departure
+ * orbit (`r1` and `vDeparture`) and makes one plane-change burn a quarter turn
+ * before arriving. Close to a 180 degree transfer, a single departure burn has
+ * to tilt its whole orbit steeply to meet a target a little out of plane, and
+ * this costs a small fraction of that.
+ *
+ * Returns `null` where the transfer sweeps a quarter turn or less, so there is
+ * no such point to burn at, and where `solveLambert` has no solution.
+ */
+export function solveMidCoursePlaneChange(
+  r1v: Vec3Tuple,
+  vDeparture: Vec3Tuple,
+  r2v: Vec3Tuple,
+  tof: number,
+  mu: number,
+): MidCourseResult | null {
+  const normal = unit(cross(r1v, vDeparture));
+  const r2 = mag(r2v);
+  const height = dot(r2v, normal);
+  const lift = Math.asin(height / r2);
+  const flat = scale(
+    unit([
+      r2v[0] - height * normal[0],
+      r2v[1] - height * normal[1],
+      r2v[2] - height * normal[2],
+    ]),
+    r2,
+  );
+  let swept = Math.atan2(dot(cross(r1v, flat), normal), dot(r1v, flat));
+  if (swept < 0) swept += 2 * Math.PI;
+  if (!(swept > Math.PI / 2)) return null;
+  const sol = solveLambert(r1v, flat, tof, mu);
+  if (!sol) return null;
+
+  /* The burn is made where the radius is a quarter turn behind the arrival, and turns the velocity about that radius. */
+  const at = unit(cross(flat, normal));
+  const momentum = cross(r1v, sol.v1);
+  const h = mag(momentum);
+  const lenz = cross(sol.v1, momentum);
+  const r1Hat = unit(r1v);
+  const eccentricity: Vec3Tuple = [
+    lenz[0] / mu - r1Hat[0],
+    lenz[1] / mu - r1Hat[1],
+    lenz[2] / mu - r1Hat[2],
+  ];
+  const conic = 1 + dot(eccentricity, at);
+  if (!(conic > 0)) return null;
+  const radius = (h * h) / mu / conic;
+
+  const cos = Math.cos(lift);
+  const sin = Math.sin(lift);
+  const turned = cross(at, sol.v2);
+  const along = dot(at, sol.v2) * (1 - cos);
+  const v2: Vec3Tuple = [
+    sol.v2[0] * cos + turned[0] * sin + at[0] * along,
+    sol.v2[1] * cos + turned[1] * sin + at[1] * along,
+    sol.v2[2] * cos + turned[2] * sin + at[2] * along,
+  ];
+  const midCourseDeltaV = 2 * (h / radius) * Math.sin(Math.abs(lift) / 2);
+  if (![...v2, midCourseDeltaV].every(Number.isFinite)) return null;
+  return { v1: sol.v1, v2, midCourseDeltaV };
 }
 
 /**

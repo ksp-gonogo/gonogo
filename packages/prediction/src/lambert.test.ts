@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { lambertDeltaV, solveLambert, type Vec3Tuple } from "./lambert";
+import {
+  lambertDeltaV,
+  solveLambert,
+  solveMidCoursePlaneChange,
+  type Vec3Tuple,
+} from "./lambert";
 
 // Curtis, "Orbital Mechanics for Engineering Students", Example 5.2, the
 // canonical Lambert test case. Units: km, s, km/s; μ_earth = 398600 km³/s².
@@ -69,5 +74,62 @@ describe("lambertDeltaV: porkchop cell cost", () => {
     const mag = (a: Vec3Tuple, b: Vec3Tuple) =>
       Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     expect(total).toBeCloseTo(mag(sol.v1, vDep) + mag(sol.v2, vArr), 6);
+  });
+});
+
+describe("solveMidCoursePlaneChange", () => {
+  const mu = 1.1723328e18;
+  const r1: Vec3Tuple = [13599840256, 0, 0];
+  const v0: Vec3Tuple = [0, Math.sqrt(mu / 13599840256), 0];
+  /* A target 179.9 degrees on and 0.06 degrees out of the departure orbit's plane. */
+  const swept = (179.9 * Math.PI) / 180;
+  const lift = (0.06 * Math.PI) / 180;
+  const r2: Vec3Tuple = [
+    2.0726e10 * Math.cos(lift) * Math.cos(swept),
+    2.0726e10 * Math.cos(lift) * Math.sin(swept),
+    2.0726e10 * Math.sin(lift),
+  ];
+  const tof = 6.5e6;
+
+  it("reaches the target by flying in the departure plane and turning out of it a quarter turn short", () => {
+    const sol = solveMidCoursePlaneChange(r1, v0, r2, tof, mu);
+    if (!sol) throw new Error("no solution");
+    expect(sol.v1[2]).toBeCloseTo(0, 6);
+
+    let r = [...r1];
+    let v = [...sol.v1];
+    let turned = 0;
+    const steps = 200_000;
+    const dt = tof / steps;
+    const pull = (p: number[]) =>
+      p.map((c) => (-mu * c) / Math.hypot(...p) ** 3);
+    for (let i = 0; i < steps; i++) {
+      let a = pull(r);
+      v = v.map((c, k) => c + (a[k] * dt) / 2);
+      r = r.map((c, k) => c + v[k] * dt);
+      a = pull(r);
+      v = v.map((c, k) => c + (a[k] * dt) / 2);
+      const at = Math.atan2(r[1], r[0]);
+      if (turned === 0 && at >= swept - Math.PI / 2) {
+        const u = r.map((c) => c / Math.hypot(...r));
+        const radial = v.reduce((s, c, k) => s + c * u[k], 0);
+        const across = v.map((c, k) => c - radial * u[k]);
+        const speed = Math.hypot(...across);
+        const after = [
+          radial * u[0] + across[0] * Math.cos(lift),
+          radial * u[1] + across[1] * Math.cos(lift),
+          speed * Math.sin(lift),
+        ];
+        turned = Math.hypot(...after.map((c, k) => c - v[k]));
+        v = after;
+      }
+    }
+    expect(Math.hypot(...r.map((c, k) => c - r2[k]))).toBeLessThan(5e6);
+    expect(sol.midCourseDeltaV).toBeCloseTo(turned, 0);
+    expect(v[2]).toBeCloseTo(sol.v2[2], 0);
+  });
+
+  it("answers nothing for a transfer too short to hold the turn", () => {
+    expect(solveMidCoursePlaneChange(r1, v0, [0, 2e10, 0], tof, mu)).toBeNull();
   });
 });

@@ -18,12 +18,14 @@ import {
   lambertExcessSpeeds,
   type StateLike,
   solveLambert,
+  solveMidCoursePlaneChange,
   type Vec3Tuple,
 } from "@ksp-gonogo/prediction";
 import { PerfBudget } from "@ksp-gonogo/sitrep-sdk";
 
 /**
- * Lambert solves per second across every porkchop grid.
+ * Lambert solves per second across every porkchop grid, counted as one per cell
+ * though a cell may be solved a second time with a mid-course plane change.
  *
  * A porkchop is the most expensive client-side computation in the app: a 32x32 grid is
  * 1,024 Lambert solves and measures at ~7ms on a dev machine. That fits inside a frame,
@@ -51,7 +53,12 @@ export interface PorkchopCell {
   tofSec: number;
   /** Characteristic transfer Δv (m/s), or null for a skipped/degenerate cell. */
   deltaV: number | null;
+  /** The part of `deltaV` burned on the way to change plane (m/s), on a cell costed that way. */
+  midCourseDeltaV?: number;
 }
+
+/** A mid-course plane change costs a cell only where it saves at least this (m/s), a change the plot can show. */
+const MID_COURSE_SAVING = 100;
 
 export interface PorkchopBest {
   depUt: number;
@@ -102,7 +109,11 @@ export interface PorkchopInput {
 }
 
 /**
- * Build the porkchop Δv grid. Cells with `arrUt <= depUt` (or below
+ * Build the porkchop Δv grid. Each cell is the ballistic transfer, two burns at
+ * its ends, except where a mid-course plane change is cheaper (see
+ * `solveMidCoursePlaneChange`). `best` is always a ballistic transfer, since its
+ * solution is what a departure burn is planned from, and no cell is costed below
+ * it. Cells with `arrUt <= depUt` (or below
  * `minTofSec`), or where Lambert fails to converge, get `deltaV: null` and are
  * skipped in the min/max/best reduction.
  */
@@ -200,6 +211,36 @@ export function buildPorkchop(input: PorkchopInput): PorkchopGrid {
       }
     }
     cells.push(row);
+  }
+
+  if (best && prograde && !shortWay) {
+    const floor = best.deltaV;
+    maxDeltaV = floor;
+    for (const cell of cells.flat()) {
+      const ballistic = cell.deltaV;
+      if (ballistic === null) continue;
+      if (ballistic >= floor + MID_COURSE_SAVING) {
+        const depState = origin(cell.depUt);
+        const arrState = dest(cell.arrUt);
+        const sol = solveMidCoursePlaneChange(
+          depState.position,
+          depState.velocity,
+          arrState.position,
+          cell.tofSec,
+          muParent,
+        );
+        if (sol) {
+          const flown =
+            lambertDeltaV(sol, depState.velocity, arrState.velocity) +
+            sol.midCourseDeltaV;
+          if (flown >= floor && flown <= ballistic - MID_COURSE_SAVING) {
+            cell.deltaV = flown;
+            cell.midCourseDeltaV = sol.midCourseDeltaV;
+          }
+        }
+      }
+      maxDeltaV = Math.max(maxDeltaV, cell.deltaV ?? ballistic);
+    }
   }
 
   return {

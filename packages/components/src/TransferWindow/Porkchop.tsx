@@ -158,7 +158,7 @@ export function Porkchop({
               <stop offset="100%" stopColor={rampColor(0)} />
             </linearGradient>
           </defs>
-          {/* The off-scale colour fills the plot and only lower-Δv cells paint on top; no-solution cells stay background. */}
+          {/* The off-scale colour fills the plot; cells on the scale paint over it, and so do unsolved ones, in the background's own colour. */}
           <rect
             x={M.left}
             y={M.top}
@@ -176,6 +176,8 @@ export function Porkchop({
                   const c = col[j];
                   const painted =
                     c.deltaV != null && (c.deltaV - min) / scaleSpan < 1;
+                  const unpainted =
+                    c.deltaV == null ? "var(--color-surface-sunken)" : "none";
                   return (
                     // biome-ignore lint/a11y/useSemanticElements: an SVG rect cannot be a td
                     <rect
@@ -192,7 +194,7 @@ export function Porkchop({
                       fill={
                         painted && c.deltaV != null
                           ? rampColor((c.deltaV - min) / scaleSpan)
-                          : "none"
+                          : unpainted
                       }
                       pointerEvents={painted ? undefined : "none"}
                       onMouseEnter={painted ? () => setHover(c) : undefined}
