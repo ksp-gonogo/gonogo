@@ -3627,6 +3627,7 @@
             "startMass": 1.3471417855471373,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 45, "max": 45 },
               "Oxidizer": { "current": 55, "max": 55 }
             }

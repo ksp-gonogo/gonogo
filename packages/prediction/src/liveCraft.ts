@@ -846,13 +846,15 @@ export class LiveCraft {
 
   /**
    * The Δv each stage still to burn would give, flown one after another from
-   * the craft as it is now, in vacuum and at the given air pressure.
+   * the craft as it is now, in vacuum and at the given air pressure. A stage is
+   * fired once nothing burns, or as soon as the engines it separates have all
+   * flamed out. Each row's resources are everything aboard as its burn starts.
    */
   remainingDv(pressureAtm: number): PredictedStageDv[] {
     const sim = new LiveCraft(this);
     const out: PredictedStageDv[] = [];
     for (let stages = 0; stages < 200; stages++) {
-      if (sim.burns(1, 0).length === 0) {
+      if (sim.spentAhead || sim.burns(1, 0).length === 0) {
         if (!sim.fireStage()) break;
         continue;
       }
@@ -871,7 +873,7 @@ export class LiveCraft {
       /* Burn in slices short enough that the first tank to empty ends its engine close to on time. */
       for (let slices = 0; slices < 10_000; slices++) {
         const vac = sim.burns(1, 0);
-        if (vac.length === 0) break;
+        if (vac.length === 0 || sim.spentAhead) break;
         const actual = sim.burns(1, pressureAtm);
         const flow = vac.reduce((s, b) => s + b.massFlow, 0);
         const thrustVac = vac.reduce((s, b) => s + b.thrust, 0);
@@ -891,18 +893,18 @@ export class LiveCraft {
         row.burnTime += (mass - after) / flow;
       }
       row.endMass = sim.massProperties().mass;
-      const drawn: Record<string, { current: number; max: number }> = {};
+      const aboard: Record<string, { current: number; max: number }> = {};
       sim.parts.forEach((l, at) => {
         l.part.resources.forEach((r, i) => {
           const before = held[at][i];
-          if (before === undefined || !(l.amounts[i] < before)) return;
-          const total = drawn[r.name] ?? { current: 0, max: 0 };
+          if (before === undefined) return;
+          const total = aboard[r.name] ?? { current: 0, max: 0 };
           total.current += before;
           total.max += r.maxAmount;
-          drawn[r.name] = total;
+          aboard[r.name] = total;
         });
       });
-      row.resources = drawn;
+      row.resources = aboard;
       out.push(row);
     }
     return out;

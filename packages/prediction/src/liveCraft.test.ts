@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { LiveCraft } from "./liveCraft";
 import { recordedCraft } from "./test/fixtures";
-import type { CraftPart } from "./types";
+import type { CraftPart, PredictionInput } from "./types";
 
 describe("the craft through a run", () => {
   it("weighs what the game weighed on the pad", () => {
@@ -188,6 +189,32 @@ describe("the craft through a run", () => {
       live.held = new Set(["booster-engine"]);
       live.drain("booster-tank", "LiquidFuel", 360);
       expect(live.spentAhead).toBe(false);
+    });
+  });
+});
+
+describe("the Δv and fuel of each stage of an asparagus-staged craft", () => {
+  const kerbalX: PredictionInput = JSON.parse(
+    readFileSync(
+      new URL("./__fixtures__/kerbal-x-mun.input.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const rows = new LiveCraft(kerbalX.craft).remainingDv(0);
+
+  it("drops each pair of boosters once they are spent, as the game's own readout does", () => {
+    expect(rows.map((r) => r.stage)).toEqual([7, 6, 5, 4, 2]);
+    /* The game gave 6,763 m/s for this craft, which was a quarter of a tonne heavier than the fixture's. */
+    const total = rows.reduce((sum, r) => sum + r.dvVac, 0);
+    expect(Math.abs(total - 6763)).toBeLessThan(6763 * 0.02);
+  });
+
+  it("counts every tank aboard as the stage's fuel, drawn on or not", () => {
+    expect(rows[0].resources.LiquidFuel).toEqual({ current: 8280, max: 8280 });
+    expect(rows[0].resources.Oxidizer).toEqual({ current: 10120, max: 10120 });
+    expect(rows.at(-1)?.resources.LiquidFuel).toEqual({
+      current: 720,
+      max: 720,
     });
   });
 });

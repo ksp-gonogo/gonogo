@@ -1150,6 +1150,7 @@
             "startMass": 1.3471417855471373,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 45, "max": 45 },
               "Oxidizer": { "current": 55, "max": 55 }
             }
@@ -1166,6 +1167,7 @@
             "startMass": 1.3382746880429814,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 44.20196122792922, "max": 45 },
               "Oxidizer": { "current": 54.024619231600575, "max": 55 }
             }
@@ -1182,6 +1184,7 @@
             "startMass": 1.3294075905388252,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 43.403922455858414, "max": 45 },
               "Oxidizer": { "current": 53.04923846320115, "max": 55 }
             }
@@ -1198,6 +1201,7 @@
             "startMass": 1.3205404930346694,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 42.60588368378767, "max": 45 },
               "Oxidizer": { "current": 52.073857694801724, "max": 55 }
             }
@@ -1214,6 +1218,7 @@
             "startMass": 1.3116733955305135,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 41.80784491171692, "max": 45 },
               "Oxidizer": { "current": 51.0984769264023, "max": 55 }
             }
@@ -1230,6 +1235,7 @@
             "startMass": 1.3028062980263577,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 41.009806139646166, "max": 45 },
               "Oxidizer": { "current": 50.12309615800287, "max": 55 }
             }
@@ -1246,6 +1252,7 @@
             "startMass": 1.293939200522202,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 40.211767367575405, "max": 45 },
               "Oxidizer": { "current": 49.14771538960345, "max": 55 }
             }
@@ -1262,6 +1269,7 @@
             "startMass": 1.2850721030180459,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 39.413728595504594, "max": 45 },
               "Oxidizer": { "current": 48.17233462120402, "max": 55 }
             }
@@ -1278,6 +1286,7 @@
             "startMass": 1.27620500551389,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 38.61568982343383, "max": 45 },
               "Oxidizer": { "current": 47.1969538528046, "max": 55 }
             }
@@ -1294,6 +1303,7 @@
             "startMass": 1.266983224109568,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 37.78572950048023, "max": 45 },
               "Oxidizer": { "current": 46.182557853669195, "max": 55 }
             }
@@ -1310,6 +1320,7 @@
             "startMass": 1.2581161266054117,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 36.98769072840942, "max": 45 },
               "Oxidizer": { "current": 45.20717708526977, "max": 55 }
             }
@@ -1326,6 +1337,7 @@
             "startMass": 1.249249029101256,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 36.18965195633862, "max": 45 },
               "Oxidizer": { "current": 44.231796316870344, "max": 55 }
             }
@@ -1342,6 +1354,7 @@
             "startMass": 1.2403819315970996,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 35.391613184267825, "max": 45 },
               "Oxidizer": { "current": 43.25641554847092, "max": 55 }
             }
@@ -1358,6 +1371,7 @@
             "startMass": 1.2315148340929436,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 34.593574412197015, "max": 45 },
               "Oxidizer": { "current": 42.281034780071494, "max": 55 }
             }
@@ -1374,6 +1388,7 @@
             "startMass": 1.2226477365887876,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 33.79553564012624, "max": 45 },
               "Oxidizer": { "current": 41.30565401167207, "max": 55 }
             }
@@ -1390,6 +1405,7 @@
             "startMass": 1.2137806390846317,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 32.997496868055435, "max": 45 },
               "Oxidizer": { "current": 40.33027324327264, "max": 55 }
             }
@@ -1406,6 +1422,7 @@
             "startMass": 1.204913541580476,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 32.199458095984674, "max": 45 },
               "Oxidizer": { "current": 39.35489247487322, "max": 55 }
             }
@@ -1422,6 +1439,7 @@
             "startMass": 1.1960464440763197,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 31.401419323913878, "max": 45 },
               "Oxidizer": { "current": 38.37951170647379, "max": 55 }
             }
@@ -1438,6 +1456,7 @@
             "startMass": 1.1871793465721638,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 30.603380551843095, "max": 45 },
               "Oxidizer": { "current": 37.40413093807437, "max": 55 }
             }
@@ -1454,6 +1473,7 @@
             "startMass": 1.1783122490680078,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 29.80534177977232, "max": 45 },
               "Oxidizer": { "current": 36.42875016967494, "max": 55 }
             }
@@ -1470,6 +1490,7 @@
             "startMass": 1.169445151563852,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 29.00730300770154, "max": 45 },
               "Oxidizer": { "current": 35.453369401275516, "max": 55 }
             }
@@ -1486,6 +1507,7 @@
             "startMass": 1.160578054059696,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 28.209264235630755, "max": 45 },
               "Oxidizer": { "current": 34.47798863287609, "max": 55 }
             }
@@ -1502,6 +1524,7 @@
             "startMass": 1.1517109565555401,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 27.411225463559973, "max": 45 },
               "Oxidizer": { "current": 33.502607864476666, "max": 55 }
             }
@@ -1518,6 +1541,7 @@
             "startMass": 1.1428438590513839,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 26.613186691489187, "max": 45 },
               "Oxidizer": { "current": 32.52722709607724, "max": 55 }
             }
@@ -1534,6 +1558,7 @@
             "startMass": 1.133976761547228,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 25.8151479194184, "max": 45 },
               "Oxidizer": { "current": 31.55184632767782, "max": 55 }
             }
@@ -1550,6 +1575,7 @@
             "startMass": 1.1251096640430722,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 25.017109147347615, "max": 45 },
               "Oxidizer": { "current": 30.576465559278407, "max": 55 }
             }
@@ -1566,6 +1592,7 @@
             "startMass": 1.1162425665389162,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 24.21907037527683, "max": 45 },
               "Oxidizer": { "current": 29.601084790878986, "max": 55 }
             }
@@ -1582,6 +1609,7 @@
             "startMass": 1.1073754690347601,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 23.421031603206043, "max": 45 },
               "Oxidizer": { "current": 28.62570402247957, "max": 55 }
             }
@@ -1598,6 +1626,7 @@
             "startMass": 1.0985083715306043,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 22.622992831135257, "max": 45 },
               "Oxidizer": { "current": 27.65032325408015, "max": 55 }
             }
@@ -1614,6 +1643,7 @@
             "startMass": 1.0896412740264483,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 21.82495405906447, "max": 45 },
               "Oxidizer": { "current": 26.67494248568073, "max": 55 }
             }
@@ -1630,6 +1660,7 @@
             "startMass": 1.0807741765222925,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 21.026915286993685, "max": 45 },
               "Oxidizer": { "current": 25.699561717281313, "max": 55 }
             }
@@ -1646,6 +1677,7 @@
             "startMass": 1.0719070790181364,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 20.2288765149229, "max": 45 },
               "Oxidizer": { "current": 24.724180948881887, "max": 55 }
             }
@@ -1662,6 +1694,7 @@
             "startMass": 1.0630399815139804,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 19.430837742852113, "max": 45 },
               "Oxidizer": { "current": 23.748800180482462, "max": 55 }
             }
@@ -1678,6 +1711,7 @@
             "startMass": 1.0541728840098243,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 18.632798970781327, "max": 45 },
               "Oxidizer": { "current": 22.773419412083037, "max": 55 }
             }
@@ -1694,6 +1728,7 @@
             "startMass": 1.0453057865056685,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 17.83476019871054, "max": 45 },
               "Oxidizer": { "current": 21.79803864368361, "max": 55 }
             }
@@ -1710,6 +1745,7 @@
             "startMass": 1.0364386890015125,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 17.036721426639755, "max": 45 },
               "Oxidizer": { "current": 20.822657875284186, "max": 55 }
             }
@@ -1726,6 +1762,7 @@
             "startMass": 1.0275715914973564,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 16.23868265456897, "max": 45 },
               "Oxidizer": { "current": 19.84727710688476, "max": 55 }
             }
@@ -1742,6 +1779,7 @@
             "startMass": 1.0187044939932006,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 15.440643882498188, "max": 45 },
               "Oxidizer": { "current": 18.871896338485335, "max": 55 }
             }
@@ -1758,6 +1796,7 @@
             "startMass": 1.0098373964890446,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 14.642605110427406, "max": 45 },
               "Oxidizer": { "current": 17.89651557008591, "max": 55 }
             }
@@ -1774,6 +1813,7 @@
             "startMass": 1.0009702989848885,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 13.844566338356621, "max": 45 },
               "Oxidizer": { "current": 16.921134801686485, "max": 55 }
             }
@@ -1790,6 +1830,7 @@
             "startMass": 0.9921032014807327,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 13.046527566285839, "max": 45 },
               "Oxidizer": { "current": 15.94575403328706, "max": 55 }
             }
@@ -1806,6 +1847,7 @@
             "startMass": 0.9832361039765768,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 12.248488794215055, "max": 45 },
               "Oxidizer": { "current": 14.970373264887646, "max": 55 }
             }
@@ -1822,6 +1864,7 @@
             "startMass": 0.9743690064724209,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 11.450450022144269, "max": 45 },
               "Oxidizer": { "current": 13.994992496488226, "max": 55 }
             }
@@ -1838,6 +1881,7 @@
             "startMass": 0.9655019089682648,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 10.652411250073483, "max": 45 },
               "Oxidizer": { "current": 13.019611728088805, "max": 55 }
             }
@@ -1854,6 +1898,7 @@
             "startMass": 0.9566348114641089,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 9.854372478002697, "max": 45 },
               "Oxidizer": { "current": 12.044230959689386, "max": 55 }
             }
@@ -1870,6 +1915,7 @@
             "startMass": 0.947767713959953,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 9.05633370593191, "max": 45 },
               "Oxidizer": { "current": 11.068850191289963, "max": 55 }
             }
@@ -1886,6 +1932,7 @@
             "startMass": 0.938900616455797,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 8.258294933861125, "max": 45 },
               "Oxidizer": { "current": 10.093469422890541, "max": 55 }
             }
@@ -1902,6 +1949,7 @@
             "startMass": 0.9300335189516411,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 7.460256161790345, "max": 45 },
               "Oxidizer": { "current": 9.118088654491117, "max": 55 }
             }
@@ -1918,6 +1966,7 @@
             "startMass": 0.9211664214474851,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 6.662217389719564, "max": 45 },
               "Oxidizer": { "current": 8.142707886091692, "max": 55 }
             }
@@ -1934,6 +1983,7 @@
             "startMass": 0.9122993239433292,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 5.864178617648783, "max": 45 },
               "Oxidizer": { "current": 7.167327117692276, "max": 55 }
             }
@@ -1950,6 +2000,7 @@
             "startMass": 0.9034322264391733,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 5.066139845578001, "max": 45 },
               "Oxidizer": { "current": 6.191946349292862, "max": 55 }
             }
@@ -1966,6 +2017,7 @@
             "startMass": 0.8945651289350174,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 4.268101073507219, "max": 45 },
               "Oxidizer": { "current": 5.216565580893445, "max": 55 }
             }
@@ -1982,6 +2034,7 @@
             "startMass": 0.8856980314308615,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 3.4700623014364385, "max": 45 },
               "Oxidizer": { "current": 4.241184812494028, "max": 55 }
             }
@@ -1998,6 +2051,7 @@
             "startMass": 0.8768309339267055,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 2.6720235293656596, "max": 45 },
               "Oxidizer": { "current": 3.265804044094611, "max": 55 }
             }
@@ -2014,6 +2068,7 @@
             "startMass": 0.8679638364225497,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 1.8739847572948798, "max": 45 },
               "Oxidizer": { "current": 2.2904232756951965, "max": 55 }
             }
@@ -2030,6 +2085,7 @@
             "startMass": 0.8590967389183938,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 1.0759459852241, "max": 45 },
               "Oxidizer": { "current": 1.3150425072957812, "max": 55 }
             }
@@ -2046,6 +2102,7 @@
             "startMass": 0.8502296414142378,
             "endMass": 0.8471417967230082,
             "resources": {
+              "ElectricCharge": { "current": 215, "max": 215 },
               "LiquidFuel": { "current": 0.27790721315332, "max": 45 },
               "Oxidizer": { "current": 0.33966173889636564, "max": 55 }
             }
