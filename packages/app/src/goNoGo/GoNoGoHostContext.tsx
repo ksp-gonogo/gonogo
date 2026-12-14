@@ -39,14 +39,17 @@ export function useGoNoGoSnapshot(): GoNoGoSnapshot | null {
       setSnapshot(null);
       return;
     }
-    setSnapshot(service.getSnapshot());
-    /* The service notifies on every frame once a craft has launched, so a snapshot that says what the last one said keeps the last one's identity and renders nothing. */
-    return service.subscribe(() =>
-      setSnapshot((shown) => {
-        const next = service.getSnapshot();
-        return shown !== null && sameSnapshot(shown, next) ? shown : next;
-      }),
-    );
+    let shown = service.getSnapshot();
+    setSnapshot(shown);
+    /*
+     * The service notifies on every frame once a craft has launched. A snapshot that says what the last one said is dropped here rather than handed to setSnapshot: React parks a state update that changes nothing on the hook's queue, and only a render of this very component empties it, so a component that never renders again would hold one update per frame for as long as the page stays open.
+     */
+    return service.subscribe(() => {
+      const next = service.getSnapshot();
+      if (sameSnapshot(shown, next)) return;
+      shown = next;
+      setSnapshot(next);
+    });
   }, [service]);
   return snapshot;
 }
