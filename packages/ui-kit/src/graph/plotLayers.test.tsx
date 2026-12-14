@@ -579,3 +579,23 @@ describe("a marker whose shape the renderer does not know", () => {
     expect(container.querySelector('[data-plot-layer="m"]')).toBeNull();
   });
 });
+
+describe("the label of a vertical rule", () => {
+  const rule = (value: number) =>
+    chart([{ kind: "rule", id: "edge", along: "x", value, label: "12:34" }]);
+
+  it.each([
+    ["stands right of the line", 40, "start"],
+    [
+      "stands left of a line at the right edge, so it stays on the plot",
+      100,
+      "end",
+    ],
+  ])("%s", (_, value, anchor) => {
+    const { container } = rule(value);
+    expect(container.querySelector("text[data-rule-label]")).toHaveAttribute(
+      "text-anchor",
+      anchor,
+    );
+  });
+});

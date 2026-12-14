@@ -6,6 +6,8 @@ import { useEffect } from "react";
 interface Props {
   source: TopicFieldHandle;
   windowSec: number;
+  /** The game time the window ends at, or `undefined` to end it at the view time. */
+  endUt?: number;
   leadIn?: boolean;
   onData: (key: string, data: SeriesRange<number>) => void;
 }
@@ -14,10 +16,11 @@ interface Props {
 export function GraphSeries({
   source,
   windowSec,
+  endUt,
   leadIn,
   onData,
 }: Readonly<Props>) {
-  const readings = useSeriesReadings(source, windowSec, undefined, { leadIn });
+  const readings = useSeriesReadings(source, windowSec, endUt, { leadIn });
   const key = seriesKeyOf(source);
 
   useEffect(() => {

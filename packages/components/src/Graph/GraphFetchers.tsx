@@ -11,6 +11,8 @@ interface Props {
   /** The X-axis field to fetch, or `undefined` on a time or pinned axis. */
   xFetch: TopicFieldHandle | undefined;
   windowSec: number;
+  /** The game time the window ends at, or `undefined` to end it at the view time. */
+  endUt?: number;
   /** On a time axis, also fetch the sample before the window, for the lines to start at its edge. */
   leadIn: boolean;
   onData: (key: string, data: SeriesRange<number>) => void;
@@ -23,6 +25,7 @@ export function GraphFetchers({
   extraFetches,
   xFetch,
   windowSec,
+  endUt,
   leadIn,
   onData,
   onXData,
@@ -34,6 +37,7 @@ export function GraphFetchers({
           key={cfg.id}
           source={cfg.source}
           windowSec={windowSec}
+          endUt={endUt}
           leadIn={leadIn}
           onData={onData}
         />
@@ -43,6 +47,7 @@ export function GraphFetchers({
           key={`extra-${seriesKeyOf(source)}`}
           source={source}
           windowSec={windowSec}
+          endUt={endUt}
           leadIn={leadIn}
           onData={onData}
         />
@@ -52,6 +57,7 @@ export function GraphFetchers({
           key={`x-${seriesKeyOf(xFetch)}`}
           source={xFetch}
           windowSec={windowSec}
+          endUt={endUt}
           onData={onXData}
         />
       )}

@@ -728,6 +728,11 @@ function RuleLayer({
   const color = toneColor(layer);
   const horizontal = layer.along === "y";
   const at = horizontal ? scaleY(layer.value) : frame.scaleX(layer.value);
+  /* A vertical rule's words change sides where they would leave the plot. */
+  const leftOfLine =
+    !horizontal &&
+    at + 3 + (layer.label?.length ?? 0) * LABEL_CHAR_PX > frame.plotX1;
+  const besideLine = leftOfLine ? at - 3 : at + 3;
   return (
     <>
       <line
@@ -744,9 +749,10 @@ function RuleLayer({
       />
       {frame.labels && layer.label && (
         <text
-          x={horizontal ? frame.plotX1 - 4 : at + 3}
+          data-rule-label=""
+          x={horizontal ? frame.plotX1 - 4 : besideLine}
           y={horizontal ? at - 3 : frame.plotY0 + 10}
-          textAnchor={horizontal ? "end" : "start"}
+          textAnchor={horizontal || leftOfLine ? "end" : "start"}
           fill={toneText(layer)}
           fontSize={CAPTION_LABEL_SIZE}
         >

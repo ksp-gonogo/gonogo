@@ -44,7 +44,7 @@ import {
 } from "./header";
 import { cutAtLeftEdge } from "./leftEdge";
 import { buildLiveSeries } from "./liveSeries";
-import { PlanStepFeed } from "./PlanStepFeed";
+import { type PlannedFlight, PlanStepFeed } from "./PlanStepFeed";
 import { formatNumericTick } from "./ticks";
 import type { ComputedSeries, GraphVariant, GraphViewConfig } from "./types";
 
@@ -176,6 +176,9 @@ export function GraphView({
   const [xData, setXData] = useState<SeriesRange<number>>({ t: [], v: [] });
   const planning = usePlanStepSpans() !== undefined;
   const [stepMarks, setStepMarks] = useState(NO_MARKS);
+  const [plannedFlight, setPlannedFlight] = useState<PlannedFlight>();
+  /* A prediction is known from end to end, so a time plot of one shows all of it, and the cursor is a mark on it rather than its right edge. */
+  const flight = planning && xIsTime ? plannedFlight : undefined;
 
   // Clear stale X buffer when the X key changes; otherwise the first frame after reconfigure pairs new Y against the previous key's values.
   // biome-ignore lint/correctness/useExhaustiveDependencies: xKey is a trigger, not a read inside the body
@@ -242,6 +245,7 @@ export function GraphView({
 
   function resolveXDomain(): [number, number] {
     if (xPinned) return config?.xDomain as [number, number];
+    if (flight) return [flight.start, flight.end];
     if (xIsTime)
       return timeWindowDomain(
         liveSeries,
@@ -252,6 +256,20 @@ export function GraphView({
     return computeXDomain(xData.v as number[], referenceCurves ?? [], layers);
   }
   const xDomain = resolveXDomain();
+  const drawnLayers: readonly PlotLayer[] | undefined = flight
+    ? [
+        ...layers,
+        {
+          kind: "rule",
+          id: "timeline-cursor",
+          along: "x",
+          value: flight.at,
+          label: utXTickFormat(flight.at, [flight.start, flight.end]),
+          tone: "info",
+          description: "marker at the timeline cursor",
+        },
+      ]
+    : ownLayers;
   const plottedSeries = xIsTime
     ? cutAtLeftEdge(liveSeries, xDomain[0])
     : liveSeries;
@@ -370,7 +388,7 @@ export function GraphView({
         yScaleSecondary={config?.yScaleSecondary}
         thresholds={thresholds}
         referenceCurves={referenceCurves}
-        layers={ownLayers}
+        layers={drawnLayers}
         xKind={xIsTime ? "time" : "value"}
         xAxisLabel={xAxisTitle}
         yAxisLabel={yAxisLabel}
@@ -388,14 +406,17 @@ export function GraphView({
         }
         plotReadout={plotReadout}
       >
-        {planning && xIsTime ? <PlanStepFeed onMarks={setStepMarks} /> : null}
+        {planning && xIsTime ? (
+          <PlanStepFeed onMarks={setStepMarks} onFlight={setPlannedFlight} />
+        ) : null}
         <GraphFetchers
           series={series.filter(
             (cfg) => !computedKeys.has(seriesKeyOf(cfg.source)),
           )}
           extraFetches={extraFetches}
           xFetch={xPinned ? undefined : xSource}
-          windowSec={windowSec}
+          windowSec={flight ? flight.end - flight.start : windowSec}
+          endUt={flight?.end}
           leadIn={xIsTime}
           onData={handleData}
           onXData={handleXData}
