@@ -7,7 +7,37 @@ import {
   squareHeadingAllowance,
 } from "./gridSquares";
 
+/** jsdom lays nothing out, so the two widths the grid compares are stated. */
+function renderLabelValue(contentWidth: number, boxWidth: number) {
+  const proto = HTMLElement.prototype;
+  Object.defineProperty(proto, "offsetWidth", {
+    configurable: true,
+    get: () => contentWidth,
+  });
+  Object.defineProperty(proto, "clientWidth", {
+    configurable: true,
+    get: () => boxWidth,
+  });
+  render(
+    <Grid data-testid="grid" cols="auto 1fr">
+      <span>Margin</span>
+      <span>9.4 dB</span>
+    </Grid>,
+  );
+  Reflect.deleteProperty(proto, "offsetWidth");
+  Reflect.deleteProperty(proto, "clientWidth");
+  return screen.getByTestId("grid");
+}
+
 describe("Grid", () => {
+  it("stacks a label and value grid whose two columns overflow it", () => {
+    expect(renderLabelValue(120, 80)).toHaveAttribute("data-grid-stacked");
+  });
+
+  it("keeps a label and value grid in two columns where both fit, or only just run into the gutter", () => {
+    expect(renderLabelValue(86, 80)).not.toHaveAttribute("data-grid-stacked");
+  });
+
   it("keeps each cell at its own width at its column's start with justify start, and stretches by default", () => {
     const { rerender } = render(
       <Grid data-testid="grid" cols="1fr 1fr">

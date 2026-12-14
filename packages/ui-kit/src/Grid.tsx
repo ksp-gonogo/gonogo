@@ -1,4 +1,11 @@
-import { Children, type HTMLAttributes, type ReactNode } from "react";
+import {
+  Children,
+  type ComponentPropsWithoutRef,
+  type HTMLAttributes,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import styled, { css } from "styled-components";
 import {
   squareAreaRules,
@@ -39,7 +46,8 @@ export interface GridProps extends HTMLAttributes<HTMLDivElement> {
   justify?: "stretch" | "start";
   /**
    * Fixed column template (e.g. `"120px 1fr 60px"`). Takes precedence over
-   * `minColWidth` when both are set.
+   * `minColWidth` when both are set. `"auto 1fr"` is the label and value
+   * template, which goes to one column where the two do not fit side by side.
    */
   cols?: string;
   /**
@@ -177,8 +185,9 @@ export function Grid({
       </Grid__SquaresWidth>
     );
   }
+  const Root = cols === LABEL_VALUE_COLS ? LabelValueGrid : Grid__Root;
   return (
-    <Grid__Root
+    <Root
       $cols={cols}
       $minColWidth={minColWidth}
       $fit={fit}
@@ -189,15 +198,20 @@ export function Grid({
       {...attrs}
     >
       {children}
-    </Grid__Root>
+    </Root>
   );
 }
 
-/** The label and value template, which stacks on a panel too narrow to hold the two side by side. */
+/** The label and value template, which stacks where the two do not fit side by side. */
 const LABEL_VALUE_COLS = "auto 1fr";
 
+/** How far the two columns may run past the grid and still be read in the panel's gutter. */
+const GUTTER_SPILL_PX = 8;
+
 const labelValueStacks = css`
-  @container (max-width: 6rem) {
+  min-width: 0;
+
+  &[data-grid-stacked] {
     grid-template-columns: minmax(0, 1fr);
     /* Half the panel's right gutter, which a long label needs more than the margin does. */
     margin-right: calc(-0.5 * var(--gutter-panel));
@@ -208,6 +222,48 @@ const labelValueStacks = css`
     }
   }
 `;
+
+/**
+ * A label and value grid that goes to one column when its widest label and
+ * widest value cannot share a line. The width that takes depends on the words,
+ * so it is measured rather than set as a breakpoint.
+ */
+function LabelValueGrid(props: ComponentPropsWithoutRef<typeof Grid__Root>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const frame = useRef(0);
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid) return;
+    /*
+     * Always read from the two column form, so the answer does not flip-flop.
+     * The columns' own minimum is compared rather than the scroll width, which
+     * also counts marks that hang past a figure by design.
+     */
+    const place = () => {
+      grid.removeAttribute("data-grid-stacked");
+      const style = grid.getAttribute("style");
+      grid.style.width = "min-content";
+      const needed = grid.offsetWidth;
+      if (style === null) grid.removeAttribute("style");
+      else grid.setAttribute("style", style);
+      if (needed > grid.clientWidth + GUTTER_SPILL_PX) {
+        grid.setAttribute("data-grid-stacked", "");
+      }
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const resize = new ResizeObserver(() => {
+      cancelAnimationFrame(frame.current);
+      frame.current = requestAnimationFrame(place);
+    });
+    resize.observe(grid);
+    return () => {
+      cancelAnimationFrame(frame.current);
+      resize.disconnect();
+    };
+  });
+  return <Grid__Root ref={ref} {...props} />;
+}
 
 const Grid__Root = styled.div<{
   $cols?: string;
