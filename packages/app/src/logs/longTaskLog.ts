@@ -1,10 +1,13 @@
 import type { Logger } from "@ksp-gonogo/logger";
+import { messagesBetween } from "./recentMessages";
 
 /** The shortest hold of the page's own thread that is logged, in milliseconds. */
 export const HELD_AT_LEAST_MS = 100;
 /** The most holds logged in one minute. The next entry after that says how many were left out. */
 export const MOST_A_MINUTE = 30;
 const MOST_SCRIPTS = 4;
+/** The most messages named for one script. */
+const MOST_MESSAGES = 3;
 /** How often the count of every hold is logged, in milliseconds. */
 export const COUNT_EVERY_MS = 60_000;
 /** The lengths of hold the count is broken down by, in milliseconds, shortest first. */
@@ -22,6 +25,7 @@ function waitedFree(entry: HeldEntry): boolean {
 
 /** One script of a frame, as the browser reports it for a long animation frame. */
 interface FrameScript {
+  startTime?: number;
   duration: number;
   invoker?: string;
   sourceURL?: string;
@@ -62,7 +66,10 @@ function fileOf(url: string | undefined): string | undefined {
  * loaded. Where the browser reports long animation frames, the entry also
  * carries the frame's longest scripts in `context.scripts`, each with its
  * milliseconds, the function or callback it ran from and the file it is in,
- * and the milliseconds the frame spent drawing in `context.renderMs`. A long
+ * and the milliseconds the frame spent drawing in `context.renderMs`. A script
+ * that handled messages from the game names up to three of them in its
+ * `messages`, each by kind, event name and Topic, and counts the rest in
+ * `moreMessages`. A long
  * frame the browser reports as blocked for under a quarter of its length had
  * the thread free and waited to be drawn: its entry says so and carries
  * `context.waited`, and it is counted in `context.waited50` and not as a hold.
@@ -80,6 +87,7 @@ export function installLongTaskLog(
     globalThis as { PerformanceObserver?: HeldObserver }
   ).PerformanceObserver,
   now: () => number = Date.now,
+  messagesIn: (fromMs: number, toMs: number) => string[] = messagesBetween,
 ): () => void {
   /*
    * A profiler changes what it measures: starting one holds the thread by
@@ -141,15 +149,30 @@ export function installLongTaskLog(
       const scripts = [...(entry.scripts ?? [])]
         .sort((a, b) => b.duration - a.duration)
         .slice(0, MOST_SCRIPTS)
-        .map((script) => ({
-          ms: Math.round(script.duration),
-          from: script.sourceFunctionName || script.invoker || "unknown",
-          file: fileOf(script.sourceURL),
-          at: script.sourceCharPosition,
-          ...(script.forcedStyleAndLayoutDuration
-            ? { layoutMs: Math.round(script.forcedStyleAndLayoutDuration) }
-            : {}),
-        }));
+        .map((script) => {
+          const messages =
+            script.startTime === undefined
+              ? []
+              : messagesIn(
+                  script.startTime,
+                  script.startTime + script.duration,
+                );
+          return {
+            ms: Math.round(script.duration),
+            from: script.sourceFunctionName || script.invoker || "unknown",
+            file: fileOf(script.sourceURL),
+            at: script.sourceCharPosition,
+            ...(script.forcedStyleAndLayoutDuration
+              ? { layoutMs: Math.round(script.forcedStyleAndLayoutDuration) }
+              : {}),
+            ...(messages.length > 0
+              ? { messages: messages.slice(0, MOST_MESSAGES) }
+              : {}),
+            ...(messages.length > MOST_MESSAGES
+              ? { moreMessages: messages.length - MOST_MESSAGES }
+              : {}),
+          };
+        });
       const ms = Math.round(entry.duration);
       const said = waited
         ? `frame waited ${ms} ms to be drawn with the page thread free`

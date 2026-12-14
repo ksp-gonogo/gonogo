@@ -223,6 +223,51 @@ const labelValueStacks = css`
   }
 `;
 
+/** The grids waiting to be measured, in the order they asked. */
+const awaitingMeasure = new Set<HTMLElement>();
+
+/** The width each grid was last measured against, which a resize is compared with. */
+const measuredRoom = new WeakMap<HTMLElement, number>();
+
+function measureAwaiting(): void {
+  /*
+   * Reading a width after a style was written makes the browser lay the page
+   * out again, so the grids are taken together: every write, then every read.
+   * A pass that drew forty grids then costs two layouts and not eighty.
+   *
+   * Always read from the two column form, so the answer does not flip-flop.
+   * The columns' own minimum is compared rather than the scroll width, which
+   * also counts marks that hang past a figure by design.
+   */
+  const grids = [...awaitingMeasure].filter((grid) => grid.isConnected);
+  awaitingMeasure.clear();
+  const styles = grids.map((grid) => {
+    grid.removeAttribute("data-grid-stacked");
+    const style = grid.getAttribute("style");
+    grid.style.width = "min-content";
+    return style;
+  });
+  const needed = grids.map((grid) => grid.offsetWidth);
+  grids.forEach((grid, index) => {
+    const style = styles[index];
+    if (style === null) grid.removeAttribute("style");
+    else grid.setAttribute("style", style);
+  });
+  const room = grids.map((grid) => grid.clientWidth);
+  grids.forEach((grid, index) => {
+    measuredRoom.set(grid, room[index]);
+    if (needed[index] > room[index] + GUTTER_SPILL_PX) {
+      grid.setAttribute("data-grid-stacked", "");
+    }
+  });
+}
+
+/** Measures `grid` with every other grid that asks before the page is next drawn. */
+function measureSoon(grid: HTMLElement): void {
+  if (awaitingMeasure.size === 0) queueMicrotask(measureAwaiting);
+  awaitingMeasure.add(grid);
+}
+
 /**
  * A label and value grid that goes to one column when its widest label and
  * widest value cannot share a line. The width that takes depends on the words,
@@ -230,38 +275,33 @@ const labelValueStacks = css`
  */
 function LabelValueGrid(props: ComponentPropsWithoutRef<typeof Grid__Root>) {
   const ref = useRef<HTMLDivElement>(null);
-  const frame = useRef(0);
+  const drawn = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const grid = ref.current;
     if (!grid) return;
-    /*
-     * Always read from the two column form, so the answer does not flip-flop.
-     * The columns' own minimum is compared rather than the scroll width, which
-     * also counts marks that hang past a figure by design.
-     */
-    const place = () => {
-      grid.removeAttribute("data-grid-stacked");
-      const style = grid.getAttribute("style");
-      grid.style.width = "min-content";
-      const needed = grid.offsetWidth;
-      if (style === null) grid.removeAttribute("style");
-      else grid.setAttribute("style", style);
-      if (needed > grid.clientWidth + GUTTER_SPILL_PX) {
-        grid.setAttribute("data-grid-stacked", "");
-      }
-    };
-    place();
-    if (typeof ResizeObserver === "undefined") return;
+    /* The width the columns need follows from what is drawn in them, so a pass that drew the same thing again has nothing to measure. */
+    const now = `${grid.className}\n${grid.innerHTML}`;
+    if (now === drawn.current) return;
+    drawn.current = now;
+    measureSoon(grid);
+  });
+  useLayoutEffect(() => {
+    const grid = ref.current;
+    if (!grid || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
     const resize = new ResizeObserver(() => {
-      cancelAnimationFrame(frame.current);
-      frame.current = requestAnimationFrame(place);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        /* An observer reports once when it starts, at the width already measured against. */
+        if (grid.clientWidth !== measuredRoom.get(grid)) measureSoon(grid);
+      });
     });
     resize.observe(grid);
     return () => {
-      cancelAnimationFrame(frame.current);
+      cancelAnimationFrame(frame);
       resize.disconnect();
     };
-  });
+  }, []);
   return <Grid__Root ref={ref} {...props} />;
 }
 

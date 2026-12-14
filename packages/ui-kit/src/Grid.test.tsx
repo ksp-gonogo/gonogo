@@ -1,4 +1,4 @@
-import { render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { Grid } from "./Grid";
 import {
@@ -7,35 +7,105 @@ import {
   squareHeadingAllowance,
 } from "./gridSquares";
 
-/** jsdom lays nothing out, so the two widths the grid compares are stated. */
-function renderLabelValue(contentWidth: number, boxWidth: number) {
+/**
+ * jsdom lays nothing out, so the two widths the grid compares are stated. Calls
+ * `during` with them in place, and with a list that fills with "read" for each
+ * width read and "write" for each change to a grid's own attributes.
+ */
+async function withStatedWidths(
+  contentWidth: number,
+  boxWidth: number,
+  during: (steps: string[]) => Promise<void> | void,
+) {
   const proto = HTMLElement.prototype;
-  Object.defineProperty(proto, "offsetWidth", {
+  const steps: string[] = [];
+  const stated = (width: number) => ({
     configurable: true,
-    get: () => contentWidth,
+    get: () => {
+      steps.push("read");
+      return width;
+    },
   });
-  Object.defineProperty(proto, "clientWidth", {
-    configurable: true,
-    get: () => boxWidth,
+  Object.defineProperty(proto, "offsetWidth", stated(contentWidth));
+  Object.defineProperty(proto, "clientWidth", stated(boxWidth));
+  const { removeAttribute, setAttribute } = proto;
+  proto.removeAttribute = function (name) {
+    steps.push("write");
+    removeAttribute.call(this, name);
+  };
+  proto.setAttribute = function (name, value) {
+    steps.push("write");
+    setAttribute.call(this, name, value);
+  };
+  try {
+    await during(steps);
+  } finally {
+    proto.removeAttribute = removeAttribute;
+    proto.setAttribute = setAttribute;
+    Reflect.deleteProperty(proto, "offsetWidth");
+    Reflect.deleteProperty(proto, "clientWidth");
+  }
+}
+
+/** The grids are measured together once the pass that drew them is over. */
+const measured = () => act(async () => {});
+
+async function renderLabelValue(contentWidth: number, boxWidth: number) {
+  await withStatedWidths(contentWidth, boxWidth, async () => {
+    render(
+      <Grid data-testid="grid" cols="auto 1fr">
+        <span>Margin</span>
+        <span>9.4 dB</span>
+      </Grid>,
+    );
+    await measured();
   });
-  render(
-    <Grid data-testid="grid" cols="auto 1fr">
-      <span>Margin</span>
-      <span>9.4 dB</span>
-    </Grid>,
-  );
-  Reflect.deleteProperty(proto, "offsetWidth");
-  Reflect.deleteProperty(proto, "clientWidth");
   return screen.getByTestId("grid");
 }
 
 describe("Grid", () => {
-  it("stacks a label and value grid whose two columns overflow it", () => {
-    expect(renderLabelValue(120, 80)).toHaveAttribute("data-grid-stacked");
+  it("stacks a label and value grid whose two columns overflow it", async () => {
+    expect(await renderLabelValue(120, 80)).toHaveAttribute(
+      "data-grid-stacked",
+    );
   });
 
-  it("keeps a label and value grid in two columns where both fit, or only just run into the gutter", () => {
-    expect(renderLabelValue(86, 80)).not.toHaveAttribute("data-grid-stacked");
+  it("keeps a label and value grid in two columns where both fit, or only just run into the gutter", async () => {
+    expect(await renderLabelValue(86, 80)).not.toHaveAttribute(
+      "data-grid-stacked",
+    );
+  });
+
+  it("measures every label and value grid drawn in one pass in two layouts, however many there are", async () => {
+    const rows = (value: string) =>
+      ["a", "b", "c", "d", "e"].map((name) => (
+        <Grid key={name} cols="auto 1fr">
+          <span>Margin</span>
+          <span>{value}</span>
+        </Grid>
+      ));
+    await withStatedWidths(120, 80, async (steps) => {
+      const { rerender } = render(<div>{rows("9.4 dB")}</div>);
+      await measured();
+      /* A read that follows a write lays the page out again, so the runs of reads are the layouts forced. */
+      const layouts = (from: number) =>
+        steps
+          .slice(from)
+          .filter(
+            (step, index, all) => step === "read" && all[index - 1] !== "read",
+          ).length;
+      expect(layouts(0)).toBe(2);
+
+      const afterFirst = steps.length;
+      rerender(<div>{rows("9.4 dB")}</div>);
+      await measured();
+      expect(steps.slice(afterFirst)).not.toContain("read");
+
+      const afterSame = steps.length;
+      rerender(<div>{rows("12.8 dB")}</div>);
+      await measured();
+      expect(layouts(afterSame)).toBe(2);
+    });
   });
 
   it("keeps each cell at its own width at its column's start with justify start, and stretches by default", () => {

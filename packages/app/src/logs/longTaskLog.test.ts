@@ -6,6 +6,7 @@ import {
   installLongTaskLog,
   MOST_A_MINUTE,
 } from "./longTaskLog";
+import { noteMessage } from "./recentMessages";
 
 function setup(supported: string[]) {
   const said: { tag: string; message: string; context: unknown }[] = [];
@@ -101,6 +102,59 @@ describe("the log of the page's thread being held", () => {
         },
       },
     ]);
+  });
+
+  it("names the messages from the game a script was handling, three at most, and counts the rest", () => {
+    const { said, seen } = setup(["long-animation-frame"]);
+    noteMessage({ type: "stream-data", topic: "vessel.orbit" }, 899_999);
+    noteMessage(
+      { type: "event", name: "timeline-reset", topic: "vessel.parts" },
+      900_001,
+    );
+    noteMessage({ type: "game-state" }, 900_100);
+    noteMessage({ type: "stream-data", topic: "vessel.parts" }, 900_200);
+    noteMessage({ type: "command-response" }, 900_388);
+    noteMessage({ type: "stream-data", topic: "vessel.flight" }, 900_500);
+    seen.report([
+      {
+        entryType: "long-animation-frame",
+        startTime: 900_000,
+        duration: 600,
+        blockingDuration: 550,
+        scripts: [
+          {
+            startTime: 900_000,
+            duration: 388,
+            invoker: "DOMWebSocket.onmessage",
+            sourceURL: "https://example.test/assets/websocket-transport-x.js",
+            sourceCharPosition: 21_002,
+          },
+          {
+            startTime: 900_400,
+            duration: 40,
+            invoker: "TimerHandler:setTimeout",
+            sourceURL: "https://example.test/assets/index-abc.js",
+            sourceCharPosition: 12,
+          },
+        ],
+      },
+    ]);
+    expect(said[0]?.context).toMatchObject({
+      scripts: [
+        {
+          ms: 388,
+          from: "DOMWebSocket.onmessage",
+          messages: [
+            "event timeline-reset vessel.parts",
+            "game-state",
+            "stream-data vessel.parts",
+          ],
+          moreMessages: 1,
+        },
+        { ms: 40, from: "TimerHandler:setTimeout" },
+      ],
+    });
+    expect(said[0]?.context).not.toHaveProperty("scripts.1.messages");
   });
 
   it("logs long tasks where the browser reports no long animation frames, and nothing shorter than a tenth of a second", () => {
