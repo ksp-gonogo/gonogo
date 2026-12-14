@@ -1,4 +1,5 @@
 import { ContributionsProvider, WidgetMetaContext } from "@ksp-gonogo/core";
+import { Quality, Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import {
   Panel,
@@ -82,6 +83,21 @@ describe("CommSignal panel badge (comm-signal-no-signal-badge contribution)", ()
     await waitFor(() =>
       expect(screen.getAllByText("Stream lost")).toHaveLength(1),
     );
+    expect(screen.queryByText("No signal")).toBeNull();
+  });
+
+  it("shows no badge while a recording is replayed over a live link", async () => {
+    unmount = renderPanel(fixture).unmount;
+    act(() => {
+      fixture.emit("comms.link", { connected: true });
+      fixture.emit(
+        "vessel.comms",
+        { connected: false, signalStrength: 0 },
+        { staleness: Staleness.Recorded, quality: Quality.Loaded },
+      );
+    });
+    await waitFor(() => expect(screen.getByText("COMMNET")).toBeTruthy());
+
     expect(screen.queryByText("No signal")).toBeNull();
   });
 

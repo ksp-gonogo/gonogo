@@ -11,7 +11,7 @@ import {
   type Value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
-import { isStreamLost } from "./badge";
+import { isReplayOverLiveLink, isStreamLost } from "./badge";
 import {
   type ControlDescription,
   describeControl,
@@ -121,12 +121,20 @@ export function useSignalVerdict(): SignalVerdict {
     commsReading.state === "observed"
       ? commsReading.value.signalStrength
       : undefined;
+  const replaying = isReplayOverLiveLink(linkReading, commsReading);
   const noSignal =
-    linkReading.state === "held" || commsReading.state === "held";
+    linkReading.state === "held" ||
+    (commsReading.state === "held" && !replaying);
   const streamLost = isStreamLost(linkReading) || isStreamLost(commsReading);
-  // Kept through a held reading because a pill that blanked between frames would read as a control loss; `noSignal` withholds it on screen.
+  /*
+   * Kept through a held reading because a pill that blanked between frames would
+   * read as a control loss; `noSignal` withholds it on screen. A replayed
+   * recording is left out, since the control state it holds is from the time of
+   * the recording and the link is up now.
+   */
   const commsHeld =
-    commsReading.state === "observed" || commsReading.state === "held"
+    !replaying &&
+    (commsReading.state === "observed" || commsReading.state === "held")
       ? commsReading.value
       : undefined;
   const controlState =

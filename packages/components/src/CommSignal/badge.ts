@@ -14,6 +14,22 @@ export function isStreamLost(reading: {
 }
 
 /**
+ * Whether the vessel's own readings are a recording being replayed while the
+ * link is reported up, which says nothing of a lost signal.
+ */
+export function isReplayOverLiveLink(
+  link: { state: string; value?: { connected?: boolean | null } },
+  comms: { state: string; grade?: string },
+): boolean {
+  return (
+    link.state === "observed" &&
+    link.value?.connected === true &&
+    comms.state === "held" &&
+    comms.grade === "recorded"
+  );
+}
+
+/**
  * The badge for a link whose readings are held. A dropped connection to the
  * game says nothing about the craft's own link, so it reads "Stream lost" and
  * never "No signal", which belongs to a link the game stopped reporting.
@@ -52,6 +68,9 @@ CORE_UPLINK_CLIENT.registerContribution({
       return commSignalNoSignalBadge(false);
     }
     if (comms.state === "held" && comms.grade === "loading") {
+      return commSignalNoSignalBadge(false);
+    }
+    if (isReplayOverLiveLink(link, comms)) {
       return commSignalNoSignalBadge(false);
     }
     return commSignalNoSignalBadge(
