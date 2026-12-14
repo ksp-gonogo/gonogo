@@ -50245,6 +50245,10 @@
         "note": "New: where a span to fly opens"
       },
       {
+        "key": "sitrep-sdk ./spine SpanAsk#pathOnly?",
+        "note": "New: whether only the craft's path is read off a span's run, so spans on one orbit share a run whatever the craft had stored"
+      },
+      {
         "key": "sitrep-sdk ./spine SpanAsk#readings",
         "note": "New: the readings a span is flown from"
       },

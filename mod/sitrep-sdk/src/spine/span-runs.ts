@@ -37,6 +37,13 @@ export interface SpanAsk {
   readonly readings: Readonly<
     Partial<Record<(typeof SPAN_RUN_TOPICS)[number], TimelinePoint<unknown>>>
   >;
+  /**
+   * Whether only where the craft is will be read off the run, and nothing of
+   * what it carries. On rails such a span is answered by a run flown on the
+   * same orbit with other amounts stored. Absent means the run has to start
+   * from the amounts stored when the span opened.
+   */
+  readonly pathOnly?: boolean;
 }
 
 /**
@@ -172,6 +179,12 @@ const RAILS_CRAFT_TOPICS = [
   "dv.stages",
 ] as const;
 
+/* The Topics among those that restate what the craft has stored, which on rails moves with nearly every sample and cannot move the craft. */
+const STORED_TOPICS: ReadonlySet<string> = new Set([
+  "vessel.parts",
+  "dv.stages",
+]);
+
 const written = new WeakMap<object, string>();
 
 /** A payload as JSON, written once for each payload object. */
@@ -208,7 +221,9 @@ function aimedAtOf(target: unknown): string {
  * What a span on rails is flown from, written so that two spans opened on the
  * same orbit by the same craft write the same, or `undefined` for a span the
  * craft was not on rails when it opened. A run flown from one such span is the
- * run every other one would be flown on.
+ * run every other one would be flown on. A span read for the craft's path
+ * alone leaves out what the craft had stored, and never writes the same as
+ * one read for more.
  */
 function railsStatementOf(ask: SpanAsk): string | undefined {
   const orbit = ask.readings["vessel.orbit"];
@@ -217,12 +232,15 @@ function railsStatementOf(ask: SpanAsk): string | undefined {
   if (elements === undefined) return undefined;
   const aimedAt = aimedAtOf(ask.readings["vessel.target"]?.payload);
   return [
+    ask.pathOnly ? "path" : "all",
     orbit.meta.source,
     orbit.epoch,
     elements,
     aimedAt,
     ...RAILS_CRAFT_TOPICS.map((topic) =>
-      writtenOf(ask.readings[topic]?.payload),
+      ask.pathOnly && STORED_TOPICS.has(topic)
+        ? ""
+        : writtenOf(ask.readings[topic]?.payload),
     ),
   ].join("\0");
 }
@@ -317,6 +335,7 @@ function flyAheadOf(ask: SpanAsk, run: LiveRun): void {
   waiting.push({
     key: undefined,
     ask: {
+      ...ask,
       fromUt,
       toUt: run.endUt,
       readings: {

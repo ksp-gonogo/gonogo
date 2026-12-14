@@ -452,6 +452,15 @@ let spanRunScopes = 0;
 /** The topics the prediction engine flies, whose spans are read off a run flown across them. */
 const ENGINE_TOPICS: ReadonlySet<string> = new Set(PREDICTED_TOPICS);
 
+/** The Topics read off a run for where the craft is alone, with nothing of what it carries. */
+const PATH_TOPICS: ReadonlySet<string> = new Set([
+  "vessel.flight",
+  "vessel.orbit",
+  "vessel.orbit.truth",
+  "vessel.target",
+  "vessel.dock",
+]);
+
 /** The answer for a span wider than warp-free sampling that no model claims. */
 const UNCLAIMED: GapModel = { carried: false, unclaimed: true };
 
@@ -2534,16 +2543,23 @@ export class TimelineStore {
     const cached = byTopic.get(topic);
     if (cached?.key === key) return cached.answer;
 
+    const pathOnly = PATH_TOPICS.has(rawTopic);
     const ask = (): SpanAsk => {
       const readings: Record<string, TimelinePoint<unknown>> = {};
       for (const input of SPAN_RUN_TOPICS) {
         const point = this.sampleAsOf(input, before.validAt, token);
         if (point && point.payload !== null) readings[input] = point;
       }
-      return { fromUt: before.validAt, toUt: after.validAt, readings };
+      return {
+        fromUt: before.validAt,
+        toUt: after.validAt,
+        readings,
+        ...(pathOnly ? { pathOnly } : {}),
+      };
     };
+    /* A span is held by what is read off its run, since a run shared for the path starts from another span's stored amounts. */
     const run = spanRunFor(
-      `${this.spanRunScope}\0${epoch}\0${before.validAt}\0${after.validAt}`,
+      `${this.spanRunScope}\0${epoch}\0${before.validAt}\0${after.validAt}\0${pathOnly ? "path" : "all"}`,
       ask,
     );
     const answer = ((): GapModel => {
