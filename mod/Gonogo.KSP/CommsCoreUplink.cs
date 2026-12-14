@@ -402,12 +402,22 @@ namespace Gonogo.KSP
         // reaches FlightGlobals through this one.
         private static Func<bool> _activeDestroyedProbe = () => ActiveVesselScope.DestroyedActiveId != null;
 
+        // Whether the game is flying. Outside flight whatever it still holds as its active vessel is left over from the last one.
+        private static Func<bool> _inFlightProbe = () => HighLogic.LoadedSceneIsFlight;
+
+        private static Vessel? ActiveCraft() => _inFlightProbe() ? _activeVesselProbe() : null;
+
+        private static bool ActiveCraftDestroyed() => _inFlightProbe() && _activeDestroyedProbe();
+
         /// <summary>
         /// Point the active-craft read at a different answer; pass null to put the live read back.
-        /// A replaced read reports no destroyed craft unless <paramref name="destroyed"/> says so.
+        /// A replaced read reports no destroyed craft unless <paramref name="destroyed"/> says so,
+        /// and is taken to be in flight unless <paramref name="inFlight"/> says otherwise.
         /// </summary>
-        internal static void ConfigureActiveVesselProbe(Func<Vessel?>? probe, Func<bool>? destroyed = null)
+        internal static void ConfigureActiveVesselProbe(Func<Vessel?>? probe, Func<bool>? destroyed = null, Func<bool>? inFlight = null)
         {
+            _inFlightProbe = inFlight
+                ?? (probe == null ? (() => HighLogic.LoadedSceneIsFlight) : (() => true));
             _activeVesselProbe = probe ?? (() => ActiveVesselScope.Current);
             _activeDestroyedProbe = destroyed
                 ?? (probe == null ? (() => ActiveVesselScope.DestroyedActiveId != null) : (() => false));
@@ -742,7 +752,7 @@ namespace Gonogo.KSP
              * it. No answer leaves the last-known state in force. A forced
              * blackout is about a craft too, so this precedes the dev override.
              */
-            var active = _activeVesselProbe();
+            var active = ActiveCraft();
             if (active == null)
             {
                 return null;
@@ -886,8 +896,8 @@ namespace Gonogo.KSP
             // instead leaves the LAST-KNOWN delay untouched and retries next
             // tick: the correct "never reveal earlier than the known horizon"
             // behaviour, symmetric with ComputeConnectedOnMain above.
-            var active = _activeVesselProbe();
-            if (active == null && _activeDestroyedProbe())
+            var active = ActiveCraft();
+            if (active == null && ActiveCraftDestroyed())
             {
                 // A craft the game has destroyed is not a delay of zero or an unknown one: the
                 // centre learns of it by light, so the delay it was under stands.
@@ -964,7 +974,7 @@ namespace Gonogo.KSP
         /// </summary>
         private IEnumerable<PathBreakWatchers.Subject> WatchedCraft(ICommsBackend backend)
         {
-            var active = _activeVesselProbe();
+            var active = ActiveCraft();
             if (active != null && CraftPowerBook.Shared.Powered(active) != false)
             {
                 var id = active.id.ToString();
@@ -1016,8 +1026,8 @@ namespace Gonogo.KSP
 
             try
             {
-                var active = _activeVesselProbe();
-                if (active == null && _activeDestroyedProbe())
+                var active = ActiveCraft();
+                if (active == null && ActiveCraftDestroyed())
                 {
                     // The game has destroyed the craft, which no signal has yet carried to the
                     // centre: no tick reports anything, so the last link report stands.
@@ -1095,6 +1105,7 @@ namespace Gonogo.KSP
             catch (Exception ex)
             {
                 FleetCommsReader.ReportIfSkew(backend, ex);
+                GonogoLog.ErrorLimited("comms capture failed", ex);
 
                 // NULL-SAFE capture: a backend read that threw on a transient /
                 // unloaded vessel yields no comms capture THIS tick (last-known

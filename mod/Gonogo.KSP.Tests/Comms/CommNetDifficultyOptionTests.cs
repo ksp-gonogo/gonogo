@@ -496,6 +496,35 @@ namespace Gonogo.KSP.Tests.Comms
             }
         }
 
+        /// <summary>
+        /// The space centre has no craft, whatever the game still holds as its
+        /// active vessel from the flight before. The channels say nothing is
+        /// reported, so a screen that connects there has a reading to show.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void OutsideFlight_ALeftoverActiveVesselStillLeavesAReport(bool destroyed)
+        {
+            var leftover = destroyed ? null : UnityStandIns.Craft(Guid.NewGuid());
+            var host = new NoOpUplinkHost(new Kernel());
+            var uplink = RegisteredUplink(new DeadGraphBackend { Connected = true }, host);
+
+            CommsCoreUplink.ConfigureCommsModelProbe(() => true);
+            CommsCoreUplink.ConfigureActiveVesselProbe(() => leftover, () => destroyed, inFlight: () => false);
+            try
+            {
+                uplink.HandleOnCourier(uplink.CaptureOnMain(new KspSnapshot { Ut = 100.0 }));
+
+                AssertUnreported(host);
+            }
+            finally
+            {
+                CommsCoreUplink.ConfigureCommsModelProbe(null);
+                CommsCoreUplink.ConfigureActiveVesselProbe(null);
+            }
+        }
+
         private static void AssertUnreported(NoOpUplinkHost host)
         {
             var connectivity = Assert.IsType<CommsConnectivity>(host.Last(CommsCoreUplink.ConnectivityTopic));
