@@ -38,7 +38,11 @@ import { viewUtSeconds } from "../telemetry/viewUtSeconds";
 import { AlarmPeerBridge } from "./AlarmPeerBridge";
 import { AlarmWarpPlanner } from "./AlarmWarpPlanner";
 import { FirstSignalWatch } from "./FirstSignalWatch";
-import { type EditedInGame, ScetAlarmBridge } from "./ScetAlarmBridge";
+import {
+  type EditedInGame,
+  MAX_ACKNOWLEDGED_KEPT,
+  ScetAlarmBridge,
+} from "./ScetAlarmBridge";
 import {
   type Alarm,
   type AlarmOwner,
@@ -84,6 +88,7 @@ const STORAGE_KEY = "gonogo.alarms.list";
 const WARP_MARGIN_STORAGE_KEY = "gonogo.alarms.warpSafetyMargin";
 const SCET_ARMED_STORAGE_KEY = "gonogo.alarms.scetArmed";
 const ACKNOWLEDGED_STORAGE_KEY = "gonogo.alarms.acknowledged";
+const ACKNOWLEDGED_ALARMS_STORAGE_KEY = "gonogo.alarms.acknowledgedList";
 
 type SnapshotListener = (snapshot: AlarmSnapshot) => void;
 type FireListener = (alarm: Alarm) => void;
@@ -208,6 +213,8 @@ export class AlarmHostService {
   /** The save each craft's plan was last synced for, by vessel id. */
   private readonly planSaves = new Map<string, string>();
   private alarmStore: LocalStorageStore<Alarm[]>;
+  /** The alarms of this list that were acknowledged, kept for a load that brings one back still to fire. */
+  private acknowledgedStore: LocalStorageStore<Alarm[]>;
   private warpPlanner: AlarmWarpPlanner;
   private warp: WarpControl;
   private warpObserver: WarpObserver;
@@ -291,6 +298,12 @@ export class AlarmHostService {
     this.hostJobs = opts.hostJobs;
     this.alarmStore = new LocalStorageStore<Alarm[]>({
       key: STORAGE_KEY,
+      defaults: [],
+      storage: this.storage,
+    });
+
+    this.acknowledgedStore = new LocalStorageStore<Alarm[]>({
+      key: ACKNOWLEDGED_ALARMS_STORAGE_KEY,
       defaults: [],
       storage: this.storage,
     });
@@ -398,6 +411,7 @@ export class AlarmHostService {
         this.pruneForeignFires();
         this.emit();
       },
+      onRestored: (ids) => this.takeBackAcknowledged(ids),
       onCancelled: (ids) => this.onScetCancelled(ids),
       onDeletedInGame: (ids) => this.onScetDeletedInGame(ids),
       onEditedInGame: (edits) => this.onScetEditedInGame(edits),
@@ -807,11 +821,46 @@ export class AlarmHostService {
     const idx = this.alarms.findIndex((a) => a.id === id);
     if (idx < 0) return;
     if (!hasFired(this.alarms[idx].state)) return;
-    this.alarms.splice(idx, 1);
+    const [alarm] = this.alarms.splice(idx, 1);
+    this.acknowledgedStore.set(
+      [...this.keptAcknowledged(), alarm].slice(-MAX_ACKNOWLEDGED_KEPT),
+    );
     this.scetBridge.acknowledged(id);
     this.forgetAlarm(id);
     this.persist();
     this.emit();
+  }
+
+  private keptAcknowledged(): Alarm[] {
+    return this.acknowledgedStore
+      .get()
+      .map(parseAlarm)
+      .filter((a): a is Alarm => a !== null);
+  }
+
+  /**
+   * Put back on the list, pending, each acknowledged alarm the game was loaded
+   * to before the fire of. Its row is on the roster again, and without this it
+   * reads as another screen's.
+   */
+  private takeBackAcknowledged(ids: ReadonlySet<string>): void {
+    const kept = this.keptAcknowledged();
+    const back = kept.filter((a) => ids.has(a.id));
+    if (back.length === 0) return;
+    this.acknowledgedStore.set(kept.filter((a) => !ids.has(a.id)));
+    for (const alarm of back) {
+      if (alarm.owner) forgetPlanStepFired(alarm.owner);
+      this.alarms.push({
+        ...alarm,
+        state: "pending",
+        matchSinceUT: null,
+        eventUT: undefined,
+        firedTimeline: undefined,
+        firedBoot: undefined,
+        actionsWithheld: undefined,
+      });
+    }
+    this.persist();
   }
 
   /** Everything held per alarm id, dropped when the alarm itself goes. */

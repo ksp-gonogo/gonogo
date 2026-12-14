@@ -115,6 +115,7 @@ describe("the hosting piece's connection", () => {
         storage: memoryStorage(),
       }),
       onRoster: () => {},
+      onRestored: () => {},
       onCancelled: () => {},
       onDeletedInGame: () => {},
       onEditedInGame: () => {},

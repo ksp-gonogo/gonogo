@@ -60,7 +60,7 @@ const MAX_UNANSWERED_ARMS = 5;
  * been observed, or no vessel identity has arrived to name the craft.
  */
 /** How many acknowledged ids are remembered. The mod replays only its latest fire, so old ones are never asked about. */
-const MAX_ACKNOWLEDGED_KEPT = 200;
+export const MAX_ACKNOWLEDGED_KEPT = 200;
 
 const NOT_YET = Symbol("not-yet");
 
@@ -157,6 +157,11 @@ export interface ScetAlarmBridgeContext {
   };
   /** A roster frame arrived, so what the simulation holds may have changed. */
   onRoster(): void;
+  /**
+   * A load put these rows back on the roster, still to fire. Called before the
+   * list is armed from the roster, so an alarm it takes back here is armed too.
+   */
+  onRestored(ids: ReadonlySet<string>): void;
   /**
    * The simulation cancelled these alarms because the player switched to
    * another craft. Called before the frame is reconciled, so an alarm dropped
@@ -290,7 +295,7 @@ export class ScetAlarmBridge {
    */
   private readonly dismissed: Set<string>;
 
-  /** The dismissed alarms a load has put back on the roster since. */
+  /** The dismissed alarms a load has put back on the roster since, that this list did not take back. */
   private readonly broughtBack = new Set<string>();
   private disposed = false;
 
@@ -840,8 +845,15 @@ export class ScetAlarmBridge {
       const edited = this.editsMadeInGame();
       if (edited.length > 0) this.ctx.onEditedInGame(edited);
       const restored = readRestoredIds(payload);
+      const toFire = this.rosterAlarms.filter(
+        (row) => row.state === "armed" && restored.has(row.id),
+      );
+      if (toFire.length > 0) {
+        this.ctx.onRestored(new Set(toFire.map((row) => row.id)));
+      }
+      const ours = new Set(this.ctx.getAlarms().map((alarm) => alarm.id));
       for (const id of restored) {
-        if (this.dismissed.has(id)) this.broughtBack.add(id);
+        if (this.dismissed.has(id) && !ours.has(id)) this.broughtBack.add(id);
       }
       this.forgetAcknowledgedRearms();
       this.oweRestored(restored);
