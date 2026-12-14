@@ -246,6 +246,8 @@ function measureAwaiting(): void {
   const styles = grids.map((grid) => {
     grid.removeAttribute("data-grid-stacked");
     const style = grid.getAttribute("style");
+    // As a flex item its basis would win over the width being asked for.
+    grid.style.flex = "none";
     grid.style.width = "min-content";
     return style;
   });

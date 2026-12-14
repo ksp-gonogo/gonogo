@@ -3,10 +3,18 @@ import type { CSSProperties, ReactNode } from "react";
 
 // Plain elements rather than ui-kit Value: its tones have no slot for ap/pe/alert, and the sizes are off-scale on purpose.
 
-export function OrbitLabel({ children }: { children: ReactNode }) {
+export function OrbitLabel({
+  children,
+  tight,
+}: {
+  children: ReactNode;
+  tight: boolean;
+}) {
   return (
     <span
       style={{
+        // Lines the figures up down the column, whichever label is longest.
+        minWidth: tight ? "2.2em" : undefined,
         fontSize: "var(--font-size-caption)",
         color: "var(--color-text-faint)",
         letterSpacing: "calc(0.08em * var(--tracking-scale))",
@@ -80,7 +88,8 @@ export function OrbitValue({
     color: accent ? ACCENT_COLOR[accent] : "var(--color-text-primary)",
     letterSpacing: "calc(0.03em * var(--tracking-scale))",
     whiteSpace: "nowrap",
-    minWidth: 0,
+    // A tight tile stacks the pair once the figure's own width stops fitting, so that width has to count.
+    minWidth: tight ? undefined : 0,
   };
   return <span style={style}>{children}</span>;
 }

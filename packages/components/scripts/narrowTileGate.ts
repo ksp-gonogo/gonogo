@@ -36,4 +36,13 @@ export const NARROW_TILE_CONFIGS: WidgetRenderConfig[] = [
     modes: viewportModes(4, 4),
     mustFitWidth: "[data-section-full] span",
   },
+  {
+    widgetId: "orbit-view",
+    fixturesPath: `${FIXTURES}/orbit-view`,
+    outPath: "renders/narrow-tiles/orbit-view",
+    modes: viewportModes(3, 5),
+    mustNotScrollSideways: true,
+    mustFitWidth: "[data-figure], [data-unit]",
+    mustBeVisible: { selector: "[data-figure]" },
+  },
 ];

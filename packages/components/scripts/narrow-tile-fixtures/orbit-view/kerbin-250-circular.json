@@ -1,0 +1,68 @@
+{
+  "_meta": {
+    "shows": "A craft in a circular 250 km Kerbin orbit, where which way periapsis points is rounding noise.",
+    "scenario": "kerbin-250-circular",
+    "notes": "e = 2e-7: the apsis altitudes and period are shown, the countdowns to the apsides are not."
+  },
+  "v.body": "Kerbin",
+  "o.sma": 681500,
+  "o.eccentricity": 0.003,
+  "o.trueAnomaly": 47,
+  "o.argumentOfPeriapsis": 12,
+  "o.ApR": 685000,
+  "o.PeR": 678000,
+  "o.ApA": 85000,
+  "o.PeA": 78000,
+  "b.number": 1,
+  "b.name[0]": "Kerbin",
+  "b.rotates[0]": true,
+  "b.rotationAngle[0]": 137,
+  "_stream": {
+    "emits": [
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 850000,
+          "ecc": 2e-7,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 137,
+          "meanAnomalyAtEpoch": 1,
+          "epoch": 0,
+          "mu": 3531600000000.0,
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1
+          }
+        }
+      },
+      {
+        "channel": "vessel.identity",
+        "value": {
+          "vesselId": "v1",
+          "name": "Active Vessel",
+          "vesselType": 0,
+          "situation": 3,
+          "parentBodyIndex": 1,
+          "launchUt": 0
+        }
+      },
+      {
+        "channel": "trackingStation.bodies",
+        "value": {
+          "bodies": [
+            {
+              "name": "Kerbin",
+              "index": 1,
+              "parentIndex": 0,
+              "radius": 600000,
+              "orbit": null
+            }
+          ]
+        }
+      }
+    ],
+    "pinnedUt": 0
+  }
+}

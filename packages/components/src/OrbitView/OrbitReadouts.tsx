@@ -52,8 +52,10 @@ function Pair({
   columns,
   gap,
   basis,
+  tight,
   children,
 }: {
+  tight: boolean;
   columns: string;
   gap: string;
   basis: string;
@@ -63,7 +65,12 @@ function Pair({
     <Grid
       cols={columns}
       align="baseline"
-      style={{ gap, flex: `1 1 ${basis}`, minWidth: 0 }}
+      style={{
+        // A stacked figure sits directly under its label.
+        ...(tight ? { columnGap: gap, rowGap: 0 } : { gap }),
+        flex: `1 1 ${basis}`,
+        minWidth: 0,
+      }}
     >
       {children}
     </Grid>
@@ -107,7 +114,8 @@ export function OrbitReadoutGrid({
   marking,
 }: Readonly<OrbitReadoutGridProps>) {
   const cell = { apsides, noApsidesHere };
-  const pairColumns = tight ? "2.2em minmax(0, 1fr)" : "3em minmax(0, 1fr)";
+  // The kit's label and value template goes to one column where a three wide tile has no room for both.
+  const pairColumns = tight ? "auto 1fr" : "3em minmax(0, 1fr)";
   // A pair shrinks below this on an aside narrower than it, rather than overflowing.
   const pairBasis = tight ? "6.5rem" : "8rem";
   const pairGap = tight
@@ -119,11 +127,11 @@ export function OrbitReadoutGrid({
       wrap
       justify="start"
       align="baseline"
-      gap="related-compact"
+      gap={tight ? "caption" : "related-compact"}
       style={{ width: "100%" }}
     >
-      <Pair columns={pairColumns} gap={pairGap} basis={pairBasis}>
-        <OrbitLabel>Ap</OrbitLabel>
+      <Pair tight={tight} columns={pairColumns} gap={pairGap} basis={pairBasis}>
+        <OrbitLabel tight={tight}>Ap</OrbitLabel>
         <OrbitValue accent="ap" tight={tight} narrow={narrow}>
           <ApsisCell apsis="Ap" {...cell}>
             {apoapsisAltitude === undefined ? (
@@ -135,8 +143,8 @@ export function OrbitReadoutGrid({
         </OrbitValue>
       </Pair>
 
-      <Pair columns={pairColumns} gap={pairGap} basis={pairBasis}>
-        <OrbitLabel>Pe</OrbitLabel>
+      <Pair tight={tight} columns={pairColumns} gap={pairGap} basis={pairBasis}>
+        <OrbitLabel tight={tight}>Pe</OrbitLabel>
         {/* A sub-surface periapsis means impact, so it takes the alert colour. */}
         <OrbitValue
           accent={
@@ -159,8 +167,13 @@ export function OrbitReadoutGrid({
 
       {showApProgressRows && (
         <>
-          <Pair columns={pairColumns} gap={pairGap} basis={pairBasis}>
-            <OrbitLabel>t-Ap</OrbitLabel>
+          <Pair
+            tight={tight}
+            columns={pairColumns}
+            gap={pairGap}
+            basis={pairBasis}
+          >
+            <OrbitLabel tight={tight}>t-Ap</OrbitLabel>
             <OrbitValue accent="ap" tight={tight} narrow={narrow}>
               {/* A countdown to an apsis that does not exist would read as an imminent event. */}
               <ApsisCell apsis="Ap" {...cell}>
@@ -173,8 +186,13 @@ export function OrbitReadoutGrid({
             </OrbitValue>
           </Pair>
 
-          <Pair columns={pairColumns} gap={pairGap} basis={pairBasis}>
-            <OrbitLabel>t-Pe</OrbitLabel>
+          <Pair
+            tight={tight}
+            columns={pairColumns}
+            gap={pairGap}
+            basis={pairBasis}
+          >
+            <OrbitLabel tight={tight}>t-Pe</OrbitLabel>
             <OrbitValue accent="pe" tight={tight} narrow={narrow}>
               <ApsisCell apsis="Pe" {...cell}>
                 {timeToPe === undefined ? (
@@ -189,8 +207,13 @@ export function OrbitReadoutGrid({
       )}
 
       {showInclinationRow && (
-        <Pair columns={pairColumns} gap={pairGap} basis={pairBasis}>
-          <OrbitLabel>Inc</OrbitLabel>
+        <Pair
+          tight={tight}
+          columns={pairColumns}
+          gap={pairGap}
+          basis={pairBasis}
+        >
+          <OrbitLabel tight={tight}>Inc</OrbitLabel>
           <OrbitValue tight={tight} narrow={narrow}>
             {inclination === undefined ? (
               NULL_DISPLAY
@@ -203,8 +226,13 @@ export function OrbitReadoutGrid({
 
       {showEccentricityRows && (
         <>
-          <Pair columns={pairColumns} gap={pairGap} basis={pairBasis}>
-            <OrbitLabel>Ecc</OrbitLabel>
+          <Pair
+            tight={tight}
+            columns={pairColumns}
+            gap={pairGap}
+            basis={pairBasis}
+          >
+            <OrbitLabel tight={tight}>Ecc</OrbitLabel>
             <OrbitValue tight={tight} narrow={narrow}>
               {eccentricity === undefined ? (
                 NULL_DISPLAY
@@ -214,8 +242,13 @@ export function OrbitReadoutGrid({
             </OrbitValue>
           </Pair>
 
-          <Pair columns={pairColumns} gap={pairGap} basis={pairBasis}>
-            <OrbitLabel>T</OrbitLabel>
+          <Pair
+            tight={tight}
+            columns={pairColumns}
+            gap={pairGap}
+            basis={pairBasis}
+          >
+            <OrbitLabel tight={tight}>T</OrbitLabel>
             <OrbitValue tight={tight} narrow={narrow}>
               {period === undefined ? (
                 NULL_DISPLAY

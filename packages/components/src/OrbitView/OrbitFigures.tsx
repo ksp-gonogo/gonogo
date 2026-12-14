@@ -45,8 +45,12 @@ export function OrbitFigures({
   atRest = false,
 }: Readonly<OrbitFiguresProps>): ReactNode {
   return (
-    <Stack style={COLUMN}>
-      <Cluster wrap align="center" gap="related-compact">
+    <Stack style={grid.tight ? TIGHT_COLUMN : COLUMN}>
+      <Cluster
+        wrap
+        align="center"
+        gap={grid.tight ? "caption" : "related-compact"}
+      >
         {bodyName != null && (
           <span
             style={{
@@ -77,6 +81,8 @@ export function OrbitFigures({
 }
 
 const COLUMN = { gap: "var(--gap-related)", minWidth: 0 } as const;
+/** A tight tile may stack each label over its figure, which takes the height the gaps had. */
+const TIGHT_COLUMN = { gap: "var(--gap-caption)", minWidth: 0 } as const;
 
 /** The regime pill, with what it waits for on its tooltip where it has no answer yet. */
 function PillBadge({ pill }: Readonly<{ pill: OrbitPill }>) {
