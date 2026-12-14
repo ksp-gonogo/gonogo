@@ -44,6 +44,13 @@ describe("StageColumn", () => {
     await expectNoA11yViolations(container);
   });
 
+  it("never breaks a stage number from its word, and drops the badge instead", () => {
+    render(<StageColumn stages={STAGES} />);
+    const number = screen.getByText("Stage 2");
+    expect(number).toHaveStyle({ whiteSpace: "nowrap" });
+    expect(number.parentElement).toHaveStyle({ flexWrap: "wrap" });
+  });
+
   it("marks the current stage in words and with aria-current", () => {
     render(<StageColumn stages={STAGES} />);
     const current = document.querySelector('[aria-current="step"]');

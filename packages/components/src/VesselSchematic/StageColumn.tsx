@@ -132,11 +132,16 @@ const ROW_HEAD: CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
+  // Where the two cannot share a line the badge drops below, so the stage number never breaks.
+  flexWrap: "wrap",
   gap: "var(--gap-related)",
   color: "var(--color-text-muted)",
 };
 
-const STAGE_NUMBER: CSSProperties = { fontWeight: "var(--font-weight-bold)" };
+const STAGE_NUMBER: CSSProperties = {
+  fontWeight: "var(--font-weight-bold)",
+  whiteSpace: "nowrap",
+};
 
 const PARTS: CSSProperties = {
   listStyle: "none",

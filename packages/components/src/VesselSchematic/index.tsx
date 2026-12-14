@@ -367,7 +367,7 @@ function VesselSchematicComponent({
             <StageColumn stages={stages} />
           ) : undefined
         }
-        sidebarSize="9rem"
+        sidebarSize="10rem"
         sidebarPlacement="beside"
         panelBadges={
           destroyed
