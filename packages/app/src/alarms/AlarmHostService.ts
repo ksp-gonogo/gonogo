@@ -88,7 +88,7 @@ const STORAGE_KEY = "gonogo.alarms.list";
 const WARP_MARGIN_STORAGE_KEY = "gonogo.alarms.warpSafetyMargin";
 const SCET_ARMED_STORAGE_KEY = "gonogo.alarms.scetArmed";
 const ACKNOWLEDGED_STORAGE_KEY = "gonogo.alarms.acknowledged";
-const ACKNOWLEDGED_ALARMS_STORAGE_KEY = "gonogo.alarms.acknowledgedList";
+const REMOVED_STORAGE_KEY = "gonogo.alarms.removed";
 
 type SnapshotListener = (snapshot: AlarmSnapshot) => void;
 type FireListener = (alarm: Alarm) => void;
@@ -213,8 +213,8 @@ export class AlarmHostService {
   /** The save each craft's plan was last synced for, by vessel id. */
   private readonly planSaves = new Map<string, string>();
   private alarmStore: LocalStorageStore<Alarm[]>;
-  /** The alarms of this list that were acknowledged, kept for a load that brings one back still to fire. */
-  private acknowledgedStore: LocalStorageStore<Alarm[]>;
+  /** The alarms this list acknowledged or deleted, kept for a load that brings one back still to fire. */
+  private removedStore: LocalStorageStore<Alarm[]>;
   private warpPlanner: AlarmWarpPlanner;
   private warp: WarpControl;
   private warpObserver: WarpObserver;
@@ -302,8 +302,8 @@ export class AlarmHostService {
       storage: this.storage,
     });
 
-    this.acknowledgedStore = new LocalStorageStore<Alarm[]>({
-      key: ACKNOWLEDGED_ALARMS_STORAGE_KEY,
+    this.removedStore = new LocalStorageStore<Alarm[]>({
+      key: REMOVED_STORAGE_KEY,
       defaults: [],
       storage: this.storage,
     });
@@ -411,7 +411,7 @@ export class AlarmHostService {
         this.pruneForeignFires();
         this.emit();
       },
-      onRestored: (ids) => this.takeBackAcknowledged(ids),
+      onRestored: (ids) => this.takeBackRemoved(ids),
       onCancelled: (ids) => this.onScetCancelled(ids),
       onDeletedInGame: (ids) => this.onScetDeletedInGame(ids),
       onEditedInGame: (edits) => this.onScetEditedInGame(edits),
@@ -784,9 +784,11 @@ export class AlarmHostService {
    * vantage may remove any alarm.
    */
   deleteAlarm(id: string): void {
-    const before = this.alarms.length;
-    this.alarms = this.alarms.filter((a) => a.id !== id);
-    if (this.alarms.length !== before) {
+    const alarm = this.alarms.find((a) => a.id === id);
+    if (alarm) {
+      this.alarms = this.alarms.filter((a) => a.id !== id);
+      /* A plan step's alarm comes and goes with its plan, which makes its own again. */
+      if (!alarm.owner) this.keepRemoved(alarm);
       this.forgetAlarm(id);
       this.persist();
       this.emit();
@@ -822,32 +824,36 @@ export class AlarmHostService {
     if (idx < 0) return;
     if (!hasFired(this.alarms[idx].state)) return;
     const [alarm] = this.alarms.splice(idx, 1);
-    this.acknowledgedStore.set(
-      [...this.keptAcknowledged(), alarm].slice(-MAX_ACKNOWLEDGED_KEPT),
-    );
+    this.keepRemoved(alarm);
     this.scetBridge.acknowledged(id);
     this.forgetAlarm(id);
     this.persist();
     this.emit();
   }
 
-  private keptAcknowledged(): Alarm[] {
-    return this.acknowledgedStore
+  private keepRemoved(alarm: Alarm): void {
+    this.removedStore.set(
+      [...this.keptRemoved(), alarm].slice(-MAX_ACKNOWLEDGED_KEPT),
+    );
+  }
+
+  private keptRemoved(): Alarm[] {
+    return this.removedStore
       .get()
       .map(parseAlarm)
       .filter((a): a is Alarm => a !== null);
   }
 
   /**
-   * Put back on the list, pending, each acknowledged alarm the game was loaded
-   * to before the fire of. Its row is on the roster again, and without this it
+   * Put back on the list, pending, each acknowledged or deleted alarm a load
+   * holds still to fire. Its row is on the roster again, and without this it
    * reads as another screen's.
    */
-  private takeBackAcknowledged(ids: ReadonlySet<string>): void {
-    const kept = this.keptAcknowledged();
+  private takeBackRemoved(ids: ReadonlySet<string>): void {
+    const kept = this.keptRemoved();
     const back = kept.filter((a) => ids.has(a.id));
     if (back.length === 0) return;
-    this.acknowledgedStore.set(kept.filter((a) => !ids.has(a.id)));
+    this.removedStore.set(kept.filter((a) => !ids.has(a.id)));
     for (const alarm of back) {
       if (alarm.owner) forgetPlanStepFired(alarm.owner);
       this.alarms.push({

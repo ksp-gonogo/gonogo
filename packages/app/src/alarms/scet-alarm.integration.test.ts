@@ -1008,6 +1008,84 @@ describe("SCET alarms", () => {
     svc.dispose();
   });
 
+  it.each([
+    ["on the same page", false],
+    ["after a page reload", true],
+  ])("takes a deleted alarm back as its own when a quickload restores it, %s", async (_, reload) => {
+    const session = startSession(OWLT);
+    session.emitAt(UT_START);
+    const storage = memoryStorage();
+    const make = () =>
+      new AlarmHostService(null, {
+        nowMs: () => nowMs,
+        tickIntervalMs: DT * 1000,
+        storage,
+        getOwltSeconds: () => OWLT,
+      });
+    let svc = make();
+    const alarm = svc.addAlarm({
+      name: "Burn",
+      trigger: { kind: "time", ut: UT_START + 12 * DT, leadSeconds: 1 },
+    });
+    await run(session, UT_START + 4 * DT);
+    svc.deleteAlarm(alarm.id);
+    await runFrom(session, UT_START + 4 * DT, UT_START + 8 * DT);
+    expect(svc.snapshot().alarms).toEqual([]);
+    expect(session.armed()).toEqual([]);
+    if (reload) {
+      svc.dispose();
+      svc = make();
+    }
+
+    session.restoreArm(alarm.id, UT_START + 12 * DT);
+    session.revertTo(UT_START + 2 * DT);
+    await runFrom(session, UT_START + 2 * DT, UT_START + 4 * DT);
+    expect(svc.snapshot().alarms).toMatchObject([
+      { id: alarm.id, name: "Burn", state: "pending" },
+    ]);
+    expect(svc.snapshot().scetForeign).toBeUndefined();
+
+    await runFrom(session, UT_START + 4 * DT, UT_START + 26 * DT);
+    expect(svc.snapshot().alarms).toMatchObject([
+      { id: alarm.id, state: "fired", eventUT: UT_START + 12 * DT },
+    ]);
+    expect(svc.snapshot().scetForeignFired).toBeUndefined();
+    svc.dispose();
+  });
+
+  it("keeps an alarm deleted when it is deleted while its row still reads as restored", async () => {
+    const session = startSession(OWLT);
+    session.emitAt(UT_START);
+    const svc = new AlarmHostService(null, {
+      nowMs: () => nowMs,
+      tickIntervalMs: DT * 1000,
+      storage: memoryStorage(),
+      getOwltSeconds: () => OWLT,
+    });
+    const alarm = svc.addAlarm({
+      name: "Burn",
+      trigger: { kind: "time", ut: 90_000, leadSeconds: 10 },
+    });
+    await run(session, UT_START + 4 * DT);
+
+    // The arm after the load is lost, so the row goes on reading as restored.
+    session.loseArms(99);
+    session.restoreFromSave(alarm.id, {
+      name: "Burn",
+      ut: 90_000,
+      gameEdits: 0,
+    });
+    await runFrom(session, UT_START + 4 * DT, UT_START + 6 * DT);
+    expect(session.armOf(alarm.id)?.restored).toBe(true);
+    svc.deleteAlarm(alarm.id);
+    session.reconnect();
+    await runFrom(session, UT_START + 6 * DT, UT_START + 10 * DT);
+
+    expect(svc.snapshot().alarms).toEqual([]);
+    expect(session.armed()).toEqual([]);
+    svc.dispose();
+  });
+
   it("stamps an alarm made in a later save with that save", async () => {
     const session = startSession(OWLT);
     session.emitAt(UT_START);

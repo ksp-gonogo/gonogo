@@ -297,6 +297,8 @@ export class ScetAlarmBridge {
 
   /** The dismissed alarms a load has put back on the roster since, that this list did not take back. */
   private readonly broughtBack = new Set<string>();
+  /** The ids the last roster frame held as put back by a load and still to fire. */
+  private restoredToFire: ReadonlySet<string> = new Set();
   private disposed = false;
 
   constructor(ctx: ScetAlarmBridgeContext) {
@@ -845,12 +847,17 @@ export class ScetAlarmBridge {
       const edited = this.editsMadeInGame();
       if (edited.length > 0) this.ctx.onEditedInGame(edited);
       const restored = readRestoredIds(payload);
-      const toFire = this.rosterAlarms.filter(
-        (row) => row.state === "armed" && restored.has(row.id),
+      const toFire = new Set(
+        this.rosterAlarms
+          .filter((row) => row.state === "armed" && restored.has(row.id))
+          .map((row) => row.id),
       );
-      if (toFire.length > 0) {
-        this.ctx.onRestored(new Set(toFire.map((row) => row.id)));
-      }
+      /* Only a row a load has just put back: one already read as restored can be deleted here before its disarm lands. */
+      const arrived = new Set(
+        [...toFire].filter((id) => !this.restoredToFire.has(id)),
+      );
+      this.restoredToFire = toFire;
+      if (arrived.size > 0) this.ctx.onRestored(arrived);
       const ours = new Set(this.ctx.getAlarms().map((alarm) => alarm.id));
       for (const id of restored) {
         if (this.dismissed.has(id) && !ours.has(id)) this.broughtBack.add(id);
