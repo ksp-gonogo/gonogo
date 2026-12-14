@@ -552,6 +552,8 @@ function startSession(owlt: number): ModStandIn {
     },
     restoreArm(id, ut) {
       fired.delete(id);
+      cancelled.delete(id);
+      deletedInGame.delete(id);
       conditions.set(id, {
         restored: true,
         name: id,
@@ -1008,10 +1010,21 @@ describe("SCET alarms", () => {
     svc.dispose();
   });
 
-  it.each([
-    ["on the same page", false],
-    ["after a page reload", true],
-  ])("takes a deleted alarm back as its own when a quickload restores it, %s", async (_, reload) => {
+  const removals: Record<
+    string,
+    (svc: AlarmHostService, session: ModStandIn, id: string) => void
+  > = {
+    "deleted here": (svc, _, id) => svc.deleteAlarm(id),
+    "cancelled by a craft switch": (_, session) => session.switchCraft(),
+    "deleted in the game's clock": (_, session, id) => session.deleteInGame(id),
+  };
+
+  it.each(
+    Object.keys(removals).flatMap((removal) => [
+      [removal, "on the same page", false] as const,
+      [removal, "after a page reload", true] as const,
+    ]),
+  )("takes back as its own an alarm %s that a quickload restores, %s", async (removal, _, reload) => {
     const session = startSession(OWLT);
     session.emitAt(UT_START);
     const storage = memoryStorage();
@@ -1028,7 +1041,7 @@ describe("SCET alarms", () => {
       trigger: { kind: "time", ut: UT_START + 12 * DT, leadSeconds: 1 },
     });
     await run(session, UT_START + 4 * DT);
-    svc.deleteAlarm(alarm.id);
+    removals[removal](svc, session, alarm.id);
     await runFrom(session, UT_START + 4 * DT, UT_START + 8 * DT);
     expect(svc.snapshot().alarms).toEqual([]);
     expect(session.armed()).toEqual([]);

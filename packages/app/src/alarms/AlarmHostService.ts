@@ -213,7 +213,7 @@ export class AlarmHostService {
   /** The save each craft's plan was last synced for, by vessel id. */
   private readonly planSaves = new Map<string, string>();
   private alarmStore: LocalStorageStore<Alarm[]>;
-  /** The alarms this list acknowledged or deleted, kept for a load that brings one back still to fire. */
+  /** The alarms that left this list by acknowledgement, deletion or cancellation, kept for a load that brings one back still to fire. */
   private removedStore: LocalStorageStore<Alarm[]>;
   private warpPlanner: AlarmWarpPlanner;
   private warp: WarpControl;
@@ -845,8 +845,8 @@ export class AlarmHostService {
   }
 
   /**
-   * Put back on the list, pending, each acknowledged or deleted alarm a load
-   * holds still to fire. Its row is on the roster again, and without this it
+   * Put back on the list, pending, each alarm kept by {@link keepRemoved}
+   * that a load holds still to fire. Its row is on the roster again, and without this it
    * reads as another screen's.
    */
   private takeBackRemoved(ids: ReadonlySet<string>): void {
@@ -1066,10 +1066,7 @@ export class AlarmHostService {
   private onScetDeletedInGame(ids: readonly string[]): void {
     const deleted = new Set(ids);
     if (!this.alarms.some((a) => deleted.has(a.id))) return;
-    for (const alarm of this.alarms) {
-      if (deleted.has(alarm.id)) this.forgetAlarm(alarm.id);
-    }
-    this.alarms = this.alarms.filter((a) => !deleted.has(a.id));
+    this.removeByMod(deleted);
     this.persist();
     this.emit();
   }
@@ -1107,15 +1104,23 @@ export class AlarmHostService {
    */
   private onScetCancelled(ids: readonly string[]): void {
     const cancelled = new Set(ids);
-    const kept = this.alarms.filter((a) => !cancelled.has(a.id));
-    if (kept.length === this.alarms.length) return;
-    for (const alarm of this.alarms) {
-      if (cancelled.has(alarm.id)) this.forgetAlarm(alarm.id);
-    }
-    this.cancelledUnacknowledged += this.alarms.length - kept.length;
-    this.alarms = kept;
+    const removed = this.removeByMod(cancelled);
+    if (removed === 0) return;
+    this.cancelledUnacknowledged += removed;
     this.persist();
     this.emit();
+  }
+
+  /** Take off the list the alarms the mod removed, returning how many there were. */
+  private removeByMod(ids: ReadonlySet<string>): number {
+    const leaving = this.alarms.filter((a) => ids.has(a.id));
+    for (const alarm of leaving) {
+      /* A plan step's alarm comes and goes with its plan, which makes its own again. */
+      if (!alarm.owner) this.keepRemoved(alarm);
+      this.forgetAlarm(alarm.id);
+    }
+    this.alarms = this.alarms.filter((a) => !ids.has(a.id));
+    return leaving.length;
   }
 
   // ── Tick loop ─────────────────────────────────────────────────────────
