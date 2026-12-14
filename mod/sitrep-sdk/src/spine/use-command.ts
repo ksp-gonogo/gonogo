@@ -48,8 +48,7 @@ import type { RailTags } from "../rail-tags";
 import { railTagsForCommand } from "../rail-tags";
 import { type Reading, readingOf } from "../reading";
 import type { Value } from "../unit-system";
-import { isUnit } from "../unit-system/guards";
-import { isValue, value } from "../unit-system/value";
+import { value } from "../unit-system/value";
 import {
   arrivalUtAfter,
   arrivalUtOf,
@@ -81,6 +80,7 @@ import {
   NO_OUTCOMES,
 } from "./command-outcomes";
 import { JOURNEY_TOPIC, readJourney } from "./comms-journey";
+import { ROUTE_TOPIC, readRouteRows } from "./comms-route";
 import {
   type CommsLinkLike,
   ConnectivityHistory,
@@ -109,19 +109,17 @@ import {
   resolveTracked,
   type TrackedConfirmation,
 } from "./resolve-tracked";
-import type { SendStatus } from "./send-status";
 import {
-  useSampleTick,
-  useSendStatus,
-  useSteppedLatestValue,
-  useStreamState,
-} from "./stepped-reads";
+  readNextLossUt,
+  type SendStatus,
+  sendStatusFromRoutes,
+} from "./send-status";
 import {
   type CommandTarget,
   commandTargetOf,
   UPLINK_DELAYS_TOPIC,
 } from "./uplink-delays";
-import { useLatestValue } from "./use-stream";
+import { useLatestValue, useStream } from "./use-stream";
 import { useStreamConnected } from "./use-stream-connected";
 import { META_VANTAGE } from "./vantage";
 
@@ -265,10 +263,6 @@ export interface UseCommandResult<Args = unknown, Reply = AnyCommandReply> {
    * delay to some other target. A 0 says the command arrives now, which for a
    * target nothing can reach is the one wrong answer that reads as everything
    * being fine.
-   *
-   * The handle is handed back again when this figure moves by a millisecond,
-   * so between two renders it can be up to a millisecond old. A command reads
-   * the exact delay when it is sent.
    */
   effectiveDelaySeconds: number | null;
   /**
@@ -294,11 +288,6 @@ export interface UseCommandResult<Args = unknown, Reply = AnyCommandReply> {
    * a stated time, or has no route. An advisory, never a gate: it does not
    * decide whether {@link UseCommandResult.dangerouslySendWithoutInput} dispatches. `undefined` for an instant command
    * and while no route is known for the sending centre.
-   *
-   * The handle is handed back again when the status changes what it says: its
-   * contact state, a countdown by a whole second, its signal delay by a
-   * millisecond, or the times of a held order. For an order that goes at once,
-   * `arrivesUt` is the arrival of an order sent when the status last changed.
    */
   sendStatus: SendStatus | undefined;
   /**
@@ -730,7 +719,7 @@ export function useCommand(
         ? undefined
         : isInstantRef.current || toActiveVesselRef.current
           ? arrivalUtOf(clock, !isInstantRef.current)
-          : arrivalUtAfter(clock, exactDelayRef.current());
+          : arrivalUtAfter(clock, effectiveDelayRef.current);
       return arrivesTooLate(command, args, arrivalUt)
         ? {
             command,
@@ -882,22 +871,14 @@ export function useCommand(
   );
 
   const connectivity = useActiveCraftLink();
-  /* Each delay read renders this hook again when its figure moves by a millisecond, and a press reads the exact figure. */
-  const commsDelay = commsDelayOf(useSteppedLatestValue("comms.delay"));
-  const commsDelayReading = useStreamState<CommsDelayLike>("comms.delay");
-  const uplinkDelays = useSteppedLatestValue(UPLINK_DELAYS_TOPIC);
-  const uplinkDelaysReading = useStreamState<unknown>(UPLINK_DELAYS_TOPIC);
+  const commsDelay = useLatestValue<CommsDelayLike>("comms.delay");
+  const commsDelayReading = useStream<CommsDelayLike>("comms.delay");
+  const uplinkDelays = useLatestValue<unknown>(UPLINK_DELAYS_TOPIC);
+  const uplinkDelaysReading = useStream<unknown>(UPLINK_DELAYS_TOPIC);
   const delayAuthority = useDelayAuthorityOptional();
   // Read only so a change of centre row or of craft re-renders the figure the authority holds.
-  useSteppedLatestValue(CENTRE_DELAY_TOPIC);
-  useSteppedLatestValue(IDENTITY_TOPIC);
-  /* A command on its way is judged against the clock, so the hook keeps to every delay sample while one is. */
-  useSampleTick(
-    "comms.delay",
-    dispatchedIds.length > 0 ||
-      (queue?.pending?.length ?? 0) > 0 ||
-      centreMemoryRef.current.entries.size > 0,
-  );
+  useLatestValue<unknown>(CENTRE_DELAY_TOPIC);
+  useLatestValue<unknown>(IDENTITY_TOPIC);
 
   /*
    * The delay display + effective delay this command hands to `<CommandDelay>`.
@@ -958,36 +939,22 @@ export function useCommand(
       ? delayAuthority.commandDelaySeconds(sentFrom)
       : liveOneWaySeconds(commsDelay),
   );
-  const exactDelayRef = useRef<() => number | null>(() => null);
-  exactDelayRef.current = () =>
-    delayToTarget(
-      isInstant,
-      isInstant
-        ? null
-        : commandTargetOf(
-            client?.getValue(UPLINK_DELAYS_TOPIC),
-            command,
-            sentFrom,
-          ),
-      () =>
-        delayAuthority
-          ? delayAuthority.commandDelaySeconds(sentFrom)
-          : liveOneWaySeconds(commsDelayOf(client?.getValue("comms.delay"))),
-    );
+  const effectiveDelayRef = useRef(effectiveDelaySeconds);
+  effectiveDelayRef.current = effectiveDelaySeconds;
   let delayReading: Reading<Value<"s">> | null = null;
   if (!isInstant && effectiveDelaySeconds !== null) {
     const figure = () => value("s", Math.max(0, effectiveDelaySeconds));
     if (
       toActiveVessel &&
-      (commsDelayReading?.state === "observed" ||
-        commsDelayReading?.state === "held")
+      (commsDelayReading.state === "observed" ||
+        commsDelayReading.state === "held")
     ) {
       delayReading = readingOf(commsDelayReading, figure);
     }
     if (
       !toActiveVessel &&
-      (uplinkDelaysReading?.state === "observed" ||
-        uplinkDelaysReading?.state === "held")
+      (uplinkDelaysReading.state === "observed" ||
+        uplinkDelaysReading.state === "held")
     ) {
       delayReading = readingOf(uplinkDelaysReading, figure);
     }
@@ -1025,7 +992,16 @@ export function useCommand(
   // Before any sample the estimate is a stand-in 0, which is no time to date an outcome against.
   const clockSampled =
     store !== undefined && Number.isFinite(store.clock.confirmedEdgeUt());
-  const sendStatus = useSendStatus(isInstant, vantage);
+  const routePayload = useLatestValue<unknown>(ROUTE_TOPIC);
+  const nextLossPayload = useLatestValue<unknown>("comms.nextLoss");
+  const sendStatus = isInstant
+    ? undefined
+    : sendStatusFromRoutes(
+        readRouteRows(routePayload),
+        nowUt,
+        vantage,
+        readNextLossUt(nextLossPayload),
+      );
 
   /* The history is of one craft's link, so it starts again when another craft becomes active. */
   if (
@@ -1551,7 +1527,7 @@ export function useCommand(
           ? undefined
           : isInstantRef.current || toActiveVesselRef.current
             ? arrivalUtOf(clock, !isInstantRef.current)
-            : arrivalUtAfter(clock, exactDelayRef.current());
+            : arrivalUtAfter(clock, effectiveDelayRef.current);
         if (arrivesTooLate(command, args, arrivalUt)) {
           return refuseLocally(
             { errorCode: LATE_ARRIVAL_ERROR_CODE, detail: LATE_ARRIVAL_DETAIL },
@@ -1643,15 +1619,6 @@ export function useCommand(
 }
 
 /** 0 for an instant command, the target's own figure elsewhere, `activeVessel()` for the active craft, and `null` for a target nobody has placed. */
-/** A `comms.delay` payload as the delay it states, with anything but a duration read as no path; `undefined` before any payload. */
-function commsDelayOf(payload: unknown): CommsDelayLike | undefined {
-  if (typeof payload !== "object" || payload === null) return undefined;
-  const stated = "oneWaySeconds" in payload ? payload.oneWaySeconds : null;
-  return {
-    oneWaySeconds: isValue(stated) && isUnit(stated, "s") ? stated : null,
-  };
-}
-
 function delayToTarget(
   isInstant: boolean,
   target: CommandTarget | null,

@@ -2512,10 +2512,6 @@ export interface UseCommandResult<Args = unknown, Reply = AnyCommandReply> {
    * or one sent with the `"meta"` vantage. `null` when no delay can be measured, such as when
    * there is no path to the craft or no `comms.delay` reading yet: never `0`
    * for those. {@link UseCommandResult.delayMode} says which.
-   *
-   * The handle is handed back again when this figure moves by a millisecond,
-   * so between two renders it can be up to a millisecond old. A command reads
-   * the exact delay when it is sent.
    */
   effectiveDelaySeconds: number | null;
   /**
@@ -2537,11 +2533,6 @@ export interface UseCommandResult<Args = unknown, Reply = AnyCommandReply> {
    * a stated time, or has no route. Never blocks `send`. `undefined` for a
    * command that arrives at once, and while no route is known for the sending
    * centre. {@link Button} writes it in its tooltip on every control.
-   *
-   * The handle is handed back again when the status changes what it says: its
-   * contact state, a countdown by a whole second, its signal delay by a
-   * millisecond, or the times of a held order. For an order that goes at once,
-   * `arrivesUt` is the arrival of an order sent when the status last changed.
    */
   sendStatus: SendStatus | undefined;
   /**

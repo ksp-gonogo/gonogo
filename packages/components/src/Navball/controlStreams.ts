@@ -4,10 +4,8 @@ import {
   getActiveTimelineEpoch,
   useCommand,
   useControlStream,
-  useFrameSelect,
   useLatestValue,
-  useTelemetryStoreOptional,
-  utNowOf,
+  useUtNow,
 } from "@ksp-gonogo/sitrep-client";
 import {
   type ValueCommandQueueLike,
@@ -71,30 +69,7 @@ export function useThrottleCommand(throttle: number | null): {
   const changedAtUtRef = useRef<number | null>(null);
   // The newest input the queue listed when this screen last set the throttle.
   const queuedAtChangeRef = useRef(Number.NEGATIVE_INFINITY);
-  const queue = useLatestValue<ValueCommandQueueLike>("system.uplink.pending");
-  const throttleQueued =
-    queue?.pending.some(
-      (entry) => entry.command === "vessel.control.setThrottle",
-    ) ?? false;
-  /*
-   * The clock decides two things here: how long this screen's own change
-   * counts as the newest, and which queued throttle the craft has reached.
-   * It is followed only while one of them is open, so a Navball with no
-   * throttle in flight does not render at the display's rate.
-   */
-  const ownWindowSecondsRef = useRef(IN_FLIGHT_SLACK_SECONDS);
-  // gonogo:reads none
-  const clock = useTelemetryStoreOptional()?.clock;
-  const followedUt = useFrameSelect((frameClock) => {
-    const utNow = utNowOf(frameClock);
-    const changedAtUt = changedAtUtRef.current;
-    const ownOpen =
-      changedAtUt !== null &&
-      utNow !== undefined &&
-      utNow - changedAtUt <= ownWindowSecondsRef.current;
-    return throttleQueued || ownOpen ? utNow : undefined;
-  });
-  const nowUt = followedUt ?? utNowOf(clock) ?? 0;
+  const nowUt = useUtNow() ?? 0;
   useEffect(() => {
     if (!throttleTouchedRef.current) setThrottleCmdState(throttle ?? 0);
   }, [throttle]);
@@ -158,16 +133,16 @@ export function useThrottleCommand(throttle: number | null): {
   ) {
     changedAtUtRef.current = null;
   }
-  const ownWindowSeconds = 2 * (oneWaySeconds ?? 0) + IN_FLIGHT_SLACK_SECONDS;
-  ownWindowSecondsRef.current = ownWindowSeconds;
   const ownInFlight =
     changedAtUtRef.current !== null &&
-    nowUt - changedAtUtRef.current <= ownWindowSeconds;
+    nowUt - changedAtUtRef.current <=
+      2 * (oneWaySeconds ?? 0) + IN_FLIGHT_SLACK_SECONDS;
   const throttleBase = ownInFlight
     ? throttleCmd
     : queued !== null
       ? queued.value
       : throttle;
+  const queue = useLatestValue<ValueCommandQueueLike>("system.uplink.pending");
   const { expected: throttleExpected } = valueCommandState(
     "vessel.control.setThrottle",
     {
@@ -183,8 +158,8 @@ export function useThrottleCommand(throttle: number | null): {
   );
   const baseRef = useRef(throttleBase);
   baseRef.current = throttleBase;
-  const clockRef = useRef(clock);
-  clockRef.current = clock;
+  const nowUtRef = useRef(nowUt);
+  nowUtRef.current = nowUt;
 
   const setThrottleCmd: ThrottleSetter = (next) => {
     // A step lands on a whole ten-thousandth, so ten 10% steps reach exactly full rather than a float's error short of it.
@@ -196,7 +171,7 @@ export function useThrottleCommand(throttle: number | null): {
     // The stream sends only a change, so the value it last sent, pressed again after another screen moved the craft, is sent on purpose.
     if (Math.abs(resolved - throttleCmdRef.current) <= SAME_THROTTLE) resend();
     throttleTouchedRef.current = true;
-    changedAtUtRef.current = utNowOf(clockRef.current) ?? 0;
+    changedAtUtRef.current = nowUtRef.current;
     queuedAtChangeRef.current =
       queuedRef.current?.atUt ?? Number.NEGATIVE_INFINITY;
     baseRef.current = resolved;
