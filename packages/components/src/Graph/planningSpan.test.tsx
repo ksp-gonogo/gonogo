@@ -48,6 +48,9 @@ function mount() {
   const config = {
     series: [{ id: "sma", key: "vessel.orbit.sma", axis: "auto" as const }],
     windowSec: 300,
+    thresholds: [
+      { id: "l", value: 679_900, axis: "primary" as const, label: "Ceiling" },
+    ],
   };
   const { container } = render(
     <fixture.Provider>
@@ -72,6 +75,11 @@ function cursorX(container: HTMLElement): number {
   const line = container.querySelector('[data-plot-layer="timeline-cursor"]');
   return Number(line?.getAttribute("x1") ?? Number.NaN);
 }
+
+const limitPassed = (container: HTMLElement) =>
+  container
+    .querySelector('[data-threshold-kind="limit"]')
+    ?.hasAttribute("data-threshold-passed");
 
 describe("Graph in Planning", () => {
   beforeEach(() => {
@@ -145,5 +153,42 @@ describe("Graph in Planning", () => {
     expect(
       container.querySelector('[data-plot-layer="timeline-cursor"]'),
     ).toBeNull();
+  });
+
+  it("colours a limit the flight passes partway and is back under by the end", async () => {
+    act(() =>
+      setModeLayer({
+        mode: "planning",
+        entry: 1,
+        modelled: true,
+        frames: [],
+        steps: [],
+      }),
+    );
+    const { fixture, container } = mount();
+
+    const at = planningAt(START);
+    act(() => {
+      fixture.emit("mode.state", at.state, at.meta);
+      fixture.emit("vessel.orbit", { sma: 679_400 }, { validAt: START });
+      fixture.emit("vessel.orbit", { sma: 680_000 }, { validAt: 1300 });
+      fixture.emit("vessel.orbit", { sma: 679_800 }, { validAt: END });
+    });
+
+    await waitFor(() => expect(traceXs(container)).toHaveLength(3));
+    expect(limitPassed(container)).toBe(true);
+  });
+
+  it("judges a limit by the newest point outside Planning", async () => {
+    const { fixture, container } = mount();
+
+    act(() => {
+      fixture.emit("vessel.orbit", { sma: 679_400 }, { validAt: START - 100 });
+      fixture.emit("vessel.orbit", { sma: 680_000 }, { validAt: START - 50 });
+      fixture.emit("vessel.orbit", { sma: 679_800 }, { validAt: START });
+    });
+
+    await waitFor(() => expect(traceXs(container)).toHaveLength(3));
+    expect(limitPassed(container)).toBe(false);
   });
 });

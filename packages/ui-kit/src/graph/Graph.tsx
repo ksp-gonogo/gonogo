@@ -73,6 +73,12 @@ export type GraphThreshold = {
       kind: "limit";
       /** The side of the line that is out of bounds: `above` for a ceiling, `below` for a floor. */
       bad: LimitSide;
+      /**
+       * Which plotted figures decide whether the limit reads as passed: the newest
+       * one (`"newest"`, when omitted), or any of them (`"any"`), for a trace such
+       * as a predicted flight whose newest figure is not the present.
+       */
+      judgedBy?: "newest" | "any";
     }
   | {
       /** A figure to reach, or the place something is now. */
@@ -239,7 +245,7 @@ function thresholdRuleOf(
     id: line.id ?? `threshold-${index}`,
     value: at,
     ...(line.kind === "limit"
-      ? { kind: line.kind, bad: line.bad }
+      ? { kind: line.kind, bad: line.bad, judgedBy: line.judgedBy }
       : { kind: line.kind }),
     axis: line.axis,
     // Drawn with the unit's symbol like every other figure on the chart, and read aloud with its word.

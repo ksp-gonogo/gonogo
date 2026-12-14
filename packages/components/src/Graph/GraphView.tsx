@@ -256,6 +256,12 @@ export function GraphView({
     return computeXDomain(xData.v as number[], referenceCurves ?? [], layers);
   }
   const xDomain = resolveXDomain();
+  /* A predicted flight has no present at its newest point, so passing a limit anywhere along it counts. */
+  const drawnThresholds = planning
+    ? thresholds?.map((line) =>
+        line.kind === "limit" ? { ...line, judgedBy: "any" as const } : line,
+      )
+    : thresholds;
   const drawnLayers: readonly PlotLayer[] | undefined = flight
     ? [
         ...layers,
@@ -386,7 +392,7 @@ export function GraphView({
         }
         yScalePrimary={config?.yScalePrimary}
         yScaleSecondary={config?.yScaleSecondary}
-        thresholds={thresholds}
+        thresholds={drawnThresholds}
         referenceCurves={referenceCurves}
         layers={drawnLayers}
         xKind={xIsTime ? "time" : "value"}

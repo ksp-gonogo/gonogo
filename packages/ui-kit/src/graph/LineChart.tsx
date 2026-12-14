@@ -192,6 +192,12 @@ export type ThresholdRule = ThresholdRuleBase &
         kind: "limit";
         /** The side of the line that is out of bounds. */
         bad: LimitSide;
+        /**
+         * Which plotted figures decide whether the limit reads as passed: the newest
+         * one (`"newest"`, when omitted), or any of them (`"any"`), for a trace such
+         * as a predicted flight whose newest figure is not the present.
+         */
+        judgedBy?: "newest" | "any";
       }
     | {
         /** A figure to reach, or the place something is now. */
@@ -1181,13 +1187,11 @@ export function LineChart({
       );
       const passed =
         t.kind === "limit"
-          ? // Where the figure stands now decides it, so one that has been past the limit for the whole window is past it.
+          ? // By default where the figure stands now decides it, so one that has been past the limit for the whole window is past it.
             traces.some((s) => {
               const finite = s.data.y.filter((y) => Number.isFinite(y));
-              return (
-                finite.length > 0 &&
-                isPast(finite[finite.length - 1], t.value, t.bad)
-              );
+              const judged = t.judgedBy === "any" ? finite : finite.slice(-1);
+              return judged.some((y) => isPast(y, t.value, t.bad));
             })
           : t.kind === "target" &&
             traces.some((s) => hasReached(s.data.y, t.value));

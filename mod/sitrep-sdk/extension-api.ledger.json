@@ -41263,6 +41263,10 @@
         "note": "Takes open and onOpenChange; printed as a retype because the parameter list gained two optional props, and every existing caller compiles unchanged"
       },
       {
+        "key": "ui-kit . GraphThreshold",
+        "note": "A limit gains the optional judgedBy; printed as a retype because the type is a union, and every existing caller compiles unchanged"
+      },
+      {
         "key": "ui-kit . KnownQuantityKind",
         "note": "Gains the frequency member for hertz; counted as a break because a union widens, but no reader branches on the union exhaustively"
       },
