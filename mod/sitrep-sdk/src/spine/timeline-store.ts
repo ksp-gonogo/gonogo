@@ -1449,11 +1449,12 @@ export class TimelineStore {
       this.lanes.clear();
       this.declaredKinds = readDeclaredSampleKinds(point.payload);
     }
+    /* A recorded sample can arrive after live ones delivered later than it, so like a replayed one it never takes the clock back. */
     this.clock.observeSample(
       point.validAt,
       point.meta.deliveredAt,
       point.epoch,
-      options.replayed === true,
+      options.replayed === true || point.meta.staleness === Staleness.Recorded,
     );
     if (this.gameRunning && !options.replayed) {
       const ut = this.clock.utNowEstimate();

@@ -14111,15 +14111,6 @@ namespace Sitrep.Host
                         PerfTelemetry.RecordFrameBytes(topic, bytes.Length);
                     }
 
-                    // A replayed sample rides the FIFO lane whatever the channel
-                    // declared, because the declaration is about LIVE state and
-                    // this is history. LossyLatest is correct for a state topic
-                    // in flight: only the newest reading matters, so the outbox
-                    // coalescing per topic loses nothing. A blackout dump is the
-                    // exact opposite shape, many readings each meaningful and
-                    // none superseded, so coalescing it deletes the outage window
-                    // one layer below the gate that just took care to keep it.
-                    // Measured: a 1200-sample dump arrived as 242 frames.
                     /*
                      * A withdrawal, a frame saying the Topic holds no reading, rides the
                      * same lane. Coalescing keeps the frame that was queued last, and a
@@ -14136,13 +14127,25 @@ namespace Sitrep.Host
                      * across the hole. The reading still queued ahead of it moves to
                      * the same lane first, which keeps the two in the order they were made.
                      */
+                    /*
+                     * A recorded reading of a state Topic is history, which the
+                     * declared delivery does not describe: LossyLatest is about the
+                     * newest reading, and a blackout dump is many readings none of
+                     * which supersedes another, so none may be coalesced away. The
+                     * client files each by its own time, so they go behind the live
+                     * readings and not ahead of them.
+                     */
+                    if (delivery != Delivery.ReliableOrdered && streamData.Meta.Staleness == Staleness.Recorded)
+                    {
+                        session.Outbox.PublishHistory(bytes, topic);
+                        return;
+                    }
                     var statesAGap = streamData.Meta.GapSinceUt != null;
                     if (statesAGap)
                     {
                         session.Outbox.KeepQueuedFrame(topic);
                     }
                     if (delivery == Delivery.ReliableOrdered
-                        || streamData.Meta.Staleness == Staleness.Recorded
                         || streamData.Payload == null
                         || statesAGap)
                     {
@@ -15680,6 +15683,9 @@ namespace Sitrep.Host
         private readonly LinkedList<ReliableFrame> _waiting = new LinkedList<ReliableFrame>();
         private volatile int _waitingCount;
 
+        /* Recorded frames still to send, oldest first. Guarded by _bulkLock. */
+        private readonly LinkedList<KeyValuePair<string, byte[]>> _history = new LinkedList<KeyValuePair<string, byte[]>>();
+
         /* Reliable frames still queued, per topic. A lossy-latest frame for a topic
            waits while any is, so it never overtakes an earlier frame of its own
            topic that is held up behind a large one. */
@@ -15700,7 +15706,7 @@ namespace Sitrep.Host
         private ReliableFrame? _splitting;
         private int _splitOffset;
 
-        /* Pump-thread only: whether the frame being sent in parts came from the bulk lane, which reliable frames small enough to go whole do not wait for. */
+        /* Pump-thread only: whether the frame being sent in parts came from the bulk or history lane, which reliable frames small enough to go whole do not wait for. */
         private bool _splittingBulk;
 
         public ChannelOutbox(ITransportConnection connection)
@@ -15802,6 +15808,22 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// Courier-thread-only: enqueue a recorded sample of <paramref name="topic"/>,
+        /// one released after the time it describes. It is never dropped or
+        /// coalesced and is sent in order, and live frames do not wait for it: each
+        /// time the socket has written everything it was given, it takes the live
+        /// frames first and then at most <see cref="LargeFrameBytes"/> of these.
+        /// </summary>
+        public void PublishHistory(byte[] payload, string topic)
+        {
+            lock (_bulkLock)
+            {
+                _history.AddLast(new KeyValuePair<string, byte[]>(topic, payload));
+            }
+            _signal.Release();
+        }
+
+        /// <summary>
         /// Courier-thread-only: enqueue a large frame that must arrive but may
         /// wait, such as a body's surface map. Never dropped or coalesced, sent in
         /// order, and each handed to the socket only once it has written
@@ -15832,16 +15854,22 @@ namespace Sitrep.Host
             _latestByTopic.TryRemove(topic, out _);
             lock (_bulkLock)
             {
-                var node = _bulk.First;
-                while (node != null)
+                RemoveTopic(_bulk, topic);
+                RemoveTopic(_history, topic);
+            }
+        }
+
+        private static void RemoveTopic(LinkedList<KeyValuePair<string, byte[]>> queue, string topic)
+        {
+            var node = queue.First;
+            while (node != null)
+            {
+                var next = node.Next;
+                if (node.Value.Key == topic)
                 {
-                    var next = node.Next;
-                    if (node.Value.Key == topic)
-                    {
-                        _bulk.Remove(node);
-                    }
-                    node = next;
+                    queue.Remove(node);
                 }
+                node = next;
             }
         }
 
@@ -15872,7 +15900,7 @@ namespace Sitrep.Host
         }
 
         /// <summary>Test-only: whether any frame, lossy-latest or reliable, is still waiting for the pump to hand it to the socket.</summary>
-        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty || _waitingCount > 0 || !_control.IsEmpty || _splitting != null || HasBulk;
+        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty || _waitingCount > 0 || !_control.IsEmpty || _splitting != null || HasBulk || HasHistory;
 
         private bool HasBulk
         {
@@ -15885,18 +15913,58 @@ namespace Sitrep.Host
             }
         }
 
-        private byte[]? TakeBulk()
+        private bool HasHistory
+        {
+            get
+            {
+                lock (_bulkLock)
+                {
+                    return _history.Count > 0;
+                }
+            }
+        }
+
+        private byte[]? TakeBulk() => TakeFirst(_bulk);
+
+        private byte[]? TakeFirst(LinkedList<KeyValuePair<string, byte[]>> queue)
         {
             lock (_bulkLock)
             {
-                var first = _bulk.First;
+                var first = queue.First;
                 if (first == null)
                 {
                     return null;
                 }
-                _bulk.RemoveFirst();
+                queue.RemoveFirst();
                 return first.Value.Value;
             }
+        }
+
+        /// <summary>
+        /// Sends recorded frames, oldest first, until about one large frame's worth
+        /// has gone. A frame larger than that starts going in parts to a client
+        /// that joins them.
+        /// </summary>
+        private void SendHistory()
+        {
+            var sent = 0;
+            while (sent < LargeFrameBytes && TakeFirst(_history) is { } frame)
+            {
+                if (_joinsParts && frame.Length > LargeFrameBytes)
+                {
+                    SplitAside(frame);
+                    return;
+                }
+                _connection.TrySend(new ArraySegment<byte>(frame), SendClass.Response);
+                sent += frame.Length;
+            }
+        }
+
+        private void SplitAside(byte[] frame)
+        {
+            _splitting = new ReliableFrame(frame, null);
+            _splitOffset = 0;
+            _splittingBulk = true;
         }
 
         private bool SocketIsBusy => !_stopping && _connection.IsBusy;
@@ -15907,7 +15975,7 @@ namespace Sitrep.Host
             {
                 _signal.Wait(PollInterval);
 
-                if (_stopping && _reliable.IsEmpty && _waitingCount == 0 && _control.IsEmpty && _splitting == null && _latestByTopic.IsEmpty && !HasBulk)
+                if (_stopping && _reliable.IsEmpty && _waitingCount == 0 && _control.IsEmpty && _splitting == null && _latestByTopic.IsEmpty && !HasBulk && !HasHistory)
                 {
                     return;
                 }
@@ -15955,6 +16023,13 @@ namespace Sitrep.Host
                     continue;
                 }
 
+                SendHistory();
+                if (_splitting != null)
+                {
+                    _signal.Release();
+                    continue;
+                }
+
                 /* One large frame per pass, and only to a socket that had written everything it was given. */
                 var bulk = TakeBulk();
                 if (bulk == null)
@@ -15963,9 +16038,7 @@ namespace Sitrep.Host
                 }
                 if (_joinsParts && bulk.Length > LargeFrameBytes)
                 {
-                    _splitting = new ReliableFrame(bulk, null);
-                    _splitOffset = 0;
-                    _splittingBulk = true;
+                    SplitAside(bulk);
                 }
                 else
                 {

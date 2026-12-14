@@ -67,3 +67,35 @@ describe("the heartbeat behind a live reading", () => {
     expect(store.sampleStatus(topic, token)).toBe("held");
   });
 });
+
+/**
+ * The mod sends a blackout's recording behind the live readings, so recorded
+ * samples delivered earlier than the newest live one arrive after it.
+ */
+describe("the game clock and recorded samples arriving late", () => {
+  it("is not taken back to an earlier delivery", () => {
+    let wall = 0;
+    const clock = new ViewClock({
+      nowWall: () => wall,
+      warpRate: () => 1,
+      delaySeconds: () => 0,
+    });
+    const store = new TimelineStore(clock);
+
+    store.ingest("vessel.flight", {
+      validAt: 100,
+      payload: { altitudeAsl: 1 },
+      meta: meta(100, 100, Staleness.Fresh),
+      epoch: 0,
+    });
+    wall = 1_000;
+    store.ingest("vessel.flight", {
+      validAt: 40,
+      payload: { altitudeAsl: 2 },
+      meta: meta(40, 60, Staleness.Recorded),
+      epoch: 0,
+    });
+
+    expect(clock.utNowEstimate()).toBeGreaterThanOrEqual(100);
+  });
+});

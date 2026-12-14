@@ -289,6 +289,58 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void LiveReadingsAndAnswersDoNotWaitForRecordedHistory()
+        {
+            var link = new SlowLink(BytesPerSecond, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                for (var i = 0; i < 20; i++)
+                {
+                    outbox.PublishHistory(Reply('p', 92 * 1024), "vessel.parts");
+                    outbox.PublishHistory(Encoding.UTF8.GetBytes("old-flight-" + i), "vessel.flight");
+                }
+                link.WaitForWriteStarted();
+                outbox.PublishTelemetry("vessel.flight", Encoding.UTF8.GetBytes("live-flight"));
+                outbox.PublishReliable(Encoding.UTF8.GetBytes("gap-comms"), "vessel.comms");
+                outbox.PublishAnswer(Encoding.UTF8.GetBytes("answer"));
+
+                var frames = link.WaitForFrames(43).Select(Label).ToList();
+                var lastLive = new[] { "live-flight", "gap-comms", "answer" }.Max(frames.IndexOf);
+                Assert.True(lastLive < 6, "a live frame waited behind " + lastLive + " others");
+                Assert.Equal(Enumerable.Range(0, 20).Select(i => "old-flight-" + i), frames.Where(frame => frame.StartsWith("old-", StringComparison.Ordinal)));
+                Assert.Equal(20, frames.Count(frame => frame == "p"));
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
+        public void ClearingATopicDropsItsRecordedHistory()
+        {
+            var link = new SlowLink(BytesPerSecond, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishReliable(Reply('a', FiveMegabytes));
+                link.WaitForWriteStarted();
+                outbox.PublishHistory(Encoding.UTF8.GetBytes("old-flight"), "vessel.flight");
+                outbox.PublishHistory(Encoding.UTF8.GetBytes("old-comms"), "vessel.comms");
+                outbox.ClearTopic("vessel.flight");
+
+                var frames = link.WaitForFrames(2).Select(Label).ToList();
+                Assert.Equal(new[] { "a", "old-comms" }, frames);
+                Assert.False(outbox.HasQueuedFrames);
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
         public void ABodyMapGoesWholeToAClientThatTakesFramesWhole()
         {
             var link = new SlowLink(BytesPerSecond, "/");
@@ -319,6 +371,9 @@ namespace Sitrep.Host.Tests
         }
 
         private static byte[] Reply(char fill, int length) => Enumerable.Repeat((byte)fill, length).ToArray();
+
+        /// <summary>A short frame's text, or the byte a large one is filled with.</summary>
+        private static string Label(Frame frame) => frame.Bytes.Length > 100 ? ((char)frame.Bytes[0]).ToString() : frame.Text;
 
         private sealed class Frame
         {
