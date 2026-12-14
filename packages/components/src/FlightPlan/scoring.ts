@@ -57,8 +57,6 @@ export interface PlanProgress {
   notKnown?: ReadonlySet<string>;
   /** Along a predicted run, the steps the plan has come to that the run does not fly. */
   notFlown?: ReadonlySet<string>;
-  /** The steps among `notFlown` that a predicted run ended without reaching. */
-  notReached?: ReadonlySet<string>;
   /** True when the flight has been watched since the pad, so its first step started at lift-off. */
   fromPad?: boolean;
   /** The mission time the plan became active on a craft first seen already flying, which its first step starts at. Absent for one seen on the pad, or not known. */
@@ -105,8 +103,6 @@ export interface ScoredStep {
   late?: boolean;
   /** True for a step the plan has come to along a predicted run that does not fly it. */
   notFlown?: true;
-  /** Set beside `notFlown` where the predicted run ended without reaching the step. */
-  notReached?: true;
   /** True when the prediction does not know whether the step is met. */
   unknown?: true;
   /** True for a step the flight has got to and cannot tell the end of, such as a script's, which the plan is flown past without a verdict. */
@@ -556,13 +552,7 @@ export function scorePlan(
   return {
     steps: steps.map((s, i) => {
       const flown = progress.notFlown?.has(s.step.id)
-        ? {
-            ...s,
-            notFlown: true as const,
-            ...(progress.notReached?.has(s.step.id)
-              ? { notReached: true as const }
-              : {}),
-          }
+        ? { ...s, notFlown: true as const }
         : s;
       return lacking && i === current ? { ...flown, short: lacking } : flown;
     }),

@@ -133,35 +133,23 @@ export function usePlanScore(
   }
   /*
    * A step naming a body the pilot does not know is not flown, so it has no
-   * verdict and neither has the plan. Nor has a step the prediction never flew,
-   * or one added since the prediction on show was flown, while the next one is.
+   * verdict and neither has the plan. Nor has a step added since the
+   * prediction on show was flown, while the next one is.
    */
   const shown =
     (simulating || outOfDate) && flownFor ? new Set(flownFor) : undefined;
   const notFlown = new Set(
     plan.steps.flatMap((s) =>
-      unknownBodyOf(s, bodies) ||
-      (shown && !shown.has(s.id)) ||
-      (predicted && unflown.includes(s.id))
-        ? [s.id]
-        : [],
+      unknownBodyOf(s, bodies) || (shown && !shown.has(s.id)) ? [s.id] : [],
     ),
-  );
-  /* A step naming an unknown body stays not known: that is why it was not flown. */
-  const notReached = new Set(
-    predicted
-      ? plan.steps.flatMap((s) =>
-          unflown.includes(s.id) && !unknownBodyOf(s, bodies) ? [s.id] : [],
-        )
-      : [],
   );
   const forecast = scorePlan(
     plan,
     pad,
-    notFlown.size > 0 ? { ...NOT_FLOWN, notFlown, notReached } : NOT_FLOWN,
+    notFlown.size > 0 ? { ...NOT_FLOWN, notFlown } : NOT_FLOWN,
     flown,
     true,
-    notFlown.size > 0,
+    (predicted && unflown) || notFlown.size > 0,
     predicted ? reachedBeforeRefusal : undefined,
   );
   const now = scorePlan(plan, live, progress);

@@ -50,7 +50,6 @@ import {
   controlLossLabel,
   forecastDvDetail,
   NOT_KNOWN_BADGE,
-  NOT_REACHED_BADGE,
   OUT_OF_DATE,
   planningBadge,
   planVerdict,
@@ -493,11 +492,9 @@ function FlightPlanSectionBody({
                           label: s.flagged ? "Off plan" : "On plan",
                           tone: (s.flagged ? "caution" : "go") as Tone,
                         }
-                  : s.notReached
-                    ? { ...NOT_REACHED_BADGE, figure: undefined }
-                    : s.notFlown || s.endNotKnown
-                      ? { ...NOT_KNOWN_BADGE, figure: undefined }
-                      : stepBadge(s.status);
+                  : s.notFlown || s.endNotKnown
+                    ? { ...NOT_KNOWN_BADGE, figure: undefined }
+                    : stepBadge(s.status);
               return (
                 <Grid
                   cols="auto auto 1fr auto auto"

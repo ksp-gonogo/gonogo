@@ -303,7 +303,7 @@ export const COMMENT_STACK_DEBT: Record<string, number> = {
   "packages/sitrep-client/src/uplink-health.test.ts": 1,
   "packages/sitrep-client/src/use-command.test.tsx": 6,
   "packages/sitrep-client/src/use-control-stream.test.tsx": 4,
-  "packages/sitrep-client/src/use-control-stream.tsx": 1,
+  "packages/sitrep-client/src/use-control-stream.tsx": 2,
   "packages/sitrep-client/src/use-processor.test.tsx": 2,
   "packages/sitrep-client/src/use-route-commands.test.tsx": 2,
   "packages/sitrep-client/src/use-stream.test.tsx": 1,

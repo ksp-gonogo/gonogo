@@ -6,7 +6,7 @@ import {
   railTagsForControlAxis,
 } from "@ksp-gonogo/sitrep-sdk";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useTelemetryStoreOptional } from "./context";
+import { useUtNow } from "./context";
 import {
   type ControlRange,
   type ControlSample,
@@ -19,7 +19,6 @@ import {
 } from "./control-stream-model";
 import { useOwnCraftVantage } from "./own-craft-vantage";
 import { useCommand } from "./use-command";
-import { useFrameSelect, utNowOf } from "./use-frame-select";
 import { useLatestValue } from "./use-stream";
 
 /**
@@ -234,6 +233,10 @@ export function useControlStream(
   const readback = useLatestValue<Record<string, unknown>>(
     channel?.readTopic ?? "",
   );
+  // `useUtNow` is `undefined` before a `TelemetryProvider`/clock exists; 0
+  // is the same "not synced yet" seed `useCommand` falls back to for the
+  // same reason.
+  const nowUt = useUtNow() ?? 0;
   const queue = useLatestValue<PendingQueueLike>("system.uplink.pending");
   const queuedRef = useRef<LoggedSample | null>(null);
   const queued = latestQueuedInput(queue, channel?.writeCommand ?? "");
@@ -267,33 +270,16 @@ export function useControlStream(
     ? 0
     : (commsDelay?.oneWaySeconds?.magnitude ?? null);
 
-  /*
-   * The strip is the only thing here drawn against the clock, and it is drawn
-   * only over a delay long enough to show an input in transit. Without one the
-   * clock is read where a sample is stamped and never followed, so a control
-   * with no strip does not render at the display's rate.
-   */
-  const stripDrawn =
-    oneWaySeconds !== null && oneWaySeconds >= MIN_DELAY_SECONDS;
-  // gonogo:reads none
-  const clock = useTelemetryStoreOptional()?.clock;
-  const followedUt = useFrameSelect((frameClock) =>
-    stripDrawn ? utNowOf(frameClock) : undefined,
-  );
-  // 0 before a clock exists, the same "not synced yet" seed `useCommand` falls back to.
-  const nowUt = followedUt ?? utNowOf(clock) ?? 0;
-
   const commandRing = useRef<LoggedSample[]>([]);
   const readbackRing = useRef<LoggedSample[]>([]);
   const valueRef = useRef(value);
   valueRef.current = value;
-  const clockRef = useRef(clock);
-  clockRef.current = clock;
+  const nowUtRef = useRef(nowUt);
+  nowUtRef.current = nowUt;
   // When this screen last moved the value, so an input queued from elsewhere after it wins the strip.
   const changedAtUtRef = useRef<number | null>(null);
   useEffect(() => {
-    changedAtUtRef.current =
-      value === null ? null : (utNowOf(clockRef.current) ?? 0);
+    changedAtUtRef.current = value === null ? null : nowUtRef.current;
   }, [value]);
   /*
    * The newest input seen queued by anyone at this centre, kept after it
@@ -330,7 +316,7 @@ export function useControlStream(
   onDispatchRef.current = options?.onDispatch;
 
   // Latest readback value, mirrored into a ref every render (same pattern as
-  // `valueRef`/`clockRef`) so the coalescing interval below can read it
+  // `valueRef`/`nowUtRef`) so the coalescing interval below can read it
   // without becoming an effect dependency of its own.
   // The readback field arrives wrapped when the contract declares a unit for
   // it (a throttle is a ratio), so the magnitude comes off here: the ring
@@ -395,14 +381,14 @@ export function useControlStream(
           : raw;
       if (commanded !== null) {
         recordSample(commandRing.current, {
-          atUt: utNowOf(clockRef.current) ?? 0,
+          atUt: nowUtRef.current,
           value: normalize01(commanded, range),
         });
       }
       const echo = echoRawRef.current;
       if (typeof echo === "number" && Number.isFinite(echo)) {
         recordSample(readbackRing.current, {
-          atUt: utNowOf(clockRef.current) ?? 0,
+          atUt: nowUtRef.current,
           value: normalize01(echo, range),
         });
       }
