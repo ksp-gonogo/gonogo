@@ -29,4 +29,11 @@ export const NARROW_TILE_CONFIGS: WidgetRenderConfig[] = [
     mustNotScrollSideways: true,
     mustBeVisible: { selector: "[data-narrow-margin]" },
   },
+  {
+    widgetId: "ground-track",
+    fixturesPath: `${FIXTURES}/ground-track`,
+    outPath: "renders/narrow-tiles/ground-track",
+    modes: viewportModes(4, 4),
+    mustFitWidth: "[data-section-full] span",
+  },
 ];

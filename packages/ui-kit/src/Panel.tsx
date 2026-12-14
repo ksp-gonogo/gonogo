@@ -957,6 +957,18 @@ const PanelBody__FitContent = styled.div<{
       : ""}
   gap: var(--gap-tiny-content);
   min-height: 0;
+  /*
+   * Centred content wider than the tile would hang off both edges, and nothing
+   * scrolls to the left one. A tiny tile is left out: its form sizes its own
+   * figures and may use the tile's inset.
+   */
+  ${({ $hoverTitle }) =>
+    $hoverTitle
+      ? ""
+      : `& > * {
+    max-width: 100%;
+    min-width: 0;
+  }`}
   /* A query container, so a tiny presentation sizes its headline in cqw against the tile rather than the viewport. */
   container-type: inline-size;
 `;
