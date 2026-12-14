@@ -1,4 +1,4 @@
-import type { ReplayFixture } from "@ksp-gonogo/sitrep-client";
+import type { RecordedSpan, ReplayFixture } from "@ksp-gonogo/sitrep-client";
 import type { FlightEndReason } from "@ksp-gonogo/sitrep-sdk";
 import type { MissionMeta, MissionRecord } from "../storage/MissionStore";
 
@@ -9,13 +9,50 @@ export function makeMissionId(): string {
 }
 
 /**
+ * The span of a recording read from its frames, for a fixture that does not
+ * state one. Every frame is parsed, so on a recording of many megabytes this
+ * holds the page for as long as that takes.
+ */
+function spanOfFrames(frames: readonly string[]): RecordedSpan {
+  const span: RecordedSpan = { arrived: 0 };
+  for (const raw of frames) {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) {
+      span.arrived += 1;
+      continue;
+    }
+    // A frame the recorder carried in from before the recording began is not part of the flight's span.
+    if (Reflect.get(parsed, "carried") === true) continue;
+    span.arrived += 1;
+    const frameMeta: unknown = Reflect.get(parsed, "meta");
+    if (typeof frameMeta !== "object" || frameMeta === null) continue;
+    const deliveredAt: unknown = Reflect.get(frameMeta, "deliveredAt");
+    if (typeof deliveredAt !== "number") continue;
+    span.firstDeliveredAt = Math.min(
+      span.firstDeliveredAt ?? deliveredAt,
+      deliveredAt,
+    );
+    span.lastDeliveredAt = Math.max(
+      span.lastDeliveredAt ?? deliveredAt,
+      deliveredAt,
+    );
+    const validAt: unknown = Reflect.get(frameMeta, "validAt");
+    if (typeof validAt !== "number") continue;
+    span.firstValidAt = Math.min(span.firstValidAt ?? validAt, validAt);
+    span.lastValidAt = Math.max(span.lastValidAt ?? validAt, validAt);
+  }
+  return span;
+}
+
+/**
  * Turns a finished `StreamRecorder` session into a saveable `MissionRecord`,
  * shared by `AutoRecordController` (auto-record on flight boundaries).
  * Returns `null` for an empty fixture: nothing was captured, so there is no
  * mission worth saving.
  *
- * `firstFrameUt`/`lastFrameUt` are read off each frame's `meta.deliveredAt`,
- * and `firstValidUt`/`lastValidUt` off its `meta.validAt`.
+ * `firstFrameUt`/`lastFrameUt` are the span's `deliveredAt` times and
+ * `firstValidUt`/`lastValidUt` its `validAt` times, taken from the fixture's
+ * own `span` where the recorder counted one and read from the frames otherwise.
  */
 export function buildMissionRecord(params: {
   vesselName: string;
@@ -40,39 +77,12 @@ export function buildMissionRecord(params: {
   const { fixture } = params;
   if (fixture.frames.length === 0) return null;
 
-  let arrived = 0;
-  let firstFrameUt = Number.POSITIVE_INFINITY;
-  let lastFrameUt = 0;
-  let firstValidUt = Number.POSITIVE_INFINITY;
-  let lastValidUt = Number.NEGATIVE_INFINITY;
-  for (const raw of fixture.frames) {
-    const parsed: unknown = JSON.parse(raw);
-    const frameMeta: unknown =
-      typeof parsed === "object" && parsed !== null
-        ? Reflect.get(parsed, "meta")
-        : undefined;
-    // A frame the recorder carried in from before the recording began is not part of the flight's span.
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      Reflect.get(parsed, "carried") === true
-    ) {
-      continue;
-    }
-    arrived += 1;
-    if (typeof frameMeta !== "object" || frameMeta === null) continue;
-    const deliveredAt: unknown = Reflect.get(frameMeta, "deliveredAt");
-    if (typeof deliveredAt !== "number") continue;
-    if (deliveredAt < firstFrameUt) firstFrameUt = deliveredAt;
-    if (deliveredAt > lastFrameUt) lastFrameUt = deliveredAt;
-    const validAt: unknown = Reflect.get(frameMeta, "validAt");
-    if (typeof validAt !== "number") continue;
-    if (validAt < firstValidUt) firstValidUt = validAt;
-    if (validAt > lastValidUt) lastValidUt = validAt;
-  }
+  const span = fixture.span ?? spanOfFrames(fixture.frames);
   // A recording that holds only the state it began from recorded nothing.
-  if (arrived === 0) return null;
-  if (!Number.isFinite(firstFrameUt)) firstFrameUt = 0;
+  if (span.arrived === 0) return null;
+  const firstFrameUt = span.firstDeliveredAt ?? 0;
+  const lastFrameUt = Math.max(0, span.lastDeliveredAt ?? 0);
+  const { firstValidAt: firstValidUt, lastValidAt: lastValidUt } = span;
 
   const meta: MissionMeta = {
     id: params.id ?? makeMissionId(),
@@ -84,7 +94,9 @@ export function buildMissionRecord(params: {
     launchedAt: params.launchedAt,
     firstFrameUt,
     lastFrameUt,
-    ...(Number.isFinite(firstValidUt) ? { firstValidUt, lastValidUt } : {}),
+    ...(firstValidUt !== undefined && lastValidUt !== undefined
+      ? { firstValidUt, lastValidUt }
+      : {}),
     frameCount: fixture.frames.length,
     ...(params.endReason === undefined ? {} : { endReason: params.endReason }),
     ...(params.evaKerbals?.length

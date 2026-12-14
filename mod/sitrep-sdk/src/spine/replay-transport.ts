@@ -20,10 +20,33 @@ import type { Clock } from "./clock";
  * `frames` are each the exact raw wire text of one captured frame (a
  * `JSON.stringify`'d `ServerMessage`: `stream-data` or `event`).
  */
+/**
+ * The game time the frames of a recording cover. Frames carried in from before
+ * the recording began are not counted. Every time is in UT seconds.
+ */
+export interface RecordedSpan {
+  /** How many frames arrived while recording. */
+  arrived: number;
+  /** The earliest `meta.deliveredAt` among them. Absent when none stated one. */
+  firstDeliveredAt?: number;
+  /** The latest `meta.deliveredAt` among them. Absent when none stated one. */
+  lastDeliveredAt?: number;
+  /** The earliest `meta.validAt` among the frames that stated when they were delivered. Absent when none did. */
+  firstValidAt?: number;
+  /** The latest `meta.validAt` among the frames that stated when they were delivered. Absent when none did. */
+  lastValidAt?: number;
+}
+
 export interface ReplayFixture {
   /** The topics this recording session subscribed to. Optional. */
   subscribedTopics?: readonly string[];
   frames: readonly string[];
+  /**
+   * The game time `frames` cover, as {@link StreamRecorder} counted it while
+   * recording. Absent on a fixture made any other way, whose span is read from
+   * the frames themselves.
+   */
+  span?: RecordedSpan;
 }
 
 export interface ReplayTransportOptions {

@@ -476,7 +476,11 @@ export {
 } from "./reckoners";
 export type { StreamRecorderOptions } from "./replay-recorder";
 export { StreamRecorder } from "./replay-recorder";
-export type { ReplayFixture, ReplayTransportOptions } from "./replay-transport";
+export type {
+  RecordedSpan,
+  ReplayFixture,
+  ReplayTransportOptions,
+} from "./replay-transport";
 export { ReplayTransport } from "./replay-transport";
 export type { SpaceCenterState } from "./space-center-state";
 export {

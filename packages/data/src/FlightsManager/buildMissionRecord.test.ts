@@ -62,4 +62,40 @@ describe("buildMissionRecord", () => {
     expect(record?.meta).not.toHaveProperty("firstValidUt");
     expect(record?.meta).not.toHaveProperty("lastValidUt");
   });
+
+  it("takes the span a recorder counted, and reads no frame to find it", () => {
+    const record = buildMissionRecord({
+      vesselName: "Kerbal X",
+      launchedAt: 1,
+      fixture: {
+        // Reading either frame would throw.
+        frames: ["not JSON", "nor this"],
+        span: {
+          arrived: 2,
+          firstDeliveredAt: 100,
+          lastDeliveredAt: 160,
+          firstValidAt: 96,
+          lastValidAt: 156,
+        },
+      },
+    });
+
+    expect(record?.meta).toMatchObject({
+      firstFrameUt: 100,
+      lastFrameUt: 160,
+      firstValidUt: 96,
+      lastValidUt: 156,
+      frameCount: 2,
+    });
+  });
+
+  it("records nothing where the recorder counted no frame arriving", () => {
+    expect(
+      buildMissionRecord({
+        vesselName: "Kerbal X",
+        launchedAt: 1,
+        fixture: { frames: [frame(5, 5)], span: { arrived: 0 } },
+      }),
+    ).toBeNull();
+  });
 });

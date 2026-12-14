@@ -49833,6 +49833,30 @@
         "note": "True when the sample a model is asked about is the active craft's catalog entry carried forward, not one the craft sent"
       },
       {
+        "key": "sitrep-sdk ./spine RecordedSpan",
+        "note": "the game time a recording covers, counted by the recorder as its frames arrive"
+      },
+      {
+        "key": "sitrep-sdk ./spine RecordedSpan#arrived",
+        "note": "how many frames arrived while recording"
+      },
+      {
+        "key": "sitrep-sdk ./spine RecordedSpan#firstDeliveredAt?",
+        "note": "the earliest delivery time among the frames that arrived"
+      },
+      {
+        "key": "sitrep-sdk ./spine RecordedSpan#firstValidAt?",
+        "note": "the earliest valid time among the frames that arrived"
+      },
+      {
+        "key": "sitrep-sdk ./spine RecordedSpan#lastDeliveredAt?",
+        "note": "the latest delivery time among the frames that arrived"
+      },
+      {
+        "key": "sitrep-sdk ./spine RecordedSpan#lastValidAt?",
+        "note": "the latest valid time among the frames that arrived"
+      },
+      {
         "key": "sitrep-sdk ./spine RegimeInputs",
         "note": "RegimeInputs: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
@@ -49915,6 +49939,10 @@
       {
         "key": "sitrep-sdk ./spine RelayedRun#terminal",
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./spine ReplayFixture#span?",
+        "note": "optional: the span StreamRecorder counted, so a mission record is built without parsing every frame"
       },
       {
         "key": "sitrep-sdk ./spine RunColumn",

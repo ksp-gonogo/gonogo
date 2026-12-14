@@ -2915,19 +2915,30 @@ export class TelemetryClient {
   }
 }
 
+/** Whether a held payload is the byte segments of a frame from the binary lane. */
+const isByteSegments = (payload: unknown): boolean =>
+  Array.isArray(payload) &&
+  payload.length > 0 &&
+  payload.every((segment) => ArrayBuffer.isView(segment));
+
 /**
  * The newest frame `client` holds of every Topic something is subscribed to,
  * each with the `Meta` it arrived with. Useful for starting a recording from
  * the state the stream is in, since a Topic the mod sends only on change may
  * not be sent again while the recording runs. Used by {@link StreamRecorder}.
+ *
+ * A Topic whose frames arrive as bytes, such as a body's texture, is left
+ * out: a recording holds JSON text.
  */
 export function heldFrames(client: TelemetryClient): StreamData<unknown>[] {
   /* A function beside the class and not a member of it: a member added to a published class is one more thing every stand-in for it must carry. */
   // biome-ignore lint/complexity/useLiteralKeys: reads the class's own private state from its own module
-  return [...client["lastPoints"]].map(([topic, point]) => ({
-    type: "stream-data",
-    topic,
-    payload: point.payload,
-    meta: point.meta,
-  }));
+  return [...client["lastPoints"]]
+    .filter(([, point]) => !isByteSegments(point.payload))
+    .map(([topic, point]) => ({
+      type: "stream-data",
+      topic,
+      payload: point.payload,
+      meta: point.meta,
+    }));
 }

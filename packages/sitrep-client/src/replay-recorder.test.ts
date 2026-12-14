@@ -280,4 +280,71 @@ describe("StreamRecorder", () => {
     const { frames } = recorder.stop();
     expect(held).toBe(frames.reduce((sum, frame) => sum + frame.length, 0));
   });
+
+  it("leaves a Topic that arrives as bytes out of the state it begins with", () => {
+    const transport = new StubTransport();
+    const client = new TelemetryClient(transport);
+    client.subscribe("bodies.texture.Kerbin", () => {});
+    client.subscribe("vessel.orbit", () => {});
+    transport.emitRaw({
+      type: "stream-binary",
+      topic: "bodies.texture.Kerbin",
+      meta: makeMeta({ validAt: 10 }),
+      segments: [new Uint8Array(4_000_000)],
+    });
+    transport.emit("vessel.orbit", { sma: 700_000 }, { validAt: 90 });
+
+    const recorder = new StreamRecorder(client);
+    recorder.start();
+    // A megabyte of bytes written out as JSON is many times its own size.
+    expect(recorder.bufferedSize).toBeLessThan(2_000);
+    const fixture = recorder.stop();
+
+    expect(
+      fixture.frames.map((raw) => parsed<{ topic: string }>(raw).topic),
+    ).toEqual(["vessel.orbit"]);
+    expect(fixture.subscribedTopics).toEqual(["vessel.orbit"]);
+  });
+
+  it("states the span of each part it hands back, counting only what arrived while recording", () => {
+    const transport = new StubTransport();
+    const client = new TelemetryClient(transport);
+    client.subscribe("vessel.orbit", () => {});
+    transport.emit("vessel.orbit", { sma: 0 }, { validAt: 1, deliveredAt: 2 });
+    const recorder = new StreamRecorder(client);
+    recorder.start();
+    expect(recorder.takePart().span).toEqual({ arrived: 0 });
+
+    // Recorded across a four second delay: what arrives at 100 was true at 96.
+    transport.emit(
+      "vessel.orbit",
+      { sma: 1 },
+      { validAt: 96, deliveredAt: 100 },
+    );
+    transport.emit(
+      "vessel.orbit",
+      { sma: 2 },
+      { validAt: 126, deliveredAt: 130 },
+    );
+    expect(recorder.takePart().span).toEqual({
+      arrived: 2,
+      firstDeliveredAt: 100,
+      lastDeliveredAt: 130,
+      firstValidAt: 96,
+      lastValidAt: 126,
+    });
+
+    transport.emit(
+      "vessel.orbit",
+      { sma: 3 },
+      { validAt: 156, deliveredAt: 160 },
+    );
+    expect(recorder.stop().span).toEqual({
+      arrived: 1,
+      firstDeliveredAt: 160,
+      lastDeliveredAt: 160,
+      firstValidAt: 156,
+      lastValidAt: 156,
+    });
+  });
 });

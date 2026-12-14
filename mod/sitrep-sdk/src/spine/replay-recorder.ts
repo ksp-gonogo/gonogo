@@ -1,7 +1,7 @@
 import { channelKindOf } from "../channel-tags";
 import { getAllKnownTopicIds } from "../topics";
 import { heldFrames, type TelemetryClient } from "./client";
-import type { ReplayFixture } from "./replay-transport";
+import type { RecordedSpan, ReplayFixture } from "./replay-transport";
 
 export interface StreamRecorderOptions {
   /**
@@ -62,6 +62,7 @@ export class StreamRecorder {
   private readonly extraSubscriptions: Array<() => void> = [];
   private latestValidAt = 0;
   private recordingFlag = false;
+  private span: RecordedSpan = { arrived: 0 };
 
   constructor(client: TelemetryClient, options: StreamRecorderOptions = {}) {
     this.client = client;
@@ -103,6 +104,7 @@ export class StreamRecorder {
     this.bufferedCharacters = 0;
     this.observedTopics.clear();
     this.latestValidAt = 0;
+    this.span = { arrived: 0 };
 
     for (const held of heldFrames(this.client)) {
       // A Topic of events holds something that happened, not a state the stream is in: its newest frame is an earlier flight's ending, say.
@@ -119,6 +121,7 @@ export class StreamRecorder {
       const frame = JSON.stringify(message);
       this.frames.push(frame);
       this.bufferedCharacters += frame.length;
+      this.widenSpan(message.meta);
       if (
         message.type === "stream-data" &&
         message.meta.validAt > this.latestValidAt
@@ -151,7 +154,9 @@ export class StreamRecorder {
     const part: ReplayFixture = {
       subscribedTopics: [...this.observedTopics],
       frames: this.frames,
+      span: this.span,
     };
+    this.span = { arrived: 0 };
     this.frames = [];
     this.bufferedCharacters = 0;
     this.observedTopics.clear();
@@ -175,6 +180,26 @@ export class StreamRecorder {
     return {
       subscribedTopics: [...this.observedTopics],
       frames: this.frames,
+      span: this.span,
     };
+  }
+
+  /** Counts a frame that arrived while recording, and takes its times into the span. */
+  private widenSpan(meta: { deliveredAt?: unknown; validAt?: unknown }): void {
+    const span = this.span;
+    span.arrived += 1;
+    const { deliveredAt, validAt } = meta;
+    if (typeof deliveredAt !== "number") return;
+    span.firstDeliveredAt = Math.min(
+      span.firstDeliveredAt ?? deliveredAt,
+      deliveredAt,
+    );
+    span.lastDeliveredAt = Math.max(
+      span.lastDeliveredAt ?? deliveredAt,
+      deliveredAt,
+    );
+    if (typeof validAt !== "number") return;
+    span.firstValidAt = Math.min(span.firstValidAt ?? validAt, validAt);
+    span.lastValidAt = Math.max(span.lastValidAt ?? validAt, validAt);
   }
 }
