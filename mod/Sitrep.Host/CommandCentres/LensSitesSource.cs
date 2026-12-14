@@ -42,11 +42,11 @@ namespace Sitrep.Host.CommandCentres
         private readonly ChannelEngine _engine;
         private readonly Func<IEnumerable<NamedGroundStation>> _stations;
         private readonly Action<string>? _log;
-        private readonly Dictionary<string, string> _lastNear = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly Dictionary<int, string> _lastNear = new Dictionary<int, string>();
 
         /// <param name="engine">The engine whose courier advances each scope's delivered knowledge.</param>
         /// <param name="stations">The active ground stations, read on the main thread.</param>
-        /// <param name="log">Receives one line each time a nearest-station question gets a different answer, naming every station it weighed; null logs nothing.</param>
+        /// <param name="log">Receives one line each time the nearest station on a body changes, naming every station it weighed; null logs nothing.</param>
         public LensSitesSource(ChannelEngine engine, Func<IEnumerable<NamedGroundStation>> stations, Action<string>? log = null)
         {
             _log = log;
@@ -60,32 +60,32 @@ namespace Sitrep.Host.CommandCentres
 
         public string? GroundStationNear(int bodyIndex, double latitude, double longitude)
         {
+            var stations = new List<NamedGroundStation>(_stations());
+            var pick = StationNear(stations, bodyIndex, latitude, longitude);
             if (_log == null)
             {
-                return StationNear(_stations(), bodyIndex, latitude, longitude);
+                return pick;
             }
-            var stations = new List<NamedGroundStation>(_stations());
-            var trace = new StringBuilder();
-            var pick = StationNear(stations, bodyIndex, latitude, longitude, trace);
             /*
-             * A caller asks every tick for a point that jitters in its last
-             * digits, and the distances in the trace jitter with it. The point is
-             * therefore taken to two decimals, and the answer is which stations
-             * were weighed and which was picked.
+             * A caller asks for a moving place many times a second, so the line
+             * is written for a new answer on a body and not for a new place. The
+             * answer is which stations were weighed and which was picked.
              */
-            var key = bodyIndex.ToString(CultureInfo.InvariantCulture) + "|" + latitude.ToString("F2", CultureInfo.InvariantCulture) + "|" + longitude.ToString("F2", CultureInfo.InvariantCulture);
             var weighed = new StringBuilder();
             foreach (var station in stations)
             {
                 weighed.Append(station.Id).Append('@').Append(station.BodyIndex?.ToString(CultureInfo.InvariantCulture)).Append(';');
             }
             var answer = weighed.Append(pick ?? "none").ToString();
-            if (!_lastNear.TryGetValue(key, out var last) || last != answer)
+            if (_lastNear.TryGetValue(bodyIndex, out var last) && last == answer)
             {
-                _lastNear[key] = answer;
-                _log("GroundStationNear body=" + bodyIndex + " lat=" + latitude.ToString("0.#####", CultureInfo.InvariantCulture)
-                    + " lon=" + longitude.ToString("0.#####", CultureInfo.InvariantCulture) + ": " + trace + " pick=" + (pick ?? "none"));
+                return pick;
             }
+            _lastNear[bodyIndex] = answer;
+            var trace = new StringBuilder();
+            StationNear(stations, bodyIndex, latitude, longitude, trace);
+            _log("GroundStationNear body=" + bodyIndex + " lat=" + latitude.ToString("0.#####", CultureInfo.InvariantCulture)
+                + " lon=" + longitude.ToString("0.#####", CultureInfo.InvariantCulture) + ": " + trace + " pick=" + (pick ?? "none"));
             return pick;
         }
 
