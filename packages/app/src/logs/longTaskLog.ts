@@ -9,6 +9,16 @@ const MOST_SCRIPTS = 4;
 export const COUNT_EVERY_MS = 60_000;
 /** The lengths of hold the count is broken down by, in milliseconds, shortest first. */
 const COUNTED_AT_MS = [50, 100, 200] as const;
+/** A long frame whose blocking time is under this share of its length had the thread free for most of it. */
+const HELD_SHARE = 0.25;
+
+/** Whether `entry` is a frame that waited to be drawn with the page thread free, by the browser's own blocking time. */
+function waitedFree(entry: HeldEntry): boolean {
+  return (
+    entry.blockingDuration !== undefined &&
+    entry.blockingDuration < entry.duration * HELD_SHARE
+  );
+}
 
 /** One script of a frame, as the browser reports it for a long animation frame. */
 interface FrameScript {
@@ -52,7 +62,10 @@ function fileOf(url: string | undefined): string | undefined {
  * loaded. Where the browser reports long animation frames, the entry also
  * carries the frame's longest scripts in `context.scripts`, each with its
  * milliseconds, the function or callback it ran from and the file it is in,
- * and the milliseconds the frame spent drawing in `context.renderMs`.
+ * and the milliseconds the frame spent drawing in `context.renderMs`. A long
+ * frame the browser reports as blocked for under a quarter of its length had
+ * the thread free and waited to be drawn: its entry says so and carries
+ * `context.waited`, and it is counted in `context.waited50` and not as a hold.
  * Otherwise it logs long tasks, which carry the time alone. Those entries stop
  * at {@link MOST_A_MINUTE} a minute, so every {@link COUNT_EVERY_MS} in which
  * the thread was held at all it also logs one `info` entry counting every
@@ -84,23 +97,36 @@ export function installLongTaskLog(
   let leftOut = 0;
   let held = COUNTED_AT_MS.map(() => 0);
   let longest = 0;
+  let waited50 = 0;
   const count = setInterval(() => {
     const [held50, held100, held200] = held;
-    if (!held50) return;
+    if (!held50 && !waited50) return;
     const longestMs = Math.round(longest);
     stall.info(
       `page thread held ${held50} times in a minute: ${held100} for 100 ms or more, ${held200} for 200 ms or more, longest ${longestMs} ms`,
-      { held50, held100, held200, longestMs },
+      {
+        held50,
+        held100,
+        held200,
+        longestMs,
+        ...(waited50 ? { waited50 } : {}),
+      },
     );
     held = COUNTED_AT_MS.map(() => 0);
     longest = 0;
+    waited50 = 0;
   }, COUNT_EVERY_MS);
   const observer = new Observer((list) => {
     for (const entry of list.getEntries() as readonly HeldEntry[]) {
-      held = held.map((n, i) =>
-        entry.duration >= COUNTED_AT_MS[i] ? n + 1 : n,
-      );
-      longest = Math.max(longest, entry.duration);
+      const waited = waitedFree(entry);
+      if (waited) {
+        if (entry.duration >= COUNTED_AT_MS[0]) waited50 += 1;
+      } else {
+        held = held.map((n, i) =>
+          entry.duration >= COUNTED_AT_MS[i] ? n + 1 : n,
+        );
+        longest = Math.max(longest, entry.duration);
+      }
       if (entry.duration < HELD_AT_LEAST_MS) continue;
       const at = now();
       if (at - minute >= 60_000) {
@@ -125,8 +151,12 @@ export function installLongTaskLog(
             : {}),
         }));
       const ms = Math.round(entry.duration);
-      stall.debug(`page thread held for ${ms} ms`, {
+      const said = waited
+        ? `frame waited ${ms} ms to be drawn with the page thread free`
+        : `page thread held for ${ms} ms`;
+      stall.debug(said, {
         ms,
+        ...(waited ? { waited: true } : {}),
         atMs: Math.round(entry.startTime),
         kind: entry.entryType,
         ...(entry.blockingDuration === undefined
