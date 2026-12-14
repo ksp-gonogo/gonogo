@@ -462,7 +462,7 @@ export function StepStrip({
         marginRight: insets?.right ?? 0,
       }}
     >
-      {segments.map((seg) => (
+      {segments.map((seg, i) => (
         <li
           key={`${seg.from}-${seg.labels.join()}`}
           style={{
@@ -471,6 +471,8 @@ export function StepStrip({
             width: `${((seg.to - seg.from) / span) * 100}%`,
             background: `color-mix(in srgb, ${seg.tint} 20%, transparent)`,
             borderLeftColor: seg.tint,
+            /* Nothing stands after the last segment, so a name longer than its step runs on into the empty strip. */
+            ...(i === segments.length - 1 ? { overflow: "visible" } : {}),
           }}
         >
           {seg.labels.join(", ")}
