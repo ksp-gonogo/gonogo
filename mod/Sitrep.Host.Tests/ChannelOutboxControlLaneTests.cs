@@ -318,6 +318,31 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void ASteadyRunOfRepliesDoesNotKeepTheLatestReadingFromGoing()
+        {
+            var link = new SlowLink(200 * 1024, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishAnswer(Reply('a', 4 * 1024));
+                link.WaitForWriteStarted();
+                outbox.PublishTelemetry("time.warp", Encoding.UTF8.GetBytes("warp"));
+                for (var i = 0; i < 200; i++)
+                {
+                    outbox.PublishAnswer(Reply('a', 4 * 1024));
+                    Thread.Sleep(2);
+                }
+
+                var frames = link.WaitForFrames(202).Select(Label).ToList();
+                Assert.True(frames.IndexOf("warp") < 40, "the reading waited behind " + frames.IndexOf("warp") + " replies");
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
         public void ClearingATopicDropsItsRecordedHistory()
         {
             var link = new SlowLink(BytesPerSecond, "/?parts=1");

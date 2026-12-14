@@ -15683,6 +15683,9 @@ namespace Sitrep.Host
         private readonly LinkedList<ReliableFrame> _waiting = new LinkedList<ReliableFrame>();
         private volatile int _waitingCount;
 
+        /* Pump-thread only: bytes of reliable frames handed to the socket since a pass last found it idle. */
+        private int _handedSinceIdle;
+
         /* Recorded frames still to send, oldest first. Guarded by _bulkLock. */
         private readonly LinkedList<KeyValuePair<string, byte[]>> _history = new LinkedList<KeyValuePair<string, byte[]>>();
 
@@ -15969,6 +15972,15 @@ namespace Sitrep.Host
 
         private bool SocketIsBusy => !_stopping && _connection.IsBusy;
 
+        /// <summary>
+        /// Whether reliable frames now wait for the socket to drain. Handed over
+        /// while it writes, a steady run of them would keep it writing and the
+        /// latest frames would never get a turn, so past one large frame's worth
+        /// they hold until it has.
+        /// </summary>
+        private bool LatestFramesAreOwedATurn =>
+            _handedSinceIdle >= LargeFrameBytes && !_latestByTopic.IsEmpty && SocketIsBusy;
+
         private void PumpLoop()
         {
             while (true)
@@ -15986,16 +15998,19 @@ namespace Sitrep.Host
                 }
 
                 var idle = !SocketIsBusy;
+                if (idle)
+                {
+                    _handedSinceIdle = 0;
+                }
                 SendReliable();
 
                 /*
                  * While the socket is still writing what it was given, the latest
                  * frames stay here and go on coalescing. A pass that found it idle
-                 * while a large frame is going in parts still sends them and the next
-                 * part, so the frames that go ahead of that part cannot hold it back
-                 * for ever.
+                 * sends them behind the reliable frames it has just handed over, so
+                 * those cannot hold them back for ever.
                  */
-                if (_splitting != null ? !idle : SocketIsBusy)
+                if (!idle)
                 {
                     continue;
                 }
@@ -16074,7 +16089,7 @@ namespace Sitrep.Host
                 }
             }
 
-            while (_splitting == null && _waiting.First is { } head)
+            while (_splitting == null && !LatestFramesAreOwedATurn && _waiting.First is { } head)
             {
                 var next = head.Value;
                 var large = next.Payload.Length > LargeFrameBytes;
@@ -16120,7 +16135,7 @@ namespace Sitrep.Host
             }
 
             LinkedListNode<ReliableFrame>? after;
-            for (var node = _waiting.First; node != null; node = after)
+            for (var node = _waiting.First; node != null && !LatestFramesAreOwedATurn; node = after)
             {
                 after = node.Next;
                 var frame = node.Value;
@@ -16162,6 +16177,7 @@ namespace Sitrep.Host
         private void Send(ReliableFrame frame)
         {
             _connection.TrySend(new ArraySegment<byte>(frame.Payload), SendClass.Response);
+            _handedSinceIdle += frame.Payload.Length;
             Sent(frame);
         }
 
