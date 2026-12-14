@@ -49925,6 +49925,10 @@
         "note": "New: one instant of a prediction run as columns (altitudeAsl)"
       },
       {
+        "key": "sitrep-sdk ./spine RunInstant#altitudeTerrain?",
+        "note": "Optional height above the ground at an instant of a run, held by a run that was given the ground along its track"
+      },
+      {
         "key": "sitrep-sdk ./spine RunInstant#angleOfAttack?",
         "note": "New: one instant of a prediction run as columns (angleOfAttack)"
       },

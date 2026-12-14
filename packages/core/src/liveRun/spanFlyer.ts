@@ -10,10 +10,11 @@ import {
   type SpanFlyer,
   setSpanFlyer,
 } from "@ksp-gonogo/sitrep-sdk/spine";
-import { watchModels } from "../planning/planningRun";
+import { type TerrainSource, watchModels } from "../planning/planningRun";
 import { heldBodyPlaces, SPAN_PLACES_AT_LEAST } from "./bodyPlaces";
 import { ResidualEnvelope } from "./envelope";
 import { type FlyWith, flyFrom, type HeardState } from "./flyFrom";
+import { groundAlong, heldGround } from "./ground";
 import { liveRunOf } from "./runOf";
 
 /**
@@ -100,6 +101,7 @@ export function heardOf(ask: SpanAsk): HeardState | undefined {
  * known then is taken as released, so the craft coasts on its velocity.
  */
 export function spanFlyerOf(using: SpanFlyWith): SpanFlyer {
+  const ground = heldGround();
   return async (ask) => {
     const state = heardOf(ask);
     if (!state) return undefined;
@@ -121,8 +123,15 @@ export function spanFlyerOf(using: SpanFlyWith): SpanFlyer {
       },
     );
     if (!answer || "notKnown" in answer) return undefined;
+    /* A chart at warp draws height above the ground between two samples off a span's run, so a span's run holds the ground under it. */
+    const source = using.terrain?.();
+    const under = source
+      ? await groundAlong(answer.made.run.samples, source, ground)
+      : undefined;
+    if (using.stopped()) return undefined;
     return liveRunOf({
       ...answer.made,
+      ...(under ? { ground: under } : {}),
       envelope: new ResidualEnvelope(),
       generation: 0,
     });
@@ -134,12 +143,14 @@ export function spanFlyerOf(using: SpanFlyWith): SpanFlyer {
  * prediction models registered now and the aero models they name. Useful where
  * spans are drawn with no live run flying beside them, such as a rendered
  * fixture scene. `through` stands in front of the flyer, so a caller can see
- * each span go out and come back. Returns a function that takes the flyer
+ * each span go out and come back. With `terrain`, each span's run holds the
+ * craft's height above the ground. Returns a function that takes the flyer
  * away again.
  */
 export function flySpansOn(
   paths: PathSource,
   through: (flyer: SpanFlyer) => SpanFlyer = (flyer) => flyer,
+  terrain?: TerrainSource,
 ): () => void {
   const models = watchModels(
     () => () => {},
@@ -161,6 +172,7 @@ export function flySpansOn(
             }),
         },
         paths: () => paths,
+        ...(terrain ? { terrain: () => terrain } : {}),
         models: () => models.build(),
         aeroOf: (aerodynamics) => models.aero(aerodynamics, undefined),
         bodyPlaces: heldBodyPlaces(SPAN_PLACES_AT_LEAST),

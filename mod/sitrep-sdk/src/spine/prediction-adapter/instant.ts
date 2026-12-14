@@ -30,6 +30,7 @@ export interface RunInstant {
   latitude?: number;
   longitude?: number;
   altitudeAsl?: number;
+  altitudeTerrain?: number;
   verticalSpeed?: number;
   surfaceSpeed?: number;
   orbitalSpeed?: number;

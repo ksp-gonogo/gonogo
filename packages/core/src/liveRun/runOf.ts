@@ -11,6 +11,7 @@ import {
   type ResidualEnvelope,
   regimeFor,
 } from "./envelope";
+import { type GroundUnder, groundAt } from "./ground";
 import { reasons } from "./reasons";
 import type { RelayedRun } from "./relay";
 import { columnsOf, figuresAtColumns, stateAtColumns } from "./samples";
@@ -46,6 +47,8 @@ export interface RunMade {
   stores?: StoreColumns;
   /** The delay along the route home at each evaluated sample, or why the run states none. Absent where the pass was not made. */
   delay?: DelayColumns | { notKnown: string };
+  /** The ground under the run along its track, from which the run holds the craft's height above it. Absent where the game was not asked or gave none. */
+  ground?: GroundUnder;
 }
 
 /**
@@ -334,10 +337,17 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     gaps: made.gaps,
     terminal,
     stateAt,
-    figuresAt: (ut) =>
-      ut - baseUt > span + 1e-9
-        ? undefined
-        : figuresAtColumns(columns, ut - baseUt),
+    figuresAt: (ut) => {
+      if (ut - baseUt > span + 1e-9) return undefined;
+      const figures = figuresAtColumns(columns, ut - baseUt);
+      const under = made.ground
+        ? groundAt(made.ground, ut - baseUt)
+        : undefined;
+      const height = under === undefined ? undefined : stateAt(ut)?.altitudeAsl;
+      return figures && height !== undefined && under !== undefined
+        ? { ...figures, altitudeTerrain: height - under }
+        : figures;
+    },
     ...(outcome ? { outcome } : {}),
     ...(events.length > 0 ? { events } : {}),
     unsureAt: (ut) => {

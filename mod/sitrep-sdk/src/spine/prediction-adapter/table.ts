@@ -119,9 +119,7 @@ export const PREDICTION_FIELDS: {
     altitudeAslCentreOfMass: not(
       "the run flies the craft as one point, with no height of its own for the centre of mass",
     ),
-    altitudeTerrain: not(
-      "the run is given one terrain height, not the ground along its path",
-    ),
+    altitudeTerrain: from("altitudeTerrain", "m"),
     verticalSpeed: from("verticalSpeed", "m/s"),
     surfaceSpeed: from("surfaceSpeed", "m/s"),
     orbitalSpeed: from("orbitalSpeed", "m/s"),

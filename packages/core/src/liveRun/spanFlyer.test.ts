@@ -202,6 +202,97 @@ beforeEach(() => {
 
 afterEach(() => unset());
 
+describe("a span of the craft's height above the ground", () => {
+  /** Ground a thousand metres up everywhere, counting the calls made for it. */
+  const plateau = () => {
+    let calls = 0;
+    const source = {
+      label: "terrain",
+      heights: async (
+        _body: string,
+        points: readonly { latitude: number; longitude: number }[],
+      ) => {
+        calls += 1;
+        return points.map(() => 1_000);
+      },
+    };
+    return { source, calls: () => calls };
+  };
+
+  /** The judgement on a span of `vessel.flight.altitudeTerrain` across periapsis, once the span's run has landed. */
+  const acrossPeriapsis = async () => {
+    const from = PERIAPSIS_UT - 100;
+    const to = PERIAPSIS_UT + 100;
+    const s = storeOf();
+    const gap = await spanOf(s, from, to);
+    expect(gap?.carried).toBe(true);
+    s.beginFrame();
+    const [before, after] =
+      s.sampleRange<unknown>("vessel.flight.altitudeTerrain", from, to) ?? [];
+    if (!before || !after) throw new Error("the span needs both samples");
+    return s.gapModel("vessel.flight.altitudeTerrain", before, after);
+  };
+
+  it("is drawn on the run's height less the ground the game gives under its track", async () => {
+    unset();
+    const ground = plateau();
+    unset = flySpansOn(keplerSource, undefined, ground.source);
+    const gap = await acrossPeriapsis();
+    expect(gap).toMatchObject({ carried: true, basis: "live-run" });
+    const path = magnitudes(gap);
+    /* The run passes periapsis in the middle of the span, a thousand metres of ground under it. */
+    expect(Math.min(...path)).toBeGreaterThan(PERIAPSIS_ALTITUDE - 1_000 - 50);
+    expect(Math.min(...path)).toBeLessThan(PERIAPSIS_ALTITUDE - 1_000 + 500);
+    expect(ground.calls()).toBe(1);
+  });
+
+  it("reads the ground at the places the run itself passes over on an inclined orbit", async () => {
+    unset();
+    /* Ground that rises with latitude and turns with longitude, so a track over the wrong place reads the wrong height. */
+    const heightAt = (latitude: number, longitude: number) =>
+      100 * latitude + 500 * Math.cos((longitude * Math.PI) / 180);
+    unset = flySpansOn(keplerSource, undefined, {
+      label: "terrain",
+      heights: async (_body, points) =>
+        points.map((p) => heightAt(p.latitude, p.longitude)),
+    });
+    const from = PERIAPSIS_UT - 100;
+    const to = PERIAPSIS_UT + 100;
+    const s = storeOf([], {
+      "vessel.orbit": {
+        ...craft()["vessel.orbit"],
+        sma: SMA,
+        ecc: ECC,
+        meanAnomalyAtEpoch: Math.PI,
+        inc: 60,
+        argPe: 40,
+      },
+    });
+    await spanOf(s, from, to);
+    s.beginFrame();
+    const read = (field: string) => {
+      const key = `vessel.flight.${field}`;
+      const [before, after] = s.sampleRange<unknown>(key, from, to) ?? [];
+      if (!before || !after) throw new Error("the span needs both samples");
+      return magnitudes(s.gapModel(key, before, after));
+    };
+    const latitude = read("latitude");
+    const longitude = read("longitude");
+    const sea = read("altitudeAsl");
+    const ground = read("altitudeTerrain");
+    expect(ground.length).toBeGreaterThan(10);
+    expect(Math.max(...latitude) - Math.min(...latitude)).toBeGreaterThan(5);
+    for (let n = 0; n < ground.length; n++)
+      expect(
+        Math.abs(sea[n] - ground[n] - heightAt(latitude[n], longitude[n])),
+      ).toBeLessThan(5);
+  });
+
+  it("is not carried where nothing gives the ground", async () => {
+    expect(await acrossPeriapsis()).toEqual({ carried: false });
+  });
+});
+
 describe("a span between two recorded samples", () => {
   it("is drawn on the path the engine flies across periapsis, not the chord between its ends", async () => {
     const from = PERIAPSIS_UT - 600;

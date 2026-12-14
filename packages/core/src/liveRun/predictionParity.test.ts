@@ -40,9 +40,16 @@ const PLANNING_ONLY: Readonly<Record<string, readonly string[]>> = {
   "vessel.identity": ["vesselId", "name", "vesselType", "launchUt"],
 };
 
-/** The columns the table reads that a live run does not carry: the craft's action groups are a fact of its readings, which the reckoning of `vessel.control` leaves as received. */
+/**
+ * The columns the table reads that a live run does not carry. The craft's
+ * action groups are a fact of its readings, which the reckoning of
+ * `vessel.control` leaves as received. Its height above the ground is held by
+ * a run given the ground along its track, which a span's run is and the
+ * standing run is not.
+ */
 const NOT_LIVE_YET: readonly RunColumn[] = [
   "actionGroups",
+  "altitudeTerrain",
   "parts",
   "situation",
 ];

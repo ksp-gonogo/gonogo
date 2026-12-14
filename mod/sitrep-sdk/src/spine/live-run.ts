@@ -152,6 +152,8 @@ export type LiveRunFigures = {
   >;
   /** One entry per stage still to burn, each holding the figures of a `dv.stages` entry by field name. */
   readonly dvStages?: readonly Readonly<Record<string, unknown>>[];
+  /** Metres the craft is above the ground under it, or above the sea where it is over one. Held only by a run that was given the ground along its track. */
+  readonly altitudeTerrain?: number;
 };
 
 /**
