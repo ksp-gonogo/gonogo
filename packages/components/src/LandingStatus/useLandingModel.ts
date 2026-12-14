@@ -243,7 +243,9 @@ export function useLandingModel(): LandingModel {
       : readingOf(flightReading, (f) => f.altitudeTerrain);
 
   const verticalSpeedMps = flight?.verticalSpeed?.magnitude;
-  const solution = solveSuicideBurn({
+  // An orbit that clears the surface and the atmosphere has no descent to estimate, whatever a few centimetres a second of vertical speed say.
+  const inOrbit = useTrajectoryKind() === "orbit";
+  const solved = solveSuicideBurn({
     heightFromTerrain: heightFromTerrain?.magnitude,
     altitudeAsl: flight?.altitudeAsl?.magnitude,
     verticalSpeed: verticalSpeedMps,
@@ -255,6 +257,20 @@ export function useLandingModel(): LandingModel {
     exhaustVelocity,
     burnoutMass,
   });
+  // The craft's speeds still stand in orbit; every figure about reaching the surface does not.
+  const solution: LandingSolution = inOrbit
+    ? {
+        ...solved,
+        state: "not-descending",
+        timeToImpact: null,
+        speedAtImpact: null,
+        bestSpeedAtImpact: null,
+        burnDeltaV: null,
+        burnDuration: null,
+        ignitionAltitude: null,
+        suicideBurnCountdown: null,
+      }
+    : solved;
 
   // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
   const landed =
@@ -307,10 +323,8 @@ export function useLandingModel(): LandingModel {
 
   const atmosphereAware = landing?.terminalVelocity != null;
   const contactLoss = useContactLoss();
-  // An orbit that clears the surface and the atmosphere has no descent to estimate, whatever a few centimetres a second of vertical speed say.
-  const inOrbit = useTrajectoryKind() === "orbit";
   const board = deriveBoard({
-    solutionState: inOrbit ? "not-descending" : solution.state,
+    solutionState: solution.state,
     atmospheric,
     atmosphereAware,
   });

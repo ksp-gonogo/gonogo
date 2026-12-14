@@ -108,6 +108,23 @@ describe("LandingStatus in a stable orbit", () => {
     expect(visibleText()).not.toContain("Air density");
   });
 
+  it("states no best-burn impact for a craft in orbit that has thrust to burn", async () => {
+    renderWidget();
+    await flushResizeObservers();
+    act(() => {
+      emitOrbit(700_000, 0, -0.03);
+      stream.emit("vessel.propulsion", {
+        availableThrust: 60,
+        totalMass: 4,
+        dryMass: 2,
+      });
+    });
+    await flushResizeObservers();
+    await waitFor(() => expect(visibleText()).toContain("BEST-BURN IMPACT"));
+    expect(visibleText()).not.toMatch(/\d\s*m\/s\s*BEST-BURN IMPACT/);
+    expect(visibleText()).not.toContain("NO LANDING VECTOR");
+  });
+
   it("still estimates the descent once the orbit dips into the atmosphere", async () => {
     renderWidget();
     await flushResizeObservers();
