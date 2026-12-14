@@ -64,7 +64,7 @@ namespace Sitrep.Host
         }
 
         private Action<FaultCode, string> RefuseSink(ClientSession session, string requestId) =>
-            (code, reason) => session.Outbox.PublishReliable(System.Text.Encoding.UTF8.GetBytes(
+            (code, reason) => session.Outbox.PublishAnswer(System.Text.Encoding.UTF8.GetBytes(
                 Sitrep.Contract.Serialization.EnvelopeCodec.WriteErrorMsg(new ErrorMsg { RequestId = requestId, Code = code, Message = reason })));
 
         /// <summary>

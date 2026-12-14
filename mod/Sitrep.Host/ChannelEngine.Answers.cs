@@ -166,7 +166,7 @@ namespace Sitrep.Host
                     _restoredCommands.Remove(clientRequestId);
                 }
             }
-            target?.Outbox.PublishReliable(frame);
+            target?.Outbox.PublishAnswer(frame);
         }
 
         /// <summary>The connection to send a frame to now, or null when it was kept or dropped. Called with <see cref="_replyRoutes"/> held.</summary>
@@ -304,7 +304,7 @@ namespace Sitrep.Host
             }
             foreach (var frame in frames)
             {
-                session.Outbox.PublishReliable(frame);
+                session.Outbox.PublishAnswer(frame);
             }
             foreach (var id in claimed)
             {
@@ -402,7 +402,7 @@ namespace Sitrep.Host
             {
                 if (_sessions.ContainsKey(session.Connection.Id))
                 {
-                    session.Outbox.PublishReliable(frame);
+                    session.Outbox.PublishAnswer(frame);
                 }
             }
         }

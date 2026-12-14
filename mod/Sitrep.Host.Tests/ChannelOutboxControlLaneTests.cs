@@ -223,6 +223,72 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void OtherTopicsAndCommandAnswersGoWhileALargeFrameWaitsForABodyMap()
+        {
+            var link = new SlowLink(BytesPerSecond, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishBulk("bodies.texture.Kerbin", Reply('k', FiveMegabytes));
+                link.WaitForWriteStarted();
+                outbox.PublishReliable(Reply('p', 1024 * 1024), "vessel.parts");
+                outbox.PublishReliable(Encoding.UTF8.GetBytes("gap-flight"), "vessel.flight");
+                outbox.PublishReliable(Encoding.UTF8.GetBytes("next-parts"), "vessel.parts");
+                outbox.PublishAnswer(Encoding.UTF8.GetBytes("answer"));
+
+                var frames = link.WaitForFrames(5).Select(frame => frame.Bytes.Length > 100 ? ((char)frame.Bytes[0]).ToString() : frame.Text).ToArray();
+                Assert.Equal(new[] { "gap-flight", "answer", "k", "p", "next-parts" }, frames);
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
+        public void ACommandAnswerGoesWhileALargeFrameIsStillBeingSent()
+        {
+            var link = new SlowLink(BytesPerSecond, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishReliable(Reply('h', FiveMegabytes), "vessel.parts");
+                link.WaitForWriteStarted();
+                outbox.PublishAnswer(Encoding.UTF8.GetBytes("answer"));
+
+                var frames = link.WaitForFrames(2);
+                Assert.Equal("answer", frames[0].Text);
+                Assert.Equal(FiveMegabytes, frames[1].Bytes.Length);
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
+        public void ABodyMapStillFinishesUnderASteadyRunOfReliableFrames()
+        {
+            var link = new SlowLink(BytesPerSecond, "/?parts=1");
+            var outbox = new ChannelOutbox(link.Connection);
+            try
+            {
+                outbox.PublishBulk("bodies.texture.Kerbin", Reply('k', FiveMegabytes));
+                var reading = 0;
+                while (link.WaitForFrames(0).All(frame => frame.Bytes.Length != FiveMegabytes))
+                {
+                    outbox.PublishReliable(Encoding.UTF8.GetBytes("gap-" + reading++), "vessel.flight");
+                    Thread.Sleep(1);
+                    Assert.True(reading < 5000, "the map never finished");
+                }
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
+        [Fact]
         public void ABodyMapGoesWholeToAClientThatTakesFramesWhole()
         {
             var link = new SlowLink(BytesPerSecond, "/");

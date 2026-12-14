@@ -15676,6 +15676,10 @@ namespace Sitrep.Host
         private readonly ConcurrentQueue<byte[]> _control = new ConcurrentQueue<byte[]>();
         private readonly ConcurrentQueue<ReliableFrame> _reliable = new ConcurrentQueue<ReliableFrame>();
 
+        /* Pump-thread only: reliable frames taken off the queue and not yet sent, oldest first. */
+        private readonly LinkedList<ReliableFrame> _waiting = new LinkedList<ReliableFrame>();
+        private volatile int _waitingCount;
+
         /* Reliable frames still queued, per topic. A lossy-latest frame for a topic
            waits while any is, so it never overtakes an earlier frame of its own
            topic that is held up behind a large one. */
@@ -15787,6 +15791,17 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// Any thread: enqueue the answer to a command. It is never dropped, and it
+        /// does not wait behind a large frame that is being sent in parts or
+        /// waiting for one to finish.
+        /// </summary>
+        public void PublishAnswer(byte[] payload)
+        {
+            _reliable.Enqueue(new ReliableFrame(payload, null, isAnswer: true));
+            _signal.Release();
+        }
+
+        /// <summary>
         /// Courier-thread-only: enqueue a large frame that must arrive but may
         /// wait, such as a body's surface map. Never dropped or coalesced, sent in
         /// order, and each handed to the socket only once it has written
@@ -15857,7 +15872,7 @@ namespace Sitrep.Host
         }
 
         /// <summary>Test-only: whether any frame, lossy-latest or reliable, is still waiting for the pump to hand it to the socket.</summary>
-        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty || !_control.IsEmpty || _splitting != null || HasBulk;
+        internal bool HasQueuedFrames => !_latestByTopic.IsEmpty || !_reliable.IsEmpty || _waitingCount > 0 || !_control.IsEmpty || _splitting != null || HasBulk;
 
         private bool HasBulk
         {
@@ -15892,7 +15907,7 @@ namespace Sitrep.Host
             {
                 _signal.Wait(PollInterval);
 
-                if (_stopping && _reliable.IsEmpty && _control.IsEmpty && _splitting == null && _latestByTopic.IsEmpty && !HasBulk)
+                if (_stopping && _reliable.IsEmpty && _waitingCount == 0 && _control.IsEmpty && _splitting == null && _latestByTopic.IsEmpty && !HasBulk)
                 {
                     return;
                 }
@@ -15902,11 +15917,17 @@ namespace Sitrep.Host
                     _connection.TrySend(new ArraySegment<byte>(controlMsg), SendClass.Control);
                 }
 
+                var idle = !SocketIsBusy;
                 SendReliable();
 
-                // While the socket is still writing what it was given, the
-                // latest frames stay here and go on coalescing.
-                if (SocketIsBusy)
+                /*
+                 * While the socket is still writing what it was given, the latest
+                 * frames stay here and go on coalescing. A pass that found it idle
+                 * while a large frame is going in parts still sends them and the next
+                 * part, so the frames that go ahead of that part cannot hold it back
+                 * for ever.
+                 */
+                if (_splitting != null ? !idle : SocketIsBusy)
                 {
                     continue;
                 }
@@ -15957,50 +15978,118 @@ namespace Sitrep.Host
         /// <summary>
         /// Hands reliable frames to the socket in order. A small frame goes at
         /// once. A large one waits until the socket has written everything before
-        /// it, then goes whole, or in parts to a client that joins them, and the
-        /// frames behind it wait their turn. While a bulk frame is going in parts,
-        /// small frames still go at once and a large one waits for its last part.
+        /// it, then goes whole, or in parts to a client that joins them. While a
+        /// large frame is going in parts, or waiting for a bulk frame to finish,
+        /// command answers and the frames of other topics go ahead of it. The
+        /// frames of its own topic wait, and so does everything behind a frame that
+        /// is neither a topic's nor an answer.
         /// </summary>
         private void SendReliable()
         {
-            while (true)
+            while (_reliable.TryPeek(out var queued))
             {
-                if (_splitting != null && _stopping)
-                {
-                    while (_splitting != null)
-                    {
-                        SendNextPart();
-                    }
-                }
-                if (_splitting != null && !_splittingBulk)
-                {
-                    return;
-                }
-
-                if (!_reliable.TryPeek(out var next))
-                {
-                    return;
-                }
-                var large = next.Payload.Length > LargeFrameBytes;
-                if (large && (SocketIsBusy || _splitting != null))
-                {
-                    return;
-                }
+                _waiting.AddLast(queued);
+                _waitingCount = _waiting.Count;
                 _reliable.TryDequeue(out _);
+            }
+
+            if (_stopping)
+            {
+                while (_splitting != null)
+                {
+                    SendNextPart();
+                }
+            }
+
+            while (_splitting == null && _waiting.First is { } head)
+            {
+                var next = head.Value;
+                var large = next.Payload.Length > LargeFrameBytes;
+                if (large && SocketIsBusy)
+                {
+                    return;
+                }
+                StopWaiting(head);
                 if (large && _joinsParts)
                 {
                     _splitting = next;
                     _splitOffset = 0;
                     _splittingBulk = false;
-                    return;
+                    break;
                 }
-                _connection.TrySend(new ArraySegment<byte>(next.Payload), SendClass.Response);
-                Sent(next);
+                Send(next);
                 if (large)
                 {
                     return;
                 }
             }
+
+            if (_splitting != null)
+            {
+                SendAheadOfTheSplit(_splitting);
+            }
+        }
+
+        private void SendAheadOfTheSplit(ReliableFrame splitting)
+        {
+            var heldTopics = new HashSet<string>(StringComparer.Ordinal);
+            var onlyAnswers = false;
+            if (!_splittingBulk)
+            {
+                if (splitting.Topic != null)
+                {
+                    heldTopics.Add(splitting.Topic);
+                }
+                else
+                {
+                    onlyAnswers = !splitting.IsAnswer;
+                }
+            }
+
+            var node = _waiting.First;
+            while (node != null)
+            {
+                var after = node.Next;
+                var frame = node.Value;
+                var large = frame.Payload.Length > LargeFrameBytes;
+                if (frame.IsAnswer)
+                {
+                    if (!large)
+                    {
+                        StopWaiting(node);
+                        Send(frame);
+                    }
+                }
+                else if (frame.Topic == null)
+                {
+                    onlyAnswers = true;
+                }
+                else if (!onlyAnswers)
+                {
+                    if (large || heldTopics.Contains(frame.Topic))
+                    {
+                        heldTopics.Add(frame.Topic);
+                    }
+                    else
+                    {
+                        StopWaiting(node);
+                        Send(frame);
+                    }
+                }
+                node = after;
+            }
+        }
+
+        private void StopWaiting(LinkedListNode<ReliableFrame> node)
+        {
+            _waiting.Remove(node);
+            _waitingCount = _waiting.Count;
+        }
+
+        private void Send(ReliableFrame frame)
+        {
+            _connection.TrySend(new ArraySegment<byte>(frame.Payload), SendClass.Response);
+            Sent(frame);
         }
 
         private void SendNextPart()
@@ -16043,11 +16132,14 @@ namespace Sitrep.Host
 
         private sealed class ReliableFrame
         {
-            public ReliableFrame(byte[] payload, string? topic)
+            public ReliableFrame(byte[] payload, string? topic, bool isAnswer = false)
             {
                 Payload = payload;
                 Topic = topic;
+                IsAnswer = isAnswer;
             }
+
+            public bool IsAnswer { get; }
 
             public byte[] Payload { get; }
             public string? Topic { get; }
