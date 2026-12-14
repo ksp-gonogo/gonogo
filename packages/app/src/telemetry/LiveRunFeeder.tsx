@@ -30,6 +30,12 @@ export function LiveRunFeeder() {
         type: "module",
       }),
     );
+    /* A worker flies one prediction and drops it for a newer one, so the spans a chart asks for at warp have a worker of their own and never take the live run's flight. */
+    const spans = createPredictionClient(
+      new Worker(new URL("./predictionWorker.ts", import.meta.url), {
+        type: "module",
+      }),
+    );
     /* The delay along the route home asks the comms model of every link at every sample, so it is worked out in a worker too. */
     const delays = createContactSweeper(
       new Worker(new URL("./contactWorker.ts", import.meta.url), {
@@ -50,6 +56,7 @@ export function LiveRunFeeder() {
           ),
         ),
       client: predictions,
+      spanClient: spans,
       delays,
       paths: getPathSource,
       terrain: () => terrain,
@@ -62,6 +69,7 @@ export function LiveRunFeeder() {
     return () => {
       stop();
       predictions.dispose();
+      spans.dispose();
       delays.dispose();
     };
   }, [client, terrain]);

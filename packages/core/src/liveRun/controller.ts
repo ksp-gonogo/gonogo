@@ -77,6 +77,7 @@ import {
   type RunMade,
 } from "./runOf";
 import { spanFlyerOf } from "./spanFlyer";
+import { oneAtATime } from "./turns";
 
 /** What the live run needs of the page: the stream, a worker to fly in and the propagation provider. */
 export interface LiveRunContext {
@@ -90,6 +91,14 @@ export interface LiveRunContext {
     ) => void,
   ) => () => void;
   client: Pick<PredictionClient, "predict">;
+  /**
+   * A second worker, which flies the spans between recorded samples. A worker
+   * answers the prediction in flight with nothing when a newer one is sent, so
+   * a span sent to the live run's own worker would leave the live run with no
+   * run. Absent, spans go to `client`, which is right only for one that
+   * answers every prediction.
+   */
+  spanClient?: Pick<PredictionClient, "predict">;
   /** The elected propagation provider's paths and body places, or `undefined` before the app has them. */
   paths: () => PathSource | undefined;
   /** Called with each run the controller gives the store, and again when what has been measured of how far runs miss changes, for a screen that sends the run on. */
@@ -301,6 +310,7 @@ interface Missed {
  */
 export function startLiveRun(context: LiveRunContext): () => void {
   const heard: Heard = {};
+  const spans = oneAtATime(context.spanClient ?? context.client);
   const envelope = new ResidualEnvelope();
   const models = watchModels(
     context.watch,
@@ -1126,7 +1136,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
   /* A span between two recorded samples is flown by the same engine, from the readings that stood when it opened. */
   const unflySpans = setSpanFlyer(
     spanFlyerOf({
-      client: context.client,
+      client: spans,
       paths: context.paths,
       ...(context.terrain ? { terrain: context.terrain } : {}),
       models: () => models.build(),

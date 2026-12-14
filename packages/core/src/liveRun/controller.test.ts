@@ -5,6 +5,7 @@ import {
   stockAero,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import type { TimelinePoint } from "@ksp-gonogo/sitrep-client";
 import {
   type CommsEnd,
   clearAeroModels,
@@ -12,6 +13,7 @@ import {
   clearPredictionModels,
   elementsFromState,
   PropagationHorizonKind,
+  Quality,
   registerAeroModel,
   registerCommsModel,
   registerPredictionModel,
@@ -29,8 +31,10 @@ import {
   liveRunForReading,
   liveRunNow,
   setLiveRun,
+  spanRunFor,
   stateAtEpoch,
 } from "@ksp-gonogo/sitrep-sdk/spine";
+import { makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
@@ -146,10 +150,41 @@ let readElsewhere: boolean;
 /** Tells the controller a reader has arrived somewhere else. */
 let readerArrived: () => void;
 
+/** Whether the worker stands in for the real client's rule that a newer prediction cancels the one in flight. */
+let superseding = false;
+
 /** What the controller last asked the worker to fly. */
 let lastInput: PredictionInput | undefined;
 /** The aero model the controller last handed the worker. */
 let lastAero: PredictionRequest["aero"];
+
+/** A stand-in for one prediction worker's client, counting what it is sent. */
+function workerOf(): LiveRunContext["client"] {
+  const worker = { sent: 0 };
+  return {
+    predict: (async (request: PredictionRequest) => {
+      predictions += 1;
+      lastInput = request.input;
+      lastAero = request.aero;
+      const sent = ++worker.sent;
+      if (superseding) await new Promise((r) => setTimeout(r, 20));
+      /* The worker's client answers a prediction with nothing once a newer one is sent. */
+      if (superseding && sent !== worker.sent) return undefined;
+      return predict(request.input, {
+        /* The worker loads the module a request names; here the game's own air stands in under that model's id. */
+        ...(request.aero
+          ? {
+              aero: { ...stockAero, id: request.input.craft.aerodynamics },
+              aeroData: request.aero.data,
+            }
+          : {}),
+        paths: request.paths,
+        batches: request.batches,
+        maxTime: request.maxTime,
+      });
+    }) as LiveRunContext["client"]["predict"],
+  };
+}
 
 function mount(
   terrain?: LiveRunContext["terrain"],
@@ -170,25 +205,8 @@ function mount(
     terrain,
     ...(loadModule ? { loadModule } : {}),
     ...(delays ? { delays } : {}),
-    client: {
-      predict: async (request) => {
-        predictions += 1;
-        lastInput = request.input;
-        lastAero = request.aero;
-        return predict(request.input, {
-          /* The worker loads the module a request names; here the game's own air stands in under that model's id. */
-          ...(request.aero
-            ? {
-                aero: { ...stockAero, id: request.input.craft.aerodynamics },
-                aeroData: request.aero.data,
-              }
-            : {}),
-          paths: request.paths,
-          batches: request.batches,
-          maxTime: request.maxTime,
-        });
-      },
-    },
+    client: workerOf(),
+    ...(superseding ? { spanClient: workerOf() } : {}),
   });
 }
 
@@ -293,6 +311,7 @@ beforeEach(() => {
   h = hub();
   readElsewhere = true;
   readerArrived = () => {};
+  superseding = false;
 });
 
 afterEach(() => {
@@ -478,6 +497,65 @@ describe("the live run's controller", () => {
     hear({}, UT + 5);
     await new Promise((r) => setTimeout(r, 30));
     expect(predictions).toBe(flown);
+  });
+
+  describe("with a chart asking for spans while the live run is being flown", () => {
+    /** A reading of the craft as a span holds it, from the wire. */
+    const reading = (topic: string, wire: unknown) =>
+      ({
+        validAt: UT,
+        payload:
+          wire === null
+            ? null
+            : wrapTopicPayload(topic as never, wire as never),
+        meta: makeMeta({
+          validAt: UT,
+          deliveredAt: UT,
+          source: "vessel:fixture",
+          quality: Quality.OnRails,
+        }),
+        epoch: 0,
+      }) as TimelinePoint<unknown>;
+
+    /** Asks for the span from the first readings to `seconds` after them, as a chart at warp does. */
+    const askSpan = (key: string, seconds: number) => {
+      const wire = craft();
+      return spanRunFor(key, () => ({
+        fromUt: UT,
+        toUt: UT + seconds,
+        readings: {
+          "vessel.orbit": reading("vessel.orbit", wire["vessel.orbit"]),
+          "vessel.parts": reading("vessel.parts", wire["vessel.parts"]),
+          "vessel.flightModel": reading(
+            "vessel.flightModel",
+            wire["vessel.flightModel"],
+          ),
+          "vessel.structure": reading(
+            "vessel.structure",
+            wire["vessel.structure"],
+          ),
+          "vessel.identity": reading(
+            "vessel.identity",
+            wire["vessel.identity"],
+          ),
+          "vessel.control": reading("vessel.control", control()),
+          "trackingStation.bodies": reading("trackingStation.bodies", bodies()),
+        },
+      }));
+    };
+
+    it("leaves the live run standing when a span is sent while its flight is in the air", async () => {
+      superseding = true;
+      mount();
+      hear();
+      askSpan("span-1", 10);
+      askSpan("span-2", 600);
+
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      await vi.waitFor(() => expect(askSpan("span-1", 10)).not.toBe("asking"));
+      expect(given.filter((run) => run?.notKnown !== undefined)).toEqual([]);
+      expect(liveRunNow()?.notKnown).toBeUndefined();
+    });
   });
 
   describe("when the game is taken back to an earlier time", () => {
