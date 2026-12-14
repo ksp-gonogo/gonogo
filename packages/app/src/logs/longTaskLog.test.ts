@@ -171,6 +171,40 @@ describe("the log of the page's thread being held", () => {
     expect(counted).toHaveLength(2);
   });
 
+  it("says a long frame waited when the browser reports the thread free for most of it, and counts it apart from the holds", () => {
+    vi.useFakeTimers();
+    const { said, counted, seen, stop } = setup(["long-animation-frame"]);
+    seen.report([
+      {
+        entryType: "long-animation-frame",
+        startTime: 100,
+        duration: 1_312,
+        blockingDuration: 6,
+      },
+      {
+        entryType: "long-animation-frame",
+        startTime: 2_000,
+        duration: 243,
+        blockingDuration: 187,
+      },
+    ]);
+    expect(said.map((entry) => entry.message)).toEqual([
+      "frame waited 1312 ms to be drawn with the page thread free",
+      "page thread held for 243 ms",
+    ]);
+    expect(said[0].context).toMatchObject({ waited: true, blockingMs: 6 });
+    expect(said[1].context).not.toHaveProperty("waited");
+    vi.advanceTimersByTime(COUNT_EVERY_MS);
+    expect(counted.at(-1)?.context).toEqual({
+      held50: 1,
+      held100: 1,
+      held200: 1,
+      longestMs: 243,
+      waited50: 1,
+    });
+    stop();
+  });
+
   it("does nothing where the browser reports neither, and stops when asked", () => {
     const none = setup(["paint"]);
     expect(none.seen.observed).toEqual([]);

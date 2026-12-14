@@ -365,6 +365,51 @@ describe("useControlStream", () => {
     );
   });
 
+  it("follows the clock only while a delay long enough to draw a strip is in force", async () => {
+    const fixture = setupFixture({ suspendFrames: true });
+    let renders = 0;
+    function Counted() {
+      renders++;
+      useControlStream("vessel.control.throttle", 0.5, {
+        label: "Throttle",
+        range: "unit",
+      });
+      return null;
+    }
+    const at = { validAt: 100, deliveredAt: 100 };
+    render(
+      <fixture.Provider>
+        <Counted />
+      </fixture.Provider>,
+    );
+    await act(async () => {
+      fixture.transport.emit("comms.delay", { oneWaySeconds: 0.001 }, at);
+    });
+    // The first frame carries the sample to every reader of it.
+    await act(async () => fixture.emitFrame());
+    const settled = renders;
+    for (let frame = 0; frame < 5; frame++) {
+      await act(async () => {
+        fixture.wall.advanceBy(0.016);
+        fixture.emitFrame();
+      });
+    }
+    expect(renders).toBe(settled);
+
+    await act(async () => {
+      fixture.transport.emit("comms.delay", { oneWaySeconds: 20 }, at);
+    });
+    const delayed = renders;
+    for (let frame = 0; frame < 5; frame++) {
+      await act(async () => {
+        fixture.wall.advanceBy(0.016);
+        fixture.emitFrame();
+      });
+    }
+    expect(renders).toBeGreaterThanOrEqual(delayed + 5);
+    await act(async () => {});
+  });
+
   it("bounds the ring on every coalesced tick even while the channel sits on a direct/no-delay link", async () => {
     // Regression for the bug: the derived-strip memo early-returns before
     // ever calling `trimBySpan` while `oneWaySeconds` is null/low, so a cap
