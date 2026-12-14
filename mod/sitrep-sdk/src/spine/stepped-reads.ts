@@ -1,5 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import type { TopicReading } from "../reading";
+import type { Value } from "../unit-system";
 import { ROUTE_TOPIC, readRouteRows } from "./comms-route";
 import {
   useTelemetryClientOptional,
@@ -44,9 +45,7 @@ export function steppedText(payload: unknown): string {
  * anything else in it has changed. The value returned is the exact one at the
  * render that reads it.
  */
-export function useSteppedLatestValue<Payload>(
-  topic: string,
-): Payload | undefined {
+export function useSteppedLatestValue(topic: string): unknown {
   /*
    * A delay that moves in its sixth decimal place every second would
    * otherwise draw every control that sends a command again on every sample,
@@ -59,7 +58,7 @@ export function useSteppedLatestValue<Payload>(
     [client, topic],
   );
   useSyncExternalStore(subscribe, () => steppedText(client?.getValue(topic)));
-  return client?.getValue(topic) as Payload | undefined;
+  return client?.getValue(topic);
 }
 
 /** Renders the caller again on every sample of `topic` while `on`, and never while it is off. */
@@ -112,24 +111,48 @@ export function useStreamState<Payload>(
   return useSyncExternalStore(subscribe, getSnapshot);
 }
 
-/** What `status` says, with its countdown to the whole second and its delay to the step. */
-export function sendStatusStep(status: SendStatus | undefined): string {
-  if (status === undefined) return "";
-  const contact = status.contact;
-  const countdown =
-    "seconds" in contact ? Math.round(contact.seconds.magnitude) : "";
-  const stepped = (at: { magnitude: number } | undefined) =>
-    at === undefined ? "" : Math.round(at.magnitude / DELAY_STEP_SECONDS);
-  const held = status.sends === "held";
-  return [
-    contact.kind,
-    countdown,
-    status.arrival,
-    status.sends ?? "",
-    stepped(status.signalDelay),
-    held ? stepped(status.heldUntilUt) : "",
-    held ? stepped(status.arrivesUt) : "",
-  ].join("|");
+/** Whether two durations are within `step` seconds of each other, or both absent. */
+function closeDurations(
+  a: Value<"s"> | undefined,
+  b: Value<"s"> | undefined,
+  step: number,
+): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.minus(b).abs().lessThan(step);
+}
+
+/** Whether two times are within {@link DELAY_STEP_SECONDS} of each other, or both absent. */
+function closeTimes(
+  a: Value<"ut"> | undefined,
+  b: Value<"ut"> | undefined,
+): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.minus(b).abs().lessThan(DELAY_STEP_SECONDS);
+}
+
+/**
+ * Whether two statuses say the same thing: the same contact state, a countdown
+ * within a second, a signal delay within {@link DELAY_STEP_SECONDS} and, for a
+ * held order, its times within that step.
+ */
+export function sameSendStatus(
+  a: SendStatus | undefined,
+  b: SendStatus | undefined,
+): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  if (a.contact.kind !== b.contact.kind) return false;
+  if (a.arrival !== b.arrival || a.sends !== b.sends) return false;
+  const countdown = (status: SendStatus) =>
+    "seconds" in status.contact ? status.contact.seconds : undefined;
+  if (!closeDurations(countdown(a), countdown(b), 1)) return false;
+  if (!closeDurations(a.signalDelay, b.signalDelay, DELAY_STEP_SECONDS)) {
+    return false;
+  }
+  if (a.sends !== "held") return true;
+  return (
+    closeTimes(a.heldUntilUt, b.heldUntilUt) &&
+    closeTimes(a.arrivesUt, b.arrivesUt)
+  );
 }
 
 /**
@@ -149,7 +172,7 @@ export function useSendStatus(
    */
   const client = useTelemetryClientOptional();
   const store = useTelemetryStoreOptional();
-  const kept = useRef<{ step: string; status: SendStatus | undefined }>();
+  const kept = useRef<{ status: SendStatus | undefined }>();
 
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
@@ -172,8 +195,9 @@ export function useSendStatus(
       vantage,
       readNextLossUt(client.getValue(NEXT_LOSS_TOPIC)),
     );
-    const step = sendStatusStep(status);
-    if (kept.current?.step !== step) kept.current = { step, status };
+    if (!kept.current || !sameSendStatus(kept.current.status, status)) {
+      kept.current = { status };
+    }
     return kept.current.status;
   }, [client, store, isInstant, vantage]);
 

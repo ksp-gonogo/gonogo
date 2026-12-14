@@ -48,7 +48,8 @@ import type { RailTags } from "../rail-tags";
 import { railTagsForCommand } from "../rail-tags";
 import { type Reading, readingOf } from "../reading";
 import type { Value } from "../unit-system";
-import { value } from "../unit-system/value";
+import { isUnit } from "../unit-system/guards";
+import { isValue, value } from "../unit-system/value";
 import {
   arrivalUtAfter,
   arrivalUtOf,
@@ -882,14 +883,14 @@ export function useCommand(
 
   const connectivity = useActiveCraftLink();
   /* Each delay read renders this hook again when its figure moves by a millisecond, and a press reads the exact figure. */
-  const commsDelay = useSteppedLatestValue<CommsDelayLike>("comms.delay");
+  const commsDelay = commsDelayOf(useSteppedLatestValue("comms.delay"));
   const commsDelayReading = useStreamState<CommsDelayLike>("comms.delay");
-  const uplinkDelays = useSteppedLatestValue<unknown>(UPLINK_DELAYS_TOPIC);
+  const uplinkDelays = useSteppedLatestValue(UPLINK_DELAYS_TOPIC);
   const uplinkDelaysReading = useStreamState<unknown>(UPLINK_DELAYS_TOPIC);
   const delayAuthority = useDelayAuthorityOptional();
   // Read only so a change of centre row or of craft re-renders the figure the authority holds.
-  useSteppedLatestValue<unknown>(CENTRE_DELAY_TOPIC);
-  useSteppedLatestValue<unknown>(IDENTITY_TOPIC);
+  useSteppedLatestValue(CENTRE_DELAY_TOPIC);
+  useSteppedLatestValue(IDENTITY_TOPIC);
   /* A command on its way is judged against the clock, so the hook keeps to every delay sample while one is. */
   useSampleTick(
     "comms.delay",
@@ -971,9 +972,7 @@ export function useCommand(
       () =>
         delayAuthority
           ? delayAuthority.commandDelaySeconds(sentFrom)
-          : liveOneWaySeconds(
-              client?.getValue("comms.delay") as CommsDelayLike | undefined,
-            ),
+          : liveOneWaySeconds(commsDelayOf(client?.getValue("comms.delay"))),
     );
   let delayReading: Reading<Value<"s">> | null = null;
   if (!isInstant && effectiveDelaySeconds !== null) {
@@ -1644,6 +1643,15 @@ export function useCommand(
 }
 
 /** 0 for an instant command, the target's own figure elsewhere, `activeVessel()` for the active craft, and `null` for a target nobody has placed. */
+/** A `comms.delay` payload as the delay it states, with anything but a duration read as no path; `undefined` before any payload. */
+function commsDelayOf(payload: unknown): CommsDelayLike | undefined {
+  if (typeof payload !== "object" || payload === null) return undefined;
+  const stated = "oneWaySeconds" in payload ? payload.oneWaySeconds : null;
+  return {
+    oneWaySeconds: isValue(stated) && isUnit(stated, "s") ? stated : null,
+  };
+}
+
 function delayToTarget(
   isInstant: boolean,
   target: CommandTarget | null,
