@@ -46,7 +46,7 @@ import type { ContactSweeper } from "../planning/contactSweeps";
 import { num } from "../planning/editorAdapter";
 import { type TerrainSource, watchModels } from "../planning/planningRun";
 import { stockCommsBuiltin } from "../planning/stockComms";
-import { heldBodyPlaces } from "./bodyPlaces";
+import { heldBodyPlaces, SPAN_PLACES_AT_LEAST } from "./bodyPlaces";
 import { followCommsModel, type ModuleLoader } from "./commsModel";
 import {
   type DelayColumns,
@@ -1141,7 +1141,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       ...(context.terrain ? { terrain: context.terrain } : {}),
       models: () => models.build(),
       aeroOf,
-      bodyPlaces,
+      bodyPlaces: heldBodyPlaces(SPAN_PLACES_AT_LEAST),
       stopped: () => stopped,
     }),
   );

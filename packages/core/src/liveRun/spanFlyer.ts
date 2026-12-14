@@ -11,7 +11,7 @@ import {
   setSpanFlyer,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { watchModels } from "../planning/planningRun";
-import { heldBodyPlaces } from "./bodyPlaces";
+import { heldBodyPlaces, SPAN_PLACES_AT_LEAST } from "./bodyPlaces";
 import { ResidualEnvelope } from "./envelope";
 import { type FlyWith, flyFrom, type HeardState } from "./flyFrom";
 import { liveRunOf } from "./runOf";
@@ -163,7 +163,7 @@ export function flySpansOn(
         paths: () => paths,
         models: () => models.build(),
         aeroOf: (aerodynamics) => models.aero(aerodynamics, undefined),
-        bodyPlaces: heldBodyPlaces(),
+        bodyPlaces: heldBodyPlaces(SPAN_PLACES_AT_LEAST),
         stopped: () => stopped,
       }),
     ),

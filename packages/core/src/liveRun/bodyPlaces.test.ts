@@ -73,4 +73,17 @@ describe("heldBodyPlaces", () => {
     await held("k", system, source, day * 1.5);
     expect(asks.length).toBe(asked);
   });
+
+  it("asks once for short flights that each open later than the last, when told the least to ask over", async () => {
+    const { asks, source } = countingSource();
+    const held = heldBodyPlaces(14_400);
+    await held("k", system, source, 100);
+    const asked = asks.length;
+
+    for (let ut = 1_100; ut < 28_000; ut += 1_000) {
+      await held("k", { ...system, ut }, source, 100);
+    }
+
+    expect(asks.length).toBe(asked);
+  });
 });

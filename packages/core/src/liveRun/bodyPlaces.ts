@@ -17,6 +17,14 @@ const SPANS_ASKED = 2;
 type System = NonNullable<PredictionInput["system"]>;
 
 /**
+ * The least stretch the bodies are asked over for the spans a chart draws, in
+ * seconds. A span is often a few seconds long and each opens later than the
+ * last, so asking over its own length would ask for every body again for
+ * nearly every span.
+ */
+export const SPAN_PLACES_AT_LEAST = 14_400;
+
+/**
  * What the provider's places of the bodies depend on. A body on rails is
  * placed from its fixed elements, so other elements are another system. A body
  * whose elements are the conic fitted to where a model has it now gets other
@@ -58,9 +66,12 @@ export function systemPlacesKey(system: System): string {
  * The provider's places of the bodies, asked once and kept for the flights
  * that follow while each starts and ends inside what was answered and `key`
  * stays the same. Flights that ask while an ask is on its way share its
- * answer. A refusal is kept for no one.
+ * answer. A refusal is kept for no one. An ask covers at least `atLeast`
+ * seconds, however short the flight that made it.
  */
-export function heldBodyPlaces(): (
+export function heldBodyPlaces(
+  atLeast = 0,
+): (
   key: string,
   system: System,
   source: PathSource,
@@ -88,13 +99,14 @@ export function heldBodyPlaces(): (
       endUt <= (held.toUt ?? held.askedTo)
     )
       return held.places;
-    const places = loadBodyPlaces(system, source, span, span * SPANS_ASKED);
+    const asked = Math.max(span, atLeast);
+    const places = loadBodyPlaces(system, source, asked, asked * SPANS_ASKED);
     const mine = {
       key,
       source,
       fromUt: system.ut,
       toUt: undefined as number | undefined,
-      askedTo: system.ut + span * SPANS_ASKED,
+      askedTo: system.ut + asked * SPANS_ASKED,
       places,
     };
     held = mine;
