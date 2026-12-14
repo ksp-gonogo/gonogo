@@ -27,6 +27,7 @@
  * Writes no pictures: the gate judges the DOM and discards the PNGs.
  */
 import { scopeWidgets, shardFlag, widgetFlag } from "./gateScope";
+import { NARROW_TILE_CONFIGS } from "./narrowTileGate";
 import { stressConfigs } from "./renderGateStress";
 import { renderWidgets } from "./widgetRenderHarness";
 import { listWidgets } from "./widgets";
@@ -54,8 +55,15 @@ async function main(): Promise<void> {
   console.log(`render-gate: ${widgets.length} widgets at tile size`);
   const stressed = stressConfigs(widgets);
   console.log(`render-gate: ${stressed.length} widgets under generated stress`);
+  const scoped = new Set(widgets.map((w) => w.widgetId));
+  const narrow = NARROW_TILE_CONFIGS.filter((c) => scoped.has(c.widgetId));
+  console.log(`render-gate: ${narrow.length} widgets at browser tile widths`);
   await renderWidgets(
-    [...widgets.map((w) => ({ ...w, checkActions: true })), ...stressed],
+    [
+      ...widgets.map((w) => ({ ...w, checkActions: true })),
+      ...stressed,
+      ...narrow,
+    ],
     {
       capture: false,
       judgeDebt: true,

@@ -171,6 +171,8 @@ export interface SizeMode {
   name: string;
   w: number;
   h: number;
+  /** The dashboard grid's width in px: see `ProbeSize.gridWidth`. */
+  gridWidth?: number;
   /** Per-mode config overlay merged onto the widget's defaultConfig. */
   config?: Record<string, unknown>;
   /**
@@ -260,6 +262,10 @@ export interface WidgetRenderConfig {
    * covered by default and an exemption has to be written down as one.
    */
   mustBeVisible?: { selector: string; mayScroll?: readonly string[] };
+  /** Fail the render when anything in the tile that scrolls or clips holds content wider than itself. */
+  mustNotScrollSideways?: boolean;
+  /** Fail the render when any element matching this selector hangs off the tile's left or right edge. */
+  mustFitWidth?: string;
   /**
    * Require the panel's sticky bar (title, rail and filter control) to hide
    * the rows scrolled under it, in every mode that sets `scroll`. Judged on
@@ -499,6 +505,7 @@ export async function renderWidgets(
       await proveHitTargetCheckWorks(page);
       await proveActionShiftCheckWorks(page);
       await proveOverrunDetectorWorks(page);
+      await proveSidewaysDetectorWorks(page);
       await proveClipDetectorWorks(page);
       await proveTinyFitAuditWorks(page);
       await proveA11yDetectorWorks(page);
@@ -1502,6 +1509,81 @@ export async function surveyClippedContent(page: Page): Promise<string[]> {
     },
     [CLIP_TOLERANCE_PX, HTML_NS] as const,
   );
+}
+
+/**
+ * What overflows a tile sideways: with `scrollers`, every box under `#root`
+ * that scrolls or clips and holds content wider than itself, and with
+ * `selector`, every match hanging off either edge of the tile. The left edge is
+ * the one no scroll reaches.
+ */
+async function findSidewaysOverflow(
+  page: Page,
+  asked: { scrollers: boolean; selector: string | undefined },
+): Promise<string[]> {
+  return page.evaluate(({ scrollers, selector }) => {
+    const host = document.getElementById("root");
+    if (!host) return [] as string[];
+    const out: string[] = [];
+    const tile = host.getBoundingClientRect();
+    if (scrollers) {
+      for (const el of [host, ...Array.from(host.querySelectorAll("*"))]) {
+        const style = getComputedStyle(el);
+        // A select or a field scrolls its own words, and an ellipsis is a cut the reader can see.
+        if (el.matches("select, input, textarea")) continue;
+        if (style.textOverflow === "ellipsis") continue;
+        if (style.overflowX === "visible" || el.clientWidth <= 2) continue;
+        const over = el.scrollWidth - el.clientWidth;
+        if (over <= 1) continue;
+        out.push(
+          `<${el.tagName.toLowerCase()}> is ${over}px wider than its ${el.clientWidth}px: "${(el.textContent ?? "").slice(0, 40)}"`,
+        );
+      }
+    }
+    if (selector !== undefined) {
+      const matches = Array.from(host.querySelectorAll(selector));
+      if (matches.length === 0) out.push(`nothing matches "${selector}"`);
+      for (const el of matches) {
+        const box = el.getBoundingClientRect();
+        const past = Math.max(tile.left - box.left, box.right - tile.right);
+        if (past <= 0.5) continue;
+        out.push(
+          `"${(el.textContent ?? "").slice(0, 30)}" hangs ${past.toFixed(0)}px off the tile`,
+        );
+      }
+    }
+    return out;
+  }, asked);
+}
+
+/** Plants a tile with each kind of sideways overflow and refuses to start unless both are reported. */
+async function proveSidewaysDetectorWorks(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const host = document.getElementById("root");
+    if (!host)
+      throw new Error("Probe: #root missing before the sideways check");
+    host.style.width = "60px";
+    host.innerHTML = `
+      <div style="width:60px;overflow:auto"><div style="width:90px">scrolls</div></div>
+      <span id="sideways-selfcheck" style="display:inline-block;margin-left:-10px">hangs</span>`;
+  });
+  const found = await findSidewaysOverflow(page, {
+    scrollers: true,
+    selector: "#sideways-selfcheck",
+  });
+  await page.evaluate(() => {
+    const host = document.getElementById("root");
+    host?.replaceChildren();
+    if (host) host.style.width = "";
+  });
+  if (
+    !found.some((f) => f.includes("wider than")) ||
+    !found.some((f) => f.includes("off the tile"))
+  ) {
+    throw new Error(
+      "The sideways detector is BLIND: a planted overflow was not reported, so a clean run proves nothing about the tiles.",
+    );
+  }
 }
 
 /**
@@ -2890,6 +2972,18 @@ async function renderOneWidget(
               "\n(This widget declares mustBeVisible because a DOM assertion " +
               "cannot see the fold. If this mode is genuinely too small to hold " +
               "the content, add it to mustBeVisible.mayScroll.)",
+          );
+        }
+      }
+      if (config.mustNotScrollSideways || config.mustFitWidth) {
+        const sideways = await findSidewaysOverflow(page, {
+          scrollers: config.mustNotScrollSideways === true,
+          selector: config.mustFitWidth,
+        });
+        if (sideways.length > 0) {
+          throw new Error(
+            `${config.widgetId} @ ${mode.name} (${sceneLabel}): does not fit the tile's width:\n  ` +
+              sideways.join("\n  "),
           );
         }
       }

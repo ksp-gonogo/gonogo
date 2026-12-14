@@ -15,6 +15,7 @@ import { useRailAnnounces } from "../CommandDelay/railAnnouncer";
 import { FitLabel } from "../FitLabelButton";
 import { SendIcon } from "../Icons";
 import { LiveRegion } from "../LiveRegion";
+import { NARROW_PANEL_QUERY } from "../narrowPanel";
 import { PlainButton } from "../PlainButton";
 import { ReservedText } from "../ReservedText";
 import type { ReckoningMarking } from "../readingCurrency";
@@ -796,6 +797,10 @@ const CommandButton__Word = styled.span`
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+
+  ${NARROW_PANEL_QUERY} {
+    white-space: normal;
+  }
 `;
 
 const CommandButton__Face = styled.span`

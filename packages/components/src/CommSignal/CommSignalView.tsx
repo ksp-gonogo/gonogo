@@ -256,7 +256,11 @@ export function CommSignalComponent({
           )}
           <Cluster justify="start" align="start" gap="section" wrap>
             <Stack gap="related">
-              <Cluster justify="start" wrap>
+              <Cluster
+                justify="start"
+                gap={cols < 4 ? "caption" : undefined}
+                wrap
+              >
                 <SignalBars
                   bars={bars}
                   tone={noSignal ? "neutral" : control.tone}

@@ -108,13 +108,26 @@ export interface ProbePayload {
  * width approximates the 36-column grid at a comfortable viewport.
  */
 const COL_WIDTH = 21;
+/** The dashboard's column count, `COLS` in its layout normalisation. */
+const COLS = 36;
 const ROW_HEIGHT = 13;
 const GRID_MARGIN = 20;
 
-/** The pixel box a `w` by `h` grid tile occupies. */
-export function tilePixels(w: number, h: number): { pxW: number; pxH: number } {
+/**
+ * The pixel box a `w` by `h` grid tile occupies, on a dashboard `gridWidth` px
+ * wide when one is given.
+ */
+export function tilePixels(
+  w: number,
+  h: number,
+  gridWidth?: number,
+): { pxW: number; pxH: number } {
+  const colWidth =
+    gridWidth === undefined
+      ? COL_WIDTH
+      : (gridWidth + GRID_MARGIN) / COLS - GRID_MARGIN;
   return {
-    pxW: w * COL_WIDTH + (w - 1) * GRID_MARGIN,
+    pxW: Math.round(w * colWidth + (w - 1) * GRID_MARGIN),
     pxH: h * ROW_HEIGHT + (h - 1) * GRID_MARGIN,
   };
 }
@@ -123,6 +136,8 @@ export function tilePixels(w: number, h: number): { pxW: number; pxH: number } {
 export interface ProbeSize {
   w: number;
   h: number;
+  /** The dashboard grid's width in px, for a tile as wide as it is on that screen. */
+  gridWidth?: number;
   config?: Record<string, unknown>;
   clicks?: ProbePayload["clicks"];
   fills?: ProbePayload["fills"];
@@ -177,7 +192,7 @@ export function probePayload(opts: {
     fixture,
     w: size.w,
     h: size.h,
-    ...tilePixels(size.w, size.h),
+    ...tilePixels(size.w, size.h, size.gridWidth),
     gridCell: opts.gridCell,
     config: fixtureWidgetConfig(fixture, size.config),
     series,

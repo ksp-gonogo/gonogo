@@ -30,6 +30,7 @@ import { GraphNotice } from "./GraphNotice";
 import { gridToPixels } from "./gridUnits";
 import { InactiveNotice, type PanelInactiveReason } from "./InactiveNotice";
 import { LiveRegion } from "./LiveRegion";
+import { NARROW_PANEL_QUERY } from "./narrowPanel";
 import { type BadgeEntry, usePanelBadgesContext } from "./PanelBadges";
 import { SECTION_FILL_ATTR, SECTION_FULL_ATTR, Section } from "./Section";
 import { PanelStatusDot } from "./status/PanelStatusDot";
@@ -753,6 +754,29 @@ const PanelBody__Box = styled.div<{
       ? `--panel-body-gutter: var(--inset-tiny);
          --panel-body-bottom: var(--inset-tiny);`
       : ""}
+  /*
+   * A body section nests several insets, and in a narrow tile what is left can
+   * be narrower than one word or one button. Both give way here, so whatever is
+   * composed into the body never scrolls it sideways.
+   */
+  ${NARROW_PANEL_QUERY} {
+    overflow-wrap: anywhere;
+    /* And the tile is short of height, so it takes the compact gaps a card does. */
+    --gap-related: var(--gap-related-compact);
+    --gap-section: var(--gap-section-compact);
+
+    button,
+    select,
+    input {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* A button may give up its words' room, never its icon's shape. */
+    button svg {
+      flex-shrink: 0;
+    }
+  }
   ${SECTION_FILL_RULE}
   /* A lone drawing is the whole body, so nothing squeezes it and it keeps giving room back. */
   ${({ $loneFrame }) =>

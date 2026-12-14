@@ -210,6 +210,8 @@ const GUTTER_SPILL_PX = 8;
 
 const labelValueStacks = css`
   min-width: 0;
+  /* Stacking is decided from the columns' min content, which a narrow panel's mid-word breaking would shrink to nothing. */
+  overflow-wrap: normal;
 
   &[data-grid-stacked] {
     grid-template-columns: minmax(0, 1fr);

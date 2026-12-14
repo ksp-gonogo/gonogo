@@ -16,6 +16,7 @@ import { probeStream, renderProbe } from "./probe-entry";
 import "./plantedTinyMisfitWidget";
 import "./plantedEmptyMap";
 import "./plantedLockedAugment";
+import "./plantedNarrowTile";
 import "./plantedFaceWidgets";
 import "./plantedCommandGateWidgets";
 
