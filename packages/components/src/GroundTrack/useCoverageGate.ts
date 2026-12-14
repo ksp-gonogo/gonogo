@@ -23,23 +23,35 @@ export interface CoverageGate {
 
 const DEFAULT_WEIGHT = 255;
 
-/** Exported for direct unit testing without a canvas, pure per-pixel math. */
+/**
+ * The brightest weighted mask at every one of `length` cells, over the sources
+ * not switched off in `augmentSettings`.
+ */
 export function compositeCoverage(
   sources: readonly CoverageSourceDefinition[],
   masksByLayer: ReadonlyMap<string, BodyMask>,
   augmentSettings: Record<string, Record<string, unknown>> | undefined,
-  pixelIndex: number,
-): number {
-  let reveal = 0;
+  length: number,
+): Uint8Array {
+  /*
+   * A mask has two million cells and this runs on the page thread, so each
+   * source is one pass over its bytes with the weighting looked up: nothing
+   * is called, iterated or searched per cell.
+   */
+  const out = new Uint8Array(length);
   for (const source of sources) {
     if (augmentSettings?.[source.id]?.show === false) continue;
-    const m = masksByLayer.get(source.id);
-    if (!m) continue;
+    const data = masksByLayer.get(source.id)?.data;
+    if (!data) continue;
     const weight = source.weight ?? DEFAULT_WEIGHT;
-    const v = Math.round((m.data[pixelIndex] * weight) / 255);
-    if (v > reveal) reveal = v;
+    const weighted = new Uint8Array(256);
+    for (let v = 0; v < 256; v++) weighted[v] = Math.round((v * weight) / 255);
+    for (let i = 0; i < length; i++) {
+      const v = weighted[data[i]];
+      if (v > out[i]) out[i] = v;
+    }
   }
-  return reveal;
+  return out;
 }
 
 // A stable snapshot, since getCoverageSources() allocates per call and would loop useSyncExternalStore. Refreshed by a module-load subscription, so a source registered while no instance is mounted is not missed.
@@ -88,11 +100,12 @@ export function useCoverageGate(
 
     function recompute(): void {
       if (cancelled || width === 0) return;
-      const len = width * height;
-      const out = new Uint8Array(len);
-      for (let i = 0; i < len; i++) {
-        out[i] = compositeCoverage(sources, masksByLayer, augmentSettings, i);
-      }
+      const out = compositeCoverage(
+        sources,
+        masksByLayer,
+        augmentSettings,
+        width * height,
+      );
       setGate((g) => ({
         data: out,
         version: g.version + 1,

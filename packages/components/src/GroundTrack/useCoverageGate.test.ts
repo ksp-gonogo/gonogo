@@ -27,7 +27,7 @@ function mask(data: number[]): BodyMask {
   };
 }
 
-describe("compositeCoverage: pure per-pixel math", () => {
+describe("compositeCoverage: pure per-cell math", () => {
   it("takes the MAX of weighted intensities across enabled sources at one pixel", () => {
     const sources: CoverageSourceDefinition[] = [
       { id: "example-uplink:altimetry-lo", weight: 192 },
@@ -37,7 +37,7 @@ describe("compositeCoverage: pure per-pixel math", () => {
       ["example-uplink:altimetry-lo", mask([255])], // 255 * 192/255 = 192
       ["example-uplink:altimetry-hi", mask([100])], // 100 * 255/255 = 100
     ]);
-    expect(compositeCoverage(sources, masks, undefined, 0)).toBe(192); // lo wins here
+    expect([...compositeCoverage(sources, masks, undefined, 1)]).toEqual([192]); // lo wins here
   });
 
   it("excludes a source whose augmentSettings.show is explicitly false", () => {
@@ -45,18 +45,18 @@ describe("compositeCoverage: pure per-pixel math", () => {
       { id: "example-uplink:biome", weight: 255 },
     ];
     const masks = new Map([["example-uplink:biome", mask([255])]]);
-    expect(
-      compositeCoverage(
+    expect([
+      ...compositeCoverage(
         sources,
         masks,
         { "example-uplink:biome": { show: false } },
-        0,
+        1,
       ),
-    ).toBe(0);
+    ]).toEqual([0]);
   });
 
   it("returns 0 (not fully-dark) when zero sources are enabled, no-coverage-system case", () => {
-    expect(compositeCoverage([], new Map(), undefined, 0)).toBe(0);
+    expect([...compositeCoverage([], new Map(), undefined, 1)]).toEqual([0]);
   });
 });
 
