@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Sitrep.Contract;
 using Sitrep.Contract.Serialization;
@@ -496,6 +500,100 @@ namespace Sitrep.Host.IntegrationTests
             {
                 engine.Stop();
             }
+        }
+
+        /// <summary>
+        /// A live reading made while a recording is still being sent does not
+        /// wait for it. The client stops reading for the dump, so most of it is
+        /// still to be sent when the reading is taken, and the reading arrives
+        /// among the recorded samples rather than behind all of them.
+        /// </summary>
+        [Fact]
+        public async Task ALiveReadingOvertakesARecordingStillBeingSent()
+        {
+            const int outage = 500;
+            var padding = new string('x', 8 * 1024);
+            var wall = 0.0;
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.SetReleaseClockForTests(() => wall);
+            engine.RegisterUplink(new BlackoutRecorderTestUplink());
+            engine.Start();
+            try
+            {
+                using var socket = new ClientWebSocket();
+                using var deadline = new CancellationTokenSource(Timeout + Timeout);
+                await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{engine.BoundPort}/"), deadline.Token);
+                foreach (var topic in new[] { BlackoutRecorderTestUplink.OnboardTopic, BlackoutRecorderTestUplink.LinkTopic })
+                {
+                    var subscribe = Encoding.UTF8.GetBytes(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
+                    await socket.SendAsync(new ArraySegment<byte>(subscribe), WebSocketMessageType.Text, true, deadline.Token);
+                    while (!(await ReceiveTextAsync(socket, deadline.Token)).Contains("\"subscribed\""))
+                    {
+                    }
+                }
+
+                void Step(double ut, bool connected, string onboard)
+                {
+                    var snapshot = Snap(ut, connected: connected, delay: 0.0, onboard: 0.0);
+                    var values = snapshot.Values.ToDictionary(pair => pair.Key, pair => pair.Value);
+                    values["onboard"] = onboard;
+                    engine.TickAndWait(ut, new KspSnapshot { Ut = ut, Values = values }, Timeout);
+                }
+
+                Step(0.0, true, "before");
+                for (var ut = 1.0; ut <= outage; ut += 1.0)
+                {
+                    Step(ut, false, "held-" + ut + padding);
+                }
+                for (var i = 1; i <= 8; i++)
+                {
+                    wall += 1.0;
+                    Step(outage + i, true, "back");
+                }
+                Assert.Equal(0, engine.RecordedBytes);
+                Step(outage + 9, true, "live-now");
+
+                var recordedBefore = 0;
+                var recordedAfter = 0;
+                var live = false;
+                while (!live || recordedBefore + recordedAfter < outage)
+                {
+                    var text = await ReceiveTextAsync(socket, deadline.Token);
+                    if (text.Contains("live-now"))
+                    {
+                        live = true;
+                    }
+                    if (!text.Contains("held-"))
+                    {
+                        continue;
+                    }
+                    if (live)
+                    {
+                        recordedAfter++;
+                        continue;
+                    }
+                    recordedBefore++;
+                }
+
+                Assert.True(recordedAfter > outage / 4, "the live reading arrived after " + recordedBefore + " of " + outage + " recorded samples");
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        private static async Task<string> ReceiveTextAsync(ClientWebSocket socket, CancellationToken token)
+        {
+            var buffer = new byte[16 * 1024];
+            using var message = new MemoryStream();
+            WebSocketReceiveResult result;
+            do
+            {
+                result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
+                message.Write(buffer, 0, result.Count);
+            } while (!result.EndOfMessage);
+            return Encoding.UTF8.GetString(message.ToArray());
         }
 
         private static List<StreamData> Recorded(IEnumerable<StreamData> frames) =>
