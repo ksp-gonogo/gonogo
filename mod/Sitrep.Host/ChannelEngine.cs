@@ -16046,10 +16046,10 @@ namespace Sitrep.Host
                 }
             }
 
-            var node = _waiting.First;
-            while (node != null)
+            LinkedListNode<ReliableFrame>? after;
+            for (var node = _waiting.First; node != null; node = after)
             {
-                var after = node.Next;
+                after = node.Next;
                 var frame = node.Value;
                 var large = frame.Payload.Length > LargeFrameBytes;
                 if (frame.IsAnswer)
@@ -16059,24 +16059,24 @@ namespace Sitrep.Host
                         StopWaiting(node);
                         Send(frame);
                     }
+                    continue;
                 }
-                else if (frame.Topic == null)
+                if (frame.Topic == null)
                 {
                     onlyAnswers = true;
+                    continue;
                 }
-                else if (!onlyAnswers)
+                if (onlyAnswers)
                 {
-                    if (large || heldTopics.Contains(frame.Topic))
-                    {
-                        heldTopics.Add(frame.Topic);
-                    }
-                    else
-                    {
-                        StopWaiting(node);
-                        Send(frame);
-                    }
+                    continue;
                 }
-                node = after;
+                if (large || heldTopics.Contains(frame.Topic))
+                {
+                    heldTopics.Add(frame.Topic);
+                    continue;
+                }
+                StopWaiting(node);
+                Send(frame);
             }
         }
 
