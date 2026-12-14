@@ -65,6 +65,19 @@ describe("FabCluster", () => {
     expect(button).toHaveAttribute("tabindex", "0");
   });
 
+  it("stays closed when focus is handed back after a pointer press, and opens after a key", () => {
+    stubPointer(false);
+    const button = renderCluster();
+    fireEvent.pointerDown(document.body);
+    act(() => button.focus());
+    expect(button).toHaveAttribute("tabindex", "-1");
+
+    act(() => button.blur());
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    act(() => button.focus());
+    expect(button).toHaveAttribute("tabindex", "0");
+  });
+
   it("runs the action when the label text is clicked", async () => {
     stubPointer(false);
     const onClick = vi.fn();

@@ -176,6 +176,30 @@ export function FabClusterProvider({
     if (!coarse) setHovered(true);
   }, [clearPendingClose, coarse]);
 
+  /*
+   * A dialog hands focus back to the button that opened it. After a pointer
+   * closed it, that focus must not open the cluster again; after the keyboard,
+   * it must, so the focused button is on screen.
+   */
+  const pointerLast = useRef(false);
+  useEffect(() => {
+    const onPointer = () => {
+      pointerLast.current = true;
+    };
+    const onKey = () => {
+      pointerLast.current = false;
+    };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
+  const openOnFocus = useCallback(() => {
+    if (!pointerLast.current) open();
+  }, [open]);
+
   const scheduleClose = useCallback(() => {
     clearPendingClose();
     timerRef.current = window.setTimeout(() => {
@@ -237,7 +261,7 @@ export function FabClusterProvider({
       register,
       onMouseEnter: open,
       onMouseLeave: scheduleClose,
-      onFocus: open,
+      onFocus: openOnFocus,
       onBlur: scheduleClose,
     }),
     [
@@ -249,6 +273,7 @@ export function FabClusterProvider({
       place,
       register,
       open,
+      openOnFocus,
       scheduleClose,
     ],
   );
