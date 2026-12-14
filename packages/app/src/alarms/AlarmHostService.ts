@@ -93,6 +93,9 @@ const REMOVED_STORAGE_KEY = "gonogo.alarms.removed";
 type SnapshotListener = (snapshot: AlarmSnapshot) => void;
 type FireListener = (alarm: Alarm) => void;
 
+/** How long after warp comes down its fire notice may still arrive and be read, real seconds. */
+const STOP_REPORT_SLACK_SECONDS = 10;
+
 export interface AlarmHostOptions {
   nowMs?: () => number;
   tickIntervalMs?: number;
@@ -1447,14 +1450,34 @@ export class AlarmHostService {
     late = false,
   ): boolean {
     if (nextState === alarm.state) return false;
-    if (!hasFired(nextState)) alarm.actionsWithheld = undefined;
+    if (!hasFired(nextState)) {
+      alarm.actionsWithheld = undefined;
+      alarm.stoppedWarp = undefined;
+    }
     if (!hasFired(alarm.state) && hasFired(nextState)) {
+      alarm.stoppedWarp = !late && this.stoppedWarp(alarm);
       const withhold = late && (alarm.onFire?.length ?? 0) > 0;
       if (withhold) alarm.actionsWithheld = true;
       this.notifyFire(alarm, !withhold);
     }
     alarm.state = nextState;
     return true;
+  }
+
+  /**
+   * Whether this fire is what brought warp down. A plan step's alarm leaves
+   * warp alone, and the others stop it no earlier than their lead or sustain
+   * window before they fire, so a game already at 1x for longer than that had
+   * nothing to stop.
+   */
+  private stoppedWarp(alarm: Alarm): boolean {
+    if (alarm.owner) return false;
+    const { trigger } = alarm;
+    const window =
+      trigger.kind === "time" || trigger.kind === "instant"
+        ? trigger.leadSeconds + this.warp.getMarginSeconds()
+        : trigger.sustainSeconds;
+    return this.warpObserver.warpedWithin(window + STOP_REPORT_SLACK_SECONDS);
   }
 
   // ── Listeners + persistence ──────────────────────────────────────────

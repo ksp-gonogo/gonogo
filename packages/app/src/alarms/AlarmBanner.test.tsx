@@ -174,7 +174,11 @@ describe("AlarmsCancelledPill", () => {
 
 describe("AlarmBanner on a fire", () => {
   it("states the facts of the fire beside the alarm", () => {
-    const fired: Alarm = { ...timeAlarm(4000, "fired"), eventUT: 4000 };
+    const fired: Alarm = {
+      ...timeAlarm(4000, "fired"),
+      eventUT: 4000,
+      stoppedWarp: true,
+    };
     const { container } = renderBanner(snapshotOf([fired], 4300));
     expect(container.textContent).toContain("Warp stopped.");
   });

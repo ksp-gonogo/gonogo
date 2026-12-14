@@ -40,6 +40,7 @@ export class WarpObserver {
   private readonly rateTable = new WarpRateTable();
   /** Each change in the reported rate, keyed by the view UT it was read at. */
   private readonly rateChanges: { ut: number; rate: number }[] = [];
+  private stoppedAtMs: number | null = null;
 
   constructor(
     private readonly ctx: WarpObserverContext,
@@ -84,6 +85,18 @@ export class WarpObserver {
     return null;
   }
 
+  /**
+   * Whether warp is still running, or came down to 1x within the last `seconds`
+   * of real time. False when no warp was ever read.
+   */
+  warpedWithin(seconds: number): boolean {
+    if (this.observedWarp.rate > 1) return true;
+    return (
+      this.stoppedAtMs !== null &&
+      this.nowMs() - this.stoppedAtMs <= seconds * 1000
+    );
+  }
+
   getUnscheduled(): AlarmSnapshot["unscheduledWarp"] {
     return this.unscheduledWarp;
   }
@@ -113,6 +126,13 @@ export class WarpObserver {
     // "10x", which is a number the whole way down.
     const reportedRate = warp?.warpRate?.magnitude;
     const reportedIndex = warp?.warpRateIndex;
+    if (
+      this.observedWarp.rate > 1 &&
+      reportedRate !== undefined &&
+      reportedRate <= 1
+    ) {
+      this.stoppedAtMs = this.nowMs();
+    }
     this.observedWarp = {
       index: reportedIndex ?? this.observedWarp.index,
       rate: reportedRate ?? this.observedWarp.rate,

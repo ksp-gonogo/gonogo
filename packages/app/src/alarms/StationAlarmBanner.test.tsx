@@ -13,6 +13,7 @@ function fired(id: string): Alarm {
     createdBy: "main",
     createdAt: 0,
     matchSinceUT: 4000,
+    stoppedWarp: true,
   };
 }
 

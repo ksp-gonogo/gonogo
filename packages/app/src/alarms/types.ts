@@ -292,6 +292,8 @@ export interface Alarm {
    * one.
    */
   actionsWithheld?: true;
+  /** Set when warp was brought down for this fire, so the notice can say so. */
+  stoppedWarp?: boolean;
 }
 
 export interface AlarmWarpState {
@@ -528,6 +530,7 @@ export function parseAlarm(raw: unknown): Alarm | null {
       : {}),
     onFire: parseOnFire(r.onFire),
     ...(r.actionsWithheld === true ? { actionsWithheld: true } : {}),
+    ...(r.stoppedWarp === true ? { stoppedWarp: true } : {}),
   };
 }
 

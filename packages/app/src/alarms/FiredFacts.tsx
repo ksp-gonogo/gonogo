@@ -59,7 +59,7 @@ export function ScreenFiredFacts({
 
 /**
  * What the banner states about a fired alarm, beside its name: the instant it
- * fired at the vantage it was read at, that the warp is stopped, and, for an
+ * fired at the vantage it was read at, that it stopped warp if it did, and, for an
  * alarm read aboard the craft, how far this screen's readings trail that
  * instant. An alarm read aboard fires a signal delay before the readings beside
  * it can show why, so the gap is said out loud rather than left to look like a
@@ -85,7 +85,7 @@ export function FiredFacts({
           <MissionDate value={at} context={aboard ? scet : received} />
         </Fact>
       )}
-      {warpRate <= 1.0001 && <Fact>Warp stopped.</Fact>}
+      {alarm.stoppedWarp && warpRate <= 1.0001 && <Fact>Warp stopped.</Fact>}
       {aboard && noPath && (
         <Fact>
           No signal: nothing on this screen reflects the craft's state at the

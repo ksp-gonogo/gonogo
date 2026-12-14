@@ -12,6 +12,7 @@ const aboard: Alarm = {
   createdAt: 0,
   matchSinceUT: 4252,
   eventUT: 4000,
+  stoppedWarp: true,
 };
 
 const commandVantage: Alarm = {
@@ -66,6 +67,12 @@ describe("FiredFacts", () => {
       "No signal: nothing on this screen reflects the craft's state at the moment this fired.",
     );
     expect(text).not.toContain("behind the craft");
+  });
+
+  it("claims no stopped warp for a fire that found the game already at 1x", () => {
+    expect(textOf({ alarm: { ...aboard, stoppedWarp: false } })).not.toContain(
+      "Warp stopped.",
+    );
   });
 
   it("claims no stopped warp while the game is still warping", () => {

@@ -360,6 +360,62 @@ describe("AlarmHostService", () => {
     return { svc, telemetry };
   }
 
+  describe("what a fire says about warp", () => {
+    function fire(telemetry: FakeTelemetry, id: string) {
+      telemetry.publishTopic("alarm.scet.fired", {
+        id,
+        firedAtUt: 1000,
+        vantage: "",
+      });
+      vi.advanceTimersByTime(1000);
+    }
+
+    function arm(svc: AlarmHostService): string {
+      return svc.addAlarm({
+        name: "Burn",
+        trigger: { kind: "time", ut: 1000, leadSeconds: 10 },
+      }).id;
+    }
+
+    it("records no stopped warp when the game was at 1x all along", () => {
+      const { svc, telemetry } = makeService();
+      const id = arm(svc);
+      vi.advanceTimersByTime(1000);
+      fire(telemetry, id);
+      expect(svc.snapshot().alarms[0]).toMatchObject({
+        state: "firing",
+        stoppedWarp: false,
+      });
+      svc.dispose();
+    });
+
+    it("records a stopped warp when warp comes down at the lead and the alarm fires after it", () => {
+      const { svc, telemetry } = makeService();
+      const id = arm(svc);
+      telemetry.set("t.currentRate", 1000);
+      vi.advanceTimersByTime(1000);
+      telemetry.set("t.currentRate", 1);
+      vi.advanceTimersByTime(1000);
+      nowMs += 10_000;
+      fire(telemetry, id);
+      expect(svc.snapshot().alarms[0]).toMatchObject({ stoppedWarp: true });
+      svc.dispose();
+    });
+
+    it("records no stopped warp when warp came down long before the fire", () => {
+      const { svc, telemetry } = makeService();
+      const id = arm(svc);
+      telemetry.set("t.currentRate", 1000);
+      vi.advanceTimersByTime(1000);
+      telemetry.set("t.currentRate", 1);
+      vi.advanceTimersByTime(1000);
+      nowMs += 10 * 60_000;
+      fire(telemetry, id);
+      expect(svc.snapshot().alarms[0]).toMatchObject({ stoppedWarp: false });
+      svc.dispose();
+    });
+  });
+
   it("adds an alarm and surfaces it in the snapshot", async () => {
     const { svc } = makeService();
     svc.addAlarm({
