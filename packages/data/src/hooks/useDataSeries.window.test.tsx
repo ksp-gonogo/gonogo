@@ -107,6 +107,13 @@ describe("useSeriesWindow: the sample that opens the window", () => {
     expect(seen.range.t).toEqual([6_000, 7_000, 8_000, 9_000, 10_000]);
   });
 
+  it("leads in with a sample more than a window before the window's start", () => {
+    const { run, seen } = mount(300, true);
+    run(10_000, 1_000);
+
+    expect(seen.range.t).toEqual([9_000, 10_000]);
+  });
+
   it("holds to the window alone otherwise", () => {
     const { run, seen } = mount(3_600);
     run(10_000, 1_000);

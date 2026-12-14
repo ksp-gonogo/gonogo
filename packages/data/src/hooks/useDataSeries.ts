@@ -265,6 +265,25 @@ function fromLeadIn<Payload>(
   return points.slice(first);
 }
 
+/**
+ * `points` with the last sample before `fromUt` in front of them where they
+ * hold none that early. Under high warp two samples can stand much further
+ * apart than a window is wide, and the line still has to start at its edge.
+ */
+function withSampleBefore<Payload>(
+  points: readonly TimelinePoint<Payload>[],
+  fromUt: number,
+  readRange: (
+    from: number,
+    to: number,
+  ) => readonly TimelinePoint<Payload>[] | undefined,
+): readonly TimelinePoint<Payload>[] {
+  const first = points[0];
+  if (!first || first.validAt <= fromUt) return points;
+  const before = readRange(Number.NEGATIVE_INFINITY, fromUt)?.at(-1);
+  return before ? [before, ...points] : points;
+}
+
 /** A sample as a plottable value: a quantity's magnitude, anything else as-is. */
 export function plotValue(payload: unknown): unknown {
   return payload !== null &&
@@ -395,11 +414,18 @@ function buildSeries(
   // topic keeps reading straight off `sampleRange`, unchanged.
   const tags = store.tagsOf(topic);
   const leads = leadIn && tags.kind !== "event";
-  const readFromUt = leads ? fromUt - windowSec : fromUt;
-  const read = store.isProcessorTopic(topic)
-    ? store.sampleProcessorRange<unknown>(topic, readFromUt, toUt)
-    : store.sampleRange<unknown>(topic, readFromUt, toUt);
-  const points = leads ? fromLeadIn(read ?? [], fromUt, windowSec) : read;
+  const readRange = (from: number, to: number) =>
+    store.isProcessorTopic(topic)
+      ? store.sampleProcessorRange<unknown>(topic, from, to)
+      : store.sampleRange<unknown>(topic, from, to);
+  const read = readRange(leads ? fromUt - windowSec : fromUt, toUt);
+  const points = leads
+    ? fromLeadIn(
+        withSampleBefore(read ?? [], fromUt, readRange),
+        fromUt,
+        windowSec,
+      )
+    : read;
   /*
    * The part of the window nobody measured, off the topic's own forward
    * model. Both halves are read here, at the boundary that draws them, and
