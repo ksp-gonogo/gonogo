@@ -121,6 +121,12 @@ export function usePlacement(
 
   if (!orbit || !solve) return { kind: "waiting" };
   const elements = buildElements(orbit);
+  /* A closed orbit has both apsides whatever is known of it, so one whose solve places the craft nowhere is waited for, and is not an orbit without the point. */
+  const placed =
+    solve.timeToAp !== null &&
+    solve.timeToPe !== null &&
+    solve.trueAnomaly !== null;
+  if (elements.ecc < 1 && !placed) return { kind: "waiting" };
   let after = soonest;
   for (let pass = 0; pass < PASSES; pass += 1) {
     const ut = nextOrbitMoment(moment, { elements, solve }, now, after);

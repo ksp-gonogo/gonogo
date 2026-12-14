@@ -1,5 +1,10 @@
 import { DashboardItemContext } from "@ksp-gonogo/core";
-import { ManeuverFrame, Situation, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  ManeuverFrame,
+  Quality,
+  Situation,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import { commandArgs } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
@@ -328,6 +333,43 @@ describe("a Maneuver step's node in flight", () => {
           .getByRole("button", { name: "Place node at ascending node" })
           .getAttribute("aria-description"),
       ).toContain("This orbit has no ascending node"),
+    );
+    await act(async () => {});
+  });
+
+  it("waits, and does not say the orbit has no periapsis, where a closed orbit's place is not known at the time on screen", async () => {
+    withStep({ moment: "periapsis" });
+    const fixture = live();
+    act(() => inFlight(fixture));
+    /* A craft the game is simulating, read a second before the time on screen, with nothing to carry it there. */
+    act(() =>
+      fixture.emit(
+        "vessel.orbit",
+        {
+          referenceBodyIndex: 1,
+          sma: 700_000,
+          ecc: 0.01,
+          inc: 0,
+          lan: 0,
+          argPe: 0,
+          meanAnomalyAtEpoch: 0,
+          epoch: NOW - 1,
+          mu: 3.5316e12,
+          timeToAp: 825,
+          timeToPe: 1_650,
+          patches: [],
+          horizon: ANALYTIC_UNBOUNDED_HORIZON,
+        },
+        { validAt: NOW - 1, quality: Quality.Loaded },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: "Place node at periapsis" })
+          .getAttribute("aria-description"),
+      ).toContain("Waiting for a settled orbit"),
     );
     await act(async () => {});
   });

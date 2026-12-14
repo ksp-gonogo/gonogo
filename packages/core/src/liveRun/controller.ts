@@ -875,6 +875,33 @@ export function startLiveRun(context: LiveRunContext): () => void {
     void fly(because, outside);
   };
 
+  /**
+   * Whether an orbit reading is of a game time before the readings the last
+   * run was flown from, which is the game taken back to an earlier moment, as
+   * loading a save does.
+   */
+  const wentBack = (orbitAt: number | undefined) =>
+    orbitAt !== undefined && lastBase !== undefined && orbitAt < lastBase;
+
+  /*
+   * A run flown from readings later than the game time now starts after every
+   * reading to come, so none of them can be measured against it and none
+   * would ask for another. It is taken away, a flight still in the air from
+   * those readings is left to land nowhere, and the next look flies from the
+   * readings as they now are.
+   */
+  const forgetRun = (orbitAt: number | undefined) => {
+    flightLog.debug("game time went back", {
+      fromUt: lastBase,
+      toUt: orbitAt,
+    });
+    flights++;
+    lastBase = undefined;
+    waiting = false;
+    waitingFor = undefined;
+    publish(undefined);
+  };
+
   const look = () => {
     const next = keyOf();
     if (next === undefined) return;
@@ -909,7 +936,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
           ? undefined
           : wrapTopicPayload(topic as never, payload as never);
       models.heard(topic, (heard as Record<string, unknown>)[field]);
-      if (field === "orbit") heard.orbitAt = validAt;
+      if (field === "orbit") {
+        heard.orbitAt = validAt;
+        if (wentBack(validAt)) forgetRun(validAt);
+      }
       if (field === "target") heard.targetAt = validAt;
       if (COMMS_FIELDS.has(field)) {
         void refreshDelay();

@@ -480,6 +480,57 @@ describe("the live run's controller", () => {
     expect(predictions).toBe(flown);
   });
 
+  describe("when the game is taken back to an earlier time", () => {
+    /** The same craft as the game reads it this long before the first readings, as after a quickload. */
+    const earlier = (seconds: number) =>
+      flightWire(
+        editorWire("editor-two-stage"),
+        bodies() as never,
+        UT - seconds,
+        { node: false },
+      );
+
+    it("takes away the run flown from the later readings, which says nothing of the craft's path from here", async () => {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+
+      hear({ craft: earlier(3_000) }, UT - 3_000);
+
+      expect(liveRunNow()).toBeUndefined();
+    });
+
+    it("flies again from the earlier readings, so the instants after them are covered", async () => {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+
+      hear({ craft: earlier(3_000) }, UT - 3_000);
+
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT - 3_000));
+      expect(liveRunNow()?.stateAt(UT - 2_990)).toBeDefined();
+    });
+
+    it("lands no flight that was in the air from the later readings", async () => {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const wire = craft();
+      h.say("vessel.control", control({ throttle: 0.5 }), UT + 10);
+      h.say(
+        "vessel.orbit",
+        { ...wire["vessel.orbit"], epoch: UT + 10 },
+        UT + 10,
+      );
+
+      hear({ craft: earlier(3_000) }, UT - 3_000);
+
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT - 3_000));
+      await new Promise((r) => setTimeout(r, 30));
+      expect(liveRunNow()?.startUt).toBe(UT - 3_000);
+    });
+  });
+
   describe("a model whose levels move with every reading", () => {
     afterEach(() => clearPredictionModels());
 
