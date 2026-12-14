@@ -41219,6 +41219,14 @@
         "note": "A carried gap can state how far each answer may lie, as a band"
       },
       {
+        "key": "sitrep-sdk ./testing ~HeartbeatTracker#noteFloorGap",
+        "note": "Tells the tracker the keyframe floor gap the warp rate sets, so a fall in warp does not read a report on schedule as missed"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~HeartbeatTracker#noteTransit",
+        "note": "Tells the tracker how long a topic's latest sample was on its way, for the expectation restarted when warp falls"
+      },
+      {
         "key": "sitrep-sdk ./testing ~Quantityish",
         "note": "the conic solve at a view time, registered only by tests"
       },
@@ -54625,6 +54633,14 @@
       {
         "key": "sitrep-sdk ./spine GapModel",
         "note": "A carried gap can state how far each answer may lie, as a band"
+      },
+      {
+        "key": "sitrep-sdk ./spine HeartbeatTracker#noteFloorGap",
+        "note": "Tells the tracker the keyframe floor gap the warp rate sets, so a fall in warp does not read a report on schedule as missed"
+      },
+      {
+        "key": "sitrep-sdk ./spine HeartbeatTracker#noteTransit",
+        "note": "Tells the tracker how long a topic's latest sample was on its way, for the expectation restarted when warp falls"
       },
       {
         "key": "sitrep-sdk ./spine NEVER_RECKONABLE",

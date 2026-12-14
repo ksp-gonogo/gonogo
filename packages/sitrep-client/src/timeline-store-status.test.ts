@@ -492,3 +492,53 @@ describe("TimelineStore.sampleStatus across a warp step-up", () => {
     ).toBe("held");
   });
 });
+
+describe("TimelineStore.sampleStatus across a warp step-down", () => {
+  function warpPoint(ut: number, warpRate: number) {
+    return {
+      validAt: ut,
+      epoch: 0,
+      meta: makeMeta({ validAt: ut, deliveredAt: ut }),
+      payload: {
+        warpRate: value("1", warpRate),
+        keyframeFloorSec: value("s", 1),
+      },
+    };
+  }
+
+  /** A link reported every 30 UT at 1x, then once per 1000 UT at 1000x, then the warp ramps down. */
+  function statusAfterDrop(
+    horizonUt: number,
+    { delay = 0, lastReportUt = 2090, dropUt = 2600 } = {},
+  ) {
+    const clock = new ViewClock({ delaySeconds: () => 0, warpRate: () => 1 });
+    const store = new TimelineStore(clock);
+    const report = (ut: number) =>
+      store.ingest("comms.link", point(ut, 1, { deliveredAt: ut + delay }));
+    for (const ut of [0, 30, 60, 90]) report(ut);
+    store.ingest("time.warp", warpPoint(90, 1000));
+    for (const ut of [1090, lastReportUt]) report(ut);
+    store.ingest("time.warp", warpPoint(dropUt, 50));
+    store.ingest("time.warp", warpPoint(dropUt + 20, 1));
+    store.ingest("busy.topic", point(horizonUt, 1));
+    store.beginFrame();
+    return store.sampleStatus("comms.link");
+  }
+
+  it("keeps a report that was on schedule when the warp dropped", () => {
+    expect(statusAfterDrop(2625)).toBe("live");
+  });
+
+  it("keeps it while the last report made under warp is still crossing", () => {
+    expect(statusAfterDrop(2900, { delay: 600 })).toBe("live");
+  });
+
+  it("goes stale once a report is missed at the new warp", () => {
+    expect(statusAfterDrop(2800)).toBe("held");
+  });
+
+  it("stays stale for a topic that had already missed one under warp", () => {
+    const silent = { lastReportUt: 1091, dropUt: 5000 };
+    expect(statusAfterDrop(5025, silent)).toBe("held");
+  });
+});

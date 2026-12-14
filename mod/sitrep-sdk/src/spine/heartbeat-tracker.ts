@@ -85,6 +85,11 @@ export class HeartbeatTracker {
   private readonly declaredIntervalUt = new Map<string, number>();
   /** Rolling window of recent inter-arrival gaps (UT seconds) per topic, the raw material `intervalFor` learns a per-channel cadence from. Capped at `LEARN_WINDOW`, oldest dropped first. */
   private readonly recentGapsUt = new Map<string, number[]>();
+  /** How long each topic's latest arrival was on its way, in UT seconds. */
+  private readonly lastTransitUt = new Map<string, number>();
+  private floorGapUt = 0;
+  /** The latest fall of the keyframe floor: when it fell, and the widest floor it fell from. */
+  private floorFall: { atUt: number; fromGapUt: number } | undefined;
 
   constructor(private readonly options: HeartbeatTrackerOptions = {}) {}
 
@@ -102,6 +107,35 @@ export class HeartbeatTracker {
       if (prev !== undefined) this.recordGap(topic, deliveredAt - prev);
       this.lastHeartbeatUt.set(topic, deliveredAt);
     }
+  }
+
+  /** Record how long, in UT seconds, the latest sample on `topic` was on its way. */
+  noteTransit(topic: string, transitUt: number): void {
+    if (Number.isFinite(transitUt)) {
+      this.lastTransitUt.set(topic, Math.max(0, transitUt));
+    }
+  }
+
+  /**
+   * Record the keyframe floor gap the warp rate sets as of `atUt` (see
+   * `isOverdue`). A fall is remembered, so that a report spaced for the higher
+   * warp is not read as missed against the lower one's shorter window.
+   */
+  noteFloorGap(floorGapUt: number, atUt: number): void {
+    if (floorGapUt < this.floorGapUt) {
+      const earlier = this.floorFall;
+      // A warp ramps down in steps, and the widest step still in flight is the one a report was spaced by.
+      const stillRamping =
+        earlier !== undefined && atUt - earlier.atUt < earlier.fromGapUt;
+      this.floorFall = {
+        atUt,
+        fromGapUt: Math.max(
+          this.floorGapUt,
+          stillRamping ? earlier.fromGapUt : 0,
+        ),
+      };
+    }
+    this.floorGapUt = floorGapUt;
   }
 
   /**
@@ -133,6 +167,9 @@ export class HeartbeatTracker {
   reset(): void {
     this.lastHeartbeatUt.clear();
     this.recentGapsUt.clear();
+    this.lastTransitUt.clear();
+    this.floorGapUt = 0;
+    this.floorFall = undefined;
   }
 
   /**
@@ -212,6 +249,9 @@ export class HeartbeatTracker {
    * warp, and without the floor a quiet channel reads overdue the moment warp
    * steps up and until the new gaps are learned. The expected interval is
    * whichever is longer.
+   *
+   * When that floor falls, a topic still on schedule is expected a window
+   * after the fall, plus the time its reports take to arrive.
    */
   isOverdue(
     topic: string,
@@ -221,9 +261,36 @@ export class HeartbeatTracker {
   ): boolean {
     const last = this.lastHeartbeatUt.get(topic);
     if (last === undefined) return false;
-    const interval = Math.max(this.intervalFor(topic), floorGapUt);
     return (
-      viewUt > last + interval + this.marginUt(topic, confidence, floorGapUt)
+      viewUt >
+      this.expectedFromUt(topic, last, confidence) +
+        this.windowUt(topic, confidence, floorGapUt)
     );
+  }
+
+  /** The longest silence `topic` is allowed under a keyframe floor gap: its interval plus the margin. */
+  private windowUt(
+    topic: string,
+    confidence: ViewClockConfidence,
+    floorGapUt: number,
+  ): number {
+    return (
+      Math.max(this.intervalFor(topic), floorGapUt) +
+      this.marginUt(topic, confidence, floorGapUt)
+    );
+  }
+
+  /** Where the silence on `topic` is measured from: its last arrival, or a fall of the floor it was on schedule for. */
+  private expectedFromUt(
+    topic: string,
+    last: number,
+    confidence: ViewClockConfidence,
+  ): number {
+    if (this.floorFall === undefined) return last;
+    const { atUt, fromGapUt } = this.floorFall;
+    const restartUt = atUt + (this.lastTransitUt.get(topic) ?? 0);
+    const onSchedule =
+      restartUt <= last + this.windowUt(topic, confidence, fromGapUt);
+    return onSchedule ? Math.max(last, restartUt) : last;
   }
 }

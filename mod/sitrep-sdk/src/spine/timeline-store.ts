@@ -532,6 +532,7 @@ const UPLINK_ROSTER_TOPIC = "system.uplinks";
 /** The report that names the active craft in its `meta.source` the moment the game switches, ahead of every delayed reading of the craft itself. */
 const ACTIVE_CRAFT_TOPIC = "comms.delay";
 const DATA_RATES_TOPIC = "system.dataRates";
+const WARP_TOPIC = "time.warp";
 
 const CRAFT_SOURCE_PREFIX = "vessel:";
 
@@ -561,6 +562,18 @@ const LINK_REPORT_TOPICS: ReadonlySet<string> = new Set([
   "comms.connectivity",
   "comms.control",
 ]);
+
+/** The least UT between two keyframes that a `time.warp` payload states, or 0 where it states none. */
+function keyframeFloorGapOf(payload: unknown): number {
+  if (typeof payload !== "object" || payload === null) return 0;
+  const warp = payload as {
+    warpRate?: Quantityish;
+    keyframeFloorSec?: Quantityish;
+  };
+  const gap =
+    magnitudeOr(warp.warpRate, 0) * magnitudeOr(warp.keyframeFloorSec, 0);
+  return Number.isFinite(gap) && gap > 0 ? gap : 0;
+}
 
 /** The vessel id a `ksp.activeVessel` payload names, or `undefined` for a withdrawn statement or one with none. */
 function statedVesselId(payload: unknown): string | undefined {
@@ -1457,6 +1470,16 @@ export class TimelineStore {
     // `HeartbeatTracker`'s doc comment for why).
     if (point.meta.staleness !== Staleness.Recorded) {
       this.heartbeats.noteArrival(topic, point.meta.deliveredAt);
+      this.heartbeats.noteTransit(
+        topic,
+        point.meta.deliveredAt - point.validAt,
+      );
+      if (topic === WARP_TOPIC) {
+        this.heartbeats.noteFloorGap(
+          keyframeFloorGapOf(point.payload),
+          point.validAt,
+        );
+      }
     }
 
     const newEpoch = this.clock.getEpoch();
@@ -4468,14 +4491,7 @@ export class TimelineStore {
    * one, which widens nothing and is right at 1x.
    */
   private keyframeFloorGapUt(token: FrameToken): number {
-    const warp = this.sample<{
-      warpRate?: Quantityish;
-      keyframeFloorSec?: Quantityish;
-    }>("time.warp", token)?.payload;
-    if (!warp) return 0;
-    const gap =
-      magnitudeOr(warp.warpRate, 0) * magnitudeOr(warp.keyframeFloorSec, 0);
-    return Number.isFinite(gap) && gap > 0 ? gap : 0;
+    return keyframeFloorGapOf(this.sample(WARP_TOPIC, token)?.payload);
   }
 
   /** A published processor's own status: the worst of every input's. */
