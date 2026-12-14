@@ -181,6 +181,8 @@ describe("a timeline-reset after a load", () => {
     expect(screen.getByText("held:loading")).toBeTruthy();
 
     await act(async () => send(timelineReset()));
+    // Drawn on the next frame, which every Topic the load resets shares.
+    await advance(50);
     expect(screen.queryByText(/held|observed/)).toBeNull();
 
     await act(async () => send(gameState("ready", "FLIGHT")));

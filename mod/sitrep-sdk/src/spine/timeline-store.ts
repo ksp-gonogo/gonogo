@@ -1262,13 +1262,15 @@ export class TimelineStore {
    * `keptThroughUt` stand, graded `"loading"`, until the load ends. A load that
    * kept none empties the Topic here. A reset with no load in progress leaves
    * the readings to the first sample of the new timeline.
+   *
+   * No frame is begun here: the change is read from the next frame its caller
+   * begins.
    */
   noteTimelineReset(topic: string, keptThroughUt: number | undefined): void {
     const timeline = this.timelines.get(topic);
     if (!timeline) return;
     if (keptThroughUt !== undefined && !this.loadRequested) return;
     timeline.retainThrough(keptThroughUt);
-    this.beginFrame();
   }
 
   /*

@@ -1964,6 +1964,8 @@ export class TelemetryClient {
             typeof kept === "number" ? kept : undefined,
           );
         }
+        /* The readings it changes are drawn on the next frame, which this asks for. A load resets every Topic in turn, and they share that frame. */
+        this.notifyStore();
       }
       if (message.name === "subscribed") {
         this.ownership?.noteAck(message.topic);

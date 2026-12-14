@@ -196,4 +196,25 @@ describe("the mod's epoch decides the timeline", () => {
     s.frame("system.uplinks", "now", 310, 3);
     expect(s.shown()).toBe("new");
   });
+
+  it("begins no frame of its own for a load's resets, and asks for one each time", () => {
+    const { client, store, frame, game, reset, shown } = screen();
+    frame("craft", { altitude: 1 }, 100, 1);
+    let frames = 0;
+    let asked = 0;
+    store.subscribeFrame(() => {
+      frames += 1;
+    });
+    client.subscribeStore(() => {
+      asked += 1;
+    });
+
+    game("loading", 2);
+    reset(2);
+
+    // One reset for each of the three Topics: drawing each on its own redraws every reader three times.
+    expect(frames).toBe(0);
+    expect(asked).toBeGreaterThanOrEqual(3);
+    expect(shown()).toBeUndefined();
+  });
 });
