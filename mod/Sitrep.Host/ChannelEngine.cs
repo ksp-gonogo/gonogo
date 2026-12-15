@@ -11303,10 +11303,7 @@ namespace Sitrep.Host
             foreach (var entry in _channelDeclarations.ToList())
             {
                 var topic = entry.Key;
-                if (entry.Value.Delay != DelayRole.Delayed
-                    || IsFreezeExempt(topic)
-                    || IsKeptAtHome(topic)
-                    || NodeFor(topic) != NodeId)
+                if (!IsActiveCraftTopic(topic, entry.Value))
                 {
                     continue;
                 }
@@ -11353,6 +11350,30 @@ namespace Sitrep.Host
                 _emitter.Rebaseline(topic);
             }
         }
+
+        /// <summary>Whether the snapshot names a game scene that is not the flight scene, the Space Center, the tracking station or an editor, where no craft is flying.</summary>
+        private static bool SceneHasNoFlight(KspSnapshot? snapshot) =>
+            snapshot != null
+            && snapshot.Values.TryGetValue("scene", out var scene)
+            && scene is string name
+            && name.Length > 0
+            && !string.Equals(name, "FLIGHT", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Whether <paramref name="topic"/> is read from the active craft, at its signal delay.</summary>
+        private bool IsActiveCraftTopic(string topic, ChannelDeclaration declaration) =>
+            declaration.Delay == DelayRole.Delayed
+            && !IsFreezeExempt(topic)
+            && !IsKeptAtHome(topic)
+            && NodeFor(topic) == NodeId;
+
+        /// <summary>
+        /// Whether <paramref name="topic"/> holds no value while no craft is
+        /// flying: the active craft's present state, and the statement of which
+        /// craft is active.
+        /// </summary>
+        private bool SaysWhetherACraftIsFlying(string topic, ChannelDeclaration declaration) =>
+            topic == SystemViewProvider.ActiveVesselTopic
+            || (declaration.Delivery == Delivery.LossyLatest && IsActiveCraftTopic(topic, declaration));
 
         private bool IsKeptAtHome(string topic)
         {
@@ -12399,7 +12420,9 @@ namespace Sitrep.Host
                 if (value == null)
                 {
                     var hasDeclaration = _channelDeclarations.TryGetValue(topic, out var declaration);
-                    var absenceIsData = hasDeclaration && declaration.AbsenceIsData;
+                    // With no craft flying, a craft's topics have nothing to wait for, whether or not one has flown since the game started.
+                    var absenceIsData = hasDeclaration
+                        && (declaration.AbsenceIsData || (noActiveVessel && SceneHasNoFlight(tick.Snapshot) && SaysWhetherACraftIsFlying(topic, declaration)));
                     if (hasDeclaration && declaration.NullIsUnreadable)
                     {
                         // The mapper could not take a reading, which is not the

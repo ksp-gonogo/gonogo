@@ -45,7 +45,7 @@ namespace Sitrep.Host.IntegrationTests
         private static KspSnapshot NoCraft(double ut, string? record = null) => new KspSnapshot
         {
             Ut = ut,
-            Values = new Dictionary<string, object?> { ["delay"] = null, ["connected"] = null, ["record"] = record },
+            Values = new Dictionary<string, object?> { ["delay"] = null, ["connected"] = null, ["record"] = record, ["scene"] = "SPACECENTER" },
         };
 
         private static async Task<(ChannelEngine Engine, TestClient Client)> FlyAsync()
@@ -379,6 +379,61 @@ namespace Sitrep.Host.IntegrationTests
                 var back = await DrainToLatestStreamDataAsync(client, Quiet);
                 Assert.NotNull(back);
                 Assert.NotNull(back!.Payload);
+            }
+            finally
+            {
+                await client.DisposeAsync();
+                engine.Stop();
+                engine.Dispose();
+            }
+        }
+
+        /*
+         * A save loaded into the Space Center has had no craft since the engine
+         * started, so nothing has a reading to withdraw. A screen still has to be
+         * told there is none, or it waits for one that is not coming.
+         */
+        [Fact]
+        public async Task ASaveLoadedWithNoVesselSaysSoFromTheStart()
+        {
+            var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new Up());
+            engine.Start();
+            var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+            try
+            {
+                await SubscribeAsync(client, Topic, Timeout);
+                await SubscribeAsync(client, ActiveVessel, Timeout);
+                await SubscribeAsync(client, Record, Timeout);
+                engine.TickAndWait(1.0, NoCraft(1.0), Timeout);
+                engine.TickAndWait(2.0, NoCraft(2.0), Timeout);
+                var latest = await LatestByTopicAsync(client);
+                Assert.Equal("null", latest[ActiveVessel]);
+                Assert.Equal("null", latest[Topic]);
+                Assert.False(latest.ContainsKey(Record), "a record nothing has happened to has nothing to withdraw");
+            }
+            finally
+            {
+                await client.DisposeAsync();
+                engine.Stop();
+                engine.Dispose();
+            }
+        }
+
+        [Fact]
+        public async Task ASceneStillLoadingWithNoCraftEverSaysNothing()
+        {
+            var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new Up());
+            engine.Start();
+            var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+            try
+            {
+                await SubscribeAsync(client, Topic, Timeout);
+                await SubscribeAsync(client, ActiveVessel, Timeout);
+                engine.SetGameState(GamePhase.Loading, "SPACECENTER");
+                engine.TickAndWait(1.0, NoCraft(1.0), Timeout);
+                Assert.Empty(await LatestByTopicAsync(client));
             }
             finally
             {
