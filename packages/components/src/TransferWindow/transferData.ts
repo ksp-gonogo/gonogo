@@ -267,6 +267,8 @@ export interface TransferWindowEntry {
   transferTimeSec: number;
   /** Arrival UT. */
   arrivalUt: number;
+  /** True while the game has not yet answered for this window's porkchop: the figures are the phase solution's and are not shown. */
+  awaiting: boolean;
 }
 
 /** The parking orbit a window's ejection burn starts from. */
@@ -313,6 +315,7 @@ export function windowEntry(
     ejectionAngleDeg: burn.angleDeg,
     transferTimeSec,
     arrivalUt: departureUt + transferTimeSec,
+    awaiting: false,
   };
 }
 
@@ -470,7 +473,7 @@ export function reachEntries(input: ReachComputeInput): ReachEntry[] {
 }
 
 /** Cheapest first; rows with no cost sort last, where a null cannot read as free. */
-function cheapestFirst(a: ReachEntry, b: ReachEntry): number {
+export function cheapestFirst(a: ReachEntry, b: ReachEntry): number {
   if (a.totalDeltaV == null && b.totalDeltaV == null) return 0;
   if (a.totalDeltaV == null) return 1;
   if (b.totalDeltaV == null) return -1;
