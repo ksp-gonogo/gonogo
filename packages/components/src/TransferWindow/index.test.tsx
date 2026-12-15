@@ -124,8 +124,6 @@ function setup(
   opts?: {
     budgetDvVac?: number;
     refuses?: boolean;
-    /** The provider takes the ask and never answers. */
-    stalls?: boolean;
     /** Elements to move Mars by, over its circular orbit. */
     mars?: Partial<typeof MARS.orbit>;
     createAlarm?: (alarm: unknown) => void;
@@ -139,7 +137,6 @@ function setup(
   const asks: unknown[] = [];
   fixture.transport.setCommandHandler((_command, args) => {
     asks.push(args);
-    if (opts?.stalls) return new Promise(() => {});
     return opts?.refuses
       ? {
           solved: false,
@@ -323,7 +320,7 @@ describe("TransferWindow widget", () => {
     await waitFor(() =>
       expect(screen.getByText(/^Windows to$/)).toBeInTheDocument(),
     );
-    expect(await screen.findByText("Departs")).toBeInTheDocument();
+    expect(screen.getByText("Departs")).toBeInTheDocument();
     expect(screen.getByText("Ejection Δv")).toBeInTheDocument();
     expect(screen.getByText("Ejection angle")).toBeInTheDocument();
   });
@@ -440,28 +437,6 @@ describe("TransferWindow widget", () => {
     const listed = openRows()[0].textContent ?? "";
     expect(listed.startsWith(reachCells("Mars").window)).toBe(true);
     expect(listed.endsWith(reachCells("Mars").transit)).toBe(true);
-  });
-
-  it("shows no figure from the coplanar model while the game has not answered for the porkchop", async () => {
-    setup(undefined, { stalls: true });
-    await screen.findByText("Not known yet.");
-    const cells = (name: string) =>
-      [
-        ...(screen
-          .getByRole("button", { name, pressed: name === "Mars" })
-          .closest("tr")
-          ?.querySelectorAll("td") ?? []),
-      ].map((td) => td.textContent ?? "");
-    for (const name of ["Mars", "Venus"]) {
-      expect(cells(name).slice(1)).toEqual(
-        cells(name)
-          .slice(1)
-          .map(() => NULL_DISPLAY),
-      );
-    }
-    const firstRow = screen.getAllByRole("button", { name: /v∞/ })[0];
-    expect(firstRow.textContent).not.toMatch(/\d/);
-    expect(screen.queryByText("Departs")).toBeNull();
   });
 
   it("keeps the window alarm where there is no porkchop", async () => {
@@ -660,8 +635,8 @@ describe("TransferWindow reach list", () => {
       expect(screen.getByText("Affords")).toBeInTheDocument(),
     );
     // This budget straddles the band: Mars reads GO and Venus ONE WAY (reachable, but not with a capture burn).
-    expect(await screen.findByText("GO")).toBeInTheDocument();
-    expect(await screen.findByText("ONE WAY")).toBeInTheDocument();
+    expect(screen.getByText("GO")).toBeInTheDocument();
+    expect(screen.getByText("ONE WAY")).toBeInTheDocument();
     expect(visibleText()).toMatch(/Budget/);
     expect(visibleText()).toMatch(/6,?000 m\/s/);
   });

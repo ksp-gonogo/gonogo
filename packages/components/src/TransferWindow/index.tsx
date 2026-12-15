@@ -57,7 +57,6 @@ import {
 } from "./styles";
 import read from "./transfer-window.declarations.g";
 import {
-  cheapestFirst,
   computeTransfer,
   lowParkingAltitude,
   nextGridWindow,
@@ -348,34 +347,26 @@ function TransferWindowComponent({
   const results = [baseResult, ...laterResults];
 
   const grids = results.map((r) => r.grid);
-  // A porkchop the game has not answered for is not a porkchop that is absent: its figures wait rather than fall back to the coplanar model.
-  const gameRefused = baseResult.status === "refused";
-  const answered = (r: PorkchopResult | undefined) =>
-    r === undefined ? gameRefused : r.status !== "pending";
   const departure =
     origin?.gravParameter != null && parkingRadius != null
       ? { muOrigin: origin.gravParameter, parkingRadius }
       : null;
   const windows =
     solution && departure
-      ? upcomingWindows(solution, grids, departure, nowUt, WINDOW_COUNT).map(
-          (w) => (answered(results[w.index]) ? w : { ...w, awaiting: true }),
-        )
+      ? upcomingWindows(solution, grids, departure, nowUt, WINDOW_COUNT)
       : [];
   const nextWindows = new Map(
     departure
-      ? solutions
-          .filter((s) => answered(nextGrids.results.get(s.dest.index)))
-          .map((s) => [
-            s.dest.index,
-            windowEntry(
-              0,
-              nextGrids.results.get(s.dest.index)?.grid,
-              s.solution,
-              departure,
-              nowUt,
-            ),
-          ])
+      ? solutions.map((s) => [
+          s.dest.index,
+          windowEntry(
+            0,
+            nextGrids.results.get(s.dest.index)?.grid,
+            s.solution,
+            departure,
+            nowUt,
+          ),
+        ])
       : [],
   );
   const phaseStatus = solution ? windowStatus(windows[0], solution) : null;
@@ -409,31 +400,15 @@ function TransferWindowComponent({
     [origin, bodies, poses, parkingRadius, reachUtBucket, reachRecomputeUt],
   );
 
-  const reach = (
-    departure
-      ? reachFromPorkchops(
-          coplanarReach,
-          new Map(
-            [...nextGrids.results].map(([index, result]) => [
-              index,
-              result.grid,
-            ]),
-          ),
-          departure,
-        )
-      : coplanarReach
-  )
-    .map((entry) =>
-      answered(nextGrids.results.get(entry.body.index))
-        ? entry
-        : {
-            ...entry,
-            ejectionDeltaV: null,
-            captureDeltaV: null,
-            totalDeltaV: null,
-          },
-    )
-    .sort(cheapestFirst);
+  const reach = departure
+    ? reachFromPorkchops(
+        coplanarReach,
+        new Map(
+          [...nextGrids.results].map(([index, result]) => [index, result.grid]),
+        ),
+        departure,
+      )
+    : coplanarReach;
 
   if ((!orbit && !noFlight) || !origin) {
     return (

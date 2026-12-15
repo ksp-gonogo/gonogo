@@ -367,8 +367,7 @@ function VesselSchematicComponent({
             <StageColumn stages={stages} />
           ) : undefined
         }
-        /* Beside the drawing needs twice this in the panel's width, or the stage list drops under it and the craft shrinks to a strip. */
-        sidebarSize="9rem"
+        sidebarSize="10rem"
         sidebarPlacement="beside"
         panelBadges={
           destroyed

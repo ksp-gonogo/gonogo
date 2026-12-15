@@ -60,12 +60,10 @@ export function WindowsList({
                 aria-expanded={isSel}
                 onClick={() => onSelect(w.index)}
               >
-                <ColWait>
-                  {w.awaiting ? NULL_DISPLAY : fmtCountdown(w.waitSeconds)}
-                </ColWait>
+                <ColWait>{fmtCountdown(w.waitSeconds)}</ColWait>
                 <ColDv>
                   v∞{" "}
-                  {w.awaiting || w.deltaV === null ? (
+                  {w.deltaV === null ? (
                     NULL_DISPLAY
                   ) : (
                     <Unit
@@ -74,11 +72,9 @@ export function WindowsList({
                     />
                   )}
                 </ColDv>
-                <ColTof>
-                  {w.awaiting ? NULL_DISPLAY : fmtDays(w.transferTimeSec)}
-                </ColTof>
+                <ColTof>{fmtDays(w.transferTimeSec)}</ColTof>
               </SelectableRow>
-              {isSel && !w.awaiting && (
+              {isSel && (
                 <Expander>
                   <ExpRow>
                     <ExpLabel>Departs</ExpLabel>
