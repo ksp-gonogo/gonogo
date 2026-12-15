@@ -17,6 +17,7 @@ import {
   type CarriedCurrency,
   type Reading,
   readingOf,
+  stillTrue,
   type TopicPayload,
   type Value,
   type Vec3Of,
@@ -31,7 +32,7 @@ import { type ContactLoss, useContactLoss } from "../shared/useContactLoss";
 import { useTrajectoryKind } from "../shared/useTrajectoryKind";
 import { deriveBoard, type LandingBoard } from "./board";
 import { isBurning } from "./burnEffect";
-import { deriveActiveBurnParams } from "./burnParams";
+import { deriveBurnInputs } from "./burnParams";
 import type { FlightReading } from "./CarriedAltitude";
 import {
   type DelayClocks,
@@ -226,12 +227,17 @@ export function useLandingModel(): LandingModel {
   const landingCurrency = [currencyOf(landingReading)];
   const delayCurrency = [currencyOf(commsDelayReading)];
 
-  const { exhaustVelocity, burnoutMass } = deriveActiveBurnParams(
-    budget?.activeStage,
+  const structure = stillTrue(useTelemetry("vessel.structure"), undefined);
+  const burnInputs = deriveBurnInputs({
+    stages: budget?.stages ?? [],
+    activeStage: budget?.activeStage,
+    currentStage: structure?.currentStage ?? undefined,
+    availableThrust: propulsion?.availableThrust?.magnitude,
+    totalMass: propulsion?.totalMass?.magnitude,
     propulsion,
-    budget?.totalActual?.magnitude,
-    budget?.totalVac?.magnitude,
-  );
+    totalDvActual: budget?.totalActual?.magnitude,
+    totalDvVac: budget?.totalVac?.magnitude,
+  });
 
   // The burn datum is the vessel's lowest point above terrain, falling back to CoM radar altitude with a note when `vessel.surface` is null.
   const surfaceHeight = surface?.heightFromTerrain;
@@ -252,10 +258,7 @@ export function useLandingModel(): LandingModel {
     surfaceSpeed: flight?.surfaceSpeed?.magnitude,
     mu: orbit?.mu?.magnitude,
     bodyRadius: body?.radius,
-    availableThrust: propulsion?.availableThrust?.magnitude,
-    totalMass: propulsion?.totalMass?.magnitude,
-    exhaustVelocity,
-    burnoutMass,
+    ...burnInputs,
   });
   // The craft's speeds still stand in orbit; every figure about reaching the surface does not.
   const solution: LandingSolution = inOrbit
@@ -447,7 +450,9 @@ export function useLandingModel(): LandingModel {
     engine:
       propulsion === undefined
         ? flight === undefined
-        : thrustToGive(propulsion),
+        : // An engine still to be lit can be burned where the burn solve stands; under an atmosphere the block speaks of the parachutes instead.
+          (!atmospheric && (burnInputs.availableThrust ?? 0) > 0) ||
+          thrustToGive(propulsion),
     descentHistory,
     descentDomain,
     touchdownSpeed: heldSpeed,

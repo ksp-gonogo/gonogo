@@ -134,6 +134,7 @@ export {
 export {
   type LandingSolution,
   type LandingSolutionState,
+  type LaterStage,
   type SuicideBurnInputs,
   solveSuicideBurn,
 } from "./solveLanding";

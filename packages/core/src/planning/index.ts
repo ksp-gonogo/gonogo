@@ -21,6 +21,7 @@ export {
   FIXED_DV_BURN,
   type LandingSolution,
   type LandingSolutionState,
+  type LaterStage,
   numberInput,
   ORBIT_MOMENTS,
   quantityInput,

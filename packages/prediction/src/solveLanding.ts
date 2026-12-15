@@ -5,13 +5,27 @@
  *
  * The surface is a sphere at the terrain height under the craft, and the body's rotation is left out. The model has no drag, so the widget suppresses it on atmospheric bodies.
  *
- * With the active engine's exhaust velocity and burnout mass the craft lightens through the burn, which ends when the stage's fuel does, so "NO LANDING VECTOR" means no achievable burn lands safely. Without them the burn holds the deceleration the craft has now.
+ * With the active engine's exhaust velocity and burnout mass the craft lightens through the burn, which runs on through `laterStages` as each one empties, so "NO LANDING VECTOR" means no burn the whole craft can make lands safely. Without them the burn holds the deceleration the craft has now.
  */
 
 export type LandingSolutionState =
   | "not-descending"
   | "vacuum-solved"
   | "no-solution";
+
+/** A stage that takes over the burn once the one before it is empty. */
+export interface LaterStage {
+  /** Full thrust, kN. */
+  thrust: number;
+  /** Craft mass when this stage lights, tonnes, with everything below it dropped. */
+  startMass: number;
+  /** Craft mass when this stage's fuel runs out, tonnes. */
+  burnoutMass: number;
+  /** Effective exhaust velocity, m/s. */
+  exhaustVelocity: number;
+  /** Seconds without thrust between the stage before running dry and this one lighting. */
+  pause: number;
+}
 
 export interface SuicideBurnInputs {
   /** Height of the vessel's lowest point above terrain, metres (the burn datum). */
@@ -34,6 +48,10 @@ export interface SuicideBurnInputs {
   exhaustVelocity?: number | undefined;
   /** Vessel mass, tonnes, when the active stage's fuel runs out; fuel available now is `totalMass - burnoutMass`. */
   burnoutMass?: number | undefined;
+  /** The stages that carry the burn on, in the order they light; they count only when the first stage's fuel is known. */
+  laterStages?: readonly LaterStage[] | undefined;
+  /** Seconds from the operator's first staging to thrust, for an engine still behind more than one staging; 0 when omitted. */
+  ignitionDelay?: number | undefined;
 }
 
 export interface LandingSolution {
@@ -52,7 +70,7 @@ export interface LandingSolution {
   bestSpeedAtImpact: number | null;
   /** Propellant dV of the burn begun at the latest ignition, or now once past it, gravity loss included, m/s. */
   burnDeltaV: number | null;
-  /** Duration of that burn, seconds. */
+  /** Seconds of thrust in that burn, pauses between stages left out. */
   burnDuration: number | null;
   /** Height above terrain at which the burn must begin for the craft to stop at the surface; past that point it is the craft's own height. Null when the coast does not reach the surface. */
   ignitionAltitude: number | null;
@@ -252,6 +270,44 @@ function burnFrom(
   return { end: "unresolved", seconds: t, state: at };
 }
 
+/** One stretch of a burn: an engine and how long it runs. A pause between stages is an engine with no thrust. */
+interface Leg {
+  engine: Engine;
+  seconds: number;
+}
+
+function pauseOf(mass: number, seconds: number): Leg {
+  return { engine: { thrust: 0, mass, massFlow: 0 }, seconds };
+}
+
+/** The legs flown in order from `start` until the craft stops, meets the ground or runs out of them, with the seconds of thrust and the delta-v they took. */
+function burnThrough(
+  start: PlaneState,
+  mu: number,
+  legs: readonly Leg[],
+  ground: number | null,
+): BurnEnd & { deltaV: number } {
+  let last: BurnEnd = { end: "dry", seconds: 0, state: start };
+  let seconds = 0;
+  let deltaV = 0;
+  for (const { engine, seconds: most } of legs) {
+    last = burnFrom(last.state, mu, engine, ground, most);
+    if (engine.thrust > 0) {
+      seconds += last.seconds;
+      deltaV += deltaVOf(engine, last.seconds);
+    }
+    if (last.end !== "dry") break;
+  }
+  return { ...last, seconds, deltaV };
+}
+
+/** The delta-v of running `engine` for `seconds`: the rocket equation while the mass falls, else the steady acceleration over the time. */
+function deltaVOf({ thrust, mass, massFlow }: Engine, seconds: number): number {
+  return massFlow > 0
+    ? (thrust / massFlow) * Math.log(mass / (mass - massFlow * seconds))
+    : (thrust / mass) * seconds;
+}
+
 /** Speed on reaching `ground` after an unpowered fall from `s`, by the energy the drop adds. */
 function speedAtGround(s: PlaneState, mu: number, ground: number): number {
   return Math.sqrt(
@@ -319,8 +375,16 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
     maxAccel: aMax,
   };
 
-  // A suicide burn needs thrust to beat gravity (TWR > 1).
-  if (aMax === null || !(aMax > g)) return solved;
+  const laterStages = inp.laterStages ?? [];
+  // A suicide burn needs thrust to beat gravity (TWR > 1), from this stage or one after it.
+  if (
+    aMax === null ||
+    !(
+      aMax > g ||
+      (aMax > 0 && laterStages.some((s) => s.thrust / s.startMass > g))
+    )
+  )
+    return solved;
   const thrust = inp.availableThrust as number;
   const mass = inp.totalMass as number;
 
@@ -333,16 +397,42 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
     burnoutMass > 0 &&
     mass > burnoutMass;
   const massFlow = lightens ? thrust / exhaustVelocity : 0;
-  const engine: Engine = { thrust, mass, massFlow };
-  const fuelSeconds = lightens
-    ? (mass - burnoutMass) / massFlow
-    : Number.POSITIVE_INFINITY;
-  // The burn that prices a stop is not held to the fuel aboard, so a stop the stage cannot afford still has a price to compare; it ends short of burning the whole craft.
-  const anySeconds = lightens
-    ? (mass / massFlow) * (1 - 1e-9)
-    : Number.POSITIVE_INFINITY;
+  const firstEngine: Engine = { thrust, mass, massFlow };
+  const ignitionDelay = inp.ignitionDelay ?? 0;
+  const withinFuel: Leg[] = [
+    ...(ignitionDelay > 0 ? [pauseOf(mass, ignitionDelay)] : []),
+    {
+      engine: firstEngine,
+      seconds: lightens
+        ? (mass - burnoutMass) / massFlow
+        : Number.POSITIVE_INFINITY,
+    },
+    ...laterStages.flatMap((stage) => {
+      const flow = stage.thrust / stage.exhaustVelocity;
+      return [
+        pauseOf(stage.startMass, stage.pause),
+        {
+          engine: {
+            thrust: stage.thrust,
+            mass: stage.startMass,
+            massFlow: flow,
+          },
+          seconds: (stage.startMass - stage.burnoutMass) / flow,
+        },
+      ];
+    }),
+  ];
+  // The burn that prices a stop is not held to the fuel aboard, so a stop the craft cannot afford still has a price to compare; its last stage ends short of burning the whole craft.
+  const beyondFuel = withinFuel.map((leg, i) =>
+    i === withinFuel.length - 1 && leg.engine.massFlow > 0
+      ? {
+          ...leg,
+          seconds: (leg.engine.mass / leg.engine.massFlow) * (1 - 1e-9),
+        }
+      : leg,
+  );
 
-  const now = burnFrom(start, mu, engine, ground, fuelSeconds);
+  const now = burnThrough(start, mu, withinFuel, ground);
   const speedOf = (s: PlaneState) => Math.hypot(s.vr, s.vt);
   const bestSpeedAtImpact = ((): number | null => {
     if (now.end === "stopped") return 0;
@@ -354,7 +444,7 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   })();
 
   const stopsFrom = (seconds: number) =>
-    burnFrom(onCoast(coast, mu, seconds), mu, engine, ground, anySeconds);
+    burnThrough(onCoast(coast, mu, seconds), mu, beyondFuel, ground);
   // The latest ignition that still stops above the ground, by halving the coast between a burn that does and one that does not.
   const ignition = ((): { in: number; altitude: number } | null => {
     if (coast.impactIn === null) return null;
@@ -370,19 +460,14 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   })();
 
   // Priced with the ground out of the way, so a burn begun too late still has a duration and a delta-v.
-  const priced = burnFrom(
+  const priced = burnThrough(
     onCoast(coast, mu, ignition?.in ?? 0),
     mu,
-    engine,
+    beyondFuel,
     null,
-    anySeconds,
   );
   const stopped = priced.end === "stopped";
-  const burnDeltaV = !stopped
-    ? null
-    : lightens
-      ? exhaustVelocity * Math.log(mass / (mass - massFlow * priced.seconds))
-      : aMax * priced.seconds;
+  const burnDeltaV = stopped ? priced.deltaV : null;
 
   return {
     ...solved,

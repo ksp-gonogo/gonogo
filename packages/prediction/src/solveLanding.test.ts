@@ -336,3 +336,156 @@ describe("solveSuicideBurn: gating", () => {
     expect(s.horizontalSpeed).toBe(0);
   });
 });
+
+/** A craft of one stage, whose figures a change to how stages follow each other must leave alone. */
+describe("solveSuicideBurn: a single-stage craft", () => {
+  const LOW: SuicideBurnInputs = {
+    ...FROM_LOW_ORBIT,
+    verticalSpeed: -25,
+    surfaceSpeed: 560,
+  };
+  it.each([
+    [
+      "with fuel to spare",
+      LOW,
+      {
+        bestSpeedAtImpact: 0,
+        burnDeltaV: 585.4301537315635,
+        burnDuration: 35.853422558645235,
+        ignitionAltitude: 505.49336059964844,
+        suicideBurnCountdown: 350.0795031799299,
+      },
+    ],
+    [
+      "too short of fuel to stop",
+      { ...LOW, burnoutMass: 3.6 },
+      {
+        bestSpeedAtImpact: 255.17806047892722,
+        burnDeltaV: 585.4301537315635,
+        burnDuration: 35.853422558645235,
+        ignitionAltitude: 505.49336059964844,
+        suicideBurnCountdown: 350.0795031799299,
+      },
+    ],
+    [
+      "with no engine figures",
+      { ...LOW, exhaustVelocity: undefined, burnoutMass: undefined },
+      {
+        bestSpeedAtImpact: 0,
+        burnDeltaV: 586.3647998861717,
+        burnDuration: 39.09098665907811,
+        ignitionAltitude: 578.6866324836446,
+        suicideBurnCountdown: 344.98344001319913,
+      },
+    ],
+    [
+      "falling too fast",
+      {
+        ...LOW,
+        heightFromTerrain: 12_000,
+        altitudeAsl: 12_000,
+        verticalSpeed: -350,
+        surfaceSpeed: 364,
+        availableThrust: 18,
+        totalMass: 5,
+        exhaustVelocity: 1761.85,
+        burnoutMass: 3,
+      },
+      {
+        bestSpeedAtImpact: 276.20599730503903,
+        burnDeltaV: 605.6326937583472,
+        burnDuration: 142.36360342035883,
+        ignitionAltitude: 12000,
+        suicideBurnCountdown: 0,
+      },
+    ],
+  ])("answers the same %s", (_, craft, expected) => {
+    for (const laterStages of [undefined, []]) {
+      const s = solveSuicideBurn({ ...craft, laterStages });
+      for (const [field, figure] of Object.entries(expected))
+        expect(s[field as keyof typeof expected]).toBeCloseTo(figure, 6);
+    }
+  });
+});
+
+describe("solveSuicideBurn: a burn that runs through two stages", () => {
+  const FIRST: SuicideBurnInputs = { ...FROM_LOW_ORBIT, burnoutMass: 3.6 };
+  const SECOND = {
+    thrust: 30,
+    startMass: 3,
+    burnoutMass: 1.5,
+    exhaustVelocity: 3_000,
+    pause: 2,
+  };
+
+  /** The two stages flown step by step in x and y, coasting `pause` seconds between them. */
+  function flyStages(igniteAt: number): Flown {
+    const start = MUN_RADIUS + (FIRST.altitudeAsl as number);
+    const dt = 0.002;
+    const down = -(FIRST.verticalSpeed as number);
+    let [x, y, vy] = [0, start, -down];
+    let vx = Math.sqrt((FIRST.surfaceSpeed as number) ** 2 - down ** 2);
+    let mass = FIRST.totalMass as number;
+    let second = false;
+    let lightAt = igniteAt;
+    for (let t = 0; t < 5_000; t += dt) {
+      const r = Math.hypot(x, y);
+      const speed = Math.hypot(vx, vy);
+      const altitude = r - MUN_RADIUS;
+      if (altitude <= 0) return { end: "ground", seconds: t, speed, altitude };
+      if (!second && mass <= (FIRST.burnoutMass as number)) {
+        second = true;
+        mass = SECOND.startMass;
+        lightAt = t + SECOND.pause;
+      }
+      const thrust = second ? SECOND.thrust : (FIRST.availableThrust as number);
+      const ve = second
+        ? SECOND.exhaustVelocity
+        : (FIRST.exhaustVelocity as number);
+      const push = t >= lightAt ? thrust / mass : 0;
+      if (push * dt >= speed)
+        return { end: "stopped", seconds: t, speed: 0, altitude };
+      vx += (-(MUN_MU * x) / r ** 3 - (push * vx) / speed) * dt;
+      vy += (-(MUN_MU * y) / r ** 3 - (push * vy) / speed) * dt;
+      x += vx * dt;
+      y += vy * dt;
+      if (push > 0) mass -= (thrust / ve) * dt;
+    }
+    return { end: "aloft", seconds: 5_000, speed: 0, altitude: 0 };
+  }
+
+  it("stops a craft whose first stage alone cannot", () => {
+    expect(solveSuicideBurn(FIRST).bestSpeedAtImpact).toBeGreaterThan(100);
+    const s = solveSuicideBurn({ ...FIRST, laterStages: [SECOND] });
+    expect(s.bestSpeedAtImpact).toBe(0);
+  });
+
+  it("counts down to the last ignition that stops it, pause and all", () => {
+    const s = solveSuicideBurn({ ...FIRST, laterStages: [SECOND] });
+    const countdown = s.suicideBurnCountdown as number;
+    expect(countdown).toBeGreaterThan(0);
+    expect(flyStages(countdown - 0.5).end).toBe("stopped");
+    expect(flyStages(countdown + 0.5).end).toBe("ground");
+  });
+
+  it("lights earlier by the time an engine takes to come on", () => {
+    const at = (ignitionDelay: number) =>
+      solveSuicideBurn({ ...FIRST, laterStages: [SECOND], ignitionDelay });
+    expect(at(0).suicideBurnCountdown as number).toBeCloseTo(
+      (at(2).suicideBurnCountdown as number) + 2,
+      2,
+    );
+    expect(at(2).burnDuration as number).toBeCloseTo(
+      at(0).burnDuration as number,
+      2,
+    );
+  });
+
+  it("has no landing vector when both stages run dry first", () => {
+    const s = solveSuicideBurn({
+      ...FIRST,
+      laterStages: [{ ...SECOND, burnoutMass: 2.9 }],
+    });
+    expect(s.bestSpeedAtImpact as number).toBeGreaterThan(100);
+  });
+});
