@@ -914,6 +914,19 @@ const PanelSections__Grid = styled.div<{ $min: string; $columns: number }>`
   }
 `;
 
+/** The `sections` augments on a tiny tile, across the tile's whole width. */
+const PanelSections__FitAugments = styled.div`
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-panel-sections);
+  /* The same space above as between two sections of the grid */
+  margin-top: calc(var(--gap-panel-sections) - var(--gap-tiny-content));
+  &:empty {
+    display: none;
+  }
+`;
+
 /**
  * The tiny-tile layout: fills every pixel between the header's foot and the
  * panel's clip edge and centres the widget's content in it, but only while
@@ -2304,6 +2317,7 @@ function PanelRootImpl({
   /*
    * With sections, the universal `sections` augment segment moves inside the
    * grid, so an Uplink's section flows into a column beside the host's own.
+   * Under `fitToSize` it follows the grid instead.
    * `AugmentSlot` renders a fragment, so each bound augment is its own grid item.
    */
   const isInactive = inactive !== undefined;
@@ -2367,7 +2381,7 @@ function PanelRootImpl({
         $columns={flowingIn(run.nodes)}
       >
         {run.nodes}
-        {index === augmentRun && (
+        {index === augmentRun && !fitToSize && (
           <AugmentSlot segment="sections" props={NO_SEGMENT_PROPS} />
         )}
       </PanelSections__Grid>,
@@ -2381,6 +2395,12 @@ function PanelRootImpl({
     <>
       {children}
       {sectionRuns}
+      {/* Outside the grid on a tiny tile, which centres it at its content's width */}
+      {fitToSize && hasSectionAugments && (
+        <PanelSections__FitAugments>
+          <AugmentSlot segment="sections" props={NO_SEGMENT_PROPS} />
+        </PanelSections__FitAugments>
+      )}
     </>
   );
 

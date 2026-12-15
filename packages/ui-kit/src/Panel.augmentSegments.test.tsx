@@ -70,6 +70,23 @@ describe("Panel: the universal `sections` augment segment", () => {
     expect(screen.getAllByText("appended section")).toHaveLength(1);
   });
 
+  // A tiny tile centres its sections at their content's width, which left an augment as narrow as the host's readout
+  it("gives an augment the whole width of a tiny tile, beside the host's centred sections", () => {
+    registerAugment({
+      id: "sections-aug-tiny",
+      augments: "host-widget.sections",
+      component: () => <div>appended section</div>,
+    });
+
+    render(<HostWidget fitToSize sections={<Section>own section</Section>} />);
+
+    const augment = screen.getByText("appended section");
+    const wrapper = augment.parentElement as HTMLElement;
+    expect(getComputedStyle(wrapper).alignSelf).toBe("stretch");
+    expect(wrapper).not.toContainElement(screen.getByText("own section"));
+    expect(screen.getAllByText("appended section")).toHaveLength(1);
+  });
+
   it("reaches a headerless panel too", () => {
     registerAugment({
       id: "sections-aug-headerless",
