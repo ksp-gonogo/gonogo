@@ -94,7 +94,7 @@ export interface LandingModel {
   /** The body has an atmosphere and the craft is below its top, or its height or the craft's altitude is not reported. */
   inAtmosphere: boolean;
   /**
-   * Seconds until the craft's coast, as the game's propagation provider integrates it, reaches the surface, when the descent solve has no impact time of its own (the craft is not yet falling toward terrain, or its height above terrain is not reported); null when the provider has not answered or refuses, its path stays above the surface, or the craft is down.
+   * Seconds until the craft reaches the surface, where the burn solve does not give the time: on a body with an atmosphere, or while the craft is not yet falling toward terrain or its height above terrain is not reported. Falling through the air it is the game's own atmospheric figure; otherwise it is where the coast, as the game's propagation provider integrates it, reaches the surface. Null when the source has not answered or refuses, the path stays above the surface, or the craft is down.
    */
   orbitImpactSeconds: number | null;
   targetRange: number | undefined;
@@ -270,7 +270,17 @@ export function useLandingModel(): LandingModel {
         ignitionAltitude: null,
         suicideBurnCountdown: null,
       }
-    : solved;
+    : atmospheric
+      ? {
+          // The burn model has no drag, so above or inside an atmosphere it names no burn.
+          ...solved,
+          bestSpeedAtImpact: null,
+          burnDeltaV: null,
+          burnDuration: null,
+          ignitionAltitude: null,
+          suicideBurnCountdown: null,
+        }
+      : solved;
 
   // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
   const landed =
@@ -286,10 +296,16 @@ export function useLandingModel(): LandingModel {
     viewUt,
     enabled:
       !landed &&
-      solution.timeToImpact == null &&
+      (atmospheric || solution.timeToImpact == null) &&
       orbitElements !== undefined &&
       radius !== undefined,
   });
+
+  // The provider's coast has no drag, so once the craft is falling through the air only the game's atmospheric figure stands.
+  const impactSeconds =
+    inAtmosphere && solution.state !== "not-descending"
+      ? (landing?.atmosphericTimeToImpact?.in("s").valueOf() ?? null)
+      : orbitImpact;
 
   const oneWaySeconds = readOneWaySeconds(commsDelay);
   const clocks = deriveDelayClocks({
@@ -418,7 +434,7 @@ export function useLandingModel(): LandingModel {
     bodyName,
     atmospheric,
     inAtmosphere,
-    orbitImpactSeconds: orbitImpact,
+    orbitImpactSeconds: impactSeconds,
     targetRange,
     heightFromTerrain,
     usingComDatum,

@@ -117,8 +117,10 @@ export interface CommitLayerProps {
   descending?: boolean;
   /** Whether the game has sent a landing prediction. A craft not descending with none reads differently from one with one. */
   predicted?: boolean;
-  /** Seconds until the craft's own orbit reaches the surface, while it is not yet falling toward it: the hero then reads the countdown in place of there being no prediction. Null when the orbit clears the surface. */
+  /** Seconds until the craft reaches the surface on its predicted path. The hero reads it as a countdown while the craft is not yet falling toward the surface, and all the way down where `burnSolve` is false. Null when the path clears the surface or there is no prediction of it. */
   orbitImpactSeconds?: number | null;
+  /** False on a body with an atmosphere: the burn solve has no drag, so the block names no burn, no best-burn impact and no missing landing vector there, and heads with the time to impact. True when omitted. */
+  burnSolve?: boolean;
   /** True while the flight's crash is on record: whatever the wreck still reports, the hero says the vessel was destroyed, never landed. */
   crashed?: boolean;
   /** The centre has heard nothing from the craft for longer than it expected: the hero says so in place of the last held descent, and never says the craft crashed, which the centre cannot know. */
@@ -165,6 +167,7 @@ function resolveHero({
   descending = true,
   predicted = false,
   orbitImpactSeconds = null,
+  burnSolve = true,
   noLandingVector = false,
   burning = false,
 }: Readonly<CommitLayerProps>): Hero {
@@ -186,7 +189,7 @@ function resolveHero({
     );
   }
   // Nothing to burn against: no burn timing or link request, only what is so.
-  if (!descending) {
+  if (!descending || !burnSolve) {
     if (orbitImpactSeconds != null) {
       return hero(
         <Countdown value={orbitImpactSeconds} precise />,
@@ -194,6 +197,7 @@ function resolveHero({
         "warn",
       );
     }
+    if (descending) return hero(NULL_DISPLAY, IMPACT_ETA_CAPTION, "neutral");
     return hero(
       NULL_DISPLAY,
       predicted ? "NOT DESCENDING" : "NO LANDING PREDICTION",
@@ -238,7 +242,12 @@ function resolveHero({
 }
 
 export function CommitLayer(props: Readonly<CommitLayerProps>) {
-  const { noLandingVector = false, impactSpeed = null, engine = true } = props;
+  const {
+    noLandingVector = false,
+    impactSpeed = null,
+    engine = true,
+    burnSolve = true,
+  } = props;
   // Nothing to burn means no countdown and no best burn to speak of; a touchdown is still a touchdown. The live region stays mounted either way, so the touchdown is announced.
   if (!engine) {
     // One row in every state: the parachutes on the way down, LANDED once down, blank while nothing is known, so no change of state moves what sits below the block.
@@ -257,7 +266,8 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
           </Readout>
         ) : (
           (parachuteLine(props.parachute) ??
-          (props.descending === false && props.orbitImpactSeconds != null ? (
+          ((props.descending === false || !burnSolve) &&
+          props.orbitImpactSeconds != null ? (
             <Readout tone="warn">
               <Countdown value={props.orbitImpactSeconds} precise />
               <ReadoutCaption style={FILL_BESIDE}>
@@ -313,14 +323,26 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
             </ReadoutCaption>
           )}
         </Readout>
-        <Readout tone={noLandingVector ? "nogo" : "neutral"}>
-          {showImpact ? (
-            <Unit value={value("m/s", impactSpeed)} format="m/s" decimals={0} />
-          ) : (
-            NULL_DISPLAY
-          )}
-          <ReadoutCaption>{IMPACT_CAPTION}</ReadoutCaption>
-        </Readout>
+        {burnSolve ? (
+          <Readout
+            tone={noLandingVector ? "nogo" : showImpact ? "go" : "neutral"}
+          >
+            {showImpact ? (
+              <Unit
+                value={value("m/s", impactSpeed)}
+                format="m/s"
+                decimals={0}
+              />
+            ) : (
+              NULL_DISPLAY
+            )}
+            <ReadoutCaption>{IMPACT_CAPTION}</ReadoutCaption>
+          </Readout>
+        ) : (
+          <Readout>
+            <span aria-hidden="true">{"\u00a0"}</span>
+          </Readout>
+        )}
       </RowsOrLine>
     </Section>
   );

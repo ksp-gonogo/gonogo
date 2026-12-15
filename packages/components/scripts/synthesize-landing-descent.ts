@@ -260,7 +260,7 @@ export function descentScenes(): GeneratedScene[] {
         approach,
         4,
         "descent-approach",
-        "Final approach: slowed to a soft descent over a MARGINAL slope; commit clocks live.",
+        "Final approach: late in the burn over a MARGINAL slope; commit clocks live.",
       ),
     },
     {

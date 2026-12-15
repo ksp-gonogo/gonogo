@@ -108,7 +108,7 @@ describe("LandingStatus in a stable orbit", () => {
     expect(visibleText()).not.toContain("Air density");
   });
 
-  it("states no best-burn impact for a craft in orbit that has thrust to burn", async () => {
+  it("names no burn for a craft in orbit over an atmosphere that has thrust to burn", async () => {
     renderWidget();
     await flushResizeObservers();
     act(() => {
@@ -120,8 +120,10 @@ describe("LandingStatus in a stable orbit", () => {
       });
     });
     await flushResizeObservers();
-    await waitFor(() => expect(visibleText()).toContain("BEST-BURN IMPACT"));
-    expect(visibleText()).not.toMatch(/\d\s*m\/s\s*BEST-BURN IMPACT/);
+    await waitFor(() =>
+      expect(visibleText()).toContain("NO LANDING PREDICTION"),
+    );
+    expect(visibleText()).not.toContain("BEST-BURN IMPACT");
     expect(visibleText()).not.toContain("NO LANDING VECTOR");
   });
 

@@ -20,9 +20,9 @@ export const SHOWS: Readonly<Record<string, string>> = {
   "suicide-burn-approaching":
     "A lander about 2.8 km above the Mun descending at 42.5 m/s with the commit clock running and the burn approaching, showing the full metric grid, terrain cross-section and commit point.",
   "descent-approach":
-    "A lander on final approach over the Mun, descending softly at about 2.5 m/s from 149 m over a marginal slope, with the commit countdowns running.",
+    "A lander late in its landing burn over the Mun, descending at about 18 m/s from 131 m over a marginal slope, with the commit countdowns running.",
   "descent-final":
-    "A lander about to touch down on the Mun, 39 m up and descending at 1.4 m/s with gear down, over smooth flat ground rated safe.",
+    "A lander about to touch down on the Mun, 36 m up and descending at about 7 m/s with gear down, over smooth flat ground rated safe.",
   "descent-high":
     "A lander high over the Mun with the aim point far downrange, over steep rough ground rated divert, on a staged comms delay.",
   "descent-ignition":

@@ -217,10 +217,10 @@ describe("LandingStatusComponent", () => {
     ).toBeInTheDocument();
   });
 
-  it("does NOT report a survivable burn-now touchdown when horizontal velocity dominates", async () => {
+  it("has a landing vector when horizontal velocity dominates", async () => {
     renderWidget();
     act(() => {
-      // The worked Mun case: h=5km, descending 50 m/s with 540 m/s surface speed, aMax=20 m/s^2, so about 538 m/s horizontal, a 328 m/s best burn-now touchdown, and no safe trajectory.
+      // A Mun descent from low orbit: h=5km, descending 50 m/s with 540 m/s surface speed, aMax=20 m/s^2, so about 538 m/s horizontal, which a burn of under half a minute removes long before the ground.
       emitVessel(stream, {
         body: MUN,
         quality: Quality.Loaded,
@@ -236,11 +236,9 @@ describe("LandingStatusComponent", () => {
     expect(await screen.findByText("BEST-BURN IMPACT")).toBeInTheDocument();
     // The horizontal component, from the Velocity readout; this scenario has no terrain patch, so the cross-section contributes nothing.
     expect(visibleText()).toMatch(/538/);
-    // Burn-now touchdown is a large nonzero speed, led under the hero as well as in the readout grid.
-    expect(visibleText()).toMatch(/328 m\/s/);
-    expect(screen.getByText("BEST-BURN IMPACT")).toBeInTheDocument();
-    // No viable safe trajectory exists, so the hero reads NO LANDING VECTOR.
-    expect(screen.getByText("NO LANDING VECTOR")).toBeInTheDocument();
+    // A burn begun now stops the craft above the ground.
+    expect(visibleText()).toMatch(/0 m\/s\s*BEST-BURN IMPACT/);
+    expect(screen.queryByText("NO LANDING VECTOR")).toBeNull();
   });
 
   it("splits velocity into vertical and horizontal (the vector at a wide size)", async () => {
@@ -902,14 +900,14 @@ describe("LandingStatusComponent", () => {
   it("escalates to role=alert on a no-landing-vector (ABORT-class) state", async () => {
     renderWidget();
     act(() => {
-      // The worked Mun case: no safe trajectory, so NO LANDING VECTOR and an assertive role=alert.
+      // Falling at 300 m/s a kilometre over the Mun with aMax=20 m/s^2: stopping takes about 2.4 km, so NO LANDING VECTOR and an assertive role=alert.
       emitVessel(stream, {
         body: MUN,
         quality: Quality.Loaded,
         descent: {
-          heightFromTerrain: 5000,
-          verticalSpeed: 50,
-          surfaceSpeed: 540,
+          heightFromTerrain: 1000,
+          verticalSpeed: 300,
+          surfaceSpeed: 300,
         },
         availableThrust: 20,
       });

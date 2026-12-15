@@ -1,112 +1,213 @@
 import { describe, expect, it } from "vitest";
 import { type SuicideBurnInputs, solveSuicideBurn } from "./solveLanding";
 
-/** The worked Mun case: a low-Mun descent carries about 540 m/s of mostly horizontal velocity, which the full-vector solve must null. */
-const MUN_DESCENT: SuicideBurnInputs = {
-  heightFromTerrain: 5_000,
-  altitudeAsl: 5_000,
-  verticalSpeed: -50, // descending at 50 m/s
-  surfaceSpeed: 540, // full vector, mostly horizontal
-  mu: 6.5138e10,
-  bodyRadius: 200_000,
-  availableThrust: 20, // kN
-  totalMass: 1, // t -> aMax = 20 m/s^2
+const MUN_MU = 6.5138398e10;
+const MUN_RADIUS = 200_000;
+
+/** How a flight flown step by step ended: on the ground at a speed, at rest above it, or still aloft when the time ran out. */
+interface Flown {
+  end: "ground" | "stopped" | "aloft";
+  seconds: number;
+  speed: number;
+  altitude: number;
+}
+
+/*
+ * The descent flown a second way, to hold the solve against: the craft's
+ * position and velocity as plain x and y about the body's centre, moved in
+ * steps of two milliseconds under gravity, with full thrust against the
+ * velocity from `igniteAt` seconds on until the craft stops, lands or runs dry.
+ */
+function fly(inp: SuicideBurnInputs, igniteAt: number | null): Flown {
+  const mu = inp.mu as number;
+  const start = (inp.bodyRadius as number) + (inp.altitudeAsl as number);
+  const ground = start - (inp.heightFromTerrain as number);
+  const down = -(inp.verticalSpeed as number);
+  const thrust = inp.availableThrust ?? 0;
+  const flow =
+    inp.exhaustVelocity === undefined ? 0 : thrust / inp.exhaustVelocity;
+  const dry = inp.burnoutMass ?? 0;
+  const dt = 0.002;
+  let [x, y] = [0, start];
+  let vx = Math.sqrt(
+    Math.max(0, (inp.surfaceSpeed as number) ** 2 - down ** 2),
+  );
+  let vy = -down;
+  let mass = inp.totalMass ?? 1;
+  for (let t = 0; t < 5_000; t += dt) {
+    const r = Math.hypot(x, y);
+    const speed = Math.hypot(vx, vy);
+    const altitude = r - ground;
+    if (altitude <= 0) return { end: "ground", seconds: t, speed, altitude };
+    const burning = igniteAt !== null && t >= igniteAt && mass > dry;
+    const push = burning ? thrust / mass : 0;
+    if (burning && push * dt >= speed)
+      return { end: "stopped", seconds: t, speed: 0, altitude };
+    vx += (-(mu * x) / r ** 3 - (push * vx) / Math.max(speed, 1e-9)) * dt;
+    vy += (-(mu * y) / r ** 3 - (push * vy) / Math.max(speed, 1e-9)) * dt;
+    x += vx * dt;
+    y += vy * dt;
+    if (burning) mass -= flow * dt;
+  }
+  return {
+    end: "aloft",
+    seconds: 5_000,
+    speed: Math.hypot(vx, vy),
+    altitude: 0,
+  };
+}
+
+/*
+ * A lander that has lowered its periapsis from a 10 km Mun orbit to 5 km under
+ * the surface, met 8 km up on the way down: about 560 m/s, nearly all of it
+ * sideways.
+ */
+const APOAPSIS = MUN_RADIUS + 10_000;
+const PERIAPSIS = MUN_RADIUS - 5_000;
+const SMA = (APOAPSIS + PERIAPSIS) / 2;
+const ECC = (APOAPSIS - PERIAPSIS) / (APOAPSIS + PERIAPSIS);
+
+/** The mean anomaly on the way down at `radius` from the Mun's centre. */
+function meanAnomalyAt(radius: number): number {
+  const eccentric = 2 * Math.PI - Math.acos((1 - radius / SMA) / ECC);
+  return eccentric - ECC * Math.sin(eccentric);
+}
+
+function speedAt(radius: number): number {
+  return Math.sqrt(MUN_MU * (2 / radius - 1 / SMA));
+}
+
+const FROM = MUN_RADIUS + 8_000;
+const ACROSS = Math.sqrt(MUN_MU * SMA * (1 - ECC * ECC)) / FROM;
+
+const FROM_LOW_ORBIT: SuicideBurnInputs = {
+  heightFromTerrain: 8_000,
+  altitudeAsl: 8_000,
+  verticalSpeed: -Math.sqrt(speedAt(FROM) ** 2 - ACROSS ** 2),
+  surfaceSpeed: speedAt(FROM),
+  mu: MUN_MU,
+  bodyRadius: MUN_RADIUS,
+  availableThrust: 60,
+  totalMass: 4,
+  exhaustVelocity: 3_400,
+  burnoutMass: 2,
 };
 
-describe("solveSuicideBurn: full-vector Mun descent (spec Appendix A)", () => {
-  const s = solveSuicideBurn(MUN_DESCENT);
+describe("solveSuicideBurn: a Mun descent from low orbit", () => {
+  const s = solveSuicideBurn(FROM_LOW_ORBIT);
 
   it("is a solved vacuum descent", () => {
     expect(s.state).toBe("vacuum-solved");
   });
 
-  it("gravity resolves to ~1.55 m/s^2", () => {
-    expect(s.gravity).toBeCloseTo(1.55, 2);
+  it("splits the velocity into its vertical part and the far larger horizontal one", () => {
+    expect(s.verticalSpeed).toBeCloseTo(
+      -(FROM_LOW_ORBIT.verticalSpeed ?? 0),
+      6,
+    );
+    expect(s.horizontalSpeed).toBeCloseTo(ACROSS, 6);
+    expect(ACROSS).toBeGreaterThan(550);
   });
 
-  it("splits velocity into vertical and (dominant) horizontal", () => {
-    expect(s.verticalSpeed).toBeCloseTo(50, 5);
-    // sqrt(540^2 - 50^2) = 537.7: horizontal is the one that kills you.
-    expect(s.horizontalSpeed).toBeCloseTo(537.7, 1);
+  it("reaches the surface when the orbit does, by Kepler's equation", () => {
+    const seconds =
+      (meanAnomalyAt(MUN_RADIUS) - meanAnomalyAt(FROM)) /
+      Math.sqrt(MUN_MU / SMA ** 3);
+    expect(s.timeToImpact).toBeCloseTo(seconds, 1);
   });
 
-  it("does NOT report a survivable burn-now touchdown (the fatal-direction fix)", () => {
-    // Full vector: sqrt(540^2 - 2*18.45*5000), about 327 m/s.
-    expect(s.bestSpeedAtImpact).not.toBe(0);
-    expect(s.bestSpeedAtImpact).toBeCloseTo(327, 0);
+  it("hits at the orbit's speed at the surface", () => {
+    expect(s.speedAtImpact).toBeCloseTo(speedAt(MUN_RADIUS), 2);
   });
 
-  it("says ignite now: the burn no longer fits the remaining altitude", () => {
-    // burnDistance = 540^2/(2*18.45), about 7902 m, above the vessel's 5000 m.
-    expect(s.ignitionAltitude as number).toBeCloseTo(7902, -1);
-    expect(s.suicideBurnCountdown).toBe(0);
-  });
-
-  it("prices the burn on the full vector: ~29 s, ~585 m/s dV", () => {
-    expect(s.burnDuration).toBeCloseTo(29.3, 0);
-    expect(s.burnDeltaV).toBeCloseTo(585, -1);
-  });
-
-  it("no-burn impact speed uses the full surface-speed vector", () => {
-    // sqrt(540^2 + 2*1.55*5000) ~ 554 m/s
-    expect(s.speedAtImpact).toBeCloseTo(554, 0);
-    expect(s.timeToImpact).toBeCloseTo(54.3, 0);
-  });
-});
-
-describe("solveSuicideBurn: near-vertical hover descent", () => {
-  // Small horizontal component: the burn fits, countdown is positive.
-  const s = solveSuicideBurn({
-    ...MUN_DESCENT,
-    surfaceSpeed: 51, // ~10 m/s horizontal
-  });
-
-  it("burn fits: best touchdown is 0 m/s", () => {
+  it("has a landing vector: a burn begun now stops the craft above the ground", () => {
     expect(s.bestSpeedAtImpact).toBe(0);
+    expect(fly(FROM_LOW_ORBIT, 0).end).toBe("stopped");
   });
 
-  it("has a positive ignition altitude and a real countdown", () => {
-    expect(s.ignitionAltitude as number).toBeGreaterThan(0);
-    expect(s.suicideBurnCountdown as number).toBeGreaterThan(0);
+  it("counts down to the last ignition that stops the craft above the ground", () => {
+    const countdown = s.suicideBurnCountdown as number;
+    expect(countdown).toBeGreaterThan(0);
+    const early = fly(FROM_LOW_ORBIT, countdown - 0.5);
+    expect(early.end).toBe("stopped");
+    expect(early.altitude).toBeLessThan(200);
+    const late = fly(FROM_LOW_ORBIT, countdown + 0.5);
+    expect(late.end).toBe("ground");
+    expect(late.speed).toBeGreaterThan(10);
+  });
+
+  it("puts the ignition height where the coast is at that instant, far under the craft", () => {
+    const ignition = s.ignitionAltitude as number;
+    expect(ignition).toBeGreaterThan(0);
+    expect(ignition).toBeLessThan(2_000);
+  });
+
+  it("prices the burn near the speed it removes", () => {
+    // The burn removes the speed the craft has at ignition, and a little more for the gravity it fights meanwhile.
+    expect(s.burnDeltaV as number).toBeGreaterThan(speedAt(FROM));
+    expect(s.burnDeltaV as number).toBeLessThan(speedAt(FROM) * 1.1);
+    expect(s.burnDuration as number).toBeGreaterThan(25);
+    expect(s.burnDuration as number).toBeLessThan(45);
   });
 });
 
 /*
- * A straight-down descent on the constant-deceleration model, worked by hand:
- * g = 1.6 m/s^2 at r = 202 km, aMax = 20 kN / 5 t = 4, so aNet = 2.4 m/s^2.
+ * A straight-down descent with no engine figures, on a body so large that
+ * gravity is the same all the way down, so it can be worked by hand: g = 1.6
+ * and aMax = 20 kN / 5 t = 4, so the burn slows the craft at 2.4 m/s^2.
  */
-describe("solveSuicideBurn: where and when to ignite", () => {
+describe("solveSuicideBurn: where and when to ignite, straight down", () => {
   const G = 1.6;
-  const R = 202_000;
-  const H = 2000;
+  const R = 2e9;
+  const H = 2_000;
   const V = 40;
+  const A = 4;
   const s = solveSuicideBurn({
     heightFromTerrain: H,
     altitudeAsl: H,
     verticalSpeed: -V,
     surfaceSpeed: V,
     mu: G * R * R,
-    bodyRadius: R - H,
+    bodyRadius: R,
     availableThrust: 20,
     totalMass: 5,
   });
-  // Stopping 40 m/s at 2.4 m/s^2 takes v^2 / 2a of height.
-  const burnLength = (V * V) / (2 * 2.4);
+  // Falling to height x the craft has v^2 = V^2 + 2G(H - x), and stopping it from there takes v^2 / 2(A - G) of height: the two agree at x = (V^2 + 2GH) / 2A.
+  const ignitionHeight = (V * V + 2 * G * H) / (2 * A);
+  const speedThere = Math.sqrt(V * V + 2 * G * (H - ignitionHeight));
 
-  it("lights at the height the burn needs to stop the vessel", () => {
-    expect(s.ignitionAltitude as number).toBeCloseTo(burnLength, 3);
+  it("lights at the height from which the burn just stops the craft, at the speed it has by then", () => {
+    expect(ignitionHeight).toBe(1_000);
+    expect(s.ignitionAltitude as number).toBeCloseTo(ignitionHeight, 0);
   });
 
-  it("counts down the ballistic fall from here to that height", () => {
-    const coast = H - burnLength;
-    // The positive root of 1/2 g t^2 + v t - coast = 0.
-    const fall = (-V + Math.sqrt(V * V + 2 * G * coast)) / G;
-    expect(s.suicideBurnCountdown as number).toBeCloseTo(fall, 3);
+  it("counts down the fall from here to that height", () => {
+    expect(s.suicideBurnCountdown as number).toBeCloseTo(
+      (speedThere - V) / G,
+      2,
+    );
+  });
+
+  it("prices the burn from the ignition point", () => {
+    const seconds = speedThere / (A - G);
+    expect(s.burnDuration as number).toBeCloseTo(seconds, 2);
+    expect(s.burnDeltaV as number).toBeCloseTo(A * seconds, 1);
+  });
+
+  it("falls for as long as the drop takes", () => {
+    expect(s.timeToImpact as number).toBeCloseTo(
+      (-V + Math.sqrt(V * V + 2 * G * H)) / G,
+      2,
+    );
+    expect(s.speedAtImpact as number).toBeCloseTo(
+      Math.sqrt(V * V + 2 * G * H),
+      2,
+    );
   });
 });
 
-/** The rocket-equation engine model: deceleration rises as mass falls, so the stopping distance is shorter than a constant-`aMax` estimate, and the burn is capped at the available dV. */
-describe("solveSuicideBurn: rocket-equation engine model", () => {
+/** The engine that lightens as it burns: the craft slows harder as its mass falls, and the burn ends when the stage's fuel does. */
+describe("solveSuicideBurn: an engine with its exhaust velocity and burnout mass", () => {
   /*
    * The `descending-too-fast-to-stop` render fixture: Mun, 12 km AGL, 350 m/s down and 100 m/s horizontal, 18 kN over 5 t (dry 3 t), 900 m/s dV, local TWR about 2.48.
    * ve = 900 / ln(5/3) = 1761.85 m/s (Isp about 179.6 s), and burnoutMass is the stage's dry 3 t.
@@ -116,91 +217,113 @@ describe("solveSuicideBurn: rocket-equation engine model", () => {
     altitudeAsl: 12_000,
     verticalSpeed: -350,
     surfaceSpeed: 364.0054944640259,
-    mu: 65_138_398_000,
-    bodyRadius: 200_000,
+    mu: MUN_MU,
+    bodyRadius: MUN_RADIUS,
     availableThrust: 18,
     totalMass: 5,
     exhaustVelocity: 900 / Math.log(5 / 3),
     burnoutMass: 3,
   };
 
-  it("is GENUINELY no-vector under the correct model: can't stop in 12 km", () => {
+  it("has no landing vector when the craft falls too fast to stop in the height left", () => {
     const s = solveSuicideBurn(HIGH_SPEED);
-    expect(s.state).toBe("vacuum-solved");
-    // The optimal burn still arrives at terrain at about 278.5 m/s.
+    const flown = fly(HIGH_SPEED, 0);
+    expect(flown.end).toBe("ground");
     expect(s.bestSpeedAtImpact as number).toBeGreaterThan(0.5);
-    expect(s.bestSpeedAtImpact).toBeCloseTo(278.5, 0);
-    // Fully nulling the vector (556 m/s) fits within 900: the limit is altitude, since stopping needs about 26 km.
-    expect(s.burnDeltaV).toBeCloseTo(556, -1);
-    expect(s.burnDuration).toBeCloseTo(132.4, 0);
-    expect(s.suicideBurnCountdown).toBe(0); // past the ignition point
+    expect(s.bestSpeedAtImpact as number).toBeCloseTo(flown.speed, 0);
+    expect(s.suicideBurnCountdown).toBe(0);
+    // Past the ignition point the height to light at is the craft's own.
+    expect(s.ignitionAltitude).toBe(12_000);
   });
 
-  it("shortens the stopping distance vs the constant-decel fallback (mass loss)", () => {
-    const rocket = solveSuicideBurn(HIGH_SPEED);
-    // The same scenario without the engine inputs takes the constant-decel fallback.
-    const constant = solveSuicideBurn({
+  it("stops sooner than the same thrust on an unchanging mass would", () => {
+    const lightening = solveSuicideBurn(HIGH_SPEED);
+    const unchanging = solveSuicideBurn({
       ...HIGH_SPEED,
       exhaustVelocity: undefined,
       burnoutMass: undefined,
     });
-    // Both agree there is no vector, and the accurate model is less pessimistic.
-    expect(constant.bestSpeedAtImpact).toBeCloseTo(284.4, 0);
-    expect(
-      (rocket.bestSpeedAtImpact as number) <
-        (constant.bestSpeedAtImpact as number),
-    ).toBe(true);
+    expect(unchanging.bestSpeedAtImpact as number).toBeGreaterThan(
+      lightening.bestSpeedAtImpact as number,
+    );
   });
 
-  it("survivable burn → best touchdown 0 (Mun, 60 m/s @ 3 km, strong engine)", () => {
-    const s = solveSuicideBurn({
+  it("gives a touchdown of 0 for a burn that fits (60 m/s at 3 km)", () => {
+    const gentle = {
       ...HIGH_SPEED,
       heightFromTerrain: 3_000,
       altitudeAsl: 3_000,
       verticalSpeed: -55,
       surfaceSpeed: 60,
-    });
+    };
+    const s = solveSuicideBurn(gentle);
     expect(s.bestSpeedAtImpact).toBe(0);
-    expect(s.burnDeltaV).toBeCloseTo(104.6, 0);
-    expect(s.suicideBurnCountdown as number).toBeGreaterThan(0);
+    const countdown = s.suicideBurnCountdown as number;
+    expect(countdown).toBeGreaterThan(0);
+    expect(fly(gentle, countdown - 0.5).end).toBe("stopped");
+    expect(fly(gentle, countdown + 0.5).end).toBe("ground");
   });
 
-  it("fuel-limited no-vector: can't null the vector even with altitude to spare", () => {
-    // 100 km of altitude but only about 200 m/s of stage dV, so the full-null burn (about 415 m/s) is never affordable: fuel is the wall.
-    const s = solveSuicideBurn({
+  it("has no landing vector when the fuel runs out before the craft stops, whatever the height", () => {
+    // 100 km up with about 200 m/s of stage dV against 364 m/s to remove.
+    const thirsty = {
       ...HIGH_SPEED,
       heightFromTerrain: 100_000,
       altitudeAsl: 100_000,
       exhaustVelocity: 200 / Math.log(5 / 3),
-      burnoutMass: 3,
-    });
-    expect(s.burnDeltaV as number).toBeGreaterThan(200); // exceeds the budget
-    expect(s.bestSpeedAtImpact as number).toBeGreaterThan(0.5);
-    expect(s.bestSpeedAtImpact).toBeCloseTo(406, 0);
+    };
+    const s = solveSuicideBurn(thirsty);
+    const flown = fly(thirsty, 0);
+    expect(flown.end).toBe("ground");
+    expect(s.burnDeltaV as number).toBeGreaterThan(200);
+    expect(s.bestSpeedAtImpact as number).toBeCloseTo(flown.speed, 0);
+  });
+});
+
+describe("solveSuicideBurn: a coast that does not come down", () => {
+  // Circular speed 10 km over the Mun, sinking at 2 m/s: the path dips and climbs again far above the ground.
+  const s = solveSuicideBurn({
+    ...FROM_LOW_ORBIT,
+    heightFromTerrain: 10_000,
+    altitudeAsl: 10_000,
+    verticalSpeed: -2,
+    surfaceSpeed: Math.hypot(2, Math.sqrt(MUN_MU / (MUN_RADIUS + 10_000))),
+  });
+
+  it("states no impact and no ignition", () => {
+    expect(s.state).toBe("vacuum-solved");
+    expect(s.timeToImpact).toBeNull();
+    expect(s.speedAtImpact).toBeNull();
+    expect(s.suicideBurnCountdown).toBeNull();
+    expect(s.ignitionAltitude).toBeNull();
+  });
+
+  it("still says a burn begun now would stop the craft", () => {
+    expect(s.bestSpeedAtImpact).toBe(0);
   });
 });
 
 describe("solveSuicideBurn: gating", () => {
   it("not-descending when climbing", () => {
-    const s = solveSuicideBurn({ ...MUN_DESCENT, verticalSpeed: 5 });
+    const s = solveSuicideBurn({ ...FROM_LOW_ORBIT, verticalSpeed: 5 });
     expect(s.state).toBe("not-descending");
     expect(s.suicideBurnCountdown).toBeNull();
     expect(s.burnDeltaV).toBeNull();
   });
 
   it("not-descending when already at/below terrain", () => {
-    const s = solveSuicideBurn({ ...MUN_DESCENT, heightFromTerrain: 0 });
+    const s = solveSuicideBurn({ ...FROM_LOW_ORBIT, heightFromTerrain: 0 });
     expect(s.state).toBe("not-descending");
   });
 
   it("no-solution when body radius/mu are unknown", () => {
-    const s = solveSuicideBurn({ ...MUN_DESCENT, bodyRadius: undefined });
+    const s = solveSuicideBurn({ ...FROM_LOW_ORBIT, bodyRadius: undefined });
     expect(s.state).toBe("no-solution");
   });
 
   it("keeps impact numbers but nulls the burn when thrust cannot beat gravity", () => {
-    // aMax = 1 kN / 1 t = 1 m/s^2 < g (1.55), cannot decelerate.
-    const s = solveSuicideBurn({ ...MUN_DESCENT, availableThrust: 1 });
+    // aMax = 4 kN / 4 t = 1 m/s^2, under the Mun's 1.5.
+    const s = solveSuicideBurn({ ...FROM_LOW_ORBIT, availableThrust: 4 });
     expect(s.state).toBe("vacuum-solved");
     expect(s.speedAtImpact).not.toBeNull();
     expect(s.bestSpeedAtImpact).toBeNull();
@@ -209,7 +332,7 @@ describe("solveSuicideBurn: gating", () => {
   });
 
   it("tolerates a surfaceSpeed below verticalSpeed (never negative horizontal)", () => {
-    const s = solveSuicideBurn({ ...MUN_DESCENT, surfaceSpeed: 10 });
+    const s = solveSuicideBurn({ ...FROM_LOW_ORBIT, surfaceSpeed: 10 });
     expect(s.horizontalSpeed).toBe(0);
   });
 });

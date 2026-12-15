@@ -41,7 +41,7 @@
           "ecc": 0.9999,
           "inc": 0,
           "lan": 0,
-          "argPe": -176.824211,
+          "argPe": -176.373437,
           "meanAnomalyAtEpoch": 3.14159265,
           "epoch": 10,
           "mu": 65138398000,
@@ -58,7 +58,7 @@
         "channel": "vessel.flight",
         "value": {
           "latitude": 0,
-          "longitude": 3.17578902,
+          "longitude": 3.62656275,
           "altitudeAsl": 120,
           "altitudeTerrain": 0,
           "verticalSpeed": 0,
@@ -71,7 +71,7 @@
         "channel": "vessel.surface",
         "value": {
           "biome": "Lowlands",
-          "landedAt": "285",
+          "landedAt": "180",
           "heightFromTerrain": 0
         }
       },
@@ -122,7 +122,7 @@
           "outcome": "terrain-assessed",
           "sampleSource": "predicted",
           "predictedLatitude": 0,
-          "predictedLongitude": 3.17578902,
+          "predictedLongitude": 3.62656275,
           "predictedTerrainElevation": 120,
           "predictedSlopeAngle": 3,
           "predictedSlopeHeading": 80,

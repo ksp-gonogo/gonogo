@@ -1,9 +1,11 @@
 /**
- * The full-vector suicide-burn solve, client-side from `vessel.flight`, `vessel.propulsion`, `vessel.orbit` and `trackingStation.bodies`.
+ * The suicide-burn solve, client-side from `vessel.flight`, `vessel.propulsion`, `vessel.orbit` and `trackingStation.bodies`.
  *
- * The burn must null the whole velocity vector: a vacuum landing is mostly a horizontal problem, and a vertical-only solve under-states the burn by orders of magnitude, firing too late. The model decelerates the full surface speed over the terrain height at `aNet = aMax - g`; it has no drag, so the widget suppresses it on atmospheric bodies.
+ * The descent is flown rather than estimated. The craft's state in the vertical plane of its velocity is integrated under the body's gravity at its true radius: coasting until the burn, then burning surface-retrograde at full thrust until its whole velocity is gone. Speed round the body holds the craft up as it does in orbit, so sideways speed costs height only through the time the burn takes to remove it.
  *
- * With the active engine's exhaust velocity and burnout mass it is a rocket-equation burn whose deceleration rises as mass falls, capped at the stage's fuel, so "NO LANDING VECTOR" means no achievable burn lands safely. Without them it falls back to `constantDecelBurn`.
+ * The surface is a sphere at the terrain height under the craft, and the body's rotation is left out. The model has no drag, so the widget suppresses it on atmospheric bodies.
+ *
+ * With the active engine's exhaust velocity and burnout mass the craft lightens through the burn, which ends when the stage's fuel does, so "NO LANDING VECTOR" means no achievable burn lands safely. Without them the burn holds the deceleration the craft has now.
  */
 
 export type LandingSolutionState =
@@ -42,19 +44,19 @@ export interface LandingSolution {
   verticalSpeed: number | null;
   /** Horizontal component of the surface velocity, m/s, the tip-over axis. */
   horizontalSpeed: number | null;
-  /** Ballistic (no-burn) time to terrain impact, seconds. */
+  /** Time until the coast reaches the terrain, seconds; null when it does not. */
   timeToImpact: number | null;
-  /** Impact speed if nothing is done, full surface speed plus the drop's energy, m/s. */
+  /** Speed at the terrain if nothing is done, m/s; null when the coast does not reach it. */
   speedAtImpact: number | null;
-  /** Best achievable touchdown speed if the burn starts now, m/s (0 when it fits). */
+  /** Touchdown speed if the burn starts now, m/s: 0 when it stops the craft above the terrain. */
   bestSpeedAtImpact: number | null;
-  /** Propellant dV the full-vector burn consumes (includes gravity loss), m/s. */
+  /** Propellant dV of the burn begun at the latest ignition, or now once past it, gravity loss included, m/s. */
   burnDeltaV: number | null;
-  /** Burn duration to null the surface-speed vector, seconds. */
+  /** Duration of that burn, seconds. */
   burnDuration: number | null;
-  /** Terrain height (AGL) at which the burn must begin; a vessel at or below it is past the ignition point. */
+  /** Height above terrain at which the burn must begin for the craft to stop at the surface; past that point it is the craft's own height. Null when the coast does not reach the surface. */
   ignitionAltitude: number | null;
-  /** Seconds until the latest ignition; 0 when at or past the ignition point. */
+  /** Seconds until the latest ignition; 0 when at or past the ignition point, null when the coast does not reach the surface. */
   suicideBurnCountdown: number | null;
   /** Max achievable deceleration from thrust, m/s^2 (`availableThrust/totalMass`). */
   maxAccel: number | null;
@@ -91,102 +93,170 @@ function deriveMaxAccel(
   return finiteOrNull(availableThrust / totalMass);
 }
 
-/** Outputs both engine models share: `stopDistance` is the along-vector distance an optimal burn from now needs, the datum for ignition; `bestSpeedAtImpact` is 0 when the burn fits. */
-interface BurnResult {
-  stopDistance: number;
-  bestSpeedAtImpact: number;
-  burnDuration: number;
-  burnDeltaV: number;
+/** The craft in the vertical plane of its velocity: distance from the body's centre, speed away from it, and speed round it. */
+interface PlaneState {
+  r: number;
+  vr: number;
+  vt: number;
 }
 
-/** Constant-deceleration fallback at the current mass, `aNet = aMax - g`: over-states the stopping distance, erring safe. */
-function constantDecelBurn(
-  surf: number,
-  h: number,
-  g: number,
-  aMax: number,
-): BurnResult {
-  const aNet = aMax - g;
-  const stopDistance = (surf * surf) / (2 * aNet);
-  const bestSpeedAtImpact =
-    stopDistance <= h ? 0 : Math.sqrt(Math.max(0, surf * surf - 2 * aNet * h));
-  const burnDuration = surf / aNet;
-  return {
-    stopDistance,
-    bestSpeedAtImpact,
-    burnDuration,
-    burnDeltaV: aMax * burnDuration,
-  };
+/** Thrust in kN over a mass in tonnes that falls at `massFlow` t/s while burning; a flow of zero holds the mass. */
+interface Engine {
+  thrust: number;
+  mass: number;
+  massFlow: number;
 }
 
-/** Bisection root of a monotonic `f` on `[lo, hi]`; 60 iterations are ample for a full-range bracket. */
-function bisect(f: (t: number) => number, lo: number, hi: number): number {
-  let a = lo;
-  let b = hi;
-  for (let i = 0; i < 60; i++) {
-    const m = (a + b) / 2;
-    if (f(a) * f(m) <= 0) b = m;
-    else a = m;
-  }
-  return (a + b) / 2;
+type Rates = [r: number, vr: number, vt: number];
+
+/** Rates of change under gravity and a thrust of `accel` held against the velocity. */
+function rates(s: PlaneState, mu: number, accel: number): Rates {
+  const speed = Math.hypot(s.vr, s.vt);
+  const push = speed > 0 ? accel / speed : 0;
+  return [
+    s.vr,
+    -mu / (s.r * s.r) + (s.vt * s.vt) / s.r - push * s.vr,
+    (-s.vr * s.vt) / s.r - push * s.vt,
+  ];
 }
 
-/**
- * The rocket-equation suicide burn: constant thrust `F` with mass falling from `m0` to `mdry`, so deceleration rises through the burn.
- *
- * With mass flow mdot = F / ve, the along-vector speed is
- *   s(t) = surf + g*t + ve*ln(1 - t/tau),   tau = m0 / mdot
- * s falls strictly while TWR > 1, so the null time is a bisection root and the distance is s's closed-form integral. The burn is capped at t_fuel = (m0 - mdry) / mdot; failing to null within that or the remaining height is a genuine "NO LANDING VECTOR".
- */
-function rocketEquationBurn(
-  surf: number,
-  h: number,
-  g: number,
-  thrust: number,
-  m0: number,
-  mdry: number,
-  ve: number,
-): BurnResult {
-  const mdot = thrust / ve; // t/s
-  const tau = m0 / mdot; // s to burn ALL mass (hypothetical)
-  const tFuel = (m0 - mdry) / mdot; // s to burn just the fuel
+function moved(s: PlaneState, k: Rates, dt: number): PlaneState {
+  return { r: s.r + k[0] * dt, vr: s.vr + k[1] * dt, vt: s.vt + k[2] * dt };
+}
 
-  const speed = (t: number) => surf + g * t + ve * Math.log(1 - t / tau);
-  const dist = (t: number) => {
-    const u = 1 - t / tau;
-    // Integral of ve*ln(1 - t'/tau) from 0 to t is -ve*tau*(u*ln u - u + 1), with u*ln u going to 0 as u does.
-    const uLnU = u <= 0 ? 0 : u * Math.log(u);
-    return surf * t + 0.5 * g * t * t - ve * tau * (uLnU - u + 1);
-  };
+/** One fourth-order Runge-Kutta step of `dt`, with the thrust acceleration at the step's start, middle and end. */
+function step(
+  s: PlaneState,
+  mu: number,
+  dt: number,
+  accel: readonly [number, number, number] = [0, 0, 0],
+): PlaneState {
+  const k1 = rates(s, mu, accel[0]);
+  const k2 = rates(moved(s, k1, dt / 2), mu, accel[1]);
+  const k3 = rates(moved(s, k2, dt / 2), mu, accel[1]);
+  const k4 = rates(moved(s, k3, dt), mu, accel[2]);
+  return moved(
+    s,
+    [
+      (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]) / 6,
+      (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]) / 6,
+      (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]) / 6,
+    ],
+    dt,
+  );
+}
 
-  // The ideal null time always exists in (0, tau): s(0) = surf > 0 and s falls without bound as t nears tau.
-  const tStopIdeal = bisect(speed, 0, tau * (1 - 1e-12));
-  const stopDistance = dist(tStopIdeal);
-  const burnDeltaV = surf + g * tStopIdeal;
+const COAST_STEPS = 256;
+const MOST_COAST_STEPS = 4096;
+const BURN_STEPS = 48;
+const MOST_BURN_STEPS = 2048;
+const IGNITION_HALVINGS = 22;
 
-  // The powered phase ends at whichever comes first: the vessel stops, or the tank runs dry. `bestSpeedAtImpact` is the speed once it reaches terrain.
-  const tPowerEnd = Math.min(tStopIdeal, tFuel);
-  const distPowerEnd = dist(tPowerEnd);
-  const speedAtTerrain = (): number => {
-    // Hits terrain while still under power: the residual at the ground.
-    if (distPowerEnd >= h) {
-      const tGround = bisect((t) => dist(t) - h, 0, tPowerEnd);
-      return Math.max(0, speed(tGround));
+/** The unpowered fall from `start`, sampled every `dt` seconds, and when it meets the sphere of radius `ground`. */
+interface Coast {
+  samples: PlaneState[];
+  dt: number;
+  /** Seconds to the ground, or null when the fall turns upward before reaching it. */
+  impactIn: number | null;
+}
+
+function coastFrom(
+  start: PlaneState,
+  mu: number,
+  ground: number,
+  roughSeconds: number,
+): Coast {
+  const dt = Math.min(4, Math.max(0.02, roughSeconds / COAST_STEPS));
+  const samples = [start];
+  let at = start;
+  for (let i = 0; i < MOST_COAST_STEPS; i++) {
+    const next = step(at, mu, dt);
+    if (next.r <= ground) {
+      const part = (at.r - ground) / (at.r - next.r);
+      return { samples, dt, impactIn: (i + part) * dt };
     }
-    // Stopped above terrain with fuel to spare: a safe touchdown.
-    if (tStopIdeal <= tFuel) return 0;
-    // Fuel exhausted above terrain, still moving: free-fall the rest.
-    const vOut = Math.max(0, speed(tFuel));
-    return Math.sqrt(vOut * vOut + 2 * g * (h - distPowerEnd));
-  };
-  const bestSpeedAtImpact = speedAtTerrain();
+    if (next.vr > 0) break;
+    samples.push(next);
+    at = next;
+  }
+  return { samples, dt, impactIn: null };
+}
 
-  return {
-    stopDistance,
-    bestSpeedAtImpact,
-    burnDuration: tStopIdeal,
-    burnDeltaV,
-  };
+/** The craft `seconds` into the coast. */
+function onCoast(coast: Coast, mu: number, seconds: number): PlaneState {
+  const i = Math.min(
+    coast.samples.length - 1,
+    Math.max(0, Math.floor(seconds / coast.dt)),
+  );
+  return step(coast.samples[i], mu, seconds - i * coast.dt);
+}
+
+/** How a retrograde burn at full thrust ended. */
+interface BurnEnd {
+  /** `stopped` with its velocity gone, `ground` on reaching the ground first, `dry` when the burn's time ran out, `unresolved` when none happened in the steps allowed. */
+  end: "stopped" | "ground" | "dry" | "unresolved";
+  seconds: number;
+  state: PlaneState;
+}
+
+function burnFrom(
+  start: PlaneState,
+  mu: number,
+  engine: Engine,
+  ground: number | null,
+  mostSeconds: number,
+): BurnEnd {
+  const accelAt = (t: number) =>
+    engine.thrust / (engine.mass - engine.massFlow * t);
+  const speedOf = (s: PlaneState) => Math.hypot(s.vr, s.vt);
+  const pace = Math.min(
+    1,
+    Math.max(0.005, speedOf(start) / accelAt(0) / BURN_STEPS),
+  );
+  let at = start;
+  let t = 0;
+  for (let i = 0; i < MOST_BURN_STEPS; i++) {
+    const speed = speedOf(at);
+    // Gravity along the path is the only thing beside thrust that changes the speed: turning the velocity does no work.
+    const slowing = accelAt(t) + (at.vr * mu) / (at.r * at.r * speed);
+    const left = slowing > 0 ? speed / slowing : Number.POSITIVE_INFINITY;
+    const dt = Math.min(pace, mostSeconds - t);
+    if (left <= dt) {
+      const rest = { r: at.r + (at.vr * left) / 2, vr: 0, vt: 0 };
+      if (ground !== null && rest.r <= ground) {
+        return { end: "ground", seconds: t + left, state: at };
+      }
+      return { end: "stopped", seconds: t + left, state: rest };
+    }
+    if (!(dt > 0)) return { end: "dry", seconds: t, state: at };
+    const next = step(at, mu, dt, [
+      accelAt(t),
+      accelAt(t + dt / 2),
+      accelAt(t + dt),
+    ]);
+    if (ground !== null && next.r <= ground) {
+      const part = (at.r - ground) / (at.r - next.r);
+      return {
+        end: "ground",
+        seconds: t + part * dt,
+        state: {
+          r: ground,
+          vr: at.vr + part * (next.vr - at.vr),
+          vt: at.vt + part * (next.vt - at.vt),
+        },
+      };
+    }
+    at = next;
+    t += dt;
+  }
+  return { end: "unresolved", seconds: t, state: at };
+}
+
+/** Speed on reaching `ground` after an unpowered fall from `s`, by the energy the drop adds. */
+function speedAtGround(s: PlaneState, mu: number, ground: number): number {
+  return Math.sqrt(
+    Math.max(0, s.vr * s.vr + s.vt * s.vt + 2 * mu * (1 / ground - 1 / s.r)),
+  );
 }
 
 export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
@@ -220,12 +290,17 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
     Math.sqrt(Math.max(0, surf * surf - vDown * vDown)),
   );
 
-  // Ballistic no-burn fall to terrain: positive root of 1/2 g t^2 + vDown t - h = 0.
-  const timeToImpact = finiteOrNull(
-    (-vDown + Math.sqrt(vDown * vDown + 2 * g * h)) / g,
-  );
-  // No-burn impact speed: full surface speed plus the drop's added energy.
-  const speedAtImpact = finiteOrNull(Math.sqrt(surf * surf + 2 * g * h));
+  const ground = r - h;
+  const start: PlaneState = { r, vr: -vDown, vt: horizontal ?? 0 };
+  // The fall over flat ground under the gravity here, which only sets how finely the coast is sampled.
+  const roughFall = (-vDown + Math.sqrt(vDown * vDown + 2 * g * h)) / g;
+  const coast = coastFrom(start, mu, ground, roughFall);
+  const timeToImpact =
+    coast.impactIn === null ? null : finiteOrNull(coast.impactIn);
+  const speedAtImpact =
+    coast.impactIn === null
+      ? null
+      : finiteOrNull(speedAtGround(start, mu, ground));
 
   const aMax = deriveMaxAccel(inp.availableThrust, inp.totalMass);
 
@@ -246,43 +321,77 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
 
   // A suicide burn needs thrust to beat gravity (TWR > 1).
   if (aMax === null || !(aMax > g)) return solved;
+  const thrust = inp.availableThrust as number;
+  const mass = inp.totalMass as number;
 
-  // The rocket-equation model needs the active engine's ve and burnout mass; without either it falls back to constant deceleration.
-  const { exhaustVelocity, burnoutMass, totalMass, availableThrust } = inp;
-  const canRocketSolve =
+  // The craft lightens through the burn only when the active engine's exhaust velocity and burnout mass are known.
+  const { exhaustVelocity, burnoutMass } = inp;
+  const lightens =
     exhaustVelocity !== undefined &&
     burnoutMass !== undefined &&
-    totalMass !== undefined &&
-    availableThrust !== undefined &&
     exhaustVelocity > 0 &&
     burnoutMass > 0 &&
-    totalMass > burnoutMass;
-  const burn = canRocketSolve
-    ? rocketEquationBurn(
-        surf,
-        h,
-        g,
-        availableThrust as number,
-        totalMass as number,
-        burnoutMass as number,
-        exhaustVelocity as number,
-      )
-    : constantDecelBurn(surf, h, g, aMax);
+    mass > burnoutMass;
+  const massFlow = lightens ? thrust / exhaustVelocity : 0;
+  const engine: Engine = { thrust, mass, massFlow };
+  const fuelSeconds = lightens
+    ? (mass - burnoutMass) / massFlow
+    : Number.POSITIVE_INFINITY;
+  // The burn that prices a stop is not held to the fuel aboard, so a stop the stage cannot afford still has a price to compare; it ends short of burning the whole craft.
+  const anySeconds = lightens
+    ? (mass / massFlow) * (1 - 1e-9)
+    : Number.POSITIVE_INFINITY;
 
-  // The burn must begin `stopDistance` above terrain; the countdown is the ballistic fall down to that height, 0 ("IGNITE") at or below it.
-  const ignitionAltitude = burn.stopDistance;
-  const coast = h - burn.stopDistance;
-  const suicideBurnCountdown =
-    coast <= 0
-      ? 0
-      : finiteOrNull((-vDown + Math.sqrt(vDown * vDown + 2 * g * coast)) / g);
+  const now = burnFrom(start, mu, engine, ground, fuelSeconds);
+  const speedOf = (s: PlaneState) => Math.hypot(s.vr, s.vt);
+  const bestSpeedAtImpact = ((): number | null => {
+    if (now.end === "stopped") return 0;
+    if (now.end === "ground") return speedOf(now.state);
+    if (now.end === "unresolved") return null;
+    // Fuel gone and still moving: the rest is a fall, if it comes down at all.
+    const rest = coastFrom(now.state, mu, ground, roughFall);
+    return rest.impactIn === null ? null : speedAtGround(now.state, mu, ground);
+  })();
+
+  const stopsFrom = (seconds: number) =>
+    burnFrom(onCoast(coast, mu, seconds), mu, engine, ground, anySeconds);
+  // The latest ignition that still stops above the ground, by halving the coast between a burn that does and one that does not.
+  const ignition = ((): { in: number; altitude: number } | null => {
+    if (coast.impactIn === null) return null;
+    if (stopsFrom(0).end !== "stopped") return { in: 0, altitude: h };
+    let stops = 0;
+    let hits = coast.impactIn;
+    for (let i = 0; i < IGNITION_HALVINGS; i++) {
+      const mid = (stops + hits) / 2;
+      if (stopsFrom(mid).end === "stopped") stops = mid;
+      else hits = mid;
+    }
+    return { in: stops, altitude: onCoast(coast, mu, stops).r - ground };
+  })();
+
+  // Priced with the ground out of the way, so a burn begun too late still has a duration and a delta-v.
+  const priced = burnFrom(
+    onCoast(coast, mu, ignition?.in ?? 0),
+    mu,
+    engine,
+    null,
+    anySeconds,
+  );
+  const stopped = priced.end === "stopped";
+  const burnDeltaV = !stopped
+    ? null
+    : lightens
+      ? exhaustVelocity * Math.log(mass / (mass - massFlow * priced.seconds))
+      : aMax * priced.seconds;
 
   return {
     ...solved,
-    bestSpeedAtImpact: finiteOrNull(burn.bestSpeedAtImpact),
-    burnDeltaV: finiteOrNull(burn.burnDeltaV),
-    burnDuration: finiteOrNull(burn.burnDuration),
-    ignitionAltitude: finiteOrNull(ignitionAltitude),
-    suicideBurnCountdown,
+    bestSpeedAtImpact:
+      bestSpeedAtImpact === null ? null : finiteOrNull(bestSpeedAtImpact),
+    burnDeltaV: burnDeltaV === null ? null : finiteOrNull(burnDeltaV),
+    burnDuration: stopped ? finiteOrNull(priced.seconds) : null,
+    ignitionAltitude:
+      ignition === null ? null : finiteOrNull(ignition.altitude),
+    suicideBurnCountdown: ignition === null ? null : finiteOrNull(ignition.in),
   };
 }

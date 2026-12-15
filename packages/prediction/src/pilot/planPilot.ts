@@ -108,6 +108,8 @@ const PHYSICS_STEP = 0.02;
 const CORRECTION_LENGTH = 4;
 /** Speed over the ground, in m/s, under which a craft touching the ground counts as landed. */
 const TOUCHDOWN = 6;
+/** Height above the ground, m, under which a landing comes down slowly and upright. */
+const FINAL_STRETCH = 100;
 /** The share of an atmosphere's depth a craft coming back from a flyby has its periapsis put at, deep enough to come down on the first pass. */
 const ENTRY_DEPTH = 0.5;
 /** Seconds before the air at which a returning craft drops everything but its parachute stage. */
@@ -2070,8 +2072,9 @@ class PlanRun implements PilotRun, HearsTouchdown {
         stage,
       };
     }
-    const ignition = solveSuicideBurn({
-      heightFromTerrain: s.altitude,
+    /* The burn is aimed to end where the slow last stretch begins, and lit a second before it must be, since a burn lit late cannot be made up. */
+    const lightIn = solveSuicideBurn({
+      heightFromTerrain: s.altitude - FINAL_STRETCH,
       altitudeAsl: s.altitude,
       verticalSpeed: s.verticalSpeed,
       surfaceSpeed: s.surfaceSpeed,
@@ -2081,12 +2084,12 @@ class PlanRun implements PilotRun, HearsTouchdown {
       totalMass: s.mass,
       exhaustVelocity: s.exhaustVelocity,
       burnoutMass: s.burnoutMass,
-    }).ignitionAltitude;
-    const low = s.altitude < 100;
+    }).suicideBurnCountdown;
+    const low = s.altitude < FINAL_STRETCH;
     const sinkRate = Math.max(1.5, s.altitude / 20);
     const throttle = low
       ? Math.max(0, Math.min(1, (g + (-sinkRate - up)) / accel))
-      : ignition !== null && ignition >= s.altitude - 100
+      : lightIn !== null && lightIn <= 1
         ? 1
         : 0;
     if (throttle > 0 && !this.descentNoted) {

@@ -50,6 +50,43 @@ describe("CommitLayer", () => {
     });
   });
 
+  describe("on a body with an atmosphere", () => {
+    it("heads the block with the time to impact while the craft falls, and names no burn", () => {
+      render(
+        <CommitLayer
+          {...live}
+          burnSolve={false}
+          orbitImpactSeconds={238}
+          impactSpeed={334}
+          noLandingVector
+        />,
+      );
+      expect(screen.getByText("IMPACT ETA")).toBeInTheDocument();
+      expect(screen.queryByText("SUICIDE BURN")).toBeNull();
+      expect(screen.queryByText("NO LANDING VECTOR")).toBeNull();
+      expect(screen.queryByText("BEST-BURN IMPACT")).toBeNull();
+    });
+
+    it("holds the absent-value token under the caption when nothing predicts the impact", () => {
+      render(<CommitLayer {...live} burnSolve={false} />);
+      expect(screen.getByText("IMPACT ETA")).toBeInTheDocument();
+      expect(screen.getByText(NULL_DISPLAY)).toBeInTheDocument();
+      expect(screen.queryByText("SUICIDE BURN")).toBeNull();
+    });
+
+    it("gives the time to impact for a falling craft with no engine", () => {
+      render(
+        <CommitLayer
+          {...live}
+          burnSolve={false}
+          engine={false}
+          orbitImpactSeconds={238}
+        />,
+      );
+      expect(screen.getByText("IMPACT ETA")).toBeInTheDocument();
+    });
+  });
+
   describe("with no engine to burn", () => {
     it("says nothing of a burn: no countdown caption and no best-burn impact line", () => {
       render(<CommitLayer {...live} engine={false} impactSpeed={12} />);
@@ -247,6 +284,28 @@ describe("CommitLayer", () => {
     expect(screen.getByText("NO LANDING VECTOR")).toBeInTheDocument();
     // It supersedes the nominal committed hero, not both.
     expect(screen.queryByText("BURN LOCKED")).toBeNull();
+  });
+
+  describe("the best-burn impact figure's colour", () => {
+    const colourOf = () =>
+      getComputedStyle(
+        screen.getByText("BEST-BURN IMPACT").parentElement as HTMLElement,
+      ).color;
+
+    it("is the go colour when a burn begun now lands", () => {
+      render(<CommitLayer {...live} impactSpeed={0} />);
+      expect(colourOf()).toBe("var(--color-go-text)");
+    });
+
+    it("is the no-go colour when there is no landing vector", () => {
+      render(<CommitLayer {...live} impactSpeed={329} noLandingVector />);
+      expect(colourOf()).toBe("var(--color-nogo-text)");
+    });
+
+    it("stays neutral with no figure to show", () => {
+      render(<CommitLayer {...live} impactSpeed={null} />);
+      expect(colourOf()).toBe("var(--color-neutral-text)");
+    });
   });
 
   it("keeps BURN LOCKED for a nominal committed burn (a vector still exists)", () => {
