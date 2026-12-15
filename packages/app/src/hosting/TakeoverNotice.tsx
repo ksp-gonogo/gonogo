@@ -28,13 +28,9 @@ export function TakeoverNotice({
   );
 }
 
-/* At the top edge: the bottom edge is the banner stack's, where a join request waits for an answer. */
+/* In the page's own flow above the screen, so it moves the header down instead of covering it. The bottom edge is the banner stack's, where a join request waits for an answer. */
 const TakeoverNotice__Banner = styled.div`
-  position: fixed;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: var(--z-sticky);
+  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: var(--gap-related);

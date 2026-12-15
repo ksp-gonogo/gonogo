@@ -313,7 +313,10 @@ namespace Sitrep.Host.Hosting
             return new HostRoleOutcome(false, HolderId, _saved.Generation);
         }
 
-        /// <summary>Give the role up at once. False when the token does not hold it.</summary>
+        /// <summary>
+        /// Give the role up at once, along with the claim to it that the last
+        /// holder has after a restart. False when the token does not hold it.
+        /// </summary>
         public bool Release(string token)
         {
             Expire();
@@ -323,6 +326,8 @@ namespace Sitrep.Host.Hosting
             }
 
             ClearHolder();
+            _saved.LastHolderToken = null;
+            Persist();
             return true;
         }
 

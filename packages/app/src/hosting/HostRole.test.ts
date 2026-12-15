@@ -192,6 +192,18 @@ describe("a local screen's part in the host role", () => {
     });
   });
 
+  it("does not say it took over after being refused a role nobody held", async () => {
+    const mod = new FakeHostMod();
+    mod.reserveForLastHolder();
+    const { role } = await open(mod, "tab-a");
+    expect(role.state.kind).toBe("joined");
+
+    await vi.advanceTimersByTimeAsync(35_000);
+    await settle();
+
+    expect(role.state).toMatchObject({ kind: "hosting", takeover: false });
+  });
+
   it("does not say it took over when it is the first host the game has had", async () => {
     const mod = new FakeHostMod();
 

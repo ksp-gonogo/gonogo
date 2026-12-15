@@ -16,6 +16,7 @@ export class FakeHostMod {
   private holderConnection: FakeRoleConnection | undefined;
   private holderAway = false;
   private deadline = 0;
+  private reservedUntil = 0;
   /** How many times the role has been granted, as the mod counts. */
   private generation = 0;
   private readonly stations = new Map<
@@ -59,6 +60,15 @@ export class FakeHostMod {
     this.holderToken = undefined;
     this.holderConnection = undefined;
     this.holderAway = false;
+  }
+
+  /**
+   * The window the mod opens after a restart, in which only the last holder
+   * may claim the role nobody holds.
+   */
+  reserveForLastHolder(): void {
+    this.restart();
+    this.reservedUntil = Date.now() + 30_000;
   }
 
   /** Approve a credential without a holder, as a save that already had it. */
@@ -114,6 +124,8 @@ export class FakeHostMod {
     switch (command) {
       case "host.claim":
         if (this.holderToken !== undefined && !holds && !this.holderAway)
+          return roleReply(false);
+        if (this.holderToken === undefined && Date.now() < this.reservedUntil)
           return roleReply(false);
         this.generation += 1;
         this.take(token, connection);

@@ -84,6 +84,7 @@ export class HostRole {
   private holds = false;
   private ownId = "";
   private takeover = false;
+  private sawHolder = false;
   private generation = 0;
   private claiming = false;
   private heartbeatMs = DEFAULT_HEARTBEAT_MS;
@@ -206,6 +207,10 @@ export class HostRole {
     if (!record) return;
     const wasHeld = this.record?.held === true;
     this.record = record;
+    /* A record published while a claim is out may be this screen's own grant arriving ahead of the mod's reply. */
+    if (!this.claiming && record.held && record.holderId !== this.ownId) {
+      this.sawHolder = true;
+    }
     if (this.holds && record.held && record.holderId !== this.ownId) {
       this.loseRole();
     }
@@ -286,11 +291,13 @@ export class HostRole {
      * The mod's grant count outlasts the game, so a count above one only says
      * some screen hosted this save once. A role still held by another screen
      * when this one claimed is a host that was live and is being replaced; a
-     * free role is a first start, however many hosts came before.
+     * free role is a first start, however many hosts came before. A screen
+     * that was refused while nobody held the role, as the mod does just after
+     * the game restarts, joined no host and replaces none.
      */
     if (!this.holds) {
       this.takeover =
-        this.current.kind === "joined" ||
+        (this.current.kind === "joined" && this.sawHolder) ||
         (generation > 1 &&
           !this.heldBefore() &&
           before?.held === true &&

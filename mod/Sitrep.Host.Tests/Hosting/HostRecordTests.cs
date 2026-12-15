@@ -284,6 +284,20 @@ namespace Sitrep.Host.Tests.Hosting
         }
 
         [Fact]
+        public void AfterARestart_ARoleThatWasReleasedIsNotKeptForItsLastHolder()
+        {
+            var world = new World();
+            var before = world.Open();
+            before.Claim("tab-a", "conn-1");
+            before.Release("tab-a");
+
+            var after = world.Open();
+            after.NoteConnection();
+
+            Assert.True(after.Claim("tab-b", "conn-2").Holds);
+        }
+
+        [Fact]
         public void TheRestartWindowOpensAtTheFirstConnection_NotAtConstruction()
         {
             var world = new World();
