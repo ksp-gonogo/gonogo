@@ -3,6 +3,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import styled, { css } from "styled-components";
 import { fitBox } from "./fitBox";
 import { heldTone } from "./heldTone";
+import { NARROW_PANEL_QUERY } from "./narrowPanel";
 import { heldGradeOf } from "./readingCurrency";
 import { RECKONING_MARK } from "./reckoningMarkSpec";
 import type { Severity } from "./status/severity";
@@ -237,6 +238,23 @@ const Badge__Body = styled.span<{
   ${({ $size }) => SIZE_STYLES[$size]}
   ${({ $severity }) =>
     $severity === undefined ? DECORATIVE_STYLE : SEVERITY_STYLES[$severity]}
+
+  /*
+   * In a narrow tile's body a badge longer than the tile ends in an ellipsis
+   * instead of running off its edge. The header folds its own badges, and the
+   * held mark hangs outside the box, so the clip leaves it room.
+   */
+  ${NARROW_PANEL_QUERY} {
+    max-width: 100%;
+    overflow: clip;
+    overflow-clip-margin: ${RECKONING_MARK.held.domSize};
+    text-overflow: ellipsis;
+    [data-panel-header] & {
+      max-width: none;
+      overflow: visible;
+      text-overflow: clip;
+    }
+  }
 `;
 
 /** The held square, centred on the badge's top right corner so it sits on the border rather than among the words. */

@@ -1,5 +1,6 @@
 import { registerAugment, registerUplinkTopic } from "@ksp-gonogo/sitrep-sdk";
 import {
+  Badge,
   Button,
   Card,
   Cluster,
@@ -50,6 +51,7 @@ function NarrowCommSections() {
           </Text>
         </Grid>
       </Stack>
+      <Badge tone="warn">High radiation environment</Badge>
       <Card>
         <Stack gap="related-dense">
           <SectionTitle>Antenna targeting</SectionTitle>

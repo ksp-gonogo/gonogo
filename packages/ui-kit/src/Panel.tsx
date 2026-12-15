@@ -756,11 +756,18 @@ const PanelBody__Box = styled.div<{
       : ""}
   /*
    * A body section nests several insets, and in a narrow tile what is left can
-   * be narrower than one word or one button. Both give way here, so whatever is
-   * composed into the body never scrolls it sideways.
+   * be narrower than one word or one button. Boxes and controls give way here,
+   * so what is composed into the body does not scroll it sideways.
    */
   ${NARROW_PANEL_QUERY} {
-    overflow-wrap: anywhere;
+    /* The header fits its title and folds its aside itself, and a box holding an icon keeps the icon's room. */
+    :where(div, section, fieldset, p, span, label, legend, h3, h4, h5, h6, dt, dd):not(
+        [data-panel-header] *,
+        :has(> svg)
+      ) {
+      min-width: 0;
+    }
+
     /* And the tile is short of height, so it takes the compact gaps a card does. */
     --gap-related: var(--gap-related-compact);
     --gap-section: var(--gap-section-compact);
@@ -777,6 +784,30 @@ const PanelBody__Box = styled.div<{
       flex-shrink: 0;
     }
   }
+  /* A word is never split: in a narrow body, one longer than its line ends in an ellipsis. */
+  ${({ $hoverTitle }) =>
+    $hoverTitle
+      ? ""
+      : css`
+          ${NARROW_PANEL_QUERY} {
+            /* Text with no elements inside it, so a mark placed outside its box is never cut. */
+            :where(div, p, span, button, label, legend, h3, h4, h5, h6, dt, dd):not(
+                :has(*),
+                [data-figure],
+                [data-unit],
+                [data-panel-header] *
+              ) {
+              overflow-x: clip;
+              text-overflow: ellipsis;
+            }
+
+            /* A button's flex row overflows both ways and draws no ellipsis, so one holding only words is laid out as a block. */
+            button:not(:has(*)) {
+              display: inline-block;
+              padding-inline: var(--gap-tiny-content);
+            }
+          }
+        `}
   ${SECTION_FILL_RULE}
   /* A lone drawing is the whole body, so nothing squeezes it and it keeps giving room back. */
   ${({ $loneFrame }) =>
@@ -971,17 +1002,21 @@ const PanelBody__FitContent = styled.div<{
   gap: var(--gap-tiny-content);
   min-height: 0;
   /*
-   * Centred content wider than the tile would hang off both edges, and nothing
-   * scrolls to the left one. A tiny tile is left out: its form sizes its own
-   * figures and may use the tile's inset.
+   * In a narrow tile, a sections grid wider than the tile would hang off both
+   * edges, and nothing scrolls to the left one. A widget's own content is left
+   * to size itself, and so is a tiny tile, whose form may use the tile's inset.
    */
   ${({ $hoverTitle }) =>
     $hoverTitle
       ? ""
-      : `& > * {
-    max-width: 100%;
-    min-width: 0;
-  }`}
+      : css`
+          ${NARROW_PANEL_QUERY} {
+            & > ${PanelSections__Grid} {
+              max-width: 100%;
+              min-width: 0;
+            }
+          }
+        `}
   /* A query container, so a tiny presentation sizes its headline in cqw against the tile rather than the viewport. */
   container-type: inline-size;
 `;
