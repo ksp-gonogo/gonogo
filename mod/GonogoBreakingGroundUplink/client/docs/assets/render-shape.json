@@ -8,22 +8,22 @@
       "text": "e2f1fa7a"
     },
     "mun-and-minmus-stations--default.png": {
-      "hash": "8d3ff6c6e63a79f5",
+      "hash": "40b832948a904dc1",
       "elements": 87,
       "text": "520188a3"
     },
     "mun-and-minmus-stations--min.png": {
-      "hash": "8d3ff6c6e63a79f5",
+      "hash": "40b832948a904dc1",
       "elements": 87,
       "text": "520188a3"
     },
     "mun-and-minmus-stations-stopped-arriving--default.png": {
-      "hash": "8c5287015a6ba19c",
+      "hash": "7415a9f04455931c",
       "elements": 88,
       "text": "c03c2572"
     },
     "mun-and-minmus-stations-stopped-arriving--min.png": {
-      "hash": "8c5287015a6ba19c",
+      "hash": "7415a9f04455931c",
       "elements": 88,
       "text": "c03c2572"
     },
@@ -53,7 +53,7 @@
       "text": "9b0b8180"
     },
     "servos--default.png": {
-      "hash": "8f67756020571f37",
+      "hash": "2cce3d405dd7874b",
       "elements": 91,
       "text": "20a830bd"
     },
@@ -68,12 +68,12 @@
       "text": "be82d446"
     },
     "station-out-of-contact--default.png": {
-      "hash": "67c523fef64f3564",
+      "hash": "b4d5d3541e3c494c",
       "elements": 44,
       "text": "c750e602"
     },
     "station-out-of-contact--min.png": {
-      "hash": "67c523fef64f3564",
+      "hash": "b4d5d3541e3c494c",
       "elements": 44,
       "text": "c750e602"
     }
