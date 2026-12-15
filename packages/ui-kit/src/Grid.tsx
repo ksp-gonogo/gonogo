@@ -12,7 +12,6 @@ import {
   squareGridRules,
   squareHeadingRules,
 } from "./gridSquares";
-import { NARROW_PANEL_QUERY } from "./narrowPanel";
 import { ScrollArea } from "./Panel";
 import { GAP_VAR, type GapToken } from "./scales";
 
@@ -211,6 +210,8 @@ const GUTTER_SPILL_PX = 8;
 
 const labelValueStacks = css`
   min-width: 0;
+  /* Stacking is decided from the columns' min content, which a narrow panel's mid-word breaking would shrink to nothing. */
+  overflow-wrap: normal;
 
   &[data-grid-stacked] {
     grid-template-columns: minmax(0, 1fr);
@@ -220,19 +221,6 @@ const labelValueStacks = css`
     & > * {
       min-width: 0;
       overflow-wrap: break-word;
-    }
-  }
-
-  /* Stacking is decided from the columns' content, so side by side they keep its full width in a narrow panel too. */
-  &&&:not([data-grid-stacked]) > * {
-    min-width: auto;
-    overflow-x: visible;
-  }
-
-  /* Stacked in a narrow panel, a word too long for the tile is shortened rather than split. */
-  ${NARROW_PANEL_QUERY} {
-    &[data-grid-stacked] > * {
-      overflow-wrap: normal;
     }
   }
 `;

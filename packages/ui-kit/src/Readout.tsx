@@ -1,7 +1,6 @@
 import type { Tone } from "@ksp-gonogo/sitrep-sdk";
 import type { ComponentPropsWithoutRef } from "react";
 import styled, { css } from "styled-components";
-import { NARROW_PANEL_QUERY } from "./narrowPanel";
 import { TONE_TEXT } from "./tone";
 
 /**
@@ -38,11 +37,6 @@ const Readout__Box = styled.div<{ $size: ReadoutSize; $tone: Tone }>`
           gap: var(--gap-value-tag);
           /* Display tier: the type scale stops at lg, so this stays literal. */
           font-size: 22px;
-
-          /* Too narrow for a caption beside the figure, so it goes under it. */
-          ${NARROW_PANEL_QUERY} {
-            flex-wrap: wrap;
-          }
         `}
 `;
 
@@ -104,11 +98,4 @@ export const ReadoutCaption = styled.span`
   letter-spacing: calc(0.05em * var(--tracking-scale));
   color: var(--color-text-muted);
   text-transform: uppercase;
-
-  /* A caption moves under a wide figure rather than shortening beside it. */
-  ${NARROW_PANEL_QUERY} {
-    && {
-      min-width: min-content;
-    }
-  }
 `;
