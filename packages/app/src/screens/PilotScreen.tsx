@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { pageCounter } from "../analytics/pageCounts";
 import { useFollowHostAnalytics } from "../analytics/useFollowHostAnalytics";
 import { StationSupersededNotice } from "../components/StationSupersededNotice";
+import { onlyOnChange } from "../peer/onlyOnChange";
 import { PeerClientProvider } from "../peer/PeerClientContext";
 import { PeerClientService } from "../peer/PeerClientService";
 import { StationInfoBroadcaster } from "../peer/StationInfoBroadcaster";
@@ -69,17 +70,20 @@ export function PilotScreen({ code }: { code: string }) {
     setDismissed(false);
     for (const u of unsubs.current) u();
     unsubs.current = [];
-    setHostNotFound(false);
+    // The client repeats both reports on every retry while the host stays away.
+    const showNotFound = onlyOnChange(setHostNotFound);
+    const showStatus = onlyOnChange(setStatus);
+    showNotFound(false);
     unsubs.current.push(
       client.onConnectionStatus((s) => {
-        setStatus(s);
+        showStatus(s);
         if (s === "connected") {
-          setHostNotFound(false);
+          showNotFound(false);
           setEverConnected(true);
           pageCounter().event("pilot-joined");
         }
       }),
-      client.onHostUnavailable(() => setHostNotFound(true)),
+      client.onHostUnavailable(() => showNotFound(true)),
       client.onBrokerReachable((reachable) => setBrokerUnreachable(!reachable)),
       client.onBrokerClosed(setBrokerClosed),
       client.onHostChannelFailed(setHostChannelFailed),

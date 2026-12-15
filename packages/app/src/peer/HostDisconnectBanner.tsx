@@ -1,5 +1,6 @@
 import { BannerPill } from "@ksp-gonogo/ui";
 import { useEffect, useState } from "react";
+import { onlyOnChange } from "./onlyOnChange";
 import type { ConnStatus, PeerClientService } from "./PeerClientService";
 
 interface Props {
@@ -23,9 +24,8 @@ export function HostDisconnectBanner({ client }: Props) {
   const [status, setStatus] = useState<ConnStatus>("connected");
 
   useEffect(() => {
-    return client.onConnectionStatus((next) => {
-      setStatus(next);
-    });
+    const show = onlyOnChange(setStatus);
+    return client.onConnectionStatus(show);
   }, [client]);
 
   if (status === "connected") return null;

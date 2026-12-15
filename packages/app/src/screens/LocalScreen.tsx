@@ -17,6 +17,7 @@ import { TakeoverNotice } from "../hosting/TakeoverNotice";
 import { acquireTabToken, type TabToken } from "../hosting/tabToken";
 import { WaitingForGame } from "../hosting/WaitingForGame";
 import { ModApprovalBook } from "../peer/approvalBook";
+import { onlyOnChange } from "../peer/onlyOnChange";
 import { PeerClientProvider } from "../peer/PeerClientContext";
 import { PeerClientService } from "../peer/PeerClientService";
 import { PeerHostProvider } from "../peer/PeerHostProvider";
@@ -242,13 +243,16 @@ function JoinedLocalScreen({
   useFollowHostAnalytics(client);
 
   useEffect(() => {
-    setHostNotFound(false);
+    // The client repeats both reports on every retry while the host stays away.
+    const showNotFound = onlyOnChange(setHostNotFound);
+    const showStatus = onlyOnChange(setStatus);
+    showNotFound(false);
     const unsubs = [
       client.onConnectionStatus((s) => {
-        setStatus(s);
-        if (s === "connected") setHostNotFound(false);
+        showStatus(s);
+        if (s === "connected") showNotFound(false);
       }),
-      client.onHostUnavailable(() => setHostNotFound(true)),
+      client.onHostUnavailable(() => showNotFound(true)),
     ];
     client.connect(code);
     return () => {

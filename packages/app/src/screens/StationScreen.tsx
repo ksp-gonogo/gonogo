@@ -77,6 +77,7 @@ import { ModeShortcuts } from "../modes/ModeShortcuts";
 import { PlannerLinkProvider, stationPlannerLink } from "../modes/planners";
 import { HostDisconnectBanner } from "../peer/HostDisconnectBanner";
 import { HostVersionBanner } from "../peer/HostVersionBanner";
+import { onlyOnChange } from "../peer/onlyOnChange";
 import { PeerClientProvider } from "../peer/PeerClientContext";
 import type { ConnStatus } from "../peer/PeerClientService";
 import { PeerClientService } from "../peer/PeerClientService";
@@ -266,13 +267,16 @@ export function StationScreen({ code }: { code: string }) {
     unsubsRef.current = [];
     schemaHandledRef.current = false;
 
-    setHostNotFound(false);
+    // The client repeats both reports on every retry while the host stays away.
+    const showNotFound = onlyOnChange(setHostNotFound);
+    const showConnStatus = onlyOnChange(setConnStatus);
+    showNotFound(false);
     unsubsRef.current.push(
       client.onConnectionStatus((s) => {
-        setConnStatus(s);
+        showConnStatus(s);
         // A live connection clears the "not found" badge, the most recent attempt for this host succeeded.
         if (s === "connected") {
-          setHostNotFound(false);
+          showNotFound(false);
           setEverConnected(true);
           pageCounter().event("station-joined");
         }
@@ -281,7 +285,7 @@ export function StationScreen({ code }: { code: string }) {
     unsubsRef.current.push(client.onConnectProgress(setProgress));
     unsubsRef.current.push(
       client.onHostUnavailable(() => {
-        setHostNotFound(true);
+        showNotFound(true);
       }),
     );
     unsubsRef.current.push(

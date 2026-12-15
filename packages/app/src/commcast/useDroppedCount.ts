@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { onlyOnChange } from "../peer/onlyOnChange";
 import type { CommcastLog } from "./CommcastLog";
 
 /** How many messages this log has dropped at the cap, reactively. */
@@ -8,8 +9,9 @@ export function useDroppedCount(log: CommcastLog | null): number {
   );
   useEffect(() => {
     if (!log) return;
-    setDropped(log.snapshot().droppedCount);
-    return log.subscribe((snap) => setDropped(snap.droppedCount));
+    const show = onlyOnChange(setDropped);
+    show(log.snapshot().droppedCount);
+    return log.subscribe((snap) => show(snap.droppedCount));
   }, [log]);
   return dropped;
 }

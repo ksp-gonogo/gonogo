@@ -1,49 +1,42 @@
 import { act, render } from "@ksp-gonogo/sitrep-sdk/testing";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { asHostService } from "../test/peerFakes";
+import { queuedUpdates } from "../test/queuedUpdates";
 import { GoNoGoHostProvider, useGoNoGoSnapshot } from "./GoNoGoHostContext";
-import type { GoNoGoHostService, GoNoGoSnapshot } from "./GoNoGoHostService";
+import { GoNoGoHostService } from "./GoNoGoHostService";
 
-type Hook = {
-  memoizedState: unknown;
-  queue?: { pending: { next: unknown } | null } | null;
-  next: Hook | null;
-};
-type Fiber = { return: Fiber | null; memoizedState: Hook | null };
+type Listener = (...args: unknown[]) => void;
 
-/** How many state updates are queued on the component's hooks, waiting for a render to drain them. */
-function queuedUpdates(host: HTMLElement): number {
-  const key = Object.keys(host).find((k) => k.startsWith("__reactFiber$"));
-  if (!key) throw new Error("no fiber on the probe element");
-  let total = 0;
-  let hook = ((host as unknown as Record<string, Fiber>)[key]?.return ?? null)
-    ?.memoizedState;
-  while (hook) {
-    const first = hook.queue?.pending;
-    if (first) {
-      let update = first;
-      do {
-        total += 1;
-        update = update.next as typeof first;
-      } while (update !== first);
-    }
-    hook = hook.next;
+/** A peer host that tells the poll about the stations the test names. */
+class ScenePeers {
+  private listeners = new Map<string, Set<Listener>>();
+
+  private on(event: string, cb: Listener): () => void {
+    const set = this.listeners.get(event) ?? new Set();
+    set.add(cb);
+    this.listeners.set(event, set);
+    return () => set.delete(cb);
   }
-  return total;
+
+  fire(event: string, ...args: unknown[]): void {
+    for (const cb of this.listeners.get(event) ?? []) cb(...args);
+  }
+
+  onPeerConnect = (cb: Listener) => this.on("connect", cb);
+  onPeerDisconnect = (cb: Listener) => this.on("disconnect", cb);
+  onStationInfo = (cb: Listener) => this.on("info", cb);
+  onGonogoVote = (cb: Listener) => this.on("vote", cb);
+  onGonogoAbort = (cb: Listener) => this.on("abort", cb);
+  broadcast = () => {};
+  sendToPeer = () => {};
 }
 
-function snapshot(): GoNoGoSnapshot {
-  return {
-    centre: "main",
-    launched: true,
-    reopened: false,
-    abort: null,
-    notice: null,
-    countdown: null,
-    config: { countdownLengthMs: 10_000, onGo: "stage", onGoLabel: "Stage" },
-    stations: [],
-  } as unknown as GoNoGoSnapshot;
-}
+const services: GoNoGoHostService[] = [];
+
+afterEach(() => {
+  for (const service of services.splice(0)) service.dispose();
+});
 
 function Probe() {
   useGoNoGoSnapshot();
@@ -60,15 +53,9 @@ function Other() {
 
 describe("useGoNoGoSnapshot", () => {
   it("does not queue an update for a notification that says what the last one said", () => {
-    const listeners = new Set<() => void>();
-    const service = {
-      // A fresh object each call that says the same thing, as the service builds it
-      getSnapshot: snapshot,
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    } as unknown as GoNoGoHostService;
+    const peers = new ScenePeers();
+    const service = new GoNoGoHostService(asHostService(peers));
+    services.push(service);
 
     const { getByTestId } = render(
       <GoNoGoHostProvider service={service}>
@@ -77,10 +64,9 @@ describe("useGoNoGoSnapshot", () => {
       </GoNoGoHostProvider>,
     );
 
+    // The service builds a fresh snapshot on every notification, and a screen joining again changes nothing in it.
     for (let i = 0; i < 300; i++) {
-      act(() => {
-        for (const l of listeners) l();
-      });
+      act(() => peers.fire("connect", "peer-1"));
     }
 
     act(() => tickOther());
