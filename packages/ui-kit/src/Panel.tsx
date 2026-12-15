@@ -942,9 +942,14 @@ function PanelFitBody({
 }) {
   const outerRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
-  const fits = useContentFits(outerRef, innerRef);
+  const { fits, extraShown } = useContentFits(outerRef, innerRef);
   return (
-    <PanelBody__FitOuter ref={outerRef} $fits={fits} data-panel-fit-body="">
+    <PanelBody__FitOuter
+      ref={outerRef}
+      $fits={fits}
+      data-panel-fit-body=""
+      data-fit-extra-hidden={extraShown ? undefined : ""}
+    >
       <PanelBody__FitContent
         ref={innerRef}
         $fits={fits}
@@ -968,6 +973,10 @@ const PanelBody__FitOuter = styled.div<{ $fits?: boolean }>`
   /* Never clips: the body owns the real boundary. */
   ${({ $fits }) =>
     $fits ? "justify-content: center;" : "justify-content: flex-start;"}
+  /* Sections that would not fit under the content take no room, so they never move it. */
+  &[data-fit-extra-hidden] [data-fit-extra] {
+    display: none;
+  }
 `;
 
 const PanelBody__FitContent = styled.div<{
@@ -1030,14 +1039,27 @@ const PanelBody__FitContent = styled.div<{
 function useContentFits(
   boxRef: { current: HTMLElement | null },
   contentRef: { current: HTMLElement | null },
-): boolean {
-  const [fits, setFits] = useState(true);
+): { fits: boolean; extraShown: boolean } {
+  const [state, setState] = useState({ fits: true, extraShown: true });
+  const extraHeight = useRef(0);
   useLayoutEffect(() => {
     const box = boxRef.current;
     const content = contentRef.current;
     if (!box || !content) return;
     const measure = () => {
-      setFits(contentFits(contentExtent(content), box.clientHeight));
+      const boxHeight = box.clientHeight;
+      const own = contentExtent(content, false);
+      const all = contentExtent(content, true);
+      if (all > own) extraHeight.current = all - own;
+      const next = {
+        fits: contentFits(own, boxHeight),
+        extraShown: contentFits(own + extraHeight.current, boxHeight),
+      };
+      setState((prev) =>
+        prev.fits === next.fits && prev.extraShown === next.extraShown
+          ? prev
+          : next,
+      );
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -1061,7 +1083,7 @@ function useContentFits(
       children.disconnect();
     };
   }, [boxRef, contentRef]);
-  return fits;
+  return state;
 }
 
 /**
@@ -1071,10 +1093,14 @@ function useContentFits(
  * nothing once they no longer fit, and its scroll height counts only the half
  * of a centred overflow that went downwards.
  */
-function contentExtent(content: HTMLElement): number {
-  const rects = Array.from(content.children, (child) =>
-    child.getBoundingClientRect(),
-  );
+function contentExtent(content: HTMLElement, withExtra: boolean): number {
+  const rects = Array.from(content.children)
+    .filter(
+      (child) =>
+        (withExtra || !child.hasAttribute("data-fit-extra")) &&
+        child.getClientRects().length > 0,
+    )
+    .map((child) => child.getBoundingClientRect());
   if (rects.length === 0) return content.scrollHeight;
   return (
     Math.max(...rects.map((r) => r.bottom)) -
@@ -2397,7 +2423,7 @@ function PanelRootImpl({
       {sectionRuns}
       {/* Outside the grid on a tiny tile, which centres it at its content's width */}
       {fitToSize && hasSectionAugments && (
-        <PanelSections__FitAugments>
+        <PanelSections__FitAugments data-fit-extra="">
           <AugmentSlot segment="sections" props={NO_SEGMENT_PROPS} />
         </PanelSections__FitAugments>
       )}
