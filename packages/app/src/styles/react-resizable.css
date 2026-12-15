@@ -1,14 +1,20 @@
 .react-resizable {
   position: relative;
 }
-.react-resizable-handle {
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  /* No glyph: the default react-resizable corner SVG is a black icon that's
-     invisible over dark chrome and looks broken where it does show. We keep
-     the handles as generous invisible hit zones and let the per-direction
-     cursor (below) signal resize affordance like an OS window edge. */
+
+/*
+ * The handles are invisible hit zones round a tile's edge. A small tile is
+ * barely wider than its controls, so a handle reaches no more than 8px into
+ * the tile and a control's centre stays clickable. The side and corner handles
+ * make up their width in the gap beside the tile: 10px each, half the gap, so
+ * neighbouring tiles' handles meet and do not overlap. The gaps above and below
+ * hold the grab bar, so nothing reaches into those.
+ *
+ * Each selector repeats react-grid-layout's own so that it outranks it.
+ */
+.react-grid-item > .react-resizable-handle {
+  width: 16px;
+  height: 16px;
   /* Sits above widget content so SVG-heavy widgets (Vessel Schematic, GroundTrack)
      can't intercept the drag-to-resize gesture. Widget content is at
      the default stacking level inside the grid item; this handle needs
@@ -18,56 +24,84 @@
      only the relative order is load-bearing. */
   z-index: 5;
 }
-.react-resizable-handle-sw {
-  bottom: 0;
-  left: 0;
-  cursor: sw-resize;
-  transform: rotate(90deg);
+
+/* Each mark sits 3px in from the edge it resizes, whatever the size of the zone round it */
+.react-grid-item > .react-resizable-handle::after {
+  pointer-events: none;
 }
-.react-resizable-handle-se {
-  bottom: 0;
-  right: 0;
-  cursor: se-resize;
+
+.react-grid-item > .react-resizable-handle.react-resizable-handle-nw,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-sw,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-w {
+  left: -10px;
+  transform: none;
 }
-.react-resizable-handle-nw {
+.react-grid-item > .react-resizable-handle.react-resizable-handle-ne,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-e {
+  right: -10px;
+  transform: none;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-nw,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-ne {
   top: 0;
-  left: 0;
-  cursor: nw-resize;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-sw,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se {
+  bottom: 0;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-nw::after {
+  inset: 3px auto auto 13px;
   transform: rotate(180deg);
 }
-.react-resizable-handle-ne {
-  top: 0;
-  right: 0;
-  cursor: ne-resize;
+.react-grid-item > .react-resizable-handle.react-resizable-handle-ne::after {
+  inset: 3px 13px auto auto;
   transform: rotate(270deg);
 }
-.react-resizable-handle-w,
-.react-resizable-handle-e {
-  top: 50%;
-  /* Not spacing: exactly half the 20px handle above, a centring offset that
-     must track that size rather than a rung. Same for margin-left below. */
-  margin-top: -10px;
-  cursor: ew-resize;
+.react-grid-item > .react-resizable-handle.react-resizable-handle-sw::after {
+  inset: auto auto 3px 13px;
+  transform: rotate(90deg);
 }
-.react-resizable-handle-w {
-  left: 0;
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se::after {
+  inset: auto 13px 3px auto;
+}
+
+.react-grid-item > .react-resizable-handle.react-resizable-handle-w,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-e {
+  top: 50%;
+  height: 20px;
+  /* Not spacing: exactly half the handle above, a centring offset that must track that size rather than a rung. Same for margin-left below. */
+  margin-top: -10px;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-n,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-s {
+  left: 50%;
+  width: 20px;
+  height: 8px;
+  margin-left: -10px;
+  transform: none;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-n {
+  top: 0;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-s {
+  bottom: 0;
+}
+
+/* The side marks are the same corner turned to point out of the tile */
+.react-grid-item > .react-resizable-handle.react-resizable-handle-w::after {
+  inset: calc(50% - 3.5px) auto auto 11.5px;
   transform: rotate(135deg);
 }
-.react-resizable-handle-e {
-  right: 0;
+.react-grid-item > .react-resizable-handle.react-resizable-handle-e::after {
+  inset: calc(50% - 3.5px) 11.5px auto auto;
   transform: rotate(315deg);
 }
-.react-resizable-handle-n,
-.react-resizable-handle-s {
-  left: 50%;
-  margin-left: -10px;
-  cursor: ns-resize;
-}
-.react-resizable-handle-n {
-  top: 0;
+.react-grid-item > .react-resizable-handle.react-resizable-handle-n::after {
+  inset: 1.5px auto auto calc(50% - 3.5px);
   transform: rotate(225deg);
 }
-.react-resizable-handle-s {
-  bottom: 0;
+.react-grid-item > .react-resizable-handle.react-resizable-handle-s::after {
+  inset: auto auto 1.5px calc(50% - 3.5px);
   transform: rotate(45deg);
 }

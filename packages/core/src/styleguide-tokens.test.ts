@@ -97,7 +97,7 @@ const EXCEPTIONS: Exception[] = [
     path: "packages/app/src/styles/react-resizable.css",
     families: "all",
     reason:
-      "Geometry locked to react-grid-layout's resize handles, not to our ladders: the two -10px margins are exactly half the 20px handle they centre, and the z-index 5 is a locked adjacent pair with GridItemContent's 6 inside the grid item's own stacking context. Both are already commented as such in the file. Tokenising either would make our scale responsible for a third-party widget's hit area.",
+      "Geometry locked to react-grid-layout's resize handles, not to our ladders: the -10px margins are exactly half the 20px length of the side handle they centre, the zone and mark offsets are what keep a handle clear of a control's centre, and the z-index 5 is a locked adjacent pair with GridItemContent's 6 inside the grid item's own stacking context. Both are already commented as such in the file. Tokenising either would make our scale responsible for a third-party widget's hit area.",
   },
 ];
 
