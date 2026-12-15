@@ -13,6 +13,22 @@ function viewportModes(w: number, h: number): SizeMode[] {
   }));
 }
 
+const GRID_GUTTER = 20.4;
+
+/**
+ * One tile `px` wide, for the widths between the narrowest rule and the layouts
+ * the kit leaves alone (8rem to 12rem), where a Deck drags a tile to.
+ */
+function tileModes(w: number, h: number, px: number): SizeMode {
+  return {
+    name: `tile-${px}-${w}x${h}`,
+    w,
+    h,
+    // The dashboard's 36 columns with its 20.4 px gutters: a `w` column tile is w / 36 of the grid less the gutters
+    gridWidth: Math.round(((px - GRID_GUTTER * (w / 36 - 1)) * 36) / w),
+  };
+}
+
 /** Resolved against `src/`, as every fixtures path is. */
 const FIXTURES = "../scripts/narrow-tile-fixtures";
 
@@ -25,7 +41,7 @@ export const NARROW_TILE_CONFIGS: WidgetRenderConfig[] = [
     widgetId: "comm-signal",
     fixturesPath: `${FIXTURES}/comm-signal`,
     outPath: "renders/narrow-tiles/comm-signal",
-    modes: viewportModes(3, 6),
+    modes: [...viewportModes(3, 6), tileModes(3, 6, 143), tileModes(3, 6, 175)],
     mustNotScrollSideways: true,
     mustBeVisible: { selector: "[data-narrow-margin]" },
   },
