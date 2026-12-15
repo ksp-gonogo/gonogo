@@ -90,14 +90,24 @@ const BARE_PILL = {
  */
 const CANARY_COVERED_TOP_PX = -20;
 
+/** The height of the canary's clipping window, pinned with the rest of its planted faults. */
+const CANARY_WINDOW_PX = 8;
+
 function Canary() {
   return (
     <>
       <Panel panelTitle="A DELIBERATELY UNREASONABLE TITLE THAT NO TILE THIS SIZE COULD EVER HOLD">
-        <div style={{ overflow: "hidden", height: 24 }}>
+        {/* Held open so the body overflows by a few pixels, which raises the glow that covers the last line. */}
+        <div
+          style={{
+            overflow: "hidden",
+            height: CANARY_WINDOW_PX,
+            flexShrink: 0,
+          }}
+        >
           <div style={{ height: 400 }}>
-            Four hundred pixels of text behind a twenty-four pixel window with
-            nothing to scroll
+            Four hundred pixels of text behind a short window with nothing to
+            scroll
           </div>
         </div>
         {/* Its box fits the panel and its value does not fit its box, which is
@@ -230,14 +240,14 @@ const SCROLLS_ID = "minsize-gate-scrolls";
  * Pushes the line below the fold by a few pixels and no more.
  *
  * Measured rather than reasoned: at 3x3 the panel's body scroller is 77px and
- * its own title unit and insets take 85 of them around a single 22px line, so
- * the body overflows it by eight with no spacer and leaves thirteen of that line
- * under a mask reaching about seventeen. The number has to sit between the overflow
- * and the mask, which is the whole point of the widget and not something CSS
- * can state. If the panel's chrome changes height the gate fails as `BLIND`
- * rather than going quiet, and retuning this is the fix.
+ * its title unit, gaps and insets take 58 of them around a single 22px line,
+ * so with this spacer the body overflows by seven and leaves about twelve of
+ * that line under a mask reaching about seventeen. The number has to sit
+ * between the overflow and the mask, which is the whole point of the widget and
+ * not something CSS can state. If the panel's chrome changes height the gate
+ * fails as `BLIND` rather than going quiet, and retuning this is the fix.
  */
-const MASKED_SPACER_PX = 0;
+const MASKED_SPACER_PX = 4;
 
 /** Deep enough that the body cannot fit it, shallow enough that the scroll it
  *  buys is smaller than the mask: the shape the finding exists for. */
