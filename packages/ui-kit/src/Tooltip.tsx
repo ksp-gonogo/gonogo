@@ -94,7 +94,7 @@ export interface UseTooltipResult {
  * ancestor never cuts it off. Useful for giving the operator the words behind
  * an icon or abbreviation when the tip needs its own placement. Used by the
  * communications addressee control. It opens once the pointer has rested on the anchor for about 0.6 seconds, or at once when
- * the anchor has keyboard focus, and closes on a press of the anchor, on Escape (from anywhere on the page), scroll or resize. On a touch screen a tap on the anchor opens it and a second tap on the anchor, a tap anywhere else, Escape or scroll closes it. The pointer can move onto the tip, which stays open while it is hovered and while its text is held or selected, so the operator can copy it.
+ * the anchor has keyboard focus, and closes on a press of the anchor or anywhere outside the tip, on Escape (from anywhere on the page), scroll or resize. On a touch screen a tap on the anchor opens it and a second tap on the anchor, a tap anywhere else, Escape or scroll closes it. The pointer can move onto the tip, which stays open while it is hovered and while its text is held or selected, so the operator can copy it.
  *
  * The tip is hidden from the accessibility tree, so the anchor must already
  * say the same thing to a screen reader (in its text, an `aria-label` or a
@@ -135,7 +135,6 @@ function useTooltipAt(
   const [pinned, setPinned] = useState(false);
   // Set by a finger's tap on the anchor, which holds the tip open until a tap elsewhere.
   const [tapped, setTapped] = useState(false);
-  const anchorRef = useRef<Element | null>(null);
   const placedOn = useRef<Element | null>(null);
   const tipRef = useRef<HTMLDivElement | null>(null);
   const holding = useRef(false);
@@ -205,19 +204,19 @@ function useTooltipAt(
     };
   }, [pinned]);
 
-  // A finger's tap outside both the anchor and the tip dismisses a tapped tip.
+  // A press outside both the anchor and the tip dismisses the tip, whatever opened it.
   useEffect(() => {
-    if (!tapped) return;
+    if (!open) return;
     const away = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
-      if (anchorRef.current?.contains(target)) return;
+      if (placedOn.current?.contains(target)) return;
       if (tipRef.current?.contains(target)) return;
       close();
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, [tapped, close]);
+  }, [open, close]);
 
   // The pointer gets a moment to cross onto the tip before the anchor's leave closes it.
   const leaveSoon = useCallback(() => {
@@ -230,6 +229,17 @@ function useTooltipAt(
   }, [cancelLeave]);
 
   useEffect(() => cancelLeave, [cancelLeave]);
+
+  /*
+   * An anchor with no text carries no handlers, so the pointer leaving it goes
+   * unseen. Everything held is let go with the text, the running open delay
+   * included, or the tip would open by itself when the text comes back.
+   */
+  useEffect(() => {
+    if (shown !== null) return;
+    pressed.current = false;
+    close();
+  }, [shown, close]);
 
   // A tip placed once goes stale when the page under it moves.
   useEffect(() => {
@@ -301,7 +311,6 @@ function useTooltipAt(
           close();
           return;
         }
-        anchorRef.current = event.currentTarget;
         place(event.currentTarget);
         setTapped(true);
       },

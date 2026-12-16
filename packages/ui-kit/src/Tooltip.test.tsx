@@ -1,4 +1,10 @@
-import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { FOCUS_RESTORE_ATTRIBUTE } from "./focusRestore";
@@ -364,6 +370,45 @@ describe("Tooltip", () => {
     const button = screen.getByRole("button", { name: "Plain" });
     expect(button).not.toHaveAttribute("data-tooltip");
     expect(button).not.toHaveAttribute("aria-description");
+  });
+
+  it("forgets the pointer when its text goes, so text coming back opens nothing", async () => {
+    const user = userEvent.setup();
+    const button = (text: string | null) => (
+      <Tooltip text={text}>
+        <button type="button">Rail</button>
+      </Tooltip>
+    );
+    const { rerender } = render(button("Fly MkI refused"));
+
+    await user.hover(screen.getByRole("button"));
+    rerender(button(null));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+    });
+    await user.unhover(screen.getByRole("button"));
+    rerender(button("Fly MkI refused"));
+
+    expect(tipIn(document.body)).toBeNull();
+  });
+
+  it("closes on a press anywhere else, whatever opened it", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Tooltip text="Saves the game">
+          <button type="button">Fly</button>
+        </Tooltip>
+        <p>elsewhere</p>
+      </>,
+    );
+    await restOn(user, screen.getByRole("button"));
+    expect(tipIn(document.body)).not.toBeNull();
+
+    // No leave is sent first, as when the anchor's own leave was missed.
+    fireEvent.pointerDown(screen.getByText("elsewhere"));
+
+    expect(tipIn(document.body)).toBeNull();
   });
 
   it("keeps the child's own handlers", async () => {

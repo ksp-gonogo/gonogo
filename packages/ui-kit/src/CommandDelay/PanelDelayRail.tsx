@@ -110,17 +110,16 @@ function distinctWarnings(handles: readonly CommandHandle[]): RailWarning[] {
   return [...byText.values()];
 }
 
-/** A panel body shorter than this lays the grown rail over itself instead of being pushed down by it. */
+/** A panel body shorter than this lays the rail over itself even when it is pinned open, instead of being pushed down by it. */
 const OVERLAY_BELOW_BODY_PX = 360;
-/** The share of a short panel body's height the laid-over rail may take; past it the rail scrolls inside. */
+/** The share of a panel body's height the laid-over rail may take; past it the rail scrolls inside. */
 const OVERLAY_SHARE = 0.7;
 
-/** The height the grown rail may take over a short panel body, or null when the body is tall enough to be pushed down. */
-function overlayHeightFor(frame: HTMLElement | null): number | null {
+/** The height of the panel body the rail sits in, or null where there is none to measure. */
+function bodyHeightAround(frame: HTMLElement | null): number | null {
   const body = frame?.closest<HTMLElement>("[data-panel-body]");
   const height = body?.clientHeight ?? 0;
-  if (height <= 0 || height >= OVERLAY_BELOW_BODY_PX) return null;
-  return Math.floor(height * OVERLAY_SHARE);
+  return height > 0 ? height : null;
 }
 
 interface DepartedRow {
@@ -273,12 +272,12 @@ function handleHasContent(handle: CommandHandle): boolean {
  * It is a disclosure: a native `<button>` laid over the strip controls the
  * detail beside it. Activating it (Esc collapses) pins the rail, and pinning
  * grows it: each command switches to its `expanded` view and the title and
- * body are pushed down, or on a short panel the rail lies over them and
- * scrolls inside a share of the body's height. Opened while the body is already scrolled, it extends
- * over the content instead, so the scroll position is kept. `aria-expanded`
- * carries the pin; hover is a transient preview that says nothing to assistive
- * tech. Pinned, the detail takes its own clicks and only the collapse hint
- * toggles.
+ * body are pushed down. Hovered, or pinned on a short panel, the grown rail
+ * lies over them instead and scrolls inside a share of the body's height.
+ * Pinned while the body is already scrolled, it extends over the content, so
+ * the scroll position is kept. `aria-expanded` carries the pin; hover is a
+ * transient preview that says nothing to assistive tech. Pinned, the detail
+ * takes its own clicks and only the collapse hint toggles.
  *
  * The strip is empty unless a command is in flight, refused, unanswered,
  * found, never sent, answered with a fault, or accepted with a warning. A
@@ -352,19 +351,20 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
   const detailId = useId();
 
   /*
-   * On a tall panel, growing the rail moves the title and body by ordinary
-   * flow. On a short one that would push a widget's controls out of its tile,
-   * so the grown rail is laid over the body instead, capped at a share of the
-   * body's height and scrolling inside.
+   * A hover preview is laid over the title and body, so a pointer crossing the
+   * strip moves nothing. Pinned, the rail moves them by ordinary flow, except
+   * on a short panel, where that would push a widget's controls out of its
+   * tile. Laid over, it is capped at a share of the body's height and scrolls
+   * inside.
    */
   const frameRef = useRef<HTMLDivElement | null>(null);
-  const [overlayHeight, setOverlayHeight] = useState<number | null>(null);
+  const [bodyHeight, setBodyHeight] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!grown) {
-      setOverlayHeight(null);
+      setBodyHeight(null);
       return;
     }
-    const measure = () => setOverlayHeight(overlayHeightFor(frameRef.current));
+    const measure = () => setBodyHeight(bodyHeightAround(frameRef.current));
     measure();
     const body = frameRef.current?.closest("[data-panel-body]");
     if (!body || typeof ResizeObserver === "undefined") return;
@@ -372,7 +372,8 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
     observer.observe(body);
     return () => observer.disconnect();
   }, [grown]);
-  const overlays = grown && overlayHeight !== null;
+  const shortBody = bodyHeight !== null && bodyHeight < OVERLAY_BELOW_BODY_PX;
+  const overlays = grown && (!pinned || shortBody);
 
   // Continuous on top, discrete underneath, each keeping its own order.
   const ordered = [
@@ -452,9 +453,9 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
       data-panel-rail-frame=""
       data-overlays={overlays || undefined}
       style={
-        overlays
+        overlays && bodyHeight !== null
           ? ({
-              "--panel-rail-overlay-height": `${overlayHeight}px`,
+              "--panel-rail-overlay-height": `${Math.floor(bodyHeight * OVERLAY_SHARE)}px`,
             } as CSSProperties)
           : undefined
       }
@@ -498,183 +499,189 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
       )}
       {/* Nothing to draw leaves the band standing EMPTY: the strip is the panel's, not the traffic's. */}
       {!hasContent ? null : (
-        <PanelDelayRail__Rail
-          data-panel-rail=""
-          data-grown={grown}
-          data-pinned={pinned}
-          data-suppress-hover={suppressHoverPreview}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && pinned) {
-              e.stopPropagation();
-              setPinned(false);
-              // As with the un-pin click, a resting pointer must not hold the preview open.
-              setSuppressHoverPreview(true);
-            }
-          }}
-        >
-          {/* Opened with no graph to share, the marks come down into a band of their own, first in the rail. Each names its command on hover and on focus. */}
-          {grown && strip.length > 0 && !hasGraph && !drawsBand && (
-            <PanelDelayRail__GrownStrip>
-              <InFlightLanes items={strip} height={LANES_HEIGHT_PX} />
-            </PanelDelayRail__GrownStrip>
-          )}
-          {/* Closed, the marks are tips too small to point at, so the rail's button names the commands in flight; hovering opens the rail, where each mark names its own. */}
-          <Tooltip
-            text={
-              !grown && failedCount > 0
-                ? [
-                    ...refusals.map(commandRefusalSentence),
-                    ...undelivered.map(commandUndeliveredSentence),
-                    ...failures.map(commandFailedSentence),
-                  ].join(" ")
-                : !grown && strip.length > 0
-                  ? `In flight: ${strip
-                      .filter((i) => !i.settling)
-                      .map((i) => i.label)
-                      .join(", ")}`
-                  : null
-            }
+        /* The rail with the outcome lists under it: in normal flow, or the one scrolling box laid over the title and body. */
+        <div data-panel-rail-opening="">
+          <PanelDelayRail__Rail
+            data-panel-rail=""
+            data-grown={grown}
+            data-pinned={pinned}
+            data-suppress-hover={suppressHoverPreview}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && pinned) {
+                e.stopPropagation();
+                setPinned(false);
+                // As with the un-pin click, a resting pointer must not hold the preview open.
+                setSuppressHoverPreview(true);
+              }
+            }}
           >
-            <PanelDelayRail__Toggle
-              type="button"
-              aria-expanded={pinned}
-              aria-controls={detailId}
-              aria-label="Signal-delay detail"
-              onClick={() => {
-                setPinned((p) => {
-                  const next = !p;
-                  if (!next) setSuppressHoverPreview(true);
-                  return next;
-                });
-              }}
+            {/* Opened with no graph to share, the marks come down into a band of their own, first in the rail. Each names its command on hover and on focus. */}
+            {grown && strip.length > 0 && !hasGraph && !drawsBand && (
+              <PanelDelayRail__GrownStrip>
+                <InFlightLanes items={strip} height={LANES_HEIGHT_PX} />
+              </PanelDelayRail__GrownStrip>
+            )}
+            {/* Closed, the marks are tips too small to point at, so the rail's button names the commands in flight; hovering opens the rail, where each mark names its own. */}
+            <Tooltip
+              text={
+                !grown && failedCount > 0
+                  ? [
+                      ...refusals.map(commandRefusalSentence),
+                      ...undelivered.map(commandUndeliveredSentence),
+                      ...failures.map(commandFailedSentence),
+                    ].join(" ")
+                  : !grown && strip.length > 0
+                    ? `In flight: ${strip
+                        .filter((i) => !i.settling)
+                        .map((i) => i.label)
+                        .join(", ")}`
+                    : null
+              }
             >
-              {/* Hidden rather than unmounted: a node leaving from under a resting pointer reads to React as the pointer entering the rail. */}
-              <PanelDelayRail__CollapseHint aria-hidden="true" hidden={!grown}>
-                ▲
-              </PanelDelayRail__CollapseHint>
-            </PanelDelayRail__Toggle>
-          </Tooltip>
-          <PanelDelayRail__Detail id={detailId} data-panel-rail-detail="">
-            {drawsBand && bandDelay !== null && (
-              <DelayBand
-                oneWay={bandDelay}
-                variant="expanded"
-                ariaLabel="Delay detail"
-              />
-            )}
-            {ordered
-              .filter((h) => !grown || railMark(h.tags) === "ribbon")
-              .map((h) => (
-                <CommandDelay
-                  key={h.id}
-                  handle={h}
-                  variant={grown ? "expanded" : "rail"}
-                  // A handle that names its own graph keeps that name at both heights.
-                  aria-label={
-                    h["aria-label"] ?? (grown ? "Delay detail" : undefined)
-                  }
+              <PanelDelayRail__Toggle
+                type="button"
+                aria-expanded={pinned}
+                aria-controls={detailId}
+                aria-label="Signal-delay detail"
+                onClick={() => {
+                  setPinned((p) => {
+                    const next = !p;
+                    if (!next) setSuppressHoverPreview(true);
+                    return next;
+                  });
+                }}
+              >
+                {/* Hidden rather than unmounted: a node leaving from under a resting pointer reads to React as the pointer entering the rail. */}
+                <PanelDelayRail__CollapseHint
+                  aria-hidden="true"
+                  hidden={!grown}
+                >
+                  ▲
+                </PanelDelayRail__CollapseHint>
+              </PanelDelayRail__Toggle>
+            </Tooltip>
+            <PanelDelayRail__Detail id={detailId} data-panel-rail-detail="">
+              {drawsBand && bandDelay !== null && (
+                <DelayBand
+                  oneWay={bandDelay}
+                  variant="expanded"
+                  ariaLabel="Delay detail"
                 />
-              ))}
-            {/* Opened, every command of every handle is one queue, one box. */}
-            {grown && discrete.length > 0 && (
-              <CommandDelay
-                key="queue"
-                handles={discrete}
-                variant="expanded"
-                aria-label="Commands in flight"
-              />
-            )}
-            {!grown &&
-              (failedCount > 0 ||
-                losses.length > 0 ||
-                founds.length > 0 ||
-                warnings.length > 0) && (
-                // One run for every count, since they share the band's single grid cell.
-                <PanelDelayRail__Summaries>
-                  {(failedCount > 0 || losses.length > 0) && (
-                    <PanelDelayRail__WarnSummary>
-                      {commandSummary({
-                        unconfirmed: losses.length,
-                        failed: failedCount,
-                        answered: founds.length,
-                        tiny: tiny === true,
-                      })}
-                    </PanelDelayRail__WarnSummary>
-                  )}
-                  {warnings.length > 0 && (
-                    <PanelDelayRail__WarnSummary>
-                      {warnings.length === 1
-                        ? "1 warning"
-                        : `${warnings.length} warnings`}
-                    </PanelDelayRail__WarnSummary>
-                  )}
-                  {founds.length > 0 &&
-                    failedCount === 0 &&
-                    losses.length === 0 && (
-                      <PanelDelayRail__FoundSummary>
+              )}
+              {ordered
+                .filter((h) => !grown || railMark(h.tags) === "ribbon")
+                .map((h) => (
+                  <CommandDelay
+                    key={h.id}
+                    handle={h}
+                    variant={grown ? "expanded" : "rail"}
+                    // A handle that names its own graph keeps that name at both heights.
+                    aria-label={
+                      h["aria-label"] ?? (grown ? "Delay detail" : undefined)
+                    }
+                  />
+                ))}
+              {/* Opened, every command of every handle is one queue, one box. */}
+              {grown && discrete.length > 0 && (
+                <CommandDelay
+                  key="queue"
+                  handles={discrete}
+                  variant="expanded"
+                  aria-label="Commands in flight"
+                />
+              )}
+              {!grown &&
+                (failedCount > 0 ||
+                  losses.length > 0 ||
+                  founds.length > 0 ||
+                  warnings.length > 0) && (
+                  // One run for every count, since they share the band's single grid cell.
+                  <PanelDelayRail__Summaries>
+                    {(failedCount > 0 || losses.length > 0) && (
+                      <PanelDelayRail__WarnSummary>
                         {commandSummary({
-                          unconfirmed: 0,
-                          failed: 0,
+                          unconfirmed: losses.length,
+                          failed: failedCount,
                           answered: founds.length,
                           tiny: tiny === true,
                         })}
-                      </PanelDelayRail__FoundSummary>
+                      </PanelDelayRail__WarnSummary>
                     )}
-                </PanelDelayRail__Summaries>
-              )}
-          </PanelDelayRail__Detail>
-          {/* Opened over a graph, the marks lie on it; last in the rail, so they paint over the graph and the rail's button. */}
-          {grown && strip.length > 0 && (hasGraph || drawsBand) && (
-            <PanelDelayRail__GrownStrip data-over-graph="true">
-              <InFlightLanes items={strip} height={GRAPH_HEIGHT_PX} />
-            </PanelDelayRail__GrownStrip>
+                    {warnings.length > 0 && (
+                      <PanelDelayRail__WarnSummary>
+                        {warnings.length === 1
+                          ? "1 warning"
+                          : `${warnings.length} warnings`}
+                      </PanelDelayRail__WarnSummary>
+                    )}
+                    {founds.length > 0 &&
+                      failedCount === 0 &&
+                      losses.length === 0 && (
+                        <PanelDelayRail__FoundSummary>
+                          {commandSummary({
+                            unconfirmed: 0,
+                            failed: 0,
+                            answered: founds.length,
+                            tiny: tiny === true,
+                          })}
+                        </PanelDelayRail__FoundSummary>
+                      )}
+                  </PanelDelayRail__Summaries>
+                )}
+            </PanelDelayRail__Detail>
+            {/* Opened over a graph, the marks lie on it; last in the rail, so they paint over the graph and the rail's button. */}
+            {grown && strip.length > 0 && (hasGraph || drawsBand) && (
+              <PanelDelayRail__GrownStrip data-over-graph="true">
+                <InFlightLanes items={strip} height={GRAPH_HEIGHT_PX} />
+              </PanelDelayRail__GrownStrip>
+            )}
+          </PanelDelayRail__Rail>
+          {/* Outside the rail, so the grown lists follow it rather than share its grid cell. */}
+          {grown && warnings.length > 0 && (
+            <CommandList kind="warned" entries={warnings} live={false} />
           )}
-        </PanelDelayRail__Rail>
-      )}
-      {/* Outside the rail, so the grown lists push the panel down rather than share the rail's grid cell. */}
-      {grown && warnings.length > 0 && (
-        <CommandList kind="warned" entries={warnings} live={false} />
-      )}
-      {grown && refusals.length > 0 && (
-        <CommandList
-          kind="refused"
-          entries={refusals}
-          onDismiss={dismissRefusal}
-          live={false}
-        />
-      )}
-      {grown && losses.length > 0 && (
-        <CommandList
-          kind="lost"
-          entries={losses}
-          onDismiss={dismissLoss}
-          live={false}
-        />
-      )}
-      {grown && undelivered.length > 0 && (
-        <CommandList
-          kind="undelivered"
-          entries={undelivered}
-          onDismiss={dismissUndelivered}
-          live={false}
-        />
-      )}
-      {grown && failures.length > 0 && (
-        <CommandList
-          kind="failed"
-          entries={failures}
-          onDismiss={dismissFailure}
-          live={false}
-        />
-      )}
-      {/* Last, so reading down the rail meets the silence and then its answer. */}
-      {grown && founds.length > 0 && (
-        <CommandList
-          kind="found"
-          entries={founds}
-          onDismiss={dismissFound}
-          live={false}
-        />
+          {grown && refusals.length > 0 && (
+            <CommandList
+              kind="refused"
+              entries={refusals}
+              onDismiss={dismissRefusal}
+              live={false}
+            />
+          )}
+          {grown && losses.length > 0 && (
+            <CommandList
+              kind="lost"
+              entries={losses}
+              onDismiss={dismissLoss}
+              live={false}
+            />
+          )}
+          {grown && undelivered.length > 0 && (
+            <CommandList
+              kind="undelivered"
+              entries={undelivered}
+              onDismiss={dismissUndelivered}
+              live={false}
+            />
+          )}
+          {grown && failures.length > 0 && (
+            <CommandList
+              kind="failed"
+              entries={failures}
+              onDismiss={dismissFailure}
+              live={false}
+            />
+          )}
+          {/* Last, so reading down the rail meets the silence and then its answer. */}
+          {grown && founds.length > 0 && (
+            <CommandList
+              kind="found"
+              entries={founds}
+              onDismiss={dismissFound}
+              live={false}
+            />
+          )}
+        </div>
       )}
     </PanelDelayRail__Frame>
   );
@@ -682,8 +689,8 @@ export function PanelDelayRail({ tiny }: { tiny?: boolean } = {}) {
 
 /**
  * The rail's box: exactly the band tall when collapsed, pushing the header and
- * body down by every pixel it grows past it, except on a short panel, where
- * the grown rail is laid over them. The band is permanent, so a
+ * body down by every pixel it grows past it, except on hover and on a short
+ * panel, where the grown rail is laid over them. The band is permanent, so a
  * command arriving never moves a watching widget's content. The negative top
  * margin pulls it into `PanelContainer`'s top inset in the container placement;
  * `PanelStickyTop` gives it back inside the sticky unit.
@@ -701,19 +708,19 @@ const PanelDelayRail__Frame = styled.div<{
   margin-top: calc(-1 * var(--panel-rail-band));
   min-height: var(--panel-rail-band);
 
-  /* On a short panel the frame keeps the band's height and the grown rail is laid over the title and body below it. */
+  /* On hover and on a short panel the frame keeps the band's height and the grown rail is laid over the title and body below it. */
   &[data-overlays] {
     position: relative;
     height: var(--panel-rail-band);
   }
 
   /* No z-index: positioned, it already paints over the header and body, which sit later in the sticky unit and the scroller in normal flow. */
-  &[data-overlays] > [data-panel-rail][data-grown="true"] {
+  &[data-overlays] > [data-panel-rail-opening] {
     position: absolute;
     top: 0;
     left: 0;
     right: 0;
-    max-height: var(--panel-rail-overlay-height);
+    max-height: var(--panel-rail-overlay-height, none);
     overflow-x: hidden;
     overflow-y: auto;
     background: var(--color-surface-panel);
@@ -724,9 +731,9 @@ const PanelDelayRail__Frame = styled.div<{
 
 /**
  * The rail, filling the reserved band. Collapsed, every handle overlays in one
- * grid cell capped at the band's height. Grown (hover or pin), it becomes a
- * flex column that outgrows the band and pushes the title and body down, or on
- * a short panel lies over them.
+ * grid cell capped at the band's height. Grown, it becomes a flex column that
+ * outgrows the band: hovered it lies over the title and body, and pinned it
+ * pushes them down, or on a short panel lies over them too.
  */
 const grownRail = css`
   display: flex;

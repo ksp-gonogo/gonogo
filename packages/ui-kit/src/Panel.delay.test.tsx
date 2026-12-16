@@ -1,5 +1,12 @@
-import { railTagsForCommand } from "@ksp-gonogo/sitrep-sdk";
-import { fireEvent, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import { CommandErrorCode, railTagsForCommand } from "@ksp-gonogo/sitrep-sdk";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@ksp-gonogo/sitrep-sdk/testing";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { CommandDelayHandle } from "./CommandDelay/CommandDelay";
 import {
@@ -34,6 +41,33 @@ const HANDLE: CommandDelayHandle = {
 function CommandBody() {
   useRailEntry(HANDLE);
   return <div>controls</div>;
+}
+
+const REFUSED: CommandDelayHandle = {
+  inFlight: [],
+  refusals: [
+    {
+      id: "r",
+      command: "ksp.flyVessel",
+      label: "Fly MkI",
+      errorCode: CommandErrorCode.NotFound,
+    },
+  ],
+  tags: RAIL_DISCRETE,
+  effectiveDelaySeconds: null,
+};
+
+/** A widget whose last command was refused, above a control of its own. */
+function RefusedBody() {
+  useRailEntry(REFUSED);
+  return <button type="button">Fly vessel</button>;
+}
+
+/** Long enough for a tooltip's open delay to run out. */
+async function rest(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  });
 }
 
 /**
@@ -147,14 +181,65 @@ describe("Panel.Delay wiring", () => {
   });
 });
 
-describe("the grown rail on a short panel", () => {
-  /** Renders the panel with its body given `bodyHeight` px, which jsdom does not lay out, then grows the rail by hover. */
-  function growOn(bodyHeight: number) {
+describe("pointing at the failed-command count", () => {
+  const openTip = () => document.querySelector("[data-tooltip-tip]");
+
+  function refusedPanel() {
     render(
       <DelayRailProvider>
-        <Panel panelTitle="Action Group">
-          <CommandBody />
+        <Panel panelTitle="Launch & Recovery">
+          <RefusedBody />
         </Panel>
+      </DelayRailProvider>,
+    );
+    return screen.getByRole("button", { name: /signal-delay detail/i });
+  }
+
+  it("leaves no tooltip behind once the pointer moves off the opened rail", async () => {
+    const user = userEvent.setup();
+    const count = refusedPanel();
+
+    await user.hover(count);
+    await rest();
+    expect(
+      screen.getByRole("list", { name: "Refused commands" }),
+    ).toBeVisible();
+
+    await user.hover(screen.getByRole("button", { name: "Fly vessel" }));
+    await rest();
+    expect(screen.queryByRole("list", { name: "Refused commands" })).toBeNull();
+    expect(openTip()).toBeNull();
+  });
+
+  it("opens no tooltip after a pointer that only passed over the count", async () => {
+    const user = userEvent.setup();
+    const count = refusedPanel();
+
+    await user.hover(count);
+    await user.hover(screen.getByRole("button", { name: "Fly vessel" }));
+    await rest();
+
+    expect(openTip()).toBeNull();
+  });
+
+  it("still gives the reason to keyboard focus, and closes it on a press elsewhere", async () => {
+    const user = userEvent.setup();
+    const count = refusedPanel();
+
+    act(() => count.focus());
+    expect(openTip()).toHaveTextContent(/Fly MkI refused/);
+
+    await user.click(screen.getByRole("button", { name: "Fly vessel" }));
+    await waitFor(() => expect(openTip()).toBeNull());
+  });
+});
+
+describe("the grown rail over the title and body", () => {
+  /** Renders the panel with its body given `bodyHeight` px, which jsdom does not lay out, then grows the rail by hover. */
+  function growOn(bodyHeight: number, widget = <CommandBody />) {
+    render(
+      <DelayRailProvider>
+        <Panel panelTitle="Action Group">{widget}</Panel>
       </DelayRailProvider>,
     );
     const body = document.querySelector("[data-panel-body]") as HTMLElement;
@@ -179,17 +264,59 @@ describe("the grown rail on a short panel", () => {
     expect(frame.style.getPropertyValue("--panel-rail-overlay-height")).toBe(
       "78px",
     );
-    const rail = frame.querySelector("[data-panel-rail]") as HTMLElement;
-    expect(getComputedStyle(rail).position).toBe("absolute");
-    expect(getComputedStyle(rail).overflowY).toBe("auto");
+    const opening = frame.querySelector("[data-panel-rail]")
+      ?.parentElement as HTMLElement;
+    expect(getComputedStyle(opening).position).toBe("absolute");
+    expect(getComputedStyle(opening).overflowY).toBe("auto");
   });
 
-  it("pushes the title and body down on a tall panel", () => {
-    const frame = growOn(600);
+  it("lays the refused commands over the body below the strip, in the same scrolling box", () => {
+    const frame = growOn(112, <RefusedBody />);
 
-    expect(frame).not.toHaveAttribute("data-overlays");
+    const list = screen.getByRole("list", { name: "Refused commands" });
     const rail = frame.querySelector("[data-panel-rail]") as HTMLElement;
+    const laidOver = list.parentElement as HTMLElement;
+    expect(laidOver).toContainElement(rail);
+    expect(getComputedStyle(laidOver).position).toBe("absolute");
+    expect(getComputedStyle(laidOver).overflowY).toBe("auto");
+    // An absolute strip would leave the flow and cover the top of the list.
     expect(getComputedStyle(rail).position).not.toBe("absolute");
+  });
+
+  it("lies over a tall panel too while the pointer only rests on it, so nothing moves", () => {
+    const frame = growOn(600, <RefusedBody />);
+
+    const list = screen.getByRole("list", { name: "Refused commands" });
+    expect(frame).toHaveAttribute("data-overlays");
+    expect(getComputedStyle(list.parentElement as HTMLElement).position).toBe(
+      "absolute",
+    );
+    expect(frame.style.getPropertyValue("--panel-rail-overlay-height")).toBe(
+      "420px",
+    );
+  });
+
+  it("pushes the title and body down on a tall panel once it is clicked open", () => {
+    const frame = growOn(600, <RefusedBody />);
+    const toggle = screen.getByRole("button", { name: /signal-delay detail/i });
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(frame).not.toHaveAttribute("data-overlays");
+    const opening = frame.querySelector("[data-panel-rail]")
+      ?.parentElement as HTMLElement;
+    expect(getComputedStyle(opening).position).not.toBe("absolute");
+  });
+
+  it("stays over a short panel when it is clicked open", () => {
+    const frame = growOn(112, <RefusedBody />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /signal-delay detail/i }),
+    );
+
+    expect(frame).toHaveAttribute("data-overlays");
   });
 
   it("goes back to the band when it collapses", () => {
