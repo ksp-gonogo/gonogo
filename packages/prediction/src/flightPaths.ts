@@ -35,6 +35,8 @@ const noAnswer = () => `${orbitsBySentence()} gave no answer for this path.`;
 const POINT_SPACING = 20;
 const FEWEST_POINTS = 16;
 const MOST_POINTS = 1_024;
+/** The most points asks made apart are joined into one request for. */
+const REQUEST_POINTS = 2_000;
 /** Milliseconds before a provider still working on a path is first asked again, doubling to the most between two asks. */
 const ASK_AGAIN_MS = 500;
 const MOST_BETWEEN_ASKS_MS = 8_000;
@@ -387,24 +389,36 @@ export class SteppedPath {
   }
 }
 
+/** The most points one ask can be answered with. */
+const pointsAsked = (ask: CoastAsk): number =>
+  ask.firstPoint !== undefined && ask.lastPoint !== undefined
+    ? Math.min(ask.lastPoint + 1, ask.maxPoints) - ask.firstPoint
+    : ask.maxPoints;
+
 /**
- * Joins the asks made in one tick into one request, so the runs of a batch
- * flying together cost the game one command between them. A request carries
+ * Joins the asks made in one tick into requests, so the runs of a batch
+ * flying together cost the game few commands between them. A request carries
  * the paths spread ahead of at most one coast, since each of those is answered
  * with every point it asks for; the next run's paths ahead start a new request.
+ * So do asks that would take a request past {@link REQUEST_POINTS}. Asks made
+ * together stay together, whatever they come to.
  */
 export function batchedPaths(source: CoastSource): CoastSource {
   let pending:
     | {
         asks: CoastAsk[];
         ahead: boolean;
+        points: number;
         done: Promise<readonly (CoastAnswer | undefined)[] | undefined>;
       }
     | undefined;
   return {
     paths: async (asks) => {
       const ahead = asks.some((ask) => ask.fromUt !== undefined);
+      const points = asks.reduce((sum, ask) => sum + pointsAsked(ask), 0);
       if (pending?.ahead && ahead) pending = undefined;
+      if (pending && pending.points + points > REQUEST_POINTS)
+        pending = undefined;
       if (!pending) {
         const gathering: CoastAsk[] = [];
         const done = new Promise<void>((tick) => setTimeout(tick, 0)).then(
@@ -413,8 +427,9 @@ export function batchedPaths(source: CoastSource): CoastSource {
             return source.paths(gathering);
           },
         );
-        pending = { asks: gathering, ahead: false, done };
+        pending = { asks: gathering, ahead: false, points: 0, done };
       }
+      pending.points += points;
       if (ahead) pending.ahead = true;
       const { asks: joined, done } = pending;
       const from = joined.length;

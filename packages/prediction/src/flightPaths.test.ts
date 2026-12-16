@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SolarSystem } from "./conic";
 import {
+  batchedPaths,
   type CoastAnswer,
   type CoastAsk,
   type CoastSource,
@@ -56,6 +57,50 @@ describe("a source that remembers its answers", () => {
     expect(await source.paths([ask(10)])).toEqual([path]);
     expect(await source.paths([ask(10)])).toEqual([path]);
     expect(asked).toBe(3);
+  });
+});
+
+describe("a source that joins the asks of one tick", () => {
+  const source = (sent: CoastAsk[][]) =>
+    batchedPaths({
+      paths: async (asks) => {
+        sent.push([...asks]);
+        return asks.map((a) => ({ ...path, centreBodyIndex: a.ut }));
+      },
+    });
+
+  it("starts a new request for asks that would take one past 2,000 points, and answers each ask with its own", async () => {
+    const sent: CoastAsk[][] = [];
+    const joined = source(sent);
+    const whole = (ut: number) => ({ ...ask(ut), maxPoints: 1_024 });
+    const answers = await Promise.all([
+      joined.paths([ask(1)]),
+      joined.paths([whole(2)]),
+      joined.paths([whole(3), ask(4)]),
+      joined.paths([ask(5)]),
+    ]);
+    expect(sent.map((asks) => asks.map((a) => a.ut))).toEqual([
+      [1, 2],
+      [3, 4, 5],
+    ]);
+    expect(
+      answers.map((a) =>
+        a?.map((x) => (x?.kind === "analytic" ? x.centreBodyIndex : undefined)),
+      ),
+    ).toEqual([[1], [2], [3, 4], [5]]);
+  });
+
+  it("counts only the points an ask names", async () => {
+    const sent: CoastAsk[][] = [];
+    const joined = source(sent);
+    await Promise.all(
+      Array.from({ length: 8 }, (_, n) =>
+        joined.paths([
+          { ...ask(n), maxPoints: 1_024, firstPoint: 100, lastPoint: 103 },
+        ]),
+      ),
+    );
+    expect(sent).toHaveLength(1);
   });
 });
 
