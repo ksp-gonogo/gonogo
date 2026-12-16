@@ -26,6 +26,7 @@ import {
   type CSSProperties,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -266,7 +267,8 @@ export function ModePane({
         ? `${RULE_PX}px`
         : `calc(${PANE_INSET} + ${SIDE_WIDTH})`
       : "0px";
-  useHeaderClearance(pane && !sheet);
+  const frame = useRef<HTMLDivElement>(null);
+  useHeaderClearance(frame, pane && !sheet);
   useEffect(() => {
     const root = globalThis.document?.documentElement;
     root?.style.setProperty("--mode-foot-height", `${clearance}px`);
@@ -369,21 +371,28 @@ export function ModePane({
   }
   return (
     <ModePane__Frame
+      ref={frame}
       data-mode={mode.id}
       data-collapsed={minimised}
       style={rule}
     >
       <ModePane__Side
+        data-under-header
         aria-label={`${title} pane`}
         aria-hidden={minimised || undefined}
       >
         <ModePane__TitleRow>{header}</ModePane__TitleRow>
         <ModePane__Body>{body}</ModePane__Body>
       </ModePane__Side>
-      <ModePane__RuleTop aria-hidden />
-      <ModePane__RuleBend aria-hidden />
-      <ModePane__RuleSide aria-hidden data-timeline={showTimeline} />
+      <ModePane__RuleTop data-under-header aria-hidden />
+      <ModePane__RuleBend data-under-header aria-hidden />
+      <ModePane__RuleSide
+        data-under-header
+        aria-hidden
+        data-timeline={showTimeline}
+      />
       <ModePane__Arrow
+        data-under-header
         type="button"
         aria-label={minimised ? `Show ${title} pane` : `Minimise ${title} pane`}
         aria-expanded={!minimised}
@@ -690,21 +699,33 @@ const PANE_TOP =
 const PANE_INSET = "env(safe-area-inset-left, 0px)";
 
 /**
- * Publishes the app header's lower edge as `--mode-top`, so the docked pane
- * sits under the header, which keeps the screen's full width above it. The
- * edge follows the header as the page scrolls and as the header wraps.
+ * Writes the app header's lower edge as `--mode-top` on each piece of the
+ * docked pane marked `data-under-header`, so the pane sits under the header,
+ * which keeps the screen's full width above it. The edge follows the header as
+ * the page scrolls and as the header wraps.
  */
-function useHeaderClearance(docked: boolean): void {
+function useHeaderClearance(
+  frameRef: RefObject<HTMLElement | null>,
+  docked: boolean,
+): void {
+  /*
+   * The edge moves on every frame that scrolls the header, so it is written
+   * only on the pieces placed by it, as a property that does not inherit. On
+   * the root, or inherited, each of those frames restyles every element below.
+   */
   useEffect(() => {
     const doc = globalThis.document;
     const header = doc?.querySelector("[data-app-header]");
     if (!docked || !doc || !header) return;
-    const root = doc.documentElement;
+    const pieces =
+      frameRef.current?.querySelectorAll<HTMLElement>("[data-under-header]") ??
+      [];
     let frame = 0;
     const place = () => {
       frame = 0;
       const bottom = Math.max(0, header.getBoundingClientRect().bottom);
-      root.style.setProperty("--mode-top", `${bottom}px`);
+      for (const piece of pieces)
+        piece.style.setProperty("--mode-top", `${bottom}px`);
     };
     const queue = () => {
       if (frame === 0) frame = requestAnimationFrame(place);
@@ -722,9 +743,8 @@ function useHeaderClearance(docked: boolean): void {
       globalThis.removeEventListener("scroll", queue);
       globalThis.removeEventListener("resize", queue);
       resized?.disconnect();
-      root.style.removeProperty("--mode-top");
     };
-  }, [docked]);
+  }, [docked, frameRef]);
 }
 const RULE_PX = 3;
 const BEND_PX = 10;
@@ -736,6 +756,11 @@ const BEND_PX = 10;
  * Timeline's top.
  */
 const ModePane__Frame = styled.div`
+  @property --mode-top {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
   display: contents;
   --mode-pane-open-width: ${SIDE_WIDTH};
   --mode-pane-inset: ${PANE_INSET};
@@ -969,6 +994,8 @@ const ModePane__Body = styled.div`
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* The pane's own surface again: with no opaque background Chrome repaints a scroller on the page thread for every scrolled frame on a screen with one pixel per CSS pixel. */
+  background: var(--color-surface-panel);
 `;
 
 const ModePane__Led = styled.div`

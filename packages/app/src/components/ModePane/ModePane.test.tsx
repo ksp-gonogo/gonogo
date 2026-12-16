@@ -5,7 +5,13 @@ import type {
   ModeSectionProps,
   ModeTimeline,
 } from "@ksp-gonogo/sitrep-sdk";
-import { act, fireEvent, render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { useEffect } from "react";
@@ -110,6 +116,40 @@ describe("ModePane", () => {
     expect(
       list.container.querySelector<HTMLElement>("[data-mode]")?.style.cssText,
     ).toContain("--mode-tiles-inset: 0px");
+  });
+
+  it("follows the header as the page scrolls without restyling the page or the pane's sections", async () => {
+    mockWidth(false);
+    const header = document.createElement("div");
+    header.setAttribute("data-app-header", "");
+    let bottom = 48;
+    header.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+    document.body.append(header);
+    try {
+      const { container } = renderPane(DESIGN);
+      const placed = () =>
+        [...document.querySelectorAll<HTMLElement>("*")].filter(
+          (el) => el.style.getPropertyValue("--mode-top") !== "",
+        );
+      const pieces = [
+        ...container.querySelectorAll<HTMLElement>("[data-under-header]"),
+      ];
+      expect(pieces).toHaveLength(5);
+      expect(placed()).toEqual(pieces);
+      bottom = 12;
+      fireEvent.scroll(window);
+      await waitFor(() =>
+        expect(pieces[0].style.getPropertyValue("--mode-top")).toBe("12px"),
+      );
+      expect(placed()).toEqual(pieces);
+      expect(
+        [...document.querySelectorAll("style")]
+          .map((style) => style.textContent)
+          .join(""),
+      ).toMatch(/@property --mode-top\s*\{[^}]*inherits:\s*false/);
+    } finally {
+      header.remove();
+    }
   });
 
   it("docks every section of the mode at the side on a wide screen, under one title row", async () => {

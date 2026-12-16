@@ -2,6 +2,17 @@ import { render } from "@ksp-gonogo/sitrep-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { Panel, ScrollArea } from "./Panel";
 
+describe("panel body scroller", () => {
+  it("has a background of its own, so a 1x screen scrolls it without repainting", () => {
+    const { container } = render(<Panel panelTitle="T">row</Panel>);
+    const body = container.querySelector("[data-panel-body]") as HTMLElement;
+    expect(getComputedStyle(body).overflow).toBe("auto");
+    expect(getComputedStyle(body).background).toBe(
+      "var(--color-surface-panel)",
+    );
+  });
+});
+
 describe("scroll glow", () => {
   it("never catches a click on a control beneath it", () => {
     const { container } = render(
