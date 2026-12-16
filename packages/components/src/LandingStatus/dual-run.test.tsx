@@ -2,8 +2,11 @@ import { DashboardItemContext, registerStockBodies } from "@ksp-gonogo/core";
 import { Quality } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
+import { settlePathRequest } from "../test/settlePathRequest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { LandingStatusComponent } from "./index";
+
+settlePathRequest();
 
 /**
  * The atmospheric-board stream render, with `bodyName` named from `vessel.identity.parentBodyIndex` against `trackingStation.bodies`.

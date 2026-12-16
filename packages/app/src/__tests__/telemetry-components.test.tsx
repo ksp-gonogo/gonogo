@@ -62,7 +62,16 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  /*
+   * A reading reaches the tree on the store's own frame, so `waitFor` can return
+   * on the first commit that shows it, before that commit's effects have
+   * measured the widget. Two turns of the timer queue let that update land here.
+   */
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
   clearBodies();
   restoreResizeObserver();
   vi.unstubAllGlobals();

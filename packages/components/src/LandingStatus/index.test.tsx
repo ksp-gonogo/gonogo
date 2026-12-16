@@ -12,6 +12,7 @@ import {
   visibleText,
 } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { settlePathRequest } from "../test/settlePathRequest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import {
   installSizedResizeObserver,
@@ -19,6 +20,8 @@ import {
 } from "../test/widgetDomSnapshot";
 import "../OrbitView";
 import { LandingStatusComponent } from "./index";
+
+settlePathRequest();
 
 /** A mostly-horizontal descent must not report a survivable burn-now touchdown: real physics through the stream pipeline, asserted at the DOM. */
 

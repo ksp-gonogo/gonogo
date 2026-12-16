@@ -6,6 +6,7 @@ import {
 import { act, type RenderResult, render } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { settlePathRequest } from "../test/settlePathRequest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import {
   flushResizeObservers,
@@ -14,6 +15,8 @@ import {
 } from "../test/widgetDomSnapshot";
 import { type HandoverFixture, loadHandoverFixture } from "./handoverFixture";
 import { LandingStatusComponent } from "./index";
+
+settlePathRequest();
 
 /**
  * The carried ASL altitude and its band, on screen.

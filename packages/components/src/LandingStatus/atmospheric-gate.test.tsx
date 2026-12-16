@@ -7,6 +7,7 @@ import { Quality } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { settlePathRequest } from "../test/settlePathRequest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import {
   flushResizeObservers,
@@ -14,6 +15,8 @@ import {
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
 import { LandingStatusComponent } from "./index";
+
+settlePathRequest();
 
 /** An atmospheric descent's site readouts appear exactly when its terrain plots do, and its held figures are marked. */
 
