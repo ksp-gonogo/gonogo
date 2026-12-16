@@ -1,5 +1,6 @@
 import {
   usePlanningApexAltitude,
+  usePlanningContacts,
   usePlanningDevices,
   usePlanningStartUt,
   usePlanningStepReasons,
@@ -17,10 +18,11 @@ import {
   VisuallyHidden,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useFigureSlot } from "./figureSlots";
 import {
   FigureChart,
+  FigureDraws,
   figureSamples,
   type MergedFigure,
   mergeFigures,
@@ -53,6 +55,41 @@ export function useStepFigures(kind: string): readonly MergedFigure[] {
       (a, b) => Number(a.source !== undefined) - Number(b.source !== undefined),
     );
   }, [entries, kind]);
+}
+
+/**
+ * The charts contributed to a step kind, split by whether any entry names the
+ * kind. One addressed to every step alone, such as a mod's supplies, may have
+ * nothing to draw over a given step.
+ */
+function useStepCharts(kind: string): {
+  named: readonly MergedFigure[];
+  everyStep: readonly MergedFigure[];
+} {
+  const entries = useFigureSlot("flight-plan.step-figures");
+  const figures = useStepFigures(kind);
+  return useMemo(() => {
+    const subjects = new Set(
+      entries
+        .filter((e) => e.step !== "*" && addressedTo(e.step, kind))
+        .map((e) => e.subject),
+    );
+    const charts = figures.filter((f) => !f.row?.only);
+    return {
+      named: charts.filter((f) => subjects.has(f.subject)),
+      everyStep: charts.filter((f) => !subjects.has(f.subject)),
+    };
+  }, [entries, figures, kind]);
+}
+
+/** The stretch of game time a step's charts are drawn over, `undefined` for a step the prediction gives no stretch. */
+function useChartWindow(phase: PlanPhase | undefined) {
+  const span = predictionSpan(
+    usePlanningStartUt(),
+    usePredictionEndUt(),
+    phase?.to,
+  );
+  return phase ? stepWindow(phase, span) : undefined;
 }
 
 /** The readings contributed to a step kind, core's own first. */
@@ -97,6 +134,110 @@ function groupBySource(
   );
 }
 
+/** What a step opens to: the groups that draw something, and what the prediction says of a step it did not reach. */
+function useStepContents(
+  kind: string,
+  step: PlanStep | undefined,
+  phase: PlanPhase | undefined,
+) {
+  const figures = useStepFigures(kind);
+  const meters = useStepMeters(kind);
+  const devices = usePlanningDevices();
+  const reasons = usePlanningStepReasons();
+  const apex = usePlanningApexAltitude();
+  /* The out-of-contact reading takes the contacts as they stand when it is drawn, so their arrival has to draw it again. */
+  usePlanningContacts();
+  const groups = useMemo(
+    () => groupBySource(figures, meters),
+    [figures, meters],
+  );
+  /* The meters and the line saying a step was not reached rest on the step being met; the figures draw whatever the craft did while it was flown. */
+  const met = phase?.unmet ? undefined : phase;
+  const stretch = met ? { ...met, devices } : undefined;
+  const drawn = groups.flatMap((group) => {
+    const charts = phase
+      ? group.figures.filter((figure) => !figure.row?.only)
+      : [];
+    const lines = group.meters.flatMap((m) => {
+      const text =
+        m.valueForStep && step
+          ? stretch
+            ? m.valueForStep(step, stretch)
+            : undefined
+          : m.valueFor
+            ? met
+              ? m.valueFor(met)
+              : undefined
+            : m.value;
+      if (text === undefined) return [];
+      const hint =
+        m.hintForStep && step && stretch
+          ? m.hintForStep(step, stretch)
+          : undefined;
+      return [{ m, text, hint }];
+    });
+    /* A group with nothing to draw leaves out its heading too. */
+    return charts.length === 0 && lines.length === 0
+      ? []
+      : [{ source: group.source, charts, lines }];
+  });
+  return {
+    drawn,
+    met,
+    reason: step ? reasons.get(step.id) : undefined,
+    progress: step ? progressToward(step, apex, false) : undefined,
+  };
+}
+
+/**
+ * Whether a step has anything to open to beyond what its badge already says:
+ * a reading, a reason it was not reached, or a chart. A chart addressed to the
+ * step's kind counts before there is a prediction to draw it over, so the
+ * step's control stays put while one is flown. A chart addressed to every step
+ * counts only while it has something to draw over this one: `feeds` is the
+ * invisible readers that tell, to render beside the step.
+ */
+export function useStepOpens(
+  kind: string,
+  step: PlanStep,
+  phase: PlanPhase | undefined,
+): { opens: boolean; feeds: ReactNode } {
+  const { drawn, met, reason, progress } = useStepContents(kind, step, phase);
+  const { named, everyStep } = useStepCharts(kind);
+  const startUt = usePlanningStartUt();
+  const shown = useChartWindow(phase);
+  const [drawing, setDrawing] = useState<ReadonlySet<string>>(new Set());
+  const onDraws = useCallback((subject: string, draws: boolean) => {
+    setDrawing((held) => {
+      if (held.has(subject) === draws) return held;
+      const next = new Set(held);
+      if (draws) next.add(subject);
+      else next.delete(subject);
+      return next;
+    });
+  }, []);
+  const certain =
+    named.length > 0 ||
+    drawn.some((group) => group.lines.length > 0) ||
+    (!met && (reason !== undefined || progress !== undefined));
+  const asked = certain || !shown ? [] : everyStep;
+  return {
+    opens: certain || asked.some((figure) => drawing.has(figure.subject)),
+    feeds: shown
+      ? asked.map((figure) => (
+          <FigureDraws
+            key={figure.subject}
+            figure={figure}
+            from={shown.from}
+            to={shown.to}
+            startUt={startUt}
+            onDraws={onDraws}
+          />
+        ))
+      : null,
+  };
+}
+
 /**
  * Everything contributed to a step: core's charts first, then each mod's under
  * its name, with charts of one subject sharing a plot. Each chart is drawn over
@@ -113,34 +254,12 @@ export function StepDetail({
   kind: string;
   step?: PlanStep;
   phase: PlanPhase | undefined;
-  /** What the step draws of its own, ahead of the contributions and in place of the line that says nothing is drawn. */
+  /** What the step draws of its own, ahead of the contributions. */
   lead?: ReactNode;
 }) {
-  const figures = useStepFigures(kind);
-  const meters = useStepMeters(kind);
+  const { drawn, met, reason, progress } = useStepContents(kind, step, phase);
   const startUt = usePlanningStartUt();
-  const devices = usePlanningDevices();
-  const span = predictionSpan(startUt, usePredictionEndUt(), phase?.to);
-  const shown = phase ? stepWindow(phase, span) : undefined;
-  /* The meters and the line saying a step was not reached rest on the step being met; the figures draw whatever the craft did while it was flown. */
-  const met = phase?.unmet ? undefined : phase;
-  const stretch = met ? { ...met, devices } : undefined;
-  const reasons = usePlanningStepReasons();
-  const reason = step ? reasons.get(step.id) : undefined;
-  const apex = usePlanningApexAltitude();
-  const progress = step ? progressToward(step, apex, false) : undefined;
-  const groups = useMemo(
-    () => groupBySource(figures, meters),
-    [figures, meters],
-  );
-  if (groups.length === 0) {
-    if (lead) return <>{lead}</>;
-    return (
-      <Text size="sm" level="muted">
-        Nothing is drawn for this step
-      </Text>
-    );
-  }
+  const shown = useChartWindow(phase);
   return (
     <Stack gap="related">
       {lead}
@@ -161,74 +280,49 @@ export function StepDetail({
           ) : null}
         </>
       )}
-      {groups.map((group) => {
-        const charts = phase
-          ? group.figures.filter((figure) => !figure.row?.only)
-          : [];
-        const lines = group.meters.flatMap((m) => {
-          const text =
-            m.valueForStep && step
-              ? stretch
-                ? m.valueForStep(step, stretch)
-                : undefined
-              : m.valueFor
-                ? met
-                  ? m.valueFor(met)
-                  : undefined
-                : m.value;
-          if (text === undefined) return [];
-          const hint =
-            m.hintForStep && step && stretch
-              ? m.hintForStep(step, stretch)
-              : undefined;
-          return [{ m, text, hint }];
-        });
-        /* A group with nothing to draw leaves out its heading too. */
-        if (charts.length === 0 && lines.length === 0) return null;
-        return (
-          <HeadedGroup
-            key={group.source ?? "core"}
-            heading={
-              group.source ? (
-                <Text size="xs" level="muted">
-                  {group.source}
-                </Text>
-              ) : undefined
-            }
-          >
-            {phase
-              ? charts.map((figure) => (
-                  <FigureChart
-                    key={figure.subject}
-                    figure={figure}
-                    from={shown?.from ?? phase.from}
-                    to={shown?.to ?? phase.to}
-                    startUt={startUt}
-                    highlight={phase}
-                  />
-                ))
-              : null}
-            {lines.length > 0 ? (
-              <DataLineGroup>
-                {lines.map(({ m, text, hint }) => (
-                  <DataLine key={m.label} label={m.label} tone={m.tone}>
-                    {hint === undefined ? (
-                      text
-                    ) : (
-                      <Tooltip text={hint} announce={false}>
-                        <span>
-                          {text}
-                          <VisuallyHidden data-unit-word="">{`, ${hint}`}</VisuallyHidden>
-                        </span>
-                      </Tooltip>
-                    )}
-                  </DataLine>
-                ))}
-              </DataLineGroup>
-            ) : null}
-          </HeadedGroup>
-        );
-      })}
+      {drawn.map(({ source, charts, lines }) => (
+        <HeadedGroup
+          key={source ?? "core"}
+          heading={
+            source ? (
+              <Text size="xs" level="muted">
+                {source}
+              </Text>
+            ) : undefined
+          }
+        >
+          {phase
+            ? charts.map((figure) => (
+                <FigureChart
+                  key={figure.subject}
+                  figure={figure}
+                  from={shown?.from ?? phase.from}
+                  to={shown?.to ?? phase.to}
+                  startUt={startUt}
+                  highlight={phase}
+                />
+              ))
+            : null}
+          {lines.length > 0 ? (
+            <DataLineGroup>
+              {lines.map(({ m, text, hint }) => (
+                <DataLine key={m.label} label={m.label} tone={m.tone}>
+                  {hint === undefined ? (
+                    text
+                  ) : (
+                    <Tooltip text={hint} announce={false}>
+                      <span>
+                        {text}
+                        <VisuallyHidden data-unit-word="">{`, ${hint}`}</VisuallyHidden>
+                      </span>
+                    </Tooltip>
+                  )}
+                </DataLine>
+              ))}
+            </DataLineGroup>
+          ) : null}
+        </HeadedGroup>
+      ))}
     </Stack>
   );
 }

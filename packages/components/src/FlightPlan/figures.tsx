@@ -518,45 +518,15 @@ export function stepBands(
   });
 }
 
-/**
- * One merged figure drawn over a stretch of the prediction: its lines against
- * minutes into the prediction, a row of names above, no title and no frame.
- * The spread across a prediction's runs is shaded behind each line that has
- * one. Given `phases`, a strip of the steps stands above the plot and each
- * step is tinted behind the lines. Given `highlight` in their place, that one
- * step is tinted and no strip is drawn. Used by a step's detail and by the
- * whole-plan tabs of the Flight Plan.
- */
-export function FigureChart({
-  figure,
-  from,
-  to,
-  startUt,
-  phases,
-  highlight,
-  height = 120,
-  yGutter,
-}: {
-  figure: MergedFigure;
-  /** The game time the chart's axis begins at. */
-  from: number;
-  /** The game time the chart's axis ends at. */
-  to: number;
-  /** The game time the prediction began, which the axis counts minutes from. */
-  startUt: number;
-  phases?: readonly PlanPhase[];
-  /** One step whose stretch is tinted behind the lines, with no strip above the plot. */
-  highlight?: PlanPhase;
-  height?: number;
-  /** The least width of the plot's left margin, so charts stacked over one time axis share their plot edges. */
-  yGutter?: number;
-}) {
+/** What a figure's chart draws over a stretch of the prediction, and the invisible readers that feed it. */
+function useFigureLines(
+  figure: MergedFigure,
+  from: number,
+  to: number,
+  startUt: number,
+) {
   const { data, feeds } = useFigureFeed(figure, from, to);
-  const container = useRef<HTMLDivElement>(null);
-  const insets = usePlotInsets(container);
   const resources = usePlanningResources();
-  const stepMarks = usePlanStepMarks();
-
   const lines = figure.series.flatMap((s, i): ChartSeries[] => {
     const samples = samplesOf(s, data, startUt);
     if (!samples) return [];
@@ -591,14 +561,85 @@ export function FigureChart({
         ]
       : [];
   });
+  /* A chart whose every line holds one figure has nothing to read, so it is left out. */
+  const draws = ranges.length > 0 || (lines.length > 0 && !lines.every(isFlat));
+  return { lines, ranges, domain, feeds, draws };
+}
+
+/**
+ * Tells `onDraws` whether a figure's chart has anything to draw over a
+ * stretch of the prediction, and again each time that changes. Draws nothing
+ * itself.
+ */
+export function FigureDraws({
+  figure,
+  from,
+  to,
+  startUt,
+  onDraws,
+}: {
+  figure: MergedFigure;
+  from: number;
+  to: number;
+  startUt: number;
+  onDraws: (subject: string, draws: boolean) => void;
+}) {
+  const { feeds, draws } = useFigureLines(figure, from, to, startUt);
+  const { subject } = figure;
+  useEffect(() => {
+    onDraws(subject, draws);
+  }, [subject, draws, onDraws]);
+  return <>{feeds}</>;
+}
+
+/**
+ * One merged figure drawn over a stretch of the prediction: its lines against
+ * minutes into the prediction, a row of names above, no title and no frame.
+ * The spread across a prediction's runs is shaded behind each line that has
+ * one. Given `phases`, a strip of the steps stands above the plot and each
+ * step is tinted behind the lines. Given `highlight` in their place, that one
+ * step is tinted and no strip is drawn. Used by a step's detail and by the
+ * whole-plan tabs of the Flight Plan.
+ */
+export function FigureChart({
+  figure,
+  from,
+  to,
+  startUt,
+  phases,
+  highlight,
+  height = 120,
+  yGutter,
+}: {
+  figure: MergedFigure;
+  /** The game time the chart's axis begins at. */
+  from: number;
+  /** The game time the chart's axis ends at. */
+  to: number;
+  /** The game time the prediction began, which the axis counts minutes from. */
+  startUt: number;
+  phases?: readonly PlanPhase[];
+  /** One step whose stretch is tinted behind the lines, with no strip above the plot. */
+  highlight?: PlanPhase;
+  height?: number;
+  /** The least width of the plot's left margin, so charts stacked over one time axis share their plot edges. */
+  yGutter?: number;
+}) {
+  const { lines, ranges, domain, feeds, draws } = useFigureLines(
+    figure,
+    from,
+    to,
+    startUt,
+  );
+  const container = useRef<HTMLDivElement>(null);
+  const insets = usePlotInsets(container);
+  const stepMarks = usePlanStepMarks();
   const bands = stepBands(
     phases ?? (highlight ? [highlight] : []),
     [...lines, ...ranges],
     startUt,
   );
-  /* A chart whose every line holds one figure has nothing to read, so it is left out. */
-  if (ranges.length === 0 && (lines.length === 0 || lines.every(isFlat)))
-    return <>{feeds}</>;
+  if (!draws) return <>{feeds}</>;
   return (
     <Stack gap="related-dense">
       {feeds}

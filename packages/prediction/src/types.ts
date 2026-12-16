@@ -828,6 +828,8 @@ export interface RunStep {
   dvLeft?: number;
   /** The Δv in vacuum, in m/s, the run used between the step before and this one, or from the start for the first. Absent when the run did not reach the step. */
   dvUsed?: number;
+  /** The Δv in vacuum, in m/s, the craft lost over the step with stages it dropped still holding propellant, after a landing's burn was over. Absent where it dropped none. */
+  dvDropped?: number;
 }
 
 /** Something a pilot did during a run, at the time it did it. */

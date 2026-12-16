@@ -207,6 +207,21 @@ const TRANSFER_PLAN = {
     })),
 };
 
+/** A short hop: a launch, a Stage step that arms the parachute, and a landing back. */
+const HOP_PLAN = {
+  ...PLAN,
+  name: "Parachute hop",
+  steps: [
+    {
+      id: "s1",
+      kind: "launch",
+      inputs: { heading: value("°", 90), clearAltitude: value("m", 5_000) },
+    },
+    { id: "s2", kind: "stage", inputs: {} },
+    { id: "s3", kind: "land", inputs: { on: "Kerbin" } },
+  ],
+};
+
 function planWithManual(due: number | undefined) {
   const [launch, orbit, ...rest] = PLAN.steps;
   return {
@@ -228,6 +243,14 @@ function planWithManual(due: number | undefined) {
 }
 
 interface Scene {
+  /** Flies the short hop's plan through these moments in turn, from the pad: each a height, the craft's stage number, the Δv it has left and whether it is on the ground. */
+  hop?: readonly {
+    t: number;
+    altitude: number;
+    stage: number;
+    dv: number;
+    landed?: boolean;
+  }[];
   /** Flies the Duna plan to its approach. "transit" has the Received step's condition heard `heardAgo` seconds before the scene's time. */
   duna?: { stage: "pending" | "transit"; heardAgo?: number };
   /** Which plan the scene holds: the default, or one with a manual step due this many seconds after lift-off (`null` for none). */
@@ -388,6 +411,22 @@ function emitWorld(f: StreamFixture, s: Scene): void {
   });
 }
 
+/** Puts the craft where the scene has it: through each moment of a hop, through the Duna plan, or straight there. */
+async function flyScene(f: StreamFixture, scene: Scene): Promise<void> {
+  if (scene.duna) return flyToDuna(f, { ...scene, duna: scene.duna });
+  if (!scene.hop) {
+    emitCraft(f, scene);
+    return;
+  }
+  for (const moment of scene.hop) {
+    f.store.clock.scrubTo(LAUNCH_UT + moment.t);
+    await new Promise((r) => setTimeout(r, 80));
+    emitCraft(f, { ...scene, ...moment });
+    f.emit("vessel.structure", { currentStage: moment.stage });
+    await new Promise((r) => setTimeout(r, 120));
+  }
+}
+
 /** Flies the craft through each step of the Duna plan on the scene's clock, so every time the plan latches is one the flight reached. */
 async function flyToDuna(
   f: StreamFixture,
@@ -415,14 +454,17 @@ async function flyToDuna(
   }
 }
 
-function emitCraft(f: StreamFixture, s: Scene & { bodyIndex?: number }): void {
+function emitCraft(
+  f: StreamFixture,
+  s: Scene & { bodyIndex?: number; landed?: boolean },
+): void {
   const bodyIndex = s.bodyIndex ?? 1;
   const radius = bodyIndex === 3 ? DUNA_RADIUS : KERBIN_R;
   f.emit("vessel.identity", {
     vesselId: "v1",
     name: "Mun Hopper Mk2",
     vesselType: 0,
-    situation: s.game === "editor" ? 2 : 6,
+    situation: s.landed ? 0 : s.game === "editor" ? 2 : 6,
     parentBodyIndex: bodyIndex,
     launchUt: LAUNCH_UT,
   });
@@ -631,11 +673,13 @@ async function render(scene: Scene): Promise<void> {
   if (detent) localStorage.setItem("gonogo.modePane.detent", detent);
   const plan = scene.duna
     ? DUNA_PLAN
-    : scene.transferNode
-      ? TRANSFER_PLAN
-      : scene.manual === undefined
-        ? PLAN
-        : planWithManual(scene.manual === null ? undefined : scene.manual);
+    : scene.hop
+      ? HOP_PLAN
+      : scene.transferNode
+        ? TRANSFER_PLAN
+        : scene.manual === undefined
+          ? PLAN
+          : planWithManual(scene.manual === null ? undefined : scene.manual);
   localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
   localStorage.setItem(
     "gonogo.flightPlans.applied",
@@ -974,8 +1018,7 @@ async function render(scene: Scene): Promise<void> {
     emitPad(target, scene);
     await new Promise((r) => setTimeout(r, 120));
   }
-  if (scene.duna) await flyToDuna(target, { ...scene, duna: scene.duna });
-  else emitCraft(target, scene);
+  await flyScene(target, scene);
   if (scene.transferNode) {
     const listing = (left?: number) =>
       target.emit("vessel.maneuver", {
