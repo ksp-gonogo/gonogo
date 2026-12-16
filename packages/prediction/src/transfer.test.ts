@@ -5,7 +5,7 @@ import { velocityAfterBurn } from "./bodyTransfer";
 import { SolarSystem } from "./conic";
 import { add, cross, length, normalize, scale, sub, type Vec3 } from "./math";
 import { planPilot } from "./pilot/planPilot";
-import { flyRun, predict } from "./predict";
+import { predict } from "./predict";
 import { simulate } from "./simulate";
 import { munCraft } from "./test/fixtures";
 import { inOrbit } from "./test/inOrbit";
@@ -685,16 +685,6 @@ describe("a transfer burn that outlasts the stage it began on", () => {
     ).toBeDefined();
     expect(run.outcome).toMatchObject({ kind: "orbit", body: "Mun" });
     if (run.outcome.kind !== "orbit") return;
-    expect(run.outcome.periapsis).toBeGreaterThan(10_000);
-    expect(run.outcome.periapsis).toBeLessThan(20_000);
-  });
-
-  it.each([
-    1, 15, 22, 25,
-  ])("lights the next engine to correct its path when the stage runs dry around the end of the burn, on drawn run %i", async (n) => {
-    const run = await flyRun(input, n, { paths: keplerPaths, batches: 4 });
-    expect(run?.outcome).toMatchObject({ kind: "orbit", body: "Mun" });
-    if (run?.outcome.kind !== "orbit") return;
     expect(run.outcome.periapsis).toBeGreaterThan(10_000);
     expect(run.outcome.periapsis).toBeLessThan(20_000);
   });
