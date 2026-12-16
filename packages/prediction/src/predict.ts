@@ -531,14 +531,14 @@ export function feasibilityOf(
       );
     /*
      * A run's Δv left at the start of a step is what it had left after the
-     * step plus what the step used, which is the pad's Δv less the steps
-     * before. A run that did not reach the step has no figure.
+     * step plus what the step used and what went with the stages it dropped. A
+     * run that did not reach the step has no figure.
      */
     const dvLeftAtStart = spreadOf(
       judged.flatMap((r) => {
         const s = r.steps.find((x) => x.stepId === step.id);
         if (s?.reachedAt === undefined || s.dvLeft === undefined) return [];
-        return s.dvLeft + (s.dvUsed ?? 0);
+        return s.dvLeft + (s.dvUsed ?? 0) + (s.dvDropped ?? 0);
       }),
     );
     const dvLeft = spread((s) => s.dvLeft);

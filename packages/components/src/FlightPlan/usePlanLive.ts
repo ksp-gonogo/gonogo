@@ -55,6 +55,7 @@ import {
   type PlanLive,
   type PlanProgress,
   planStart,
+  stageBeganAt,
   stepReached,
   stepStartedAt,
   waitSides,
@@ -88,6 +89,7 @@ export function usePlanLive(
   const flight = stillTrue(useTelemetry("vessel.flight"), undefined);
   const control = stillTrue(useTelemetry("vessel.control"), undefined);
   const orbit = stillTrue(useTelemetry("vessel.orbit"), undefined);
+  const structure = stillTrue(useTelemetry("vessel.structure"), undefined);
   const budget = useProcessor(DELTA_V_BUDGET);
   const nodes = useManeuverNodes();
   const nodesLeft = useMemo(
@@ -148,6 +150,7 @@ export function usePlanLive(
     dvLeft: budgetValue?.totalActual ?? undefined,
     dvVacuum: budgetValue?.totalVac ?? undefined,
     nodesLeft,
+    stage: structure?.currentStage,
     firedAt: new Map(),
   };
   /*
@@ -384,11 +387,14 @@ export function usePlanLive(
       }
       const sides = waitSides(step, live, l.sides.get(step.id));
       if (judges && sides !== undefined) l.sides.set(step.id, sides);
+      const stageBegan = stageBeganAt(plan.steps, index, l.stages, live);
+      if (judges && stageBegan !== undefined) l.stages.set(step.id, stageBegan);
       const reached = stepReached(
         step,
         live,
         stepStartedAt(plan, l, index, planStart(l)),
         sides,
+        stageBegan,
       );
       if (reached === undefined) {
         notKnown.add(step.id);
@@ -417,6 +423,7 @@ export function usePlanLive(
     l.groupsAtApply ? [...l.groupsAtApply] : null,
     [...l.judged.keys()],
     [...l.sides],
+    [...l.stages],
   ]);
   const shown = latch.current;
   useEffect(() => {

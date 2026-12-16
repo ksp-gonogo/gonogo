@@ -104,6 +104,17 @@ function ErrorRow({
   );
 }
 
+/** The room the control that opens a step takes, on a pointer and on a touch screen, with its glyph unseen inside so the row keeps the same baseline. */
+const ARROW_SIZE = "max(24px, var(--control-height-touch))";
+const ARROW_ROOM = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: ARROW_SIZE,
+  height: ARROW_SIZE,
+  visibility: "hidden",
+} as const;
+
 /** Characters past which a step's target goes on its own line under the name. */
 const LONG_TARGET = 24;
 
@@ -273,6 +284,11 @@ export function StepCard({
                       >
                         {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
                       </IconButton>
+                    ) : planning ? (
+                      /* A step with nothing to open keeps the control's room, so every name in the plan starts on one line. */
+                      <span aria-hidden style={ARROW_ROOM}>
+                        <ChevronRightIcon />
+                      </span>
                     ) : null}
                     {gutterNumber ? (
                       <NoHoverOnly
