@@ -3,6 +3,7 @@
     "shows": "The map at the Space Center with no craft in flight: the home body and its Space Center markers, with no vessel marker, trail or follow control.",
     "scenario": "no-vessel-home-body",
     "patchesAbsent": "There is no vessel, so there is no orbit to lay a track from.",
+    "horizonAbsent": "There is no vessel, so vessel.orbit is sent with no value and has no horizon to state.",
     "notes": "The vessel Topics are sent with no value, as the mod sends them with no active vessel, and the widget sits behind the dashboard's own gate: the body comes from the home flag on the roster."
   },
   "_guarded": true,
