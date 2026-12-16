@@ -23,13 +23,16 @@ export type WheelZoomHandler = (
  * Zooms a diagram from the mouse wheel only when the turn of the wheel began
  * with the pointer inside it. A scroll that began on the dashboard and carries
  * the pointer over the diagram keeps scrolling the dashboard, and so does a
- * pointer left still while the dashboard scrolls the diagram under it. Ctrl or Cmd plus
- * wheel, which is how a trackpad pinch arrives, always zooms. Useful for
- * letting an operator scroll a dashboard of diagrams without the diagrams
- * grabbing the wheel. Used by {@link usePanZoom}.
+ * pointer left still while the dashboard scrolls the diagram under it. Wheel
+ * with the Ctrl or Cmd key held always zooms. A trackpad pinch zooms the
+ * diagram while the diagram would take the wheel, and otherwise is the
+ * browser's. Useful for letting an operator scroll a dashboard of diagrams
+ * without the diagrams grabbing the wheel. Used by {@link usePanZoom}.
  *
- * `onZoom` must be memoised; `null` leaves the wheel unbound. A listener is
- * bound by hand because only a non-passive one may call `preventDefault`.
+ * `onZoom` must be memoised; `null` leaves the wheel unbound. The element
+ * carries a non-passive wheel listener only while the diagram would take the
+ * wheel or a modifier key is held, so a scroll of the dashboard is never held
+ * back by one.
  *
  * @intent Published so an Uplink whose zoomable surface is not a plane of SVG, such as a canvas or a third-party viewer, follows the same wheel rule as every kit diagram.
  * @category Layout
@@ -69,6 +72,24 @@ export function useWheelGesture<Zoomed extends HTMLElement>(
      */
     const moved = (x: number, y: number) =>
       last !== null && (Math.abs(x - last.x) >= 1 || Math.abs(y - last.y) >= 1);
+    /*
+     * A non-passive wheel listener makes the browser ask the main thread
+     * before it scrolls anything under the pointer, so the element carries
+     * one only while a wheel over it would be the diagram's: until the page
+     * scrolls the diagram under a still pointer, and again once the pointer
+     * really moves over it. A held Ctrl or Cmd key binds it too, since that
+     * wheel always zooms.
+     */
+    let aimed = true;
+    let modifier = false;
+    let bound = false;
+    const bind = () => {
+      const want = aimed || modifier;
+      if (want === bound) return;
+      bound = want;
+      if (want) el.addEventListener("wheel", handler, { passive: false });
+      else el.removeEventListener("wheel", handler);
+    };
     const trackWheel = (e: WheelEvent) => {
       last = { x: e.clientX, y: e.clientY };
       if (e.ctrlKey || e.metaKey) return;
@@ -78,7 +99,10 @@ export function useWheelGesture<Zoomed extends HTMLElement>(
     const trackPointer = (e: PointerEvent) => {
       const real = moved(e.clientX, e.clientY);
       last = { x: e.clientX, y: e.clientY };
-      if (real && inside(e.target)) gesture.current.pointerMovedInside();
+      if (!real || !inside(e.target)) return;
+      gesture.current.pointerMovedInside();
+      aimed = true;
+      bind();
     };
     const trackScroll = (e: Event) => {
       const target = e.target;
@@ -87,7 +111,17 @@ export function useWheelGesture<Zoomed extends HTMLElement>(
         (target instanceof Node && target.contains(el))
       ) {
         gesture.current.pageScrolled();
+        aimed = false;
+        bind();
       }
+    };
+    const trackKey = (e: KeyboardEvent) => {
+      modifier = e.ctrlKey || e.metaKey;
+      bind();
+    };
+    const keysReleased = () => {
+      modifier = false;
+      bind();
     };
 
     const handler = (e: WheelEvent) => {
@@ -115,13 +149,19 @@ export function useWheelGesture<Zoomed extends HTMLElement>(
       capture: true,
       passive: true,
     });
-    el.addEventListener("wheel", handler, { passive: false });
+    window.addEventListener("keydown", trackKey, { capture: true });
+    window.addEventListener("keyup", trackKey, { capture: true });
+    window.addEventListener("blur", keysReleased);
+    bind();
     return () => {
       window.removeEventListener("wheel", trackWheel, { capture: true });
       window.removeEventListener("pointermove", trackPointer, {
         capture: true,
       });
       window.removeEventListener("scroll", trackScroll, { capture: true });
+      window.removeEventListener("keydown", trackKey, { capture: true });
+      window.removeEventListener("keyup", trackKey, { capture: true });
+      window.removeEventListener("blur", keysReleased);
       el.removeEventListener("wheel", handler);
     };
   }, [el, onZoom]);
