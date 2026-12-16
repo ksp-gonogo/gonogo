@@ -4,6 +4,7 @@ import {
   buildModeLayer,
   buildModeLayerSliced,
   getModeLayer,
+  type LiveWorld,
   onModeLayerChange,
   withModeRuns,
 } from "@ksp-gonogo/sitrep-client";
@@ -11,8 +12,10 @@ import {
   heldFrames,
   isKeptAtHomeTopicFor,
   isWorldTopicFor,
+  type TelemetryClient,
   type TelemetryOverlay,
   TelemetryOverlayProvider,
+  type TimelineStore,
   useModeState,
   useModeTimeline,
   useSeat,
@@ -67,6 +70,39 @@ function byteLength(payload: unknown): number {
   );
 }
 
+/*
+ * The live game's world as a layer is built beside it, for a mode. It is made
+ * outside the component because the overlay built from it keeps its functions,
+ * and those would keep everything a render of the component held, the overlay
+ * before it included.
+ */
+function liveWorldOf(
+  client: TelemetryClient,
+  store: TimelineStore,
+  heldReported: { current: boolean },
+): (mode: string | undefined) => LiveWorld {
+  return (mode) => {
+    const held = heldFrames(client);
+    /* Once per screen: how much of the live game a layer is built beside, which is what each build reads again. */
+    if (!heldReported.current && held.length > 0) {
+      heldReported.current = true;
+      logger.debug("mode layer: live world held at first build", {
+        mode,
+        frames: held.length,
+        byteFrames: held.filter((frame) => byteLength(frame.payload)).length,
+        bytes: held.reduce((sum, frame) => sum + byteLength(frame.payload), 0),
+      });
+    }
+    return {
+      isWorld: (topic) => isWorldTopicFor(store, topic),
+      isKeptAtHome: (topic) =>
+        (mode === "planning" && topic === LIVE_LINK) ||
+        isKeptAtHomeTopicFor(store, topic),
+      held,
+    };
+  };
+}
+
 /**
  * Lays the dashboard's mode over the live stream for everything below it: a
  * Topic the mode answers is read from the mode's own store, at this screen's
@@ -105,32 +141,7 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   const heldReported = useRef(false);
   const world = useMemo(
     () =>
-      client && store
-        ? (mode: string | undefined) => {
-            const held = heldFrames(client);
-            /* Once per screen: how much of the live game a layer is built beside, which is what each build reads again. */
-            if (!heldReported.current && held.length > 0) {
-              heldReported.current = true;
-              logger.debug("mode layer: live world held at first build", {
-                mode,
-                frames: held.length,
-                byteFrames: held.filter((frame) => byteLength(frame.payload))
-                  .length,
-                bytes: held.reduce(
-                  (sum, frame) => sum + byteLength(frame.payload),
-                  0,
-                ),
-              });
-            }
-            return {
-              isWorld: (topic: string) => isWorldTopicFor(store, topic),
-              isKeptAtHome: (topic: string) =>
-                (mode === "planning" && topic === LIVE_LINK) ||
-                isKeptAtHomeTopicFor(store, topic),
-              held,
-            };
-          }
-        : undefined,
+      client && store ? liveWorldOf(client, store, heldReported) : undefined,
     [client, store],
   );
   const large = (shown?.frames.length ?? 0) > SLICED_FROM;
@@ -154,7 +165,11 @@ export function ModeLayerProvider({ children }: { children: ReactNode }) {
   }>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: built again when the frames change, which `frames` stands for; a change of runs alone must not build it again
   useEffect(() => {
-    if (!shown || !large) return;
+    if (!shown || !large) {
+      /* Nothing shows the last sliced store any more, and it holds a whole prediction. */
+      setSliced(undefined);
+      return;
+    }
     let wanted = true;
     const { mode, entry } = shown;
     buildModeLayerSliced(

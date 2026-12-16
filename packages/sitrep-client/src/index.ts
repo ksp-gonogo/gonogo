@@ -344,6 +344,7 @@ export {
   type LayerReuse,
   type LayerRun,
   type LayerSummary,
+  type LiveWorld,
   layerDelta,
   type ModeLayer,
   missingTopicField,

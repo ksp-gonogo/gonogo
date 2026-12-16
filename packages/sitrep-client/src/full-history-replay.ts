@@ -220,21 +220,17 @@ export function backToMain(): Promise<void> {
   });
 }
 
-/**
- * {@link buildFullHistory}, built in slices of at most {@link SLICE_MS} so the
- * screen keeps drawing while a large recording is read and filled into the
- * store. Resolves with the pair when every frame is in, or `undefined` when
- * `current` said it was no longer wanted between slices. Each frame goes the
- * same way as in the whole build, through the client's own ingest in
- * `deliveredAt` order.
+/*
+ * The empty store and client a sliced build fills. They are made apart from the
+ * build because the functions they keep would otherwise keep everything the
+ * build was called with too: its `current` belongs to the caller, so each store
+ * would hold whatever its caller was showing before it, one behind the other.
  */
-export async function buildFullHistoryAsync(
-  fixture: ReplayFixture,
-  mode: TimelineStoreOptions["mode"] | undefined,
-  epochs: "strip" | "all-zero",
-  current: () => boolean,
-  prepared: readonly StreamMessage[] = [],
-): Promise<{ client: TelemetryClient; store: TimelineStore } | undefined> {
+function emptyHistory(mode: TimelineStoreOptions["mode"] | undefined): {
+  client: TelemetryClient;
+  store: TimelineStore;
+  deliver: (message: ServerMessage) => void;
+} {
   const clock = new ViewClock({ delaySeconds: () => 0, warpRate: () => 1 });
   const store = new TimelineStore(clock, {
     mode,
@@ -260,6 +256,31 @@ export async function buildFullHistoryAsync(
   };
   const client = new TelemetryClient(transport);
   client.attachStore(store);
+  return {
+    client,
+    store,
+    deliver: (message) => {
+      for (const listener of listeners) listener(message);
+    },
+  };
+}
+
+/**
+ * {@link buildFullHistory}, built in slices of at most {@link SLICE_MS} so the
+ * screen keeps drawing while a large recording is read and filled into the
+ * store. Resolves with the pair when every frame is in, or `undefined` when
+ * `current` said it was no longer wanted between slices. Each frame goes the
+ * same way as in the whole build, through the client's own ingest in
+ * `deliveredAt` order.
+ */
+export async function buildFullHistoryAsync(
+  fixture: ReplayFixture,
+  mode: TimelineStoreOptions["mode"] | undefined,
+  epochs: "strip" | "all-zero",
+  current: () => boolean,
+  prepared: readonly StreamMessage[] = [],
+): Promise<{ client: TelemetryClient; store: TimelineStore } | undefined> {
+  const { client, store, deliver } = emptyHistory(mode);
 
   const parsed: Array<StreamMessage> = prepared.map((message) =>
     epochs === "strip"
@@ -286,7 +307,7 @@ export async function buildFullHistoryAsync(
   }
   parsed.sort((a, b) => a.meta.deliveredAt - b.meta.deliveredAt);
   for (const message of parsed) {
-    for (const listener of listeners) listener(message);
+    deliver(message);
     if (!(await slice())) return undefined;
   }
   return { client, store };

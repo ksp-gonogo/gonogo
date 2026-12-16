@@ -1,7 +1,13 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import type { ServerMessage } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { buildFullHistoryStore, InstantClock } from "./full-history-replay";
+import {
+  buildFullHistoryAsync,
+  buildFullHistoryStore,
+  InstantClock,
+} from "./full-history-replay";
 import { defineProcessor } from "./processors";
 import type { ReplayFixture } from "./replay-transport";
 import { makeMeta } from "./stub-transport";
@@ -222,6 +228,36 @@ describe("buildFullHistoryStore", () => {
       { altitudeAsl: value("m", 100) },
       { altitudeAsl: value("m", 5000) },
     ]);
+  });
+});
+
+setFlagsFromString("--expose-gc");
+const exposedGc: unknown = runInNewContext("gc");
+function gc(): void {
+  if (typeof exposedGc !== "function") throw new Error("gc is not exposed");
+  exposedGc();
+}
+
+describe("buildFullHistoryAsync", () => {
+  it("builds a store that keeps nothing its caller held", async () => {
+    const build = async () => {
+      const callers = { shownBefore: new Array(10).fill("a store") };
+      const built = await buildFullHistoryAsync(
+        {
+          subscribedTopics: ["vessel.orbit"],
+          frames: [frame("vessel.orbit", { sma: 680_000 }, 0)],
+        },
+        undefined,
+        "all-zero",
+        () => callers.shownBefore.length > 0,
+      );
+      return { built, held: new WeakRef(callers) };
+    };
+    const { built, held } = await build();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    gc();
+    expect(held.deref()).toBeUndefined();
+    expect(built?.store.sampleRange("vessel.orbit", 0, 1)).toHaveLength(1);
   });
 });
 

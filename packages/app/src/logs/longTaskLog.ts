@@ -12,15 +12,24 @@ const MOST_MESSAGES = 3;
 export const COUNT_EVERY_MS = 60_000;
 /** The lengths of hold the count is broken down by, in milliseconds, shortest first. */
 const COUNTED_AT_MS = [50, 100, 200] as const;
-/** A long frame whose blocking time is under this share of its length had the thread free for most of it. */
-const HELD_SHARE = 0.25;
+/** The part of a task the browser leaves out of its blocking time, in milliseconds. */
+const UNCOUNTED_TASK_MS = 50;
+/** A long frame with known work for under this share of its length had the thread free for most of it. */
+const BUSY_SHARE = 0.5;
 
-/** Whether `entry` is a frame that waited to be drawn with the page thread free, by the browser's own blocking time. */
+/**
+ * Whether `entry` is a frame that waited to be drawn with the page thread free.
+ * Blocking time alone cannot say: it leaves out the first 50 ms of every task,
+ * so a thread busy for all of a 60 ms frame reports 10 ms, and one busy with
+ * many shorter tasks reports none. The time in the frame's scripts counts too.
+ */
 function waitedFree(entry: HeldEntry): boolean {
-  return (
-    entry.blockingDuration !== undefined &&
-    entry.blockingDuration < entry.duration * HELD_SHARE
-  );
+  const { blockingDuration, duration, scripts = [] } = entry;
+  if (blockingDuration === undefined) return false;
+  const inTasks =
+    blockingDuration > 0 ? blockingDuration + UNCOUNTED_TASK_MS : 0;
+  const inScripts = scripts.reduce((ms, script) => ms + script.duration, 0);
+  return Math.max(inTasks, inScripts) < duration * BUSY_SHARE;
 }
 
 /** One script of a frame, as the browser reports it for a long animation frame. */
@@ -70,8 +79,8 @@ function fileOf(url: string | undefined): string | undefined {
  * that handled messages from the game names up to three of them in its
  * `messages`, each by kind, event name and Topic, and counts the rest in
  * `moreMessages`. A long
- * frame the browser reports as blocked for under a quarter of its length had
- * the thread free and waited to be drawn: its entry says so and carries
+ * frame whose tasks and scripts account for under half of its length had the
+ * thread free and waited to be drawn: its entry says so and carries
  * `context.waited`, and it is counted in `context.waited50` and not as a hold.
  * Otherwise it logs long tasks, which carry the time alone. Those entries stop
  * at {@link MOST_A_MINUTE} a minute, so every {@link COUNT_EVERY_MS} in which

@@ -259,6 +259,40 @@ describe("the log of the page's thread being held", () => {
     stop();
   });
 
+  it("counts a frame the thread was busy for as a hold when the browser reports little or no blocking time", () => {
+    vi.useFakeTimers();
+    const { said, counted, seen, stop } = setup(["long-animation-frame"]);
+    const frame = (
+      duration: number,
+      blockingDuration: number,
+      scripts: number[],
+    ) => ({
+      entryType: "long-animation-frame",
+      startTime: 0,
+      duration,
+      blockingDuration,
+      scripts: scripts.map((ms) => ({ duration: ms })),
+    });
+    seen.report([
+      frame(60, 10, [58]),
+      frame(108, 0, [48, 48]),
+      frame(120, 0, [12]),
+    ]);
+    expect(said.map((entry) => entry.message)).toEqual([
+      "page thread held for 108 ms",
+      "frame waited 120 ms to be drawn with the page thread free",
+    ]);
+    vi.advanceTimersByTime(COUNT_EVERY_MS);
+    expect(counted.at(-1)?.context).toEqual({
+      held50: 2,
+      held100: 1,
+      held200: 0,
+      longestMs: 108,
+      waited50: 1,
+    });
+    stop();
+  });
+
   it("does nothing where the browser reports neither, and stops when asked", () => {
     const none = setup(["paint"]);
     expect(none.seen.observed).toEqual([]);

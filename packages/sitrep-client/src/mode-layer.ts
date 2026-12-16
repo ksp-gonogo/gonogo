@@ -630,9 +630,10 @@ function finishModeLayer(
   built: ReturnType<typeof buildFullHistory>,
   world?: LiveWorld,
 ): TelemetryOverlay {
-  const { topics, runsOf } = plan;
+  /* Taken out of the plan, because what the store keeps here would otherwise keep every frame it was filled from. */
+  const { topics, runsOf, setRuns } = plan;
   runSetters.set(built.store, (next) => {
-    plan.setRuns(next);
+    setRuns(next);
     /* A new frame tells every reader of the store to read again, which is how a chart shading the bands learns they changed. */
     built.store.beginFrame();
   });
