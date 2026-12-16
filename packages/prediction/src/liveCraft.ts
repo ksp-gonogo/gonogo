@@ -5,6 +5,7 @@ import type { AeroPartState } from "./providers";
 import type {
   CraftPart,
   ParachuteMark,
+  PredictedModules,
   PredictedStageDv,
   PredictionCraft,
   StageMark,
@@ -79,6 +80,9 @@ export class LiveCraft {
 
   /* The mass properties as last worked out, until a part leaves or the amount of a resource with mass changes. */
   private massKept: MassProperties | undefined;
+
+  /* The engines' and parachutes' states as last answered, with what they came to. */
+  private modulesKept: { key: string; modules: PredictedModules } | undefined;
 
   /* Stores the models declare that no part carries, by resource. */
   private readonly stores = new Map<
@@ -645,6 +649,33 @@ export class LiveCraft {
       });
     }
     return out;
+  }
+
+  /** The state of each engine and parachute still on the craft: the same object as the last time while nothing about them changed. */
+  modules(): PredictedModules {
+    const engines: Record<string, PredictedModules["engines"][string]> = {};
+    const parachutes: Record<string, ChuteState> = {};
+    let key = "";
+    for (const l of this.parts) {
+      if (!l.attached) continue;
+      const { id } = l.part;
+      if (l.part.engine) {
+        engines[id] =
+          !l.lit || this.held.has(id)
+            ? "inactive"
+            : this.flamedOut(l)
+              ? "flamed-out"
+              : "active";
+        key += `${id}:${engines[id]};`;
+      }
+      if (l.spec) {
+        parachutes[id] = l.chute;
+        key += `${id}:${l.chute};`;
+      }
+    }
+    if (this.modulesKept?.key !== key)
+      this.modulesKept = { key, modules: { engines, parachutes } };
+    return this.modulesKept.modules;
   }
 
   /** Units of each resource in each part still on the craft that holds any, by part id and resource name. */

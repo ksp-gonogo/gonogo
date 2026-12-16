@@ -188,6 +188,8 @@ namespace Gonogo.KSP
             GameEvents.onEditorUndo.Add(OnUndo);
             GameEvents.onEditorRedo.Add(OnRedo);
             GameEvents.StageManager.OnGUIStageSequenceModified.Add(OnStageSequenceModified);
+            /* The game works out ΔV over several frames after an edit and its ready flag stays up meanwhile, so this event is what says the figures are the edited craft's. */
+            GameEvents.onDeltaVCalcsCompleted.Add(OnDeltaVCalculated);
         }
 
         private void OnShipModified(ShipConstruct ship) => _sampler?.EditEvent("onEditorShipModified");
@@ -199,6 +201,8 @@ namespace Gonogo.KSP
         private void OnCrewModified(VesselCrewManifest manifest) => _sampler?.EditEvent("onEditorShipCrewModified");
 
         private void OnRestart() => _sampler?.EditEvent("onEditorRestart");
+
+        private void OnDeltaVCalculated() => _sampler?.DeltaVCalculated();
 
         private void OnStageSequenceModified() => _sampler?.EditEvent("OnGUIStageSequenceModified");
 

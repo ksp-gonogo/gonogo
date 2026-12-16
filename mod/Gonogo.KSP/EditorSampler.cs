@@ -118,6 +118,9 @@ namespace Gonogo.KSP
             _revision.EditEvent(_floor.Clock);
         }
 
+        /// <summary>The game finished working out the craft's ΔV, so a craft read before that is read again for the new figures.</summary>
+        public void DeltaVCalculated() => _revision.DeltaVCalculated();
+
         /// <summary>
         /// MAIN-THREAD: a sample to publish, or null when nothing is due. The
         /// sample with no craft is returned once, on the tick the editor is left.
@@ -195,8 +198,13 @@ namespace Gonogo.KSP
             _builtName = name;
             if (_held != null && SameCraft(read, _held))
             {
+                var edited = _revision.Dirty;
                 _revision.Unchanged();
-                NoteUnchanged();
+                if (edited)
+                {
+                    NoteUnchanged();
+                }
+
                 return Told(siteChanged ? LaunchOnly(ut, site) : null, isSubscribed) ?? Retell(ut, isSubscribed);
             }
 

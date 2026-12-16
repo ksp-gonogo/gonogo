@@ -31,6 +31,9 @@ namespace Gonogo.KSP.Tests
             /* A read after an edit differs from the one before it unless this is cleared, as an edit that changed nothing reads. */
             public bool EditsChangeTheCraft = true;
 
+            /* The thrust of the craft's first stage as the game's ΔV simulation last worked it out. */
+            public double StageThrust = 162.9;
+
             /* The kerbals' weight by the id of the part they sit in. When set, the craft is read as a pod and a tank, every list, row and array built again for each read as the game's floor builds them. */
             public Dictionary<string, double>? Crew;
 
@@ -100,7 +103,7 @@ namespace Gonogo.KSP.Tests
 
                 return new EditorRead
                 {
-                    Craft = new Dictionary<string, object?> { ["revision"] = revision, ["dvReady"] = dvReady, ["name"] = Name },
+                    Craft = new Dictionary<string, object?> { ["revision"] = revision, ["dvReady"] = dvReady, ["name"] = Name, ["thrust"] = StageThrust },
                     Parts = new Dictionary<string, object?>
                     {
                         ["revision"] = revision,
@@ -207,6 +210,39 @@ namespace Gonogo.KSP.Tests
             Assert.Equal(false, first!.Craft!["dvReady"]);
             Assert.Equal(true, second!.Craft!["dvReady"]);
             Assert.Equal(first.Craft["revision"], second.Craft["revision"]);
+        }
+
+        [Fact]
+        public void FiguresWorkedOutAfterTheCraftWasReadArePublishedAtTheSameRevision()
+        {
+            var (floor, sampler) = Opened();
+            Settle(floor, sampler, 1);
+
+            /* The game's simulation stays ready through an edit and gives the old craft's figures until it has run again. */
+            sampler.EditEvent();
+            floor.Clock = 3;
+            var edited = sampler.Capture(3);
+            floor.StageThrust = 593.7;
+            sampler.DeltaVCalculated();
+            floor.Clock = 4;
+            var worked = sampler.Capture(4);
+
+            Assert.Equal(162.9, edited!.Craft!["thrust"]);
+            Assert.Equal(593.7, worked!.Craft!["thrust"]);
+            Assert.Equal(edited.Craft["revision"], worked.Craft["revision"]);
+        }
+
+        [Fact]
+        public void ASimulationThatWorksOutTheSameFiguresPublishesNothing()
+        {
+            var (floor, sampler) = Opened();
+            floor.EditsChangeTheCraft = false;
+            Settle(floor, sampler, 1);
+
+            sampler.DeltaVCalculated();
+            floor.Clock = 3;
+
+            Assert.Null(sampler.Capture(3));
         }
 
         [Fact]

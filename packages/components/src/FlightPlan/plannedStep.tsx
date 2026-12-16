@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { LaunchTwr } from "./launchTwr";
 import type { PlanPhase } from "./phases";
 import { StepDetail, StepRowFigure, useStepFigures } from "./stepDetail";
 import { StepCard } from "./steps";
@@ -37,7 +38,11 @@ export function PlannedStepCard({
         />
       }
       trail={
-        hasRowFigure ? <StepRowFigure kind={kind} phase={phase} /> : undefined
+        kind === "launch" ? (
+          <LaunchTwr phase={phase} />
+        ) : hasRowFigure ? (
+          <StepRowFigure kind={kind} phase={phase} />
+        ) : undefined
       }
     />
   );

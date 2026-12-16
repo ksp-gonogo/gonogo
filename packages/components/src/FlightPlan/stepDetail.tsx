@@ -259,10 +259,10 @@ export function readoutOf(
 
 /**
  * The compact figure a step's contribution asks for at the end of its row: a
- * label, one figure of the step and a small trend, such as thrust-to-weight on
- * Launch. Shown whether or not the step is opened. Draws nothing for a step
- * with no such figure. Until a prediction places the step, the label stands
- * with the null token in the figure's place, so the row keeps its shape.
+ * label, one figure of the step and a small trend. Shown whether or not the
+ * step is opened. Draws nothing for a step with no such figure. Until a
+ * prediction places the step, the label stands with the null token in the
+ * figure's place, so the row keeps its shape.
  */
 export function StepRowFigure({
   kind,
@@ -293,21 +293,45 @@ export function StepRowFigure({
       )
     : undefined;
   return (
+    <RowFigure
+      label={entry.row.label}
+      text={text}
+      trend={samples?.y}
+      feeds={feeds}
+    />
+  );
+}
+
+/**
+ * A label, one figure and a small trend, as a step's row ends in. The null
+ * token stands in place of a figure that is absent, and the trend is drawn only
+ * where there is more than one point of it. `feeds` is the invisible readers
+ * the trend needs.
+ */
+export function RowFigure({
+  label,
+  text,
+  trend,
+  feeds,
+}: {
+  label: string;
+  text: string | undefined;
+  trend: readonly number[] | undefined;
+  feeds: ReactNode;
+}) {
+  const points = trend?.filter(Number.isFinite) ?? [];
+  return (
     <span
       style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
       data-step-row-figure=""
     >
       {feeds}
       <Text size="xs" level="muted">
-        {entry.row.label}
+        {label}
       </Text>
       <Text size="sm">{text ?? NULL_DISPLAY}</Text>
-      {samples && samples.y.length > 1 ? (
-        <Sparkline
-          values={samples.y.filter(Number.isFinite)}
-          width={ROW_TREND.w}
-          height={ROW_TREND.h}
-        />
+      {points.length > 1 ? (
+        <Sparkline values={points} width={ROW_TREND.w} height={ROW_TREND.h} />
       ) : null}
     </span>
   );
