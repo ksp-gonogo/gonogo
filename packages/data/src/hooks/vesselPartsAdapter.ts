@@ -250,8 +250,9 @@ function deriveModuleState(m: PartModuleState): PartStateModule {
 
 /**
  * A `vessel.parts` row as a reading may carry it. A predicted flight's rows
- * have no `moduleStates`: once the flight begins, only the game knows which
- * gear is down or which engine has flamed out.
+ * have `moduleStates` only for an engine or a parachute, which are what the
+ * prediction flies: once the flight begins, only the game knows which gear is
+ * down.
  */
 type PartRow = Omit<VesselPart, "moduleStates"> &
   Partial<Pick<VesselPart, "moduleStates">>;

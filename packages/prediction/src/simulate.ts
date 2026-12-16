@@ -2399,6 +2399,7 @@ async function flyOnce(
           angleOfAttack: signedAngle,
         },
         structure: { currentStage: live.stage, partCount: live.partCount },
+        modules: live.modules(),
         ...(heating?.figures ? { thermal: heating.figures } : {}),
         resources: live.resourceTotals(),
         tanks: live.tanks(),

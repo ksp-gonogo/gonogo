@@ -206,17 +206,41 @@ describe("one flight read by the live run and by Planning", () => {
     expect(fuel.max).toBeGreaterThanOrEqual(fuel.current);
   });
 
-  it("re-sends a part in flight without the temperatures and module states the editor read", async () => {
-    const { frames } = await flown();
+  it("re-sends a part in flight without the temperatures the editor read, and with the module states the run gives it in place of the editor's", async () => {
+    const { run, frames } = await flown();
     const parts = frames.filter(
       (f) => f.topic === "vessel.parts" && f.meta.validAt > 0,
     );
     expect(parts.length).toBeGreaterThan(0);
-    for (const frame of parts)
-      for (const part of (frame.payload as { parts: object[] }).parts) {
+    const engineStates = new Set<string>();
+    for (const frame of parts) {
+      const at = frame.meta.validAt;
+      const modules = run.samples.filter((s) => s.t <= at).at(-1)?.modules;
+      const sent = frame.payload as {
+        parts: {
+          id: string;
+          moduleStates?: { type: string; state: string }[];
+        }[];
+      };
+      for (const part of sent.parts) {
         expect(part).not.toHaveProperty("currentTemp");
         expect(part).not.toHaveProperty("skinTemp");
-        expect(part).not.toHaveProperty("moduleStates");
+        const engine = modules?.engines[part.id];
+        const parachute = modules?.parachutes[part.id];
+        const types = [
+          ...(engine ? ["engine"] : []),
+          ...(parachute ? ["parachute"] : []),
+        ];
+        expect(
+          part.moduleStates?.map((m) => m.type),
+          `${part.id} at ${at}`,
+        ).toEqual(types.length > 0 ? types : undefined);
+        if (!engine) continue;
+        const state = engine === "inactive" ? "inactive" : "active";
+        expect(part.moduleStates?.[0].state, `${part.id} at ${at}`).toBe(state);
+        engineStates.add(state);
       }
+    }
+    expect([...engineStates].sort()).toEqual(["active", "inactive"]);
   });
 });

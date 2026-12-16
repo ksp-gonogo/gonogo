@@ -59,6 +59,9 @@ namespace Sitrep.Host
             Republish = true;
         }
 
+        /// <summary>The game finished working out the craft's ΔV, which can come after the craft was read with the figures from before the edit: it is published again at the same revision.</summary>
+        public void DeltaVCalculated() => Republish = true;
+
         /// <summary>The editor opened: the craft on the floor is new to every reader.</summary>
         public void Entered(double now)
         {

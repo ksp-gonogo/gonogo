@@ -1,6 +1,7 @@
 import {
   actionGroupOf,
   type PlanStep,
+  type PredictedModules,
   type PredictedSample,
   type PredictionRun,
 } from "@ksp-gonogo/prediction";
@@ -10,6 +11,7 @@ import {
   type EditorParts,
   isValue,
   type ManeuverNode,
+  type PartModuleState,
   PropagationHorizonKind,
   Situation,
   type TopicId,
@@ -57,7 +59,7 @@ const PARTS_EVERY = 5;
 const COAST_PARTS_EVERY = 60;
 /** Most samples a flight is sent whole with; a longer one has its coasts in vacuum sent this many times at most. */
 const COAST_FRAMES = 4_000;
-/** Most characters of `vessel.parts` frames a flight is sent with, whatever its length and however many parts the craft has. A stage firing is sent on top of it. */
+/** Most characters of `vessel.parts` frames a flight is sent with, whatever its length and however many parts the craft has. A stage firing, and an engine or a parachute changing state, are sent on top of it. */
 const PARTS_CHARS = 6_000_000;
 
 /*
@@ -122,6 +124,42 @@ const predicted = <Topic extends PredictedTopic>(
   wireFields(topic, instant) as Partial<
     WireOf<NonNullable<TopicPayload<Topic>>>
   >;
+
+/** The states of a part's engine and parachute as `vessel.parts` carries them, or nothing for a part with neither. */
+function moduleStatesOf(
+  id: string,
+  modules: PredictedModules | undefined,
+): { moduleStates?: WireOf<PartModuleState>[] } {
+  const engine = modules?.engines[id];
+  const parachute = modules?.parachutes[id];
+  const states = [
+    ...(engine
+      ? [
+          {
+            type: "engine",
+            state: engine === "inactive" ? "inactive" : "active",
+            tracking: null,
+            flameout: engine === "flamed-out" ? true : null,
+          },
+        ]
+      : []),
+    ...(parachute
+      ? [
+          {
+            type: "parachute",
+            /* The wire has one state for a canopy that is out, reefed or full. */
+            state:
+              parachute === "semi-deployed" || parachute === "deployed"
+                ? "extended"
+                : parachute,
+            tracking: null,
+            flameout: null,
+          },
+        ]
+      : []),
+  ];
+  return states.length > 0 ? { moduleStates: states } : {};
+}
 
 /** A part's row without the readings a predicted flight has no figure for: its temperatures and the states of its modules are the editor's, true only before the flight begins. */
 function predictedOf<
@@ -448,11 +486,13 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
   /*
    * The craft's parts follow the flight: a part a stage dropped is gone from
    * then on, and each tank holds what the model has left in it. The rows are
-   * large, so they are sent again when a stage fires and every few seconds.
+   * large, so they are sent again when a stage fires, when an engine or a
+   * parachute changes state, and every few seconds.
    */
   const gone = new Set<string>();
   let dropped = 0;
   let partsAt = 0;
+  let modulesSent: PredictedModules | undefined;
   /* What each part makes or draws of the models' resources, as of the last entry of the series at or before a time. */
   const series = run.resources ?? [];
   let seriesAt = 0;
@@ -462,7 +502,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     return series[seriesAt]?.t <= t ? series[seriesAt].parts : undefined;
   };
   const partsNow = (
-    s: Pick<PredictedSample, "t" | "tanks" | "thermal">,
+    s: Pick<PredictedSample, "t" | "tanks" | "thermal" | "modules">,
     every = PARTS_EVERY,
   ) => {
     const fired = run.stages.filter((m) => m.t <= s.t);
@@ -470,8 +510,10 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
       for (const id of mark.dropped) gone.add(id);
     const staged = fired.length > dropped;
     dropped = fired.length;
-    if (!staged && s.t - partsAt < every) return;
+    const changed = s.modules !== modulesSent;
+    if (!staged && !changed && s.t - partsAt < every) return;
     partsAt = s.t;
+    modulesSent = s.modules;
     const flows = flowsAt(s.t);
     const survivors = rows
       .filter((row) => !gone.has(row.part.id))
@@ -480,13 +522,16 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
         const flow = flows?.[part.id];
         const heat = s.thermal?.parts[part.id];
         /* A part the run heats carries the temperatures the run gives it, in place of the editor's. */
-        const row = heat
-          ? {
-              ...predictedOf(wire),
-              currentTemp: heat.temperature,
-              skinTemp: heat.skinTemperature,
-            }
-          : predictedOf(wire);
+        const row = {
+          ...predictedOf(wire),
+          ...moduleStatesOf(part.id, s.modules),
+          ...(heat
+            ? {
+                currentTemp: heat.temperature,
+                skinTemp: heat.skinTemperature,
+              }
+            : {}),
+        };
         const lost = (name: string) =>
           (unknownFrom.get(name) ?? Number.POSITIVE_INFINITY) <= s.t;
         if (!held && !flow && !Object.keys(part.resources ?? {}).some(lost))
@@ -629,11 +674,17 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
         state: (firedAt.get(n) ?? Number.POSITIVE_INFINITY) <= s.t,
       })),
     });
-    /* The ascending node is stated on the game's axes, where the bodies are placed. */
-    const instant =
-      flown.lan === undefined
-        ? flown
-        : { ...flown, lan: (((flown.lan + axesTurn) % 360) + 360) % 360 };
+    const instant = {
+      ...flown,
+      /* The ascending node is stated on the game's axes, where the bodies are placed. */
+      ...(flown.lan === undefined
+        ? {}
+        : { lan: (((flown.lan + axesTurn) % 360) + 360) % 360 }),
+      /* The sample at the first firing has that stage fired already, and a craft before launch has yet to fire it. */
+      ...(situation === Situation.PreLaunch && stages > 0
+        ? { currentStage: run.stages[0].stage + 1 }
+        : {}),
+    };
     emit("vessel.flight", s.t, predicted("vessel.flight", instant));
     /* The patches and the horizon are the game's own propagation, which a predicted flight has none of: one path, good as far as it was flown. */
     const { encounter: _none, ...orbit } = predicted("vessel.orbit", instant);
@@ -686,7 +737,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
       }),
     );
     partsNow(
-      { t: p.t, tanks, thermal: end.thermal },
+      { t: p.t, tanks, thermal: end.thermal, modules: end.modules },
       p === after[after.length - 1]
         ? 0
         : Math.max(COAST_PARTS_EVERY, quietPartsEvery),
