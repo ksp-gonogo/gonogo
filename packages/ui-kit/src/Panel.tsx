@@ -698,14 +698,6 @@ const SCROLL_GLOW_TAPER = "32px";
  */
 const SCROLL_CLEAR_OF_GLOW = `scroll-padding-block: ${SCROLL_GLOW_REACH};`;
 
-/*
- * The panel's own surface, painted again by a scroller that sits straight on
- * it. Nothing looks different, but on a screen with one pixel per CSS pixel
- * Chrome scrolls a box on the compositor only when it has an opaque background
- * of its own, and otherwise repaints it on the page thread for every frame.
- */
-const PANEL_SCROLLER_SURFACE = "background: var(--color-surface-panel);";
-
 /**
  * A panel body is the default density tier, and re-declares both steppable gap
  * names so a panel nested inside a compact `Card` does not inherit the card's
@@ -735,7 +727,6 @@ const PanelBody__Box = styled.div<{
   padding-left: var(--panel-body-gutter);
   /* Body is the scroller, so the inset sits inside the scrolling box and never clips overflow. */
   overflow: auto;
-  ${PANEL_SCROLLER_SURFACE}
   ${SCROLL_CLEAR_OF_GLOW}
   ${focusRingInset}
   /* The glow shows scroll state, so the native bar is hidden. */
@@ -1495,7 +1486,6 @@ export function PanelSplit({
 const PanelSidebar__Scroll = styled(ScrollArea)`
   /* Longhands, because jsdom drops a shorthand made of var() calls. */
   & > [data-scroll-area-inner] {
-    ${PANEL_SCROLLER_SURFACE}
     padding-top: var(--inset-panel-top);
     padding-right: var(--gutter-panel);
     padding-bottom: var(--inset-panel-bottom);
