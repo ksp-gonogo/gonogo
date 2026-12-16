@@ -2226,6 +2226,7 @@
       "maxPoints": "count",
       "mu": "m³/s²",
       "spacing": "enum",
+      "stretches": "count",
       "toUt": "ut",
       "ut": "ut",
       "vx": "m/s",

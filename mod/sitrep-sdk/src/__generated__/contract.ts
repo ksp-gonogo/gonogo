@@ -9081,6 +9081,16 @@ export interface StateSeed
 	*/
 	lastPoint?: Value<"count"> | null;
 	/**
+	* Several stretches of the path's points to return, as the first and the last
+	* point of each stretch in turn, counted as `StateSeed.firstPoint` is. The
+	* stretches are in rising order and share no point. Their points come back one
+	* stretch after another in a single path, and a path that ends sooner leaves
+	* off the points past its end. Null returns what `StateSeed.firstPoint` and
+	* `StateSeed.lastPoint` name, which are ignored when this is given. Useful for
+	* reading a path in several places without sending its state once for each.
+	*/
+	stretches?: Value<"count">[] | null;
+	/**
 	* The engines' force over the path, one window after another, each held
 	* constant from its own start. Null, or empty, is a coast. The path ends where
 	* `StateSeed.toUt` says, which for a burn is where its last window ends.
