@@ -2398,6 +2398,8 @@ function newRound(of: RoundOf) {
     return alone;
   };
   const tracks = new WeakMap<FramedRun, ModeRun["samples"]>();
+  /* To the centimetre and the millisecond: a batch of runs goes to every station as text, and a path drawn on a map shows nothing finer. */
+  const rounded = (n: number, places: number) => Number(n.toFixed(places));
   const trackOf = (run: FramedRun) => {
     const had = tracks.get(run);
     if (had) return had;
@@ -2408,11 +2410,11 @@ function newRound(of: RoundOf) {
         : [
             {
               topic: "vessel.flight",
-              validAt: of.baseUt + p.t,
+              validAt: rounded(of.baseUt + p.t, 3),
               payload: {
-                latitude: p.latitude,
-                longitude: p.longitude,
-                altitudeAsl: p.altitude,
+                latitude: rounded(p.latitude, 7),
+                longitude: rounded(p.longitude, 7),
+                altitudeAsl: rounded(p.altitude, 2),
               },
             },
           ],
