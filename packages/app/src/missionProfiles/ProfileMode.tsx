@@ -23,15 +23,23 @@ export function ProfileMode() {
     () => svc.getCurrent(),
   );
   const { scene, seat } = useGameContext();
-  const mode = useModes()
-    .filter(enteredByScreen)
-    .find((m) => m.screenEntry.layout && m.id === current?.entersMode);
+  const modes = useModes().filter(enteredByScreen);
+  const mode = modes.find(
+    (m) => m.screenEntry.layout && m.id === current?.entersMode,
+  );
   const inMode = useScreenMode()?.mode === mode?.id;
   const wanted = mode !== undefined && enterableBy(mode, scene, seat);
   const id = current?.id;
   // biome-ignore lint/correctness/useExhaustiveDependencies: entered once per layout and arrival in the scene, not again when the operator leaves the mode
   useEffect(() => {
-    if (wanted && mode && !inMode) enterModeHere(mode);
+    if (!wanted || !mode || inMode) return;
+    /*
+     * A scene change can switch the layout in an effect that ran just before
+     * this one, so the layout rendered with may already be gone: the mode is
+     * entered only if the layout now showing still names it.
+     */
+    if (svc.getCurrent()?.entersMode !== mode.id) return;
+    enterModeHere(mode);
   }, [wanted, id, scene]);
   return null;
 }
