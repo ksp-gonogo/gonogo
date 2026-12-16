@@ -2266,6 +2266,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     maxPoints: "count",
     mu: "m³/s²",
     spacing: "enum",
+    stretches: "count",
     toUt: "ut",
     ut: "ut",
     vx: "m/s",
