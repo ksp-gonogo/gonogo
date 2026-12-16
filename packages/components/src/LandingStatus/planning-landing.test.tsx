@@ -73,7 +73,7 @@ const flightAt = (t: number, altitudeAsl: number, surfaceSpeed: number) => ({
 });
 
 /** A flight that goes up and comes down, as the prediction's runs carry it. */
-const downRun = (run: number, speed: number, touchdownLimit?: number) => ({
+const downRun = (run: number, speed: number) => ({
   run,
   weight: run === 0 ? 0 : 1,
   draws: {},
@@ -87,7 +87,6 @@ const downRun = (run: number, speed: number, touchdownLimit?: number) => ({
     latitude: -0.1,
     longitude: -74,
     speed,
-    ...(touchdownLimit === undefined ? {} : { touchdownLimit }),
   },
   steps: [],
   events: [],
@@ -98,7 +97,7 @@ const downRun = (run: number, speed: number, touchdownLimit?: number) => ({
 const answering: NonNullable<Parameters<typeof setPredictionClient>[0]> = {
   predict: async ({ onPartial }) => {
     const prediction = {
-      runs: [downRun(0, 7, 5), downRun(1, 6), downRun(2, 9)],
+      runs: [downRun(0, 7), downRun(1, 6), downRun(2, 9)],
       centre: 0,
       planned: 3,
       aeroModel: "stock",
@@ -298,7 +297,6 @@ describe("LandingStatus in planning mode", () => {
       "Longitude",
       "Time",
       "Speed",
-      "Craft limit",
       "Runs landing",
       "Speed spread",
     ]) {

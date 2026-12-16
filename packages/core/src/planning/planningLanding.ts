@@ -16,8 +16,6 @@ export interface Touchdown {
   t: number;
   /** Speed over the ground at touchdown, in m/s. */
   speed: number;
-  /** The speed in m/s the craft survives touching down at, the smallest crash tolerance of the parts that meet the ground first. Absent when the run did not work it out. */
-  limit?: number;
 }
 
 /**
@@ -148,9 +146,6 @@ export function summariseLanding(
             longitude: end.longitude,
             t: sinceLiftOff(reading, end.t),
             speed: end.speed,
-            ...(end.touchdownLimit === undefined
-              ? {}
-              : { limit: end.touchdownLimit }),
           }
         : undefined,
     ...(end.kind === "resting"

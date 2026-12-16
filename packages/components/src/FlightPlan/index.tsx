@@ -388,7 +388,7 @@ function DvFigures({
   return (
     <DataLineGroup>
       <DataLine label="Need">{wholeFigure(scored.need)}</DataLine>
-      <DataLine label="Left in vacuum">{wholeFigure(scored.left)}</DataLine>
+      <DataLine label="Left">{wholeFigure(scored.left)}</DataLine>
       <DataLine label="Margin" tone={short ? "nogo" : undefined}>
         {signed(scored.margin)}
       </DataLine>
