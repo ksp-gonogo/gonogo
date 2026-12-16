@@ -386,6 +386,23 @@ namespace Gonogo.KSP
             };
         }
 
+        private static readonly Dictionary<Part.DragModel, string> DragModelNames = NamesOfDragModels();
+
+        private static Dictionary<Part.DragModel, string> NamesOfDragModels()
+        {
+            var names = new Dictionary<Part.DragModel, string>();
+            foreach (Part.DragModel model in Enum.GetValues(typeof(Part.DragModel)))
+            {
+                names[model] = model.ToString().ToLowerInvariant();
+            }
+
+            return names;
+        }
+
+        /// <summary>The drag model's name in lower case, as <see cref="DragCubeBlend"/> takes it, without the cost of naming it again each read.</summary>
+        internal static string DragModelName(Part.DragModel model) =>
+            DragModelNames.TryGetValue(model, out var name) ? name : model.ToString().ToLowerInvariant();
+
         /* A part in the editor has every cube at weight 1, so the cubes its modules own are set to the pad state; a part in flight keeps the weights the game holds. */
         /* The game fills DragCubes.Weighted* once a part is in flight, so in the editor the blend is made from the cube list the way the game makes it. A procedural part has no list: the game renders its cube, which is asked for here and left out if the editor cannot give it. */
         private static DragFigure DragFigureOf(Part part, bool atRest)
@@ -406,7 +423,7 @@ namespace Gonogo.KSP
                 list.Add(new WeightedCube(weight, cube.Area, cube.Drag, cube.Depth, Axes(cube.Center), Axes(cube.Size)));
             }
 
-            return DragCubeBlend.Resolve(part.dragModel.ToString().ToLowerInvariant(), cubes.None, cubes.Procedural, list, () => RenderedCube(cubes));
+            return DragCubeBlend.Resolve(DragModelName(part.dragModel), cubes.None, cubes.Procedural, list, () => RenderedCube(cubes));
         }
 
         private static BlendedCube? RenderedCube(DragCubeList cubes)
