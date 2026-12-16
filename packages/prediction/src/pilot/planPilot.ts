@@ -219,7 +219,8 @@ type Beyond =
       size: number;
       /** The run time the craft has turned to the burn by, and the burn starts. */
       start: number;
-      throttle: number;
+      /** Worked out afresh from the engine lit when absent, as after the pilot stages in the middle of the burn. */
+      throttle?: number;
       cutDueAt?: number;
     })
   | { kind: "coasting"; plan: TransferPlan }
@@ -282,6 +283,10 @@ function horizon(s: PilotState, hand: HandSlack): PilotCommand["attitude"] {
     pitch: pitch + hand.pitchError,
   };
 }
+
+/** The throttle a correction of `size` m/s is flown at with the engine lit. */
+const correctionThrottle = (s: PilotState, size: number): number =>
+  Math.min(1, (size * s.mass) / (s.availableThrust * CORRECTION_LENGTH));
 
 /** The command on a coast to a burn that starts at `start`: nothing steers the craft until it is time to turn it to `attitude`. */
 function awaitBurn(
@@ -1500,6 +1505,16 @@ class PlanRun implements PilotRun, HearsTouchdown {
     return 1;
   }
 
+  /** True while no engine is lit and a stage the pilot may fire lights one. */
+  private engineToLight(s: PilotState): boolean {
+    return (
+      s.availableThrust <= 0 &&
+      s.stage > 0 &&
+      s.enginesAhead &&
+      !heldAlongside(s)
+    );
+  }
+
   /** The throttle that ends a burn with `remaining` m/s still to go gently, easing down over its last second. */
   private eased(s: PilotState, remaining: number): number {
     const accel = s.availableThrust / Math.max(s.mass, 1e-9);
@@ -1691,6 +1706,9 @@ class PlanRun implements PilotRun, HearsTouchdown {
     const lookAhead = (plan: TransferPlan) => 2 * (plan.arrivalAt - plan.at);
     if (b.kind === "settling") {
       if (s.t < b.until) return { throttle: 0, holdFor: b.until - s.t };
+      /* A stage that ran dry as the last burn ended leaves nothing lit to correct the path with. */
+      if (this.engineToLight(s))
+        return { throttle: 0, stage: this.spentStage(s) };
       const here = { pos: s.position, vel: s.velocity };
       /*
        * A path that meets the target out of its plane, as one from a parking
@@ -1754,10 +1772,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
             direction: scale(vector, 1 / size),
             size,
             start: s.t + TURN,
-            throttle: Math.min(
-              1,
-              (size * s.mass) / (s.availableThrust * CORRECTION_LENGTH),
-            ),
+            throttle: correctionThrottle(s, size),
           };
           return this.onward(s);
         }
@@ -1812,10 +1827,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
         direction: scale(normalize(s.velocity), Math.sign(dv)),
         size: Math.abs(dv),
         start: s.t + TURN,
-        throttle: Math.min(
-          1,
-          (Math.abs(dv) * s.mass) / (s.availableThrust * CORRECTION_LENGTH),
-        ),
+        throttle: correctionThrottle(s, Math.abs(dv)),
       };
       return this.onward(s);
     }
@@ -1833,10 +1845,15 @@ class PlanRun implements PilotRun, HearsTouchdown {
       const given = dot(sub(s.velocity, coasted.vel), b.direction);
       const [cut, since] = this.cutDue(s, given >= b.size, b.cutDueAt);
       b.cutDueAt = since;
+      if (!cut && this.engineToLight(s)) {
+        b.throttle = undefined;
+        return { throttle: 0, attitude, stage: this.spentStage(s) };
+      }
       if (cut || s.availableThrust <= 0) {
         this.beyond = { kind: "settling", plan: b.plan, until: s.t + SETTLE };
         return this.onward(s);
       }
+      b.throttle ??= correctionThrottle(s, b.size - given);
       if (since === undefined)
         b.throttle = Math.min(b.throttle, this.eased(s, b.size - given));
       return { throttle: b.throttle, attitude };
