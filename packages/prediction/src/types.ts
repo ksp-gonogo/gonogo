@@ -652,8 +652,6 @@ export interface PredictedSample {
     angleOfAttack: number | null;
   };
   structure: { currentStage: number; partCount: number };
-  /** What each engine and parachute still on the craft is doing. One object stands for every sample in a row it is true of. */
-  modules?: PredictedModules;
   /** Units of each resource on the craft, and how many it could hold, by resource name. */
   resources: Readonly<Record<string, { current: number; max: number }>>;
   /** Units of each resource in each part still on the craft that holds any, by part id and resource name. A part that has left the craft is not listed. */
@@ -664,16 +662,6 @@ export interface PredictedSample {
   };
   /** The craft's temperatures. Absent when the run predicts no heating. */
   thermal?: PredictedThermal;
-}
-
-/** The state of a craft's engines and parachutes at one moment, by part id. */
-export interface PredictedModules {
-  /** An engine is inactive until its stage fires, and flamed out once its stage has fired and it has no propellant to draw. */
-  engines: Readonly<Record<string, "inactive" | "active" | "flamed-out">>;
-  /** A parachute is armed once its stage fires, and waits there for the air and height it opens in. */
-  parachutes: Readonly<
-    Record<string, "stowed" | "armed" | "semi-deployed" | "deployed">
-  >;
 }
 
 /** The temperatures of a craft's parts at one moment, in kelvin. */
@@ -828,8 +816,6 @@ export interface RunStep {
   dvLeft?: number;
   /** The Δv in vacuum, in m/s, the run used between the step before and this one, or from the start for the first. Absent when the run did not reach the step. */
   dvUsed?: number;
-  /** The Δv in vacuum, in m/s, the craft lost over the step with stages it dropped still holding propellant, after a landing's burn was over. Absent where it dropped none. */
-  dvDropped?: number;
 }
 
 /** Something a pilot did during a run, at the time it did it. */

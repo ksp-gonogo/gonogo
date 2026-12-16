@@ -227,7 +227,7 @@ describe("mesh-centre offset frame", () => {
     expect(first.lat).toBeCloseTo(-0.033157, 9);
     expect(first.depth).toBeCloseTo(0, 9);
     expect(turned.lat).toBeCloseTo(-0.033157 * Math.SQRT1_2, 9);
-    expect(turned.depth).toBeCloseTo(-0.033157 * Math.SQRT1_2, 9);
+    expect(turned.depth).toBeCloseTo(0.033157 * Math.SQRT1_2, 9);
   });
 
   // The identity rotation leaves an axially-mounted part exactly where it was.
@@ -289,7 +289,7 @@ describe("mesh-centre offset frame", () => {
     );
     expect(p.lat).toBeCloseTo(1.1, 9);
     expect(p.axial).toBeCloseTo(2.2, 9);
-    expect(p.depth).toBeCloseTo(-3.3, 9);
+    expect(p.depth).toBeCloseTo(3.3, 9);
   });
 });
 

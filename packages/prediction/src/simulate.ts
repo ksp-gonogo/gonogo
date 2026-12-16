@@ -1097,24 +1097,7 @@ async function flyOnce(
   };
   const dvLeftAt = new Map<string, number>();
   const dvUsedAt = new Map<string, number>();
-  /* Steps that landed under parachutes. What the craft lost over one after its burn is propellant that went with a dropped stage, which is not Δv the step used. */
-  const underParachutes = new Set<string>();
-  const dvDroppedAt = new Map<string, number>();
-  /* What the craft had left as the burn down to the parachutes ended, read from the craft then: a stage may be dropped in the same moment, and a drawn run keeps no samples to read it from later. */
-  let landingBurn: { endedAt: number; left: number } | undefined;
-  const noteLandingBurn = () => {
-    let endedAt: number | undefined;
-    for (const within of runsWithin(run))
-      endedAt ??= (within as Partial<HearsTouchdown>).landingBurnEndedAt;
-    if (endedAt === undefined) {
-      landingBurn = undefined;
-      return;
-    }
-    if (endedAt <= t && landingBurn?.endedAt !== endedAt)
-      landingBurn = { endedAt, left: dvTotal() };
-  };
   const noteReached = (final = false) => {
-    noteLandingBurn();
     for (const id of [...dvLeftAt.keys()])
       if (!run.reached.has(id)) {
         dvLeftAt.delete(id);
@@ -1128,11 +1111,7 @@ async function flyOnce(
       const left = at >= t ? dvTotal() : dvAt(at);
       const before = Math.min(dvStart, ...dvLeftAt.values());
       dvLeftAt.set(id, left);
-      const burned = underParachutes.has(id)
-        ? (landingBurn?.left ?? before)
-        : left;
-      dvUsedAt.set(id, Math.max(0, before - burned));
-      if (burned > left) dvDroppedAt.set(id, burned - left);
+      dvUsedAt.set(id, Math.max(0, before - left));
     }
   };
   const point = (time: number, at: ReturnType<typeof geo>): TrackPoint =>
@@ -2420,7 +2399,6 @@ async function flyOnce(
           angleOfAttack: signedAngle,
         },
         structure: { currentStage: live.stage, partCount: live.partCount },
-        modules: live.modules(),
         ...(heating?.figures ? { thermal: heating.figures } : {}),
         resources: live.resourceTotals(),
         tanks: live.tanks(),
@@ -3082,14 +3060,12 @@ async function flyOnce(
   /* The arrival's event is where the craft would pass its periapsis on the path it came in on, if the run got that far. The Timeline leaves it unmarked: entering the sphere is the change it marks. */
   const impacted = outcome?.kind === "impact";
   if (outcome?.kind === "impact" && outcome.body === undefined)
-    for (const within of runsWithin(run)) {
-      const landed = (within as Partial<HearsTouchdown>).touchedDown?.(
+    for (const within of runsWithin(run))
+      (within as Partial<HearsTouchdown>).touchedDown?.(
         outcome.t,
         outcome.speed,
         outcome.touchdownLimit,
       );
-      if (landed !== undefined) underParachutes.add(landed);
-    }
   if (impacted) burnFlown = undefined;
   if (!impacted && burnFlown) await endBurn(t);
   if (arrival && arrival.t <= t)
@@ -3458,9 +3434,6 @@ async function flyOnce(
         ...orbitBeforeOf(step.id),
         ...(dvLeftAt.has(step.id)
           ? { dvLeft: dvLeftAt.get(step.id), dvUsed: dvUsedAt.get(step.id) }
-          : {}),
-        ...(dvDroppedAt.has(step.id)
-          ? { dvDropped: dvDroppedAt.get(step.id) }
           : {}),
       };
     }),

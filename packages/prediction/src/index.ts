@@ -176,7 +176,6 @@ export type {
   PilotEvent,
   PlanStep,
   PlanTrigger,
-  PredictedModules,
   PredictedSample,
   PredictedStageDv,
   Prediction,

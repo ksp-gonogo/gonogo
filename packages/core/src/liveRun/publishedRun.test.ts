@@ -125,9 +125,6 @@ const SAMPLE: Record<
     not: "amounts by part belong to vessel.parts, which the live run does not carry forward",
   },
   dv: { column: "dvStages" },
-  modules: {
-    not: "the states of engines and parachutes belong to vessel.parts, which the live run does not carry forward",
-  },
 };
 
 const RUN: Record<keyof PredictionRun, Published> = {

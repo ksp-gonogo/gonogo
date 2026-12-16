@@ -72,7 +72,7 @@ async function predictedPartFrames() {
 }
 
 describe("a predicted flight's vessel.parts through the parts adapter", () => {
-  it("derives every part without throwing, and names the states of its engines alone", async () => {
+  it("derives every part without throwing, and names no module state the flight cannot know", async () => {
     const frames = await predictedPartFrames();
     const inFlight = frames.slice(1);
     expect(inFlight.length).toBeGreaterThan(0);
@@ -81,18 +81,8 @@ describe("a predicted flight's vessel.parts through the parts adapter", () => {
       expect(() => deriveTopologyFromVesselParts(frame)).not.toThrow();
       expect(() => buildResourcesByFlightId(frame)).not.toThrow();
       expect(() => buildPartStateByFlightId(frame)).not.toThrow();
+      expect(buildPartStateByFlightId(frame).size).toBe(0);
     }
-
-    /* The model flies engines and parachutes, so a panel, an antenna or a leg has no state once the flight begins. */
-    const engines = (frame: VesselParts) =>
-      [...buildPartStateByFlightId(frame).values()].map((s) =>
-        s.modules.map((m) => `${m.type} ${m.state}`).join(),
-      );
-    expect(engines(inFlight[0]).sort()).toEqual([
-      "engine active",
-      "engine inactive",
-    ]);
-    expect(engines(inFlight[inFlight.length - 1])).toEqual(["engine active"]);
 
     /* The craft on the pad is the editor's, whose module states are known. */
     expect(buildPartStateByFlightId(frames[0]).size).toBe(

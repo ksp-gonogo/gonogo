@@ -1,8 +1,9 @@
 import { CORE_UPLINK_CLIENT } from "@ksp-gonogo/core";
-import type {
-  PlanFigureEntry,
-  PlanFigureSeries,
-  StepFigureEntry,
+import {
+  type PlanFigureEntry,
+  type PlanFigureSeries,
+  STANDARD_GRAVITY,
+  type StepFigureEntry,
 } from "@ksp-gonogo/sitrep-sdk";
 
 const ALTITUDE: PlanFigureSeries = {
@@ -30,6 +31,19 @@ const ORBITAL_SPEED: PlanFigureSeries = {
   id: "orbital-speed",
   label: "Orbital speed",
   source: { topic: "vessel.flight", field: "orbitalSpeed" },
+};
+const THRUST_TO_WEIGHT: PlanFigureSeries = {
+  id: "twr",
+  label: "Thrust to weight",
+  source: { topic: "vessel.propulsion", field: "availableThrust" },
+  derive: {
+    op: "ratio",
+    inputs: [
+      { topic: "vessel.propulsion", field: "availableThrust" },
+      { topic: "vessel.propulsion", field: "totalMass" },
+    ],
+    scale: 1 / STANDARD_GRAVITY,
+  },
 };
 const PROPELLANT: PlanFigureSeries = {
   id: "propellant",
@@ -89,6 +103,12 @@ const STEP_FIGURES: readonly StepFigureEntry[] = [
     subject: "speed",
     series: [ORBITAL_SPEED],
     unit: "m/s",
+  },
+  {
+    step: "launch",
+    subject: "thrust-to-weight",
+    series: [THRUST_TO_WEIGHT],
+    row: { label: "TWR", readout: "first", decimals: 2, only: true },
   },
   {
     step: "launch",

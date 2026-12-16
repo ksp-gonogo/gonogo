@@ -37,8 +37,6 @@ export interface PlanLive {
   dvLeft: Value<"m/s"> | undefined;
   /** The craft's remaining Δv in vacuum, which a plan is scored from. Its fall since lift-off is the Δv spent, whatever the air pressure did to `dvLeft`. */
   dvVacuum: Value<"m/s"> | undefined;
-  /** The number of the craft's current stage, which falls by one each time a stage fires and is 0 once none is left. */
-  stage?: number;
   /** Mission time at which each action group first changed state after the plan was applied, by group number. */
   firedAt: ReadonlyMap<number, Value<"s">>;
   /** The Δv each of the game's maneuver nodes has left to burn, as the game reckons it, by node id. A node the game gives no figure for is absent. */
@@ -248,45 +246,20 @@ function altitudeReached(
 }
 
 /**
- * The craft's stage number as the Stage step at `index` began: what `began`
- * holds for it, else one below the number the Stage step just before it began
- * at, since that step fired one stage, else the craft's stage now. `undefined`
- * for any other step, and while the craft's stage is not known.
- */
-export function stageBeganAt(
-  steps: readonly PlanStep[],
-  index: number,
-  began: ReadonlyMap<string, number>,
-  live: PlanLive,
-): number | undefined {
-  const isStage = (s: PlanStep | undefined) => s?.kind === CORE_STEPS.stage.id;
-  const step = steps[index];
-  if (!isStage(step)) return undefined;
-  const held = began.get(step.id);
-  if (held !== undefined) return held;
-  const before = steps[index - 1];
-  const fired = isStage(before) ? began.get(before.id) : undefined;
-  return fired === undefined ? live.stage : Math.max(0, fired - 1);
-}
-
-/**
  * Whether a step's own goal is reached in the live flight. `undefined` where
- * the flight cannot tell: a Stage step with the craft's stage not known or no
- * stage left to fire as it began, a wait for a time with no start to count it
- * from, a take-off with no height on the pad to measure from, an Action group
- * step with no condition whose group has not been seen to change, and every
- * kind whose end is not read live, such as a wait for a moment of the flight path, picking
+ * the flight cannot tell: a wait for a time with no start to count it from, a
+ * take-off with no height on the pad to measure from, an Action group step with
+ * no condition whose group has not been seen to change, and every kind whose
+ * end is not read live, such as a wait for a moment of the flight path, picking
  * a target or a contributed kind. A pinned step, which the plan begins with,
  * is reached once the flight is judged at all. `startedAt` is the mission time
- * the step started, `sides` the {@link waitSides} of an altitude Wait, and
- * `stageBegan` the {@link stageBeganAt} of a Stage step.
+ * the step started, and `sides` the {@link waitSides} of an altitude Wait.
  */
 export function stepReached(
   step: PlanStep,
   live: PlanLive,
   startedAt?: Value<"s">,
   sides?: WaitSides,
-  stageBegan?: number,
 ): boolean | undefined {
   const length = (k: string) => quantityOf(step, k)?.in("m");
   const str = (k: string) => textOf(step, k);
@@ -353,10 +326,6 @@ export function stepReached(
       const c = live.altitude.compare(value("m", spec.limit));
       return spec.op === ">=" ? c >= 0 : c <= 0;
     }
-    case CORE_STEPS.stage.id:
-      return live.stage === undefined || !stageBegan
-        ? undefined
-        : live.stage < stageBegan;
     case CORE_STEPS.wait.id: {
       const until = waitUntil(step);
       if (until === "altitude") return altitudeReached(step, live, sides);
@@ -526,12 +495,12 @@ export function scorePlan(
       status = underHalf(p);
     }
     /*
-     * A take-off and a Stage step have no Δv of their own, so their state is
-     * the prediction's: met when every run got through the step, likely to
-     * fail when fewer than half did, marginal between.
+     * A take-off has no Δv of its own, so its state is the prediction's: met
+     * when every run got off the ground and climbed, likely to fail when
+     * fewer than half did, marginal between.
      */
     if (
-      (step.kind === "take-off" || step.kind === CORE_STEPS.stage.id) &&
+      step.kind === "take-off" &&
       status.kind === "unscored" &&
       p !== undefined &&
       p.of > 0

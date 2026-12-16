@@ -151,8 +151,6 @@ function startedEditor() {
 function byHand() {
   const asks: {
     steps: string[];
-    /** The thrust of each stage row the frames are built from. */
-    stageThrusts: number[];
     partial: (p: Prediction<FramedRun>) => void;
     answer: (p: Prediction<FramedRun> | undefined) => void;
   }[] = [];
@@ -161,12 +159,6 @@ function byHand() {
       new Promise((resolve) => {
         asks.push({
           steps: request.input.plan.steps.map((s) => s.id),
-          stageThrusts:
-            "frames" in request
-              ? planningFrameAsk(request.frames).craft.stages.map((s) =>
-                  Number(s.thrustActual),
-                )
-              : [],
           partial: (p) => request.onPartial?.(p as never),
           answer: (p) => resolve(p as never),
         });
@@ -308,18 +300,6 @@ describe("a change to the craft or plan while a prediction is on show", () => {
     expect(asks).toHaveLength(2);
     expect(seen.run.status === "ready" && seen.run.prediction).toBe(first);
     expect(seen.outOfDate).toBe(false);
-  });
-
-  it("predicts again when the game's own stage figures for the same craft arrive after it", async () => {
-    const { asks, host } = await shown();
-    const { craft } = editorWire();
-    const stages = craft.stages.map((s) => ({ ...s, thrustActual: 777 }));
-    await act(async () => {
-      host.say("editor.craft", { ...craft, stages });
-      await vi.advanceTimersByTimeAsync(PLANNING_SETTLE_MS);
-    });
-    expect(asks).toHaveLength(2);
-    expect(asks[1].stageThrusts).toContain(777);
   });
 
   it("lets the prediction in flight go on through the settle, and cancels it when the next one starts", async () => {

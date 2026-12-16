@@ -111,7 +111,7 @@ export function GroupedFilterList({
     <GroupedFilterList__Root data-label-hidden={labelHidden ? "" : undefined}>
       <FilterRegion filter={filter}>
         <ScrollArea framed maxHeight={maxHeight} aria-label={label}>
-          <GroupedFilterList__Groups gap="related-compact">
+          <Stack gap="related-compact">
             {shown.length === 0 ? (
               <EmptyState>{emptyLabel}</EmptyState>
             ) : (
@@ -128,7 +128,7 @@ export function GroupedFilterList({
                 </Stack>
               ))
             )}
-          </GroupedFilterList__Groups>
+          </Stack>
         </ScrollArea>
       </FilterRegion>
     </GroupedFilterList__Root>
@@ -140,11 +140,6 @@ const GroupedFilterList__Root = styled.div`
   &[data-label-hidden] label {
     ${visuallyHiddenRules}
   }
-`;
-
-/* Keeps the first heading and the last line of buttons off the frame's border, which the scroll area insets at its sides alone. */
-const GroupedFilterList__Groups = styled(Stack)`
-  padding-block: var(--gap-related-compact);
 `;
 
 /** One group's buttons, cut to `maxLines` lines as they wrap with the last line ending in a "Show N more" button. */

@@ -1,6 +1,5 @@
 import {
   usePlanningApexAltitude,
-  usePlanningContacts,
   usePlanningDevices,
   usePlanningStartUt,
   usePlanningStepReasons,
@@ -98,85 +97,6 @@ function groupBySource(
   );
 }
 
-/** What a step opens to: the groups that draw something, and what the prediction says of a step it did not reach. */
-function useStepContents(
-  kind: string,
-  step: PlanStep | undefined,
-  phase: PlanPhase | undefined,
-) {
-  const figures = useStepFigures(kind);
-  const meters = useStepMeters(kind);
-  const devices = usePlanningDevices();
-  const reasons = usePlanningStepReasons();
-  const apex = usePlanningApexAltitude();
-  /* The out-of-contact reading takes the contacts as they stand when it is drawn, so their arrival has to draw it again. */
-  usePlanningContacts();
-  const groups = useMemo(
-    () => groupBySource(figures, meters),
-    [figures, meters],
-  );
-  /* The meters and the line saying a step was not reached rest on the step being met; the figures draw whatever the craft did while it was flown. */
-  const met = phase?.unmet ? undefined : phase;
-  const stretch = met ? { ...met, devices } : undefined;
-  const drawn = groups.flatMap((group) => {
-    const charts = phase
-      ? group.figures.filter((figure) => !figure.row?.only)
-      : [];
-    const lines = group.meters.flatMap((m) => {
-      const text =
-        m.valueForStep && step
-          ? stretch
-            ? m.valueForStep(step, stretch)
-            : undefined
-          : m.valueFor
-            ? met
-              ? m.valueFor(met)
-              : undefined
-            : m.value;
-      if (text === undefined) return [];
-      const hint =
-        m.hintForStep && step && stretch
-          ? m.hintForStep(step, stretch)
-          : undefined;
-      return [{ m, text, hint }];
-    });
-    /* A group with nothing to draw leaves out its heading too. */
-    return charts.length === 0 && lines.length === 0
-      ? []
-      : [{ source: group.source, charts, lines }];
-  });
-  return {
-    drawn,
-    met,
-    charted: figures.some((figure) => !figure.row?.only),
-    reason: step ? reasons.get(step.id) : undefined,
-    progress: step ? progressToward(step, apex, false) : undefined,
-  };
-}
-
-/**
- * Whether a step has anything to open to beyond what its badge already says:
- * a reading, a reason it was not reached, or a chart. A step with charts counts
- * before there is a prediction to draw them over, so its control stays put
- * while one is flown.
- */
-export function useStepOpens(
-  kind: string,
-  step: PlanStep,
-  phase: PlanPhase | undefined,
-): boolean {
-  const { drawn, met, charted, reason, progress } = useStepContents(
-    kind,
-    step,
-    phase,
-  );
-  return (
-    charted ||
-    drawn.length > 0 ||
-    (!met && (reason !== undefined || progress !== undefined))
-  );
-}
-
 /**
  * Everything contributed to a step: core's charts first, then each mod's under
  * its name, with charts of one subject sharing a plot. Each chart is drawn over
@@ -193,13 +113,34 @@ export function StepDetail({
   kind: string;
   step?: PlanStep;
   phase: PlanPhase | undefined;
-  /** What the step draws of its own, ahead of the contributions. */
+  /** What the step draws of its own, ahead of the contributions and in place of the line that says nothing is drawn. */
   lead?: ReactNode;
 }) {
-  const { drawn, met, reason, progress } = useStepContents(kind, step, phase);
+  const figures = useStepFigures(kind);
+  const meters = useStepMeters(kind);
   const startUt = usePlanningStartUt();
+  const devices = usePlanningDevices();
   const span = predictionSpan(startUt, usePredictionEndUt(), phase?.to);
   const shown = phase ? stepWindow(phase, span) : undefined;
+  /* The meters and the line saying a step was not reached rest on the step being met; the figures draw whatever the craft did while it was flown. */
+  const met = phase?.unmet ? undefined : phase;
+  const stretch = met ? { ...met, devices } : undefined;
+  const reasons = usePlanningStepReasons();
+  const reason = step ? reasons.get(step.id) : undefined;
+  const apex = usePlanningApexAltitude();
+  const progress = step ? progressToward(step, apex, false) : undefined;
+  const groups = useMemo(
+    () => groupBySource(figures, meters),
+    [figures, meters],
+  );
+  if (groups.length === 0) {
+    if (lead) return <>{lead}</>;
+    return (
+      <Text size="sm" level="muted">
+        Nothing is drawn for this step
+      </Text>
+    );
+  }
   return (
     <Stack gap="related">
       {lead}
@@ -220,49 +161,74 @@ export function StepDetail({
           ) : null}
         </>
       )}
-      {drawn.map(({ source, charts, lines }) => (
-        <HeadedGroup
-          key={source ?? "core"}
-          heading={
-            source ? (
-              <Text size="xs" level="muted">
-                {source}
-              </Text>
-            ) : undefined
-          }
-        >
-          {phase
-            ? charts.map((figure) => (
-                <FigureChart
-                  key={figure.subject}
-                  figure={figure}
-                  from={shown?.from ?? phase.from}
-                  to={shown?.to ?? phase.to}
-                  startUt={startUt}
-                  highlight={phase}
-                />
-              ))
-            : null}
-          {lines.length > 0 ? (
-            <DataLineGroup>
-              {lines.map(({ m, text, hint }) => (
-                <DataLine key={m.label} label={m.label} tone={m.tone}>
-                  {hint === undefined ? (
-                    text
-                  ) : (
-                    <Tooltip text={hint} announce={false}>
-                      <span>
-                        {text}
-                        <VisuallyHidden data-unit-word="">{`, ${hint}`}</VisuallyHidden>
-                      </span>
-                    </Tooltip>
-                  )}
-                </DataLine>
-              ))}
-            </DataLineGroup>
-          ) : null}
-        </HeadedGroup>
-      ))}
+      {groups.map((group) => {
+        const charts = phase
+          ? group.figures.filter((figure) => !figure.row?.only)
+          : [];
+        const lines = group.meters.flatMap((m) => {
+          const text =
+            m.valueForStep && step
+              ? stretch
+                ? m.valueForStep(step, stretch)
+                : undefined
+              : m.valueFor
+                ? met
+                  ? m.valueFor(met)
+                  : undefined
+                : m.value;
+          if (text === undefined) return [];
+          const hint =
+            m.hintForStep && step && stretch
+              ? m.hintForStep(step, stretch)
+              : undefined;
+          return [{ m, text, hint }];
+        });
+        /* A group with nothing to draw leaves out its heading too. */
+        if (charts.length === 0 && lines.length === 0) return null;
+        return (
+          <HeadedGroup
+            key={group.source ?? "core"}
+            heading={
+              group.source ? (
+                <Text size="xs" level="muted">
+                  {group.source}
+                </Text>
+              ) : undefined
+            }
+          >
+            {phase
+              ? charts.map((figure) => (
+                  <FigureChart
+                    key={figure.subject}
+                    figure={figure}
+                    from={shown?.from ?? phase.from}
+                    to={shown?.to ?? phase.to}
+                    startUt={startUt}
+                    highlight={phase}
+                  />
+                ))
+              : null}
+            {lines.length > 0 ? (
+              <DataLineGroup>
+                {lines.map(({ m, text, hint }) => (
+                  <DataLine key={m.label} label={m.label} tone={m.tone}>
+                    {hint === undefined ? (
+                      text
+                    ) : (
+                      <Tooltip text={hint} announce={false}>
+                        <span>
+                          {text}
+                          <VisuallyHidden data-unit-word="">{`, ${hint}`}</VisuallyHidden>
+                        </span>
+                      </Tooltip>
+                    )}
+                  </DataLine>
+                ))}
+              </DataLineGroup>
+            ) : null}
+          </HeadedGroup>
+        );
+      })}
     </Stack>
   );
 }
@@ -293,10 +259,10 @@ export function readoutOf(
 
 /**
  * The compact figure a step's contribution asks for at the end of its row: a
- * label, one figure of the step and a small trend. Shown whether or not the
- * step is opened. Draws nothing for a step with no such figure. Until a
- * prediction places the step, the label stands with the null token in the
- * figure's place, so the row keeps its shape.
+ * label, one figure of the step and a small trend, such as thrust-to-weight on
+ * Launch. Shown whether or not the step is opened. Draws nothing for a step
+ * with no such figure. Until a prediction places the step, the label stands
+ * with the null token in the figure's place, so the row keeps its shape.
  */
 export function StepRowFigure({
   kind,
@@ -327,45 +293,21 @@ export function StepRowFigure({
       )
     : undefined;
   return (
-    <RowFigure
-      label={entry.row.label}
-      text={text}
-      trend={samples?.y}
-      feeds={feeds}
-    />
-  );
-}
-
-/**
- * A label, one figure and a small trend, as a step's row ends in. The null
- * token stands in place of a figure that is absent, and the trend is drawn only
- * where there is more than one point of it. `feeds` is the invisible readers
- * the trend needs.
- */
-export function RowFigure({
-  label,
-  text,
-  trend,
-  feeds,
-}: {
-  label: string;
-  text: string | undefined;
-  trend: readonly number[] | undefined;
-  feeds: ReactNode;
-}) {
-  const points = trend?.filter(Number.isFinite) ?? [];
-  return (
     <span
       style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
       data-step-row-figure=""
     >
       {feeds}
       <Text size="xs" level="muted">
-        {label}
+        {entry.row.label}
       </Text>
       <Text size="sm">{text ?? NULL_DISPLAY}</Text>
-      {points.length > 1 ? (
-        <Sparkline values={points} width={ROW_TREND.w} height={ROW_TREND.h} />
+      {samples && samples.y.length > 1 ? (
+        <Sparkline
+          values={samples.y.filter(Number.isFinite)}
+          width={ROW_TREND.w}
+          height={ROW_TREND.h}
+        />
       ) : null}
     </span>
   );

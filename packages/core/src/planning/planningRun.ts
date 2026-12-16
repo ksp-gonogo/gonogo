@@ -3974,9 +3974,6 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       num(craft.revision),
       num(physics?.revision),
       craft.dvReady,
-      /* The game works its stage figures out after the craft is edited, so they can change with the revision standing still. */
-      craft.stages,
-      craft.deltaV ?? null,
       steps ?? null,
       launch?.siteName,
       num(launch?.heading),

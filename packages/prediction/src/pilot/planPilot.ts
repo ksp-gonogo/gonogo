@@ -298,15 +298,9 @@ function awaitBurn(
 /** The state the plan's pilot is asked with on a landing under parachutes: whether the next stage to fire opens one. */
 export type LandingState = PilotState & { parachutesNext?: boolean };
 
-/** A run that is told where its craft met the ground, how fast, and the speed the craft survives there where that is known. It answers with the id of the step that made a landing under parachutes, where one did. */
+/** A run that is told where its craft met the ground, how fast, and the speed the craft survives there where that is known. */
 export interface HearsTouchdown {
-  /** When the burn that brought the craft down to its parachutes ended, absent where there was none. What the craft loses after it goes with its dropped stages. */
-  readonly landingBurnEndedAt?: number;
-  touchedDown(
-    t: number,
-    speed: number,
-    limit: number | undefined,
-  ): string | undefined;
+  touchedDown(t: number, speed: number, limit: number | undefined): void;
 }
 
 /** The m/s a burn against the craft's motion, made at once, takes to put its periapsis at `wanted` metres from the body's centre. Zero where it is there already. */
@@ -352,9 +346,8 @@ class PlanRun implements PilotRun, HearsTouchdown {
   private target: string | undefined;
   private capture: PlanStep | undefined;
   private land: PlanStep | undefined;
-  /** The landing under parachutes on the body the run starts about: after a pass of the target with no orbit of it, a launch with no orbit, or an orbit of that body. */
+  /** The landing back on the launch body that follows a pass of the target with no orbit of it. */
   private landBack: PlanStep | undefined;
-  landingBurnEndedAt: number | undefined;
   private beyond: Beyond = { kind: "planning" };
   private orbitNoted = false;
   private planeCorrected = false;
@@ -473,21 +466,20 @@ class PlanRun implements PilotRun, HearsTouchdown {
     }
     /*
      * An orbit that is the end of the pilot's own flight is followed by the
-     * manoeuvre nodes and waits the plan puts after it, as from flight, and
-     * then a landing on the body it orbits. A launch with no orbit after it is followed by its waits alone, and then a
-     * landing back on the launch body: the craft coasts through them once its
-     * engines are cut, and comes down.
+     * manoeuvre nodes and waits the plan puts after it, as from flight. A
+     * launch with no orbit after it is followed by its waits alone: the craft
+     * coasts through them once its engines are cut.
      */
-    if (this.orbit && !this.transfer)
-      this.takeLandingFromOrbit(steps[this.takeBurnsAndWaits(steps, 2)]);
-    if (this.launch && !this.orbit) {
-      let next = 1;
-      for (; steps[next] && this.isWait(steps[next].kind); next += 1) {
+    if (this.orbit && !this.transfer) this.takeBurnsAndWaits(steps, 2);
+    if (this.launch && !this.orbit)
+      for (
+        let next = 1;
+        steps[next] && this.isWait(steps[next].kind);
+        next += 1
+      ) {
         this.waits.push({ step: steps[next] });
         this.covers.add(steps[next].id);
       }
-      this.takeLandingBack(steps[next]);
-    }
     /* A plan of waits alone holds the craft on the pad for them and is done when they end. */
     if (!this.launch && this.padWaits.length === 0) this.finished = true;
   }
@@ -548,9 +540,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
    * From flight the launch and the orbit it made are behind the craft, and
    * are left to the plan to judge. The pilot flies the manoeuvre nodes and
    * waits the plan has next, then a transfer the plan has next, with an orbit of the target
-   * and a landing on it after, as it does from a parking orbit. A landing on
-   * the body the craft is about is flown only once nothing before it is left
-   * to judge, since a craft still on its way to orbit is not coming down.
+   * and a landing on it after, as it does from a parking orbit.
    */
   private fromFlight(): void {
     const steps = this.steps;
@@ -561,9 +551,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
         (str(steps[next], ORBIT, "body") ?? this.body.name) === this.body.name)
     )
       next += 1;
-    const climbing = next > 0;
     next = this.takeBurnsAndWaits(steps, next);
-    if (!climbing) this.takeLandingFromOrbit(steps[next]);
     const transfer = steps[next];
     const to = str(transfer, TRANSFER, "to");
     if (
@@ -609,9 +597,9 @@ class PlanRun implements PilotRun, HearsTouchdown {
   }
 
   /**
-   * Takes the step after a transfer with no orbit at its target, or after a
-   * launch with no orbit, where it is a landing on the body the craft left.
-   * The craft comes back and lands under its parachutes, so the body needs air.
+   * Takes the step after a transfer with no orbit at its target, where it is a
+   * landing on the body the craft left. The craft then passes the target,
+   * comes back and lands under its parachutes, so the body needs air.
    */
   private takeLandingBack(step: PlanStep | undefined): void {
     if (
@@ -624,52 +612,10 @@ class PlanRun implements PilotRun, HearsTouchdown {
     this.covers.add(step.id);
   }
 
-  /** Takes a landing on the body the craft orbits: under its parachutes where the body has air, on its engines where it has none. */
-  private takeLandingFromOrbit(step: PlanStep | undefined): void {
-    /* With no bodies known there is no provider to follow the orbit on. */
-    if (!this.system) return;
-    if ((this.body.atmosphere?.depth ?? 0) > 0) {
-      this.takeLandingBack(step);
-      return;
-    }
-    if (step?.kind !== LAND.id || str(step, LAND, "on") !== this.body.name)
-      return;
-    this.land = step;
-    this.target = this.body.name;
-    this.covers.add(step.id);
-  }
-
-  /** Whether the craft is on its landing on the body it orbits, which begins once every burn and wait before it is done. */
-  private landsFromOrbit(s: PilotState): boolean {
-    if (!this.landBack && !this.land) return false;
-    if (this.beyond.kind !== "planning") return true;
-    if (s.status === "prelaunch" || s.body !== this.body.name) return false;
-    this.beyond = this.land
-      ? { kind: "orbiting" }
-      : { kind: "returning", start: s.t + TURN, burning: false };
-    return true;
-  }
-
-  /** Whether the craft has come to its landing back: on its way into the air after a transfer or from orbit, or with every step it flew before the landing reached after a launch alone. */
-  private get comingDown(): boolean {
-    if (this.transfer || this.orbit || this.flying)
-      return this.beyond.kind === "entering";
-    return this.steps.every(
-      (s) =>
-        s === this.landBack || !this.covers.has(s.id) || this.reached.has(s.id),
-    );
-  }
-
   /** Marks the landing back on the launch body reached, where the craft met the ground no faster than it can take. */
-  touchedDown(
-    t: number,
-    speed: number,
-    limit: number | undefined,
-  ): string | undefined {
-    if (!this.landBack || !this.comingDown) return undefined;
-    if (speed > (limit ?? TOUCHDOWN)) return undefined;
-    this.reached.set(this.landBack.id, t);
-    return this.landBack.id;
+  touchedDown(t: number, speed: number, limit: number | undefined): void {
+    if (!this.landBack || this.beyond.kind !== "entering") return;
+    if (speed <= (limit ?? TOUCHDOWN)) this.reached.set(this.landBack.id, t);
   }
 
   /** The craft from flight: its nodes' burns, then the plan's transfer, then a coast. */
@@ -774,7 +720,6 @@ class PlanRun implements PilotRun, HearsTouchdown {
     if (wait) return this.wait(s, wait);
     if (this.transfer) return this.onward(s);
     if (this.ended) return this.coastedDown(s);
-    if (this.landsFromOrbit(s)) return this.onward(s);
     if (this.followUntil === undefined) {
       const mu = this.muAbout(s.body);
       const radius = this.radiusAbout(s.body);
@@ -2011,7 +1956,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
     }
     if (b.kind === "returning") {
       /*
-       * Back about the body it left, or in orbit of it, the craft needs its periapsis in the air.
+       * Back about the body it left, the craft needs its periapsis in the air.
        * A pass that already leaves it there needs no burn. One that does not
        * is trimmed as soon as the craft has turned, far out where it costs
        * least.
@@ -2024,10 +1969,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
       const [cut, since] = this.cutDue(s, s.periapsis <= entry, b.cutDueAt);
       b.cutDueAt = since;
       if (cut) {
-        if (b.burning) {
-          this.landingBurnEndedAt = s.t;
-          this.underWay(s.t, "Engines cut on the return");
-        }
+        if (b.burning) this.underWay(s.t, "Engines cut on the return");
         this.beyond = { kind: "entering" };
         return this.onward(s);
       }
@@ -2042,13 +1984,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
       }
       if (s.t < b.start && !b.burning)
         return { throttle: 0, attitude: retrograde, holdFor: b.start - s.t };
-      if (!b.burning)
-        this.underWay(
-          s.t,
-          this.transfer
-            ? `Return burn to ${this.body.name}`
-            : `Deorbit burn at ${this.body.name}`,
-        );
+      if (!b.burning) this.underWay(s.t, `Return burn to ${this.body.name}`);
       b.burning = true;
       if (since === undefined || b.throttle === undefined)
         b.throttle = this.eased(
@@ -2179,8 +2115,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
  * body and a landing on it where the plan has them next. A transfer followed
  * by a landing on the launch body is flown as a flyby: aimed so the pass sends
  * the craft back into the launch body's air, coasted through the other body's
- * sphere with no burn there, and landed under its parachutes. A landing on the
- * body the craft orbits begins with a burn out of that orbit. It commands
+ * sphere with no burn there, and landed under its parachutes. It commands
  * nothing the plan does not record.
  */
 export function planPilot(

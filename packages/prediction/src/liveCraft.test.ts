@@ -153,26 +153,6 @@ describe("the craft through a run", () => {
       expect(live.spentAhead).toBe(true);
     });
 
-    it("names a lit engine flamed out once its own tanks are dry, and the same states by the same object", () => {
-      const live = new LiveCraft(withBooster());
-      const onThePad = live.modules();
-      expect(onThePad.engines).toEqual({
-        "768324343": "inactive",
-        "booster-engine": "inactive",
-      });
-      expect(Object.values(onThePad.parachutes)).toEqual(["stowed"]);
-      live.fireStage();
-      const lit = live.modules();
-      expect(lit.engines["booster-engine"]).toBe("active");
-      live.consume(live.burns(1, 0), 0.02);
-      expect(live.modules()).toBe(lit);
-      live.drain("booster-tank", "LiquidFuel", 360);
-      expect(live.modules().engines).toEqual({
-        "768324343": "active",
-        "booster-engine": "flamed-out",
-      });
-    });
-
     it("is not spent while the booster still has propellant, or once the core is dry too", () => {
       const live = new LiveCraft(withBooster());
       live.fireStage();

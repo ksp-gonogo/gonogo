@@ -7,8 +7,10 @@ import {
   useProcessor,
 } from "@ksp-gonogo/sitrep-client";
 import {
+  bodyAtIndex,
   combineReadings,
   type Reading,
+  STANDARD_GRAVITY,
   stillTrue,
   type TinyEssential,
   type Value,
@@ -31,7 +33,6 @@ import { budgetFigure } from "../FuelStatus/deltaV";
 import { magnitudeOf } from "../shared/magnitude";
 import { useParentBodyIndex } from "../shared/useBodyName";
 import { useComputedSeries } from "../shared/useComputedSeries";
-import { nextStageWithThrust, surfaceGravityOf } from "./ignition";
 import {
   GAUGE_BANDS,
   GAUGE_MAX,
@@ -46,6 +47,12 @@ type TwrConfig = Record<string, never>;
 
 const SPARK_WINDOW_SEC = 60;
 
+/** The stage whose ratio is drawn when nothing is firing, and the ratio at its ignition. */
+interface NextStageTwr {
+  stage: number;
+  twr: number;
+}
+
 /**
  * The surface gravity of the body the craft is at, in m/s², from the body
  * catalogue entry the craft's parent body index names. `undefined` while either
@@ -58,7 +65,10 @@ function useSurfaceGravity(): number | undefined {
     facts?.state === "observed" || facts?.state === "held"
       ? facts.value
       : undefined;
-  return surfaceGravityOf(catalogue, index);
+  const gee = bodyAtIndex(catalogue, index)?.geeASL;
+  return gee != null && Number.isFinite(gee) && gee > 0
+    ? gee * STANDARD_GRAVITY
+    : undefined;
 }
 
 /**
@@ -143,6 +153,27 @@ function useTwrReading(): {
     gravity,
     engine: engine !== undefined,
   };
+}
+
+/** The highest stage at or below the current one that makes thrust: the one the next ignition lights. */
+function nextStageWithThrust(
+  stages:
+    | ReadonlyArray<{ stage: number; thrustActual: number; startMass: number }>
+    | undefined,
+  currentStage: number | undefined,
+  gravity: number | undefined,
+): NextStageTwr | undefined {
+  let best: NextStageTwr | undefined;
+  for (const s of stages ?? []) {
+    if (currentStage !== undefined && s.stage > currentStage) continue;
+    if (!Number.isFinite(s.thrustActual) || s.thrustActual <= 0) continue;
+    const twr = twrOf(s.thrustActual, s.startMass, gravity);
+    if (twr === null || !Number.isFinite(twr)) continue;
+    if (best === undefined || s.stage > best.stage) {
+      best = { stage: s.stage, twr };
+    }
+  }
+  return best;
 }
 
 /** The kit's arc gauge over the same scale as the body's dial, with the next stage's ratio while nothing fires. */

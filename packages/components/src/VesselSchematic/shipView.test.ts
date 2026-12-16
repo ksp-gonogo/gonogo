@@ -5,7 +5,7 @@ import type { VesselParts } from "@ksp-gonogo/sitrep-sdk";
 import { wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { type CraftWire, craftParts } from "./craftSet";
-import { paintOrder, project } from "./shipLayout";
+import { project } from "./shipLayout";
 import { depthOf, lateralOf, partMeshCenter } from "./shipTopology";
 import { pickView, turnedView, VIEW_STEPS_PER_TURN } from "./shipView";
 
@@ -138,40 +138,6 @@ describe("the default view of a craft", () => {
 
   it("is not thrown by a craft with one part", () => {
     expect(pickView([])).toBe(0);
-  });
-});
-
-describe("which side of the craft faces the operator", () => {
-  it("draws the craft and not its mirror image, at every turn of the view", () => {
-    const x = { x: 1, y: 0, z: 0 };
-    const z = { x: 0, y: 0, z: 1 };
-    for (let step = 0; step < VIEW_STEPS_PER_TURN; step++) {
-      const view = turnedView(0, step);
-      const right = { x: lateralOf(x, view), z: lateralOf(z, view) };
-      const toward = { x: depthOf(x, view), z: depthOf(z, view) };
-      /* The game's axes are left-handed, where a camera's right is its up crossed with the way it looks, and it looks away from the operator. */
-      expect(right.x, `step ${step}`).toBeCloseTo(-toward.z, 9);
-      expect(right.z, `step ${step}`).toBeCloseTo(toward.x, 9);
-    }
-  });
-
-  it("draws a plane's landing gear behind its wings when it is seen from above", () => {
-    const wire = wireOf("learstar-orbiter-gear-down");
-    const order = paintOrder(project(craftParts(wire)).projected);
-    const gear = order.flatMap((p, i) => (p.type === "gear" ? [i] : []));
-    const wings = order.flatMap((p, i) => (p.name === "sweptWing2" ? [i] : []));
-    expect(gear.length).toBeGreaterThan(0);
-    expect(wings.length).toBeGreaterThan(0);
-    expect(Math.max(...gear)).toBeLessThan(Math.min(...wings));
-  });
-
-  it("turns the near side of the craft to the left when the view is rotated clockwise", () => {
-    const near = {
-      x: depthOf({ x: 1, y: 0, z: 0 }, 0),
-      y: 0,
-      z: depthOf({ x: 0, y: 0, z: 1 }, 0),
-    };
-    expect(lateralOf(near, turnedView(0, 1))).toBeLessThan(0);
   });
 });
 

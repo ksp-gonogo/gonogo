@@ -42,7 +42,6 @@ interface Frame {
     parts?: Array<{
       id: string;
       resources?: Record<string, { amount: number }>;
-      moduleStates?: { type: string; state: string }[];
     }>;
     currentStage?: number;
     angleOfAttack?: number;
@@ -229,71 +228,6 @@ describe("a predicted flight as Topic frames", () => {
     },
     60_000,
   );
-
-  it("opens the craft's parachutes in vessel.parts as the flight opens them", async () => {
-    const { craft, parts, physics, launch, body } = editorReadings();
-    const input = predictionInput(craft, parts, physics, launch, body, [
-      steps[0],
-    ]);
-    if (typeof input === "string") throw new Error(input);
-    const prediction = await predict(input, {
-      paths: keplerSource,
-      batches: 0,
-    });
-    if (!prediction) throw new Error("cancelled");
-    const run = prediction.runs[prediction.centre];
-    const opened = run.parachutes?.[0];
-    if (!opened) throw new Error("the flight opened no parachute");
-    const chutes = planningFrames({
-      baseUt: 1_000,
-      craft,
-      parts,
-      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
-      run,
-      steps: [steps[0]],
-    })
-      .frames.map((f): Frame => JSON.parse(f))
-      .filter((f) => f.topic === "vessel.parts" && f.meta.validAt > 1_000)
-      .map((f) => ({
-        t: f.meta.validAt - 1_000,
-        state: f.payload.parts
-          ?.find((p) => p.id === opened.partId)
-          ?.moduleStates?.find((m) => m.type === "parachute")?.state,
-      }));
-    /* This flight fires the parachute's stage where it already opens, so it is never seen armed. */
-    expect([...new Set(chutes.map((c) => c.state))]).toEqual([
-      "stowed",
-      "extended",
-    ]);
-    const out = chutes.find((c) => c.state === "extended");
-    expect(Math.abs((out?.t ?? 0) - opened.t)).toBeLessThan(0.6);
-  }, 60_000);
-
-  it("leaves every stage still to fire on the pad, and fires the first at launch", async () => {
-    const { craft, parts, physics, launch, body } =
-      editorReadings("editor-two-stage");
-    const input = predictionInput(craft, parts, physics, launch, body, steps);
-    if (typeof input === "string") throw new Error(input);
-    const prediction = await predict(input, {
-      paths: keplerSource,
-      batches: 0,
-    });
-    if (!prediction) throw new Error("cancelled");
-    const stages = planningFrames({
-      baseUt: 1_000,
-      craft,
-      parts,
-      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
-      run: prediction.runs[prediction.centre],
-      steps,
-    })
-      .frames.map((f): Frame => JSON.parse(f))
-      .filter((f) => f.topic === "vessel.structure")
-      .map((f) => f.payload.currentStage);
-    /* The craft's stages are numbered 1 and 0, and the game's counter stands one above the next to fire. */
-    expect(stages.slice(0, 2)).toEqual([2, 1]);
-    expect(stages.at(-1)).toBe(0);
-  }, 60_000);
 
   it("leaves the reference body out of vessel.orbit while it is not known, as the contract has no null for it", async () => {
     const { craft, parts, physics, launch, body } =

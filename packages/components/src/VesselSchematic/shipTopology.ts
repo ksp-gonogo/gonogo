@@ -251,14 +251,9 @@ export function lateralOf(v: Vec3, view: number): number {
   return v.x * Math.cos(view) + v.z * Math.sin(view);
 }
 
-/**
- * The depth component of a vessel-frame vector in a view turned `view` radians
- * about the spine, growing toward the viewer. At no turn the viewer stands on
- * the craft's -Z side with +X to the right, which for a plane is above it.
- */
+/** The depth component, along the view direction, of a vessel-frame vector in a view turned `view` radians about the spine. */
 export function depthOf(v: Vec3, view: number): number {
-  /* The game's axes are left-handed, so toward the viewer is the other way along Z than it would be with X to the right and Y up in a right-handed frame. Taking it the right-handed way draws the craft's mirror image. */
-  return v.x * Math.sin(view) - v.z * Math.cos(view);
+  return -v.x * Math.sin(view) + v.z * Math.cos(view);
 }
 
 /** A folded strut is thin when its thinnest side is under this share of its middle side. */
