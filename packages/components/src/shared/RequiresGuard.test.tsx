@@ -68,6 +68,7 @@ function renderGuard(
   props: {
     heldOpenBy?: readonly "crash-ending"[];
     channels?: readonly string[];
+    optionalChannels?: readonly string[];
     commands?: readonly string[];
     title?: string;
     awaitsFirstSignal?: boolean | { heading: string };
@@ -81,6 +82,7 @@ function renderGuard(
       <RequiresGuard
         heldOpenBy={props.heldOpenBy}
         channels={props.channels}
+        optionalChannels={props.optionalChannels}
         commands={props.commands}
         title={props.title}
         awaitsFirstSignal={props.awaitsFirstSignal}
@@ -230,6 +232,19 @@ describe("RequiresGuard: gated by the commands a widget sends", () => {
     await waitFor(() =>
       expect(screen.getByText("widget content")).toBeInTheDocument(),
     );
+  });
+
+  it("leaves a widget that requires the bodies and reads the craft optionally, whatever commands it sends", async () => {
+    const { transport } = renderGuard(<div>widget content</div>, {
+      channels: ["trackingStation.bodies"],
+      optionalChannels: ["vessel.flight"],
+      commands: ["vessel.target.set"],
+    });
+    await leaveFlightWithDelays(transport, ["vessel.target.set"]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(screen.getByText("widget content")).toBeInTheDocument();
   });
 
   it("stays open in flight with the same craft command", async () => {

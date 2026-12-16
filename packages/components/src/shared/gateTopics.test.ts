@@ -41,7 +41,6 @@ describe("the built-in catalogue, gated by the Topics it reads", () => {
         "flight-plan",
         "fuel-status",
         "graph",
-        "ground-track",
         "kepler-period",
         "landing-status",
         "maneuver-planner",
@@ -72,6 +71,7 @@ describe("the built-in catalogue, gated by the Topics it reads", () => {
 
   it("leaves the Space Center's own widgets open with no vessel", () => {
     for (const id of [
+      "ground-track",
       "tracking-station",
       "warp-control",
       "launch-director",

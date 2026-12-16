@@ -2,10 +2,23 @@
   "_meta": {
     "shows": "The map at the Space Center with no craft in flight: the home body and its Space Center markers, with no vessel marker, trail or follow control.",
     "scenario": "no-vessel-home-body",
-    "notes": "No vessel.flight, vessel.orbit or vessel.identity: the body comes from the home flag on the roster."
+    "patchesAbsent": "There is no vessel, so there is no orbit to lay a track from.",
+    "notes": "The vessel Topics are sent with no value, as the mod sends them with no active vessel, and the widget sits behind the dashboard's own gate: the body comes from the home flag on the roster."
   },
+  "_guarded": true,
+  "_sitrepHost": true,
   "_stream": {
     "emits": [
+      {
+        "channel": "system.uplink.delays",
+        "value": { "activeVessel": ["vessel.target.set"], "elsewhere": [] }
+      },
+      { "channel": "spaceCenter.scene", "value": { "scene": "SpaceCenter" } },
+      { "channel": "ksp.activeVessel", "value": null },
+      { "channel": "vessel.flight", "value": null },
+      { "channel": "vessel.orbit", "value": null },
+      { "channel": "vessel.identity", "value": null },
+      { "channel": "vessel.maneuver", "value": null },
       {
         "channel": "trackingStation.bodies",
         "value": {

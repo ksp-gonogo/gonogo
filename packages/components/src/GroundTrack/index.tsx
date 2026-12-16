@@ -89,13 +89,8 @@ export type {
 const PATH_FILL = 0.6;
 
 const topics = defineTopicManifest({
-  /* `trackingStation.bodies` is matched by the name the running game reports, not the bundled stock table. `vessel.orbit` also carries the next apsis the chip row solves from its elements. */
-  channels: [
-    "vessel.flight",
-    "vessel.orbit",
-    "vessel.identity",
-    "trackingStation.bodies",
-  ],
+  /* Only the bodies are required: with no vessel the map shows the home body, and a required vessel Topic would put the dashboard's "No active vessel" in its place. `trackingStation.bodies` is matched by the name the running game reports, not the bundled stock table. `vessel.orbit` also carries the next apsis the chip row solves from its elements. */
+  channels: ["trackingStation.bodies"],
   optionalChannels: read.optionalChannels,
   fields: [
     "vessel.flight.latitude",

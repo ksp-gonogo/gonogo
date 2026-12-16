@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shiftedControls } from "./renderGateChecks";
 import { debtKey, settleDebt } from "./renderGateDebt";
-import { longestContractLabel } from "./renderGateStress";
+import { longestContractLabel, stressScenes } from "./renderGateStress";
 
 const at = (key: string, x: number, y: number) => ({ key, x, y });
 
@@ -134,6 +134,46 @@ describe("longestContractLabel", () => {
       "\tAlphaBetaGammaDelta = 1,\n\tShort = 2,\n\tOmegaSigmaKappaZeta = 3,\n";
     expect(longestContractLabel(source)).toBe(
       "Alpha Beta Gamma Delta Omega Sigma Kappa Zeta",
+    );
+  });
+});
+
+describe("stressScenes", () => {
+  const identity = {
+    channel: "vessel.identity",
+    value: { name: "Kerbal X", situation: 5 },
+  };
+  const inFlight = {
+    name: "in-flight",
+    file: "in-flight.json",
+    data: { _stream: { emits: [identity] } },
+  };
+  const noVessel = {
+    name: "no-vessel",
+    file: "no-vessel.json",
+    data: {
+      _guarded: true,
+      _stream: {
+        emits: [
+          { channel: "vessel.identity", value: null },
+          { channel: "vessel.flight", value: null },
+        ],
+      },
+    },
+  };
+
+  it("stresses the scene with a craft, however many emits a gated scene has", () => {
+    const scenes = stressScenes("ground-track", [noVessel, inFlight], "Long");
+    expect(scenes.map((s) => s.name)).toContain("stress-landed");
+    expect(new Set(scenes.map((s) => s.file))).toEqual(
+      new Set(["in-flight.json"]),
+    );
+  });
+
+  it("uses a gated scene when the widget has no other", () => {
+    const scenes = stressScenes("ground-track", [noVessel], "Long");
+    expect(new Set(scenes.map((s) => s.file))).toEqual(
+      new Set(["no-vessel.json"]),
     );
   });
 });

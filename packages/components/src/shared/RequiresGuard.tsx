@@ -44,7 +44,7 @@ export interface RequiresGuardProps {
   awaitsFirstSignal?: boolean | { heading: string };
   /** The widget's required channels. */
   channels?: readonly string[];
-  /** The widget's optional channels: they gate only a widget that requires no Topic and reads none of the ground. */
+  /** The widget's optional channels: they gate only a widget that requires no Topic and reads none of the ground. A craft Topic here, beside a required one that is not a craft's, says the widget works with no vessel. */
   optionalChannels?: readonly string[];
   /** The widget's reads in the older field-path form (`vessel.orbit.sma`), counted as the Topics they name. */
   dataRequirements?: readonly string[];
@@ -64,7 +64,8 @@ export interface RequiresGuardProps {
   /**
    * The commands the widget's definition lists. With the ones its controls claim
    * while mounted, the commands the mod says address the active craft gate a
-   * widget that reads no craft Topic, as a craft Topic would.
+   * widget that reads no craft Topic, as a craft Topic would. One that requires
+   * another Topic and reads a craft's optionally is not gated by them.
    */
   commands?: readonly string[];
   /** The widget's name, kept as the panel heading while its body is refused. */
@@ -243,6 +244,10 @@ function useDeclaredDelayRoles(): DeclaredDelayRoles | undefined {
  * requires only ground Topics (the Tracking Station's bodies, Warp Control's
  * warp) works with no vessel, and one that needs more than the career (the
  * Astronaut Complex's crew) works in any save.
+ *
+ * `craftOptional` is set for a widget that requires some Topic, none of them a
+ * craft's, and reads a craft's optionally: Ground Track draws the home body's
+ * map with no vessel and adds the craft when there is one.
  */
 export function gateTopicsOf(
   declared: {
@@ -252,7 +257,11 @@ export function gateTopicsOf(
     dataRequirements?: readonly string[];
   },
   roles?: DeclaredDelayRoles,
-): { vesselTopics: readonly string[]; careerTopics: readonly string[] } {
+): {
+  vesselTopics: readonly string[];
+  careerTopics: readonly string[];
+  craftOptional: boolean;
+} {
   const required = [
     ...(declared.channels ?? []),
     ...(declared.configChannels ?? []),
@@ -270,7 +279,11 @@ export function gateTopicsOf(
   const careerTopics = required.every((t) => t.startsWith("career."))
     ? required
     : [];
-  return { vesselTopics, careerTopics };
+  const craftOptional =
+    required.length > 0 &&
+    vesselTopics.length === 0 &&
+    optional.some((t) => isCraftTopic(t, roles));
+  return { vesselTopics, careerTopics, craftOptional };
 }
 
 /**
@@ -323,7 +336,7 @@ function ClaimedCommands({
 
 /** The health and game-context half of {@link RequiresGuard}, inside its lock scope. */
 function ReadinessGate(props: RequiresGuardProps) {
-  const { vesselTopics, careerTopics } = gateTopicsOf(
+  const { vesselTopics, careerTopics, craftOptional } = gateTopicsOf(
     props,
     useDeclaredDelayRoles(),
   );
@@ -336,6 +349,7 @@ function ReadinessGate(props: RequiresGuardProps) {
           {...props}
           vesselTopics={vesselTopics}
           careerTopics={careerTopics}
+          craftOptional={craftOptional}
           claimedCommands={claimed}
         />
       )}
@@ -361,6 +375,7 @@ function CommandGate(
 interface TopicGateProps extends RequiresGuardProps {
   vesselTopics: readonly string[];
   careerTopics: readonly string[];
+  craftOptional: boolean;
 }
 
 interface CommandGateProps extends TopicGateProps {
@@ -384,11 +399,12 @@ function useAnyAbsent(topics: readonly string[]): boolean {
 
 /**
  * Whether the game has no active vessel and the widget needs one: one of its
- * craft Topics says so, or, for a widget that reads none, it sends a command
- * that addresses the craft. A widget whose craft Topics are answered draws what
- * it reads, as it does of a predicted craft, whatever it can also send.
- * `ksp.activeVessel` tells "no vessel" from a vessel Topic that has no value
- * while a craft is flying, such as no target set or a craft that is comms-dark.
+ * craft Topics says so, or, for a widget that reads none, not even optionally,
+ * it sends a command that addresses the craft. A widget whose craft Topics are
+ * answered draws what it reads, as it does of a predicted craft, whatever it
+ * can also send. `ksp.activeVessel` tells "no vessel" from a vessel Topic that
+ * has no value while a craft is flying, such as no target set or a craft that
+ * is comms-dark.
  */
 function useNoVessel(topics: readonly string[], sendsCraftCommand: boolean) {
   const active = useTelemetry("ksp.activeVessel");
@@ -401,6 +417,7 @@ function GameGate({
   channels,
   vesselTopics,
   careerTopics,
+  craftOptional,
   craftCommands,
   title,
   heldOpen,
@@ -408,7 +425,10 @@ function GameGate({
 }: CommandGateProps & { heldOpen: boolean }) {
   const uplinkHealth = useUplinkHealthFor(channels ?? []);
   const ctx = useGameContext();
-  const noVessel = useNoVessel(vesselTopics, craftCommands.length > 0);
+  const noVessel = useNoVessel(
+    vesselTopics,
+    !craftOptional && craftCommands.length > 0,
+  );
   const noCareer = useAnyAbsent(careerTopics);
 
   if (uplinkHealth.status === "resolved" && uplinkHealth.state !== "healthy") {

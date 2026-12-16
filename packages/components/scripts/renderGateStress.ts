@@ -209,9 +209,14 @@ function manySeries(
   };
 }
 
-/** The scene richest in wire emits, or the first one when no scene has a wire. */
+/**
+ * The scene richest in wire emits, or the first one when no scene has a wire.
+ * A scene mounted behind the dashboard's gate is there to show a missing craft
+ * or host, so it is the source only when the widget has no other.
+ */
 function richestScene(scenes: readonly SceneFixture[]): SceneFixture {
-  return [...scenes].sort(
+  const open = scenes.filter((s) => s.data._guarded !== true);
+  return [...(open.length > 0 ? open : scenes)].sort(
     (a, b) => (emitsOf(b.data)?.length ?? 0) - (emitsOf(a.data)?.length ?? 0),
   )[0];
 }

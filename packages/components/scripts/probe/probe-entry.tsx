@@ -1019,6 +1019,7 @@ function guarded(
     <RequiresGuard
       awaitsFirstSignal={def.awaitsFirstSignal}
       channels={def.channels}
+      optionalChannels={def.optionalChannels}
       families={def.channelFamilies}
       optionalFamilies={def.optionalChannelFamilies}
       commands={def.commands}
