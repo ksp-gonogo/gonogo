@@ -13,6 +13,7 @@ import { GridItemContent } from "./GridItemContent";
 import { dashboardGridConfig } from "./gridConfig";
 import { useGridReports } from "./gridReports";
 import type { DashboardProps } from "./index";
+import { useLastResize } from "./lastResize";
 import { applyMinSizes } from "./layoutNormalization";
 import { highlightStyle } from "./shared";
 import { useScrollIntoViewOnAdd } from "./useScrollIntoViewOnAdd";
@@ -41,6 +42,7 @@ export function GridDashboard({
     [layout, items, sizeDeltaFor],
   );
   const reportLayout = useGridReports(sizedLayout, onLayoutChange);
+  const { onResize, onResizeStop } = useLastResize();
 
   /*
    * Held until the container is measured: drawn at the hook's default width
@@ -113,6 +115,8 @@ export function GridDashboard({
           compactor={verticalCompactor}
           onLayoutChange={reportLayout}
           onDrag={followPointer}
+          onResize={onResize}
+          onResizeStop={onResizeStop}
         >
           {items.map((item) => {
             const highlighted = lastAddedId === item.i;
