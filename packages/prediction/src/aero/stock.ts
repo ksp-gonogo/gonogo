@@ -8,6 +8,7 @@ import {
   dot,
   length,
   normalize,
+  perpendicular,
   type Quat,
   rotate,
   scale,
@@ -153,6 +154,39 @@ export function faceCurve(along: number, curves: MachDrag): number {
       ? tail + (side - tail) * clamp01(normalized * 2)
       : side + (tip - side) * clamp01((normalized - 0.5) * 2);
   return mix * curves.mach;
+}
+
+/** Degrees an open canopy sways off the airflow. The game turns it by up to five, a new way from moment to moment. */
+const CANOPY_SWAY = 2.5;
+/** How many ways round a sway is read, to stand for all of them. */
+const SWAYS = 8;
+
+/**
+ * The ways the air meets an open canopy's drag cube, given the way the part
+ * moves through the air, in the part's frame. The game turns a canopy to
+ * trail in the airflow and reads its cube along the part's motion turned by
+ * the canopy's own rotation, which lands on the cube's sides and not its top.
+ * Which side follows the canopy's lean, so a canopy trailing straight is read
+ * as it sways round.
+ */
+function canopyFlows(along: Vec3): Vec3[] {
+  const trailing = scale(along, -1);
+  const a = perpendicular(trailing);
+  const b = cross(trailing, a);
+  return Array.from({ length: SWAYS }, (_, i) => {
+    const round = (2 * Math.PI * i) / SWAYS;
+    const lean = add(scale(a, Math.cos(round)), scale(b, Math.sin(round)));
+    const ahead = add(
+      scale(trailing, Math.cos(CANOPY_SWAY * DEG)),
+      scale(lean, Math.sin(CANOPY_SWAY * DEG)),
+    );
+    const right = normalize(cross([0, 1, 0], ahead));
+    const over = cross(ahead, right);
+    return add(
+      add(scale(right, along[0]), scale(over, along[1])),
+      scale(ahead, along[2]),
+    );
+  });
 }
 
 /** A configured part with what does not change while its configuration holds: its frame, the points its loads act at, and its faces' drag coefficients. */
@@ -364,6 +398,11 @@ class StockConfiguration implements AeroConfiguration {
       }
 
       if (!area || !drag) continue;
+      const { parachute } = this.states[index];
+      const flows =
+        parachute === "semi-deployed" || parachute === "deployed"
+          ? canopyFlows(local)
+          : undefined;
       let areaDrag = 0;
       let lx = 0;
       let ly = 0;
@@ -372,7 +411,13 @@ class StockConfiguration implements AeroConfiguration {
         const facing = dot(local, FACES[i]);
         const cd = prepared.dragCd?.[i];
         const coefficient = cd !== undefined ? cd ** cdPower : drag[i];
-        areaDrag += area[i] * faceCurve(facing, curves) * coefficient;
+        let met = faceCurve(facing, curves);
+        if (flows) {
+          met = 0;
+          for (const flow of flows)
+            met += faceCurve(dot(flow, FACES[i]), curves) / flows.length;
+        }
+        areaDrag += area[i] * met * coefficient;
         if (facing > 0) {
           const face = FACES[i];
           const k = facing * area[i] * drag[i] * evaluate(BODY_LIFT, facing);

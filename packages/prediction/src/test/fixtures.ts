@@ -38,6 +38,10 @@ export const recordedCraft = (): Omit<PredictionInput, "plan"> =>
 export const recordedFlight = (): RecordedFlight =>
   load("scripted-launch.flight.json");
 
+/** A single-stage craft with four fixed fins and three parachutes, as the game streamed it on the pad, which its boot scripts hopped over several headings. */
+export const parachuteHopCraft = (): Omit<PredictionInput, "plan"> =>
+  load("parachute-hop.input.json");
+
 /** Great-circle distance in km between two points on a body of 600 km radius. */
 export function kmBetween(
   a: { latitude: number; longitude: number },
