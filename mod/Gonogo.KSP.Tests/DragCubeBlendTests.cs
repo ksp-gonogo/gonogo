@@ -108,5 +108,34 @@ namespace Gonogo.KSP.Tests
             Assert.Equal("cube", figure.Model);
             Assert.NotNull(figure.Cube);
         }
+
+        [Fact]
+        public void AParachuteOnThePadTakesItsPackedCubeAlone()
+        {
+            var cubes = new List<WeightedCube>();
+            foreach (var (name, area) in new[] { ("PACKED", 1f), ("SEMIDEPLOYED", 8f), ("DEPLOYED", 70f) })
+            {
+                var weight = DragCubeBlend.RestingWeight(name, true, false, false) ?? 1f;
+                cubes.Add(Cube(weight, area, 1f, 1f));
+            }
+
+            Assert.Equal(Faces(1f), DragCubeBlend.Blend(cubes)!.Value.Area);
+        }
+
+        [Fact]
+        public void PanelsAndFairingsRestAtRetractedAndFairing()
+        {
+            Assert.Equal(1f, DragCubeBlend.RestingWeight("RETRACTED", false, true, false));
+            Assert.Equal(0f, DragCubeBlend.RestingWeight("EXTENDED_A", false, true, false));
+            Assert.Equal(1f, DragCubeBlend.RestingWeight("Fairing", false, false, true));
+            Assert.Equal(0f, DragCubeBlend.RestingWeight("Clean", false, false, true));
+        }
+
+        [Fact]
+        public void ANameNoPresentModuleOwnsKeepsItsStoredWeight()
+        {
+            Assert.Null(DragCubeBlend.RestingWeight("PACKED", false, true, true));
+            Assert.Null(DragCubeBlend.RestingWeight("Default", true, true, true));
+        }
     }
 }

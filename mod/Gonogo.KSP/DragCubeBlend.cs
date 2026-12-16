@@ -100,6 +100,36 @@ namespace Gonogo.KSP
             return blend == null ? new DragFigure("unweighted", null) : new DragFigure("cube", blend);
         }
 
+        /// <summary>
+        /// The weight the game gives a named cube of a part sitting on the pad, for the
+        /// modules that own cube names: a parachute packed, a deployable panel or
+        /// antenna retracted, a fairing jettison module holding its fairing. Null when
+        /// no present module owns the name, so the stored weight stands. The editor's
+        /// stored weights are all 1, which would blend every state of a part into one.
+        /// </summary>
+        public static float? RestingWeight(string cubeName, bool parachute, bool deployable, bool jettison)
+        {
+            if (parachute)
+            {
+                if (cubeName == "PACKED") return 1f;
+                if (cubeName == "SEMIDEPLOYED" || cubeName == "DEPLOYED") return 0f;
+            }
+
+            if (deployable)
+            {
+                if (cubeName == "RETRACTED") return 1f;
+                if (cubeName == "EXTENDED_A" || cubeName == "EXTENDED_B") return 0f;
+            }
+
+            if (jettison)
+            {
+                if (cubeName == "Fairing") return 1f;
+                if (cubeName == "Clean") return 0f;
+            }
+
+            return null;
+        }
+
         public static BlendedCube? Blend(IReadOnlyList<WeightedCube> cubes)
         {
             var area = new float[6];

@@ -395,10 +395,14 @@ namespace Gonogo.KSP
                 return new DragFigure("none", null);
             }
 
+            var parachute = part.Modules.GetModules<ModuleParachute>().Count > 0;
+            var deployable = part.Modules.GetModules<ModuleDeployablePart>().Count > 0;
+            var jettison = part.Modules.GetModules<ModuleJettison>().Count > 0;
             var list = new List<WeightedCube>();
             foreach (var cube in cubes.Cubes)
             {
-                list.Add(new WeightedCube(cube.Weight, cube.Area, cube.Drag, cube.Depth, Axes(cube.Center), Axes(cube.Size)));
+                var weight = DragCubeBlend.RestingWeight(cube.Name, parachute, deployable, jettison) ?? cube.Weight;
+                list.Add(new WeightedCube(weight, cube.Area, cube.Drag, cube.Depth, Axes(cube.Center), Axes(cube.Size)));
             }
 
             return DragCubeBlend.Resolve(part.dragModel.ToString().ToLowerInvariant(), cubes.None, cubes.Procedural, list, () => RenderedCube(cubes));
