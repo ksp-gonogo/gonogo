@@ -97,7 +97,13 @@ describe("LandingStatus falling toward Kerbin from above its atmosphere", () => 
     restoreResizeObserver = installSizedResizeObserver({ w: 720, h: 640 });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    /*
+     * The widget asks for the craft's path when the descent arrives, and a timer
+     * lets it ask again one second later. That is an update on real time, so it
+     * is waited out here, while the tree is still mounted.
+     */
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
     restoreResizeObserver();
   });
 
