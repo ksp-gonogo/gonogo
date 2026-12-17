@@ -192,6 +192,8 @@ export interface GeneratedCommandArgsMap {
   "host.station.check": HostCheckStationArgs;
   /** Revoke an approved remote station. */
   "host.station.revoke": HostRevokeStationArgs;
+  /** Close the game's Flight Results dialog if it is open. */
+  "ksp.closeFlightResults": NoCommandArgs;
   /** Load a saved craft onto a launch site. */
   "ksp.launch": LaunchArgs;
   /** Launch the craft the editor currently holds, the way the editor's own Launch button does: KSP runs its own part, size, mass, funds and facility checks on it and refuses or asks the player itself. */
@@ -399,6 +401,8 @@ export interface GeneratedCommandReplyMap {
   "host.station.check": HostStationCheckReply;
   /** Revoke an approved remote station. */
   "host.station.revoke": CommandResult;
+  /** Close the game's Flight Results dialog if it is open. */
+  "ksp.closeFlightResults": CommandResult;
   /** Load a saved craft onto a launch site. */
   "ksp.launch": CommandResult;
   /** Launch the craft the editor currently holds, the way the editor's own Launch button does: KSP runs its own part, size, mass, funds and facility checks on it and refuses or asks the player itself. */
@@ -590,6 +594,7 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "host.station.approve": "CommandResult",
   "host.station.check": "HostStationCheckReply",
   "host.station.revoke": "CommandResult",
+  "ksp.closeFlightResults": "CommandResult",
   "ksp.launch": "CommandResult",
   "ksp.launchEditorCraft": "CommandResult",
   "ksp.quickload": "CommandResultOf<LoadScheduled>",
@@ -740,6 +745,7 @@ export const GENERATED_COMMAND_RAIL = {
   "host.station.approve": { replies: true, delayed: false },
   "host.station.check": { replies: true, delayed: false },
   "host.station.revoke": { replies: true, delayed: false },
+  "ksp.closeFlightResults": { replies: true, delayed: false },
   "ksp.launch": { replies: true, delayed: false },
   "ksp.launchEditorCraft": { replies: true, delayed: false },
   "ksp.quickload": { replies: true, delayed: false, meta: true },
@@ -845,6 +851,7 @@ export const GENERATED_COMMAND_IDS = [
   "host.station.approve",
   "host.station.check",
   "host.station.revoke",
+  "ksp.closeFlightResults",
   "ksp.launch",
   "ksp.launchEditorCraft",
   "ksp.quickload",

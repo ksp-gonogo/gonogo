@@ -8,7 +8,7 @@ import {
   createFakeWallClock,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
+import { act, fireEvent, render, screen } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
@@ -59,6 +59,7 @@ function setupOutcomeStream(delaySeconds = 0) {
     Provider,
     store,
     clock,
+    transport,
     emit: (topic: string, payload: unknown) => transport.emit(topic, payload),
   };
 }
@@ -809,6 +810,139 @@ describe("FlightOutcomeBanner", () => {
       fixture.store.beginFrame();
     });
     expect(screen.queryByText("Reusable")).toBeNull();
+  });
+});
+
+describe("FlightOutcomeBanner closing the game's Flight Results", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const CLOSE_RESULTS = "ksp.closeFlightResults";
+
+  function closeResultsSent(fixture: ReturnType<typeof setupOutcomeStream>) {
+    return fixture.transport.sentCommands.filter(
+      (c) => c.command === CLOSE_RESULTS,
+    );
+  }
+
+  async function openCrashReport() {
+    const fixture = setupOutcomeStream();
+    const view = render(
+      <fixture.Provider>
+        <FlightOutcomeBanner />
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("crash.hasRecent", { recent: true });
+      fixture.emit("crash.lastCrash", SHIP_CRASH_SPLASHDOWN);
+      fixture.store.beginFrame();
+    });
+    await act(async () => {
+      screen.getByRole("button").click();
+    });
+    return { fixture, view };
+  }
+
+  it("sends nothing while the crash report is open", async () => {
+    const { fixture } = await openCrashReport();
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(closeResultsSent(fixture)).toHaveLength(0);
+  });
+
+  it("sends it once when the operator closes the crash report with its Close button", async () => {
+    const { fixture } = await openCrashReport();
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Close" }).click();
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(closeResultsSent(fixture)).toHaveLength(1);
+  });
+
+  it("sends it when the operator closes the crash report with Escape", async () => {
+    const { fixture } = await openCrashReport();
+
+    await act(async () => {
+      fireEvent.keyDown(document, { key: "Escape" });
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(closeResultsSent(fixture)).toHaveLength(1);
+  });
+
+  it("sends nothing when the screen is torn down with the crash report open", async () => {
+    const { fixture, view } = await openCrashReport();
+
+    view.unmount();
+    await act(async () => {});
+
+    expect(closeResultsSent(fixture)).toHaveLength(0);
+  });
+
+  it("sends nothing for a banner nobody tapped", async () => {
+    const fixture = setupOutcomeStream();
+    render(
+      <fixture.Provider>
+        <FlightOutcomeBanner />
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("crash.hasRecent", { recent: true });
+      fixture.emit("crash.lastCrash", SHIP_CRASH_SPLASHDOWN);
+      fixture.store.beginFrame();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(11_000);
+    });
+
+    expect(screen.queryByText(/VESSEL DESTROYED/)).toBeNull();
+    expect(closeResultsSent(fixture)).toHaveLength(0);
+  });
+
+  it("leaves a recovery report's close alone", async () => {
+    const fixture = setupOutcomeStream();
+    render(
+      <fixture.Provider>
+        <FlightOutcomeBanner />
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("recovery.hasRecent", { recent: true });
+      fixture.emit("recovery.lastSummary", {
+        capturedAtUT: 2000,
+        vesselName: "Untitled",
+        recoveryLocation: "LaunchPad",
+        recoveryFactor: "100 %",
+        scienceEarned: 0,
+        totalScience: 5011,
+        fundsEarned: 1035,
+        totalFunds: 289848,
+        reputationEarned: 0,
+        totalReputation: 976,
+        displayReputation: false,
+        scienceBreakdown: [],
+        partBreakdown: [],
+        resourceBreakdown: [],
+        crewBreakdown: [],
+      });
+      fixture.store.beginFrame();
+    });
+    await act(async () => {
+      screen.getByRole("button").click();
+    });
+    await act(async () => {
+      screen.getByRole("button", { name: "Close" }).click();
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(closeResultsSent(fixture)).toHaveLength(0);
   });
 });
 

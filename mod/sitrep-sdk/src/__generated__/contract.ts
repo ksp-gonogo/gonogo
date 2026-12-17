@@ -6224,9 +6224,9 @@ export interface FlightVesselChanged
 * enum; an unrecognised value fails with `CommandErrorCode.Range` before the
 * game is ever touched.
 *
-* `ksp.revertToLaunch`, `ksp.toTrackingStation`, `ksp.toSpaceCenter` and
-* `ksp.recover` take no args (they operate on the current flight / active
-* vessel), so they have no arg type here.
+* `ksp.revertToLaunch`, `ksp.closeFlightResults`, `ksp.toTrackingStation`,
+* `ksp.toSpaceCenter` and `ksp.recover` take no args (they operate on the
+* current flight / active vessel), so they have no arg type here.
 *
 * @category Command arguments
 */
@@ -8176,11 +8176,12 @@ export interface WriteModSettingArgs
 }
 /**
 * Take no args: stage, clear the target, hold fly-by-wire, recover, revert to
-* launch, or go to the Tracking Station or Space Center. The empty args shape,
-* for the core commands that operate on the current flight or the active
-* vessel and so take nothing: `vessel.control.stage`, `vessel.target.clear`,
+* launch, close the game's Flight Results dialog, or go to the Tracking
+* Station or Space Center. The empty args shape, for the core commands that
+* operate on the current flight or the active vessel and so take nothing:
+* `vessel.control.stage`, `vessel.target.clear`,
 * `vessel.control.holdFlyByWire`, `ksp.recover`, `ksp.revertToLaunch`,
-* `ksp.toTrackingStation` and `ksp.toSpaceCenter`.
+* `ksp.closeFlightResults`, `ksp.toTrackingStation` and `ksp.toSpaceCenter`.
 *
 * Takes no arguments: send `args: {}`. Anything sent in `args` is ignored.
 *

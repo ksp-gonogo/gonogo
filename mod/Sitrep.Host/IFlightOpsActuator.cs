@@ -53,6 +53,11 @@ namespace Sitrep.Host
 
         CommandResult RevertToEditor(EditorFacilityKind facility);
 
+        /// <summary>
+        /// Closes the game's Flight Results dialog when it is up, which also lifts the pause it holds, and succeeds without doing anything when it is not.
+        /// </summary>
+        CommandResult CloseFlightResults();
+
         CommandResult ToTrackingStation();
 
         CommandResult ToSpaceCenter();

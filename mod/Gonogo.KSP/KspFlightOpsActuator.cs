@@ -51,6 +51,19 @@ namespace Gonogo.KSP
         /// <inheritdoc />
         public CommandResult<LoadScheduled> Quickload(string saveId, string requestedBy) => KspQuicksaves.Quickload(saveId, requestedBy);
 
+        /// <summary>
+        /// Closes the game's Flight Results dialog through its own <c>Close()</c>, which also lifts the pause the dialog holds, when
+        /// <c>isDisplaying</c> says it is up. Not scene-gated: the dialog is a singleton that reads false when absent.
+        /// </summary>
+        public CommandResult CloseFlightResults()
+        {
+            if (global::KSP.UI.Dialogs.FlightResultsDialog.isDisplaying)
+            {
+                global::KSP.UI.Dialogs.FlightResultsDialog.Close();
+            }
+            return CommandResult.Ok();
+        }
+
         public CommandResult RevertToLaunch()
         {
             if (!HighLogic.LoadedSceneIsFlight)

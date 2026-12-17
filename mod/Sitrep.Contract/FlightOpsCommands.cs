@@ -12,7 +12,7 @@ namespace Sitrep.Contract;
 /// enum; an unrecognised value fails with <see cref="CommandErrorCode.Range"/>
 /// before the game is ever touched.
 ///
-/// <para><c>ksp.revertToLaunch</c>, <c>ksp.toTrackingStation</c>,
+/// <para><c>ksp.revertToLaunch</c>, <c>ksp.closeFlightResults</c>, <c>ksp.toTrackingStation</c>,
 /// <c>ksp.toSpaceCenter</c> and <c>ksp.recover</c> take no args (they operate on the current flight /
 /// active vessel), so they have no arg type here.</para>
 /// </summary>

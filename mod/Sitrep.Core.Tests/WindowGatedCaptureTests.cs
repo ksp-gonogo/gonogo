@@ -214,6 +214,16 @@ namespace Sitrep.Core.Tests
                     + "not a UI type.",
                     "KSP.UI"),
 
+                ["Gonogo.KSP/KspFlightOpsActuator.cs"] = new UiReach(
+                    "Closes the game's Flight Results dialog (FlightResultsDialog.isDisplaying and "
+                    + "Close()) for ksp.closeFlightResults, which Gonogo sends only when the operator "
+                    + "closes its own crash report. A command, not a capture: it publishes nothing, "
+                    + "reads the dialog only to know whether there is one to close, and does nothing "
+                    + "when none is up. No non-UI interop closes a modal the game opened: the dialog "
+                    + "is a singleton whose only way out is its own Close(), which also lifts the "
+                    + "pause it holds, and the game keeps no model of it to dismiss instead.",
+                    "KSP.UI"),
+
                 ["Gonogo.KSP/KspVesselActuator.cs"] = new UiReach(
                     "StageManager.ActivateNextStage(), a command. StageManager is the staging "
                     + "controller and lives under the UI namespace, but firing the next stage is an "

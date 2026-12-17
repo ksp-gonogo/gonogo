@@ -31,6 +31,17 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void HandleCloseFlightResultsCallsTheActuatorExactlyOnce()
+        {
+            var actuator = new FakeFlightOpsActuator();
+
+            var result = FlightOpsCommandProvider.HandleCloseFlightResults(actuator, null);
+
+            Assert.Equal(1, actuator.CloseFlightResultsCallCount);
+            Assert.True(result.Success);
+        }
+
+        [Fact]
         public void HandleRevertToLaunchSurfacesTheActuatorsUnavailableError()
         {
             var actuator = new FakeFlightOpsActuator { RevertToLaunchResult = CommandResult.Fail(CommandErrorCode.ModeUnavailable) };

@@ -25,6 +25,7 @@ namespace Sitrep.Host
     {
         public const string RevertToLaunchCommand = "ksp.revertToLaunch";
         public const string RevertToEditorCommand = "ksp.revertToEditor";
+        public const string CloseFlightResultsCommand = "ksp.closeFlightResults";
         public const string ToTrackingStationCommand = "ksp.toTrackingStation";
         public const string ToSpaceCenterCommand = "ksp.toSpaceCenter";
         public const string SwitchVesselCommand = "ksp.switchVessel";
@@ -88,6 +89,9 @@ namespace Sitrep.Host
             string.IsNullOrWhiteSpace(given)
                 ? "missing argument \"" + argument + "\": it must be \"vab\" or \"sph\""
                 : "argument \"" + argument + "\" is \"" + given + "\": it must be \"vab\" or \"sph\"";
+
+        public static CommandResult HandleCloseFlightResults(IFlightOpsActuator actuator, object? _) =>
+            actuator.CloseFlightResults();
 
         public static CommandResult HandleToTrackingStation(IFlightOpsActuator actuator, object? _) =>
             actuator.ToTrackingStation();

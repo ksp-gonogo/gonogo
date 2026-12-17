@@ -5,11 +5,11 @@ using Reinforced.Typings.Attributes;
 namespace Sitrep.Contract;
 
 /// <summary>
-/// Take no args: stage, clear the target, hold fly-by-wire, recover, revert to launch, or go to the Tracking Station or Space Center. The empty args shape, for the core commands that operate on the current
+/// Take no args: stage, clear the target, hold fly-by-wire, recover, revert to launch, close the game's Flight Results dialog, or go to the Tracking Station or Space Center. The empty args shape, for the core commands that operate on the current
 /// flight or the active vessel and so take nothing:
 /// <c>vessel.control.stage</c>, <c>vessel.target.clear</c>,
 /// <c>vessel.control.holdFlyByWire</c>, <c>ksp.recover</c>,
-/// <c>ksp.revertToLaunch</c>, <c>ksp.toTrackingStation</c> and
+/// <c>ksp.revertToLaunch</c>, <c>ksp.closeFlightResults</c>, <c>ksp.toTrackingStation</c> and
 /// <c>ksp.toSpaceCenter</c>.
 ///
 /// <para>Takes no arguments: send <c>args: {}</c>. Anything sent in
@@ -20,7 +20,7 @@ namespace Sitrep.Contract;
 /// </internal>
 ///
 /// <internal>
-/// <para>Each of the seven is tagged onto this class with
+/// <para>Each of the eight is tagged onto this class with
 /// <see cref="SitrepCommandAttribute"/>, so a command with no arguments is still
 /// enumerable and still names its result. The handlers bind <c>TArgs</c> as
 /// <c>object?</c> and ignore what arrives, so this type describes the absence
@@ -50,6 +50,7 @@ namespace Sitrep.Contract;
 [SitrepCommand("ksp.toTrackingStation", Delay = DelayRole.TrueNow, Summary = "Leave the flight for the Tracking Station.", AllowMetaVantage = true)]
 [SitrepCommand("ksp.quicksave", Payload = typeof(SaveWritten), Delay = DelayRole.TrueNow, Summary = "Save the flight to the quicksave slot.", AllowMetaVantage = true)]
 [SitrepCommand("ksp.toSpaceCenter", Delay = DelayRole.TrueNow, Summary = "Leave the flight for the Space Center.", AllowMetaVantage = true)]
+[SitrepCommand("ksp.closeFlightResults", Delay = DelayRole.TrueNow, Summary = "Close the game's Flight Results dialog if it is open.")]
 public class NoCommandArgs
 {
 }

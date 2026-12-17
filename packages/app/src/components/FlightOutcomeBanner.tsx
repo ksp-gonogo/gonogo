@@ -1,7 +1,7 @@
 import { useContactLoss } from "@ksp-gonogo/components";
 import { useTelemetry } from "@ksp-gonogo/core";
 import { useFlight } from "@ksp-gonogo/data";
-import { useViewClockOptional } from "@ksp-gonogo/sitrep-client";
+import { useCommand, useViewClockOptional } from "@ksp-gonogo/sitrep-client";
 import {
   type CrashReport,
   isValue,
@@ -194,6 +194,16 @@ export function FlightOutcomeBanner() {
   const [shownKind, setShownKind] = useState<Outcome["kind"] | null>(null);
   const modal = useModal();
   const clock = useViewClockOptional();
+  const closeResultsCmd = useCommand("ksp.closeFlightResults");
+  const closeResults = useRef(closeResultsCmd);
+  closeResults.current = closeResultsCmd;
+  const tornDown = useRef(false);
+  useEffect(() => {
+    tornDown.current = false;
+    return () => {
+      tornDown.current = true;
+    };
+  }, []);
 
   useEffect(() => {
     const nextFlightId = currentFlight?.id ?? null;
@@ -276,7 +286,23 @@ export function FlightOutcomeBanner() {
       });
       return;
     }
-    modal.open(<CrashDetail summary={shown.report} />, {
+    /*
+     * The game opens its own Flight Results dialog over a crash and holds the
+     * game paused behind it, so closing Gonogo's crash report closes that too.
+     * The modal reports no close of its own, so its content reports its own
+     * unmount. The content reports after a microtask because a screen coming down
+     * unmounts the modal as well, and by then every cleanup has run, so
+     * `tornDown` says which of the two it was.
+     */
+    const closed = () => {
+      if (tornDown.current) return;
+      closeResults.current
+        .dangerouslySendWithoutInput(undefined, {
+          label: "Close Flight Results",
+        })
+        .catch(() => {});
+    };
+    modal.open(<CrashDetail summary={shown.report} onClosed={closed} />, {
       title: `${str(shown.report.vesselName) || "Vessel"} destroyed`,
       width: "560px",
     });
@@ -617,7 +643,26 @@ function RecoveryDetail({ summary }: { summary: RecoveryReport }) {
 
 // ── Crash detail modal ────────────────────────────────────────────────────
 
-function CrashDetail({ summary }: { summary: CrashReport }) {
+function CrashDetail({
+  summary,
+  onClosed,
+}: {
+  summary: CrashReport;
+  onClosed?: () => void;
+}) {
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
+  /* Development's double mount runs the cleanup and the effect again at once, so a cleanup only counts as a close when no mount follows it. */
+  const live = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      queueMicrotask(() => {
+        if (!live.current) onClosedRef.current?.();
+      });
+    };
+  }, []);
   const stats = summary.flightStats;
   const crewAboard = stringList(summary.crewAboard);
   const kerbalsKilled = stringList(summary.kerbalsKilled);

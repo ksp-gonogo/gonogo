@@ -16,6 +16,7 @@ namespace Sitrep.Host.Tests
     {
         public int RevertToLaunchCallCount;
         public EditorFacilityKind? LastRevertToEditorFacility;
+        public int CloseFlightResultsCallCount;
         public int ToTrackingStationCallCount;
         public int ToSpaceCenterCallCount;
         public string? LastSwitchVesselId;
@@ -69,6 +70,12 @@ namespace Sitrep.Host.Tests
         {
             LastRevertToEditorFacility = facility;
             return RevertToEditorResult;
+        }
+
+        public CommandResult CloseFlightResults()
+        {
+            CloseFlightResultsCallCount++;
+            return CommandResult.Ok();
         }
 
         public CommandResult ToTrackingStation()

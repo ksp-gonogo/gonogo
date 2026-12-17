@@ -4,7 +4,7 @@ info:
   version: 52.14.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
-    subscribes to and 102 commands it sends, each with its payload and what it
+    subscribes to and 103 commands it sends, each with its payload and what it
     means, all over one socket.
 
     ## Frames the mod sends
@@ -2007,6 +2007,17 @@ channels:
         $ref: "#/components/messages/streamData.ksp.activeVessel"
       event:
         $ref: "#/components/messages/event"
+  ksp.closeFlightResults:
+    address: ksp.closeFlightResults
+    description: Close the game's Flight Results dialog if it is open.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delayed: false
+    messages:
+      commandRequest:
+        $ref: "#/components/messages/commandRequest.ksp.closeFlightResults"
+      commandResponse:
+        $ref: "#/components/messages/commandResponse.ksp.closeFlightResults"
   ksp.gameLoaded:
     address: ksp.gameLoaded
     title: Game loaded
@@ -2155,9 +2166,9 @@ channels:
       enum; an unrecognised value fails with `CommandErrorCode.Range` before the
       game is ever touched.
 
-      `ksp.revertToLaunch`, `ksp.toTrackingStation`, `ksp.toSpaceCenter` and
-      `ksp.recover` take no args (they operate on the current flight / active
-      vessel), so they have no arg type here.
+      `ksp.revertToLaunch`, `ksp.closeFlightResults`, `ksp.toTrackingStation`,
+      `ksp.toSpaceCenter` and `ksp.recover` take no args (they operate on the
+      current flight / active vessel), so they have no arg type here.
     servers:
       - $ref: "#/servers/mod"
     x-sitrep-delayed: false
@@ -5250,6 +5261,20 @@ operations:
         $ref: "#/channels/host.station.revoke"
       messages:
         - $ref: "#/channels/host.station.revoke/messages/commandResponse"
+  dispatch:ksp.closeFlightResults:
+    action: send
+    channel:
+      $ref: "#/channels/ksp.closeFlightResults"
+    title: Dispatch ksp.closeFlightResults
+    tags:
+      - name: ksp
+    messages:
+      - $ref: "#/channels/ksp.closeFlightResults/messages/commandRequest"
+    reply:
+      channel:
+        $ref: "#/channels/ksp.closeFlightResults"
+      messages:
+        - $ref: "#/channels/ksp.closeFlightResults/messages/commandResponse"
   dispatch:ksp.launch:
     action: send
     channel:
@@ -7992,6 +8017,21 @@ components:
                 const: host.station.revoke
               args:
                 $ref: "#/components/schemas/HostRevokeStationArgs"
+    commandRequest.ksp.closeFlightResults:
+      name: command-request
+      title: Dispatch ksp.closeFlightResults
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-request` envelope for `ksp.closeFlightResults`, with its typed `args`.
+        allOf:
+          - $ref: "#/components/schemas/CommandRequest"
+          - properties:
+              command:
+                const: ksp.closeFlightResults
+              args:
+                $ref: "#/components/schemas/NoCommandArgs"
     commandRequest.ksp.launch:
       name: command-request
       title: Dispatch ksp.launch
@@ -9465,6 +9505,19 @@ components:
         $ref: "#/components/correlationIds/requestId"
       payload:
         description: The `command-response` envelope for `host.station.revoke`, with its typed `result`.
+        allOf:
+          - $ref: "#/components/schemas/CommandResponse"
+          - properties:
+              result:
+                $ref: "#/components/schemas/CommandResult"
+    commandResponse.ksp.closeFlightResults:
+      name: command-response
+      title: Reply to ksp.closeFlightResults
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-response` envelope for `ksp.closeFlightResults`, with its typed `result`.
         allOf:
           - $ref: "#/components/schemas/CommandResponse"
           - properties:
@@ -24739,11 +24792,12 @@ components:
       type: object
       description: |-
         Take no args: stage, clear the target, hold fly-by-wire, recover, revert to
-        launch, or go to the Tracking Station or Space Center. The empty args shape,
-        for the core commands that operate on the current flight or the active
-        vessel and so take nothing: `vessel.control.stage`, `vessel.target.clear`,
+        launch, close the game's Flight Results dialog, or go to the Tracking
+        Station or Space Center. The empty args shape, for the core commands that
+        operate on the current flight or the active vessel and so take nothing:
+        `vessel.control.stage`, `vessel.target.clear`,
         `vessel.control.holdFlyByWire`, `ksp.recover`, `ksp.revertToLaunch`,
-        `ksp.toTrackingStation` and `ksp.toSpaceCenter`.
+        `ksp.closeFlightResults`, `ksp.toTrackingStation` and `ksp.toSpaceCenter`.
 
         Takes no arguments: send `args: {}`. Anything sent in `args` is ignored.
       properties: {}
@@ -26584,9 +26638,9 @@ components:
         enum; an unrecognised value fails with `CommandErrorCode.Range` before the
         game is ever touched.
 
-        `ksp.revertToLaunch`, `ksp.toTrackingStation`, `ksp.toSpaceCenter` and
-        `ksp.recover` take no args (they operate on the current flight / active
-        vessel), so they have no arg type here.
+        `ksp.revertToLaunch`, `ksp.closeFlightResults`, `ksp.toTrackingStation`,
+        `ksp.toSpaceCenter` and `ksp.recover` take no args (they operate on the
+        current flight / active vessel), so they have no arg type here.
       required:
         - editor
       properties:

@@ -65,6 +65,10 @@ const SEND_WITHOUT_INPUT: Record<string, Entry> = {
     reads: 1,
     why: "a serial input's stop-all, no press of an on-screen control",
   },
+  "packages/app/src/components/FlightOutcomeBanner.tsx": {
+    reads: 1,
+    why: "closing the game's Flight Results when the operator closes the crash report, a modal close with no control to draw it",
+  },
   "packages/app/src/logs/GithubIssueForm.tsx": {
     reads: 1,
     why: "log fetch while composing a report, no press",

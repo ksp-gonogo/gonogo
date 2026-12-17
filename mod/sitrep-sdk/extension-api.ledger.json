@@ -54624,7 +54624,7 @@
     "recorded": [
       {
         "key": "sitrep-sdk . COMMAND_IDS",
-        "note": "Adds the command id vessel.setPartField, which sets one part-window field on a part in flight; the list keeps every earlier id"
+        "note": "Adds the command ids vessel.setPartField, which sets one part-window field on a part in flight, and ksp.closeFlightResults, which closes the game's Flight Results dialog when it is open; the list keeps every earlier id"
       },
       {
         "key": "sitrep-sdk . TOPIC_IDS",

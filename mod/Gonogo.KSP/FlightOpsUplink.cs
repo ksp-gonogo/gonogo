@@ -62,6 +62,7 @@ namespace Gonogo.KSP
                 // no arguments, so the control can be dark with a reason.
                 Command(FlightOpsCommandProvider.RevertToLaunchCommand),
                 Command(FlightOpsCommandProvider.RevertToEditorCommand),
+                Command(FlightOpsCommandProvider.CloseFlightResultsCommand),
                 Command(FlightOpsCommandProvider.ToTrackingStationCommand),
                 Command(FlightOpsCommandProvider.ToSpaceCenterCommand),
                 Command(FlightOpsCommandProvider.SwitchVesselCommand),
@@ -105,6 +106,7 @@ namespace Gonogo.KSP
 
             host.AddCommandHandler<object?, CommandResult>(FlightOpsCommandProvider.RevertToLaunchCommand, args => Guarded(() => FlightOpsCommandProvider.HandleRevertToLaunch(_actuator, args)));
             host.AddCommandHandler<RevertToEditorArgs, CommandResult>(FlightOpsCommandProvider.RevertToEditorCommand, args => Guarded(() => FlightOpsCommandProvider.HandleRevertToEditor(_actuator, args)));
+            host.AddCommandHandler<object?, CommandResult>(FlightOpsCommandProvider.CloseFlightResultsCommand, args => FlightOpsCommandProvider.HandleCloseFlightResults(_actuator, args));
             host.AddCommandHandler<object?, CommandResult>(FlightOpsCommandProvider.ToTrackingStationCommand, args => Guarded(() => FlightOpsCommandProvider.HandleToTrackingStation(_actuator, args)));
             host.AddCommandHandler<object?, CommandResult>(FlightOpsCommandProvider.ToSpaceCenterCommand, args => Guarded(() => FlightOpsCommandProvider.HandleToSpaceCenter(_actuator, args)));
             host.AddCommandHandler<SwitchVesselArgs, CommandResult>(FlightOpsCommandProvider.SwitchVesselCommand, args => Guarded(() => FlightOpsCommandProvider.HandleSwitchVessel(_actuator, args)));
