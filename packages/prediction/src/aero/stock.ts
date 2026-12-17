@@ -11,6 +11,7 @@ import {
   perpendicular,
   type Quat,
   rotate,
+  rotateInto,
   scale,
   sub,
   type Vec3,
@@ -160,6 +161,16 @@ export function faceCurve(along: number, curves: MachDrag): number {
 const CANOPY_SWAY = 2.5;
 /** How many ways round a sway is read, to stand for all of them. */
 const SWAYS = 8;
+const SWAY_COS = Math.cos(CANOPY_SWAY * DEG);
+const SWAY_SIN = Math.sin(CANOPY_SWAY * DEG);
+/** The cosine and sine of each way round. */
+const ROUND: readonly (readonly [number, number])[] = Array.from(
+  { length: SWAYS },
+  (_, i) => {
+    const round = (2 * Math.PI * i) / SWAYS;
+    return [Math.cos(round), Math.sin(round)];
+  },
+);
 
 /**
  * The ways the air meets an open canopy's drag cube, given the way the part
@@ -169,24 +180,27 @@ const SWAYS = 8;
  * Which side follows the canopy's lean, so a canopy trailing straight is read
  * as it sways round.
  */
-function canopyFlows(along: Vec3): Vec3[] {
+function canopyFlows(along: Vec3): Float64Array {
   const trailing = scale(along, -1);
   const a = perpendicular(trailing);
   const b = cross(trailing, a);
-  return Array.from({ length: SWAYS }, (_, i) => {
-    const round = (2 * Math.PI * i) / SWAYS;
-    const lean = add(scale(a, Math.cos(round)), scale(b, Math.sin(round)));
-    const ahead = add(
-      scale(trailing, Math.cos(CANOPY_SWAY * DEG)),
-      scale(lean, Math.sin(CANOPY_SWAY * DEG)),
-    );
-    const right = normalize(cross([0, 1, 0], ahead));
-    const over = cross(ahead, right);
-    return add(
-      add(scale(right, along[0]), scale(over, along[1])),
-      scale(ahead, along[2]),
-    );
-  });
+  /* Read for every open canopy at every step, so the vectors are written out as numbers, three to a sway. */
+  const flows = new Float64Array(SWAYS * 3);
+  for (let i = 0; i < SWAYS; i++) {
+    const [cos, sin] = ROUND[i];
+    const x = trailing[0] * SWAY_COS + (a[0] * cos + b[0] * sin) * SWAY_SIN;
+    const y = trailing[1] * SWAY_COS + (a[1] * cos + b[1] * sin) * SWAY_SIN;
+    const z = trailing[2] * SWAY_COS + (a[2] * cos + b[2] * sin) * SWAY_SIN;
+    /* The canopy's right is level in its part's frame: across `(x, y, z)` and the part's y axis. */
+    const flat = Math.sqrt(z * z + x * x);
+    const inverse = flat > 0 ? 1 / flat : 0;
+    const rx = z * inverse;
+    const rz = -x * inverse;
+    flows[i * 3] = rx * along[0] + y * rz * along[1] + x * along[2];
+    flows[i * 3 + 1] = (z * rx - x * rz) * along[1] + y * along[2];
+    flows[i * 3 + 2] = rz * along[0] + -(y * rx) * along[1] + z * along[2];
+  }
+  return flows;
 }
 
 /** A configured part with what does not change while its configuration holds: its frame, the points its loads act at, and its faces' drag coefficients. */
@@ -197,6 +211,9 @@ interface Prepared extends Configured {
   normal: Vec3 | undefined;
   /** For each face whose coefficient is below 1, the game's drag curve read at it. */
   dragCd: (number | undefined)[] | undefined;
+  /** Each face's drag coefficient raised to `atPower`, the power the last reading took, which holds across the readings of one step and over long stretches of Mach number. */
+  raised: number[] | undefined;
+  atPower: number;
 }
 
 function prepare(configured: Configured): Prepared {
@@ -212,7 +229,23 @@ function prepare(configured: Configured): Prepared {
       ? rotate(part.rotation, part.liftingSurface.normal)
       : undefined,
     dragCd: drag?.map((d) => (d < 1 ? evaluate(DRAG_CD, d) : undefined)),
+    raised: drag && [...drag],
+    atPower: Number.NaN,
   };
+}
+
+/** Each face's drag coefficient at this power, worked out again only when the power is not the last one asked for. */
+function raisedTo(prepared: Prepared, power: number): readonly number[] {
+  const { dragCd, raised } = prepared;
+  if (!dragCd || !raised) return [];
+  if (prepared.atPower !== power) {
+    for (let i = 0; i < 6; i++) {
+      const cd = dragCd[i];
+      if (cd !== undefined) raised[i] = cd ** power;
+    }
+    prepared.atPower = power;
+  }
+  return raised;
 }
 
 class StockConfiguration implements AeroConfiguration {
@@ -265,6 +298,9 @@ class StockConfiguration implements AeroConfiguration {
      * as a new vector, or a number written through a closure, for each term.
      */
     const sums = new Float64Array(6);
+    /* The flow in a part's own frame, and a vector being turned between the part's frame and the craft's. */
+    const local = new Float64Array(3);
+    const turned = new Float64Array(3);
     const com = flow.centreOfMass;
     const { mach, density } = flow;
     const reynolds = evaluate(
@@ -304,9 +340,11 @@ class StockConfiguration implements AeroConfiguration {
       const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
       if (speed <= 0) continue;
       const inverse = 1 / speed;
-      const along: Vec3 = [vx * inverse, vy * inverse, vz * inverse];
+      const alongX = vx * inverse;
+      const alongY = vy * inverse;
+      const alongZ = vz * inverse;
       const q = 0.0005 * density * speed * speed;
-      const local = rotate(toPart, along);
+      rotateInto(local, toPart, alongX, alongY, alongZ);
 
       /*
        * The game damps each part's own spin by its angular drag times the
@@ -317,23 +355,25 @@ class StockConfiguration implements AeroConfiguration {
       const sy = size[1];
       const sz = size[2];
       const m = flow.partMass[index] / 12;
-      const spin = rotate(toPart, flow.angularVelocity);
-      const own: Vec3 = [
-        m * (sy * sy + sz * sz) * spin[0],
-        m * (sx * sx + sz * sz) * spin[1],
-        m * (sx * sx + sy * sy) * spin[2],
-      ];
-      const damped = rotate(part.rotation, own);
+      rotateInto(turned, toPart, spinning[0], spinning[1], spinning[2]);
+      rotateInto(
+        turned,
+        part.rotation,
+        m * (sy * sy + sz * sz) * turned[0],
+        m * (sx * sx + sz * sz) * turned[1],
+        m * (sx * sx + sy * sy) * turned[2],
+      );
       const damping =
         part.angularDrag * q * ATM_PER_KPA * ANGULAR_DRAG_MULTIPLIER;
-      sums[3] -= damped[0] * damping;
-      sums[4] -= damped[1] * damping;
-      sums[5] -= damped[2] * damping;
+      sums[3] -= turned[0] * damping;
+      sums[4] -= turned[1] * damping;
+      sums[5] -= turned[2] * damping;
 
       const wing = part.liftingSurface;
       if (wing) {
         const normal = prepared.normal as Vec3;
-        const liftDot = dot(along, normal);
+        const liftDot =
+          alongX * normal[0] + alongY * normal[1] + alongZ * normal[2];
         const sine = Math.abs(liftDot);
         const pascals = q * 1000;
         const liftAt = (dotted: number) =>
@@ -349,11 +389,11 @@ class StockConfiguration implements AeroConfiguration {
          * rest at the angle it meets the fixed surface. A pitch command turns
          * it the way that gives the craft a nose-up moment.
          */
-        const turned = wing.controlArea ?? 0;
+        const moving = wing.controlArea ?? 0;
         const pitching =
           flow.pitchControl !== undefined &&
           flow.pitchAxis !== undefined &&
-          turned > 0 &&
+          moving > 0 &&
           !wing.ignorePitch &&
           (wing.controlRange ?? 0) > 0;
         let lift = liftAt(liftDot);
@@ -373,7 +413,7 @@ class StockConfiguration implements AeroConfiguration {
             -1,
             1,
           );
-          lift = (1 - turned) * lift + turned * liftAt(deflected);
+          lift = (1 - moving) * lift + moving * liftAt(deflected);
         }
         apply(
           normal[0] * -lift,
@@ -389,9 +429,9 @@ class StockConfiguration implements AeroConfiguration {
             pascals *
             LIFT_DRAG_MULTIPLIER;
           apply(
-            along[0] * -wingDrag,
-            along[1] * -wingDrag,
-            along[2] * -wingDrag,
+            alongX * -wingDrag,
+            alongY * -wingDrag,
+            alongZ * -wingDrag,
             pressurePoint,
           );
         }
@@ -401,23 +441,24 @@ class StockConfiguration implements AeroConfiguration {
       const { parachute } = this.states[index];
       const flows =
         parachute === "semi-deployed" || parachute === "deployed"
-          ? canopyFlows(local)
+          ? canopyFlows([local[0], local[1], local[2]])
           : undefined;
+      const coefficients = raisedTo(prepared, cdPower);
       let areaDrag = 0;
       let lx = 0;
       let ly = 0;
       let lz = 0;
       for (let i = 0; i < 6; i++) {
-        const facing = dot(local, FACES[i]);
-        const cd = prepared.dragCd?.[i];
-        const coefficient = cd !== undefined ? cd ** cdPower : drag[i];
-        let met = faceCurve(facing, curves);
-        if (flows) {
-          met = 0;
-          for (const flow of flows)
-            met += faceCurve(dot(flow, FACES[i]), curves) / flows.length;
-        }
-        areaDrag += area[i] * met * coefficient;
+        /* The faces come in pairs along x, y and z, the positive one first. */
+        const axis = i >> 1;
+        const side = (i & 1) === 0 ? 1 : -1;
+        const facing = side * local[axis];
+        let met = 0;
+        if (flows)
+          for (let sway = 0; sway < SWAYS; sway++)
+            met += faceCurve(side * flows[sway * 3 + axis], curves) / SWAYS;
+        else met = faceCurve(facing, curves);
+        areaDrag += area[i] * met * coefficients[i];
         if (facing > 0) {
           const face = FACES[i];
           const k = facing * area[i] * drag[i] * evaluate(BODY_LIFT, facing);
@@ -429,9 +470,9 @@ class StockConfiguration implements AeroConfiguration {
       const dragged =
         -q * areaDrag * DRAG_CUBE_MULTIPLIER * reynolds * DRAG_MULTIPLIER;
       apply(
-        along[0] * dragged,
-        along[1] * dragged,
-        along[2] * dragged,
+        alongX * dragged,
+        alongY * dragged,
+        alongZ * dragged,
         pressurePoint,
       );
 
@@ -442,17 +483,20 @@ class StockConfiguration implements AeroConfiguration {
         BODY_LIFT_MULTIPLIER *
         bodyLiftMach;
       if (liftScale === 0) continue;
-      const pushed = rotate(part.rotation, [
+      rotateInto(
+        turned,
+        part.rotation,
         lx * liftScale,
         ly * liftScale,
         lz * liftScale,
-      ]);
+      );
       /* Body lift acts across the craft's motion only. */
-      const across = dot(pushed, along);
+      const across =
+        turned[0] * alongX + turned[1] * alongY + turned[2] * alongZ;
       apply(
-        pushed[0] - along[0] * across,
-        pushed[1] - along[1] * across,
-        pushed[2] - along[2] * across,
+        turned[0] - alongX * across,
+        turned[1] - alongY * across,
+        turned[2] - alongZ * across,
         liftPoint,
       );
     }

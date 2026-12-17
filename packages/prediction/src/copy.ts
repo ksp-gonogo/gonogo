@@ -92,7 +92,10 @@ export function deepCopy(
       const d = Object.getOwnPropertyDescriptor(v, key);
       if (!d) continue;
       if ("value" in d) d.value = copy(d.value);
-      Object.defineProperty(out, key, d);
+      /* An ordinary field is set directly, which costs far less than defining it, unless its prototype has something of that name a set would reach. */
+      if (d.writable && d.enumerable && d.configurable && !(key in out))
+        (out as Record<PropertyKey, unknown>)[key] = d.value;
+      else Object.defineProperty(out, key, d);
     }
     return out;
   };

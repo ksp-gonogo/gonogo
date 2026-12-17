@@ -34,14 +34,15 @@ export function makeCurve(keys: readonly CurveKey[]): Curve {
     if (i === sorted.length - 1) return slope(i - 1, i);
     return (slope(i - 1, i) + slope(i, i + 1)) / 2;
   };
-  return {
+  /* Frozen, so a copy of a run's state shares the curve rather than copying it. */
+  return Object.freeze({
     keys: sorted.map((k, i) => ({
       x: k.x,
       y: k.y,
       in: k.in ?? smooth(i),
       out: k.out ?? smooth(i),
     })),
-  };
+  });
 }
 
 export function evaluate(curve: Curve, x: number): number {
