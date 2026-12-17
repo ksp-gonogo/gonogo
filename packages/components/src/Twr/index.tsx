@@ -3,7 +3,7 @@ import { registerComponent, useTelemetry } from "@ksp-gonogo/core";
 import { plotColumnsOf } from "@ksp-gonogo/data";
 import {
   CELESTIAL_FACTS,
-  DELTA_V_BUDGET,
+  UNAGED_DELTA_V_BUDGET,
   useProcessor,
 } from "@ksp-gonogo/sitrep-client";
 import {
@@ -85,7 +85,7 @@ function useTwrReading(): {
   const onEva =
     stillTrue(useTelemetry("vessel.identity"), undefined)?.vesselType ===
     VesselType.EVA;
-  const budgetReading = useProcessor(DELTA_V_BUDGET);
+  const budgetReading = useProcessor(UNAGED_DELTA_V_BUDGET);
   const stages =
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value?.stages

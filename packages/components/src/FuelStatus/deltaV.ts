@@ -1,4 +1,7 @@
-import type { DeltaVBudget, DeltaVStage } from "@ksp-gonogo/sitrep-client";
+import type {
+  DeltaVStage,
+  UnagedDeltaVBudget,
+} from "@ksp-gonogo/sitrep-client";
 import { type Reading, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import type { DeltaVMode } from "./config";
@@ -8,7 +11,7 @@ export const NO_STAGES: DeltaVStage[] = [];
 
 /** A budget figure as a reading dated as the budget it is part of; the budget's model is dropped because it speaks about the whole budget. */
 export function budgetFigure<Unit extends string>(
-  budget: Reading<DeltaVBudget>,
+  budget: Reading<UnagedDeltaVBudget>,
   figure: Value<Unit>,
 ): Reading<Value<Unit>> {
   return {
@@ -45,7 +48,7 @@ export function pickTWR(s: DeltaVStage, mode: DeltaVMode): number {
 
 /** The vessel-total ΔV for the chosen situation. */
 export function pickTotal(
-  budget: DeltaVBudget | undefined,
+  budget: UnagedDeltaVBudget | undefined,
   mode: DeltaVMode,
 ): Value<"m/s"> | null | undefined {
   switch (mode) {
@@ -60,7 +63,7 @@ export function pickTotal(
 
 /** The vessel's total burn time, `null` when the chosen total ΔV is 0: a spent craft has nothing to burn, whatever time its tanks would still sum to. */
 export function pickBurnTime(
-  budget: DeltaVBudget | undefined,
+  budget: UnagedDeltaVBudget | undefined,
   mode: DeltaVMode,
 ): Value<"s"> | null | undefined {
   if (budget === undefined) return undefined;

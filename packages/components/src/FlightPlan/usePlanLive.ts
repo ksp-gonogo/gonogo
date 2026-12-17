@@ -7,7 +7,7 @@ import {
 import { useManeuverNodes, useTimelineEpoch } from "@ksp-gonogo/data";
 import {
   CELESTIAL_FACTS,
-  DELTA_V_BUDGET,
+  UNAGED_DELTA_V_BUDGET,
   useProcessor,
   useTelemetryClientOptional,
   useTelemetryStoreOptional,
@@ -90,7 +90,7 @@ export function usePlanLive(
   const control = stillTrue(useTelemetry("vessel.control"), undefined);
   const orbit = stillTrue(useTelemetry("vessel.orbit"), undefined);
   const structure = stillTrue(useTelemetry("vessel.structure"), undefined);
-  const budget = useProcessor(DELTA_V_BUDGET);
+  const budget = useProcessor(UNAGED_DELTA_V_BUDGET);
   const nodes = useManeuverNodes();
   const nodesLeft = useMemo(
     () =>
