@@ -344,11 +344,11 @@ const MAGNITUDE_BUDGET: Record<string, number> = {
    */
   "mod/sitrep-sdk/src/spine/orbit-patches.ts": 5,
   /*
-   * 3: the graph's samples are plain UT numbers, its ring's own shape, and one
+   * 2: the graph's samples are plain UT numbers, its ring's own shape, and one
    * of them is another screen's input, whose queue entry's send time becomes
    * the sample's time.
    */
-  "packages/sitrep-client/src/use-control-stream.tsx": 3,
+  "packages/sitrep-client/src/use-control-stream.tsx": 2,
   "packages/ui-kit/src/Countdown.tsx": 1,
   /*
    * The four instrument primitives. Each one unwraps its axis ONCE per

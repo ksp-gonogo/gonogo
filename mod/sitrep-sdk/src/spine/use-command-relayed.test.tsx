@@ -11,7 +11,10 @@ import { useCommand } from "./use-command";
 const COMMAND = "vessel.control.setRcs";
 const STATION_ID = "station-ab12:c1";
 
+let renders = 0;
+
 function Rows() {
+  renders += 1;
   const command = useCommand(COMMAND, { rail: false });
   return (
     <ul>
@@ -86,5 +89,33 @@ describe("a main screen's row for a station's command", () => {
     });
 
     expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("does not render again for telemetry the carrying client receives", () => {
+    const { jobsTransport } = setUp();
+    const before = renders;
+
+    for (let seq = 1; seq <= 5; seq += 1) {
+      act(() => {
+        jobsTransport.emitRaw({
+          type: "stream-data",
+          topic: "vessel.flight",
+          payload: { altitudeAsl: 1000 + seq },
+          meta: {
+            source: "test",
+            validAt: seq,
+            seq,
+            deliveredAt: seq,
+            vantage: "ground:Kerbin: KSC",
+            quality: 0,
+            active: false,
+            staleness: 0,
+            timelineEpoch: 0,
+          },
+        } as never);
+      });
+    }
+
+    expect(renders).toBe(before);
   });
 });

@@ -69,6 +69,26 @@ const TimelineStoreContext = createContext<TimelineStore | undefined>(
   undefined,
 );
 
+/* The longest a screen goes without a frame while nothing it reads is moving. */
+const STILL_FRAME_SECONDS = 0.1;
+
+/* Whether a frame minted now would carry the same view times and certainties as the current one. */
+function frameStandsStill(store: TimelineStore): boolean {
+  const { clock } = store;
+  const frame = store.currentFrame();
+  const viewUt = clock.viewUt("delayed");
+  const trueNowViewUt = clock.viewUt("true-now");
+  const scetUt = clock.scetUt(viewUt);
+  return (
+    viewUt === frame.viewUt &&
+    trueNowViewUt === frame.trueNowViewUt &&
+    scetUt === frame.scetUt &&
+    clock.commandArrivalUt(scetUt) === frame.commandArrivalUt &&
+    clock.certaintyFor(viewUt, "delayed") === frame.certainty &&
+    clock.certaintyFor(trueNowViewUt, "true-now") === frame.trueNowCertainty
+  );
+}
+
 /**
  * Schedule `cb` to run on the next animation frame, falling back to a
  * microtask when `requestAnimationFrame` isn't available (SSR, or a bare
@@ -345,9 +365,14 @@ export function TelemetryProvider({
     let scheduled = false;
     let cancelScheduled: (() => void) | null = null;
 
+    let mintedRevision: number | undefined;
+    let mintedWall = Number.NEGATIVE_INFINITY;
+
     const runBeginFrame = () => {
       scheduled = false;
       cancelScheduled = null;
+      mintedRevision = store.dataRevision();
+      mintedWall = store.clock.wallNow();
       store.beginFrame();
     };
 
@@ -371,7 +396,21 @@ export function TelemetryProvider({
     // that happened to be wrong for silence. It routes through the SAME
     // `scheduled` gate, so an ingest and a tick in one animation frame still
     // mint one frame between them, and the ingest path is untouched.
-    const unsubscribeClock = store.clock.onFrame(scheduleBeginFrame);
+    //
+    // A tick on which no view time and no stored data has moved would have every
+    // mounted read work out the value it already holds, so it mints nothing.
+    // The wall-clock floor is for the few verdicts that turn on real time alone,
+    // such as how long the link has been silent.
+    const unsubscribeClock = store.clock.onFrame(() => {
+      if (
+        store.clock.wallNow() - mintedWall < STILL_FRAME_SECONDS &&
+        store.dataRevision() === mintedRevision &&
+        frameStandsStill(store)
+      ) {
+        return;
+      }
+      scheduleBeginFrame();
+    });
     // A provider's answer about the bodies changes what the poses compute to, and arrives on no stream.
     const unsubscribeEphemeris = BODY_EPHEMERIS.subscribe(scheduleBeginFrame);
     // A load or revert starts another timeline, in which the provider may place a body it refused in this one.
