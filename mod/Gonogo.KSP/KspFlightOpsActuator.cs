@@ -65,6 +65,16 @@ namespace Gonogo.KSP
                     CommandErrorCode.NotClearToProceed,
                     Gates.RevertAvailableGate.LaunchDetail);
             }
+            /*
+             * A crash leaves the Flight Results dialog up, and it holds the
+             * game paused. Closing it first unpauses and removes it, so the
+             * reverted flight starts running with nothing over it.
+             */
+            if (global::KSP.UI.Dialogs.FlightResultsDialog.isDisplaying)
+            {
+                global::KSP.UI.Dialogs.FlightResultsDialog.Close();
+            }
+
             FlightDriver.RevertToLaunch();
             return CommandResult.Ok();
         }

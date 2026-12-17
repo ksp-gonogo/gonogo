@@ -48,6 +48,21 @@ namespace Gonogo.KSP.Tests.FlightOps
         }
 
         [Fact]
+        public void RevertToLaunchClosesTheFlightResultsDialogAfterTheGatesAndBeforeTheRevert()
+        {
+            var body = RevertToLaunchBody();
+
+            var flag = body.IndexOf("FlightDriver.CanRevertToPostInit", System.StringComparison.Ordinal);
+            var showing = body.IndexOf("global::KSP.UI.Dialogs.FlightResultsDialog.isDisplaying", System.StringComparison.Ordinal);
+            var close = body.IndexOf("global::KSP.UI.Dialogs.FlightResultsDialog.Close()", System.StringComparison.Ordinal);
+            var call = body.IndexOf("FlightDriver.RevertToLaunch(", System.StringComparison.Ordinal);
+
+            Assert.True(showing >= 0 && close >= 0, "a revert after a crash must close the results dialog");
+            Assert.True(flag < showing, "a refused revert must leave the dialog alone");
+            Assert.True(close < call, "the dialog must be closed before the scene reloads");
+        }
+
+        [Fact]
         public void RevertToEditorChecksTheSceneBeforeReadingAnyFlightDriverState()
         {
             var body = RevertToEditorBody();

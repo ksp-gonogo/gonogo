@@ -90,6 +90,8 @@ const FabRow = styled.button<{
   pointer-events: ${({ $visible }) => ($visible ? "auto" : "none")};
   background: none;
   border: none;
+  /* The glyph draws the focus ring; the row's own box would show it around a hidden FAB, away from any control. */
+  outline: none;
   padding: 0;
   margin: 0;
   font: inherit;
