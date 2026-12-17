@@ -10,7 +10,6 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useState } from "react";
 import styled from "styled-components";
-import { useViewUtSeconds } from "../telemetry/viewUtSeconds";
 import { useAlarmHost, useAlarmSnapshot } from "./AlarmHostContext";
 import { FIRST_SIGNAL_TARGET_ID } from "./AlarmWarpPlanner";
 import { orderAlarms } from "./alarmOrder";
@@ -127,8 +126,6 @@ function LocalAlarmStrip() {
   const snap = useAlarmSnapshot();
   const host = useAlarmHost();
   const timeContexts = useTimeContexts();
-  /* The view clock moves every frame; the snapshot's UT is the host's once-a-second sample, which under warp trails by up to a second times the rate. */
-  const ut = useViewUtSeconds() ?? snap.ut;
   const delay = useTelemetry("comms.delay");
   // A reading of NO path, which is a different fact from a delay that merely has not arrived.
   const noPath =
@@ -269,7 +266,7 @@ function LocalAlarmStrip() {
                  view clock the snapshot carries. */
               const next = formatNextLine(
                 nextAlarm,
-                ut === null ? null : ut + timeContexts.owltSeconds,
+                snap.ut === null ? null : snap.ut + timeContexts.owltSeconds,
               );
               return next === null ? null : (
                 <CountdownText $tone={tone}>{next}</CountdownText>
@@ -283,7 +280,7 @@ function LocalAlarmStrip() {
                 noPath={noPath}
                 scet={timeContexts.scet}
                 received={timeContexts.received}
-                viewUt={ut}
+                viewUt={snap.ut}
               />
             )}
           </>

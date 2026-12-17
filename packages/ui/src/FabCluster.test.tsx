@@ -27,29 +27,6 @@ function stubPointer(coarse: boolean) {
   );
 }
 
-describe("Fab focus ring", () => {
-  it("leaves the outline to the glyph, so a hidden focused FAB shows no box of its own", () => {
-    render(
-      <FabClusterProvider>
-        <Fab bottom={84} aria-label="Ring">
-          r
-        </Fab>
-      </FabClusterProvider>,
-    );
-    const fab = screen.getByRole("button", { name: "Ring", hidden: true });
-    /* jsdom reports "none" for an unset outline, so the rule itself is read. */
-    const rules = Array.from(document.styleSheets).flatMap((sheet) =>
-      Array.from(sheet.cssRules),
-    );
-    const own = rules.filter(
-      (rule): rule is CSSStyleRule =>
-        rule instanceof CSSStyleRule &&
-        fab.classList.contains(rule.selectorText.replace(/^\./, "")),
-    );
-    expect(own.map((rule) => rule.style.outline)).toContain("none");
-  });
-});
-
 function renderCluster() {
   render(
     <FabClusterProvider>

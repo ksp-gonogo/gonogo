@@ -20,7 +20,6 @@ import {
   sphereAt,
   timeToPeriapsis,
 } from "./conic";
-import { craftControl } from "./controlFigures";
 import { deepCopy, sharedWith } from "./copy";
 import {
   type CoastSource,
@@ -739,8 +738,6 @@ async function flyOnce(
       "the craft has no wheels to roll on, fore and aft of its centre of mass";
   const axisA = roll ? roll.lateral : perpendicular(forward);
   const axisB = cross(forward, axisA);
-  /* The attitude puts the root part's +Z at the craft's roof, so the figures are reported about that top. */
-  const craftTop = belly;
   const elevators = config.pitchControl === true;
 
   const frameAt = (p: Vec3) => {
@@ -2413,13 +2410,8 @@ async function flyOnce(
         },
         control: {
           throttle,
-          ...craftControl(
-            [control[0], control[1]],
-            axisA,
-            axisB,
-            forward,
-            craftTop,
-          ),
+          pitch: control[0],
+          yaw: control[1],
           roll: control[2],
         },
         attitude: {
