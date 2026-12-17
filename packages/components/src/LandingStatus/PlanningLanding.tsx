@@ -103,6 +103,11 @@ function Readouts({ landing }: Readonly<{ landing: PlanningLanding }>) {
           <DataLine label="Speed" aligned>
             <Unit value={value("m/s", touchdown.speed)} decimals={1} />
           </DataLine>
+          {touchdown.limit !== undefined && (
+            <DataLine label="Craft limit" aligned>
+              <Unit value={value("m/s", touchdown.limit)} decimals={1} />
+            </DataLine>
+          )}
         </>
       )}
       <DataLine label="Runs landing" aligned>

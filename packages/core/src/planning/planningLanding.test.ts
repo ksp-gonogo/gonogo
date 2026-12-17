@@ -109,6 +109,27 @@ describe("summariseLanding", () => {
     });
   });
 
+  it("carries the speed the craft survives touching down at beside the speed it came down at", () => {
+    const landing = summariseLanding(
+      run({
+        outcome: {
+          kind: "impact",
+          t: 60,
+          latitude: 0,
+          longitude: 0,
+          speed: 8.6,
+          touchdownLimit: 7,
+        },
+      }),
+      [],
+      NO_CHUTES,
+    );
+    expect(landing.touchdown?.limit).toBe(7);
+    expect(summariseLanding(run(), [], NO_CHUTES).touchdown).not.toHaveProperty(
+      "limit",
+    );
+  });
+
   it("gives the spread across the drawn runs that came down, and counts those that did not", () => {
     const drawn = [
       run({
