@@ -62,7 +62,8 @@ describe("what a pilot is told of a craft held on the pad with its nose straight
 
   it("has the heading the nose points along once the craft is tipped off the vertical", async () => {
     const seen: PilotState[] = [];
-    await fly(watcher(seen, { heading: 90, pitch: 60 }), 30);
+    /* The air turns the craft over from 22 s. */
+    await fly(watcher(seen, { heading: 90, pitch: 60 }), 20);
     const tipped = seen.filter((s) => s.pitch < 80 && s.pitch > 50);
     expect(tipped.length).toBeGreaterThan(10);
     for (const s of tipped) expect(Math.abs(s.heading - 90)).toBeLessThan(10);

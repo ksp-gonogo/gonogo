@@ -1,4 +1,15 @@
-import { clamp, cross, dot, length, scale, type Vec3 } from "./math";
+import type { MassProperties } from "./liveCraft";
+import {
+  clamp,
+  cross,
+  DEG,
+  dot,
+  length,
+  type Mat3,
+  mulMatVec,
+  scale,
+  type Vec3,
+} from "./math";
 
 /** Seconds the hold allows itself to stop a turn in, which caps how fast it turns. */
 const STOPPING_TIME = 2;
@@ -39,6 +50,165 @@ function axis(
   /* The integral holds while the control is against its stop, so it does not wind up. */
   if (Math.abs(wanted) < authority) memory.integral += error * dt;
   return out;
+}
+
+/** Degrees off its direction a craft's nose may be for a script to roll it. */
+const ROLL_WITHIN = 5;
+
+/** A loop's integral, and whether it has run before, since its first pass adds nothing to it. */
+interface Loop {
+  integral: number;
+  run: boolean;
+}
+
+interface ScriptAxis {
+  rate: Loop;
+  torque: Loop;
+}
+
+/** What a script's hold remembers between steps, and which setting of the steering it is for. Made by {@link newScriptHold}. */
+export interface ScriptHoldMemory {
+  set: number | undefined;
+  a: ScriptAxis;
+  b: ScriptAxis;
+  roll: ScriptAxis;
+}
+
+const newLoop = (): Loop => ({ integral: 0, run: false });
+const newScriptAxis = (): ScriptAxis => ({
+  rate: newLoop(),
+  torque: newLoop(),
+});
+
+export const newScriptHold = (set?: number): ScriptHoldMemory => ({
+  set,
+  a: newScriptAxis(),
+  b: newScriptAxis(),
+  roll: newScriptAxis(),
+});
+
+/*
+ * One pass of a proportional and integral loop whose answer stays within
+ * `most` either way. At its limit the integral is what the proportional part
+ * leaves of it, so a loop held at its limit comes off it as soon as the error
+ * falls. `unwinds` doubles the integral's gain while it opposes the error.
+ */
+function pass(
+  loop: Loop,
+  error: number,
+  gains: { p: number; i: number; unwinds?: boolean },
+  most: number,
+  dt: number,
+): number {
+  const gain =
+    gains.unwinds && Math.sign(error) !== Math.sign(loop.integral)
+      ? 2 * gains.i
+      : gains.i;
+  const proportional = gains.p * error;
+  if (loop.run) loop.integral += error * dt * gain;
+  loop.run = true;
+  const answer = clamp(proportional + loop.integral, -most, most);
+  if (Math.abs(proportional + loop.integral) > most)
+    loop.integral = answer - clamp(proportional, -most, most);
+  return answer;
+}
+
+function scriptAxis(
+  axis: ScriptAxis,
+  /** Radians still to turn, or `undefined` to stop turning. */
+  turn: number | undefined,
+  rate: number,
+  inertia: number,
+  authority: number,
+  dt: number,
+): number {
+  if (authority <= 0) return 0;
+  let wanted = 0;
+  if (turn === undefined) axis.rate = newLoop();
+  else
+    wanted = pass(
+      axis.rate,
+      turn,
+      { p: 1, i: 0.1, unwinds: true },
+      (authority * STOPPING_TIME) / inertia,
+      dt,
+    );
+  const gain = 2 * LOOP_RATE * inertia;
+  return (
+    pass(axis.torque, wanted - rate, { p: gain, i: gain }, authority, dt) /
+    authority
+  );
+}
+
+/**
+ * The inertia a script's steering believes the craft has about `a`, `b` and
+ * its nose, in t·m². It is right about the pitch axis. About the other two it
+ * takes each part's own inertia with those axes exchanged, the nose for the
+ * top, so a craft of one shape all round reads lighter in yaw than in pitch
+ * and heavier in roll than it is.
+ *
+ * All vectors are unit vectors in the craft's frame.
+ */
+export function scriptInertia(
+  mass: Pick<MassProperties, "inertia" | "partInertia">,
+  forward: Vec3,
+  top: Vec3,
+  a: Vec3,
+  b: Vec3,
+): { a: number; b: number; roll: number } {
+  const right = cross(forward, top);
+  const about = (m: Mat3, v: Vec3) => dot(v, mulMatVec(m, v));
+  const placed = (v: Vec3) =>
+    about(mass.inertia, v) - about(mass.partInertia, v);
+  const pitch = about(mass.inertia, right);
+  const yaw = placed(top) + about(mass.partInertia, forward);
+  const across = (v: Vec3) =>
+    dot(v, right) ** 2 * pitch + dot(v, top) ** 2 * yaw;
+  return {
+    a: across(a),
+    b: across(b),
+    roll: placed(forward) + about(mass.partInertia, top),
+  };
+}
+
+/**
+ * The attitude hold a script steers with. It turns the craft about each
+ * axis toward the target no faster than the craft can stop within two seconds,
+ * as {@link holdAttitude} does, with an integral on the turn still to make, so
+ * it leans into air that pushes the nose aside. It rolls the craft by
+ * `rollTurn` radians about its nose, and only while the nose is close to the
+ * target.
+ *
+ * The frame, units and answer are those of {@link holdAttitude}.
+ */
+export function scriptHoldAttitude(
+  memory: ScriptHoldMemory,
+  forward: Vec3,
+  a: Vec3,
+  b: Vec3,
+  target: Vec3,
+  rollTurn: number,
+  rate: Vec3,
+  inertia: { a: number; b: number; roll: number },
+  authority: { a: number; b: number; roll: number },
+  dt: number,
+): Vec3 {
+  const ahead = dot(target, forward);
+  const about = (axis: Vec3) =>
+    Math.atan2(dot(target, cross(axis, forward)), ahead);
+  const off = Math.atan2(length(cross(forward, target)), ahead);
+  return [
+    scriptAxis(memory.a, about(a), dot(rate, a), inertia.a, authority.a, dt),
+    scriptAxis(memory.b, about(b), dot(rate, b), inertia.b, authority.b, dt),
+    scriptAxis(
+      memory.roll,
+      off <= ROLL_WITHIN * DEG ? rollTurn : undefined,
+      dot(rate, forward),
+      inertia.roll,
+      authority.roll,
+      dt,
+    ),
+  ];
 }
 
 /**

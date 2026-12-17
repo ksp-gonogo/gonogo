@@ -550,13 +550,19 @@
           { "partId": "1550800183", "direction": { "x": 0, "y": 1, "z": 0 } }
         ],
         "engines": [],
+        "bodyLiftProviderPartId": null,
         "liftingSurface": {
           "deflectionLiftCoeff": 0.3499999940395355,
           "normal": { "x": 0, "y": -1, "z": 0 },
           "useInternalDragModel": false,
           "ctrlSurfaceRange": null,
           "ctrlSurfaceArea": null,
-          "ignorePitch": null
+          "ignorePitch": null,
+          "liftCurve": "CapsuleBottom",
+          "omnidirectional": false,
+          "perpendicularOnly": true,
+          "disableBodyLift": false,
+          "coveringPartId": "1888401145"
         },
         "reactionWheel": {
           "pitchTorque": 5000,

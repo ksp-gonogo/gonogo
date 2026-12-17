@@ -10,6 +10,7 @@ import type {
 const carried = (c: PilotCommand): PilotCommand => ({
   throttle: c.throttle,
   ...(c.attitude ? { attitude: c.attitude } : {}),
+  ...(c.steeringSet !== undefined ? { steeringSet: c.steeringSet } : {}),
 });
 
 const departs = (c: PilotCommand, held: PilotCommand) =>
@@ -104,6 +105,7 @@ export function remoteOf(pilot: Pilot, ahead: number) {
   const runs: RemoteRun[] = [];
   const remote: Pilot = {
     id: `remote:${pilot.id}`,
+    flownByHand: pilot.flownByHand,
     begin(plan, hand, flying, settings) {
       const run = new RemoteRun(
         pilot.begin(plan, hand, flying, settings),

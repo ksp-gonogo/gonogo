@@ -12,6 +12,7 @@
         "position": [0, 0, 0],
         "rotation": [0.0, 0.0, 0.0, 1.0],
         "dryMass": 0.10964180529117584,
+        "inertia": [0.0425, 0.0606, 0.0425, 0.0, 0.0, 0.0],
         "stage": -1,
         "resources": [
           {
@@ -52,6 +53,7 @@
         "position": [0, 0.3077, 0],
         "rotation": [0.0, 0.0, 0.0, 1.0],
         "dryMass": 0.1,
+        "inertia": [0.0183, 0.0271, 0.0183, 0.0, 0.0, 0.0],
         "stage": 0,
         "resources": [],
         "angularDrag": 3,
@@ -91,6 +93,7 @@
         "position": [0, -0.3601, 0],
         "rotation": [0.0, 0.0, 0.0, 1.0],
         "dryMass": 0.12,
+        "inertia": [0.0987, 0.1771, 0.0987, 0.0, 0.0, 0.0],
         "stage": -1,
         "resources": [
           {
@@ -126,6 +129,7 @@
         "position": [0, -2.4081, 0],
         "rotation": [0.0, 0.0, 0.0, 1.0],
         "dryMass": 0.5,
+        "inertia": [1.2727, 0.1866, 1.2727, 0.0, 0.0, 0.0],
         "stage": -1,
         "resources": [
           {
@@ -167,6 +171,7 @@
         "position": [0, -4.2956, 0],
         "rotation": [0.0, 0.0, 0.0, 1.0],
         "dryMass": 1.5,
+        "inertia": [0.2218, 0.1183, 0.2267, -0.0006, 0.0, 0.0008],
         "stage": 1,
         "resources": [],
         "angularDrag": 2,
@@ -211,7 +216,8 @@
             }
           ],
           "gimbalRange": 3,
-          "thrustPosition": [0, -1.3769, 0],
+          "gimbalPosition": [0, -0.9159, 0],
+          "thrustPosition": [0, -1.158, 0],
           "thrustDirection": [0, 1, 0]
         }
       },
@@ -223,6 +229,7 @@
         "position": [0.625, -3.6, 0],
         "rotation": [0.0, 1.0, 0.0, 0.0],
         "dryMass": 0.01,
+        "inertia": [0.0588, 0.0165, 0.0751, -0.0112, 0.0, 0.0],
         "stage": -1,
         "resources": [],
         "angularDrag": 2,
@@ -245,6 +252,7 @@
         "position": [0, -3.6, 0.625],
         "rotation": [0.0, 0.7071069, 0.0, 0.7071067],
         "dryMass": 0.01,
+        "inertia": [0.0588, 0.0165, 0.0751, -0.0112, 0.0, 0.0],
         "stage": -1,
         "resources": [],
         "angularDrag": 2,
@@ -267,6 +275,7 @@
         "position": [-0.625, -3.6, 0],
         "rotation": [0.0, 0.0, 0.0, 1.0],
         "dryMass": 0.01,
+        "inertia": [0.0588, 0.0165, 0.0751, -0.0112, 0.0, 0.0],
         "stage": -1,
         "resources": [],
         "angularDrag": 2,
@@ -289,6 +298,7 @@
         "position": [0, -3.6, -0.625],
         "rotation": [0.0, -0.7071069, 0.0, 0.7071067],
         "dryMass": 0.01,
+        "inertia": [0.0588, 0.0165, 0.0751, -0.0112, 0.0, 0.0],
         "stage": -1,
         "resources": [],
         "angularDrag": 2,

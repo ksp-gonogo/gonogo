@@ -49,27 +49,60 @@ interface LivePart {
   pool: LivePart[];
 }
 
+/** The nine entries of a 3 by 3 matrix, row by row, while it is summed. */
+type Tensor = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
 /** What a part's share of the craft's inertia is worked out from, in the craft's frame. */
 interface PartBody {
   centre: Vec3;
-  /** The part's own x, y and z axes, one after another. */
-  axes: readonly number[];
-  /** For each axis, the squares of the part's size across it, summed. */
-  across: Vec3;
+  /** The part's own inertia about its centre of mass for each tonne it weighs, as the game gives it or as a uniform box of its bounding size. */
+  own: Readonly<Tensor>;
+  /** The tonnes a lighter part turns as though it weighed: 1 for a part whose inertia the game gives, as the game has it, and 0 for a box. */
+  leastMass: number;
 }
 
 function bodyOf(part: CraftPart): Readonly<PartBody> {
   const [sx, sy, sz] = part.size;
+  const [xx, yy, zz, xy, xz, yz] = part.inertia ?? [
+    (sy * sy + sz * sz) / 12,
+    (sx * sx + sz * sz) / 12,
+    (sx * sx + sy * sy) / 12,
+    0,
+    0,
+    0,
+  ];
+  const about = [
+    [xx, xy, xz],
+    [xy, yy, yz],
+    [xz, yz, zz],
+  ];
+  const axes: Vec3[] = [
+    rotate(part.rotation, [1, 0, 0]),
+    rotate(part.rotation, [0, 1, 0]),
+    rotate(part.rotation, [0, 0, 1]),
+  ];
+  const own: Tensor = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 3; c++)
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 3; j++)
+          own[r * 3 + c] += about[i][j] * axes[i][r] * axes[j][c];
   return Object.freeze<PartBody>({
     centre: part.centreOfMassOffset
       ? add(part.position, rotate(part.rotation, part.centreOfMassOffset))
       : part.position,
-    axes: [
-      ...rotate(part.rotation, [1, 0, 0]),
-      ...rotate(part.rotation, [0, 1, 0]),
-      ...rotate(part.rotation, [0, 0, 1]),
-    ],
-    across: [sy * sy + sz * sz, sx * sx + sz * sz, sx * sx + sy * sy],
+    own,
+    leastMass: part.inertia ? 1 : 0,
   });
 }
 
@@ -86,6 +119,8 @@ export interface MassProperties {
   dryMass: number;
   centreOfMass: Vec3;
   inertia: Mat3;
+  /** The share of `inertia` that is each part's own, about its own centre of mass, without where the parts sit. */
+  partInertia: Mat3;
   partMass: number[];
 }
 
@@ -472,22 +507,13 @@ export class LiveCraft {
     const centreOfMass: Vec3 =
       mass > 0 ? scale([mx, my, mz], 1 / mass) : [0, 0, 0];
     const [cx, cy, cz] = centreOfMass;
-    const inertia: [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const inertia: Tensor = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const partInertia: Tensor = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     let index = 0;
     for (const l of this.parts) {
       if (!l.attached) continue;
       const m = masses[index++];
-      const { centre, axes, across } = l.body;
+      const { centre, own, leastMass } = l.body;
       const dx = centre[0] - cx;
       const dy = centre[1] - cy;
       const dz = centre[2] - cz;
@@ -504,34 +530,19 @@ export class LiveCraft {
       inertia[6] += xz;
       inertia[7] += yz;
       inertia[8] += m * (d2 - dz * dz);
-      /*
-       * The part's own inertia, as a uniform box of its bounding size. Its
-       * axes are turned into the craft's frame one at a time.
-       */
-      for (let k = 0; k < 3; k++) {
-        const own = (m / 12) * across[k];
-        const x = axes[k * 3];
-        const y = axes[k * 3 + 1];
-        const z = axes[k * 3 + 2];
-        const ox = own * x;
-        const oy = own * y;
-        const oz = own * z;
-        inertia[0] += ox * x;
-        inertia[1] += ox * y;
-        inertia[2] += ox * z;
-        inertia[3] += oy * x;
-        inertia[4] += oy * y;
-        inertia[5] += oy * z;
-        inertia[6] += oz * x;
-        inertia[7] += oz * y;
-        inertia[8] += oz * z;
+      const turned = Math.max(leastMass, m);
+      for (let k = 0; k < 9; k++) {
+        const share = turned * own[k];
+        inertia[k] += share;
+        partInertia[k] += share;
       }
     }
     return Object.freeze({
       mass,
       dryMass,
       centreOfMass: Object.freeze(centreOfMass) as Vec3,
-      inertia: Object.freeze(inertia) as typeof inertia,
+      inertia: Object.freeze(inertia) as Tensor,
+      partInertia: Object.freeze(partInertia) as Tensor,
       partMass: Object.freeze(masses) as number[],
     });
   }

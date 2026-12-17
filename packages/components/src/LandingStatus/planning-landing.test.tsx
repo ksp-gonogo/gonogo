@@ -62,7 +62,7 @@ const flightAt = (t: number, altitudeAsl: number, surfaceSpeed: number) => ({
     massFlow: 0,
   },
   control: { throttle: 0, pitch: 0, yaw: 0, roll: 0 },
-  attitude: { heading: 90, pitch: 0, angleOfAttack: 0 },
+  attitude: { heading: 90, pitch: 0, roll: 0, angleOfAttack: 0 },
   structure: { currentStage: 0, partCount: 1 },
   resources: {},
   tanks: {},

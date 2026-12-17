@@ -89,8 +89,10 @@ namespace Sitrep.Host
             AngularDrag = SnapshotDict.GetDouble(raw, "angularDrag") ?? 0.0,
             CrashTolerance = SnapshotDict.GetDouble(raw, "crashTolerance"),
             BodyLiftMultiplier = SnapshotDict.GetDouble(raw, "bodyLiftMultiplier") ?? 0.0,
+            BodyLiftProviderPartId = SnapshotDict.GetString(raw, "bodyLiftProviderPartId"),
             Thermal = Row(raw, "thermal") is { } thermal ? ReadThermal(thermal) : null,
             CentreOfMassOffset = SnapshotDict.GetVec3(raw, "centreOfMassOffset") ?? new Vec3(),
+            Inertia = SnapshotDict.GetDoubleArray(raw, "inertia") is { Length: 6 } inertia ? inertia.ToList() : null,
             CentreOfPressureOffset = SnapshotDict.GetVec3(raw, "centreOfPressureOffset") ?? new Vec3(),
             CentreOfLiftOffset = SnapshotDict.GetVec3(raw, "centreOfLiftOffset") ?? new Vec3(),
             DragCube = Row(raw, "dragCube") is { } cube ? ReadCube(cube) : null,
@@ -207,6 +209,7 @@ namespace Sitrep.Host
             }).ToList(),
             IspCurve = Rows(raw, "ispCurve").Select(ReadCurveKey).ToList(),
             GimbalRange = SnapshotDict.GetDouble(raw, "gimbalRange") ?? 0.0,
+            GimbalPosition = SnapshotDict.GetVec3(raw, "gimbalPosition"),
             ThrustPosition = SnapshotDict.GetVec3(raw, "thrustPosition") ?? new Vec3(),
             ThrustDirection = SnapshotDict.GetVec3(raw, "thrustDirection") ?? new Vec3(),
             AtmCurve = Rows(raw, "atmCurve").Select(ReadCurveKey).ToList(),
@@ -231,6 +234,11 @@ namespace Sitrep.Host
             CtrlSurfaceRange = SnapshotDict.GetDouble(raw, "ctrlSurfaceRange"),
             CtrlSurfaceArea = SnapshotDict.GetDouble(raw, "ctrlSurfaceArea"),
             IgnorePitch = SnapshotDict.GetBool(raw, "ignorePitch"),
+            LiftCurve = SnapshotDict.GetString(raw, "liftCurve"),
+            Omnidirectional = SnapshotDict.GetBool(raw, "omnidirectional"),
+            PerpendicularOnly = SnapshotDict.GetBool(raw, "perpendicularOnly"),
+            DisableBodyLift = SnapshotDict.GetBool(raw, "disableBodyLift"),
+            CoveringPartId = SnapshotDict.GetString(raw, "coveringPartId"),
         };
 
         private static EditorWheel ReadGroundWheel(IDictionary<string, object?> raw) => new EditorWheel
@@ -372,8 +380,10 @@ namespace Sitrep.Host
             ["angularDrag"] = part.AngularDrag,
             ["crashTolerance"] = part.CrashTolerance,
             ["bodyLiftMultiplier"] = part.BodyLiftMultiplier,
+            ["bodyLiftProviderPartId"] = part.BodyLiftProviderPartId,
             ["thermal"] = part.Thermal != null ? ToWire(part.Thermal) : null,
             ["centreOfMassOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfMassOffset),
+            ["inertia"] = part.Inertia != null ? new List<double>(part.Inertia) : null,
             ["centreOfPressureOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfPressureOffset),
             ["centreOfLiftOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfLiftOffset),
             ["dragCube"] = part.DragCube != null ? ToWire(part.DragCube) : null,
@@ -449,6 +459,7 @@ namespace Sitrep.Host
             ["propellants"] = engine.Propellants.Select(p => (object?)ToWire(p)).ToList(),
             ["ispCurve"] = engine.IspCurve.Select(k => (object?)ToWire(k)).ToList(),
             ["gimbalRange"] = engine.GimbalRange,
+            ["gimbalPosition"] = engine.GimbalPosition is { } pivot ? VesselPartsViewProvider.ToWire(pivot) : null,
             ["thrustPosition"] = VesselPartsViewProvider.ToWire(engine.ThrustPosition),
             ["thrustDirection"] = VesselPartsViewProvider.ToWire(engine.ThrustDirection),
             ["atmCurve"] = engine.AtmCurve.Select(k => (object?)ToWire(k)).ToList(),
@@ -479,6 +490,11 @@ namespace Sitrep.Host
             ["ctrlSurfaceRange"] = surface.CtrlSurfaceRange,
             ["ctrlSurfaceArea"] = surface.CtrlSurfaceArea,
             ["ignorePitch"] = surface.IgnorePitch,
+            ["liftCurve"] = surface.LiftCurve,
+            ["omnidirectional"] = surface.Omnidirectional,
+            ["perpendicularOnly"] = surface.PerpendicularOnly,
+            ["disableBodyLift"] = surface.DisableBodyLift,
+            ["coveringPartId"] = surface.CoveringPartId,
         };
 
         private static Dictionary<string, object?> ToWire(EditorPowerFlow flow) => new Dictionary<string, object?>

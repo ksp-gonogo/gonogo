@@ -75,6 +75,9 @@ const CONTROL: Record<keyof Sample["control"], Published> = {
 const ATTITUDE: Record<keyof Sample["attitude"], Published> = {
   heading: { column: "figures.heading" },
   pitch: { column: "figures.pitch" },
+  roll: {
+    not: "no widget draws a roll read from the live run",
+  },
   angleOfAttack: { column: "figures.angleOfAttack" },
 };
 

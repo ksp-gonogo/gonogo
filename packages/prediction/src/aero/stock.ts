@@ -24,13 +24,14 @@ import type {
   AeroPartState,
   AirFlow,
 } from "../providers";
-import type { CraftPart, DragCube } from "../types";
+import type { CraftPart, DragCube, PartLiftingSurface } from "../types";
 import {
   ANGULAR_DRAG_MULTIPLIER,
   ATM_PER_KPA,
   BODY_LIFT,
   BODY_LIFT_MACH,
   BODY_LIFT_MULTIPLIER,
+  CAPSULE_LIFT_MACH,
   DRAG_CD,
   DRAG_CD_POWER,
   DRAG_CUBE_MULTIPLIER,
@@ -209,6 +210,10 @@ interface Prepared extends Configured {
   liftPoint: Vec3;
   pressurePoint: Vec3;
   normal: Vec3 | undefined;
+  /** The part's lifting surface, unless a part attached over it switches it off. */
+  wing: PartLiftingSurface | undefined;
+  /** The normal of the surface that lifts in place of this part's body lift. */
+  provider: Vec3 | undefined;
   /** For each face whose coefficient is below 1, the game's drag curve read at it. */
   dragCd: (number | undefined)[] | undefined;
   /** Each face's drag coefficient raised to `atPower`, the power the last reading took, which holds across the readings of one step and over long stretches of Mach number. */
@@ -216,7 +221,31 @@ interface Prepared extends Configured {
   atPower: number;
 }
 
-function prepare(configured: Configured): Prepared {
+/** The craft's parts by id, for the surfaces one part switches off on another. */
+type PartsById = ReadonlyMap<string, CraftPart>;
+
+/** The part's lifting surface, or `undefined` while the part attached over it is on the craft. */
+function openSurface(
+  part: CraftPart | undefined,
+  byId: PartsById,
+): PartLiftingSurface | undefined {
+  const surface = part?.liftingSurface;
+  return surface?.coveredBy !== undefined && byId.has(surface.coveredBy)
+    ? undefined
+    : surface;
+}
+
+/** The normal of the surface that lifts in place of the part's body lift, or `undefined` when none can. */
+function providerNormal(part: CraftPart, byId: PartsById): Vec3 | undefined {
+  const provider =
+    part.bodyLiftProvider === undefined
+      ? undefined
+      : byId.get(part.bodyLiftProvider);
+  const surface = openSurface(provider, byId);
+  return provider && surface && rotate(provider.rotation, surface.normal);
+}
+
+function prepare(configured: Configured, byId: PartsById): Prepared {
   const { part, drag } = configured;
   const at = (offset: Vec3 | undefined) =>
     offset ? add(part.position, rotate(part.rotation, offset)) : part.position;
@@ -228,6 +257,8 @@ function prepare(configured: Configured): Prepared {
     normal: part.liftingSurface
       ? rotate(part.rotation, part.liftingSurface.normal)
       : undefined,
+    wing: openSurface(part, byId),
+    provider: providerNormal(part, byId),
     dragCd: drag?.map((d) => (d < 1 ? evaluate(DRAG_CD, d) : undefined)),
     raised: drag && [...drag],
     atPower: Number.NaN,
@@ -255,7 +286,8 @@ class StockConfiguration implements AeroConfiguration {
 
   constructor(states: readonly AeroPartState[]) {
     this.states = states;
-    this.parts = occlude(states).map(prepare);
+    const byId = new Map(states.map((s) => [s.part.id, s.part]));
+    this.parts = occlude(states).map((c) => prepare(c, byId));
     this.pitchControl = states.some(
       ({ part: p }) =>
         (p.liftingSurface?.controlArea ?? 0) > 0 &&
@@ -273,10 +305,12 @@ class StockConfiguration implements AeroConfiguration {
     const along = normalize(flow.velocity);
     let total = 0;
     let moment: Vec3 = ZERO;
-    for (const state of this.states) {
-      const part = state.part;
-      if (!part.liftingSurface) continue;
-      const force = new StockConfiguration([state]).loads({
+    for (const { part, wing } of this.parts) {
+      if (!wing) continue;
+      /* The surface alone, without the drag cube that would add the part's body lift. */
+      const force = new StockConfiguration([
+        { part: { ...part, dragCube: undefined, parachute: undefined } },
+      ]).loads({
         ...flow,
         partMass: [1],
       }).force;
@@ -369,17 +403,23 @@ class StockConfiguration implements AeroConfiguration {
       sums[4] -= turned[1] * damping;
       sums[5] -= turned[2] * damping;
 
-      const wing = part.liftingSurface;
+      const wing = prepared.wing;
       if (wing) {
         const normal = prepared.normal as Vec3;
         const liftDot =
           alongX * normal[0] + alongY * normal[1] + alongZ * normal[2];
         const sine = Math.abs(liftDot);
         const pascals = q * 1000;
+        const capsule = wing.curve === "CapsuleBottom";
+        const liftCurve = capsule ? BODY_LIFT : WING_LIFT;
+        const liftMach = capsule ? CAPSULE_LIFT_MACH : wingLiftMach;
         const liftAt = (dotted: number) =>
           Math.sign(dotted) *
-          evaluate(WING_LIFT, Math.abs(dotted)) *
-          wingLiftMach *
+          evaluate(
+            liftCurve,
+            wing.oneSided ? Math.max(0, dotted) : Math.abs(dotted),
+          ) *
+          liftMach *
           wing.liftCoefficient *
           pascals *
           LIFT_MULTIPLIER;
@@ -415,10 +455,11 @@ class StockConfiguration implements AeroConfiguration {
           );
           lift = (1 - moving) * lift + moving * liftAt(deflected);
         }
+        const along = wing.acrossFlowOnly ? lift * liftDot : 0;
         apply(
-          normal[0] * -lift,
-          normal[1] * -lift,
-          normal[2] * -lift,
+          normal[0] * -lift + alongX * along,
+          normal[1] * -lift + alongY * along,
+          normal[2] * -lift + alongZ * along,
           liftPoint,
         );
         if (wing.internalDrag) {
@@ -476,7 +517,13 @@ class StockConfiguration implements AeroConfiguration {
         pressurePoint,
       );
 
-      if (wing) continue;
+      if (part.liftingSurface && !part.liftingSurface.keepsBodyLift) continue;
+      const { provider } = prepared;
+      if (
+        provider &&
+        alongX * provider[0] + alongY * provider[1] + alongZ * provider[2] > 0
+      )
+        continue;
       const liftScale =
         q *
         (part.bodyLiftMultiplier ?? 1) *

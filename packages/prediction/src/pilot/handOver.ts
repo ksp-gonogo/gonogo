@@ -57,6 +57,9 @@ export const abandonedAlongside = (state: PilotState): boolean =>
 /** A command of core's that leaves a step unflown because a pilot alongside holds a control. */
 export type StandingOff = PilotCommand & { standsOff?: true };
 
+/** A command that says whether a script holds its attitude. One that does not say is held by a script unless its pilot is {@link Pilot.flownByHand}. */
+export type ScriptSteered = PilotCommand & { steeredByScript?: boolean };
+
 /** The command of a pilot that stands off: nothing asked of the craft. */
 export const STAND_OFF: StandingOff = { throttle: 0, standsOff: true };
 
@@ -93,6 +96,12 @@ function merged(lead: PilotCommand, core: PilotCommand): PilotCommand {
   return {
     throttle,
     ...(attitude ? { attitude } : {}),
+    ...(!leaves.has("attitude") && (lead as ScriptSteered).steeredByScript
+      ? { steeredByScript: true }
+      : {}),
+    ...(!leaves.has("attitude") && lead.steeringSet !== undefined
+      ? { steeringSet: lead.steeringSet }
+      : {}),
     ...(stage > 0 ? { stage } : {}),
     ...(groups.length > 0 ? { actionGroups: [...new Set(groups)] } : {}),
     ...both("switches"),
@@ -132,6 +141,7 @@ class Scheduled implements PilotRun, LeftToScript {
   constructor(
     private lead: PilotRun,
     private readonly alongside: boolean,
+    private readonly byScript: boolean,
     second: Pilot,
     plan: readonly PlanStep[],
     hand: HandSlack | undefined,
@@ -291,12 +301,14 @@ class Scheduled implements PilotRun, LeftToScript {
     return current?.kind === "core" ? current.run.error : undefined;
   }
 
-  /* The pilot given to the other pilot's command, with what it says of staging noted. */
+  /* The other pilot's command, with what it says of staging noted and whether a script steers by it. */
   private asked(state: PilotState): PilotCommand | Promise<PilotCommand> {
     const note = (c: PilotCommand) => {
       if ((c.stage ?? 0) > 0) this.leadStaged = true;
       this.leadWillStage = c.willStage === true;
-      return c;
+      return this.byScript && c.attitude
+        ? ({ ...c, steeredByScript: true } as ScriptSteered)
+        : c;
     };
     const command = this.lead.step(state);
     return command instanceof Promise ? command.then(note) : note(command);
@@ -409,6 +421,7 @@ export function handOver(first: Pilot, second: Pilot): Pilot {
       return new Scheduled(
         lead,
         first.alongside === true,
+        !first.flownByHand,
         second,
         plan,
         hand,

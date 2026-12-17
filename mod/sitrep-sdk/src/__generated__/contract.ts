@@ -4587,6 +4587,13 @@ export interface EditorPartPhysics
 	/** The part's `bodyLiftMultiplier`. */
 	bodyLiftMultiplier: Value<"1">;
 	/**
+	* The `Id` of the part that lifts in place of this one's body lift, as a heat
+	* shield does for the capsule on it: this part has no body lift while that
+	* part's lifting surface is lifting. `null` for a part that always has its
+	* own, which is most of them.
+	*/
+	bodyLiftProviderPartId?: string | null;
+	/**
 	* The figures the game heats and cools the part with. `null` when the game
 	* could not read them, never a block of zeros.
 	*/
@@ -4596,6 +4603,14 @@ export interface EditorPartPhysics
 	* part's frame).
 	*/
 	centreOfMassOffset: Vec3Of<"m">;
+	/**
+	* How hard the part is to turn about its centre of mass, for each tonne of its
+	* mass (m², along the part's own axes): the tensor's `xx`, `yy`, `zz`, `xy`,
+	* `xz` and `yz`. Always six. The game turns a part lighter than one tonne as
+	* if it weighed one tonne, so multiply by the part's mass in tonnes or by 1,
+	* whichever is larger. `null` for a part the game gives no body of its own.
+	*/
+	inertia?: Value<"m²">[] | null;
 	/**
 	* The part's centre of pressure, as an offset from its origin (metres, in the
 	* part's frame).
@@ -4839,6 +4854,11 @@ export interface EditorEngine
 	*/
 	gimbalRange: Value<"°">;
 	/**
+	* The point the gimbal turns the thrust about, the mean of the engine's pivots
+	* (metres, in the part's frame). `null` for an engine no gimbal turns.
+	*/
+	gimbalPosition?: Vec3Of<"m"> | null;
+	/**
 	* Where the thrust acts, the mean of the engine's thrust transforms (metres,
 	* in the part's frame).
 	*/
@@ -4933,6 +4953,35 @@ export interface EditorLiftingSurface
 	* surface.
 	*/
 	ignorePitch?: boolean | null;
+	/**
+	* The game's name for the curves the surface lifts and drags by
+	* (`liftingSurfaceCurve`): `"Default"` for a wing, `"CapsuleBottom"` for a
+	* capsule's base or a heat shield, `"SpeedBrake"` for an airbrake, `"Custom"`
+	* for a part with curves of its own. `null` when the capture carried none.
+	*/
+	liftCurve?: string | null;
+	/**
+	* Whether the surface lifts with the air on either side. `false` for one that
+	* lifts only when the air meets the side `EditorLiftingSurface.normal` points
+	* to. `null` when the capture carried none.
+	*/
+	omnidirectional?: boolean | null;
+	/**
+	* Whether the lift acts across the airflow only, with no share along it.
+	* `null` when the capture carried none.
+	*/
+	perpendicularOnly?: boolean | null;
+	/**
+	* Whether the surface takes the place of the part's body lift. `false` for a
+	* part that has both. `null` when the capture carried none.
+	*/
+	disableBodyLift?: boolean | null;
+	/**
+	* The `Id` of the part attached over the surface, which switches off its lift
+	* and drag until the two separate. `null` when nothing is attached there, and
+	* for a surface no attached part switches off.
+	*/
+	coveringPartId?: string | null;
 }
 /**
 * A part's wheel: where it meets the ground and what it can brake with.

@@ -143,6 +143,9 @@ export const BODY_LIFT = curve([
   [1, 0, -11.06124, 0],
 ]);
 
+/** The share a capsule's base or a heat shield keeps of its lift, at every Mach number. Its lift follows `BODY_LIFT`. */
+export const CAPSULE_LIFT_MACH = 0.0625;
+
 export const BODY_LIFT_MACH = curve([
   [0.3, 0.167, 0, 0],
   [0.8, 0.167, 0, -0.3904104],

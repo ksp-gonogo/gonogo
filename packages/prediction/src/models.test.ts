@@ -829,7 +829,7 @@ describe("a solar panel's output and the supply a module needs", () => {
     run.advance(live, step({ star }), 0);
     return run.series[0].parts[PROBE]?.ElectricCharge ?? 0;
   };
-  /* The star 60° off the panel's face, which looks along +Z. */
+  /* The star 60° off the panel's face, which looks along the run's +Z, the game's -Z. */
   const aslant = {
     ...SUN_UP,
     direction: [Math.sin(Math.PI / 3), 0, Math.cos(Math.PI / 3)] as [
@@ -838,7 +838,7 @@ describe("a solar panel's output and the supply a module needs", () => {
       number,
     ],
   };
-  const face = [0, 0, 1] as const;
+  const face = [0, 0, -1] as const;
 
   it("follows the cosine of the angle to the star for a flat panel, and makes nothing facing away", () => {
     expect(

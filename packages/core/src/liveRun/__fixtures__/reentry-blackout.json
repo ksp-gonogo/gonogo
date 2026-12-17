@@ -1684,6 +1684,7 @@
             { "partId": "1986746117", "direction": { "x": 0, "y": 1, "z": 0 } }
           ],
           "engines": [],
+          "bodyLiftProviderPartId": "56417390",
           "liftingSurface": {
             "deflectionLiftCoeff": 1.399999976158142,
             "normal": {
@@ -1694,7 +1695,12 @@
             "useInternalDragModel": false,
             "ctrlSurfaceRange": null,
             "ctrlSurfaceArea": null,
-            "ignorePitch": null
+            "ignorePitch": null,
+            "liftCurve": "CapsuleBottom",
+            "omnidirectional": false,
+            "perpendicularOnly": true,
+            "disableBodyLift": false,
+            "coveringPartId": "56417390"
           },
           "reactionWheel": {
             "pitchTorque": 15000,
@@ -1939,6 +1945,7 @@
             { "partId": "3040534445", "direction": { "x": 0, "y": 1, "z": 0 } }
           ],
           "engines": [],
+          "bodyLiftProviderPartId": null,
           "liftingSurface": {
             "deflectionLiftCoeff": 1.5,
             "normal": {
@@ -1949,7 +1956,12 @@
             "useInternalDragModel": false,
             "ctrlSurfaceRange": null,
             "ctrlSurfaceArea": null,
-            "ignorePitch": null
+            "ignorePitch": null,
+            "liftCurve": "CapsuleBottom",
+            "omnidirectional": false,
+            "perpendicularOnly": true,
+            "disableBodyLift": false,
+            "coveringPartId": null
           },
           "reactionWheel": null,
           "rcs": [],

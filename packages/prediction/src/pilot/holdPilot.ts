@@ -6,6 +6,7 @@ import type {
   PilotState,
 } from "../providers";
 import type { LiveHold, PilotEvent } from "../types";
+import type { ScriptSteered } from "./handOver";
 
 class Hold implements PilotRun {
   readonly reached = new Map<string, number>();
@@ -25,7 +26,7 @@ class Hold implements PilotRun {
     this.changes = [...hold.changes].sort((a, b) => a.t - b.t);
   }
 
-  step(s: PilotState): PilotCommand {
+  step(s: PilotState): ScriptSteered {
     let stage = 0;
     for (
       let change = this.changes[this.applied];
@@ -40,6 +41,8 @@ class Hold implements PilotRun {
     const next = this.changes[this.applied];
     return {
       throttle: this.throttle,
+      /* The craft's own SAS holds it. */
+      steeredByScript: false,
       ...(this.attitude ? { attitude: this.attitude } : {}),
       ...(stage > 0 ? { stage } : {}),
       /* Nothing changes until the next command arrives, so the run may coast on the provider's path until then. */

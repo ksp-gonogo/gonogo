@@ -58,6 +58,17 @@ describe("the held-out two-stage flight", () => {
     }
   });
 
+  it("climbs along the real craft's path through every turn its script made", () => {
+    /* The model's clock runs 0.74 s ahead of the recording's. */
+    const climb = (s: { verticalSpeed: number; surfaceSpeed: number }) =>
+      (Math.asin(s.verticalSpeed / s.surfaceSpeed) * 180) / Math.PI;
+    for (const real of flight.samples.filter((s) => s.t >= 15 && s.t <= 80))
+      expect(
+        Math.abs(climb(at(real.t + 0.74).flight) - climb(real)),
+      ).toBeLessThan(0.5);
+    expect(Math.abs(run.apex.altitude / realApex - 1)).toBeLessThan(0.02);
+  });
+
   it("holds its path, as the real craft did", () => {
     expect(run.departedAt).toBeUndefined();
     expect(run.maxAngleOfAttack).toBeLessThan(15);

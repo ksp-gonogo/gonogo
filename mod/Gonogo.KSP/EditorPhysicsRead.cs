@@ -366,8 +366,10 @@ namespace Gonogo.KSP
                 ["angularDrag"] = (double)part.angularDrag,
                 ["crashTolerance"] = (double)part.crashTolerance,
                 ["bodyLiftMultiplier"] = (double)part.bodyLiftMultiplier,
+                ["bodyLiftProviderPartId"] = BodyLiftProvider(part) is { } provider ? id(provider) : null,
                 ["thermal"] = Thermal(part),
                 ["centreOfMassOffset"] = Vec(part.CoMOffset),
+                ["inertia"] = Inertia(part),
                 ["centreOfPressureOffset"] = Vec(part.CoPOffset),
                 ["centreOfLiftOffset"] = Vec(part.CoLOffset),
                 ["dragCube"] = drag.Cube is { } blend ? Cube(blend.Area, blend.Drag, blend.Depth, blend.Center, blend.Size) : null,
@@ -375,7 +377,7 @@ namespace Gonogo.KSP
                 ["resources"] = resources,
                 ["stackAttachments"] = attachments,
                 ["engines"] = engines,
-                ["liftingSurface"] = LiftingSurface(part),
+                ["liftingSurface"] = LiftingSurface(part, id),
                 ["reactionWheel"] = ReactionWheel(part),
                 ["rcs"] = Rcs(part),
                 ["parachute"] = Parachute(part),
@@ -537,9 +539,79 @@ namespace Gonogo.KSP
                 ["propellants"] = propellants,
                 ["ispCurve"] = curve,
                 ["gimbalRange"] = gimbal != null ? (double)gimbal.gimbalRange : 0.0,
+                ["gimbalPosition"] = GimbalPosition(part, engine, gimbal) is { } pivot ? Vec(pivot) : null,
                 ["thrustPosition"] = Vec(position),
                 ["thrustDirection"] = Vec(direction),
             };
+        }
+
+        /*
+         * The game turns each gimbal transform and every nozzle under it, so a
+         * nozzle's thrust swings about the gimbal transform it hangs from. A
+         * nozzle under none keeps its own place in the mean.
+         */
+        private static Vector3? GimbalPosition(Part part, ModuleEngines engine, ModuleGimbal? gimbal)
+        {
+            if (gimbal == null)
+            {
+                return null;
+            }
+
+            var pivots = part.FindModelTransforms(gimbal.gimbalTransformName);
+            var sum = Vector3.zero;
+            var count = 0;
+            var turned = false;
+            foreach (var thrust in engine.thrustTransforms)
+            {
+                if (thrust == null)
+                {
+                    continue;
+                }
+
+                var at = thrust;
+                foreach (var pivot in pivots)
+                {
+                    if (pivot != null && thrust.IsChildOf(pivot))
+                    {
+                        at = pivot;
+                        turned = true;
+                        break;
+                    }
+                }
+
+                sum += part.transform.InverseTransformPoint(at.position);
+                count++;
+            }
+
+            return turned ? sum / count : (Vector3?)null;
+        }
+
+        /*
+         * The game divides the tensor by the body's mass, or by 1 when it is
+         * lighter, and multiplies it back the same way in flight, so the same
+         * division gives the figure it keeps. The tensor comes as its principal
+         * values and the turn to their axes.
+         */
+        private static double[]? Inertia(Part part)
+        {
+            var body = part.rb;
+            if (body == null)
+            {
+                return null;
+            }
+
+            var along = body.inertiaTensor / Mathf.Max(1f, body.mass);
+            if (along.x <= 0f || along.y <= 0f || along.z <= 0f)
+            {
+                return null;
+            }
+
+            var turn = body.inertiaTensorRotation;
+            var x = turn * Vector3.right;
+            var y = turn * Vector3.up;
+            var z = turn * Vector3.forward;
+            double About(int r, int c) => (along.x * x[r] * x[c]) + (along.y * y[r] * y[c]) + (along.z * z[r] * z[c]);
+            return new[] { About(0, 0), About(1, 1), About(2, 2), About(0, 1), About(0, 2), About(1, 2) };
         }
 
         /* A thruster pushes the craft opposite to the axis its transform points the exhaust along, which is the transform's forward when the module uses it and its up otherwise. */
@@ -602,7 +674,7 @@ namespace Gonogo.KSP
         }
 
         /* The normal is the module's axis and sign applied to its base transform, which is the part's own unless the module names another, then turned into the part's frame. */
-        private static Dictionary<string, object?>? LiftingSurface(Part part)
+        private static Dictionary<string, object?>? LiftingSurface(Part part, Func<Part, string> id)
         {
             var surface = part.FindModuleImplementing<ModuleLiftingSurface>();
             if (surface == null)
@@ -636,7 +708,25 @@ namespace Gonogo.KSP
                 ["ctrlSurfaceRange"] = surface is ModuleControlSurface control ? (double)control.ctrlSurfaceRange : (double?)null,
                 ["ctrlSurfaceArea"] = surface is ModuleControlSurface area ? (double)area.ctrlSurfaceArea : (double?)null,
                 ["ignorePitch"] = surface is ModuleControlSurface pitch ? pitch.ignorePitch : (bool?)null,
+                ["liftCurve"] = surface.liftingSurfaceCurve,
+                ["omnidirectional"] = surface.omnidirectional,
+                ["perpendicularOnly"] = surface.perpendicularOnly,
+                ["disableBodyLift"] = surface.disableBodyLift,
+                ["coveringPartId"] = surface.nodeEnabled && AttachedAt(part, surface.attachNodeName) is { } covering ? id(covering) : null,
             };
+        }
+
+        /* The game asks this of the part at the named node only, and takes the body lift back whenever that part stops lifting. */
+        private static Part? BodyLiftProvider(Part part)
+        {
+            var attached = part.bodyLiftOnlyUnattachedLift ? AttachedAt(part, part.bodyLiftOnlyAttachName) : null;
+            return attached != null && attached.FindModuleImplementing<ILiftProvider>() != null ? attached : null;
+        }
+
+        private static Part? AttachedAt(Part part, string nodeName)
+        {
+            var attached = string.IsNullOrEmpty(nodeName) ? null : part.FindAttachNode(nodeName)?.attachedPart;
+            return attached != null ? attached : null;
         }
 
         private static Dictionary<string, object?>? ReactionWheel(Part part)

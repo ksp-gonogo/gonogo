@@ -124,10 +124,16 @@
         { "partId": "56417390", "direction": [0, -1, 0] },
         { "partId": "1986746117", "direction": [0, 1, 0] }
       ],
+      "bodyLiftProvider": "56417390",
       "liftingSurface": {
         "liftCoefficient": 1.4,
         "normal": [-6.70552e-8, -1, 1.19209e-7],
-        "internalDrag": false
+        "internalDrag": false,
+        "curve": "CapsuleBottom",
+        "oneSided": true,
+        "acrossFlowOnly": true,
+        "keepsBodyLift": true,
+        "coveredBy": "56417390"
       },
       "reactionWheel": { "pitch": 15, "yaw": 15, "roll": 15 },
       "rcs": [
@@ -281,7 +287,11 @@
       "liftingSurface": {
         "liftCoefficient": 1.5,
         "normal": [-1.04308e-7, -1, 1.19209e-7],
-        "internalDrag": false
+        "internalDrag": false,
+        "curve": "CapsuleBottom",
+        "oneSided": true,
+        "acrossFlowOnly": true,
+        "keepsBodyLift": true
       },
       "decoupler": true,
       "launchClamp": false

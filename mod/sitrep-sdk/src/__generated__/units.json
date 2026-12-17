@@ -908,6 +908,9 @@
     "EditorEngine": {
       "accelerationSpeed": "1",
       "decelerationSpeed": "1",
+      "gimbalPosition.x": "m",
+      "gimbalPosition.y": "m",
+      "gimbalPosition.z": "m",
       "gimbalRange": "°",
       "maxThrust": "kN",
       "throttleLocked": "flag",
@@ -932,13 +935,18 @@
       "siteName": "text"
     },
     "EditorLiftingSurface": {
+      "coveringPartId": "id",
       "ctrlSurfaceArea": "ratio",
       "ctrlSurfaceRange": "°",
       "deflectionLiftCoeff": "1",
+      "disableBodyLift": "flag",
       "ignorePitch": "flag",
+      "liftCurve": "text",
       "normal.x": "1",
       "normal.y": "1",
       "normal.z": "1",
+      "omnidirectional": "flag",
+      "perpendicularOnly": "flag",
       "useInternalDragModel": "flag"
     },
     "EditorParachute": {
@@ -948,6 +956,7 @@
     "EditorPartPhysics": {
       "angularDrag": "1",
       "bodyLiftMultiplier": "1",
+      "bodyLiftProviderPartId": "id",
       "centreOfLiftOffset.x": "m",
       "centreOfLiftOffset.y": "m",
       "centreOfLiftOffset.z": "m",
@@ -962,6 +971,7 @@
       "decoupler": "flag",
       "dragModel": "enum",
       "id": "id",
+      "inertia": "m²",
       "launchClamp": "flag",
       "rotation": "1"
     },

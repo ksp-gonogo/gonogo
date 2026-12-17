@@ -573,6 +573,7 @@ export function craftParts(
       dryMass: num(row.dryMass) ?? 0,
       size: vec(row.bounds.size),
       centreOfMassOffset: vec(p.centreOfMassOffset),
+      ...(p.inertia ? { inertia: p.inertia.map((x) => num(x) ?? 0) } : {}),
       centreOfPressureOffset: vec(p.centreOfPressureOffset),
       centreOfLiftOffset: vec(p.centreOfLiftOffset),
       stage: num(row.inverseStage) ?? -1,
@@ -601,6 +602,9 @@ export function craftParts(
         : {}),
       angularDrag: num(p.angularDrag) ?? 0,
       bodyLiftMultiplier: num(p.bodyLiftMultiplier) ?? 1,
+      ...(p.bodyLiftProviderPartId
+        ? { bodyLiftProvider: p.bodyLiftProviderPartId }
+        : {}),
       stackAttachments: p.stackAttachments.map((a) => ({
         partId: a.partId,
         direction: vec(a.direction),
@@ -619,6 +623,9 @@ export function craftParts(
               ratio: num(x.ratio) ?? 0,
             })),
             gimbalRange: num(engine.gimbalRange) ?? 0,
+            ...(engine.gimbalPosition
+              ? { gimbalPosition: vec(engine.gimbalPosition) }
+              : {}),
             thrustPosition: vec(engine.thrustPosition),
             thrustDirection: vec(engine.thrustDirection),
             ...((engine.atmCurve ?? []).length > 0
@@ -643,6 +650,13 @@ export function craftParts(
             controlRange: num(wing.ctrlSurfaceRange),
             controlArea: num(wing.ctrlSurfaceArea),
             ignorePitch: wing.ignorePitch ?? undefined,
+            ...(wing.liftCurve && wing.liftCurve !== "Default"
+              ? { curve: wing.liftCurve }
+              : {}),
+            ...(wing.omnidirectional === false ? { oneSided: true } : {}),
+            ...(wing.perpendicularOnly ? { acrossFlowOnly: true } : {}),
+            ...(wing.disableBodyLift === false ? { keepsBodyLift: true } : {}),
+            ...(wing.coveringPartId ? { coveredBy: wing.coveringPartId } : {}),
           }
         : undefined,
       reactionWheel: wheel

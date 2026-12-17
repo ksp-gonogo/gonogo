@@ -118,10 +118,16 @@
             "direction": [0, 1, 0]
           }
         ],
+        "bodyLiftProvider": "3040057723",
         "liftingSurface": {
           "liftCoefficient": 1.399999976158142,
           "normal": [0, -1, 0],
-          "internalDrag": false
+          "internalDrag": false,
+          "curve": "CapsuleBottom",
+          "oneSided": true,
+          "acrossFlowOnly": true,
+          "keepsBodyLift": true,
+          "coveredBy": "3040057723"
         },
         "reactionWheel": {
           "pitch": 15,
@@ -300,7 +306,12 @@
         "liftingSurface": {
           "liftCoefficient": 1.5,
           "normal": [0, -1, 0],
-          "internalDrag": false
+          "internalDrag": false,
+          "curve": "CapsuleBottom",
+          "oneSided": true,
+          "acrossFlowOnly": true,
+          "keepsBodyLift": true,
+          "coveredBy": "329645966"
         },
         "decoupler": true,
         "launchClamp": false

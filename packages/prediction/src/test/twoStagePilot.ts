@@ -62,7 +62,8 @@ class TwoStageRun implements PilotRun {
       { kind: "prograde" as const, frame: "surface" as const },
       { kind: "prograde" as const, frame: "orbit" as const },
     ][this.line];
-    return { throttle: this.line >= 6 ? 0 : 1, attitude, stage };
+    const steeringSet = [1, 1, 2, 3, 3, 3, 4][this.line];
+    return { throttle: this.line >= 6 ? 0 : 1, attitude, steeringSet, stage };
   }
 }
 

@@ -1,0 +1,241 @@
+{
+  "about": "Where a craft with four fixed fins pointed each second from its engine lighting until the engine cut, on three hops its boot scripts flew, as the game streamed it. Roll is positive to the left, as the game gives it.",
+  "hops": [
+    {
+      "heading": 270,
+      "pitch": 75,
+      "apoapsis": 5000,
+      "launch": {
+        "latitude": -0.09720779900523957,
+        "longitude": -74.55767496695626,
+        "altitude": 74.25686611025594
+      },
+      "attitude": [
+        { "t": 1, "heading": 289.0, "pitch": 81.3, "roll": 71.3 },
+        { "t": 2, "heading": 268.9, "pitch": 75.5, "roll": 52.6 },
+        { "t": 3, "heading": 268.5, "pitch": 73.5, "roll": 17.9 },
+        { "t": 4, "heading": 268.9, "pitch": 72.4, "roll": 1.0 },
+        { "t": 5, "heading": 269.3, "pitch": 71.3, "roll": -5.6 },
+        { "t": 6, "heading": 269.3, "pitch": 70.7, "roll": -7.2 },
+        { "t": 7, "heading": 269.0, "pitch": 70.5, "roll": -6.4 },
+        { "t": 8, "heading": 268.2, "pitch": 69.8, "roll": -4.7 },
+        { "t": 9, "heading": 267.5, "pitch": 68.5, "roll": -3.3 },
+        { "t": 10, "heading": 266.9, "pitch": 66.8, "roll": -2.7 },
+        { "t": 11, "heading": 266.5, "pitch": 65.3, "roll": -2.2 },
+        { "t": 12, "heading": 266.1, "pitch": 63.9, "roll": -1.9 },
+        { "t": 13, "heading": 265.9, "pitch": 62.6, "roll": -1.7 },
+        { "t": 14, "heading": 265.7, "pitch": 61.2, "roll": -1.5 },
+        { "t": 15, "heading": 265.6, "pitch": 59.8, "roll": -1.4 },
+        { "t": 16, "heading": 265.6, "pitch": 58.3, "roll": -1.4 },
+        { "t": 17, "heading": 265.6, "pitch": 56.8, "roll": -1.4 },
+        { "t": 18, "heading": 265.7, "pitch": 55.3, "roll": -1.5 },
+        { "t": 19, "heading": 265.8, "pitch": 53.8, "roll": -1.5 },
+        { "t": 20, "heading": 265.8, "pitch": 52.4, "roll": -1.6 },
+        { "t": 21, "heading": 265.9, "pitch": 50.9, "roll": -1.6 },
+        { "t": 22, "heading": 266.0, "pitch": 49.5, "roll": -1.7 },
+        { "t": 23, "heading": 266.1, "pitch": 48.1, "roll": -1.7 },
+        { "t": 24, "heading": 266.2, "pitch": 46.7, "roll": -1.8 },
+        { "t": 25, "heading": 266.3, "pitch": 45.4, "roll": -1.9 },
+        { "t": 26, "heading": 266.3, "pitch": 44.1, "roll": -1.9 },
+        { "t": 27, "heading": 266.4, "pitch": 42.8, "roll": -2.0 },
+        { "t": 28, "heading": 266.5, "pitch": 41.5, "roll": -2.0 },
+        { "t": 29, "heading": 266.5, "pitch": 40.2, "roll": -2.0 },
+        { "t": 30, "heading": 266.5, "pitch": 39.0, "roll": -2.0 },
+        { "t": 31, "heading": 266.5, "pitch": 37.8, "roll": -2.0 },
+        { "t": 32, "heading": 266.5, "pitch": 36.6, "roll": -2.0 },
+        { "t": 33, "heading": 266.5, "pitch": 35.5, "roll": -2.0 },
+        { "t": 34, "heading": 266.4, "pitch": 34.4, "roll": -1.9 },
+        { "t": 35, "heading": 266.4, "pitch": 33.3, "roll": -1.9 },
+        { "t": 36, "heading": 266.3, "pitch": 32.2, "roll": -1.8 },
+        { "t": 37, "heading": 266.2, "pitch": 31.2, "roll": -1.8 },
+        { "t": 38, "heading": 266.1, "pitch": 30.1, "roll": -1.7 },
+        { "t": 39, "heading": 266.0, "pitch": 29.1, "roll": -1.7 },
+        { "t": 40, "heading": 266.0, "pitch": 28.0, "roll": -1.6 },
+        { "t": 41, "heading": 265.9, "pitch": 27.0, "roll": -1.6 },
+        { "t": 42, "heading": 265.8, "pitch": 25.9, "roll": -1.5 },
+        { "t": 43, "heading": 265.7, "pitch": 24.5, "roll": -1.5 }
+      ]
+    },
+    {
+      "heading": 180,
+      "pitch": 75,
+      "apoapsis": 5000,
+      "launch": {
+        "latitude": -0.09720780084213067,
+        "longitude": -74.55767566431132,
+        "altitude": 74.27412737137638
+      },
+      "attitude": [
+        { "t": 1, "heading": 180.4, "pitch": 81.7, "roll": -179.9 },
+        { "t": 2, "heading": 181.1, "pitch": 75.8, "roll": -122.8 },
+        { "t": 3, "heading": 181.3, "pitch": 73.8, "roll": -46.3 },
+        { "t": 4, "heading": 178.9, "pitch": 72.7, "roll": -1.3 },
+        { "t": 5, "heading": 176.4, "pitch": 71.7, "roll": 17.4 },
+        { "t": 6, "heading": 175.3, "pitch": 71.1, "roll": 23.0 },
+        { "t": 7, "heading": 175.4, "pitch": 70.9, "roll": 22.2 },
+        { "t": 8, "heading": 176.4, "pitch": 71.1, "roll": 18.5 },
+        { "t": 9, "heading": 179.0, "pitch": 69.9, "roll": 13.5 },
+        { "t": 10, "heading": 180.9, "pitch": 68.8, "roll": 10.7 },
+        { "t": 11, "heading": 182.5, "pitch": 67.8, "roll": 9.1 },
+        { "t": 12, "heading": 184.0, "pitch": 66.6, "roll": 7.6 },
+        { "t": 13, "heading": 185.3, "pitch": 65.6, "roll": 6.4 },
+        { "t": 14, "heading": 186.4, "pitch": 64.7, "roll": 5.3 },
+        { "t": 15, "heading": 187.3, "pitch": 63.6, "roll": 4.5 },
+        { "t": 16, "heading": 187.9, "pitch": 62.4, "roll": 3.9 },
+        { "t": 17, "heading": 188.4, "pitch": 61.2, "roll": 3.5 },
+        { "t": 18, "heading": 188.8, "pitch": 60.1, "roll": 3.2 },
+        { "t": 19, "heading": 189.0, "pitch": 58.9, "roll": 3.0 },
+        { "t": 20, "heading": 189.1, "pitch": 57.7, "roll": 2.9 },
+        { "t": 21, "heading": 189.1, "pitch": 56.6, "roll": 2.8 },
+        { "t": 22, "heading": 189.1, "pitch": 55.4, "roll": 2.9 },
+        { "t": 23, "heading": 189.0, "pitch": 54.3, "roll": 3.0 },
+        { "t": 24, "heading": 188.8, "pitch": 53.2, "roll": 3.1 },
+        { "t": 25, "heading": 188.6, "pitch": 52.0, "roll": 3.3 },
+        { "t": 26, "heading": 188.4, "pitch": 50.9, "roll": 3.5 },
+        { "t": 27, "heading": 188.1, "pitch": 49.8, "roll": 3.7 },
+        { "t": 28, "heading": 187.9, "pitch": 48.8, "roll": 3.9 },
+        { "t": 29, "heading": 187.6, "pitch": 47.7, "roll": 4.1 },
+        { "t": 30, "heading": 187.4, "pitch": 46.7, "roll": 4.3 },
+        { "t": 31, "heading": 187.1, "pitch": 45.6, "roll": 4.5 },
+        { "t": 32, "heading": 187.0, "pitch": 44.6, "roll": 4.6 },
+        { "t": 33, "heading": 186.8, "pitch": 43.7, "roll": 4.7 },
+        { "t": 34, "heading": 186.7, "pitch": 42.7, "roll": 4.8 },
+        { "t": 35, "heading": 186.7, "pitch": 41.8, "roll": 4.8 },
+        { "t": 36, "heading": 186.7, "pitch": 40.9, "roll": 4.8 },
+        { "t": 37, "heading": 186.9, "pitch": 39.2, "roll": 4.7 }
+      ]
+    },
+    {
+      "heading": 240,
+      "pitch": 77,
+      "apoapsis": 3000,
+      "launch": {
+        "latitude": -0.09720780220797001,
+        "longitude": -74.55767617949107,
+        "altitude": 74.27758159628138
+      },
+      "attitude": [
+        { "t": 1, "heading": 237.7, "pitch": 83.8, "roll": 116.4 },
+        { "t": 2, "heading": 239.6, "pitch": 77.2, "roll": 78.4 },
+        { "t": 3, "heading": 238.4, "pitch": 75.9, "roll": 22.8 },
+        { "t": 4, "heading": 239.3, "pitch": 75.0, "roll": -0.2 },
+        { "t": 5, "heading": 240.3, "pitch": 74.2, "roll": -9.5 },
+        { "t": 6, "heading": 240.6, "pitch": 73.6, "roll": -11.8 },
+        { "t": 7, "heading": 240.3, "pitch": 73.5, "roll": -10.8 },
+        { "t": 8, "heading": 239.5, "pitch": 73.6, "roll": -8.4 },
+        { "t": 9, "heading": 238.5, "pitch": 73.6, "roll": -5.5 },
+        { "t": 10, "heading": 237.2, "pitch": 72.6, "roll": -2.6 },
+        { "t": 11, "heading": 236.3, "pitch": 72.0, "roll": -0.6 },
+        { "t": 12, "heading": 235.8, "pitch": 71.2, "roll": 0.2 },
+        { "t": 13, "heading": 235.6, "pitch": 70.5, "roll": 0.5 },
+        { "t": 14, "heading": 235.6, "pitch": 69.9, "roll": 0.6 },
+        { "t": 15, "heading": 235.7, "pitch": 69.3, "roll": 0.6 },
+        { "t": 16, "heading": 235.9, "pitch": 68.5, "roll": 0.4 },
+        { "t": 17, "heading": 236.1, "pitch": 67.8, "roll": 0.2 },
+        { "t": 18, "heading": 236.4, "pitch": 67.0, "roll": -0.1 },
+        { "t": 19, "heading": 236.7, "pitch": 66.3, "roll": -0.3 },
+        { "t": 20, "heading": 237.0, "pitch": 65.5, "roll": -0.6 },
+        { "t": 21, "heading": 237.4, "pitch": 64.8, "roll": -0.9 },
+        { "t": 22, "heading": 237.7, "pitch": 64.1, "roll": -1.2 },
+        { "t": 23, "heading": 238.0, "pitch": 63.3, "roll": -1.5 },
+        { "t": 24, "heading": 238.3, "pitch": 62.5, "roll": -1.8 }
+      ]
+    }
+  ],
+  "highFins": {
+    "about": "A hop of the same craft with its fins 0.23 m higher and turned 15 degrees round the tank. places gives where each part sat, in the order the craft file lists the parts.",
+    "heading": 240,
+    "pitch": 77,
+    "apoapsis": 3000,
+    "launch": {
+      "latitude": -0.0972077874,
+      "longitude": -74.5576815,
+      "altitude": 74.25686611025594
+    },
+    "places": [
+      {
+        "position": [0, 0, 0],
+        "rotation": [0, 0, 0, 1.0000001192092896]
+      },
+      {
+        "position": [0, -1.3867626190185547, 0],
+        "rotation": [0, 0, 0, 1.0000001192092896]
+      },
+      {
+        "position": [0, -2.2992630004882812, 0],
+        "rotation": [0, 0, 0, 1.0000001192092896]
+      },
+      {
+        "position": [
+          -0.5329253077507019, -0.8650493621826172, -0.30768463015556335
+        ],
+        "rotation": [
+          -3.7651577855513096e-8, -0.25881892442703247, 1.0480945888957649e-7,
+          0.9659258723258972
+        ]
+      },
+      {
+        "position": [
+          -0.5979253649711609, -0.893925666809082, 0.1602136194705963
+        ],
+        "rotation": [
+          5.793613411242404e-8, 0.7933534383773804, -6.699387000708157e-8,
+          0.6087614297866821
+        ]
+      },
+      {
+        "position": [
+          0.5979253649711609, -0.893925666809082, -0.1602136790752411
+        ],
+        "rotation": [
+          -5.1917005805535155e-8, 0.6087613701820374, -5.073555442436373e-8,
+          -0.7933534383773804
+        ]
+      },
+      {
+        "position": [
+          -1.0771656036376953, -1.9033327102661133, 0.6219017505645752
+        ],
+        "rotation": [
+          -4.867902347882591e-8, 0.25881892442703247, -8.977744414551125e-8,
+          0.965925931930542
+        ]
+      },
+      {
+        "position": [
+          0.6219016313552856, -1.9033327102661133, 1.0771656036376953
+        ],
+        "rotation": [
+          -7.655783207383138e-8, 0.866025447845459, -5.751061848968675e-8,
+          0.5000001788139343
+        ]
+      },
+      {
+        "position": [
+          1.0771656036376953, -1.9033327102661133, -0.6219018697738647
+        ],
+        "rotation": [
+          -7.096771525993972e-8, 0.965925931930542, 2.0505758868694102e-8,
+          -0.25881898403167725
+        ]
+      },
+      {
+        "position": [
+          -0.6219017505645752, -1.9033327102661133, -1.0771654844284058
+        ],
+        "rotation": [
+          -3.479656385252383e-8, 0.5000001788139343, 7.89129970257818e-8,
+          -0.8660253882408142
+        ]
+      },
+      {
+        "position": [0, 0.6574573516845703, 0],
+        "rotation": [0, 0, 0, 1.0000001192092896]
+      }
+    ],
+    "touchdown": {
+      "latitude": -0.163895,
+      "longitude": -74.646576
+    }
+  }
+}

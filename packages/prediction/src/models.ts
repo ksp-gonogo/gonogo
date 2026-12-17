@@ -16,6 +16,7 @@ import type {
   PredictionResourceRate,
   PredictionSwitch,
 } from "@ksp-gonogo/sitrep-sdk";
+import { flipped } from "./frame";
 import { solarAirFactor } from "./heating";
 import type { LiveCraft } from "./liveCraft";
 import {
@@ -2099,7 +2100,7 @@ export class ModelRun {
     const toCraft = rotate(conjugate(step.attitude), star.direction);
     const face = rotate(
       this.rotations.get(rate.partId) ?? [0, 0, 0, 1],
-      panel.normal as Vec3,
+      flipped(panel.normal as Vec3),
     );
     const cosine = dot(face, toCraft);
     return (

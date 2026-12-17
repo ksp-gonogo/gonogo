@@ -102,6 +102,8 @@ export interface PartEngine {
   propellants: ReadonlyArray<{ name: string; ratio: number }>;
   /** The gimbal's range each way, in degrees. Zero for a fixed engine. */
   gimbalRange: number;
+  /** The point the gimbal turns the thrust about, in the part's frame. Absent when it is not known, and the thrust then swings about `thrustPosition`. */
+  gimbalPosition?: Vec3;
   /** Where the thrust acts, in the part's frame. */
   thrustPosition: Vec3;
   /** The way the thrust pushes the craft, as a unit vector in the part's frame. */
@@ -129,6 +131,16 @@ export interface PartLiftingSurface {
   controlArea?: number;
   /** True for a control surface that ignores pitch. */
   ignorePitch?: boolean;
+  /** The game's name for the curve the lift follows, as `CapsuleBottom`. Absent, or a name the model has no curve for, for a wing's. */
+  curve?: string;
+  /** True for a surface that lifts only when the air meets the side its normal points to. */
+  oneSided?: boolean;
+  /** True for a surface whose lift acts across the flow only, with no share along it. */
+  acrossFlowOnly?: boolean;
+  /** True for a part that has the body lift of an ordinary part as well as this surface's. */
+  keepsBodyLift?: boolean;
+  /** The id of the part attached over the surface. It neither lifts nor drags while that part is on the craft. */
+  coveredBy?: string;
 }
 
 /** A wheel on the craft, with the place it meets the ground. */
@@ -186,6 +198,12 @@ export interface CraftPart {
   /** The part's bounding box, in its own frame. */
   size: Vec3;
   centreOfMassOffset?: Vec3;
+  /**
+   * The part's inertia about its centre of mass for each tonne of its mass, in
+   * its own frame, in m²: xx, yy, zz, xy, xz, yz. A part lighter than one tonne
+   * turns as if it weighed one. Absent, the part is a uniform box of its size.
+   */
+  inertia?: readonly number[];
   centreOfPressureOffset?: Vec3;
   centreOfLiftOffset?: Vec3;
   /** The stage that activates the part, as the game's staging list numbers it, or -1. */
@@ -207,6 +225,8 @@ export interface CraftPart {
   angularDrag: number;
   /** The part's `bodyLiftMultiplier`. */
   bodyLiftMultiplier?: number;
+  /** The id of the part that lifts in this one's place: this part has no body lift while that part's lifting surface is lifting. */
+  bodyLiftProvider?: string;
   /** Parts attached at this part's stack nodes, each with the node's outward direction in the part's frame. */
   stackAttachments: ReadonlyArray<{ partId: string; direction: Vec3 }>;
   /** For a fuel line, the id of the part it feeds: the line carries propellant from the part it is attached to, its parent, to this one. Absent for any other part. */
@@ -644,6 +664,8 @@ export interface PredictedSample {
     heading: number;
     /** Degrees above the horizon the craft points. */
     pitch: number;
+    /** Degrees the craft is turned about its nose from level, a bank to the right positive. */
+    roll: number;
     /**
      * Degrees between where the craft points and the way it moves through the air, in
      * the plane of the craft's nose and its up, positive when the nose is above the

@@ -51,9 +51,17 @@ function capable(): Omit<PredictionInput, "plan"> {
 }
 
 describe("the plan pilot", () => {
+  const clears11km = {
+    ...toOrbit.steps[0],
+    inputs: { ...toOrbit.steps[0].inputs, clearAltitude: value("m", 11_000) },
+  };
+
   it("scores each step it can fly by how many runs met it, and leaves out a step it cannot", async () => {
     const prediction = await predict(
-      { ...recordedCraft(), plan: toOrbit },
+      {
+        ...recordedCraft(),
+        plan: { steps: [clears11km, ...toOrbit.steps.slice(1)] },
+      },
       { paths: keplerPaths, batches: 1 },
     );
     expect(prediction?.pilot).toBe("plan");
@@ -62,7 +70,7 @@ describe("the plan pilot", () => {
      * tops out near 10 km, so two of these eight hands leave it under that.
      */
     expect(prediction?.feasibility).toMatchObject([
-      { stepId: "up", met: 6, of: 8 },
+      { stepId: "up", met: 7, of: 8 },
       { stepId: "orbit", met: 0, of: 8 },
     ]);
     /* A plan flown by hand draws a hand for each run beside the air's forces. */

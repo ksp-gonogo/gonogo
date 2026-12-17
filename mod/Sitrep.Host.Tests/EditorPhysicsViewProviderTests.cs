@@ -33,6 +33,7 @@ namespace Sitrep.Host.Tests
             ["bodyLiftMultiplier"] = 1.0,
             ["thermal"] = Thermal(),
             ["centreOfMassOffset"] = new double[] { 0, 0.1, 0 },
+            ["inertia"] = new double[] { 0.4, 0.2, 0.4, 0, 0, 0.01 },
             ["centreOfPressureOffset"] = new double[] { 0, 0, 0 },
             ["centreOfLiftOffset"] = new double[] { 0, 0, 0 },
             ["dragCube"] = Cube(),
@@ -48,6 +49,7 @@ namespace Sitrep.Host.Tests
                     ["propellants"] = new List<object?> { new Dictionary<string, object?> { ["name"] = "LiquidFuel", ["ratio"] = 0.9 } },
                     ["ispCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 320.0, ["inTangent"] = -1.0, ["outTangent"] = -2.0 } },
                     ["gimbalRange"] = 3.0,
+                    ["gimbalPosition"] = new double[] { 0, -0.5, 0 },
                     ["thrustPosition"] = new double[] { 0, -1, 0 },
                     ["thrustDirection"] = new double[] { 0, 1, 0 },
                     ["atmCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 0.0, ["inTangent"] = 0.0, ["outTangent"] = 1.0 } },
@@ -64,7 +66,13 @@ namespace Sitrep.Host.Tests
                 ["ctrlSurfaceRange"] = 15.0,
                 ["ctrlSurfaceArea"] = 1.0,
                 ["ignorePitch"] = false,
+                ["liftCurve"] = "CapsuleBottom",
+                ["omnidirectional"] = false,
+                ["perpendicularOnly"] = true,
+                ["disableBodyLift"] = false,
+                ["coveringPartId"] = "12",
             },
+            ["bodyLiftProviderPartId"] = "12",
             ["wheel"] = new Dictionary<string, object?>
             {
                 ["radius"] = 0.3,
@@ -219,6 +227,88 @@ namespace Sitrep.Host.Tests
             var chute = Dict(part["parachute"]);
             AssertKeys(typeof(EditorParachute), chute);
             AssertKeys(typeof(EditorDragCube), Dict(chute["deployed"]));
+        }
+
+        [Fact]
+        public void APartsInertiaIsWrittenWhole_AndNullWhereTheGameGaveNone()
+        {
+            Dictionary<string, object?> PartOf(object? inertia)
+            {
+                var part = FullPart();
+                part["inertia"] = inertia;
+                var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+                {
+                    ["revision"] = 4,
+                    ["rootPartId"] = "11",
+                    ["aerodynamics"] = "stock",
+                    ["parts"] = new List<object?> { part },
+                })!;
+                return Dict(Assert.Single((List<object?>)wire["parts"]!));
+            }
+
+            Assert.Equal(new List<double> { 0.4, 0.2, 0.4, 0, 0, 0.01 }, PartOf(new double[] { 0.4, 0.2, 0.4, 0, 0, 0.01 })["inertia"]);
+            foreach (var incomplete in new object?[] { null, new double[] { 0.4, 0.2, 0.4 } })
+            {
+                var part = PartOf(incomplete);
+                Assert.True(part.ContainsKey("inertia"));
+                Assert.Null(part["inertia"]);
+            }
+        }
+
+        [Fact]
+        public void AnEnginesGimbalPositionIsWritten_AndNullWhereNoGimbalTurnsIt()
+        {
+            Dictionary<string, object?> EngineOf(Dictionary<string, object?> part)
+            {
+                var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+                {
+                    ["revision"] = 4,
+                    ["rootPartId"] = "11",
+                    ["aerodynamics"] = "stock",
+                    ["parts"] = new List<object?> { part },
+                })!;
+                return Dict(Assert.Single((List<object?>)Dict(Assert.Single((List<object?>)wire["parts"]!))["engines"]!));
+            }
+
+            Assert.Equal(-0.5, Dict(EngineOf(FullPart())["gimbalPosition"])["y"]);
+
+            var unturned = FullPart();
+            Dict(Assert.Single((List<object?>)unturned["engines"]!))["gimbalPosition"] = null;
+            var engine = EngineOf(unturned);
+            Assert.True(engine.ContainsKey("gimbalPosition"));
+            Assert.Null(engine["gimbalPosition"]);
+        }
+
+        [Fact]
+        public void ACapsulesLiftRuleReachesTheWire_AndIsNullWhereTheCaptureCarriedNone()
+        {
+            Dictionary<string, object?> PartOf(Dictionary<string, object?> part)
+            {
+                var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+                {
+                    ["revision"] = 4,
+                    ["rootPartId"] = "11",
+                    ["aerodynamics"] = "stock",
+                    ["parts"] = new List<object?> { part },
+                })!;
+                return Dict(Assert.Single((List<object?>)wire["parts"]!));
+            }
+
+            var keys = new[] { "liftCurve", "omnidirectional", "perpendicularOnly", "disableBodyLift", "coveringPartId" };
+            var written = PartOf(FullPart());
+            Assert.Equal("12", written["bodyLiftProviderPartId"]);
+            Assert.Equal(new object?[] { "CapsuleBottom", false, true, false, "12" }, keys.Select(k => Dict(written["liftingSurface"])[k]));
+
+            var older = FullPart();
+            older.Remove("bodyLiftProviderPartId");
+            foreach (var key in keys)
+            {
+                Dict(older["liftingSurface"]).Remove(key);
+            }
+
+            var bare = PartOf(older);
+            Assert.Null(bare["bodyLiftProviderPartId"]);
+            Assert.All(keys, k => Assert.Null(Dict(bare["liftingSurface"])[k]));
         }
 
         [Fact]

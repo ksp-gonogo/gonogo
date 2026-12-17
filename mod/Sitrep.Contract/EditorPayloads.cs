@@ -300,6 +300,15 @@ public class EditorPartPhysics
     public double BodyLiftMultiplier { get; set; }
 
     /// <summary>
+    /// The <c>Id</c> of the part that lifts in place of this one's body lift, as a
+    /// heat shield does for the capsule on it: this part has no body lift while
+    /// that part's lifting surface is lifting. <c>null</c> for a part that always
+    /// has its own, which is most of them.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string? BodyLiftProviderPartId { get; set; }
+
+    /// <summary>
     /// The figures the game heats and cools the part with. <c>null</c> when the
     /// game could not read them, never a block of zeros.
     /// </summary>
@@ -309,6 +318,17 @@ public class EditorPartPhysics
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.PartLocal)]
     public Vec3 CentreOfMassOffset { get; set; } = new();
+
+    /// <summary>
+    /// How hard the part is to turn about its centre of mass, for each tonne of
+    /// its mass (m², along the part's own axes): the tensor's <c>xx</c>,
+    /// <c>yy</c>, <c>zz</c>, <c>xy</c>, <c>xz</c> and <c>yz</c>. Always six. The
+    /// game turns a part lighter than one tonne as if it weighed one tonne, so
+    /// multiply by the part's mass in tonnes or by 1, whichever is larger.
+    /// <c>null</c> for a part the game gives no body of its own.
+    /// </summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public List<double>? Inertia { get; set; }
 
     /// <summary>The part's centre of pressure, as an offset from its origin (metres, in the part's frame).</summary>
     [SitrepUnit(Units.Metres)]
@@ -600,6 +620,14 @@ public class EditorEngine
     [SitrepUnit(Units.Degrees)]
     public double GimbalRange { get; set; }
 
+    /// <summary>
+    /// The point the gimbal turns the thrust about, the mean of the engine's pivots
+    /// (metres, in the part's frame). <c>null</c> for an engine no gimbal turns.
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3? GimbalPosition { get; set; }
+
     /// <summary>Where the thrust acts, the mean of the engine's thrust transforms (metres, in the part's frame).</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.PartLocal)]
@@ -717,6 +745,46 @@ public class EditorLiftingSurface
     /// <summary>Whether a control surface ignores pitch commands. <c>null</c> for a fixed surface.</summary>
     [SitrepUnit(Units.Flag)]
     public bool? IgnorePitch { get; set; }
+
+    /// <summary>
+    /// The game's name for the curves the surface lifts and drags by
+    /// (<c>liftingSurfaceCurve</c>): <c>"Default"</c> for a wing,
+    /// <c>"CapsuleBottom"</c> for a capsule's base or a heat shield,
+    /// <c>"SpeedBrake"</c> for an airbrake, <c>"Custom"</c> for a part with curves
+    /// of its own. <c>null</c> when the capture carried none.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? LiftCurve { get; set; }
+
+    /// <summary>
+    /// Whether the surface lifts with the air on either side. <c>false</c> for one
+    /// that lifts only when the air meets the side <see cref="Normal"/> points to.
+    /// <c>null</c> when the capture carried none.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Omnidirectional { get; set; }
+
+    /// <summary>
+    /// Whether the lift acts across the airflow only, with no share along it.
+    /// <c>null</c> when the capture carried none.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? PerpendicularOnly { get; set; }
+
+    /// <summary>
+    /// Whether the surface takes the place of the part's body lift. <c>false</c>
+    /// for a part that has both. <c>null</c> when the capture carried none.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? DisableBodyLift { get; set; }
+
+    /// <summary>
+    /// The <c>Id</c> of the part attached over the surface, which switches off its
+    /// lift and drag until the two separate. <c>null</c> when nothing is attached
+    /// there, and for a surface no attached part switches off.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string? CoveringPartId { get; set; }
 }
 
 /// <summary>A part's wheel: where it meets the ground and what it can brake with.</summary>

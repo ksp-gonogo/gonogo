@@ -42597,6 +42597,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotCommand#steeringSet?",
+        "note": "New: a pilot counts the times it sets its steering, and the craft's steering starts afresh at each"
+      },
+      {
         "key": "sitrep-sdk . PilotCommand#switches?",
         "note": "New: a pilot can set devices on or off, each by the id of its switch"
       },

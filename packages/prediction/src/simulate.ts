@@ -34,6 +34,7 @@ import {
   type PointWindow,
   rememberedPaths,
 } from "./flightPaths";
+import { flipped, flippedTurn, inRunFrame } from "./frame";
 import { type RollGeometry, rollGeometry } from "./ground";
 import {
   HEATING,
@@ -75,13 +76,14 @@ import {
   actionGroupOf,
   type WatchingCommand,
 } from "./pilot/actionGroupSteps";
-import type { LeftToScript } from "./pilot/handOver";
+import type { LeftToScript, ScriptSteered } from "./pilot/handOver";
 import { amount, text } from "./pilot/inputs";
 import type { HearsTouchdown } from "./pilot/planPilot";
 import { runsWithin } from "./pilot/stepChain";
 import { CORE_STEPS, waitUntil } from "./pilot/stepVocabulary";
 import { timedHold } from "./pilot/wait";
 import type {
+  AeroConfiguration,
   AeroModel,
   HandSlack,
   Pilot,
@@ -93,7 +95,13 @@ import type {
   PilotTarget,
   PilotTargetOrbit,
 } from "./providers";
-import { holdAttitude, newHold } from "./steering";
+import {
+  holdAttitude,
+  newHold,
+  newScriptHold,
+  scriptHoldAttitude,
+  scriptInertia,
+} from "./steering";
 import { closestOnCoast, stateOnCoast } from "./suppliedCoast";
 import { bodyThermalStats } from "./thermal";
 import { touchdownLimit } from "./touchdown";
@@ -278,6 +286,9 @@ const NORTH_AGAIN = 1e-9;
 
 /** Seconds between two points of a take-off's speed and height profile. */
 const PROFILE_INTERVAL = 0.25;
+
+/** The compass heading the underside of a craft faces on the Kerbal Space Center's launch pad, in degrees. */
+const PAD_HEADING = 0.357;
 
 /** Dynamic pressure, in kPa, above which the air is taken to press on the craft for judging whether it holds its path. */
 const PRESSING = 5;
@@ -533,7 +544,8 @@ async function flyOnce(
   /* Given the way to read the pilot's run as it stands, once it has begun. */
   began: (run: () => PilotRun) => void,
 ): Promise<PredictionRun> {
-  const { craft, body: home, launch, plan } = input;
+  const { body: home, launch, plan } = input;
+  const craft = inRunFrame(input.craft);
   const system = SolarSystem.of(input);
   const dtFlight = options.dt ?? 0.02;
   const sampleEvery = options.sampleInterval ?? 0.5;
@@ -716,21 +728,49 @@ async function flyOnce(
       transferTime +
       ruled * FLIGHT_COAST_LIMIT +
       (flying ? lastBurn + waited + FLIGHT_COAST_LIMIT : waited);
-  let config = options.aero.configure(live.aeroParts(), options.aeroData);
+  const given = new Map(input.craft.parts.map((p) => [p.id, p]));
+  /** The parts still on the craft, in the game's frame, which the aero models and the heating work in. */
+  const givenParts = () =>
+    live
+      .aeroParts()
+      .map((s) => ({ ...s, part: given.get(s.part.id) ?? s.part }));
+  const configured = (): AeroConfiguration => {
+    const inGame = options.aero.configure(givenParts(), options.aeroData);
+    return {
+      pitchControl: inGame.pitchControl,
+      loads(flow) {
+        const loads = inGame.loads({
+          ...flow,
+          velocity: flipped(flow.velocity),
+          angularVelocity: flippedTurn(flow.angularVelocity),
+          centreOfMass: flipped(flow.centreOfMass),
+          ...(flow.pitchAxis ? { pitchAxis: flippedTurn(flow.pitchAxis) } : {}),
+        });
+        return (
+          loads && {
+            force: flipped(loads.force),
+            torque: flippedTurn(loads.torque),
+          }
+        );
+      },
+    };
+  };
+  let config = configured();
   let shape = live.shapeVersion;
 
   const root = craft.parts.find((p) => p.id === craft.rootPartId);
   const rootRotation: Quat = root?.rotation ?? [0, 0, 0, 1];
   const forward = rotate(rootRotation, [0, 1, 0]);
-  /* The craft's underside: the root part's +Z, opposite where the editor puts a craft's top. */
-  const belly = rotate(rootRotation, [0, 0, 1]);
+  /* The craft's top, where the editor puts it, and its underside. */
+  const top = rotate(rootRotation, [0, 0, 1]);
+  const belly = scale(top, -1);
   const runway = flying ? undefined : launch.runway;
   const geometry: RollGeometry | string | undefined = runway
     ? rollGeometry(
         craft.parts,
         live.massProperties().centreOfMass,
         forward,
-        rotate(rootRotation, [0, 0, -1]),
+        top,
       )
     : undefined;
   const roll = typeof geometry === "object" ? geometry : undefined;
@@ -739,8 +779,6 @@ async function flyOnce(
       "the craft has no wheels to roll on, fore and aft of its centre of mass";
   const axisA = roll ? roll.lateral : perpendicular(forward);
   const axisB = cross(forward, axisA);
-  /* The attitude puts the root part's +Z at the craft's roof, so the figures are reported about that top. */
-  const craftTop = belly;
   const elevators = config.pitchControl === true;
 
   const frameAt = (p: Vec3) => {
@@ -749,7 +787,7 @@ async function flyOnce(
     const north = cross(up, east);
     return { up, east, north };
   };
-  /** Where the craft is for a step of the heating, in the craft's frame. */
+  /** Where the craft is for a step of the heating, in the game's frame of the craft. */
   const heatingAt = (
     airVel: Vec3,
     air: Air,
@@ -773,7 +811,7 @@ async function flyOnce(
           (body.radius / heatAir.depth) * -Math.log(1e-6),
           homeDensity,
         );
-      sun = { direction: rotate(toCraft, star.direction), flux };
+      sun = { direction: flipped(rotate(toCraft, star.direction)), flux };
     }
     const figures = system?.body(body.name)?.thermal;
     const stats =
@@ -791,7 +829,7 @@ async function flyOnce(
           })
         : undefined;
     return {
-      velocity: rotate(toCraft, airVel),
+      velocity: flipped(rotate(toCraft, airVel)),
       ...(inHomeAir
         ? {
             air: {
@@ -808,16 +846,20 @@ async function flyOnce(
           }
         : {}),
       ...(sun ? { sun } : {}),
-      down: rotate(toCraft, scale(up, -1)),
+      down: flipped(rotate(toCraft, scale(up, -1))),
       bodyFlux: stats ? stats.emissive + stats.albedo : 0,
       spaceTemperature: space,
     };
   };
-  /* The craft stands on the pad with its root part's up along the local vertical. */
+  /* The craft stands on the pad with its root part's up along the local vertical and its underside to the pad's heading. */
   const padAttitude = (p: Vec3): Quat => {
-    const { up, east } = frameAt(p);
+    const { up, east, north } = frameAt(p);
+    const right = sub(
+      scale(east, Math.cos(PAD_HEADING * DEG)),
+      scale(north, Math.sin(PAD_HEADING * DEG)),
+    );
     return multiply(
-      quatFromAxes(east, up, cross(east, up)),
+      quatFromAxes(right, up, cross(right, up)),
       conjugate(rootRotation),
     );
   };
@@ -1281,6 +1323,7 @@ async function flyOnce(
   /* The run time of the periapsis the craft is falling to on arriving at a body, until it passes it. */
   let periapsisDue: number | undefined;
   let hold = newHold();
+  let scriptHold = newScriptHold();
   let control: Vec3 = ZERO;
 
   const samples: PredictedSample[] = [];
@@ -1320,6 +1363,20 @@ async function flyOnce(
     return scale(normalize(along), want.kind === "prograde" ? 1 : -1);
   };
 
+  /* Radians a script rolls the craft about its nose to bring it level. With no roll the craft's top points away from the body or, for a compass heading, which a nose straight up has too, where its nose would a quarter turn further up. */
+  const rollTo = (want: PilotAttitude, airVel: Vec3): number => {
+    const level =
+      want.kind === "heading"
+        ? direction({ ...want, pitch: want.pitch + 90 }, pos, airVel)
+        : normalize(pos);
+    if (!level) return 0;
+    const roof = rotate(attitude, top);
+    return Math.atan2(
+      dot(cross(roof, level), rotate(attitude, forward)),
+      dot(roof, level),
+    );
+  };
+
   /*
    * A pilot whose answers come from outside the app flies in windows: the
    * prediction flies ahead on its provisional answers, then asks it how many
@@ -1330,6 +1387,7 @@ async function flyOnce(
   /* By the input's own fields, which every run shares even where a run is given its own copy of the input object. */
   const inputs = sharedWith(
     ...Object.values(input),
+    craft,
     options.aero,
     options.aeroData,
     options.pilotSettings,
@@ -1387,6 +1445,7 @@ async function flyOnce(
         live,
         models,
         hold,
+        scriptHold,
         coast,
         burnFlown,
         coastSeeds,
@@ -1428,6 +1487,7 @@ async function flyOnce(
     ({ pushedSoFar, offPathAt } = saved);
     midCoast = undefined;
     ({ live, models, hold, coast, burnFlown, heating } = saved.state);
+    scriptHold = saved.state.scriptHold;
     coastSeeds.splice(0, coastSeeds.length, ...saved.state.coastSeeds);
     burnSeeds.splice(0, burnSeeds.length, ...saved.state.burnSeeds);
     const [tracked, sampled, staged, met, grounded, profiled, opened, dvKept] =
@@ -1759,6 +1819,15 @@ async function flyOnce(
       360;
     /* Due north read from rounding is a hair either side of it, which is 0 and not a hair under 360. */
     const headingNow = !level && 360 - bearing < NORTH_AGAIN ? 0 : bearing;
+    /* Level has the craft's right along the horizon. A nose straight up or down takes its heading from the underside, which leaves it no roll. */
+    const right = cross(nose, up);
+    const roof = rotate(attitude, top);
+    const rollNow = level
+      ? Math.atan2(
+          dot(roof, normalize(right)),
+          dot(roof, normalize(cross(right, nose))),
+        ) / DEG
+      : 0;
     const verticalSpeed = dot(vel, up);
     if (roll && t >= nextProfile) {
       nextProfile = t + PROFILE_INTERVAL;
@@ -2076,7 +2145,7 @@ async function flyOnce(
       });
     if (live.shapeVersion !== shape) {
       shape = live.shapeVersion;
-      config = options.aero.configure(live.aeroParts(), options.aeroData);
+      config = configured();
     }
 
     if (models.any)
@@ -2131,11 +2200,14 @@ async function flyOnce(
         burn.part.position,
         rotate(burn.part.rotation, e?.thrustPosition ?? ZERO),
       );
-      const lever = dot(sub(at, mass.centreOfMass), forward);
+      const pivot = e?.gimbalPosition
+        ? add(burn.part.position, rotate(burn.part.rotation, e.gimbalPosition))
+        : at;
+      const lever = dot(sub(pivot, mass.centreOfMass), forward);
       const swing = Math.sin((e?.gimbalRange ?? 0) * DEG);
       gimbalA += burn.thrust * swing * Math.abs(lever);
       gimbalB += burn.thrust * swing * Math.abs(lever);
-      return { burn, at, lever, swing };
+      return { burn, at, pivot, lever, swing };
     });
     let wheelA = 0;
     let wheelB = 0;
@@ -2176,25 +2248,47 @@ async function flyOnce(
           Math.abs(dot(sub(full.torque, neutral.torque), axisA)) * aeroScale;
     }
     if (dynamic && !onPad && !coasting) {
-      control = holdAttitude(
-        hold,
-        forward,
-        axisA,
-        axisB,
-        wanted ? rotate(conjugate(attitude), wanted) : undefined,
-        rate,
-        {
-          a: quadratic(mass.inertia, axisA),
-          b: quadratic(mass.inertia, axisB),
-          roll: quadratic(mass.inertia, forward),
-        },
-        {
-          a: gimbalA + wheelA + elevatorA,
-          b: gimbalB + wheelB,
-          roll: wheelRoll,
-        },
-        dtFlight,
-      );
+      const inertia = {
+        a: quadratic(mass.inertia, axisA),
+        b: quadratic(mass.inertia, axisB),
+        roll: quadratic(mass.inertia, forward),
+      };
+      const authority = {
+        a: gimbalA + wheelA + elevatorA,
+        b: gimbalB + wheelB,
+        roll: wheelRoll,
+      };
+      const target = wanted ? rotate(conjugate(attitude), wanted) : undefined;
+      const scripted =
+        (command as ScriptSteered).steeredByScript ??
+        !options.pilot.flownByHand;
+      if (!scripted || !target || scriptHold.set !== command.steeringSet)
+        scriptHold = newScriptHold(command.steeringSet);
+      control =
+        scripted && target && command.attitude
+          ? scriptHoldAttitude(
+              scriptHold,
+              forward,
+              axisA,
+              axisB,
+              target,
+              rollTo(command.attitude, airVel),
+              rate,
+              scriptInertia(mass, forward, top, axisA, axisB),
+              authority,
+              dtFlight,
+            )
+          : holdAttitude(
+              hold,
+              forward,
+              axisA,
+              axisB,
+              target,
+              rate,
+              inertia,
+              authority,
+              dtFlight,
+            );
       if (!wanted) control = ZERO;
       /*
        * On the wheels the craft turns about its main wheels, which the hold
@@ -2230,7 +2324,7 @@ async function flyOnce(
       add(scale(axisA, control[0] * wheelA), scale(axisB, control[1] * wheelB)),
       scale(forward, control[2] * wheelRoll),
     );
-    for (const { burn, at, lever, swing } of engines) {
+    for (const { burn, at, pivot, lever, swing } of engines) {
       const straight = rotate(
         burn.part.rotation,
         burn.part.engine?.thrustDirection ?? [0, 1, 0],
@@ -2249,21 +2343,25 @@ async function flyOnce(
         burn.thrust,
       );
       force = add(force, pushed);
-      torque = add(torque, cross(sub(at, mass.centreOfMass), pushed));
+      /* The nozzle swings round its pivot with the thrust, so the thrust keeps the moment about the pivot it has undeflected. */
+      torque = add(torque, cross(sub(pivot, mass.centreOfMass), pushed));
+      torque = add(
+        torque,
+        cross(sub(at, pivot), scale(normalize(straight), burn.thrust)),
+      );
     }
     const angleOfAttack =
       airSpeed > 1
         ? Math.acos(clamp(dot(nose, airVel) / airSpeed, -1, 1)) / DEG
         : 0;
     /*
-     * The angle in the plane of the craft's nose and its up (the root part's -Z,
-     * where the editor puts a craft's top), positive when the nose is above the
-     * airflow. Absent while the craft is not moving through the air.
+     * The angle in the plane of the craft's nose and its top, positive when the
+     * nose is above the airflow. Absent while the craft is not moving through the air.
      */
     const signedAngle =
       airSpeed > 0.01
         ? Math.atan2(
-            dot(airFlow.velocity, rotate(rootRotation, [0, 0, 1])),
+            dot(airFlow.velocity, belly),
             dot(airFlow.velocity, forward),
           ) / DEG
         : null;
@@ -2413,18 +2511,13 @@ async function flyOnce(
         },
         control: {
           throttle,
-          ...craftControl(
-            [control[0], control[1]],
-            axisA,
-            axisB,
-            forward,
-            craftTop,
-          ),
+          ...craftControl([control[0], control[1]], axisA, axisB, forward, top),
           roll: control[2],
         },
         attitude: {
           heading: headingNow,
           pitch: pitchNow,
+          roll: rollNow,
           angleOfAttack: signedAngle,
         },
         structure: { currentStage: live.stage, partCount: live.partCount },
@@ -2995,7 +3088,7 @@ async function flyOnce(
     /* A coast holds the parts' temperatures where they were, as the run takes its long steps there. */
     if (heating && !coasting) {
       const heated = heating.step(
-        live.aeroParts(),
+        givenParts(),
         live.tanks(),
         heatingAt(airVel, air, mach, up, here.altitude),
         dt,

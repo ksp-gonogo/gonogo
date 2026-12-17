@@ -384,6 +384,14 @@ export interface PilotCommand {
   throttle: number;
   /** Absent leaves the craft with no steering input. */
   attitude?: PilotAttitude;
+  /**
+   * Counts the times this pilot has set its steering, as a script does with
+   * each steering lock. A change of it makes the craft's steering start afresh
+   * on the attitude asked for, keeping nothing it had built up toward the one
+   * before. An attitude that moves by itself, such as one following the
+   * craft's path, keeps the same count. Absent never starts it afresh.
+   */
+  steeringSet?: number;
   /** How many times to stage now. */
   stage?: number;
   /** True arms every parachute on the craft. */

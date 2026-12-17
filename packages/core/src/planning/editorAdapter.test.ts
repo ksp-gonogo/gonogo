@@ -60,10 +60,13 @@ describe("the editor Topics as the flight model's input", () => {
       expect(got?.parentId).toBe(want.parentId);
       expect(got?.stage).toBe(want.stage);
       expect(got?.dryMass).toBeCloseTo(want.dryMass, 6);
+      expect(got?.inertia).toEqual(want.inertia);
       expect(got?.dragCube).toEqual(want.dragCube);
       expect(got?.stackAttachments).toEqual(want.stackAttachments);
       expect(got?.liftingSurface?.normal).toEqual(want.liftingSurface?.normal);
       expect(got?.engine?.maxThrust).toBe(want.engine?.maxThrust);
+      expect(got?.engine?.gimbalPosition).toEqual(want.engine?.gimbalPosition);
+      expect(got?.engine?.thrustPosition).toEqual(want.engine?.thrustPosition);
       expect(
         got?.resources
           .filter((r) => r.maxAmount > 0)
@@ -106,6 +109,91 @@ describe("the editor Topics as the flight model's input", () => {
     expect(off.mass).toBeLessThan(0.001);
     expect(off.dryMass).toBeLessThan(0.001);
     expect(off.centre).toBeLessThan(0.01);
+  });
+
+  it("gives a part's inertia as the game does, and leaves it out where the game gave none", () => {
+    const { craft, parts, physics, launch, body } = editorReadings();
+    const [first, second, ...rest] = physics.parts;
+    const input = predictionInput(
+      craft,
+      parts,
+      {
+        ...physics,
+        parts: [
+          {
+            ...first,
+            inertia: [0.4, 0.2, 0.3, 0.05, 0.06, 0.07].map((x) =>
+              value("m²", x),
+            ),
+          },
+          { ...second, inertia: undefined },
+          ...rest,
+        ],
+      },
+      launch,
+      body,
+      steps,
+    );
+    if (typeof input === "string") throw new Error(input);
+    const of = (id: string) =>
+      input.craft.parts.find((p) => p.id === id)?.inertia;
+    expect(of(first.id)).toEqual([0.4, 0.2, 0.3, 0.05, 0.06, 0.07]);
+    expect(of(second.id)).toBeUndefined();
+  });
+
+  it("gives a capsule's lift as the game does, and a wing's where the game said nothing of it", () => {
+    const { craft, parts, physics, launch, body } = editorReadings();
+    const [first, second, ...rest] = physics.parts;
+    const surface = {
+      deflectionLiftCoeff: value("1", 0.35),
+      normal: { x: value("1", 0), y: value("1", -1), z: value("1", 0) },
+      useInternalDragModel: false,
+    };
+    const input = predictionInput(
+      craft,
+      parts,
+      {
+        ...physics,
+        parts: [
+          {
+            ...first,
+            bodyLiftProviderPartId: second.id,
+            liftingSurface: {
+              ...surface,
+              liftCurve: "CapsuleBottom",
+              omnidirectional: false,
+              perpendicularOnly: true,
+              disableBodyLift: false,
+              coveringPartId: second.id,
+            },
+          },
+          { ...second, liftingSurface: surface },
+          ...rest,
+        ],
+      } as typeof physics,
+      launch,
+      body,
+      steps,
+    );
+    if (typeof input === "string") throw new Error(input);
+    const of = (id: string) => input.craft.parts.find((p) => p.id === id);
+    expect(of(first.id)?.bodyLiftProvider).toBe(second.id);
+    expect(of(first.id)?.liftingSurface).toMatchObject({
+      curve: "CapsuleBottom",
+      oneSided: true,
+      acrossFlowOnly: true,
+      keepsBodyLift: true,
+      coveredBy: second.id,
+    });
+    expect(of(second.id)).not.toHaveProperty("bodyLiftProvider");
+    for (const key of [
+      "curve",
+      "oneSided",
+      "acrossFlowOnly",
+      "keepsBodyLift",
+      "coveredBy",
+    ])
+      expect(of(second.id)?.liftingSurface).not.toHaveProperty(key);
   });
 
   it("waits when the three Topics describe different edits", () => {

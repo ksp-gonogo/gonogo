@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { PredictionInput } from "../types";
+import type { Hop } from "./hopPilot";
 
 const load = (name: string) =>
   JSON.parse(
@@ -41,6 +42,39 @@ export const recordedFlight = (): RecordedFlight =>
 /** A single-stage craft with four fixed fins and three parachutes, as the game streamed it on the pad, which its boot scripts hopped over several headings. */
 export const parachuteHopCraft = (): Omit<PredictionInput, "plan"> =>
   load("parachute-hop.input.json");
+
+/** One hop of that craft: what its script asked for, where it stood, and where it pointed each second of the burn. Roll is positive to the left, as the game gives it. */
+export interface HopFlight extends Hop {
+  launch: { latitude: number; longitude: number; altitude: number };
+  attitude: { t: number; heading: number; pitch: number; roll: number }[];
+}
+
+export const parachuteHopFlights = (): HopFlight[] =>
+  load("parachute-hop.flights.json").hops;
+
+/** A fourth hop, of the same craft with its fins higher and turned round the tank: the craft it flew, what its script asked for, and where it touched down. */
+export function highFinHop(): {
+  craft: Omit<PredictionInput, "plan">;
+  hop: Hop;
+  touchdown: { latitude: number; longitude: number };
+} {
+  const { places, launch, touchdown, heading, pitch, apoapsis } = load(
+    "parachute-hop.flights.json",
+  ).highFins;
+  const base = parachuteHopCraft();
+  return {
+    craft: {
+      ...base,
+      launch: { ...base.launch, ...launch },
+      craft: {
+        ...base.craft,
+        parts: base.craft.parts.map((part, i) => ({ ...part, ...places[i] })),
+      },
+    },
+    hop: { heading, pitch, apoapsis },
+    touchdown,
+  };
+}
 
 /** Great-circle distance in km between two points on a body of 600 km radius. */
 export function kmBetween(

@@ -88,17 +88,19 @@ async function flown(
   return { states, run };
 }
 
-/* Flies the node by its burn vector from half a burn before it until the Δv it asks for is gone. */
+/* Turns to the node's burn vector a minute ahead, then flies it from half a burn before it until the Δv it asks for is gone. */
 const byBurnVector = (s: PilotState): PilotCommand => {
   const node = s.nodes?.[0];
   if (!node || length(node.burnVector) < 0.2)
     return { throttle: 0, holdFor: 10 };
   const accel = s.availableThrust / s.mass;
-  if (node.at - s.t > length(node.burnVector) / accel / 2)
-    return { throttle: 0, holdFor: 1 };
+  const wait = node.at - s.t - length(node.burnVector) / accel / 2;
+  if (wait > 60) return { throttle: 0, holdFor: 1 };
+  const attitude = { kind: "direction", direction: node.burnVector } as const;
+  if (wait > 0) return { throttle: 0, attitude };
   return {
     throttle: Math.min(1, length(node.burnVector) / accel / 0.5),
-    attitude: { kind: "direction", direction: node.burnVector },
+    attitude,
   };
 };
 
