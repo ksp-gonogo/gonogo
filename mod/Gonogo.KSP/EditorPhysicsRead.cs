@@ -18,7 +18,7 @@ namespace Gonogo.KSP
 
         public static Dictionary<string, object?> Physics(ShipConstruct ship, Part root, int revision, string aerodynamics)
         {
-            var physics = Rows(ship.parts, root, Id, "editor.physics");
+            var physics = Rows(ship.parts, root, Id, "editor.physics", true);
             physics["revision"] = revision;
             physics["aerodynamics"] = aerodynamics;
             return physics;
@@ -31,7 +31,7 @@ namespace Gonogo.KSP
         /// </summary>
         public static Dictionary<string, object?> FlightModel(Vessel vessel, string aerodynamics)
         {
-            var model = Rows(vessel.parts, vessel.rootPart, FlightId, "vessel.flightModel");
+            var model = Rows(vessel.parts, vessel.rootPart, FlightId, "vessel.flightModel", false);
             model["aerodynamics"] = aerodynamics;
             var body = vessel.mainBody;
             model["bodyName"] = body != null ? body.bodyName : "";
@@ -40,7 +40,7 @@ namespace Gonogo.KSP
             return model;
         }
 
-        private static Dictionary<string, object?> Rows(IEnumerable<Part> parts, Part root, Func<Part, string> id, string topic)
+        private static Dictionary<string, object?> Rows(IEnumerable<Part> parts, Part root, Func<Part, string> id, string topic, bool atRest)
         {
             var inverseRoot = Quaternion.Inverse(root.transform.rotation);
             var rows = new List<object?>();
@@ -53,7 +53,7 @@ namespace Gonogo.KSP
 
                 try
                 {
-                    rows.Add(PartRow(part, inverseRoot, id));
+                    rows.Add(PartRow(part, inverseRoot, id, atRest));
                 }
                 catch (Exception ex)
                 {
@@ -323,7 +323,7 @@ namespace Gonogo.KSP
             return node == null ? null : Vec(node.orientation.normalized);
         }
 
-        private static Dictionary<string, object?> PartRow(Part part, Quaternion inverseRoot, Func<Part, string> id)
+        private static Dictionary<string, object?> PartRow(Part part, Quaternion inverseRoot, Func<Part, string> id, bool atRest)
         {
             var turn = inverseRoot * part.transform.rotation;
             var resources = new List<object?>();
@@ -357,7 +357,7 @@ namespace Gonogo.KSP
                 engines.Add(Engine(part, engine));
             }
 
-            var drag = DragFigureOf(part);
+            var drag = DragFigureOf(part, atRest);
             return new Dictionary<string, object?>
             {
                 ["id"] = id(part),
@@ -386,8 +386,9 @@ namespace Gonogo.KSP
             };
         }
 
+        /* A part in the editor has every cube at weight 1, so the cubes its modules own are set to the pad state; a part in flight keeps the weights the game holds. */
         /* The game fills DragCubes.Weighted* once a part is in flight, so in the editor the blend is made from the cube list the way the game makes it. A procedural part has no list: the game renders its cube, which is asked for here and left out if the editor cannot give it. */
-        private static DragFigure DragFigureOf(Part part)
+        private static DragFigure DragFigureOf(Part part, bool atRest)
         {
             var cubes = part.DragCubes;
             if (cubes == null)
@@ -401,7 +402,7 @@ namespace Gonogo.KSP
             var list = new List<WeightedCube>();
             foreach (var cube in cubes.Cubes)
             {
-                var weight = DragCubeBlend.RestingWeight(cube.Name, parachute, deployable, jettison) ?? cube.Weight;
+                var weight = DragCubeBlend.WeightOf(cube.Name, cube.Weight, atRest, parachute, deployable, jettison);
                 list.Add(new WeightedCube(weight, cube.Area, cube.Drag, cube.Depth, Axes(cube.Center), Axes(cube.Size)));
             }
 

@@ -137,5 +137,21 @@ namespace Gonogo.KSP.Tests
             Assert.Null(DragCubeBlend.RestingWeight("PACKED", false, true, true));
             Assert.Null(DragCubeBlend.RestingWeight("Default", true, true, true));
         }
+
+        [Fact]
+        public void AFlightRowKeepsTheWeightTheGameHolds()
+        {
+            Assert.Equal(0f, DragCubeBlend.WeightOf("DEPLOYED", 0f, false, true, true, true));
+            Assert.Equal(1f, DragCubeBlend.WeightOf("DEPLOYED", 1f, false, true, true, true));
+            Assert.Equal(0.4f, DragCubeBlend.WeightOf("EXTENDED_A", 0.4f, false, true, true, true));
+            Assert.Equal(0f, DragCubeBlend.WeightOf("Fairing", 0f, false, true, true, true));
+        }
+
+        [Fact]
+        public void AnEditorRowTakesTheRestingWeight()
+        {
+            Assert.Equal(0f, DragCubeBlend.WeightOf("DEPLOYED", 1f, true, true, false, false));
+            Assert.Equal(1f, DragCubeBlend.WeightOf("Default", 1f, true, true, true, true));
+        }
     }
 }
