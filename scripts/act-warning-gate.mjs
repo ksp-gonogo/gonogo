@@ -191,6 +191,7 @@ const STDERR_HEADER = /^stderr \| (\S+)/;
 // Built from a char code rather than written as an escape: an ESC in a regex literal is a lint error, and the codes are what has to be matched.
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 const FAILED_TEST = /^\s*FAIL\s/;
+const FAILURE_REASON = /^(\w*Error\b|Test timed out|Hook timed out)/;
 const SELF_TEST_FILE = "ZzActGateSelfTest.test.tsx";
 const PROVOCATION_FILE = "ZzActGateProvocation.test.ts";
 
@@ -416,9 +417,18 @@ function attribute(output) {
   const byFile = {};
   const failures = [];
   let current = null;
-  for (const line of output.split("\n")) {
-    const plain = line.replace(ANSI, "");
-    if (FAILED_TEST.test(plain)) failures.push(plain.trim());
+  const lines = output.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const plain = lines[i].replace(ANSI, "");
+    if (FAILED_TEST.test(plain)) {
+      failures.push(plain.trim());
+      // Vitest prints the reason on the lines after the FAIL header of its failure summary; the per-test result line has none, so nothing is attached there.
+      const reason = lines
+        .slice(i + 1, i + 4)
+        .map((l) => l.replace(ANSI, "").trim())
+        .find((l) => FAILURE_REASON.test(l));
+      if (reason) failures.push(`  ${reason}`);
+    }
     const header = STDERR_HEADER.exec(plain);
     if (header) {
       current = header[1];
@@ -589,6 +599,8 @@ const crashed = [];
 const unprovoked = [];
 const started = Date.now();
 for (const pkg of packages) {
+  console.log(`  running ${pkg.short} ...`);
+  const packageStarted = Date.now();
   const { counts, failed, failures, provoked } = measure(pkg);
   if (failed) crashed.push({ short: pkg.short, failures });
   if (provoked === 0) unprovoked.push(pkg.short);
@@ -597,13 +609,13 @@ for (const pkg of packages) {
     measured[`${pkg.short}/${file}`] = n;
     total += n;
   }
-  printPackageLine(pkg, total, failed);
+  printPackageLine(pkg, total, failed, Date.now() - packageStarted);
   for (const failure of failures) console.log(`    ${failure}`);
 }
 
-function printPackageLine(pkg, total, failed) {
+function printPackageLine(pkg, total, failed, ms) {
   console.log(
-    `  ${pkg.short.padEnd(32)} ${String(total).padStart(4)}${failed ? "  (SUITE FAILED)" : ""}`,
+    `  ${pkg.short.padEnd(32)} ${String(total).padStart(4)}  ${ms === undefined ? "" : `${String(Math.round(ms / 1000)).padStart(5)} s`}${failed ? "  (SUITE FAILED)" : ""}`,
   );
 }
 

@@ -3778,7 +3778,7 @@ describe("a model that waits for the data rate of the route home", () => {
   /* The client the newest of these flights was flown through. */
   let flying: ReturnType<typeof inThread> | undefined;
   /** The editor open on a craft with an antenna, beside one ground station. */
-  const flownWithStation = async () => {
+  const flownWithStation = async (steps: PlanStep[] = plan) => {
     host = started();
     const client = inThread();
     flying = client;
@@ -3790,7 +3790,7 @@ describe("a model that waits for the data rate of the route home", () => {
     };
     setPredictionClient(client);
     setPathSource(keplerSource);
-    setPlanningSteps(plan);
+    setPlanningSteps(steps);
     render(<Screen />);
     const wire = editorWire();
     wire.parts.parts[0].modules = [
@@ -3896,19 +3896,22 @@ describe("a model that waits for the data rate of the route home", () => {
       label: "terrain",
       heights: async (_, points) => points.map(() => 400),
     });
-    const inputs = await flownWithStation();
+    /* The launch alone comes down to the ground in a fraction of the time the plan to orbit takes to fly, and shows the same asks. */
+    const inputs = await flownWithStation(launchOnly);
     const first = inputs.length;
     expect(inputs.some((i) => i.ground !== undefined)).toBe(true);
     expect(inputs.some((i) => i.linkRate !== undefined)).toBe(true);
     const client = flying as ReturnType<typeof inThread>;
     const turned: PlanStep[] = [
-      { ...plan[0], inputs: { ...plan[0].inputs, heading: value("°", 90) } },
-      ...plan.slice(1),
+      {
+        ...launchOnly[0],
+        inputs: { ...launchOnly[0].inputs, heading: value("°", 90) },
+      },
     ];
     await flownToGround(client, () => setPlanningSteps(turned));
     const second = inputs.length;
     expect(second).toBeGreaterThan(first);
-    await flownToGround(client, () => setPlanningSteps(plan));
+    await flownToGround(client, () => setPlanningSteps(launchOnly));
     expect(inputs).toHaveLength(second);
     await flownToGround(client, () => setTerrainSource(undefined));
   });
