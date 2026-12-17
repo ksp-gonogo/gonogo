@@ -42,7 +42,12 @@ import {
   value,
   WarpMode,
 } from "@ksp-gonogo/sitrep-sdk";
-import { act, render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
+import {
+  act as reactAct,
+  render,
+  screen,
+  waitFor,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import {
   afterAll,
   afterEach,
@@ -114,7 +119,7 @@ beforeAll(() => setContactSweeper(sweeper));
 beforeAll(() => setPlanningSettleForTests(0));
 afterAll(() => setPlanningSettleForTests(undefined));
 
-function inThread(): PredictionClient & {
+type InThread = PredictionClient & {
   asked: number;
   cancels: number;
   flownAgain: number[];
@@ -122,13 +127,16 @@ function inThread(): PredictionClient & {
   runsAsked: (readonly number[] | undefined)[];
   /** Settles once the newest prediction has flown every run, or been stopped. */
   idle: () => Promise<unknown>;
-} {
+};
+
+function inThread(): InThread {
   let wanted = 0;
+  let closed = false;
   let flying: Promise<unknown> = Promise.resolve();
   let newest: PredictionInput | undefined;
   let handOn = asTheWorkerHandsOn({});
   const fulls = new Map<number, Promise<FramedRun | undefined>>();
-  return {
+  const client: InThread = {
     asked: 0,
     cancels: 0,
     flownAgain: [],
@@ -150,7 +158,7 @@ function inThread(): PredictionClient & {
         paths,
         ...(runs ? { runs } : {}),
         onPartial: onPartial && ((p) => onPartial(hand.each(p) as never)),
-        cancelled: () => mine !== wanted,
+        cancelled: () => closed || mine !== wanted,
       }).then(hand.each);
       flying = flown;
       return flown;
@@ -169,6 +177,7 @@ function inThread(): PredictionClient & {
       const flown = flyRun(newest, run, {
         batches: 2,
         paths: keplerSource,
+        cancelled: () => closed,
       }).then(handOn.run);
       fulls.set(run, flown);
       return flown;
@@ -179,7 +188,45 @@ function inThread(): PredictionClient & {
     },
     dispose() {},
   };
+  /* A test that ends, or times out, leaves its flight to stop at its next step and is waited for, so no flight runs on into the next test. */
+  ending.push(async () => {
+    closed = true;
+    await Promise.allSettled([flying, ...fulls.values()]);
+  });
+  return client;
 }
+
+const ending: (() => Promise<unknown>)[] = [];
+/*
+ * A test that times out leaves its body running, and the body's waits on
+ * the shared sweeper and on the screen keep an act scope and the document
+ * busy under the next test. Every wait asks `outlived()` and lets go once
+ * the test it began in has ended.
+ */
+let generation = 0;
+const openActs = new Set<Promise<unknown>>();
+/** `act`, with each scope it opens kept until it closes, so the end of a test can wait for the ones its body left open. */
+const act = ((callback: () => unknown) =>
+  reactAct((() => {
+    const result = callback();
+    if (!(result instanceof Promise)) return result;
+    const closed = result.then(
+      () => {},
+      () => {},
+    );
+    openActs.add(closed);
+    closed.then(() => openActs.delete(closed));
+    return result;
+  }) as never)) as typeof reactAct;
+const outlived = () => {
+  const mine = generation;
+  return () => generation !== mine;
+};
+afterEach(async () => {
+  generation += 1;
+  await Promise.allSettled(ending.splice(0).map((end) => end()));
+  await Promise.all(openActs);
+});
 
 const plan: PlanStep[] = [
   {
@@ -291,14 +338,16 @@ const flown = (client: ReturnType<typeof inThread>, change: () => void) =>
   });
 
 /** Waits, inside `act`, until every contact sweep asked for is back and none follows from one. */
-const sweptThrough = () =>
-  act(async () => {
-    for (let swept = -1; swept !== sweeper.asked(); ) {
+const sweptThrough = () => {
+  const over = outlived();
+  return act(async () => {
+    for (let swept = -1; swept !== sweeper.asked() && !over(); ) {
       swept = sweeper.asked();
       await sweeper.idle();
       await new Promise((r) => setTimeout(r, 0));
     }
   });
+};
 
 /** The frames of one Topic in a publish, parsed. */
 const framesOf = (output: ModeSourceOutput | undefined, topic: string) =>
@@ -3254,12 +3303,13 @@ function Ground() {
 const flownToGround = (
   client: ReturnType<typeof inThread>,
   change: () => void,
-) =>
-  act(async () => {
+) => {
+  const over = outlived();
+  return act(async () => {
     change();
     for (
       let asked = -1, swept = -1;
-      asked !== client.asked || swept !== sweeper.asked();
+      (asked !== client.asked || swept !== sweeper.asked()) && !over();
     ) {
       asked = client.asked;
       swept = sweeper.asked();
@@ -3268,6 +3318,7 @@ const flownToGround = (
       await new Promise((r) => setTimeout(r, 0));
     }
   });
+};
 
 const launchOnly: PlanStep[] = [plan[0]];
 
@@ -4199,7 +4250,8 @@ describe("a run's frames built in the prediction worker", () => {
     }
     const { unmount } = render(<Reading />);
     await act(async () => open());
-    await waitFor(() => expect(reading?.status).toBe("ready"), {
+    const over = outlived();
+    await waitFor(() => over() || expect(reading?.status).toBe("ready"), {
       timeout: 60_000,
     });
     return {
@@ -4225,6 +4277,7 @@ describe("a run's frames built in the prediction worker", () => {
       },
       terminate: () => {},
     });
+    ending.push(async () => real.cancel());
     const client: PredictionClient = {
       ...real,
       predict: ((request: FramedRequest) => {
