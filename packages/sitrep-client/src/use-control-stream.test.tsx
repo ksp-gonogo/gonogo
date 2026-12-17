@@ -85,6 +85,39 @@ describe("useControlStream", () => {
     vi.restoreAllMocks();
   });
 
+  it("does not render again for a delay report that carries the same figure", async () => {
+    const { transport, Provider } = setupFixture({ suspendFrames: true });
+    let renders = 0;
+    function CountedStream() {
+      renders += 1;
+      const { oneWaySeconds } = useControlStream(
+        "vessel.control.throttle",
+        0.5,
+        { label: "Throttle", range: "unit" },
+      );
+      return <span data-testid="one-way">{String(oneWaySeconds)}</span>;
+    }
+    render(
+      <Provider>
+        <CountedStream />
+      </Provider>,
+    );
+    /* Holds on for the frame the report is drawn on, so a render it causes is counted. */
+    const report = (seconds: number) =>
+      act(async () => {
+        transport.emit("comms.delay", { oneWaySeconds: seconds });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+    await report(4);
+    expect(screen.getByTestId("one-way").textContent).toBe("4");
+    const before = renders;
+    await report(4);
+    expect(renders).toBe(before);
+    await report(5);
+    expect(screen.getByTestId("one-way").textContent).toBe("5");
+  });
+
   it("draws an input queued from another screen of the centre on a strip this screen never touched", async () => {
     vi.useFakeTimers();
     const { transport, wall } = mountProbe(null);

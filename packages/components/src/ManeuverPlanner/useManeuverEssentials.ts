@@ -1,6 +1,6 @@
 import { useTelemetry } from "@ksp-gonogo/core";
 import {
-  DELTA_V_BUDGET,
+  UNAGED_DELTA_V_BUDGET,
   useProcessor,
   useViewUt,
 } from "@ksp-gonogo/sitrep-client";
@@ -20,7 +20,7 @@ import { useEngineLitFor } from "./useEngineLitFor";
 export function useManeuverEssentials(): readonly TinyEssential[] {
   const maneuver = useTelemetry("vessel.maneuver");
   // The game's own vessel total, as the planner's feasibility check uses.
-  const budget = useProcessor(DELTA_V_BUDGET);
+  const budget = useProcessor(UNAGED_DELTA_V_BUDGET);
   const nowUt = useViewUt();
   // The engine's latch, so a burn running past its planned cutoff is not called passed.
   const propulsion = stillTrue(useTelemetry("vessel.propulsion"), undefined);

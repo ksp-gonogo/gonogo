@@ -4,10 +4,10 @@ import {
   type BodyRadiusTable,
   bodyRadiusOf,
   buildElements,
-  DELTA_V_BUDGET,
   type OrbitElements,
   type OrbitTrajectory,
   type ReckonableReading,
+  UNAGED_DELTA_V_BUDGET,
   useOrbitSolveAt,
   useProcessor,
   useStream,
@@ -180,7 +180,7 @@ export function usePlannerTelemetry() {
    * from a different stage list. Kept when held, since a budget vanishing in a
    * blackout would re-enable the commit for a craft known to be short.
    */
-  const budgetReading = useProcessor(DELTA_V_BUDGET);
+  const budgetReading = useProcessor(UNAGED_DELTA_V_BUDGET);
   const availableDeltaV = magnitudeOf(
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value?.totalVac

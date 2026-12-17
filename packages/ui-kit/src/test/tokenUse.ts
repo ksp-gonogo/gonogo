@@ -245,6 +245,20 @@ function parseSheet(
   return { node, spans, blocks, slotDecl, quasis, component, parent };
 }
 
+/** The component `name` is a `memo` of, when `st` declares it as one of a component named elsewhere: both draw the same thing. */
+function memoOf(st: ts.Statement, name: string): string | null {
+  if (!ts.isVariableStatement(st)) return null;
+  const init = st.declarationList.declarations.find(
+    (d) => ts.isIdentifier(d.name) && d.name.text === name,
+  )?.initializer;
+  if (!init || !ts.isCallExpression(init)) return null;
+  if (!/^(React\.)?memo$/.test(init.expression.getText())) return null;
+  const [first] = init.arguments;
+  const component =
+    first && ts.isExpressionWithTypeArguments(first) ? first.expression : first;
+  return component && ts.isIdentifier(component) ? component.text : null;
+}
+
 /** Whether an element wraps anything other than whitespace. */
 function hasContent(el: ts.JsxOpeningElement): boolean {
   return el.parent.children.some(
@@ -537,7 +551,12 @@ export function scanTokenUses(
           st.declarationList.declarations.some(
             (d) => ts.isIdentifier(d.name) && d.name.text === head,
           ));
-      if (declares) return `${sf.fileName}#${head}${suffix}`;
+      if (declares) {
+        const wrapped = memoOf(st, head);
+        const inner =
+          wrapped && depth <= 8 ? localKey(sf, wrapped, depth + 1) : null;
+        return `${inner ?? `${sf.fileName}#${head}`}${suffix}`;
+      }
       if (
         ts.isImportDeclaration(st) &&
         st.importClause?.namedBindings &&

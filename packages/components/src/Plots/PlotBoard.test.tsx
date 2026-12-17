@@ -8,6 +8,8 @@ import type { PlotEntry } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { heldWord } from "@ksp-gonogo/ui-kit";
 import { beforeEach, describe, expect, it } from "vitest";
+import { GraphView } from "../Graph";
+import { drawnProps } from "../test/drawnProps";
 import {
   fittedBoardSize,
   PlotBoard,
@@ -86,6 +88,38 @@ describe("PlotBoard", () => {
     // The contributor wrote `plots`, and the hosting widget is one it has never heard of.
     await waitFor(() => expect(screen.getByText("Guest plot")).toBeTruthy());
     await act(async () => {});
+  });
+
+  it("leaves a plot and a waiting frame undrawn when the board renders with the same things to show", async () => {
+    registerContribution({
+      id: "first-plot",
+      contributes: "plots",
+      compute: () => [
+        { subject: "first", title: "First", frame: FRAME, layers: ONE_MARK },
+      ],
+    });
+    // The host builds its reserved places again on every render, as Landing Status does.
+    const board = () => (
+      <WidgetMetaContext.Provider
+        value={{ componentId: "host-widget", contributionSlots: ["plots"] }}
+      >
+        <ContributionsProvider>
+          <PlotBoard reserve={RESERVE.map((slot) => ({ ...slot }))} />
+        </ContributionsProvider>
+      </WidgetMetaContext.Provider>
+    );
+    const { container, rerender } = render(board());
+    await act(async () => {});
+    const [host] = drawnProps(container, PlotBoard);
+    const charts = drawnProps(container, GraphView);
+    expect(charts).toHaveLength(2);
+
+    rerender(board());
+    await act(async () => {});
+    expect(drawnProps(container, PlotBoard)[0]).not.toBe(host);
+    drawnProps(container, GraphView).forEach((props, i) => {
+      expect(props).toBe(charts[i]);
+    });
   });
 
   // A layerless plot would render a framed, captioned instrument saying nothing, which reads as "nothing is happening" rather than "nothing is known".

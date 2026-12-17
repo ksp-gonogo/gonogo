@@ -1,6 +1,6 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import { registerComponent, useTelemetry } from "@ksp-gonogo/core";
-import { DELTA_V_BUDGET, useProcessor } from "@ksp-gonogo/sitrep-client";
+import { UNAGED_DELTA_V_BUDGET, useProcessor } from "@ksp-gonogo/sitrep-client";
 import {
   readingOf,
   stillTrue,
@@ -42,7 +42,7 @@ function useFuelEssentials({
   config,
 }: ComponentProps<FuelStatusConfig>): readonly TinyEssential[] {
   const mode: DeltaVMode = config?.deltaVMode ?? "actual";
-  const budgetReading = useProcessor(DELTA_V_BUDGET);
+  const budgetReading = useProcessor(UNAGED_DELTA_V_BUDGET);
   const budget =
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value
@@ -94,10 +94,10 @@ function FuelStatusComponent({
     (s) => s.partCount ?? undefined,
   );
   /*
-   * Every total is the game's own figure off `dv.summary`, never a sum of the stage rows, which are built from a different stage list (see `DELTA_V_BUDGET`).
+   * Every total is the game's own figure off `dv.summary`, never a sum of the stage rows, which are built from a different stage list (see `UNAGED_DELTA_V_BUDGET`).
    * A dated budget is carried and marked held rather than blanked: it only falls by burning and rises by staging or docking, so the last figure is still the figure.
    */
-  const budgetReading = useProcessor(DELTA_V_BUDGET);
+  const budgetReading = useProcessor(UNAGED_DELTA_V_BUDGET);
   const budget =
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value

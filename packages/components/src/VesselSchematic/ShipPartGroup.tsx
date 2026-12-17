@@ -1,7 +1,9 @@
 import type React from "react";
+import { memo } from "react";
 // SVG <g> focus ring via `:focus-visible`, which inline style and no ui-kit primitive can express.
 // biome-ignore lint/style/noRestrictedImports: SVG <g> focus ring, no inline/primitive equivalent (see above)
 import { styled } from "styled-components";
+import { sameContent } from "../shared/sameContent";
 import { chuteStateOf } from "./partChute";
 import { partAriaLabel, renderResourceFill } from "./partMeters";
 import { renderPartStateOverlays, type ScreenBox } from "./partOverlays";
@@ -15,8 +17,13 @@ import type { ShipDiagramSvgProps } from "./ShipDiagramSvg";
 import type { ProjectedPart } from "./shipLayout";
 import type { VesselSchematicPartMeterEntry } from "./shipTopology";
 
-/** One part: its shape, live-state overlays, heat tint, fuel bars, EC-flow and hottest rings, and, when interactive, its focus ring and handlers. */
-export function ShipPartGroup({
+/**
+ * One part: its shape, live-state overlays, heat tint, fuel bars, EC-flow and
+ * hottest rings, and, when interactive, its focus ring and handlers. Every part
+ * is read again with each sample of the craft, so one is compared by what it
+ * holds and only a part that changed is drawn again.
+ */
+export const ShipPartGroup = memo(function ShipPartGroup({
   p,
   toBase,
   cam,
@@ -247,7 +254,7 @@ export function ShipPartGroup({
       )}
     </PartGroup>
   );
-}
+}, sameContent);
 
 /**
  * Solar panels skew rather than rotate, up to 45 degrees: a flat panel

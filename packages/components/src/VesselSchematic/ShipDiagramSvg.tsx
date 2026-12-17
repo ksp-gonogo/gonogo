@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { useId, useMemo } from "react";
+import { useCallback, useId, useMemo } from "react";
 import { ClusterLayer } from "./ClusterLayer";
 import { CLUSTER_GAP_PX, findDenseClusters } from "./denseCluster";
 import { FuelLineArrow } from "./FuelLineArrow";
@@ -110,6 +110,17 @@ export function ShipDiagramSvg({
   // useId's colons would need escaping inside url(#...).
   const heldHatchId = `ship-held-hatch-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
+  const baseScale = computeShipBaseScale(bounds, width, height, maxScale);
+  const { cx, cy } = bounds;
+  // Kept while the fit is, so a part that has not changed is not drawn again.
+  const toBase = useCallback(
+    (lat: number, axial: number) => ({
+      x: width / 2 + (lat - cx) * baseScale,
+      y: height / 2 - (axial - cy) * baseScale,
+    }),
+    [width, height, cx, cy, baseScale],
+  );
+
   if (parts.length === 0) {
     return (
       <svg
@@ -132,16 +143,10 @@ export function ShipDiagramSvg({
     );
   }
 
-  const baseScale = computeShipBaseScale(bounds, width, height, maxScale);
   const clusters = findDenseClusters(
     projected,
     CLUSTER_GAP_PX / (baseScale * cam.zoom),
   );
-
-  const toBase = (lat: number, axial: number) => ({
-    x: width / 2 + (lat - bounds.cx) * baseScale,
-    y: height / 2 - (axial - bounds.cy) * baseScale,
-  });
 
   const transform = `translate(${cam.panX}, ${cam.panY}) scale(${cam.zoom})`;
   const stroke = (n: number) => n / cam.zoom;

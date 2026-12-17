@@ -5,8 +5,17 @@ import {
   getControlChannel,
   railTagsForControlAxis,
 } from "@ksp-gonogo/sitrep-sdk";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useTelemetryStoreOptional } from "./context";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import {
+  useTelemetryClientOptional,
+  useTelemetryStoreOptional,
+} from "./context";
 import {
   type ControlRange,
   type ControlSample,
@@ -17,6 +26,7 @@ import {
   normalize01,
   recordSample,
 } from "./control-stream-model";
+import { readOneWaySeconds } from "./delay-authority";
 import { useOwnCraftVantage } from "./own-craft-vantage";
 import { useCommand } from "./use-command";
 import { useFrameSelect, utNowOf } from "./use-frame-select";
@@ -117,8 +127,19 @@ export interface ControlStream {
   resend: () => void;
 }
 
-interface CommsDelayLike {
-  oneWaySeconds: Value<"s"> | null;
+/* The newest measured one-way delay. Read as the number itself, since every report of it is a new object and most carry the figure already shown. */
+function useLatestOneWaySeconds(): number | null {
+  const client = useTelemetryClientOptional();
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      client?.subscribe("comms.delay", onChange) ?? (() => {}),
+    [client],
+  );
+  const read = useCallback(
+    () => readOneWaySeconds(client?.getValue("comms.delay")),
+    [client],
+  );
+  return useSyncExternalStore(subscribe, read);
 }
 
 interface QueuedInput {
@@ -229,7 +250,7 @@ export function useControlStream(
    * combination, so its identity is stable across renders. See `rail-tags.ts`.
    */
   const tags = railTagsForControlAxis(channel?.writeCommand ?? "");
-  const commsDelay = useLatestValue<CommsDelayLike>("comms.delay");
+  const latestOneWay = useLatestOneWaySeconds();
   // gonogo:reads vessel.control
   const readback = useLatestValue<Record<string, unknown>>(
     channel?.readTopic ?? "",
@@ -248,11 +269,6 @@ export function useControlStream(
     [queuedAtUt, queuedValue],
   );
 
-  // `.magnitude`: the delay arrives wrapped from the decode, and every use
-  // below is arithmetic on a span of seconds. Reading the object itself left
-  // `oneWaySeconds` a `Value`, which compares as NaN against MIN_DELAY_SECONDS
-  // and silently reported every channel as direct/no-delay.
-  //
   // The own-craft zero is applied HERE as well as on the view clock because
   // this hook is the one delay surface that bypasses the clock entirely: it
   // reads `comms.delay` off the topic, and that topic reports the active
@@ -263,9 +279,7 @@ export function useControlStream(
   // delay that happens to be none, and it lands on the same
   // `< MIN_DELAY_SECONDS` branch below that a direct link already takes.
   const ownCraftVantage = useOwnCraftVantage();
-  const oneWaySeconds = ownCraftVantage
-    ? 0
-    : (commsDelay?.oneWaySeconds?.magnitude ?? null);
+  const oneWaySeconds = ownCraftVantage ? 0 : latestOneWay;
 
   /*
    * The strip is the only thing here drawn against the clock, and it is drawn

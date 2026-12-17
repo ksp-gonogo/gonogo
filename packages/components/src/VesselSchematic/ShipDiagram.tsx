@@ -239,6 +239,30 @@ function ShipDiagramBody({
       panZoom.camera.panY * panZoom.camera.zoom,
   };
 
+  // The parts' handlers keep their identity, so a part that has not changed is not drawn again for them.
+  const onPartFocus = useCallback(
+    (_: VesselSchematicPart, center: { x: number; y: number }) => {
+      const rect = wrapperRef.current?.getBoundingClientRect();
+      setPointer({
+        x: (rect?.left ?? 0) + center.x,
+        y: (rect?.top ?? 0) + center.y,
+      });
+    },
+    [wrapperRef],
+  );
+  const onPickTankRef = useRef(onPickTank);
+  onPickTankRef.current = onPickTank;
+  const pickTank = useCallback((part: VesselSchematicPart) => {
+    onPickTankRef.current?.(part);
+  }, []);
+  const openPartWindow = useCallback(
+    (part: VesselSchematicPart, anchor: { x: number; y: number }) => {
+      triggerRef.current = document.activeElement;
+      setOpenPart({ part, anchor });
+    },
+    [],
+  );
+
   const menuAnchor = () => {
     const rect = wrapperRef.current?.getBoundingClientRect();
     if (!rect || !openPart) return null;
@@ -320,23 +344,10 @@ function ShipDiagramBody({
         throttle={throttle}
         thrusting={thrusting}
         onPartHover={setHovered}
-        onPartFocus={(_, center) => {
-          const rect = wrapperRef.current?.getBoundingClientRect();
-          setPointer({
-            x: (rect?.left ?? 0) + center.x,
-            y: (rect?.top ?? 0) + center.y,
-          });
-        }}
+        onPartFocus={onPartFocus}
         // Only with a command surface; a static render passes none.
         onPartActivate={
-          onPickTank
-            ? (part) => onPickTank(part)
-            : partActionCommand
-              ? (part, anchor) => {
-                  triggerRef.current = document.activeElement;
-                  setOpenPart({ part, anchor });
-                }
-              : undefined
+          onPickTank ? pickTank : partActionCommand ? openPartWindow : undefined
         }
         partMeters={partMeters}
         transferDrawing={transferDrawing}

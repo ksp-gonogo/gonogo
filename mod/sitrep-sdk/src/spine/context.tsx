@@ -57,7 +57,7 @@ import { StreamRecorder, type StreamRecorderOptions } from "./replay-recorder";
 import { SPACE_CENTER_STATE } from "./space-center-state";
 import { type ReadTopicResolver, subscribeTopicRead } from "./subscribe-read";
 import { SYSTEM_STATE } from "./system-state";
-import { TimelineStore } from "./timeline-store";
+import { type FrameToken, TimelineStore } from "./timeline-store";
 import { installUnownedTopicWarning } from "./unowned-warning";
 import { SYSTEM_UPLINK_HEALTH } from "./uplink-health";
 import { ViewClock, type ViewClockOptions } from "./view-clock";
@@ -68,6 +68,45 @@ const TelemetryClientContext = createContext<TelemetryClient | undefined>(
 const TimelineStoreContext = createContext<TimelineStore | undefined>(
   undefined,
 );
+
+/* The longest a screen goes without a frame while nothing it reads is moving. */
+const STILL_FRAME_SECONDS = 0.1;
+
+/*
+ * The current frame's token with every time and certainty read off the clock
+ * now. It starts no frame, so nothing on screen is drawn again, and it shares
+ * none of the verdicts the frame has already given: on a quiet screen one
+ * frame can outlast the clock moving on.
+ */
+function tokenAtThisInstant(store: TimelineStore): FrameToken {
+  const { clock } = store;
+  const viewUt = clock.viewUt("delayed");
+  const trueNowViewUt = clock.viewUt("true-now");
+  const scetUt = clock.scetUt(viewUt);
+  return {
+    ...store.currentFrame(),
+    viewUt,
+    trueNowViewUt,
+    scetUt,
+    commandArrivalUt: clock.commandArrivalUt(scetUt),
+    certainty: clock.certaintyFor(viewUt, "delayed"),
+    trueNowCertainty: clock.certaintyFor(trueNowViewUt, "true-now"),
+  };
+}
+
+/* Whether a frame minted now would carry the same view times and certainties as the current one. */
+function frameStandsStill(store: TimelineStore): boolean {
+  const frame = store.currentFrame();
+  const now = tokenAtThisInstant(store);
+  return (
+    now.viewUt === frame.viewUt &&
+    now.trueNowViewUt === frame.trueNowViewUt &&
+    now.scetUt === frame.scetUt &&
+    now.commandArrivalUt === frame.commandArrivalUt &&
+    now.certainty === frame.certainty &&
+    now.trueNowCertainty === frame.trueNowCertainty
+  );
+}
 
 /**
  * Schedule `cb` to run on the next animation frame, falling back to a
@@ -345,9 +384,16 @@ export function TelemetryProvider({
     let scheduled = false;
     let cancelScheduled: (() => void) | null = null;
 
+    let mintedRevision: number | undefined;
+    let mintedConnected = store.streamConnected();
+    let mintedWall = Number.NEGATIVE_INFINITY;
+
     const runBeginFrame = () => {
       scheduled = false;
       cancelScheduled = null;
+      mintedRevision = store.dataRevision();
+      mintedConnected = store.streamConnected();
+      mintedWall = store.clock.wallNow();
       store.beginFrame();
     };
 
@@ -371,7 +417,22 @@ export function TelemetryProvider({
     // that happened to be wrong for silence. It routes through the SAME
     // `scheduled` gate, so an ingest and a tick in one animation frame still
     // mint one frame between them, and the ingest path is untouched.
-    const unsubscribeClock = store.clock.onFrame(scheduleBeginFrame);
+    //
+    // A tick on which no view time, no stored data and not the link has moved would
+    // have every mounted read work out the value it already holds, so it mints nothing.
+    // The wall-clock floor is for the few verdicts that turn on real time alone,
+    // such as how long the link has been silent.
+    const unsubscribeClock = store.clock.onFrame(() => {
+      if (
+        store.clock.wallNow() - mintedWall < STILL_FRAME_SECONDS &&
+        store.dataRevision() === mintedRevision &&
+        store.streamConnected() === mintedConnected &&
+        frameStandsStill(store)
+      ) {
+        return;
+      }
+      scheduleBeginFrame();
+    });
     // A provider's answer about the bodies changes what the poses compute to, and arrives on no stream.
     const unsubscribeEphemeris = BODY_EPHEMERIS.subscribe(scheduleBeginFrame);
     // A load or revert starts another timeline, in which the provider may place a body it refused in this one.
@@ -1005,13 +1066,20 @@ const NO_PROVIDER_READING = topicReading<never>({
   reckoning: { status: "none" },
 });
 
+/* A store standing in for the real one in a test may carry no clock, and its current frame is then all there is to read at. */
+function instantOf(store: ActiveTimelineStore): FrameToken {
+  return store instanceof TimelineStore
+    ? tokenAtThisInstant(store)
+    : store.currentFrame();
+}
+
 /**
  * The whole `TopicReading` of `topic`, read on demand by a caller that cannot
  * use hooks, from the `TelemetryProvider` that mounted most recently. It is the
- * reading a widget's `useTelemetry(topic)` would get on the same frame, with
- * how current it is, where `sampleActiveTopic` returns the bare payload. Useful
- * for a service that acts on telemetry on the operator's behalf. Used by the
- * alarm host service.
+ * reading a widget's `useTelemetry(topic)` would get on a frame that began at
+ * the call, with how current it is, where `sampleActiveTopic` returns the bare
+ * payload. Useful for a service that acts on telemetry on the operator's
+ * behalf. Used by the alarm host service.
  *
  * A caller acting on a reading branches on `state` and treats `held` as a
  * reason to stop. A bare payload is held from the last sample for as long as the
@@ -1027,7 +1095,7 @@ export function sampleActiveReading<Payload>(
   if (!activeTimelineStore) return NO_PROVIDER_READING as TopicReading<Payload>;
   return activeTimelineStore.sampleReading<Payload>(
     topic,
-    activeTimelineStore.currentFrame(),
+    instantOf(activeTimelineStore),
   );
 }
 

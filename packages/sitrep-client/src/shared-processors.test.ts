@@ -19,6 +19,7 @@ import {
 import { makeMeta } from "./stub-transport";
 import type { TimelinePoint } from "./timeline";
 import { TimelineStore } from "./timeline-store";
+import { UNAGED_DELTA_V_BUDGET } from "./unaged-delta-v-budget";
 import { ViewClock } from "./view-clock";
 
 /**
@@ -433,6 +434,34 @@ describe("DELTA_V_BUDGET", () => {
 
     for (const unsub of unsubs) unsub();
     for (const deactivate of off) deactivate();
+  });
+
+  it("without its age, stays quiet while only the view time moves and speaks when the craft stages", () => {
+    const off = runtime.activate(UNAGED_DELTA_V_BUDGET.id);
+    ingestCraft();
+    store.beginFrame();
+    const aged = vi.fn();
+    const woken = vi.fn();
+    const ends = [
+      off,
+      runtime.activate(DELTA_V_BUDGET.id),
+      runtime.subscribe(DELTA_V_BUDGET.id, aged),
+      runtime.subscribe(UNAGED_DELTA_V_BUDGET.id, woken),
+    ];
+
+    for (let i = 1; i <= 10; i++) {
+      // Another Topic's sample is what moves the view time on.
+      store.ingest("trackingStation.bodies", point(i / 10, SYSTEM));
+      store.beginFrame();
+    }
+    expect(aged).toHaveBeenCalledTimes(10);
+    expect(woken).not.toHaveBeenCalled();
+
+    store.ingest("vessel.structure", point(1, { currentStage: 0 }));
+    store.beginFrame();
+    expect(woken).toHaveBeenCalledTimes(1);
+
+    for (const end of ends) end();
   });
 
   it("takes the vessel total off dv.summary, never a sum of the 3 stage rows", () => {
