@@ -1,6 +1,6 @@
 import { STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
 import { type Curve, evaluate, makeCurve } from "./curve";
-import { add, type Mat3, rotate, scale, type Vec3 } from "./math";
+import { add, type Mat3, rotate, scale, sub, type Vec3, ZERO } from "./math";
 import type { AeroPartState } from "./providers";
 import type {
   CraftPart,
@@ -36,10 +36,6 @@ interface LivePart {
   /** The stage this part leaves the craft at, or -1. */
   dropStage: number;
   isp: Curve | undefined;
-  /** The engine's specific impulse in vacuum, or 0 for a part with no engine. */
-  ispVac: number;
-  /** Where the part's mass sits and how it is turned, which never change. */
-  body: Readonly<PartBody>;
   /** A jet's fuel flow against air density, and against Mach number. */
   atm: Curve | undefined;
   vel: Curve | undefined;
@@ -47,30 +43,6 @@ interface LivePart {
   response: number;
   /** The parts this one can draw propellant from, itself included: what the game's request graph reaches from it. */
   pool: LivePart[];
-}
-
-/** What a part's share of the craft's inertia is worked out from, in the craft's frame. */
-interface PartBody {
-  centre: Vec3;
-  /** The part's own x, y and z axes, one after another. */
-  axes: readonly number[];
-  /** For each axis, the squares of the part's size across it, summed. */
-  across: Vec3;
-}
-
-function bodyOf(part: CraftPart): Readonly<PartBody> {
-  const [sx, sy, sz] = part.size;
-  return Object.freeze<PartBody>({
-    centre: part.centreOfMassOffset
-      ? add(part.position, rotate(part.rotation, part.centreOfMassOffset))
-      : part.position,
-    axes: [
-      ...rotate(part.rotation, [1, 0, 0]),
-      ...rotate(part.rotation, [0, 1, 0]),
-      ...rotate(part.rotation, [0, 0, 1]),
-    ],
-    across: [sy * sy + sz * sz, sx * sx + sz * sz, sx * sx + sy * sy],
-  });
 }
 
 /** One lit engine's burn over a step. Thrust in kN, mass flow in t/s. */
@@ -89,48 +61,11 @@ export interface MassProperties {
   partMass: number[];
 }
 
-const partMass = (l: LivePart) => {
-  const { resources } = l.part;
-  let held = 0;
-  for (let i = 0; i < resources.length; i++)
-    held += l.amounts[i] * resources[i].density;
-  return l.part.dryMass + held;
-};
+const partMass = (l: LivePart) =>
+  l.part.dryMass +
+  l.part.resources.reduce((s, r, i) => s + l.amounts[i] * r.density, 0);
 
-/** One tank: the part it is in, and where it is in the part's list. */
-interface Tank {
-  l: LivePart;
-  i: number;
-}
-
-const NO_TANKS: Tank[] = [];
-
-/*
- * The tanks of each resource in a pool, in the pool's own order, and the tanks
- * a craft's lit engines draw on. Both are read many times a step and change
- * only when a part leaves or lights. They are kept outside the craft so that a
- * copy of it works out its own, and never reads its original's.
- */
-const pooledTanks = new WeakMap<LivePart[], Map<string, Tank[]>>();
-const litTanks = new WeakMap<LiveCraft, Tank[]>();
-
-function tanksOf(pool: LivePart[], resource: string): Tank[] {
-  let byName = pooledTanks.get(pool);
-  if (!byName) {
-    byName = new Map();
-    pooledTanks.set(pool, byName);
-  }
-  let tanks = byName.get(resource);
-  if (!tanks) {
-    tanks = [];
-    for (const l of pool) {
-      const i = l.part.resources.findIndex((r) => r.name === resource);
-      if (i >= 0) tanks.push({ l, i });
-    }
-    byName.set(resource, tanks);
-  }
-  return tanks;
-}
+const NO_TANKS: { l: LivePart; i: number }[] = [];
 
 /** The craft as it changes through a run: what is still attached, lit and stocked. */
 export class LiveCraft {
@@ -156,11 +91,11 @@ export class LiveCraft {
   >();
 
   /* Every part that has a tank of each resource, attached or not, in the craft's own order, with where the tank is in the part's list. Worked out on first use, since a part's tanks never change. */
-  private holders: Map<string, Tank[]> | undefined;
+  private holders: Map<string, { l: LivePart; i: number }[]> | undefined;
   /* The parts by id, in the craft's own order. */
   private byId: Map<string, LivePart[]> | undefined;
 
-  private holdersOf(resource: string): Tank[] {
+  private holdersOf(resource: string): { l: LivePart; i: number }[] {
     if (!this.holders) {
       this.holders = new Map();
       for (const l of this.parts) {
@@ -202,29 +137,20 @@ export class LiveCraft {
       return;
     }
     const craft = source;
-    this.parts = craft.parts.map((part) => {
-      const isp = part.engine ? makeCurve(part.engine.isp) : undefined;
-      return {
-        part,
-        attached: true,
-        lit: false,
-        amounts: part.resources.map((r) => r.amount),
-        chute: "stowed" as ChuteState,
-        spec: part.parachute ?? chutes?.get(part.id),
-        dropStage: -1,
-        isp,
-        ispVac: isp ? evaluate(isp, 0) : 0,
-        body: bodyOf(part),
-        atm: part.engine?.atmCurve
-          ? makeCurve(part.engine.atmCurve)
-          : undefined,
-        vel: part.engine?.velCurve
-          ? makeCurve(part.engine.velCurve)
-          : undefined,
-        response: 0,
-        pool: [],
-      };
-    });
+    this.parts = craft.parts.map((part) => ({
+      part,
+      attached: true,
+      lit: false,
+      amounts: part.resources.map((r) => r.amount),
+      chute: "stowed" as ChuteState,
+      spec: part.parachute ?? chutes?.get(part.id),
+      dropStage: -1,
+      isp: part.engine ? makeCurve(part.engine.isp) : undefined,
+      atm: part.engine?.atmCurve ? makeCurve(part.engine.atmCurve) : undefined,
+      vel: part.engine?.velCurve ? makeCurve(part.engine.velCurve) : undefined,
+      response: 0,
+      pool: [],
+    }));
     this.density = new Map();
     for (const p of craft.parts)
       for (const r of p.resources)
@@ -342,13 +268,12 @@ export class LiveCraft {
   get spentAhead(): boolean {
     const next = this.stage - 1;
     if (next < 0) return false;
-    let engines = 0;
-    for (const l of this.parts) {
-      if (!l.attached || l.dropStage !== next || !l.part.engine) continue;
-      if (!this.flamedOut(l)) return false;
-      engines++;
-    }
-    if (engines === 0) return false;
+    const leaving = this.parts.filter(
+      (l) => l.attached && l.dropStage === next,
+    );
+    const engines = leaving.filter((l) => l.part.engine);
+    if (engines.length === 0 || !engines.every((l) => this.flamedOut(l)))
+      return false;
     const lights = this.parts.some(
       (l) =>
         l.attached &&
@@ -454,24 +379,25 @@ export class LiveCraft {
   private workOutMass(): MassProperties {
     let mass = 0;
     let dryMass = 0;
-    let mx = 0;
-    let my = 0;
-    let mz = 0;
+    let moment: Vec3 = ZERO;
     const masses: number[] = [];
-    for (const l of this.parts) {
-      if (!l.attached) continue;
+    const centres: Vec3[] = [];
+    const attached = this.parts.filter((l) => l.attached);
+    for (const l of attached) {
       const m = partMass(l);
-      const c = l.body.centre;
+      const c = l.part.centreOfMassOffset
+        ? add(
+            l.part.position,
+            rotate(l.part.rotation, l.part.centreOfMassOffset),
+          )
+        : l.part.position;
       masses.push(m);
+      centres.push(c);
       mass += m;
       dryMass += l.part.dryMass;
-      mx += c[0] * m;
-      my += c[1] * m;
-      mz += c[2] * m;
+      moment = add(moment, scale(c, m));
     }
-    const centreOfMass: Vec3 =
-      mass > 0 ? scale([mx, my, mz], 1 / mass) : [0, 0, 0];
-    const [cx, cy, cz] = centreOfMass;
+    const centreOfMass = mass > 0 ? scale(moment, 1 / mass) : ZERO;
     const inertia: [
       number,
       number,
@@ -483,50 +409,36 @@ export class LiveCraft {
       number,
       number,
     ] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-    let index = 0;
-    for (const l of this.parts) {
-      if (!l.attached) continue;
-      const m = masses[index++];
-      const { centre, axes, across } = l.body;
-      const dx = centre[0] - cx;
-      const dy = centre[1] - cy;
-      const dz = centre[2] - cz;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      const xy = m * (0 - dx * dy);
-      const xz = m * (0 - dx * dz);
-      const yz = m * (0 - dy * dz);
-      inertia[0] += m * (d2 - dx * dx);
-      inertia[1] += xy;
-      inertia[2] += xz;
-      inertia[3] += xy;
-      inertia[4] += m * (d2 - dy * dy);
-      inertia[5] += yz;
-      inertia[6] += xz;
-      inertia[7] += yz;
-      inertia[8] += m * (d2 - dz * dz);
+    attached.forEach((l, i) => {
+      const m = masses[i];
+      const d = sub(centres[i], centreOfMass);
+      const d2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      for (let r = 0; r < 3; r++)
+        for (let c = 0; c < 3; c++)
+          inertia[r * 3 + c] += m * ((r === c ? d2 : 0) - d[r] * d[c]);
       /*
        * The part's own inertia, as a uniform box of its bounding size. Its
        * axes are turned into the craft's frame one at a time.
        */
-      for (let k = 0; k < 3; k++) {
-        const own = (m / 12) * across[k];
-        const x = axes[k * 3];
-        const y = axes[k * 3 + 1];
-        const z = axes[k * 3 + 2];
-        const ox = own * x;
-        const oy = own * y;
-        const oz = own * z;
-        inertia[0] += ox * x;
-        inertia[1] += ox * y;
-        inertia[2] += ox * z;
-        inertia[3] += oy * x;
-        inertia[4] += oy * y;
-        inertia[5] += oy * z;
-        inertia[6] += oz * x;
-        inertia[7] += oz * y;
-        inertia[8] += oz * z;
-      }
-    }
+      const size = l.part.size;
+      const sx = size[0];
+      const sy = size[1];
+      const sz = size[2];
+      const own = [
+        (m / 12) * (sy * sy + sz * sz),
+        (m / 12) * (sx * sx + sz * sz),
+        (m / 12) * (sx * sx + sy * sy),
+      ];
+      const axes: Vec3[] = [
+        rotate(l.part.rotation, [1, 0, 0]),
+        rotate(l.part.rotation, [0, 1, 0]),
+        rotate(l.part.rotation, [0, 0, 1]),
+      ];
+      for (let k = 0; k < 3; k++)
+        for (let r = 0; r < 3; r++)
+          for (let c = 0; c < 3; c++)
+            inertia[r * 3 + c] += own[k] * axes[k][r] * axes[k][c];
+    });
     return Object.freeze({
       mass,
       dryMass,
@@ -538,7 +450,10 @@ export class LiveCraft {
 
   private reach(l: LivePart, name: string): number {
     let sum = 0;
-    for (const tank of tanksOf(l.pool, name)) sum += tank.l.amounts[tank.i];
+    for (const p of l.pool) {
+      const i = p.part.resources.findIndex((r) => r.name === name);
+      if (i >= 0) sum += p.amounts[i];
+    }
     return sum;
   }
 
@@ -629,9 +544,11 @@ export class LiveCraft {
     for (const p of l.part.engine.propellants) {
       let have = 0;
       let room = 0;
-      for (const tank of tanksOf(l.pool, p.name)) {
-        have += tank.l.amounts[tank.i];
-        room += tank.l.part.resources[tank.i].maxAmount;
+      for (const tank of l.pool) {
+        const i = tank.part.resources.findIndex((r) => r.name === p.name);
+        if (i < 0) continue;
+        have += tank.amounts[i];
+        room += tank.part.resources[i].maxAmount;
       }
       if (room > 0) fill = Math.min(fill, have / room);
     }
@@ -700,33 +617,23 @@ export class LiveCraft {
 
   /** Tonnes of propellant the lit engines can still draw, each tank counted once however many engines share it. */
   litPropellantMass(): number {
-    let tanks = litTanks.get(this);
-    if (!tanks) {
-      tanks = this.findLitTanks();
-      litTanks.set(this, tanks);
-    }
-    let tonnes = 0;
-    for (const { l, i } of tanks)
-      tonnes += l.amounts[i] * l.part.resources[i].density;
-    return tonnes;
-  }
-
-  private findLitTanks(): Tank[] {
     const counted = new Set<string>();
-    const tanks: Tank[] = [];
+    let tonnes = 0;
     for (const l of this.parts) {
       if (!l.attached || !l.lit || !l.part.engine) continue;
       for (const p of l.part.engine.propellants) {
         if (p.name === INTAKE_AIR) continue;
-        for (const tank of tanksOf(l.pool, p.name)) {
-          const key = `${tank.l.part.id}:${p.name}`;
+        for (const tank of l.pool) {
+          const key = `${tank.part.id}:${p.name}`;
           if (counted.has(key)) continue;
           counted.add(key);
-          tanks.push(tank);
+          const i = tank.part.resources.findIndex((r) => r.name === p.name);
+          if (i >= 0)
+            tonnes += tank.amounts[i] * tank.part.resources[i].density;
         }
       }
     }
-    return tanks;
+    return tonnes;
   }
 
   /** Units of each resource on the craft now, and how many it could hold, by resource name. */
@@ -822,7 +729,7 @@ export class LiveCraft {
             ? 1
             : throttle;
       if (level <= 0) continue;
-      const { ispVac } = l;
+      const ispVac = evaluate(l.isp, 0);
       if (ispVac <= 0) continue;
       const flowMultiplier = air
         ? (l.atm ? evaluate(l.atm, air.density / SEA_LEVEL_DENSITY) : 1) *
@@ -859,32 +766,26 @@ export class LiveCraft {
       for (const p of e.propellants) {
         if (p.name === INTAKE_AIR) continue;
         let need = ((burn.massFlow * p.ratio) / mixture) * dt;
-        const tanks = tanksOf(l.pool, p.name);
-        /* Each pass takes from the highest stage below the last one that still holds any. */
-        let above = Number.POSITIVE_INFINITY;
-        while (need > 0) {
-          let stage = Number.NEGATIVE_INFINITY;
-          let have = 0;
-          for (const { l: holder, i } of tanks) {
-            const at = holder.part.stage;
-            if (at >= above || at < stage || !(holder.amounts[i] > 0)) continue;
-            if (at > stage) {
-              stage = at;
-              have = 0;
-            }
-            have += holder.amounts[i];
-          }
-          if (stage === Number.NEGATIVE_INFINITY) break;
+        const holders = l.pool
+          .map((tank) => ({
+            tank,
+            i: tank.part.resources.findIndex((r) => r.name === p.name),
+          }))
+          .filter((h) => h.i >= 0 && h.tank.amounts[h.i] > 0);
+        const stages = [...new Set(holders.map((h) => h.tank.part.stage))].sort(
+          (a, b) => b - a,
+        );
+        for (const stage of stages) {
+          if (need <= 0) break;
+          const group = holders.filter((h) => h.tank.part.stage === stage);
+          const have = group.reduce((s, h) => s + h.tank.amounts[h.i], 0);
           const share = Math.min(1, need / have);
-          for (const { l: holder, i } of tanks) {
-            if (holder.part.stage !== stage || !(holder.amounts[i] > 0))
-              continue;
-            const before = holder.amounts[i];
-            holder.amounts[i] *= 1 - share;
-            this.amountMoved(holder, i, before);
+          for (const h of group) {
+            const before = h.tank.amounts[h.i];
+            h.tank.amounts[h.i] *= 1 - share;
+            this.amountMoved(h.tank, h.i, before);
           }
           need -= have * share;
-          above = stage;
         }
       }
     }
@@ -894,7 +795,6 @@ export class LiveCraft {
   fireStage(): { activated: string[]; dropped: string[] } | undefined {
     if (this.stage <= 0) return undefined;
     this.stage -= 1;
-    litTanks.delete(this);
     const dropped: string[] = [];
     const activated: string[] = [];
     for (const l of this.parts) {
@@ -930,7 +830,6 @@ export class LiveCraft {
    */
   resumeAt(stage: number): void {
     this.stage = Math.max(0, stage);
-    litTanks.delete(this);
     for (const l of this.parts) {
       if (!l.attached || l.part.stage < this.stage) continue;
       if (l.part.engine) l.lit = true;

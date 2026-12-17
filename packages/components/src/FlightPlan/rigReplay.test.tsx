@@ -141,8 +141,8 @@ describe("FlightPlan through the planning video's flight", () => {
   });
 
   it("shows the Δv left falling to nothing once the tank burns dry", () => {
-    const dry = seconds.findIndex((t) => t.includes("Left in vacuum0 m/s"));
+    const dry = seconds.findIndex((t) => t.includes("Left0 m/s"));
     expect(dry).toBeGreaterThan(Math.ceil(clearedAt()));
-    expect(seconds[dry - 10]).not.toContain("Left in vacuum0 m/s");
+    expect(seconds[dry - 10]).not.toContain("Left0 m/s");
   });
 });

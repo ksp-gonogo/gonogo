@@ -376,8 +376,6 @@ describe("a Transfer step's node once Planning is left", () => {
     stream.transport.setCommandHandler(handler);
     await fly(kept());
 
-    /* The Δv left is the craft's vacuum figure, so it is named so beside the atmospheric one the Fuel widget gives. */
-    expect(await screen.findByText("Left in vacuum")).toBeTruthy();
     const button = await screen.findByRole("button", { name: PLACE });
     expect(button).toHaveAccessibleName(/^Place node at T\+/);
     await waitFor(() => expect(button).toBeEnabled());

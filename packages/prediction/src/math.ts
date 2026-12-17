@@ -57,26 +57,6 @@ export function rotate(q: Quat, v: Vec3): Vec3 {
   ];
 }
 
-/** Writes the vector `(x, y, z)` rotated by the quaternion into `out`, as {@link rotate} works it out, with nothing made for it. */
-export function rotateInto(
-  out: Float64Array,
-  q: Quat,
-  x: number,
-  y: number,
-  z: number,
-): void {
-  const qx = q[0];
-  const qy = q[1];
-  const qz = q[2];
-  const w = q[3];
-  const tx = 2 * (qy * z - qz * y);
-  const ty = 2 * (qz * x - qx * z);
-  const tz = 2 * (qx * y - qy * x);
-  out[0] = x + w * tx + (qy * tz - qz * ty);
-  out[1] = y + w * ty + (qz * tx - qx * tz);
-  out[2] = z + w * tz + (qx * ty - qy * tx);
-}
-
 export const conjugate = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
 
 /** The rotation `b` followed by `a`. */

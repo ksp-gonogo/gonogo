@@ -1766,8 +1766,6 @@ async function flyOnce(
         height: here.altitude - launch.altitude,
       });
     }
-    const { reached } = run;
-    const nextStep = awaited.find((s) => !reached.has(s.id));
     const modelStep: ModelStep = {
       t,
       body: body.name,
@@ -1778,7 +1776,9 @@ async function flyOnce(
       attitude,
       steering:
         Math.abs(control[0]) + Math.abs(control[1]) + Math.abs(control[2]),
-      ...(models.followsPlan ? { planKind: nextStep?.kind } : {}),
+      ...(models.followsPlan
+        ? { planKind: awaited.find((s) => !run.reached.has(s.id))?.kind }
+        : {}),
       onPad,
       landed: onPad,
       zeroG: !onPad && !(depth > here.altitude),
@@ -1795,7 +1795,7 @@ async function flyOnce(
       lag: onPad ? ZERO : freeFallPerturbation(pos, vel, body.mu),
       rate: lastTurn,
       mass: massNow,
-      inFlight: nextStep?.id,
+      inFlight: awaited.find((s) => !run.reached.has(s.id))?.id,
       atmosphereDepth: depth,
       airSpeed,
       verticalSpeed,

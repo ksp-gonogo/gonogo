@@ -130,13 +130,6 @@ namespace Gonogo.KSP
             return null;
         }
 
-        /// <summary>
-        /// The weight a cube is blended with: its resting weight for a part in the editor,
-        /// and the weight the game holds for a part in flight.
-        /// </summary>
-        public static float WeightOf(string cubeName, float stored, bool atRest, bool parachute, bool deployable, bool jettison) =>
-            (atRest ? RestingWeight(cubeName, parachute, deployable, jettison) : null) ?? stored;
-
         public static BlendedCube? Blend(IReadOnlyList<WeightedCube> cubes)
         {
             var area = new float[6];

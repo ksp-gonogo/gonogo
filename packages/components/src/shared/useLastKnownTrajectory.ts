@@ -6,11 +6,10 @@ import {
   TrajectoryFrameKindLike,
   TrajectoryKindLike,
   type TrajectoryPoint,
-  useFrameSelect,
   useLastKnownPath,
   type useOrbitTrajectory,
   useStream,
-  utNowOf,
+  useUtNow,
 } from "@ksp-gonogo/sitrep-client";
 import {
   PropagationCertification,
@@ -61,15 +60,12 @@ export function useLastKnownTrajectory(
       (trajectory.shape === "withheld" &&
         trajectory.declined.reason === "beyond-horizon"));
 
+  const utNow = useUtNow();
   const period =
     orbit === undefined ? null : orbitalPeriod(buildElements(orbit));
   const span = period ?? OPEN_ORBIT_SPAN_SECONDS;
-  const bucket = useFrameSelect((clock) => {
-    const utNow = utNowOf(clock);
-    return utNow === undefined
-      ? null
-      : Math.floor(utNow / ASK_EVERY_UT_SECONDS);
-  });
+  const bucket =
+    utNow === undefined ? null : Math.floor(utNow / ASK_EVERY_UT_SECONDS);
 
   const lastAskedAt = useRef(Number.NEGATIVE_INFINITY);
   const lastAskTook = useRef(0);

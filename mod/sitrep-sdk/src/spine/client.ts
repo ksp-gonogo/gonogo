@@ -538,8 +538,6 @@ export class TelemetryClient {
   /** Clients whose commands this one reads as its own screen's, as {@link carryCommandsFrom} lends them. */
   private readonly carriers = new Set<TelemetryClient>();
   private carriedRevision = 0;
-  /** Moves with every change to a command's record, and with nothing else the store notifies for. */
-  private commandsRevision = 0;
   private readonly carriedForOther = new Set<string>();
   /** Reactive-read listeners for the selected vantage: see `onSelectedVantageChange`. */
   private readonly vantageListeners = new Set<() => void>();
@@ -777,7 +775,6 @@ export class TelemetryClient {
     for (const held of stored) {
       if (this.commands.has(held.requestId)) continue;
       const result = new Promise<unknown>((resolve, reject) => {
-        this.commandsRevision += 1;
         this.commands.set(held.requestId, {
           command: held.command,
           args: held.args,
@@ -1595,7 +1592,6 @@ export class TelemetryClient {
       predictedEta === undefined ? undefined : this.gameUtAt(predictedEta);
 
     const result = new Promise<unknown>((resolve, reject) => {
-      this.commandsRevision += 1;
       this.commands.set(requestId, {
         command,
         args: wireArgs,
@@ -1678,7 +1674,6 @@ export class TelemetryClient {
       this.answeredReplies -= this.replySizes.get(requestId) ?? 0;
       this.replySizes.delete(requestId);
       this.commands.delete(requestId);
-      this.commandsRevision += 1;
       excess -= 1;
     }
   }
@@ -1699,7 +1694,6 @@ export class TelemetryClient {
       this.answeredReplies -= size;
       this.replySizes.delete(requestId);
       this.commands.delete(requestId);
-      this.commandsRevision += 1;
     }
   }
 
@@ -1732,11 +1726,7 @@ export class TelemetryClient {
   carryCommandsFrom(carrier: TelemetryClient): () => void {
     if (carrier === this) return () => undefined;
     this.carriers.add(carrier);
-    let seen = carrier.commandsRevision;
     const stop = carrier.subscribeStore(() => {
-      // The carrier notifies for every telemetry message too, which changes no command.
-      if (carrier.commandsRevision === seen) return;
-      seen = carrier.commandsRevision;
       this.carriedRevision += 1;
       this.notifyStore();
     });
@@ -1748,7 +1738,7 @@ export class TelemetryClient {
     };
   }
 
-  /** Changes whenever a command of a client this one carries from changes, so a reader of {@link getCarriedCommand} can tell. */
+  /** Changes whenever a client this one carries commands from changes, so a reader of {@link getCarriedCommand} can tell. */
   carriedCommandsRevision(): number {
     return this.carriedRevision;
   }
@@ -1805,7 +1795,7 @@ export class TelemetryClient {
         message: "TelemetryClient disposed while command was in flight",
       };
       const reject = pending.reject;
-      this.setStatus(pending, { phase: "failed", requestId, error });
+      pending.status = { phase: "failed", requestId, error };
       pending.resolve = null;
       pending.reject = null;
       reject(new CommandError(error.code, error.message));
@@ -1820,7 +1810,6 @@ export class TelemetryClient {
     this.unownedListeners.clear();
     this.subscriberLabels.clear();
     this.commands.clear();
-    this.commandsRevision += 1;
     this.answeredReplies = 0;
     this.replySizes.clear();
     this.awaitingDelayCount = 0;
@@ -2177,12 +2166,9 @@ export class TelemetryClient {
             ? nowUt + 2 * knownOneWay
             : undefined;
     if (pending.status.phase === "in-flight") {
-      this.setStatus(
-        pending,
-        warning
-          ? { ...pending.status, accepted: true, warning }
-          : { ...pending.status, accepted: true },
-      );
+      pending.status = warning
+        ? { ...pending.status, accepted: true, warning }
+        : { ...pending.status, accepted: true };
     }
     if (gameDeadlineUt !== undefined || roundTrip !== undefined) {
       if (pending.awaitingDelay) {
@@ -2212,7 +2198,7 @@ export class TelemetryClient {
     pending.replyDueUt ??= this.gameUtAt(roundTrip);
     this.outstandingDirty = true;
     if (pending.status.phase === "in-flight") {
-      this.setStatus(pending, { ...pending.status, etaConfirm: roundTrip });
+      pending.status = { ...pending.status, etaConfirm: roundTrip };
     }
     pending.cancelLossTimer = this.clock.schedule(roundTrip + LOSS_MARGIN, () =>
       this.handleLoss(requestId),
@@ -2244,7 +2230,7 @@ export class TelemetryClient {
       pending.cancelLossTimer?.();
       const dueAt = waiting.at + 2 * sourceDelay;
       pending.etaConfirm = dueAt;
-      this.setStatus(pending, { ...pending.status, etaConfirm: dueAt });
+      pending.status = { ...pending.status, etaConfirm: dueAt };
       pending.cancelLossTimer = this.clock.schedule(dueAt + LOSS_MARGIN, () =>
         this.handleLoss(requestId),
       );
@@ -2592,7 +2578,7 @@ export class TelemetryClient {
     if (pending.status.phase !== "in-flight") return false;
     const etaConfirm = this.clock.now() + (dueUt - nowUt);
     pending.etaConfirm = etaConfirm;
-    this.setStatus(pending, { ...pending.status, etaConfirm });
+    pending.status = { ...pending.status, etaConfirm };
     this.armGameDeadline(requestId, pending);
     return true;
   }
@@ -2669,7 +2655,7 @@ export class TelemetryClient {
     const refusal = refusalOf(result);
     if (refusal !== null) {
       const { errorCode, reason, breach, detail } = refusal;
-      this.setStatus(pending, {
+      pending.status = {
         phase: "refused",
         requestId,
         errorCode,
@@ -2679,7 +2665,7 @@ export class TelemetryClient {
         label: pending.label,
         breach,
         detail,
-      });
+      };
       this.traceSettled(pending);
       reject?.(
         new CommandError(
@@ -2703,7 +2689,7 @@ export class TelemetryClient {
       return;
     }
 
-    this.setStatus(pending, { phase: "confirmed", requestId, result });
+    pending.status = { phase: "confirmed", requestId, result };
     /* Nothing reads a confirmed command's arguments again, and its record is kept with hundreds of others. */
     pending.args = undefined;
     const size = writtenSize(result, ANSWERED_REPLIES_MOST);
@@ -2734,12 +2720,12 @@ export class TelemetryClient {
     // machinery broke over there, which is news of its own.
     if (!pending.reject) {
       if (pending.status.phase === "lost") {
-        this.setStatus(pending, {
+        pending.status = {
           phase: "found",
           requestId,
           outcome: "errored",
           error: { code, message },
-        });
+        };
         this.traceSettled(pending);
         this.notifyStore();
       }
@@ -2748,11 +2734,7 @@ export class TelemetryClient {
     pending.cancelLossTimer?.();
     pending.cancelLossTimer = null;
     const reject = pending.reject;
-    this.setStatus(pending, {
-      phase: "failed",
-      requestId,
-      error: { code, message },
-    });
+    pending.status = { phase: "failed", requestId, error: { code, message } };
     this.traceSettled(pending);
     pending.resolve = null;
     pending.reject = null;
@@ -2854,7 +2836,7 @@ export class TelemetryClient {
      * command that is finished with.
      */
     pending.cancelLossTimer?.();
-    this.setStatus(pending, { phase: "lost", requestId, reason });
+    pending.status = { phase: "lost", requestId, reason };
     this.traceSettled(pending);
     pending.resolve = null;
     pending.reject = null;
@@ -2893,7 +2875,7 @@ export class TelemetryClient {
     const status: CommandStatus = { phase: "undelivered", requestId, reason };
     if (!pending.reject) {
       if (pending.status.phase !== "lost") return;
-      this.setStatus(pending, status);
+      pending.status = status;
       this.traceSettled(pending);
       this.notifyStore();
       return;
@@ -2901,7 +2883,7 @@ export class TelemetryClient {
     pending.cancelLossTimer?.();
     pending.cancelLossTimer = null;
     const reject = pending.reject;
-    this.setStatus(pending, status);
+    pending.status = status;
     this.traceSettled(pending);
     pending.resolve = null;
     pending.reject = null;
@@ -2911,11 +2893,6 @@ export class TelemetryClient {
 
   private traceSettled(pending: PendingCommand): void {
     traceCommandOutcome(pending.command, pending.label, pending.status);
-  }
-
-  private setStatus(pending: PendingCommand, status: CommandStatus): void {
-    pending.status = status;
-    this.commandsRevision += 1;
   }
 
   private notifyStore(): void {
