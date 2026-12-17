@@ -1,4 +1,4 @@
-import { UNAGED_DELTA_V_BUDGET, useProcessor } from "@ksp-gonogo/sitrep-client";
+import { DELTA_V_BUDGET, useProcessor } from "@ksp-gonogo/sitrep-client";
 import { useMemo } from "react";
 import { type ParsedManeuverNode, useManeuverNodes } from "./useManeuverNodes";
 
@@ -42,7 +42,7 @@ const EMPTY: ManeuverFeasibility = {
  * deduction in UT order so a later node sees only the ΔV left after
  * earlier burns: matches how the pilot actually executes the plan.
  *
- * Available ΔV uses `totalVac` from the shared `UNAGED_DELTA_V_BUDGET` processor as a
+ * Available ΔV uses `totalVac` from the shared `DELTA_V_BUDGET` processor as a
  * first-order
  * approximation. Real stage-aware accounting (each node must fit inside
  * its owning stage) is a refinement, when we ship that, the interface
@@ -59,7 +59,7 @@ export function useManeuverFeasibility(): ManeuverFeasibility {
    * a figure that is still the best knowledge available and turn every verdict
    * below into `ok: null` the moment the link went quiet.
    */
-  const reading = useProcessor(UNAGED_DELTA_V_BUDGET);
+  const reading = useProcessor(DELTA_V_BUDGET);
   const budget =
     reading?.state === "observed" || reading?.state === "held"
       ? reading.value?.totalVac

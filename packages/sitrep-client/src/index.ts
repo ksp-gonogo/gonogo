@@ -522,10 +522,6 @@ export type {
   TransportStatus,
   UndeliveredCommand,
 } from "./transport";
-export {
-  UNAGED_DELTA_V_BUDGET,
-  type UnagedDeltaVBudget,
-} from "./unaged-delta-v-budget";
 export type {
   ContractVersionReading,
   SystemUplinkHealth,

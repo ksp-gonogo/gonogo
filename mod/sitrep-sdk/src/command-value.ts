@@ -1,6 +1,5 @@
-import { useLatestValue } from "./api";
+import { useLatestValue, useUtNow } from "./api";
 import type { PendingEntry } from "./command-delay";
-import { useFrameTicks, useUtNowAtRender } from "./spine/use-frame-ticks";
 import { type Value, value } from "./unit-system/value";
 
 /**
@@ -120,16 +119,6 @@ export interface ValueCommandOptions {
   matches?: (entry: PendingEntry) => boolean;
 }
 
-/** Whether a value this screen set is recent enough to stand for the command it sent: one round trip, and the slack. */
-function ownStillCounts(
-  own: { at: Value<"ut"> },
-  oneWay: Value<"s"> | null,
-  now: Value<"ut">,
-): boolean {
-  const roundTrip = (oneWay ?? value("s", 0)).times(2);
-  return now.minus(own.at).lessThanOrEqual(roundTrip.plus(OWN_VALUE_SLACK));
-}
-
 /**
  * The pure half of {@link useValueCommand}: what a control that sets a value
  * shows, from the centre's queue, the one-way delay (`null` when no route is
@@ -148,10 +137,11 @@ export function valueCommandState(
   const inFlight = valueCommandsInFlight(queue, command, opts.matches);
   const newest = inFlight.at(-1) ?? null;
   const own = opts.own ?? null;
+  const roundTrip = (oneWay ?? value("s", 0)).times(2);
   const ownCurrent =
     own !== null &&
     (newest === null || own.at.greaterThanOrEqual(newest.sentAt)) &&
-    ownStillCounts(own, oneWay, now);
+    now.minus(own.at).lessThanOrEqual(roundTrip.plus(OWN_VALUE_SLACK));
   const commanded = ownCurrent ? own.value : (newest?.value ?? opts.received);
   return {
     commanded,
@@ -179,13 +169,13 @@ export function useValueCommand(
   const delay = useLatestValue<{ oneWaySeconds?: Value<"s"> | null }>(
     "comms.delay",
   );
-  const now = value("ut", useUtNowAtRender());
-  const oneWay = delay?.oneWaySeconds ?? null;
-  const state = valueCommandState(command, opts, queue, oneWay, now);
-  // The time matters only to a command on its way or to a value this screen has just set.
-  useFrameTicks(
-    state.inFlight.length > 0 ||
-      (opts.own != null && ownStillCounts(opts.own, oneWay, now)),
+  // gonogo:reads none
+  const nowUt = useUtNow() ?? 0;
+  return valueCommandState(
+    command,
+    opts,
+    queue,
+    delay?.oneWaySeconds ?? null,
+    value("ut", nowUt),
   );
-  return state;
 }

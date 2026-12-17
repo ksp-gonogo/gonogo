@@ -23,7 +23,6 @@ import {
   type BodyStatesRequest,
   PerfBudget,
   PropagationCertification,
-  type StatePathsReply,
   type SystemUplinkHealth,
   setOrbitsBy,
   TrajectoryKind,
@@ -37,7 +36,6 @@ import {
   statePathsReply,
 } from "./answeredRead";
 import { askPacer } from "./askPacer";
-import { joinStretches, type StretchedAsk } from "./joinStretches";
 import { mergedAsks } from "./mergedAsks";
 import { pairBodyAsks } from "./pairBodyAsks";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
@@ -177,30 +175,6 @@ function useGameTerrain(): void {
   }, [source]);
 }
 
-/** The answer each path of a reply to `system.trajectory.fromState` gives. */
-const answersOf = (reply: StatePathsReply): (CoastAnswer | undefined)[] =>
-  reply.paths.map((path) => {
-    if (!path) return undefined;
-    if (!path.solved)
-      return {
-        kind: "refused",
-        refusal: path.refusal ?? "No path could be computed.",
-        stillWorking: path.stillWorking,
-        ...(path.knownFromUt == null
-          ? {}
-          : { knownFromUt: Number(path.knownFromUt) }),
-      };
-    return {
-      kind: path.kind === TrajectoryKind.Integrated ? "integrated" : "analytic",
-      centreBodyIndex: path.centreBodyIndex,
-      states: path.states.map((s) => ({
-        ut: Number(s.ut),
-        pos: [Number(s.x), Number(s.y), Number(s.z)],
-        vel: [Number(s.vx), Number(s.vy), Number(s.vz)],
-      })),
-    };
-  });
-
 /**
  * Gives planning mode where a craft coasts from a given state, from the
  * propagation provider the game has elected, for as long as it is mounted.
@@ -225,11 +199,6 @@ function useGamePaths(): void {
   const store = useTelemetryStoreOptional();
   useEffect(() => {
     const refusalsLogged = new Set<string>();
-    let joiningRefused = false;
-    const turn = async () => {
-      await streamOpen(store);
-      await gameTurn();
-    };
     /* One request carries one certification, so the asks that accept the analytic answer travel apart from those that do not. The turn is taken by the caller, once for all the asks sent together. */
     const sendGroup = async (
       asks: readonly CoastAsk[],
@@ -237,87 +206,93 @@ function useGamePaths(): void {
       /* Called once the client has given up on its reply, which may still come late. */
       lost: () => void = () => {},
     ): Promise<readonly (CoastAnswer | undefined)[] | undefined> => {
-      const read = (sent: readonly StretchedAsk[]) =>
-        answeredRead(
-          (args) =>
-            pathsNow.current
-              .dangerouslySendWithoutInput(args)
-              .catch((error: unknown) => {
-                lost();
-                throw error;
-              }),
-          () => pathsNow.current,
-          statePathsReply,
-          {
-            seeds: sent.map(({ ask, stretches }) => ({
-              bodyIndex: ask.bodyIndex,
-              mu: value("m³/s²", ask.mu),
-              ut: value("ut", ask.ut),
-              toUt: value("ut", ask.toUt),
-              x: value("m", ask.pos[0]),
-              y: value("m", ask.pos[1]),
-              z: value("m", ask.pos[2]),
-              vx: value("m/s", ask.vel[0]),
-              vy: value("m/s", ask.vel[1]),
-              vz: value("m/s", ask.vel[2]),
-              maxPoints: value("count", ask.maxPoints),
-              ...(stretches
-                ? { stretches: stretches.map((n) => value("count", n)) }
-                : {}),
-              ...(!stretches && ask.firstPoint !== undefined
-                ? { firstPoint: value("count", ask.firstPoint) }
-                : {}),
-              ...(!stretches && ask.lastPoint !== undefined
-                ? { lastPoint: value("count", ask.lastPoint) }
-                : {}),
-              ...(ask.centreBodyIndex !== undefined
-                ? { centreBodyIndex: ask.centreBodyIndex }
-                : {}),
-              ...(ask.fromUt !== undefined
-                ? { fromUt: value("ut", ask.fromUt) }
-                : {}),
-              ...(ask.spacing !== undefined ? { spacing: ask.spacing } : {}),
-              ...(ask.burn
-                ? {
-                    burn: ask.burn.map((w) => ({
-                      ut: value("ut", w.ut),
-                      forceX: value("kN", w.force[0]),
-                      forceY: value("kN", w.force[1]),
-                      forceZ: value("kN", w.force[2]),
-                      mass: value("t", w.mass),
-                      massFlow: value("kg/s", w.massFlow),
-                    })),
-                  }
-                : {}),
-            })),
-            maxPoints: value(
-              "count",
-              Math.max(...asks.map((ask) => ask.maxPoints)),
-            ),
-            certification,
-          },
-        );
-      const joined = joinStretches(asks);
-      if (!joiningRefused && joined.sent.length < asks.length) {
-        try {
-          const reply = await read(joined.sent);
-          return reply?.paths && joined.answers(answersOf(reply));
-        } catch (error) {
-          if (!(error instanceof ReadRefused)) throw error;
-          /* A game built before the argument existed refuses a call that names it, so each stretch is asked as a path of its own from then on. */
-          joiningRefused = true;
-          await turn();
-        }
-      }
       const reply = await logRefusalOnce(
         "system.trajectory.fromState",
         refusalsLogged,
-        () => read(asks.map((ask) => ({ ask }))),
+        () =>
+          answeredRead(
+            (args) =>
+              pathsNow.current
+                .dangerouslySendWithoutInput(args)
+                .catch((error: unknown) => {
+                  lost();
+                  throw error;
+                }),
+            () => pathsNow.current,
+            statePathsReply,
+            {
+              seeds: asks.map((ask) => ({
+                bodyIndex: ask.bodyIndex,
+                mu: value("m³/s²", ask.mu),
+                ut: value("ut", ask.ut),
+                toUt: value("ut", ask.toUt),
+                x: value("m", ask.pos[0]),
+                y: value("m", ask.pos[1]),
+                z: value("m", ask.pos[2]),
+                vx: value("m/s", ask.vel[0]),
+                vy: value("m/s", ask.vel[1]),
+                vz: value("m/s", ask.vel[2]),
+                maxPoints: value("count", ask.maxPoints),
+                ...(ask.firstPoint !== undefined
+                  ? { firstPoint: value("count", ask.firstPoint) }
+                  : {}),
+                ...(ask.lastPoint !== undefined
+                  ? { lastPoint: value("count", ask.lastPoint) }
+                  : {}),
+                ...(ask.centreBodyIndex !== undefined
+                  ? { centreBodyIndex: ask.centreBodyIndex }
+                  : {}),
+                ...(ask.fromUt !== undefined
+                  ? { fromUt: value("ut", ask.fromUt) }
+                  : {}),
+                ...(ask.spacing !== undefined ? { spacing: ask.spacing } : {}),
+                ...(ask.burn
+                  ? {
+                      burn: ask.burn.map((w) => ({
+                        ut: value("ut", w.ut),
+                        forceX: value("kN", w.force[0]),
+                        forceY: value("kN", w.force[1]),
+                        forceZ: value("kN", w.force[2]),
+                        mass: value("t", w.mass),
+                        massFlow: value("kg/s", w.massFlow),
+                      })),
+                    }
+                  : {}),
+              })),
+              maxPoints: value(
+                "count",
+                Math.max(...asks.map((ask) => ask.maxPoints)),
+              ),
+              certification,
+            },
+          ),
       ).catch((error: unknown) => {
         if (error instanceof ReadRefused) return undefined;
         throw error;
       });
-      return reply?.paths && answersOf(reply);
+      if (!reply?.paths) return undefined;
+      return reply.paths.map((path): CoastAnswer | undefined => {
+        if (!path) return undefined;
+        if (!path.solved)
+          return {
+            kind: "refused",
+            refusal: path.refusal ?? "No path could be computed.",
+            stillWorking: path.stillWorking,
+            ...(path.knownFromUt == null
+              ? {}
+              : { knownFromUt: Number(path.knownFromUt) }),
+          };
+        return {
+          kind:
+            path.kind === TrajectoryKind.Integrated ? "integrated" : "analytic",
+          centreBodyIndex: path.centreBodyIndex,
+          states: path.states.map((s) => ({
+            ut: Number(s.ut),
+            pos: [Number(s.x), Number(s.y), Number(s.z)],
+            vel: [Number(s.vx), Number(s.vy), Number(s.vz)],
+          })),
+        };
+      });
     };
     const readBodies = (
       ask: Pick<BodyAsk, "bodyIndex" | "centreBodyIndex" | "uts">,
@@ -349,6 +324,10 @@ function useGamePaths(): void {
         ),
       );
     /* The runs of every worker ask together, so the asks waiting for a turn travel in one request. */
+    const turn = async () => {
+      await streamOpen(store);
+      await gameTurn();
+    };
     const askAnalytic = mergedAsks(
       turn,
       (asks: readonly CoastAsk[], release) =>

@@ -29329,21 +29329,6 @@ components:
             The last of the path's points to return, counted as `StateSeed.firstPoint`
             is. Null returns them to the path's end. A path that ends sooner returns
             fewer.
-        stretches:
-          type:
-            - array
-            - "null"
-          items:
-            type: number
-            x-sitrep-unit: count
-          description: |-
-            Several stretches of the path's points to return, as the first and the last
-            point of each stretch in turn, counted as `StateSeed.firstPoint` is. The
-            stretches are in rising order and share no point. Their points come back one
-            stretch after another in a single path, and a path that ends sooner leaves
-            off the points past its end. Null returns what `StateSeed.firstPoint` and
-            `StateSeed.lastPoint` name, which are ignored when this is given. Useful for
-            reading a path in several places without sending its state once for each.
         burn:
           type:
             - array

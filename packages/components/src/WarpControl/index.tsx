@@ -5,22 +5,20 @@ import {
   useActionInput,
   useGameContext,
 } from "@ksp-gonogo/core";
-import { useCommand, useFrameSelect } from "@ksp-gonogo/sitrep-client";
+import { useCommand, useViewUt } from "@ksp-gonogo/sitrep-client";
 import {
-  type AnyBoundCommand,
   observedValue,
   stillTrue,
   type TinyEssential,
 } from "@ksp-gonogo/sitrep-sdk";
 import { NULL_DISPLAY, writeQuantity } from "@ksp-gonogo/ui-kit";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   useAlarmCreator,
   useAlarmsLauncher,
   usePendingAlarms,
 } from "../shared/AlarmsLauncher";
 import { magnitudeOf } from "../shared/magnitude";
-import { sameContent } from "../shared/sameContent";
 import { useWarpIntent } from "../shared/WarpIntent";
 import type { TimeTrigger } from "../TransferWindow/config";
 import { delayRequiringAlarm } from "./alarmGate";
@@ -32,11 +30,7 @@ import {
 import { WarpControlConfigForm } from "./WarpControlConfigForm";
 import { WarpControlView } from "./WarpControlView";
 import read from "./warp-control.declarations.g";
-import {
-  armWarpEvent,
-  type WarpEventTarget,
-  warpEventTargets,
-} from "./warpEvents";
+import { armWarpEvent, warpEventTargets } from "./warpEvents";
 import { normalizeWarpMode, topWarpIndex, warpLabel } from "./warpLevels";
 
 export { delayRequiringAlarm } from "./alarmGate";
@@ -117,7 +111,8 @@ function useWarpControl(config: WarpControlConfig | undefined) {
     pending.length === 0 &&
     blockingDelay !== null;
 
-  const eventReadings = {
+  const viewUt = useViewUt();
+  const events = warpEventTargets({
     orbit: observedValue(topics.useTelemetry("vessel.orbit")),
     catalog: stillTrue(
       topics.useTelemetry("trackingStation.catalog"),
@@ -127,18 +122,7 @@ function useWarpControl(config: WarpControlConfig | undefined) {
     loss: stillTrue(topics.useTelemetry("comms.nextLoss"), undefined),
     light: stillTrue(topics.useTelemetry("vessel.light"), undefined),
     oneWaySeconds: stillTrue(delayReading, undefined)?.oneWaySeconds?.valueOf(),
-  };
-  // Judged against the clock every frame, and the same list until a target's instant or wording changes.
-  const eventsRef = useRef<readonly WarpEventTarget[]>([]);
-  const events = useFrameSelect((clock) => {
-    const viewUt = clock?.viewUt();
-    const next = warpEventTargets({
-      ...eventReadings,
-      viewUt:
-        viewUt !== undefined && Number.isFinite(viewUt) ? viewUt : undefined,
-    });
-    if (!sameContent(next, eventsRef.current)) eventsRef.current = next;
-    return eventsRef.current;
+    viewUt: viewUt?.valueOf(),
   });
 
   const mode = normalizeWarpMode(warp?.warpMode);
@@ -163,28 +147,17 @@ function useWarpControl(config: WarpControlConfig | undefined) {
     commandedRef.current = { index: idx, from: currentIndex };
     stepBaseRef.current = idx;
   };
-  const noteWarpSentRef = useRef(noteWarpSent);
-  noteWarpSentRef.current = noteWarpSent;
-  // One command per rung, kept while the handle is, so a button given the same rung is given the same command.
-  const warpCommand = useMemo(() => {
-    const byRung = new Map<number, AnyBoundCommand>();
-    return (idx: number): AnyBoundCommand => {
-      const kept = byRung.get(idx);
-      if (kept) return kept;
-      const command = warpCmd.with(
-        { index: idx },
-        {
-          label: `Warp to ${warpLabel(idx, mode)}`,
-          before: () => noteWarpSentRef.current(idx),
-          onRejected: () => {
-            commandedRef.current = null;
-          },
+  const warpCommand = (idx: number) =>
+    warpCmd.with(
+      { index: idx },
+      {
+        label: `Warp to ${warpLabel(idx, mode)}`,
+        before: () => noteWarpSent(idx),
+        onRejected: () => {
+          commandedRef.current = null;
         },
-      );
-      byRung.set(idx, command);
-      return command;
-    };
-  }, [warpCmd, mode]);
+      },
+    );
   // A bound key presses a warp without a button of this widget's own to draw the outcome.
   const setWarp = (idx: number) => {
     noteWarpSent(idx);

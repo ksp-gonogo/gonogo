@@ -99,33 +99,6 @@ namespace Gonogo.KSP.Tests
             Assert.Null(DragCubeBlend.Resolve("spherical", false, false, One, null).Cube);
         }
 
-        [Theory]
-        [InlineData("cube", false, false)]
-        [InlineData("default", false, false)]
-        [InlineData("cube", false, true)]
-        public void AFigureReadFromTheCubesFollowsTheirWeights(string model, bool none, bool procedural)
-        {
-            Assert.True(DragCubeBlend.FollowsWeights(model, none, procedural));
-        }
-
-        [Theory]
-        [InlineData("none", false, false)]
-        [InlineData("cube", true, false)]
-        [InlineData("cube", true, true)]
-        [InlineData("conic", false, false)]
-        [InlineData("cylindrical", false, false)]
-        [InlineData("spherical", false, false)]
-        public void AFigureWithNoCubeReadsTheSameAtAnyWeights(string model, bool none, bool procedural)
-        {
-            var light = DragCubeBlend.Resolve(model, none, procedural, new[] { Cube(0.2f, 1f, 1f, 1f) }, null);
-            var heavy = DragCubeBlend.Resolve(model, none, procedural, new[] { Cube(0.9f, 1f, 1f, 1f) }, null);
-
-            Assert.False(DragCubeBlend.FollowsWeights(model, none, procedural));
-            Assert.Equal(light.Model, heavy.Model);
-            Assert.Null(light.Cube);
-            Assert.Null(heavy.Cube);
-        }
-
         [Fact]
         public void CubesWithNoWeightSayUnweightedAndACubePartSaysCube()
         {

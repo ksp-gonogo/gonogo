@@ -295,18 +295,6 @@ namespace Sitrep.Contract
         public int? LastPoint { get; set; }
 
         /// <summary>
-        /// Several stretches of the path's points to return, as the first and the last
-        /// point of each stretch in turn, counted as <see cref="FirstPoint"/> is. The
-        /// stretches are in rising order and share no point. Their points come back one
-        /// stretch after another in a single path, and a path that ends sooner leaves
-        /// off the points past its end. Null returns what <see cref="FirstPoint"/> and
-        /// <see cref="LastPoint"/> name, which are ignored when this is given. Useful for
-        /// reading a path in several places without sending its state once for each.
-        /// </summary>
-        [SitrepUnit(Units.Count)]
-        public List<int>? Stretches { get; set; }
-
-        /// <summary>
         /// The engines' force over the path, one window after another, each held
         /// constant from its own start. Null, or empty, is a coast. The path ends where
         /// <see cref="ToUt"/> says, which for a burn is where its last window ends.

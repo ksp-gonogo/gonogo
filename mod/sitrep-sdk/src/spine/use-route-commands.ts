@@ -8,7 +8,7 @@ import {
   latchForward,
   type PendingEntry,
 } from "../command-delay";
-import { useFrameTicks, useUtNowAtRender } from "./use-frame-ticks";
+import { useUtNow } from "./context";
 import { useLatestValue } from "./use-stream";
 
 /** The part of the `PendingUplinkQueue` wire payload that `useRouteCommands` reads. */
@@ -38,14 +38,12 @@ export interface UseRouteCommandsResult {
 export function useRouteCommands(topic: string): UseRouteCommandsResult {
   const queue = useLatestValue<PendingUplinkQueueLike>("system.uplink.pending");
   const commsDelay = useLatestValue<CommsDelayLike>("comms.delay");
-  const nowUt = useUtNowAtRender();
+  const nowUt = useUtNow() ?? 0;
   const latchMemory = useRef<Map<string, InFlightCommand>>(new Map());
 
   const entries = (queue?.pending ?? []).filter(
     (entry) => entry.topic === topic,
   );
-  // The time matters only to a command on its way, so with none listed the caller stays still.
-  useFrameTicks(entries.length > 0);
   const items = latchForward(
     deriveInFlight(entries, nowUt),
     latchMemory.current,

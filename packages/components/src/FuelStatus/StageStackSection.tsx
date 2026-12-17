@@ -1,7 +1,4 @@
-import type {
-  DeltaVStage,
-  UnagedDeltaVBudget,
-} from "@ksp-gonogo/sitrep-client";
+import type { DeltaVBudget, DeltaVStage } from "@ksp-gonogo/sitrep-client";
 import { type Reading, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Meter,
@@ -20,7 +17,7 @@ import { budgetFigure, pickDeltaV, pickTWR } from "./deltaV";
 import { useFittedRows } from "./useFittedRows";
 
 function burnLabel(
-  budgetReading: Reading<UnagedDeltaVBudget>,
+  budgetReading: Reading<DeltaVBudget>,
   burnTime: number,
   deltaV: number,
 ): ReactNode {
@@ -33,7 +30,7 @@ function burnLabel(
 
 /** A stage's thrust-to-weight ratio, dated as the budget it is part of. */
 function twrLabel(
-  budgetReading: Reading<UnagedDeltaVBudget>,
+  budgetReading: Reading<DeltaVBudget>,
   twr: number,
 ): ReactNode {
   if (!Number.isFinite(twr)) return NULL_DISPLAY;
@@ -54,7 +51,7 @@ export function StageStackSection({
   currentStage,
   maxStageDv,
 }: {
-  budgetReading: Reading<UnagedDeltaVBudget>;
+  budgetReading: Reading<DeltaVBudget>;
   stages: DeltaVStage[];
   mode: DeltaVMode;
   currentStage: number | undefined;

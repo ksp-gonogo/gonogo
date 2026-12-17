@@ -1,12 +1,11 @@
 import { type Reading, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { render, screen } from "@ksp-gonogo/test-utils";
-import { NULL_DISPLAY, Tape } from "@ksp-gonogo/ui-kit";
+import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import {
   expectNoA11yViolations,
   visibleText,
 } from "@ksp-gonogo/ui-kit/testing";
 import { describe, expect, it } from "vitest";
-import { drawnProps } from "../test/drawnProps";
 import { AltitudeRail } from "./AltitudeRail";
 
 const AT = value("ut", 12_000);
@@ -34,22 +33,6 @@ describe("AltitudeRail", () => {
       name: /altitude above terrain/i,
     });
     expect(ladder).toHaveAttribute("aria-valuenow", "1200");
-  });
-
-  it("draws the scale again only when a figure on it moves", () => {
-    const at = (m: number) => (
-      <AltitudeRail
-        {...descending}
-        agl={observed(m)}
-        prediction={{ value: value("m", 900) }}
-      />
-    );
-    const { container, rerender } = render(at(1200));
-    const [before] = drawnProps(container, Tape);
-    rerender(at(1200));
-    expect(drawnProps(container, Tape)[0]).toBe(before);
-    rerender(at(1190));
-    expect(drawnProps(container, Tape)[0]).not.toBe(before);
   });
 
   it("holds the scale at a floor height, so a short tile scrolls instead of painting it onto the ignition cue", () => {

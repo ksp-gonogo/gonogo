@@ -7723,17 +7723,12 @@ namespace Sitrep.Host
 
         /// <summary>
         /// <paramref name="path"/> with only the points from <see cref="StateSeed.FirstPoint"/>
-        /// to <see cref="StateSeed.LastPoint"/>, or of each of <see cref="StateSeed.Stretches"/>,
-        /// or whole when the seed names none of them.
+        /// to <see cref="StateSeed.LastPoint"/>, or whole when the seed names neither.
         /// The points kept are the very ones of the whole path, so a path read a stretch
         /// at a time is the same path.
         /// </summary>
         internal static PropagatedPath Windowed(PropagatedPath path, StateSeed seed)
         {
-            if (path.Solved && seed.Stretches != null)
-            {
-                return InStretches(path, seed.Stretches);
-            }
             if (!path.Solved || (seed.FirstPoint == null && seed.LastPoint == null))
             {
                 return path;
@@ -7743,28 +7738,6 @@ namespace Sitrep.Host
             path.States = first > last
                 ? new List<BodyState>()
                 : path.States.GetRange(first, last - first + 1);
-            return path;
-        }
-
-        private static PropagatedPath InStretches(PropagatedPath path, List<int> ends)
-        {
-            var states = new List<BodyState>();
-            var next = 0;
-            for (var i = 0; i < ends.Count; i += 2)
-            {
-                if (i + 1 >= ends.Count || ends[i] < next || ends[i + 1] < ends[i])
-                {
-                    return PropagatedPath.Refused(
-                        "The stretches of a path have to be pairs of a first and a last point, in rising order.");
-                }
-                var last = Math.Min(path.States.Count - 1, ends[i + 1]);
-                if (ends[i] <= last)
-                {
-                    states.AddRange(path.States.GetRange(ends[i], last - ends[i] + 1));
-                }
-                next = ends[i + 1] + 1;
-            }
-            path.States = states;
             return path;
         }
 

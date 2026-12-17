@@ -6,9 +6,8 @@ import {
   SectionTitle,
   useElementSize,
 } from "@ksp-gonogo/ui-kit";
-import { type CSSProperties, memo, type ReactNode, useMemo } from "react";
+import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { GraphView } from "../Graph";
-import { sameContent } from "../shared/sameContent";
 import { type MergedPlot, mergePlots } from "./mergePlots";
 
 /**
@@ -293,12 +292,8 @@ const ONE_LINE = {
   whiteSpace: "nowrap",
 } as const;
 
-/**
- * One contributed plot, in the same square as every other, its title carrying
- * the held mark while any contribution to it is held. A contribution builds its
- * layers again on every sample, so a plot is compared by what it draws.
- */
-const Plot = memo(function Plot({ plot }: { plot: MergedPlot }) {
+/** One contributed plot, in the same square as every other, its title carrying the held mark while any contribution to it is held. */
+function Plot({ plot }: { plot: MergedPlot }) {
   return (
     <PlotCell
       heading={
@@ -332,10 +327,10 @@ const Plot = memo(function Plot({ plot }: { plot: MergedPlot }) {
       />
     </PlotCell>
   );
-}, sameContent);
+}
 
 /** A reserved slot with no plot: the same heading and square as a plot, its frame drawn empty with the note across it. */
-const EmptyPlot = memo(function EmptyPlot({ slot }: { slot: PlotSlot }) {
+function EmptyPlot({ slot }: { slot: PlotSlot }) {
   return (
     <PlotCell
       heading={
@@ -367,4 +362,4 @@ const EmptyPlot = memo(function EmptyPlot({ slot }: { slot: PlotSlot }) {
       />
     </PlotCell>
   );
-}, sameContent);
+}

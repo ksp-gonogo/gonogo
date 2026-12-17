@@ -466,28 +466,19 @@ function useActiveCraftLink(): {
     typeof source === "string" && source.startsWith(CRAFT_SOURCE_PREFIX)
       ? source.toLowerCase()
       : undefined;
-  const followed =
-    craft !== undefined && named !== undefined && named !== craft;
-  /* Drawn again only when the answer itself changes, since the path's history is kept at renders and a widget with nothing new to show makes none. */
-  const followedConnected = useSyncExternalStore(
-    useCallback(
-      (onChange: () => void) =>
-        (followed ? store?.subscribeFrame(onChange) : undefined) ?? (() => {}),
-      [store, followed],
-    ),
-    () => {
-      if (!followed || !store) return undefined;
-      const reading = store.sampleReading<CommsLinkLike>(
-        "comms.link",
-        store.currentFrame(),
-      );
-      return reading.state === "observed" || reading.state === "held"
-        ? reading.value.connected
-        : undefined;
-    },
+  if (craft === undefined || named === undefined || named === craft) {
+    return { connected: newest?.connected, craft };
+  }
+  /* Read at the renders the hook already has, with no subscription of its own: the store's reading changes on its frames, and a command's outcome is only judged at a render. */
+  const followed = store?.sampleReading<CommsLinkLike>(
+    "comms.link",
+    store.currentFrame(),
   );
   return {
-    connected: followed ? followedConnected : newest?.connected,
+    connected:
+      followed?.state === "observed" || followed?.state === "held"
+        ? followed.value.connected
+        : undefined,
     craft,
   };
 }
@@ -1638,34 +1629,17 @@ export function useCommand(
     rail.update(railId, outcome);
   });
 
-  const parts = {
+  const handle: UseCommandResult = {
     dangerouslySendWithoutInput,
     gateFor,
     check,
     railed: railed && rail !== null,
     gateStopsPress,
     ...outcome,
+    with: (args, options) => bindCommand(handle, args, options),
+    toArgs: (toArgs, options) => bindValue(handle, toArgs, options),
   };
-  /*
-   * The handle keeps its identity until something it says changes, so a control
-   * bound to it can be memoised.
-   */
-  const keptRef = useRef<{ parts: typeof parts; handle: UseCommandResult }>();
-  if (!keptRef.current || !sameParts(keptRef.current.parts, parts)) {
-    const handle: UseCommandResult = {
-      ...parts,
-      with: (args, options) => bindCommand(handle, args, options),
-      toArgs: (toArgs, options) => bindValue(handle, toArgs, options),
-    };
-    keptRef.current = { parts, handle };
-  }
-  return keptRef.current.handle;
-}
-
-/** Whether every part of two handles is the same, by identity. */
-function sameParts<Parts extends object>(a: Parts, b: Parts): boolean {
-  const entries: [string, unknown][] = Object.entries(a);
-  return entries.every(([key, part]) => Object.is(part, Reflect.get(b, key)));
+  return handle;
 }
 
 /** 0 for an instant command, the target's own figure elsewhere, `activeVessel()` for the active craft, and `null` for a target nobody has placed. */

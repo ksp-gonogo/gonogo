@@ -6,11 +6,6 @@
 
 import { type Reading, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { Tape, Text, writeQuantity } from "@ksp-gonogo/ui-kit";
-import { memo } from "react";
-import { sameContent } from "../shared/sameContent";
-
-/** The rail's scale, drawn again only when a figure it shows moves: its band, markers and limits are worked out anew on every render of the rail. */
-const RailTape = memo(Tape<"m">, sameContent);
 
 /** Where the model puts the craft now on the rail's scale, with the interval it claims around that. */
 export interface RailPrediction {
@@ -137,7 +132,7 @@ export function AltitudeRail({
     >
       {/* Never shrunk below the scale's own labels: a tile short enough to squeeze it further scrolls instead of painting the scale onto the ignition cue. */}
       <div style={{ flex: 1, minHeight: RAIL_MIN_SCALE_PX, width: "100%" }}>
-        <RailTape
+        <Tape
           fillHeight
           labelSide="right"
           width={64}

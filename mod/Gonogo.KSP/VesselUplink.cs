@@ -740,12 +740,10 @@ namespace Gonogo.KSP
          * that change in flight with no part added or lost: each engine's and
          * thruster's limiter, thrust, propellant mix and Isp at vacuum and at
          * sea level (an engine config switch rewrites these in place), each
-         * part's drag model and, where its drag is read from its cubes, their
-         * weights (deploying a panel, gear, chute or fairing moves them; a
-         * deflecting fin moves its own too, with no drag read from them), each
-         * wheel's deployment, and whether each light, generator, converter,
-         * solar panel and rotor motor is on, which the power rows state and no
-         * other field here moves with.
+         * part's drag cube weights (deploying a panel, gear, chute or fairing
+         * moves them) and drag model, each wheel's deployment, and whether each
+         * light, generator, converter, solar panel and rotor motor is on, which
+         * the power rows state and no other field here moves with.
          */
         private static ulong FlightModelKeyOf(Vessel vessel)
         {
@@ -761,11 +759,10 @@ namespace Gonogo.KSP
                 }
                 key.Add(part.flightID);
                 key.Add((ulong)part.dragModel);
-                var cubes = part.DragCubes;
-                if (cubes?.Cubes != null
-                    && DragCubeBlend.FollowsWeights(EditorPhysicsRead.DragModelName(part.dragModel), cubes.None, cubes.Procedural))
+                var cubes = part.DragCubes?.Cubes;
+                if (cubes != null)
                 {
-                    foreach (var cube in cubes.Cubes)
+                    foreach (var cube in cubes)
                     {
                         key.Add((double)cube.Weight);
                     }

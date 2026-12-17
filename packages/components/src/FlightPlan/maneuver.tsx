@@ -6,7 +6,7 @@ import {
 } from "@ksp-gonogo/core";
 import { type ParsedManeuverNode, useManeuverNodes } from "@ksp-gonogo/data";
 import {
-  UNAGED_DELTA_V_BUDGET,
+  DELTA_V_BUDGET,
   useProcessor,
   useStream,
   useViewUt,
@@ -433,7 +433,7 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
   const listed = listing.state === "observed";
   const launchUt = useLaunchUt();
   const viewUt = useViewUt();
-  const budget = useProcessor(UNAGED_DELTA_V_BUDGET);
+  const budget = useProcessor(DELTA_V_BUDGET);
   const held =
     budget?.state === "observed" || budget?.state === "held"
       ? budget.value

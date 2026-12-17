@@ -1,4 +1,3 @@
-import { Quality, Staleness } from "@ksp-gonogo/sitrep-sdk";
 import {
   act,
   fireEvent,
@@ -74,27 +73,6 @@ function setup() {
   );
   return {
     transport,
-    /** A link report the screen reaches on a frame alone, as a delayed one is, with no message to draw the control again. */
-    linkOnFrame: (craft: string, connected: boolean, at: number) =>
-      act(() => {
-        store.ingest("comms.link", {
-          payload: { connected, meta: { source: `vessel:${craft}` } },
-          validAt: at,
-          epoch: 0,
-          meta: {
-            source: `vessel:${craft}`,
-            validAt: at,
-            seq: 0,
-            deliveredAt: at,
-            vantage: "test",
-            quality: Quality.Loaded,
-            timelineEpoch: 0,
-            active: true,
-            staleness: Staleness.Fresh,
-          },
-        });
-        store.beginFrame();
-      }),
     link: (craft: string, connected: boolean, validAt: number, at = validAt) =>
       emit(
         "comms.link",
@@ -193,23 +171,6 @@ describe("useCommand across a switch of active craft", () => {
       expect(screen.getByText("phases:in-transit")).toBeTruthy(),
     );
     s.link("new", false, 12);
-
-    await waitFor(() => expect(screen.getByText("phases:lost")).toBeTruthy());
-  });
-
-  it("marks a command lost when the active craft's drop reaches the screen on a frame, with nothing else to draw", async () => {
-    const s = setup();
-    s.active("left", 0);
-    s.link("new", true, 5, 10);
-    s.active("new", 10);
-    s.link("left", true, 10.5);
-
-    send(s.transport);
-    s.pending(10, 11);
-    await waitFor(() =>
-      expect(screen.getByText("phases:in-transit")).toBeTruthy(),
-    );
-    s.linkOnFrame("new", false, 12);
 
     await waitFor(() => expect(screen.getByText("phases:lost")).toBeTruthy());
   });

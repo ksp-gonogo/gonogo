@@ -394,53 +394,6 @@ namespace Sitrep.Host.Tests
             Assert.Equal(new[] { 10, 20, 10, 20, 0 }, together.Select(p => p.States.Count));
         }
 
-        private static PropagatedPath InStretches(params int[] ends)
-        {
-            var seed = Seed(100.0, 9_100.0);
-            seed.Stretches = ends.ToList();
-            return ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
-            {
-                Seeds = new List<StateSeed> { seed },
-                MaxPoints = 50,
-            }).Paths.Single();
-        }
-
-        [Fact]
-        public void OneSeedsStretchesComeBackOneAfterAnotherAsTheWholePathsOwnPoints()
-        {
-            var whole = ChannelEngine.StatePathsFrom(new KeplerProvider(), new StatePathsRequest
-            {
-                Seeds = new List<StateSeed> { Seed(100.0, 9_100.0) },
-                MaxPoints = 50,
-            }).Paths.Single().States;
-
-            var path = InStretches(3, 6, 20, 20, 45, 49);
-
-            Assert.True(path.Solved, path.Refusal);
-            Assert.Equal(
-                whole.Skip(3).Take(4).Concat(whole.Skip(20).Take(1)).Concat(whole.Skip(45)).Select(Point),
-                path.States.Select(Point));
-        }
-
-        [Fact]
-        public void AStretchPastThePathsEndLeavesOffThePointsItDoesNotHave()
-        {
-            Assert.Equal(4, InStretches(0, 1, 48, 60, 70, 80).States.Count);
-        }
-
-        [Theory]
-        [InlineData(3)]
-        [InlineData(6, 3)]
-        [InlineData(3, 6, 6, 9)]
-        [InlineData(-1, 4)]
-        public void StretchesThatAreNotRisingPairsAreRefused(params int[] ends)
-        {
-            var path = InStretches(ends);
-
-            Assert.False(path.Solved);
-            Assert.False(string.IsNullOrEmpty(path.Refusal));
-        }
-
         private static (double, double, double, double, double, double, double) Point(BodyState s) =>
             (s.Ut, s.X, s.Y, s.Z, s.Vx, s.Vy, s.Vz);
     }

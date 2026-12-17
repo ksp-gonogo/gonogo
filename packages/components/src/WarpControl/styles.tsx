@@ -1,5 +1,5 @@
 import { Button, type CommandInput } from "@ksp-gonogo/ui-kit";
-import { type CSSProperties, memo, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 export const BODY_STYLE = {
   display: "flex",
@@ -113,12 +113,10 @@ export const ALARM_NAME_STYLE = {
  * `aria-pressed` of its own) never picks one up: `Button` writes
  * `aria-pressed` from this prop, and a caller that wants the attribute sets
  * its own `aria-pressed`, which lands after this in the props and wins.
- *
- * Memoised, so a button draws again only when its command or its lit state
- * changes and not on every sample the widget reads.
  */
-export const WarpButton = memo(function WarpButton({
+export function WarpButton({
   $active,
+  style,
   command,
   unavailable,
   toggles = false,
@@ -131,6 +129,7 @@ export const WarpButton = memo(function WarpButton({
   command: CommandInput;
   /** Why the button cannot be pressed now, or null when it can. */
   unavailable?: string | null;
+  style?: CSSProperties;
   children: ReactNode;
   "aria-label"?: string;
 }>) {
@@ -144,13 +143,17 @@ export const WarpButton = memo(function WarpButton({
         rest["aria-label"] ??
         (typeof children === "string" ? children : undefined)
       }
-      style={$active ? WARP_BUTTON_ACTIVE : WARP_BUTTON_REST}
+      style={{
+        ...WARP_BUTTON_GEOMETRY,
+        ...($active ? WARP_BUTTON_ACTIVE : WARP_BUTTON_REST),
+        ...style,
+      }}
       {...rest}
     >
       {children}
     </Button>
   );
-});
+}
 
 const WARP_BUTTON_GEOMETRY: CSSProperties = {
   minHeight: "var(--control-height-touch)",
@@ -162,12 +165,10 @@ const WARP_BUTTON_GEOMETRY: CSSProperties = {
 };
 
 const WARP_BUTTON_ACTIVE: CSSProperties = {
-  ...WARP_BUTTON_GEOMETRY,
   fontWeight: "var(--font-weight-bold)",
 };
 
 const WARP_BUTTON_REST: CSSProperties = {
-  ...WARP_BUTTON_GEOMETRY,
   fontWeight: 500,
   borderColor: "var(--color-border-subtle)",
   color: "var(--color-go-on-status)",

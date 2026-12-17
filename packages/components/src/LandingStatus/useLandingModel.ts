@@ -5,10 +5,10 @@ import {
   useTelemetry,
 } from "@ksp-gonogo/core";
 import {
+  DELTA_V_BUDGET,
   type ReadingState,
   type ReckonableReading,
   type TopicReading,
-  UNAGED_DELTA_V_BUDGET,
   useProcessor,
   useStream,
   useViewUt,
@@ -184,7 +184,7 @@ export function useLandingModel(): LandingModel {
       flight?.altitudeAsl?.greaterThanOrEqual(atmosphereTop) === true
     );
   // A dated budget is still the best figure, and every readout from it is a figure rather than a control.
-  const budgetReading = useProcessor(UNAGED_DELTA_V_BUDGET);
+  const budgetReading = useProcessor(DELTA_V_BUDGET);
   const budget =
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value

@@ -9,7 +9,7 @@ import {
   bodyAtIndex,
   CELESTIAL_FACTS,
   type CelestialBody,
-  UNAGED_DELTA_V_BUDGET,
+  DELTA_V_BUDGET,
   useProcessor,
   useSystemInstant,
   useViewUt,
@@ -147,7 +147,7 @@ function TransferWindowComponent({
    * withheld. An old budget can only OVER-state reach (it falls by burning), so
    * `budgetHeld` hollows the verdict pips: a held `GO` must not read as `GO`.
    */
-  const budgetReading = useProcessor(UNAGED_DELTA_V_BUDGET);
+  const budgetReading = useProcessor(DELTA_V_BUDGET);
   const budget =
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value

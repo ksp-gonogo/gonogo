@@ -73,16 +73,6 @@ namespace Gonogo.KSP
     internal static class DragCubeBlend
     {
         /// <summary>
-        /// Whether the figure <see cref="Resolve"/> gives can move with the weights of
-        /// the part's cubes. A part flown with no drag, or as a plain shape, reads the
-        /// same at any weights. A procedural part's do count: the game sets them as it
-        /// draws the part's cube again.
-        /// </summary>
-        public static bool FollowsWeights(string model, bool none, bool procedural) =>
-            !none && model != "none"
-            && (procedural || !(model == "conic" || model == "cylindrical" || model == "spherical"));
-
-        /// <summary>
         /// What the game would fly the part with. <paramref name="model"/> is the
         /// part's drag model by name in lower case, <paramref name="none"/> and
         /// <paramref name="procedural"/> are the cube list's own flags, and
@@ -101,7 +91,7 @@ namespace Gonogo.KSP
                 return drawn == null ? new DragFigure("procedural", null) : new DragFigure("cube", drawn);
             }
 
-            if (!FollowsWeights(model, none, procedural))
+            if (model == "conic" || model == "cylindrical" || model == "spherical")
             {
                 return new DragFigure(model, null);
             }
