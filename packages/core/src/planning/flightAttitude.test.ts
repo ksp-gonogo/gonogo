@@ -152,6 +152,45 @@ const chargeReached = (run: Awaited<ReturnType<typeof flownFrom>>) =>
     ...(run.resources ?? []).map((r) => r.amounts.ElectricCharge?.current ?? 0),
   );
 
+describe("a flying craft's parts as the flight model's input", () => {
+  it("gives a part's inertia as the game does, and leaves it out where the game gave none", () => {
+    const wire = flightWire(
+      editorWire("editor-two-stage"),
+      bodies() as never,
+      UT,
+    );
+    const flight = wire["vessel.flightModel"];
+    const read = wire["vessel.parts"];
+    if (!isFlightModel(flight) || !isWireParts(read))
+      throw new Error("the flight wire has no parts or flight model");
+    const [first, second, ...rest] = flight.parts;
+    const tensor = [0.4, 0.2, 0.3, 0.05, 0.06, 0.07];
+    const made = flightPredictionInput(
+      {
+        orbit: wire["vessel.orbit"] as never,
+        parts: read as never,
+        model: wrapTopicPayload<VesselFlightModel>("vessel.flightModel", {
+          ...flight,
+          parts: [
+            { ...first, inertia: tensor },
+            { ...second, inertia: null },
+            ...rest,
+          ],
+        } as never),
+        stage: 0,
+        bodies: bodies() as never,
+      },
+      UT,
+      [],
+    );
+    if (typeof made === "string") throw new Error(made);
+    const of = (id: string) =>
+      made.input.craft.parts.find((p) => p.id === id)?.inertia;
+    expect(of(first.id)).toEqual(tensor);
+    expect(of(second.id)).toBeUndefined();
+  });
+});
+
 describe("a Flight Plan in flight starts from the craft's own attitude", () => {
   it("makes less charge from a fixed panel at a roll that shades it than at one that faces the sun", async () => {
     const reached = await Promise.all(

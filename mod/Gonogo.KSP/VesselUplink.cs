@@ -742,10 +742,12 @@ namespace Gonogo.KSP
          * sea level (an engine config switch rewrites these in place), each
          * part's drag model and, where its drag is read from its cubes, their
          * weights (deploying a panel, gear, chute or fairing moves them; a
-         * deflecting fin moves its own too, with no drag read from them), each
-         * wheel's deployment, and whether each light, generator, converter,
-         * solar panel and rotor motor is on, which the power rows state and no
-         * other field here moves with.
+         * deflecting fin moves its own too, with no drag read from them),
+         * whether each part has its physics body yet (the game adds it after
+         * the part, and its inertia is read off it), each wheel's deployment,
+         * and whether each light, generator, converter, solar panel and rotor
+         * motor is on, which the power rows state and no other field here moves
+         * with.
          */
         private static ulong FlightModelKeyOf(Vessel vessel)
         {
@@ -761,6 +763,7 @@ namespace Gonogo.KSP
                 }
                 key.Add(part.flightID);
                 key.Add((ulong)part.dragModel);
+                key.Add(part.rb != null);
                 var cubes = part.DragCubes;
                 if (cubes?.Cubes != null
                     && DragCubeBlend.FollowsWeights(EditorPhysicsRead.DragModelName(part.dragModel), cubes.None, cubes.Procedural))
