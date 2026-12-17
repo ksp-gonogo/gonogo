@@ -87,6 +87,24 @@ describe("AlarmBanner T-minus under signal delay", () => {
   });
 });
 
+describe("AlarmBanner T-minus under time warp", () => {
+  it("counts down on the view clock, not on the UT the host last sampled", () => {
+    /* The host samples UT once per real second, so under warp its figure trails the clock by up to a second times the rate. */
+    const fixture = setupStreamFixture({ pinnedUt: 1000 });
+    const { container } = render(
+      <fixture.Provider>
+        <AlarmHostProvider
+          service={fakeHost(snapshotOf([timeAlarm(1100)], 900))}
+        >
+          <AlarmBanner />
+        </AlarmHostProvider>
+      </fixture.Provider>,
+    );
+    expect(container.textContent).toContain("T−1min 40s");
+    expect(container.textContent).not.toContain("T−3min 20s");
+  });
+});
+
 describe("AlarmBanner T-minus", () => {
   it("counts down to a future time alarm on the GAME clock", () => {
     // 8100 game seconds: two hours and a quarter, the same ladder the kit walks for the `time` kind.
