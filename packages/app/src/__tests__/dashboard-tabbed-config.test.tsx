@@ -8,7 +8,9 @@
 import type { ActionDefinition } from "@ksp-gonogo/core";
 import { clearRegistry, registerComponent } from "@ksp-gonogo/core";
 import { SerialDeviceProvider, SerialDeviceService } from "@ksp-gonogo/serial";
-import { fireEvent, render, screen } from "@ksp-gonogo/test-utils";
+import { TelemetryClient, TelemetryProvider } from "@ksp-gonogo/sitrep-client";
+import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, fireEvent, render, screen } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui";
 import { useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -18,6 +20,7 @@ import {
   type DashboardItem,
 } from "../components/Dashboard";
 import { useDashboardState } from "../components/Dashboard/useDashboardState";
+import { LiveAltitudeConfig } from "./fixtures/LiveAltitudeConfig";
 
 function DashboardHarness({
   config,
@@ -251,6 +254,41 @@ describe("Dashboard tabbed config modal", () => {
 
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Label")).toBeInTheDocument();
+  });
+
+  it("gives the config form the dashboard's live telemetry", async () => {
+    registerComponent({
+      id: "fake-live",
+      name: "Fake Live",
+      description: "",
+      tags: [],
+      component: FakeComponent,
+      configComponent: LiveAltitudeConfig,
+    });
+    const transport = new StubTransport();
+    const client = new TelemetryClient(transport);
+    renderWithProviders(
+      makeEmptyService(),
+      <TelemetryProvider client={client}>
+        <DashboardHarness
+          config={{
+            items: [{ i: "w1", componentId: "fake-live" }],
+            layout: [{ i: "w1", x: 0, y: 0, w: 3, h: 3 }],
+          }}
+          storageKey={STORAGE_KEY}
+        />
+      </TelemetryProvider>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /configure fake live/i }),
+    );
+    act(() => {
+      transport.emit("v.alt", 4321);
+    });
+
+    expect(await screen.findByText("4321")).toBeInTheDocument();
+    client.dispose();
   });
 
   it("shows only the Inputs UI when a component has actions but no configComponent", () => {

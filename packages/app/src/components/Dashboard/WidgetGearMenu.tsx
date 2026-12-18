@@ -10,6 +10,7 @@ import { SettingsIcon, Tabs, useModal } from "@ksp-gonogo/ui";
 import { IconButton, Tooltip } from "@ksp-gonogo/ui-kit";
 import { useState } from "react";
 import styled from "styled-components";
+import { ModalTelemetryBridge } from "../../telemetry/ModalTelemetryBridge";
 import type { DashboardItem } from "./index";
 import { handleMouseDown } from "./mouseHandlers";
 import { WidgetError } from "./shared";
@@ -50,32 +51,34 @@ export function GearButton({
       return;
     }
     const id = open(
-      <SerialDeviceProvider service={serialService}>
-        {wrapChrome(
-          <ErrorBoundary
-            fallback={(error, reset) => (
-              <WidgetError
-                componentName={`${def.name} config`}
-                error={error}
-                onRetry={reset}
+      <ModalTelemetryBridge>
+        <SerialDeviceProvider service={serialService}>
+          {wrapChrome(
+            <ErrorBoundary
+              fallback={(error, reset) => (
+                <WidgetError
+                  componentName={`${def.name} config`}
+                  error={error}
+                  onRetry={reset}
+                />
+              )}
+            >
+              <GearModalContent
+                item={item}
+                def={def}
+                onSaveConfig={(c) => {
+                  onSaveConfig(c);
+                  close(id);
+                }}
+                onSaveMappings={(m) => {
+                  onSaveMappings(m);
+                  close(id);
+                }}
               />
-            )}
-          >
-            <GearModalContent
-              item={item}
-              def={def}
-              onSaveConfig={(c) => {
-                onSaveConfig(c);
-                close(id);
-              }}
-              onSaveMappings={(m) => {
-                onSaveMappings(m);
-                close(id);
-              }}
-            />
-          </ErrorBoundary>,
-        )}
-      </SerialDeviceProvider>,
+            </ErrorBoundary>,
+          )}
+        </SerialDeviceProvider>
+      </ModalTelemetryBridge>,
       { title: def.name },
     );
   }

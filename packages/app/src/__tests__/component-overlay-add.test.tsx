@@ -6,7 +6,9 @@
 
 import { type ComponentDefinition, registerComponent } from "@ksp-gonogo/core";
 import { SerialDeviceProvider, SerialDeviceService } from "@ksp-gonogo/serial";
-import { render, screen } from "@ksp-gonogo/test-utils";
+import { TelemetryClient, TelemetryProvider } from "@ksp-gonogo/sitrep-client";
+import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, render, screen } from "@ksp-gonogo/test-utils";
 import { ModalProvider } from "@ksp-gonogo/ui";
 import { registerAugment } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
@@ -16,6 +18,7 @@ import {
   ComponentOverlay,
   OverlayProvider,
 } from "../components/ComponentOverlay";
+import { LiveAltitudeConfig } from "./fixtures/LiveAltitudeConfig";
 
 interface TrivialConfig {
   label?: string;
@@ -121,6 +124,45 @@ describe("ComponentOverlay: add → configure → persist", () => {
     expect(updateItemConfig).toHaveBeenCalledWith(newItem.i, {
       label: "custom-name",
     });
+  });
+
+  it("gives the config form opened on add the dashboard's live telemetry", async () => {
+    registerComponent({
+      id: "telemetry-probe",
+      name: "Telemetry Probe",
+      description: "",
+      tags: [],
+      component: TrivialWidget,
+      configComponent: LiveAltitudeConfig,
+      openConfigOnAdd: true,
+    });
+    const transport = new StubTransport();
+    const client = new TelemetryClient(transport);
+    const user = userEvent.setup();
+    const serialService = new SerialDeviceService({ screenKey: "test" });
+
+    render(
+      <ModalProvider>
+        <TelemetryProvider client={client}>
+          <SerialDeviceProvider service={serialService}>
+            <OverlayProvider addItems={vi.fn()} updateItemConfig={vi.fn()}>
+              <ComponentOverlay />
+            </OverlayProvider>
+          </SerialDeviceProvider>
+        </TelemetryProvider>
+      </ModalProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add widget" }));
+    await user.click(
+      await screen.findByRole("option", { name: /Telemetry Probe/ }),
+    );
+    act(() => {
+      transport.emit("v.alt", 4321);
+    });
+
+    expect(await screen.findByText("4321")).toBeInTheDocument();
+    client.dispose();
   });
 
   it("adds a widget by keyboard: filter, arrow, Enter (no pointer)", async () => {
