@@ -61,9 +61,11 @@ function rowsOnFile(name: string): RecordedRow[] {
 
 /**
  * The recording's rows, with the craft's parts, flight model and structure
- * arriving beside each orbit, since the recording carries none and the
- * prediction engine flies each span from them. The craft is the upper stage of
- * the core's two-stage editor fixture, which coasts as any craft would.
+ * arriving once, beside the first orbit, since the recording carries none and
+ * the prediction engine flies each span from them. The craft coasts, so they
+ * never change, and they are large enough that repeating them would be most of
+ * what a replay does. The craft is the upper stage of the core's two-stage
+ * editor fixture, which coasts as any craft would.
  */
 function recordedRows(name: string): RecordedRow[] {
   const rows = rowsOnFile(name);
@@ -105,9 +107,7 @@ function recordedRows(name: string): RecordedRow[] {
       }),
     );
   return rows.flatMap((row) =>
-    row.f.type === "stream-data" && row.f.topic === "vessel.orbit"
-      ? [row, ...craftBeside(row)]
-      : [row],
+    row.f === orbit ? [row, ...craftBeside(row)] : [row],
   );
 }
 
