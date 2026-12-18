@@ -137,6 +137,7 @@ export {
   type LaterStage,
   type SuicideBurnInputs,
   solveSuicideBurn,
+  type TerrainAhead,
 } from "./solveLanding";
 export * from "./stateTable";
 export {

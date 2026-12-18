@@ -3,7 +3,7 @@
  *
  * The descent is flown rather than estimated. The craft's state in the vertical plane of its velocity is integrated under the body's gravity at its true radius: coasting until the burn, then burning surface-retrograde at full thrust until its whole velocity is gone. Speed round the body holds the craft up as it does in orbit, so sideways speed costs height only through the time the burn takes to remove it.
  *
- * The surface is a sphere at the terrain height under the craft, and the body's rotation is left out. The model has no drag, so the widget suppresses it on atmospheric bodies.
+ * The surface is the terrain along the path ahead where `terrainAhead` gives it, and otherwise a sphere at the terrain height under the craft. The body's rotation is left out. The model has no drag, so the widget suppresses it on atmospheric bodies.
  *
  * With the active engine's exhaust velocity and burnout mass the craft lightens through the burn, which runs on through `laterStages` as each one empties, so "NO LANDING VECTOR" means no burn the whole craft can make lands safely. Without them the burn holds the deceleration the craft has now.
  */
@@ -25,6 +25,16 @@ export interface LaterStage {
   exhaustVelocity: number;
   /** Seconds without thrust between the stage before running dry and this one lighting. */
   pause: number;
+}
+
+/** The terrain under the path the craft is flying, as samples along the ground. */
+export interface TerrainAhead {
+  /** Distance along the ground from the point that was beneath the craft when the samples were taken, metres, ascending. A sample at or behind the craft is ignored. */
+  distances: readonly number[];
+  /** Terrain height at each distance above the terrain beneath the craft, metres; negative where the ground falls away. */
+  rises: readonly number[];
+  /** Seconds since the samples were taken, over which the craft is taken to have covered ground at its present speed. Zero when left out. */
+  age?: number | undefined;
 }
 
 export interface SuicideBurnInputs {
@@ -52,6 +62,8 @@ export interface SuicideBurnInputs {
   laterStages?: readonly LaterStage[] | undefined;
   /** Seconds from the operator's first staging to thrust, for an engine still behind more than one staging; 0 when omitted. */
   ignitionDelay?: number | undefined;
+  /** The terrain the descent passes over. Past its last sample the ground holds that sample's height; without it the ground is level with the terrain beneath the craft. */
+  terrainAhead?: TerrainAhead | undefined;
 }
 
 export interface LandingSolution {
@@ -111,11 +123,54 @@ function deriveMaxAccel(
   return finiteOrNull(availableThrust / totalMass);
 }
 
-/** The craft in the vertical plane of its velocity: distance from the body's centre, speed away from it, and speed round it. */
+/** The craft in the vertical plane of its velocity: distance from the body's centre, speed away from it, speed round it, and the angle it has travelled round the body, radians. */
 interface PlaneState {
   r: number;
   vr: number;
   vt: number;
+  a: number;
+}
+
+/** Distance from the body's centre to the ground, by the angle travelled round the body. */
+type Ground = (angle: number) => number;
+
+/**
+ * The ground along the path: `under` beneath the craft, raised by the terrain samples ahead of it.
+ * Between two samples the ground stands at the higher of them, since a ridge between them is not in the samples.
+ */
+function groundOf(
+  under: number,
+  bodyRadius: number,
+  ahead: TerrainAhead | undefined,
+  groundSpeed: number,
+): Ground {
+  const distances = [0];
+  const rises = [0];
+  if (ahead !== undefined && ahead.distances.length === ahead.rises.length) {
+    const covered = groundSpeed * Math.max(0, ahead.age ?? 0);
+    ahead.distances.forEach((sampled, i) => {
+      const distance = sampled - covered;
+      const rise = ahead.rises[i];
+      if (
+        Number.isFinite(distance) &&
+        Number.isFinite(rise) &&
+        distance > distances[distances.length - 1]
+      ) {
+        distances.push(distance);
+        rises.push(rise);
+      }
+    });
+  }
+  if (distances.length === 1) return () => under;
+  const last = distances.length - 1;
+  return (angle) => {
+    const along = angle * bodyRadius;
+    if (!(along > 0)) return under;
+    if (along >= distances[last]) return under + rises[last];
+    let i = 1;
+    while (distances[i] < along) i++;
+    return under + Math.max(rises[i - 1], rises[i]);
+  };
 }
 
 /** Thrust in kN over a mass in tonnes that falls at `massFlow` t/s while burning; a flow of zero holds the mass. */
@@ -125,7 +180,7 @@ interface Engine {
   massFlow: number;
 }
 
-type Rates = [r: number, vr: number, vt: number];
+type Rates = [r: number, vr: number, vt: number, a: number];
 
 /** Rates of change under gravity and a thrust of `accel` held against the velocity. */
 function rates(s: PlaneState, mu: number, accel: number): Rates {
@@ -135,11 +190,17 @@ function rates(s: PlaneState, mu: number, accel: number): Rates {
     s.vr,
     -mu / (s.r * s.r) + (s.vt * s.vt) / s.r - push * s.vr,
     (-s.vr * s.vt) / s.r - push * s.vt,
+    s.vt / s.r,
   ];
 }
 
 function moved(s: PlaneState, k: Rates, dt: number): PlaneState {
-  return { r: s.r + k[0] * dt, vr: s.vr + k[1] * dt, vt: s.vt + k[2] * dt };
+  return {
+    r: s.r + k[0] * dt,
+    vr: s.vr + k[1] * dt,
+    vt: s.vt + k[2] * dt,
+    a: s.a + k[3] * dt,
+  };
 }
 
 /** One fourth-order Runge-Kutta step of `dt`, with the thrust acceleration at the step's start, middle and end. */
@@ -159,6 +220,7 @@ function step(
       (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]) / 6,
       (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]) / 6,
       (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]) / 6,
+      (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]) / 6,
     ],
     dt,
   );
@@ -169,19 +231,33 @@ const MOST_COAST_STEPS = 4096;
 const BURN_STEPS = 48;
 const MOST_BURN_STEPS = 2048;
 const IGNITION_HALVINGS = 22;
+const IGNITION_SCAN = 24;
 
-/** The unpowered fall from `start`, sampled every `dt` seconds, and when it meets the sphere of radius `ground`. */
+/** The unpowered fall from `start`, sampled every `dt` seconds, and when and where it meets the ground. */
 interface Coast {
   samples: PlaneState[];
   dt: number;
   /** Seconds to the ground, or null when the fall turns upward before reaching it. */
   impactIn: number | null;
+  /** Distance from the body's centre where the fall meets the ground; the ground at the start when it does not. */
+  impactRadius: number;
+}
+
+/** The share of the step from `at` to `next` flown before it meets the ground, for a step that ends at or under it. */
+function shareAboveGround(
+  at: PlaneState,
+  next: PlaneState,
+  ground: Ground,
+): number {
+  const above = Math.max(0, at.r - ground(at.a));
+  const below = ground(next.a) - next.r;
+  return above + below > 0 ? above / (above + below) : 0;
 }
 
 function coastFrom(
   start: PlaneState,
   mu: number,
-  ground: number,
+  ground: Ground,
   roughSeconds: number,
 ): Coast {
   const dt = Math.min(4, Math.max(0.02, roughSeconds / COAST_STEPS));
@@ -189,15 +265,20 @@ function coastFrom(
   let at = start;
   for (let i = 0; i < MOST_COAST_STEPS; i++) {
     const next = step(at, mu, dt);
-    if (next.r <= ground) {
-      const part = (at.r - ground) / (at.r - next.r);
-      return { samples, dt, impactIn: (i + part) * dt };
+    if (next.r <= ground(next.a)) {
+      const part = shareAboveGround(at, next, ground);
+      return {
+        samples,
+        dt,
+        impactIn: (i + part) * dt,
+        impactRadius: ground(at.a + part * (next.a - at.a)),
+      };
     }
     if (next.vr > 0) break;
     samples.push(next);
     at = next;
   }
-  return { samples, dt, impactIn: null };
+  return { samples, dt, impactIn: null, impactRadius: ground(start.a) };
 }
 
 /** The craft `seconds` into the coast. */
@@ -221,7 +302,7 @@ function burnFrom(
   start: PlaneState,
   mu: number,
   engine: Engine,
-  ground: number | null,
+  ground: Ground | null,
   mostSeconds: number,
 ): BurnEnd {
   const accelAt = (t: number) =>
@@ -240,8 +321,8 @@ function burnFrom(
     const left = slowing > 0 ? speed / slowing : Number.POSITIVE_INFINITY;
     const dt = Math.min(pace, mostSeconds - t);
     if (left <= dt) {
-      const rest = { r: at.r + (at.vr * left) / 2, vr: 0, vt: 0 };
-      if (ground !== null && rest.r <= ground) {
+      const rest = { r: at.r + (at.vr * left) / 2, vr: 0, vt: 0, a: at.a };
+      if (ground !== null && rest.r <= ground(rest.a)) {
         return { end: "ground", seconds: t + left, state: at };
       }
       return { end: "stopped", seconds: t + left, state: rest };
@@ -252,15 +333,16 @@ function burnFrom(
       accelAt(t + dt / 2),
       accelAt(t + dt),
     ]);
-    if (ground !== null && next.r <= ground) {
-      const part = (at.r - ground) / (at.r - next.r);
+    if (ground !== null && next.r <= ground(next.a)) {
+      const part = shareAboveGround(at, next, ground);
       return {
         end: "ground",
         seconds: t + part * dt,
         state: {
-          r: ground,
+          r: at.r + part * (next.r - at.r),
           vr: at.vr + part * (next.vr - at.vr),
           vt: at.vt + part * (next.vt - at.vt),
+          a: at.a + part * (next.a - at.a),
         },
       };
     }
@@ -285,7 +367,7 @@ function burnThrough(
   start: PlaneState,
   mu: number,
   legs: readonly Leg[],
-  ground: number | null,
+  ground: Ground | null,
 ): BurnEnd & { deltaV: number } {
   let last: BurnEnd = { end: "dry", seconds: 0, state: start };
   let seconds = 0;
@@ -346,8 +428,13 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
     Math.sqrt(Math.max(0, surf * surf - vDown * vDown)),
   );
 
-  const ground = r - h;
-  const start: PlaneState = { r, vr: -vDown, vt: horizontal ?? 0 };
+  const start: PlaneState = { r, vr: -vDown, vt: horizontal ?? 0, a: 0 };
+  const ground = groundOf(
+    r - h,
+    bodyRadius,
+    inp.terrainAhead,
+    (start.vt * bodyRadius) / r,
+  );
   // The fall over flat ground under the gravity here, which only sets how finely the coast is sampled.
   const roughFall = (-vDown + Math.sqrt(vDown * vDown + 2 * g * h)) / g;
   const coast = coastFrom(start, mu, ground, roughFall);
@@ -356,7 +443,7 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   const speedAtImpact =
     coast.impactIn === null
       ? null
-      : finiteOrNull(speedAtGround(start, mu, ground));
+      : finiteOrNull(speedAtGround(start, mu, coast.impactRadius));
 
   const aMax = deriveMaxAccel(inp.availableThrust, inp.totalMass);
 
@@ -440,23 +527,41 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
     if (now.end === "unresolved") return null;
     // Fuel gone and still moving: the rest is a fall, if it comes down at all.
     const rest = coastFrom(now.state, mu, ground, roughFall);
-    return rest.impactIn === null ? null : speedAtGround(now.state, mu, ground);
+    return rest.impactIn === null
+      ? null
+      : speedAtGround(now.state, mu, rest.impactRadius);
   })();
 
   const stopsFrom = (seconds: number) =>
     burnThrough(onCoast(coast, mu, seconds), mu, beyondFuel, ground);
-  // The latest ignition that still stops above the ground, by halving the coast between a burn that does and one that does not.
+  /*
+   * The ignition up to which every burn stops above the ground. Over uneven
+   * ground a later burn can stop where an earlier one meets a ridge, so with
+   * terrain given the coast is walked from now to the first burn that does
+   * not stop, and the ignition is found by halving between that one and the
+   * one before it.
+   */
   const ignition = ((): { in: number; altitude: number } | null => {
     if (coast.impactIn === null) return null;
     if (stopsFrom(0).end !== "stopped") return { in: 0, altitude: h };
     let stops = 0;
     let hits = coast.impactIn;
+    const walked = inp.terrainAhead === undefined ? 1 : IGNITION_SCAN;
+    for (let i = 1; i < walked; i++) {
+      const at = (coast.impactIn * i) / IGNITION_SCAN;
+      if (stopsFrom(at).end !== "stopped") {
+        hits = at;
+        break;
+      }
+      stops = at;
+    }
     for (let i = 0; i < IGNITION_HALVINGS; i++) {
       const mid = (stops + hits) / 2;
       if (stopsFrom(mid).end === "stopped") stops = mid;
       else hits = mid;
     }
-    return { in: stops, altitude: onCoast(coast, mu, stops).r - ground };
+    const at = onCoast(coast, mu, stops);
+    return { in: stops, altitude: at.r - ground(at.a) };
   })();
 
   // Priced with the ground out of the way, so a burn begun too late still has a duration and a delta-v.

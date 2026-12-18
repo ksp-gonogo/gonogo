@@ -42,6 +42,7 @@ import {
 import { greatCircle } from "./geo";
 import { isGroundedSituation } from "./grounded";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
+import { terrainAheadOf } from "./terrainAhead";
 import { widenTrendDomain } from "./trendDomain";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
 
@@ -199,7 +200,7 @@ export function useLandingModel(): LandingModel {
 
   const isDated = (r: { state: ReadingState }): boolean => r.state === "held";
   /**
-   * The gate on the instruction half: no input the burn solve rests on may be dated. That is the flight, the lowest-point height, the orbit's mu and the propulsion; the landing prediction feeds the site and the plots, not the burn.
+   * The gate on the instruction half: no input the burn solve rests on may be dated. That is the flight, the lowest-point height, the orbit's mu and the propulsion; the landing prediction's ground strip shapes the burn only while it is current, and the burn is solved over level ground without it.
    * A never-arrived input does not refuse, since `solveSuicideBurn` already answers "not-descending" when it lacks data.
    */
   const mayInstruct = ![
@@ -259,6 +260,18 @@ export function useLandingModel(): LandingModel {
     mu: orbit?.mu?.magnitude,
     bodyRadius: body?.radius,
     ...burnInputs,
+    terrainAhead: terrainAheadOf({
+      trackDistances: landing?.groundTrackDistances,
+      trackElevations: landing?.groundTrackElevations,
+      altitudeAsl: flight?.altitudeAsl,
+      altitudeTerrain: flight?.altitudeTerrain,
+      // A strip that has stopped updating describes ground the craft may have left, so only a current one is used.
+      secondsSinceTrack:
+        flightReading.state === "observed" &&
+        landingReading.state === "observed"
+          ? flightReading.atUt.minus(landingReading.atUt).in("s").valueOf()
+          : undefined,
+    }),
   });
   // The craft's speeds still stand in orbit; every figure about reaching the surface does not.
   const solution: LandingSolution = inOrbit
