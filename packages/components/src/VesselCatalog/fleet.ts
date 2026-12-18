@@ -74,6 +74,24 @@ export interface FleetVessel {
   crew: CatalogCrew | null;
 }
 
+/**
+ * The link a centre has to a craft, as the craft's catalog entry carries it.
+ * A craft the centre is out of contact with, and one that reports no link home,
+ * has none, whatever control its crew or probe core gives it. Otherwise the
+ * link is graded by the control it carries.
+ */
+export function catalogCommsLink(
+  entry: Pick<
+    CatalogEntry,
+    "contact" | "commsConnected" | "commsControlSource"
+  >,
+): CommsLink {
+  if (entry.contact != null && entry.contact !== CatalogContact.InContact)
+    return "none";
+  if (entry.commsConnected === false) return "none";
+  return rosterCommsLink(entry.commsControlSource);
+}
+
 function rosterCommsLink(
   source: RosterCommsControlSource | null | undefined,
 ): CommsLink {
@@ -146,11 +164,7 @@ export function useFleet(): {
             v.bodyIndex != null ? (nameByIndex.get(v.bodyIndex) ?? null) : null,
           crewCount: magnitudeOf(v.crewCount),
           crewCapacity: magnitudeOf(v.crewCapacity),
-          // A destroyed craft has no link, whatever it last reported.
-          comms:
-            v.contact === CatalogContact.Gone
-              ? "none"
-              : rosterCommsLink(v.commsControlSource),
+          comms: catalogCommsLink(v),
           crew: v.crew ?? null,
           contact: {
             contact: v.contact,
@@ -177,7 +191,7 @@ export function useFleet(): {
             (v) =>
               isRosterCraft(v.vesselType) && v.contact !== CatalogContact.Gone,
           )
-          .map((v) => rosterCommsLink(v.commsControlSource))
+          .map(catalogCommsLink)
           .filter((link) => link !== "unknown");
         const linked = known.filter(isLinked).length;
         // No craft with a known link has no coverage to state, which is not zero percent.

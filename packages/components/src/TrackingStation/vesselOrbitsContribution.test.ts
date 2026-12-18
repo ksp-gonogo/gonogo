@@ -325,6 +325,19 @@ describe("computeVesselOrbitEntities", () => {
     expect(entities[0].meta?.comms).toBe("unknown");
   });
 
+  it("reports no link for a craft the centre is out of contact with, whatever control it last reported", () => {
+    const entities = computeVesselOrbitEntities(
+      wire([
+        vessel({
+          contact: CatalogContact.Silent,
+          commsControlSource: RosterCommsControlSource.Full,
+        }),
+      ]),
+      bodies(),
+    );
+    expect(entities[0].meta?.comms).toBe("none");
+  });
+
   it("draws every vessel on the roster, not just craft (unlike VesselCatalog's isRosterCraft filter)", () => {
     const entities = computeVesselOrbitEntities(
       wire([

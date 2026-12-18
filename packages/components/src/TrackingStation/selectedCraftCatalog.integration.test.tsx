@@ -116,7 +116,9 @@ describe("TrackingStation: the selected craft's catalog entry", () => {
     const sideBar = await selectSilentSat(container);
 
     expect(within(sideBar).getByText("no contact")).toBeInTheDocument();
-    expect(within(sideBar).getByText("DIRECT")).toBeInTheDocument();
+    // The craft's last report gave full control, which is not a link while the centre cannot hear it.
+    expect(within(sideBar).getByText("NONE")).toBeInTheDocument();
+    expect(within(sideBar).queryByText("DIRECT")).toBeNull();
     expect(within(sideBar).getByText(/as last heard/)).toBeInTheDocument();
     expect(within(sideBar).getAllByText("Crew")).toHaveLength(1);
     await expectNoA11yViolations(container);

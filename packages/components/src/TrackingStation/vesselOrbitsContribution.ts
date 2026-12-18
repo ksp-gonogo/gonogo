@@ -4,7 +4,6 @@ import {
   type CatalogEntry,
   CommsHopKind,
   type CommsNetwork,
-  RosterCommsControlSource,
   Situation,
   type SystemBodies,
   stillTrue,
@@ -14,6 +13,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOf, writeQuantity } from "@ksp-gonogo/ui-kit";
 import { lastValue } from "../shared/drawnFrom";
+import { catalogCommsLink } from "../VesselCatalog/fleet";
 import { edgeEntityId } from "./commsPath";
 import type {
   SystemEntity,
@@ -34,30 +34,6 @@ function bodyNameByIndex(
     if (b.name != null) m.set(b.index, b.name);
   }
   return m;
-}
-
-function commsLabel(
-  source: RosterCommsControlSource | null | undefined,
-): string {
-  switch (source) {
-    case RosterCommsControlSource.Full:
-      return "connected";
-    case RosterCommsControlSource.Partial:
-      return "relay";
-    case RosterCommsControlSource.None:
-      return "none";
-    case RosterCommsControlSource.Unknown:
-    case null:
-    case undefined:
-      return "unknown";
-    default:
-      return unnamedControlSource(source);
-  }
-}
-
-/** Where an unnamed control source lands: `source` is `never`, so a new contract member is a type error, while a newer mod's ordinal still reads as unknown at runtime. */
-function unnamedControlSource(_source: never): string {
-  return "unknown";
 }
 
 function crewLabel(v: CatalogEntry): string {
@@ -132,7 +108,7 @@ function metaFor(
     ...(isOnGround(v) && v.landedAt != null ? { site: v.landedAt } : {}),
     ...(position !== null ? { position } : {}),
     crew: crewLabel(v),
-    comms: commsLabel(v.commsControlSource),
+    comms: catalogCommsLink(v),
   };
 }
 
