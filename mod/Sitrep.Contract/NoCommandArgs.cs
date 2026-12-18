@@ -50,7 +50,7 @@ namespace Sitrep.Contract;
 [SitrepCommand("ksp.toTrackingStation", Delay = DelayRole.TrueNow, Summary = "Leave the flight for the Tracking Station.", AllowMetaVantage = true)]
 [SitrepCommand("ksp.quicksave", Payload = typeof(SaveWritten), Delay = DelayRole.TrueNow, Summary = "Save the flight to the quicksave slot.", AllowMetaVantage = true)]
 [SitrepCommand("ksp.toSpaceCenter", Delay = DelayRole.TrueNow, Summary = "Leave the flight for the Space Center.", AllowMetaVantage = true)]
-[SitrepCommand("ksp.closeFlightResults", Delay = DelayRole.TrueNow, Summary = "Close the game's Flight Results dialog if it is open.", AllowMetaVantage = true)]
+[SitrepCommand("ksp.closeFlightResults", Delay = DelayRole.TrueNow, Summary = "Close the game's Flight Results dialog if it is open.")]
 public class NoCommandArgs
 {
 }

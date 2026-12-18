@@ -45,7 +45,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import styled from "styled-components";
-import { ModalTelemetryBridge } from "../telemetry/ModalTelemetryBridge";
 import type { DashboardItem } from "./Dashboard";
 
 /** A saved layout other than the one on screen, as far as the picker needs it: its name and what is on it. */
@@ -300,22 +299,20 @@ export function ComponentOverlay({
         if (!def.openConfigOnAdd || !def.configComponent) continue;
         const ConfigComp = def.configComponent;
         const modalId = openModal(
-          <ModalTelemetryBridge>
-            <SerialDeviceProvider service={serialService}>
-              {wrapChrome(
-                <ConfigComp
-                  config={item.config ?? def.defaultConfig ?? {}}
-                  onSave={(newConfig: Record<string, unknown>) => {
-                    // Persist the user's freshly-entered config to the item
-                    // that addItems just placed. Without this, the on-add modal
-                    // was cosmetic, the widget reverted to defaultConfig.
-                    updateItemConfig(item.i, newConfig);
-                    closeModal(modalId);
-                  }}
-                />,
-              )}
-            </SerialDeviceProvider>
-          </ModalTelemetryBridge>,
+          <SerialDeviceProvider service={serialService}>
+            {wrapChrome(
+              <ConfigComp
+                config={item.config ?? def.defaultConfig ?? {}}
+                onSave={(newConfig: Record<string, unknown>) => {
+                  // Persist the user's freshly-entered config to the item
+                  // that addItems just placed. Without this, the on-add modal
+                  // was cosmetic, the widget reverted to defaultConfig.
+                  updateItemConfig(item.i, newConfig);
+                  closeModal(modalId);
+                }}
+              />,
+            )}
+          </SerialDeviceProvider>,
           { title: def.name },
         );
       }

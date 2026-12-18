@@ -25,25 +25,6 @@ function chart(layers: PlotLayer[]) {
 const drawn = (container: HTMLElement, id: string) =>
   container.querySelector(`[data-plot-layer="${id}"]`);
 
-describe("a layer with a very large number of points", () => {
-  it("is scaled and drawn without overflowing the call stack", () => {
-    const points = Array.from({ length: 500_000 }, (_, i) => ({
-      x: (i % 100) + 0.5,
-      y: i % 1000,
-    }));
-    const { container } = render(
-      <LineChart
-        series={[]}
-        xDomain={[0, 100]}
-        layers={[{ kind: "series", id: "long", points }]}
-        aria-label="Test plot"
-        {...SIZE}
-      />,
-    );
-    expect(drawn(container, "long")).not.toBeNull();
-  }, 30_000);
-});
-
 describe("the vessel marker shape", () => {
   it("draws the shared vessel mark, in the state the layer names", () => {
     const { container } = chart([

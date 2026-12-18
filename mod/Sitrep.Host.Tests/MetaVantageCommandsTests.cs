@@ -14,7 +14,7 @@ namespace Sitrep.Host.Tests
                 "career.contract.accept", "career.contract.cancel", "career.contract.decline",
                 "career.crew.fire", "career.crew.hire", "career.facility.upgrade",
                 "career.strategy.activate", "career.strategy.deactivate", "career.tech.unlock",
-                "ksp.closeFlightResults", "ksp.quickload", "ksp.quicksave", "ksp.recover", "ksp.recoverVessel", "ksp.revertToEditor", "ksp.revertToLaunch",
+                "ksp.quickload", "ksp.quicksave", "ksp.recover", "ksp.recoverVessel", "ksp.revertToEditor", "ksp.revertToLaunch",
                 "ksp.switchVessel", "ksp.toSpaceCenter", "ksp.toTrackingStation",
                 "mode.declare", "mode.enter", "mode.exit", "mode.setInput",
                 "mode.timeline.pause", "mode.timeline.play", "mode.timeline.seek", "mode.timeline.setRange",

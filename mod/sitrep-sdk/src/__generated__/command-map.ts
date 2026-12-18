@@ -745,7 +745,7 @@ export const GENERATED_COMMAND_RAIL = {
   "host.station.approve": { replies: true, delayed: false },
   "host.station.check": { replies: true, delayed: false },
   "host.station.revoke": { replies: true, delayed: false },
-  "ksp.closeFlightResults": { replies: true, delayed: false, meta: true },
+  "ksp.closeFlightResults": { replies: true, delayed: false },
   "ksp.launch": { replies: true, delayed: false },
   "ksp.launchEditorCraft": { replies: true, delayed: false },
   "ksp.quickload": { replies: true, delayed: false, meta: true },

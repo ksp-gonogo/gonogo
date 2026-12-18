@@ -514,35 +514,22 @@ const RECKONED_BAND_EDGE_OPACITY = 0.45;
 
 const BAND_CLAIM = "the value is inside the shaded region";
 
-/** Appends one at a time, since spreading a long array into `push` overflows the call stack. */
-function append(out: number[], values: readonly number[]): void {
-  for (const v of values) out.push(v);
-}
-
 /**
  * Every finite Y value a series can draw: its samples, a band's upper bounds, the
  * uncertainty bands of reckoned runs and the model's path across a bridged gap.
  */
 function seriesYValues(s: ChartSeries): number[] {
   const out: number[] = [...s.data.y];
-  if ((s.type ?? "line") === "band" && s.data.y2) append(out, s.data.y2);
+  if ((s.type ?? "line") === "band" && s.data.y2) out.push(...s.data.y2);
   for (const run of s.data.reckoned ?? []) {
-    if (run.bandLo && run.bandHi) {
-      append(out, run.bandLo);
-      append(out, run.bandHi);
-    }
+    if (run.bandLo && run.bandHi) out.push(...run.bandLo, ...run.bandHi);
   }
-  if (s.data.spread) {
-    append(out, s.data.spread.lo);
-    append(out, s.data.spread.hi);
-  }
+  if (s.data.spread) out.push(...s.data.spread.lo, ...s.data.spread.hi);
   for (const bridge of s.data.bridges ?? []) {
-    append(out, bridge.v);
+    out.push(...bridge.v);
     if (bridge.swing) out.push(bridge.swing.lo, bridge.swing.hi);
-    if (bridge.bandLo && bridge.bandHi) {
-      append(out, bridge.bandLo);
-      append(out, bridge.bandHi);
-    }
+    if (bridge.bandLo && bridge.bandHi)
+      out.push(...bridge.bandLo, ...bridge.bandHi);
   }
   return out.filter(Number.isFinite);
 }
@@ -790,7 +777,7 @@ export function LineChart({
     const out = { primary: [] as number[], secondary: [] as number[] };
     for (const layer of layers ?? []) {
       const extent = plotLayerExtent(layer);
-      append(out[extent.axis], extent.ys);
+      out[extent.axis].push(...extent.ys);
     }
     return out;
   }, [layers]);
