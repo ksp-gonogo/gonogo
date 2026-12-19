@@ -428,7 +428,12 @@ export function scorePlan(
       FLOWN_COST.has(s.kind) &&
       figureOf(s, live) === undefined,
   );
-  const noNeed = needUnread || unfigured >= 0;
+  const noNeed =
+    needUnread ||
+    unfigured >= 0 ||
+    (!planning &&
+      current !== undefined &&
+      allowanceSpent(plan, progress, live, current));
   const start = needUnread
     ? undefined
     : startingCarry(plan, progress, live, current, planning);
@@ -816,6 +821,29 @@ function stepRemaining(
    */
   const spent = atLaunch.minus(live.dvVacuum).max(0);
   return through.minus(spent).max(0).min(own);
+}
+
+/**
+ * Whether the Δv spent since lift-off has used up everything the steps through
+ * this one were given while the step is still to finish, with no burn in the
+ * game or from the craft's path to count instead. What the step still needs is
+ * then not known: it is not nothing, since the step has not ended.
+ */
+function allowanceSpent(
+  plan: FlightPlan,
+  progress: PlanProgress,
+  live: PlanLive,
+  index: number,
+): boolean {
+  const step = plan.steps[index];
+  if (!step?.needsDv?.isPositive() || burnAhead(step, live) !== undefined)
+    return false;
+  const atLaunch = progress.vacuumDvAtLaunch;
+  if (atLaunch === undefined || live.dvVacuum === undefined) return false;
+  const through = plan.steps
+    .slice(0, index + 1)
+    .reduce((sum, s) => sum.plus(s.needsDv ?? ZERO), ZERO);
+  return !through.minus(atLaunch.minus(live.dvVacuum).max(0)).isPositive();
 }
 
 /**

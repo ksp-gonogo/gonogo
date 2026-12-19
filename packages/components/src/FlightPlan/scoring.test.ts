@@ -1028,3 +1028,49 @@ describe("stepReached", () => {
     expect(scored.steps[2]?.status.kind).toBe("unscored");
   });
 });
+
+describe("scorePlan with Reach orbit unmet on a path that never gets there", () => {
+  const ascent: FlightPlan = {
+    id: "ascent",
+    name: "Ascent",
+    reserve: 0.1,
+    steps: [
+      {
+        id: "s1",
+        kind: "launch",
+        inputs: { heading: value("°", 90) },
+        needsDv: value("m/s", 2_000),
+      },
+      {
+        id: "s2",
+        kind: "reach-orbit",
+        inputs: { body: "Kerbin", periapsis: value("m", 80_000) },
+        needsDv: value("m/s", 1_251),
+      },
+    ],
+  };
+  /* Launched with 4,620 m/s, 1,067 left: a tumbling burn spent more than the plan allowed. */
+  const suborbital = live({
+    apoapsis: 94_000,
+    periapsis: -425_000,
+    dvLeft: 1_067,
+  });
+  const flown = progressAt(4_620);
+
+  it("has no need, margin or reserve, since the step has not ended and its burn cannot be worked out", () => {
+    const scored = scorePlan(ascent, suborbital, flown);
+    expect(scored.steps[1]?.status.kind).toBe("current");
+    expect(scored.need).toBeUndefined();
+    expect(scored.margin).toBeUndefined();
+    expect(scored.reserve).toBeUndefined();
+  });
+
+  it("counts the burn to the orbit once the path gets above the air", () => {
+    const withBurn = scorePlan(
+      ascent,
+      { ...suborbital, reachBurns: burning(750) },
+      flown,
+    );
+    expect(withBurn.need?.equals(750)).toBe(true);
+  });
+});

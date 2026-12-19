@@ -244,6 +244,13 @@ function planWithManual(due: number | undefined) {
 }
 
 interface Scene {
+  /** Seconds to the craft's next apoapsis and periapsis; with these the orbit says where the craft is on it. */
+  timeToAp?: number;
+  timeToPe?: number;
+  /** Keeps only the scene plan's first steps. */
+  firstSteps?: number;
+  /** Flies the hop's moments over the scene's own plan instead of the short hop's. */
+  onPlan?: boolean;
   /** Flies the short hop's plan through these moments in turn, from the pad: each a height, the craft's stage number, the Δv it has left and whether it is on the ground. */
   hop?: readonly {
     t: number;
@@ -503,6 +510,9 @@ function emitCraft(
       meanAnomalyAtEpoch: 0,
       epoch: LAUNCH_UT + s.t,
       mu: 3.5316e12,
+      ...(s.timeToAp === undefined
+        ? {}
+        : { timeToAp: s.timeToAp, timeToPe: s.timeToPe }),
       horizon: { kind: 1, trajectoryKind: 1 },
     });
   }
@@ -680,14 +690,22 @@ async function render(scene: Scene): Promise<void> {
   if (detent) localStorage.setItem("gonogo.modePane.detent", detent);
   const plan = scene.duna
     ? DUNA_PLAN
-    : scene.hop
+    : scene.hop && !scene.onPlan
       ? HOP_PLAN
       : scene.transferNode
         ? TRANSFER_PLAN
         : scene.manual === undefined
           ? PLAN
           : planWithManual(scene.manual === null ? undefined : scene.manual);
-  localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
+  const shown = scene.firstSteps
+    ? {
+        ...plan,
+        steps: plan.steps
+          .slice(0, scene.firstSteps)
+          .map((step) => ("needsDv" in step ? { ...step, flown: true } : step)),
+      }
+    : plan;
+  localStorage.setItem("gonogo.flightPlans", JSON.stringify([shown]));
   localStorage.setItem(
     "gonogo.flightPlans.applied",
     JSON.stringify({
