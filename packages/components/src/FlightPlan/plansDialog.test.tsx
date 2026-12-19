@@ -18,7 +18,6 @@ import {
   readFlightPlanSet,
   resetPlanStoreCache,
   savePlan,
-  sendPlan,
   setRemoteFlightPlans,
   updatePlan,
 } from "./planStore";
@@ -105,7 +104,10 @@ beforeEach(() => {
   setRemoteFlightPlans(undefined);
 });
 
-describe.each(["pane"] as const)("the Plans dialog on the %s", (view) => {
+describe.each([
+  "pane",
+  "widget",
+] as const)("the Plans dialog on the %s", (view) => {
   it("heads the plan with its name as a title and lists every plan with its step count, the craft's marked", async () => {
     savePlan(planNamed("orbit", "Orbit", 2));
     savePlan(planNamed("hop", "Hop", 1));
@@ -319,7 +321,10 @@ describe.each(["pane"] as const)("the Plans dialog on the %s", (view) => {
   });
 });
 
-describe.each(["pane"] as const)("sending the plan on the %s", (view) => {
+describe.each([
+  "pane",
+  "widget",
+] as const)("sending the plan on the %s", (view) => {
   it("shows On craft while the craft has the plan, and Send changes once it differs", async () => {
     savePlan(planNamed("orbit", "Orbit", 2));
     applyHere("v1", "orbit");
@@ -363,67 +368,6 @@ describe.each(["pane"] as const)("sending the plan on the %s", (view) => {
     applyHere("v1", "orbit");
     const { container } = inFlight(view);
     await screen.findByText("On craft");
-    await expectNoA11yViolations(container);
-    await act(async () => {});
-  });
-});
-
-describe("the widget head", () => {
-  const noControls = () => {
-    for (const name of [
-      "Plans",
-      "New plan",
-      "Duplicate plan",
-      "Delete plan",
-      "Send changes",
-      "Orbit",
-    ])
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(screen.queryByLabelText("Plan name")).toBeNull();
-  };
-
-  it("shows the plan name as plain text with no buttons in the editor", async () => {
-    savePlan(planNamed("orbit", "Orbit", 2));
-    applyHere(EDITOR_CRAFT, "orbit");
-    inEditor("widget");
-    expect(await screen.findByText("Orbit")).toBeVisible();
-    expect(screen.getByText("Goes with the craft at launch")).toBeVisible();
-    noControls();
-    await act(async () => {});
-  });
-
-  it("marks the plan On craft while the craft has it, and Changes not sent once it differs", async () => {
-    savePlan(planNamed("orbit", "Orbit", 2));
-    applyHere("v1", "orbit");
-    inFlight("widget");
-    expect(await screen.findByText("Orbit")).toBeVisible();
-    expect(await screen.findByText("On craft")).toBeVisible();
-    noControls();
-    act(() => updatePlan("orbit", (p) => ({ ...p, steps: p.steps.slice(1) })));
-    expect(await screen.findByText("Changes not sent")).toBeVisible();
-    expect(screen.queryByText("On craft")).toBeNull();
-    noControls();
-    await act(async () => {});
-  });
-
-  it("says On craft again once the changes are sent", async () => {
-    savePlan(planNamed("orbit", "Orbit", 2));
-    applyHere("v1", "orbit");
-    inFlight("widget");
-    await screen.findByText("On craft");
-    act(() => updatePlan("orbit", (p) => ({ ...p, steps: p.steps.slice(1) })));
-    await screen.findByText("Changes not sent");
-    act(() => sendPlan({ save: SAVE, craft: "v1" }));
-    expect(await screen.findByText("On craft")).toBeVisible();
-    expect(screen.queryByText("Changes not sent")).toBeNull();
-    await act(async () => {});
-  });
-
-  it("has no accessibility violations", async () => {
-    savePlan(planNamed("orbit", "Orbit", 2));
-    applyHere("v1", "orbit");
-    const { container } = inFlight("widget");
-    await screen.findByText("Orbit");
     await expectNoA11yViolations(container);
     await act(async () => {});
   });

@@ -302,25 +302,20 @@ function PlanTitle({
  * is enabled only while the craft's copy differs from the plan; while it
  * matches, an "On craft" badge says so. Before launch there is no send, and a
  * line below says the plan goes with the craft at launch. Without a plan the
- * row holds the switch and new buttons alone. With `titleOnly` the name is plain
- * text beside a badge saying whether the craft has the plan, and the row of
- * buttons is left out while a plan is shown. Used at the head of the Planning
- * pane, and with `titleOnly` at the head of the Flight Plan widget.
+ * row holds the switch and new buttons alone. Used at the head of the Flight
+ * Plan widget and of the Planning pane.
  */
 export function PlanHeader({
   plan,
   planning,
   hangar,
   launched,
-  titleOnly = false,
 }: {
   plan: FlightPlan | undefined;
   /** Whether the craft is being built, in the editor, rather than flying. */
   planning: boolean;
   hangar: boolean;
   launched: boolean;
-  /** Show a shown plan's name as plain text with no buttons. */
-  titleOnly?: boolean;
 }) {
   const craft = useCraftKey();
   const applied = useCraftPlanId();
@@ -344,31 +339,6 @@ export function PlanHeader({
       { title: "Delete plan" },
     );
   };
-  if (titleOnly && plan) {
-    return (
-      <Stack gap="related-dense">
-        <Inline gap="related-compact" wrap>
-          <Text>{plan.name}</Text>
-          {ofCraft && !planning ? (
-            differs ? (
-              <Badge size="sm" tone="warn">
-                Changes not sent
-              </Badge>
-            ) : (
-              <Badge size="sm" tone="go">
-                On craft
-              </Badge>
-            )
-          ) : null}
-        </Inline>
-        {ofCraft && planning ? (
-          <Text size="sm" level="muted">
-            Goes with the craft at launch
-          </Text>
-        ) : null}
-      </Stack>
-    );
-  }
   return (
     <Stack gap="related-dense">
       <Cluster justify="start" align="start" wrap>
