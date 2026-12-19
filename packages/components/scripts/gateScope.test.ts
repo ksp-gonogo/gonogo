@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { listAppWidgets } from "./appWidgets";
 import { scopeWidgets, shardFlag, sliceShard, widgetFlag } from "./gateScope";
 import { listUplinkWidgets } from "./uplinkWidgets";
 import type { WidgetRenderConfig } from "./widgetRenderHarness";
@@ -137,11 +136,7 @@ describe("sliceShard over the visual gate's real widget list", () => {
   const SHARDS = 4;
 
   it("puts every render config in exactly one of the shards", async () => {
-    const all = [
-      ...listWidgets(),
-      ...(await listUplinkWidgets()),
-      ...(await listAppWidgets()),
-    ];
+    const all = [...listWidgets(), ...(await listUplinkWidgets())];
     expect(all.length).toBeGreaterThan(SHARDS);
     const slices = Array.from({ length: SHARDS }, (_, i) =>
       sliceShard(all, { index: i + 1, count: SHARDS }),

@@ -30,7 +30,6 @@
 import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { listAppWidgets } from "./appWidgets";
 import { diffRatio, writeDiff } from "./crossBrowserComposite";
 import { type Shard, shardFlag, sliceShard } from "./gateScope";
 import { orphanBaselineDirs } from "./orphanBaselines";
@@ -93,11 +92,7 @@ async function main(): Promise<void> {
   // drift: and, via this same scoping in update-baselines, never regenerating
   // their baselines. Match by widgetId OR a config's own `label`, so a label
   // still scopes to its single config.
-  const all = [
-    ...listWidgets(),
-    ...(await listUplinkWidgets()),
-    ...(await listAppWidgets()),
-  ];
+  const all = [...listWidgets(), ...(await listUplinkWidgets())];
   const selected = widgetId
     ? all.filter((c) => c.widgetId === widgetId || c.label === widgetId)
     : [...all];

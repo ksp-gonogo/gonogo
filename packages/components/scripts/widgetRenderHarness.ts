@@ -262,13 +262,6 @@ export interface WidgetRenderConfig {
    * covered by default and an exemption has to be written down as one.
    */
   mustBeVisible?: { selector: string; mayScroll?: readonly string[] };
-  /**
-   * Lines of text the dead-text-target audit already reports for this widget,
-   * each as `"text" beside "control"`. A listed line is not an error; any other
-   * is, and a listed line the widget no longer produces is an error too, so the
-   * list only ever shrinks.
-   */
-  knownDeadTextTargets?: readonly string[];
   /** Fail the render when anything in the tile that scrolls or clips holds content wider than itself. */
   mustNotScrollSideways?: boolean;
   /** Fail the render when any element matching this selector hangs off the tile's left or right edge. */
@@ -689,32 +682,6 @@ export async function renderWidgets(
         );
       }
     }
-
-    const knownDead = new Set(
-      configs.flatMap((c) =>
-        (c.knownDeadTextTargets ?? []).map((k) => `${c.widgetId}|${k}`),
-      ),
-    );
-    const seenDead = new Set<string>();
-    const newDead = findings.hitTargets.filter((line) => {
-      const widget = line.slice(0, line.indexOf(" @ "));
-      const dead = line
-        .slice(line.indexOf("): ") + 3)
-        .replace(/ lands on <[^>]*>$/, "");
-      const key = `${widget}|${dead}`;
-      if (!knownDead.has(key)) return true;
-      seenDead.add(key);
-      return false;
-    });
-    const goneDead = [...knownDead].filter((k) => !seenDead.has(k));
-    if (goneDead.length > 0) {
-      throw new Error(
-        `${goneDead.length} knownDeadTextTargets entr(ies) the widget no longer produces:\n  ` +
-          goneDead.join("\n  ") +
-          "\n(Remove them from the config: the list only shrinks.)",
-      );
-    }
-    findings.hitTargets = newDead;
 
     if (findings.hitTargets.length > 0) {
       throw new Error(

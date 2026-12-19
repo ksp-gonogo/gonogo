@@ -79,8 +79,6 @@ import type { ProbePayload, ProbeSeriesSample } from "./payload";
  */
 import "./plantedUplink";
 import "./uplinkClients";
-import "./appScenes";
-import { buildProbeScene } from "./probeScenes";
 
 /*
  * Filled once at module load, as the app's main.tsx does: a body-aware widget
@@ -569,7 +567,6 @@ async function mountInto(
         })
       : undefined;
   state.stream = streamFixture;
-  const scene = buildProbeScene(payload.fixture, streamFixture);
   if (streamFixture && streamBlock?.answers) {
     state.cancelAnswers = installCommandAnswers(
       streamFixture,
@@ -744,10 +741,8 @@ async function mountInto(
     return createElement(PanelBadgesProvider, { badges }, railed);
   };
 
-  const wrapped = (): React.ReactNode => {
-    const tree = scene ? scene.wrap(buildWidgetTree()) : buildWidgetTree();
-    return opts.wrap ? opts.wrap(tree) : tree;
-  };
+  const wrapped = (): React.ReactNode =>
+    opts.wrap ? opts.wrap(buildWidgetTree()) : buildWidgetTree();
 
   if (!payload.gridCell) {
     // A cell left by an earlier render on this page would still be laying the widget out.
@@ -827,8 +822,6 @@ async function mountInto(
       await rafTick();
     }
   }
-
-  if (scene?.afterEmits) await scene.afterEmits(root);
 
   // Two more frames: the first lets React commit the value-driven re-render, the second lets the ResizeObserver-driven dialFit land and re-render.
   await rafTick();
