@@ -1,6 +1,7 @@
 import {
   burnMomentOf,
   CORE_STEPS,
+  claimPlanningSteps,
   registerAugment,
   setPlanningSteps,
   useGameContext,
@@ -180,6 +181,8 @@ export function useAppliedPlan(): {
   const from = planning ? 0 : firstNotDone(steps, score.latched);
   /* The plan applied to the craft is the one its flight is predicted through, in the editor and in planning mode in flight. */
   const predicting = usePlanningActive();
+  const feeding = planning || predicting;
+  useEffect(() => (feeding ? claimPlanningSteps() : undefined), [feeding]);
   useEffect(() => {
     if (planning || predicting)
       setPlanningSteps(

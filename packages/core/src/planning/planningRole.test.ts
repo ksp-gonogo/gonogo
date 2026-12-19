@@ -2,6 +2,7 @@ import { getModeSource, type ModeSourceOutput } from "@ksp-gonogo/sitrep-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyPlanningInput,
+  claimPlanningSteps,
   followPlanning,
   getPlanningShared,
   hostPlanning,
@@ -14,6 +15,8 @@ import {
 } from "./planningRun";
 
 const SHOWN: ModeSourceOutput = { startUt: 5, endUt: 50, samples: [] };
+const MINE = [{ id: "up", kind: "launch", inputs: {} }];
+const THEIRS = [{ id: "boot", kind: "wait", inputs: {} }, ...MINE];
 
 function sourceContext() {
   const published: ModeSourceOutput[] = [];
@@ -73,6 +76,21 @@ describe("which screen flies the planning prediction", () => {
     unfollow();
   });
 
+  it("does not ask for its steps again because the screen flying the plan holds others", () => {
+    const sent: PlanningInput[] = [];
+    const unfollow = followPlanning((input) => sent.push(input));
+    setPlanningSteps(MINE);
+    takePlanningShared({
+      state: { ...getPlanningShared().state, steps: THEIRS },
+      output: SHOWN,
+      resources: undefined,
+      pilotEvents: undefined,
+    });
+    setPlanningSteps(MINE);
+    expect(sent).toEqual([{ kind: "steps", steps: MINE, firstStep: 1 }]);
+    unfollow();
+  });
+
   it("asks again what it last asked when it follows again", () => {
     const first: PlanningInput[] = [];
     followPlanning((input) => first.push(input));
@@ -87,6 +105,18 @@ describe("which screen flies the planning prediction", () => {
     const unhost = hostPlanning();
     applyPlanningInput({ kind: "from", ut: 450 });
     expect(getPlanningShared().state.from).toBe(450);
+    unhost();
+  });
+
+  it("keeps the steps of the hosting page's own Flight Plan over another screen's", () => {
+    const unhost = hostPlanning();
+    const release = claimPlanningSteps();
+    setPlanningSteps(MINE);
+    applyPlanningInput({ kind: "steps", steps: THEIRS, firstStep: 1 });
+    expect(getPlanningShared().state.steps).toEqual(MINE);
+    release();
+    applyPlanningInput({ kind: "steps", steps: THEIRS, firstStep: 1 });
+    expect(getPlanningShared().state.steps).toEqual(THEIRS);
     unhost();
   });
 

@@ -675,10 +675,15 @@ export function followPlanning(
 
 function ask(input: PlanningInput): boolean {
   if (role.kind !== "follow") return false;
-  /* Asked already, and nothing has come back since. */
+  const same = JSON.stringify(asked.get(input.kind)) === JSON.stringify(input);
+  /*
+   * A start or a run is a press, so it is asked again once something has come
+   * back. Steps are restated on every draw, so they are asked only when this
+   * screen's own change: two screens whose steps differ would otherwise take
+   * turns for as long as the prediction is drawn.
+   */
   const again =
-    askedWith.get(input.kind) === state &&
-    JSON.stringify(asked.get(input.kind)) === JSON.stringify(input);
+    same && (input.kind === "steps" || askedWith.get(input.kind) === state);
   asked.set(input.kind, input);
   askedWith.set(input.kind, state);
   if (again) return true;
@@ -709,11 +714,28 @@ export function takePlanningShared(next: PlanningShared | undefined): void {
   showOutput(next?.output);
 }
 
+/* How many of this page's Flight Plans are giving the prediction their own steps. */
+let ownSteps = 0;
+
+/**
+ * Says this page's Flight Plan is giving the prediction its steps, until the
+ * returned function is called. Meanwhile the steps another screen sends are
+ * left aside: every screen derives them from the one shared plan, and taking
+ * each in turn would fly the plan again and again.
+ */
+export function claimPlanningSteps(): () => void {
+  ownSteps += 1;
+  return () => {
+    ownSteps -= 1;
+  };
+}
+
 /** Makes a change another screen asked of the prediction this page flies. */
 export function applyPlanningInput(input: PlanningInput): void {
   if (role.kind === "follow") return;
   switch (input.kind) {
     case "steps":
+      if (ownSteps > 0) return;
       setPlanningSteps(input.steps ?? undefined, input.firstStep);
       return;
     case "from":
@@ -4881,6 +4903,7 @@ export function resetPlanningRun(): void {
   setPlanningPilotEvents(undefined);
   onShow = undefined;
   setRole({ kind: "alone" });
+  ownSteps = 0;
   asked.clear();
   askedWith.clear();
   showOutput(undefined);

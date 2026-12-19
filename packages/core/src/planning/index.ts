@@ -77,6 +77,7 @@ export {
   AERO_WORDS,
   applyPlanningInput,
   type ControlLoss,
+  claimPlanningSteps,
   controlLoss,
   deviceSpans,
   type EngineRefusal,

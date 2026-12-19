@@ -1,5 +1,7 @@
 import {
+  applyPlanningInput,
   DashboardItemContext,
+  hostPlanning,
   planningStepsNow,
   resetPlanningRun,
 } from "@ksp-gonogo/core";
@@ -1029,6 +1031,21 @@ describe("the steps Planning flies while the craft is in flight", () => {
     await act(async () => {});
     expect(planningStepsNow()).toBe(flying);
     act(() => {
+      resetScreenModeForTests();
+      resetPlanningRun();
+    });
+  });
+
+  it("keeps this screen's steps over another screen's, on the screen that flies the prediction", async () => {
+    await planningOn("craft-a");
+    const unhost = hostPlanning();
+    const flying = planningStepsNow();
+    act(() =>
+      applyPlanningInput({ kind: "steps", steps: [extraStep], firstStep: 1 }),
+    );
+    expect(planningStepsNow()).toBe(flying);
+    act(() => {
+      unhost();
       resetScreenModeForTests();
       resetPlanningRun();
     });
