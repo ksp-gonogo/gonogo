@@ -349,3 +349,18 @@ describe("the fixed card against the crosshair readout", () => {
     expect(card.style.visibility).toBe("visible");
   });
 });
+
+describe("a scatter series with a gap", () => {
+  it("draws a dot for each finite sample and none for a gap", () => {
+    const gapped: ChartSeries = {
+      ...flown,
+      data: { x: [0, 10_000, 20_000, 30_000], y: [0, Number.NaN, 900, 2000] },
+    };
+    const { container } = render(chart({ series: [gapped], crosshair: false }));
+    const dots = [...container.querySelectorAll("circle")].filter(
+      (c) => c.getAttribute("r") !== null && c.getAttribute("fill") === "#fa4",
+    );
+    expect(dots.map((c) => c.getAttribute("cy"))).not.toContain("NaN");
+    expect(dots).toHaveLength(3);
+  });
+});

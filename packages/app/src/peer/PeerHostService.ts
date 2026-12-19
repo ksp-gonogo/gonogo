@@ -5,6 +5,7 @@ import {
   modeOnSeat,
   PerfBudget,
   type PlanningInput,
+  type PlanningShareDelta,
   type PlanningShared,
   planningInputFromWire,
   planningShareDelta,
@@ -86,7 +87,7 @@ import {
   stationsSocketUrl,
 } from "./relayAddress";
 import { type RunPatch, runPatch } from "./runPatch";
-import { ShareMeter } from "./ShareMeter";
+import { ShareMeter, shareFailed } from "./ShareMeter";
 import { SentOnChange } from "./sentOnChange";
 import type { StationLink } from "./stationLink";
 import { StationPacer } from "./stationPace";
@@ -2327,6 +2328,18 @@ export class PeerHostService {
     const delta = share ? planningShareDelta(held ?? undefined, share) : null;
     this.sentShare = share;
     if (share && !delta) return;
+    try {
+      await this.sendShareDelta(delta);
+    } catch (error) {
+      /* What the stations hold is no longer known, so the next share goes whole. */
+      this.sentShare = null;
+      shareFailed({ via: "sendLatestShare" }, delta, error);
+    }
+  }
+
+  private async sendShareDelta(
+    delta: PlanningShareDelta | null | undefined,
+  ): Promise<void> {
     const base = this.shareSeq;
     this.shareSeq += 1;
     if (this.connections.size === 0) return;
@@ -2380,43 +2393,55 @@ export class PeerHostService {
     this.shareQueue = this.shareQueue.then(async () => {
       const share = this.sentShare;
       if (!share || !this.connections.has(conn)) return;
-      const seq = this.shareSeq;
       const whole = planningShareDelta(undefined, share);
-      const set = whole?.output ? whole.output.set : undefined;
-      const { frames, ...rest } = set ?? {};
-      const send = (msg: PeerMessage) => conn.send(msg);
-      const held = () => (this.connections.has(conn) ? 1 : 0);
-      let bytes = await this.sendShareMessage(
+      try {
+        await this.sendWholeShare(conn, why, whole);
+      } catch (error) {
+        shareFailed({ via: "sendHeldShare", why }, whole, error);
+      }
+    });
+  }
+
+  private async sendWholeShare(
+    conn: StationLink,
+    why: "joined" | "asked",
+    whole: PlanningShareDelta | undefined,
+  ): Promise<void> {
+    const seq = this.shareSeq;
+    const set = whole?.output ? whole.output.set : undefined;
+    const { frames, ...rest } = set ?? {};
+    const send = (msg: PeerMessage) => conn.send(msg);
+    const held = () => (this.connections.has(conn) ? 1 : 0);
+    let bytes = await this.sendShareMessage(
+      {
+        type: "planning-share",
+        seq,
+        delta: planningToWire(
+          frames && whole ? { ...whole, output: { set: rest } } : whole,
+        ),
+      },
+      send,
+      held,
+      false,
+    );
+    if (frames && this.connections.has(conn))
+      bytes += await this.sendShareMessage(
         {
           type: "planning-share",
           seq,
-          delta: planningToWire(
-            frames && whole ? { ...whole, output: { set: rest } } : whole,
-          ),
+          base: seq,
+          delta: planningToWire({ output: { set: { frames } } }),
         },
         send,
         held,
         false,
       );
-      if (frames && this.connections.has(conn))
-        bytes += await this.sendShareMessage(
-          {
-            type: "planning-share",
-            seq,
-            base: seq,
-            delta: planningToWire({ output: { set: { frames } } }),
-          },
-          send,
-          held,
-          false,
-        );
-      if (bytes > 0)
-        this.shareMeter.record(
-          { via: "sendHeldShare", why },
-          whole ?? null,
-          bytes,
-        );
-    });
+    if (bytes > 0)
+      this.shareMeter.record(
+        { via: "sendHeldShare", why },
+        whole ?? null,
+        bytes,
+      );
   }
 
   /** Sends `plain` packed where this browser can, as itself where it cannot, each piece once the planning run's own budget has room for it. Resolves with the bytes sent, over every recipient. */

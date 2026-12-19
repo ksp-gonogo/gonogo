@@ -604,3 +604,61 @@ describe("a map drawn again with what it was drawn from", () => {
     expect(counts.read - before.read).toBeLessThan(1_000);
   });
 });
+
+describe("a run with a place that is not a number", () => {
+  it("draws its line through the places that are, and no point that is not", () => {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    const run = (longitude: number) => ({
+      weight: 1,
+      landed: false,
+      samples: [
+        { validAt: 1, payload: { latitude: 0, longitude: 10 } },
+        { validAt: 2, payload: { latitude: -1, longitude } },
+        {
+          validAt: 3,
+          payload: { latitude: Number.NaN, longitude: Number.NaN },
+        },
+      ],
+    });
+    const gap = { latitude: Number.NaN, longitude: Number.NaN };
+    const { container } = render(
+      <fixture.Provider>
+        <TelemetryOverlayProvider
+          overlay={{
+            mode: "planning",
+            topics: ["vessel"],
+            client: fixture.client,
+            store: fixture.store,
+            runs: () => [run(20), run(30)],
+            forming: {
+              superseded: false,
+              paths: [
+                {
+                  places: [
+                    { latitude: 0, longitude: -70 },
+                    { latitude: 1, longitude: -65 },
+                    gap,
+                  ],
+                },
+              ],
+            },
+          }}
+        >
+          <TrackAnnotations
+            project={(lat, lon) => ({ x: lon, y: -lat })}
+            period={360}
+          />
+        </TelemetryOverlayProvider>
+      </fixture.Provider>,
+    );
+    fixture.client.subscribe("vessel.identity", () => {});
+    act(() => {
+      emitAt(fixture, KERBIN, [KERBIN], 1);
+      fixture.scrubTo(1);
+    });
+    const lines = [...container.querySelectorAll("[data-track-line]")];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines)
+      expect(line.getAttribute("points")).not.toContain("NaN");
+  });
+});

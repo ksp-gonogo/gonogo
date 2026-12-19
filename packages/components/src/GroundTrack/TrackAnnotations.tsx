@@ -48,10 +48,12 @@ const OLD_LEAVES_AT = 1 / 12;
 const NO_PATH: readonly RunPlace[] = [];
 const NO_RUNS: readonly WeightedRun[] = [];
 
-/* A latitude or longitude read straight off the store or a run, in degrees: a decoded field is a quantity, an undecoded one a bare number of degrees. */
+/* A latitude or longitude read straight off the store or a run, in degrees: a decoded field is a quantity, an undecoded one a bare number of degrees. One that is not finite is no place on the map. */
 function num(v: unknown): number | undefined {
-  if (typeof v === "number") return v;
-  return isValue(v) ? v.in("°").valueOf() : undefined;
+  const degrees = isValue(v) ? v.in("°").valueOf() : v;
+  return typeof degrees === "number" && Number.isFinite(degrees)
+    ? degrees
+    : undefined;
 }
 
 /* One field of a payload that may be anything a run or the store holds. */
@@ -247,11 +249,11 @@ export function TrackAnnotations({
     /* The paths being flown are about the body the prediction starts over, like its finished runs: on another body's map they would land on that body's ground. */
     const flying = (overRunsBody ? (forms ?? []) : []).map((p) => ({
       main: p.main === true,
-      path: p.places.map(({ latitude, longitude }) => ({
-        ut: 0,
-        lat: latitude,
-        lon: longitude,
-      })),
+      path: p.places.flatMap(({ latitude, longitude }) =>
+        Number.isFinite(latitude) && Number.isFinite(longitude)
+          ? [{ ut: 0, lat: latitude, lon: longitude }]
+          : [],
+      ),
     }));
     // Each other run to its end: the craft's own marker is what shows the Timeline's moment.
     const oldRuns = flown(old?.runs ?? NO_RUNS);

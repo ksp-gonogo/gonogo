@@ -1086,10 +1086,13 @@ export function LineChart({
           };
         }
         if (type === "scatter") {
-          const points = s.data.x.map((xv, i) => ({
-            cx: scaleX(xv),
-            cy: scaleY(s.data.y[i]),
-          }));
+          /* A sample that is not finite is a gap in the series, which has no dot. */
+          const points = s.data.x.flatMap((xv, i) => {
+            const yv = s.data.y[i];
+            return Number.isFinite(xv) && Number.isFinite(yv)
+              ? [{ cx: scaleX(xv), cy: scaleY(yv) }]
+              : [];
+          });
           return {
             id: s.id,
             kind: "scatter" as const,

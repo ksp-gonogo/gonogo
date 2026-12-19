@@ -398,6 +398,25 @@ describe("the main screen counts what it sends of the planning run", () => {
     expect(kinds).toHaveLength(2);
     expect(bytes).toBeGreaterThan(0);
   });
+
+  it("sends the next share after one that cannot be written out", async () => {
+    resetPlanningRun();
+    const { host, station } = joinedUp();
+    host.setPlanningShare(getPlanningShared());
+    await settled(host);
+
+    /* A value JSON cannot write stands for a share too large to write out. */
+    const unwritable = [{ t: 0, kind: "note", text: 1n }] as never;
+    host.setPlanningShare({ ...getPlanningShared(), pilotEvents: unwritable });
+    await expect(settled(host)).resolves.toBeUndefined();
+
+    const events = [{ t: 1, kind: "note", text: "after" }] as never;
+    host.setPlanningShare({ ...getPlanningShared(), pilotEvents: events });
+    await settled(host);
+    await waitFor(() =>
+      expect(station.getPlanningShare()?.pilotEvents).toEqual(events),
+    );
+  });
 });
 
 describe("a station plans through the main screen", () => {

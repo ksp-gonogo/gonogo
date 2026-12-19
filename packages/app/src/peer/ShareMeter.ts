@@ -57,6 +57,47 @@ export function shareFields(delta: PlanningShareDelta | null): string {
 }
 
 /**
+ * The characters each part of `delta` takes written out, by name, with
+ * `"unwritable"` for a part that cannot be: the state and output by field,
+ * the runs one by one, and the resources and pilot events whole.
+ */
+export function shareSizes(
+  delta: PlanningShareDelta | null | undefined,
+): Record<string, number | "unwritable"> {
+  const sizes: Record<string, number | "unwritable"> = {};
+  if (!delta) return sizes;
+  const size = (name: string, value: unknown) => {
+    try {
+      sizes[name] = (JSON.stringify(value) ?? "").length;
+    } catch {
+      sizes[name] = "unwritable";
+    }
+  };
+  for (const part of ["state", "output"] as const)
+    for (const [key, value] of Object.entries(delta[part]?.set ?? {}))
+      size(`${part}.${key}`, value);
+  for (const [index, run] of delta.runs?.changed ?? [])
+    size(`runs.${index}`, run);
+  if (delta.runs) size("runs.rest", delta.runs.rest);
+  if (delta.resources !== undefined) size("resources", delta.resources);
+  if (delta.pilotEvents !== undefined) size("pilotEvents", delta.pilotEvents);
+  return sizes;
+}
+
+/** Logs a send of the planning run that failed, with the size of each part of what it carried. */
+export function shareFailed(
+  send: ShareSend,
+  delta: PlanningShareDelta | null | undefined,
+  error: unknown,
+): void {
+  shareLogger.error(
+    "a send of the planning run failed",
+    error instanceof Error ? error : new Error(String(error)),
+    { ...send, fields: shareFields(delta ?? null), sizes: shareSizes(delta) },
+  );
+}
+
+/**
  * Counts what the main screen sends stations of the planning run over a fixed
  * window, and logs one debug line per window while a run is shared or
  * something was sent, so a window in which nothing was sent says so.
