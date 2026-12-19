@@ -142,6 +142,35 @@ describe("ResearchAndDevelopmentComponent", () => {
     );
   });
 
+  it.each([
+    ["list", undefined],
+    ["graph", 24],
+  ])("finds a node by the name of a part it unlocks and counts the matches (%s)", async (_, w) => {
+    const user = userEvent.setup();
+    const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "tt" }}>
+          <ResearchAndDevelopmentComponent config={{}} id="tt" w={w} />
+        </DashboardItemContext.Provider>
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("career.status", careerStatusFrom(SAMPLE_NODES, 100));
+    });
+    await waitFor(() => expect(screen.getByText("Start")).toBeInTheDocument());
+    expect(screen.queryByText("Matches")).toBeNull();
+
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search tech nodes" }),
+      "lv-t45",
+    );
+
+    const stat = screen.getByText("Matches").parentElement as HTMLElement;
+    expect(visibleText(stat)).toContain("1");
+    expect(screen.getByText("Basic Rocketry")).toBeInTheDocument();
+  });
+
   it("filters to Researchable on demand", async () => {
     const user = userEvent.setup();
     const fixture = setupStreamFixture({

@@ -47,8 +47,12 @@ const GRAPH_FRAME: CSSProperties = { flex: 1, minHeight: 0 };
 
 type ListFilter = "all" | "researchable" | "unlocked";
 
+/* Parts are on their own lines so a typed term never matches across two part titles. */
 function searchText(n: TechNode): string {
-  return `${n.title} ${n.id} ${n.description}`;
+  return [
+    `${n.title} ${n.id} ${n.description}`,
+    ...n.parts.map((p) => p.title),
+  ].join("\n");
 }
 
 /**
@@ -60,7 +64,10 @@ function TechStats({
   researchable,
   showScience,
   scienceShown,
+  matches,
 }: Readonly<{
+  /** How many nodes the search finds, or null when nothing is typed or toggled. */
+  matches: number | null;
   unlocked: Value<"count">;
   total: number;
   researchable: number;
@@ -71,7 +78,8 @@ function TechStats({
     <Grid
       role="status"
       aria-live="polite"
-      minColWidth="7rem"
+      // The match count is a fourth tile, which would otherwise wrap and push the tree down as the operator types.
+      minColWidth={matches === null ? "7rem" : "6rem"}
       fit
       align="stretch"
       gap="related-compact"
@@ -80,6 +88,7 @@ function TechStats({
         {writeQuantity(unlocked, { decimals: 0 })}/{total}
       </Stat>
       <Stat label="Researchable">{researchable}</Stat>
+      {matches !== null && <Stat label="Matches">{matches}</Stat>}
       {showScience && (
         <Stat label="Science">
           <Unit value={scienceShown} decimals={0} />
@@ -158,9 +167,10 @@ export function ResearchAndDevelopmentView({
     sciAvailable,
   };
 
-  const stats = (
+  const statsSection = (matches: number) => (
     <Section key="stats" full>
       <TechStats
+        matches={filter.active ? matches : null}
         unlocked={unlocked}
         total={allNodes.length}
         researchable={researchable.size}
@@ -192,7 +202,9 @@ export function ResearchAndDevelopmentView({
           ) : undefined
         }
         sections={[
-          stats,
+          statsSection(
+            allNodes.filter((n) => filter.matches(searchText(n))).length,
+          ),
           <Section key="graph" fill>
             <FramedDisplay style={GRAPH_FRAME}>
               <TechGraph
@@ -254,7 +266,7 @@ export function ResearchAndDevelopmentView({
       }
       panelFilter={filter}
       sections={[
-        stats,
+        statsSection(sorted.length),
         <Section key="nodes" full>
           {sorted.length === 0 ? (
             <EmptyState>No nodes match</EmptyState>
