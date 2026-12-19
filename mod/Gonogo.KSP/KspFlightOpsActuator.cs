@@ -763,8 +763,10 @@ namespace Gonogo.KSP
         /// tests (part count, size, mass, experimental parts, funds, facility,
         /// crew) run and refuse or ask in the game exactly as for a player.
         ///
-        /// <para>A success means the launch was started: a test that needs the
-        /// player's answer (experimental parts) opens KSP's own dialog.</para>
+        /// <para>A test the game offers no way past (part count, size, mass,
+        /// experimental parts, funds, facility) is a refusal of this command.
+        /// Otherwise a success means the launch was started: a test that needs
+        /// the player's answer opens KSP's own dialog.</para>
         /// </summary>
         public CommandResult LaunchEditorCraft(string site)
         {
@@ -784,6 +786,15 @@ namespace Gonogo.KSP
             if (leftover != null)
             {
                 return leftover;
+            }
+
+            // launchVessel answers a failed test with a dialog in the game and
+            // returns nothing, so the tests it cannot get past are asked first
+            var blocked = LaunchPreflight.FirstBlockingRefusal(
+                LaunchPreflight.EditorChecks(editor.ship, EditorDriver.editorFacility, site));
+            if (blocked != null)
+            {
+                return blocked;
             }
 
             editor.launchVessel(site);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gonogo.KSP.Tests.CurrencyDelay;
 using Sitrep.Contract;
 using Xunit;
 
@@ -195,6 +196,41 @@ namespace Gonogo.KSP.Tests.Career
             Assert.Null(LaunchRule.NoControlSourceDetail(hasCrewedCommandModule: false, crewNamed: 0));
         }
 
+        /// <summary>
+        /// A test with no proceed option ends the game's own launch at a dialog,
+        /// so it is the command's refusal. One with a proceed option is the
+        /// player's to answer there, and does not stop a later blocking one.
+        /// </summary>
+        [Fact]
+        public void OnlyATestWithNoWayPastItBlocksALaunchFromTheEditor()
+        {
+            var askable = new LaunchCheck(
+                new FakePreFlightTest(false, "Occupied", "Occupied", proceed: "Recover and launch"),
+                CommandErrorCode.SiteOccupied);
+
+            Assert.Null(LaunchPreflight.FirstBlockingRefusal(new[] { askable }));
+            Assert.Equal(
+                CommandErrorCode.LimitReached,
+                LaunchPreflight.FirstBlockingRefusal(new[]
+                {
+                    askable,
+                    Check(passes: false, CommandErrorCode.LimitReached, "Too heavy"),
+                })!.ErrorCode);
+        }
+
+        [Fact]
+        public void TheEditorLaunchAsksTheBlockingTestsBeforeItEntersTheGame()
+        {
+            var body = CurrencyDelaySourceText.MethodBody(
+                CurrencyDelaySourceText.ReadRelative("KspFlightOpsActuator.cs"),
+                "public CommandResult LaunchEditorCraft(string site)");
+
+            var asked = body.IndexOf("LaunchPreflight.FirstBlockingRefusal(", System.StringComparison.Ordinal);
+            var launched = body.IndexOf("editor.launchVessel(site)", System.StringComparison.Ordinal);
+
+            Assert.True(asked >= 0 && asked < launched);
+        }
+
         private static LaunchCheck Check(
             bool passes,
             RefusalCode code,
@@ -208,8 +244,11 @@ namespace Gonogo.KSP.Tests.Career
             private readonly string _title;
             private readonly string _description;
 
-            public FakePreFlightTest(bool passes, string title, string description)
+            private readonly string? _proceed;
+
+            public FakePreFlightTest(bool passes, string title, string description, string? proceed = null)
             {
+                _proceed = proceed;
                 _passes = passes;
                 _title = title;
                 _description = description;
@@ -218,7 +257,7 @@ namespace Gonogo.KSP.Tests.Career
             public bool Test() => _passes;
             public string GetWarningTitle() => _title;
             public string GetWarningDescription() => _description;
-            public string GetProceedOption() => null!;
+            public string GetProceedOption() => _proceed!;
             public string GetAbortOption() => null!;
         }
 

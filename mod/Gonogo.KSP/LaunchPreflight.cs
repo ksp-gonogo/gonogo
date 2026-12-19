@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Gonogo.KSP.Career;
 using Sitrep.Contract;
 
@@ -118,6 +119,85 @@ namespace Gonogo.KSP
                     : CommandResult.Fail(check.Code, check.Detail ?? Words(check.Test));
             }
             return null;
+        }
+
+        /// <summary>
+        /// The first refusal among the tests that offer no way past them, or
+        /// null when there is none. A test with a proceed option is a question
+        /// for the player at the game's own dialog, so it is not asked here.
+        /// </summary>
+        public static CommandResult? FirstBlockingRefusal(IEnumerable<LaunchCheck> checks) =>
+            FirstRefusal(checks?.Where(Blocks)!);
+
+        private static bool Blocks(LaunchCheck check)
+        {
+            try
+            {
+                return check?.Test != null && check.Test.GetProceedOption() == null;
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// The tests <c>EditorLogic.GetStockPreFlightCheck</c> runs on the
+        /// craft in the editor that need neither the crew manifest nor the
+        /// launch site to be clear, in its order and over its launch sites.
+        /// </summary>
+        public static List<LaunchCheck> EditorChecks(ShipConstruct ship, EditorFacility editorFacility, string site)
+        {
+            var checks = new List<LaunchCheck>();
+            var gameVariables = GameVariables.Instance;
+            var facilities = ScenarioUpgradeableFacilities.Instance;
+            if (ship == null) return checks;
+
+            if (gameVariables != null && facilities != null)
+            {
+                var isVab = editorFacility == EditorFacility.VAB;
+                var editorSCFacility = isVab
+                    ? SpaceCenterFacility.VehicleAssemblyBuilding
+                    : SpaceCenterFacility.SpaceplaneHangar;
+                var editorNorm = ScenarioUpgradeableFacilities.GetFacilityLevel(editorSCFacility);
+                var partLimit = gameVariables.GetPartCountLimit(editorNorm, isVab);
+                Add(checks, () => new LaunchCheck(
+                    new PreFlightTests.CraftWithinPartCountLimit(ship, editorSCFacility, partLimit),
+                    CommandErrorCode.LimitReached,
+                    Breach(editorSCFacility, editorNorm, "partCount", ship.parts.Count, partLimit, Units.Count)));
+
+                var isPad = site == "LaunchPad" || site == "Woomerang_Launch_Site" || site == "Desert_Launch_Site";
+                var isRunway = site == "Runway" || site == "Island_Airfield" || site == "Desert_Airfield";
+                if (isPad || isRunway)
+                {
+                    var siteFacility = isPad ? SpaceCenterFacility.LaunchPad : SpaceCenterFacility.Runway;
+                    var siteNorm = ScenarioUpgradeableFacilities.GetFacilityLevel(siteFacility);
+                    var sizeLimit = gameVariables.GetCraftSizeLimit(siteNorm, isPad);
+                    Add(checks, () => new LaunchCheck(
+                        new PreFlightTests.CraftWithinSizeLimits(ship, siteFacility, sizeLimit),
+                        CommandErrorCode.LimitReached));
+                    var massLimit = gameVariables.GetCraftMassLimit(siteNorm, isPad);
+                    Add(checks, () => new LaunchCheck(
+                        new PreFlightTests.CraftWithinMassLimits(ship, siteFacility, massLimit),
+                        CommandErrorCode.LimitReached,
+                        Breach(siteFacility, siteNorm, "mass", ship.GetTotalMass(), massLimit, Units.Tonnes)));
+                }
+            }
+
+            Add(checks, () => new LaunchCheck(
+                new PreFlightTests.ExperimentalPartsAvailable(ship),
+                CommandErrorCode.NotUnlocked));
+            Add(checks, () => new LaunchCheck(
+                new PreFlightTests.CanAffordLaunchTest(ship, Funding.Instance),
+                CommandErrorCode.InsufficientFunds));
+            if (PSystemSetup.Instance != null && PSystemSetup.Instance.GetSpaceCenterFacility(site) != null)
+            {
+                Add(checks, () => new LaunchCheck(
+                    new PreFlightTests.FacilityOperational(site, site),
+                    CommandErrorCode.FacilityDamaged));
+            }
+
+            return checks;
         }
 
         /// <summary>
