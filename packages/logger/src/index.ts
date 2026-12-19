@@ -337,6 +337,8 @@ export { AxiomConsentController } from "./AxiomConsentController.js";
 export type { AxiomTransportOptions } from "./AxiomTransport.js";
 export { AxiomTransport } from "./AxiomTransport.js";
 export { installGlobalErrorHooks } from "./globalErrors.js";
+export type { LogBudgetLimits } from "./LogBudget.js";
+export { DEFAULT_LOG_BUDGET, LogBudget } from "./LogBudget.js";
 export { LogRingBuffer } from "./ringBuffer.js";
 export { tagRegistry } from "./tags.js";
 export type {

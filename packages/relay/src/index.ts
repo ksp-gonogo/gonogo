@@ -7,6 +7,7 @@ import {
 import Fastify from "fastify";
 import { registerAnalyticsConfigRoutes } from "./analyticsConfig.js";
 import { registerAppOrigins } from "./appOrigins.js";
+import { RELAY_LOG_BUDGET } from "./axiomBudget.js";
 import { registerBootstrapConfigRoutes } from "./bootstrapConfig.js";
 import { loadConfig } from "./config.js";
 import { discoverPublicIp } from "./discoverPublicIp.js";
@@ -35,6 +36,7 @@ const axiomConsent = new AxiomConsentController({
           dataset: process.env.AXIOM_DATASET ?? "gonogo",
           url: process.env.AXIOM_URL,
           orgId: process.env.AXIOM_ORG_ID,
+          budget: RELAY_LOG_BUDGET,
           // Node has no `pagehide`; the SIGINT/SIGTERM shutdown path calls `logger.flushTransports()` instead.
           flushOnPageHide: false,
         })
