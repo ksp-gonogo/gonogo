@@ -50,6 +50,17 @@ describe("the craft through a run", () => {
     expect(stage.endMass).toBeCloseTo(2.3696, 3);
   });
 
+  it("gives one row for a stage whose burn does not lighten the craft, when what it carries is not known", () => {
+    const { craft } = recordedCraft();
+    const live = new LiveCraft(craft);
+    const battery = craft.parts.find((p) =>
+      p.resources.some((r) => r.name === "ElectricCharge"),
+    );
+    live.drain(battery?.id ?? "", "ElectricCharge", Number.NaN);
+    const rows = live.remainingDv(1);
+    expect(rows.map((r) => r.stage)).toEqual([1]);
+  });
+
   it("knows a stage still to fire releases a launch clamp, until that stage is fired", () => {
     const { craft } = recordedCraft();
     const held = {
