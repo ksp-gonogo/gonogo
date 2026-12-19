@@ -156,6 +156,8 @@ export interface SystemDiagramProps {
   > & {
     /** What the Focus vessel button does, when the host has more to do than follow the craft. Absent follows it at the present zoom. */
     focusVessel?: () => void;
+    /** Centres the picture on the system's root body. Absent when it already is. */
+    systemView?: () => void;
   };
 }
 
@@ -936,6 +938,15 @@ export function SystemDiagram({
         >
           Reset view
         </TextButton>
+        {view.systemView && (
+          <TextButton
+            type="button"
+            onClick={view.systemView}
+            style={VIEW_BUTTON}
+          >
+            System view
+          </TextButton>
+        )}
         {placed.vessel && (
           <TextButton
             type="button"
@@ -977,6 +988,9 @@ const VIEW_BUTTONS: CSSProperties = {
   bottom: "8px",
   right: "8px",
   display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "flex-end",
+  maxWidth: "calc(100% - 16px)",
   gap: "var(--gap-related)",
 };
 

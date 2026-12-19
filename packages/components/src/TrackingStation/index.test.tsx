@@ -2,6 +2,7 @@ import { ContributionsProvider, WidgetMetaContext } from "@ksp-gonogo/core";
 import { CatalogContact, Quality } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
@@ -209,6 +210,50 @@ describe("TrackingStationComponent", () => {
       expect(screen.queryByText(/reacquire expected/i)).toBeNull();
       expect(screen.queryByText(/overdue/i)).toBeNull();
     });
+  });
+
+  it("goes out to the system's root body from a planet, and Reset view comes back", async () => {
+    const user = userEvent.setup();
+    render(
+      <fixture.Provider>
+        <TrackingStationComponent config={{}} id="sv" />
+      </fixture.Provider>,
+    );
+    act(() => {
+      const { bodies } = kerbinSystem();
+      fixture.emit("trackingStation.bodies", {
+        bodies: [
+          ...bodies.map((b) => (b.index === 0 ? { ...b, parentIndex: 3 } : b)),
+          {
+            index: 3,
+            name: "Sun",
+            parentIndex: null,
+            radius: 261_600_000,
+            gravParameter: 1.172e18,
+            hasOcean: false,
+            atmosphere: null,
+            orbit: null,
+          },
+        ],
+      });
+      fixture.emit("vessel.identity", {
+        vesselId: "v",
+        name: "Tester",
+        vesselType: 0,
+        situation: 3,
+        parentBodyIndex: 0,
+      });
+    });
+    await screen.findByText(/Frame: Kerbin/);
+
+    await user.click(screen.getByRole("button", { name: "System view" }));
+    expect(await screen.findByText(/Frame: Sun/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "System view" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reset view" }));
+    expect(await screen.findByText(/Frame: Kerbin/)).toBeInTheDocument();
   });
 
   it("waits for body data before rendering anything", () => {

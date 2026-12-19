@@ -925,10 +925,18 @@ function TrackingStationComponent({
     size.w,
     size.h,
   ]);
+  const systemRoot = bodies.find((b) => !b.referenceBody)?.name ?? null;
+  const offRoot = systemRoot !== null && parentName !== systemRoot;
   // Reset view lets go of an anchor as well as the zoom and the centre; Focus vessel also zooms to the craft's orbit.
   const viewControls = useMemo(
     () => ({
       ...panZoom,
+      systemView: offRoot
+        ? () => {
+            setAnchor(systemRoot);
+            panZoom.resetView();
+          }
+        : undefined,
       resetView: () => {
         setAnchor(null);
         panZoom.resetView();
@@ -947,7 +955,7 @@ function TrackingStationComponent({
         }
       },
     }),
-    [panZoom, followZoom],
+    [panZoom, followZoom, offRoot, systemRoot],
   );
   const overlayContext = useMemo(
     () => viewedGeometry(fitGeometry, panZoom.zoom, panZoom.pan),
