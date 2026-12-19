@@ -27,13 +27,6 @@ export const FundsReadout = styled.span`
   margin-left: var(--gap-lead-figure);
 `;
 
-export const FacilityGrid = styled.div<{ $compact: boolean }>`
-  display: grid;
-  grid-template-columns: ${(p) =>
-    p.$compact ? "repeat(2, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))"};
-  gap: var(--gap-related);
-`;
-
 export const FacilityCell = styled.div`
   display: flex;
   flex-direction: column;

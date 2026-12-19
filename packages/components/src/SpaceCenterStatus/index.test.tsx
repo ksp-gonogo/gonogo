@@ -10,7 +10,10 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
-import { visibleText } from "@ksp-gonogo/ui-kit/testing";
+import {
+  expectNoA11yViolations,
+  visibleText,
+} from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ContributionHost } from "../test/contributionHost";
@@ -93,6 +96,19 @@ describe("SpaceCenterStatusComponent", () => {
       await screen.findByLabelText("Launch Pad tier 2 of 3"),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("VAB tier 3 of 3")).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations with an upgrade on offer", async () => {
+    const { container } = renderWidget();
+    act(() => {
+      stream.emit("career.facilities", {
+        facilities: {
+          LaunchPad: { currentTier: 0, maxTier: 2, upgradeFunds: 75000 },
+        },
+      });
+    });
+    await screen.findByRole("button", { name: /Upgrade/ });
+    await expectNoA11yViolations(container);
   });
 
   it("shows the pad-occupied vessel name when on the pad", async () => {

@@ -1,4 +1,5 @@
 import {
+  Badge,
   ComposerBar,
   Console,
   EmptyState,
@@ -30,6 +31,7 @@ export function CommcastComposeView({
   backLabel,
   commitLabel,
   recipients,
+  activeId,
   ready,
   indicator,
   onBack,
@@ -41,6 +43,8 @@ export function CommcastComposeView({
   /** The commit's own verb, since this opens or grows a group rather than transmitting words. */
   commitLabel: string;
   recipients: readonly CommsRecipient[];
+  /** The craft being flown, which its row is marked as. */
+  activeId: RecipientId | undefined;
   /** This screen knows where it stands and what time it is, without which no change can be sent. */
   ready: boolean;
   indicator: ReactNode;
@@ -106,6 +110,11 @@ export function CommcastComposeView({
                       >
                         <Commcast__RowHead>
                           <Commcast__RowName>{r.name}</Commcast__RowName>
+                          {r.id === activeId && (
+                            <Badge tone="info" size="sm">
+                              active flight
+                            </Badge>
+                          )}
                           {/* Still addressable; saying so before it is sent stops an unacknowledged message reading as a fault. */}
                           {!r.staffed && (
                             <Text size="xs" level="faint">

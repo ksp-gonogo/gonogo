@@ -310,6 +310,8 @@ export interface AddressBook {
   nameFor: (id: RecipientId) => string;
   /** Set for an address the roster no longer lists. Unset while the roster is still unknown, so a fresh page load greys nobody. */
   unreachableOf: (id: RecipientId) => Unreachable | undefined;
+  /** The address of the craft being flown; undefined while no vessel is known. */
+  activeId: RecipientId | undefined;
 }
 
 /**
@@ -341,6 +343,7 @@ export function useAddressBook(): AddressBook {
   const unnamed = useRef(new Set<string>());
   return useMemo(
     () => ({
+      activeId: activeVessel?.id,
       nameFor: (id) =>
         entries?.find((e) => e.id === id)?.displayName ??
         remembered.find((e) => e.id === id)?.displayName ??

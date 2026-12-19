@@ -1,6 +1,7 @@
 import {
   type CommandButtonHandle,
   EmptyState,
+  Grid,
   Panel,
   Section,
   Tooltip,
@@ -10,13 +11,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { FacilityGridItem } from "./FacilityCell";
 import { FACILITIES, type FacilityLevels } from "./facilities";
-import {
-  AbsenceLine,
-  Body,
-  FacilityGrid,
-  FundsReadout,
-  PadStatusLine,
-} from "./styles";
+import { AbsenceLine, Body, FundsReadout, PadStatusLine } from "./styles";
 
 export interface SpaceCenterStatusViewProps {
   w: number | undefined;
@@ -46,8 +41,6 @@ export function SpaceCenterStatusView({
   const cols = w ?? 6;
   const rows = h ?? 8;
   const showSubtitle = rows >= 4;
-  // Two columns below width 6, where three would wrap facility names into ribbons.
-  const compactGrid = cols < 6;
   // Below 9 columns the tier lists do not fit a cell; the descriptions stay in the hover tooltip.
   const tierSpecsFit = cols >= 9;
   // A producer emits tier text for every facility or for none, so the whole-grid silence is stated once.
@@ -97,7 +90,13 @@ export function SpaceCenterStatusView({
               <AbsenceLine>No tier detail</AbsenceLine>
             )}
             {answeredFacilities.length > 0 && (
-              <FacilityGrid $compact={compactGrid}>
+              /* A cell no narrower than its upgrade button, and no more than three across. */
+              <Grid
+                minColWidth="max(5.875rem, 30%)"
+                fit
+                gap="related"
+                align="stretch"
+              >
                 {answeredFacilities.map(({ key, label }) => (
                   <FacilityGridItem
                     key={key}
@@ -112,7 +111,7 @@ export function SpaceCenterStatusView({
                     upgradeCmd={upgradeCmd}
                   />
                 ))}
-              </FacilityGrid>
+              </Grid>
             )}
           </Body>
         </Section>

@@ -17,12 +17,13 @@ export const BodyLabel = styled.span`
   letter-spacing: calc(0.05em * var(--tracking-scale));
 `;
 
-/* A fixed height, so a tag appearing or going never moves the map below by a fraction of a pixel. */
+/* One line keeps a fixed minimum, so a tag appearing or going never moves the map below by a fraction of a pixel; what does not fit beside the switch takes further lines. */
 export const ToolbarRow = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--gap-related);
-  height: 24px;
+  min-height: 24px;
 `;
 
 /* The stack of readout rows; `Panel fitToSize` supplies the fill and the centring. */

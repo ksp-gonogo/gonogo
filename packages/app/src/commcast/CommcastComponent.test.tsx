@@ -389,6 +389,31 @@ describe("Commcast, rendered", () => {
     await act(async () => {});
   });
 
+  it("marks the craft being flown among the recipients, and no other", async () => {
+    const log = makeLog();
+    log.setVantage("ksc");
+    const { fixture } = renderOnStream(log, [
+      { id: "vessel:ares", displayName: "Ares 4", active: true },
+      { id: "vessel:relay", displayName: "Relay 1", active: true },
+    ]);
+    act(() => {
+      fixture.emit(
+        "vessel.identity",
+        { vesselId: "ares", name: "Ares 4" },
+        { vantage: "ksc" },
+      );
+      fixture.store.beginFrame();
+    });
+    await userEvent.click(screen.getByRole("button", { name: /New message/ }));
+    expect(screen.getByRole("button", { name: /Ares 4/ })).toHaveTextContent(
+      "active flight",
+    );
+    expect(
+      screen.getByRole("button", { name: /Relay 1/ }),
+    ).not.toHaveTextContent("active flight");
+    await act(async () => {});
+  });
+
   it("leaves a long delay to the strip, with no chip saying the same thing", async () => {
     /*
      * The terminal widget's model, verbatim. Four light-minutes out a countdown

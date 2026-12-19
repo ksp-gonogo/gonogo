@@ -219,6 +219,7 @@ function CommcastComponent({
             title="New message"
             commitLabel="Open"
             recipients={recipients}
+            activeId={book.activeId}
             ready={canChange}
             indicator={indicator}
             onBack={() => setView({ kind: "inbox" })}
@@ -231,6 +232,7 @@ function CommcastComponent({
             backLabel="Thread"
             commitLabel="Add"
             recipients={recipients.filter((r) => !members.includes(r.id))}
+            activeId={book.activeId}
             ready={canChange}
             indicator={indicator}
             onBack={() => openThread(view.groupId, view.with)}
