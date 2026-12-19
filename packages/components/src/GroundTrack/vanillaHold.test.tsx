@@ -11,7 +11,7 @@ describe("VanillaHoldProbe", () => {
       <fixture.Provider>
         <VanillaHoldProbe
           id="fake-base"
-          domain="scansat"
+          domain="mapper"
           onPendingChange={(_, pending) => calls.push(pending)}
         />
       </fixture.Provider>,
@@ -19,7 +19,7 @@ describe("VanillaHoldProbe", () => {
     expect(calls.at(-1)).toBe(true);
 
     act(() => {
-      fixture.emit("scansat.available", true);
+      fixture.emit("mapper.available", true);
     });
     await waitFor(() => expect(calls.at(-1)).toBe(false));
     unmount();
