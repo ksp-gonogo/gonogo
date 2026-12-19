@@ -76,6 +76,8 @@ export const COINCIDENTAL: readonly string[] = [
   "packages/components/src/LaunchDirector#stage",
   "packages/components/src/LaunchDirector#max",
   "packages/components/src/ResearchAndDevelopment#key",
+  // `filter.active ? matches : null`, whether the search box holds anything, not a payload field
+  "packages/components/src/ResearchAndDevelopment#active",
   "packages/components/src/ScienceData#key",
   // `reading.state`
   "packages/components/src/SpaceCenterStatus#state",
