@@ -5,7 +5,13 @@ import {
   registerAugment,
   type VesselTopology,
 } from "@ksp-gonogo/core";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@ksp-gonogo/test-utils";
 import { heldGradeOf } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it } from "vitest";
@@ -100,6 +106,32 @@ describe("VesselSchematic: augment slots (spec §4)", () => {
     // The fixture's part count, the measured canvas size and a positive scale reached the augment.
     expect(visibleText(overlay)).toContain(`${TOPOLOGY.parts.length}|`);
     expect(visibleText(overlay)).toContain("scaled");
+  });
+
+  it("hands the overlay the zoom the operator has given the diagram", async () => {
+    function CameraAugment({ camera }: VesselSchematicOverlayContext) {
+      return (
+        <div data-testid="vessel-schematic-overlay-camera">{camera?.zoom}</div>
+      );
+    }
+    await renderDiagram();
+    act(() => {
+      registerAugment({
+        id: "test-vessel-schematic-overlay-camera",
+        augments: "vessel-schematic.overlay",
+        component: CameraAugment,
+      });
+    });
+
+    const overlay = await screen.findByTestId(
+      "vessel-schematic-overlay-camera",
+    );
+    expect(visibleText(overlay)).toBe("1");
+
+    fireEvent.keyDown(screen.getByLabelText("Ship diagram view"), { key: "+" });
+    await waitFor(() =>
+      expect(Number(visibleText(overlay))).toBeGreaterThan(1),
+    );
   });
 
   it("hands the overlay the parts reading, so it can draw the live part fields held once updates stop", async () => {

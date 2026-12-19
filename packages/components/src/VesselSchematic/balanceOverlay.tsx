@@ -17,6 +17,28 @@ interface Mark {
   colour: string;
 }
 
+/** Where a point the diagram projected, in metres, lands on screen under the operator's zoom and pan. */
+export function diagramPixel(
+  q: { lat: number; axial: number },
+  {
+    width,
+    height,
+    bounds,
+    baseScale,
+    camera = FITTED,
+  }: Pick<
+    VesselSchematicOverlayContext,
+    "width" | "height" | "bounds" | "baseScale" | "camera"
+  >,
+) {
+  const x = width / 2 + (q.lat - bounds.cx) * baseScale;
+  const y = height / 2 - (q.axial - bounds.cy) * baseScale;
+  return {
+    x: x * camera.zoom + camera.panX,
+    y: y * camera.zoom + camera.panY,
+  };
+}
+
 /** Radius of a mark's ball, in pixels. */
 const R = 6;
 /** Radius of the area a mark answers the pointer over, in pixels. */
@@ -27,6 +49,8 @@ const ARROW = 30;
 const HEAD = 6;
 /** Dark edge under every mark and line, so they read on the grey parts and the black ground alike. */
 const HALO = "var(--color-surface-app)";
+
+const FITTED = { zoom: 1, panX: 0, panY: 0 };
 
 const toPoint = (v: readonly number[] | undefined): Point | undefined =>
   v ? { x: v[0], y: v[1], z: v[2] } : undefined;
@@ -88,8 +112,7 @@ function Arrow({
  * mode is on: a ball at each place the editor craft's parts put it, centred
  * on that place, a line from the thrust ball along the engines' exhaust, and
  * one from the lift ball the way the air lifts the craft. Each ball names itself in a hover tip.
- * Drawn in the diagram's fitted frame, so the marks stay with the craft at
- * the zoom the diagram opens at.
+ * The marks follow the diagram's zoom and pan, and keep their own size on screen.
  */
 function PlanningBalanceOverlay({
   width,
@@ -97,6 +120,7 @@ function PlanningBalanceOverlay({
   bounds,
   baseScale,
   project,
+  camera = FITTED,
 }: VesselSchematicOverlayContext) {
   const { mode } = useGameContext();
   const balance = usePlanningBalance();
@@ -131,13 +155,8 @@ function PlanningBalanceOverlay({
     },
   ].flatMap((m) => (m.at ? [{ ...m, at: m.at }] : []));
 
-  const onScreen = (p: Point) => {
-    const q = project(p);
-    return {
-      x: width / 2 + (q.lat - bounds.cx) * baseScale,
-      y: height / 2 - (q.axial - bounds.cy) * baseScale,
-    };
-  };
+  const onScreen = (p: Point) =>
+    diagramPixel(project(p), { width, height, bounds, baseScale, camera });
   /* The line's step on screen, or none for a force pointing at or away from the viewer. */
   const step = (m: Mark, from: { x: number; y: number }) => {
     if (!m.direction) return undefined;
@@ -149,7 +168,7 @@ function PlanningBalanceOverlay({
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const size = Math.hypot(dx, dy);
-    return size < 1e-3 * baseScale
+    return size < 1e-3 * baseScale * camera.zoom
       ? undefined
       : { dx: dx / size, dy: dy / size };
   };

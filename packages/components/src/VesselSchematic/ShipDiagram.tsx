@@ -19,12 +19,12 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type React from "react";
 import type { CSSProperties } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TransferResourceOption } from "./PartActionMenu";
 import { PartTooltip } from "./PartTooltip";
 import { type FieldCommandHandle, PartWindow } from "./PartWindow";
 import { NO_METERS } from "./partMeters";
-import { ShipDiagramSvg } from "./ShipDiagramSvg";
+import { type Camera, ShipDiagramSvg } from "./ShipDiagramSvg";
 import type {
   VesselSchematicPart,
   VesselSchematicPartActionEntry,
@@ -92,6 +92,8 @@ interface Props {
   ) => readonly TransferResourceOption[];
   /** A resource was chosen in a part's menu. */
   onStartTransferPick?: (part: VesselSchematicPart, resource: string) => void;
+  /** A layer drawn over the parts, given the zoom and pan they are drawn at. */
+  overlay?: (camera: Camera) => React.ReactNode;
 }
 
 /** The diagram is too small to hold the rotate control beside the reset one under this width, in px. */
@@ -134,6 +136,7 @@ function ShipDiagramBody({
   onClosedNotice,
   transferResourcesOf,
   onStartTransferPick,
+  overlay,
 }: Readonly<Props>) {
   /* The game offers part actions in flight only, so the editor holds no subscriptions and its window says so. */
   const inEditor = useGameContext().scene === "Editor";
@@ -229,15 +232,15 @@ function ShipDiagramBody({
   });
   const resetView = panZoom.reset;
   // The pan is the diagram point at the middle of the view, and the drawing is moved by a translation in pixels, from the middle of the wrapper.
-  const cam = {
-    zoom: panZoom.camera.zoom,
-    panX:
-      (size.w / 2) * (1 - panZoom.camera.zoom) -
-      panZoom.camera.panX * panZoom.camera.zoom,
-    panY:
-      (size.h / 2) * (1 - panZoom.camera.zoom) -
-      panZoom.camera.panY * panZoom.camera.zoom,
-  };
+  const { zoom, panX, panY } = panZoom.camera;
+  const cam = useMemo(
+    () => ({
+      zoom,
+      panX: (size.w / 2) * (1 - zoom) - panX * zoom,
+      panY: (size.h / 2) * (1 - zoom) - panY * zoom,
+    }),
+    [zoom, panX, panY, size.w, size.h],
+  );
 
   // The parts' handlers keep their identity, so a part that has not changed is not drawn again for them.
   const onPartFocus = useCallback(
@@ -354,6 +357,7 @@ function ShipDiagramBody({
         openClusterId={openClusterId}
         onToggleCluster={setOpenClusterId}
       />
+      {overlay?.(cam)}
 
       {hovered && !openPart && (
         <PartTooltip

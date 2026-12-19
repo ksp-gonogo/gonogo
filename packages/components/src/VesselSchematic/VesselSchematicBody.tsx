@@ -165,15 +165,19 @@ export function vesselSchematicSections({
             onClosedNotice={onClosedNotice}
             transferResourcesOf={transferResourcesOf}
             onStartTransferPick={onStartTransferPick}
+            overlay={
+              overlayContext
+                ? (camera) => (
+                    <div style={OVERLAY_LAYER}>
+                      <AugmentSlot
+                        name="vessel-schematic.overlay"
+                        props={{ ...overlayContext, camera }}
+                      />
+                    </div>
+                  )
+                : undefined
+            }
           />
-          {overlayContext && (
-            <div style={OVERLAY_LAYER}>
-              <AugmentSlot
-                name="vessel-schematic.overlay"
-                props={overlayContext}
-              />
-            </div>
-          )}
         </div>
       </FramedDisplay>
     </Section>,

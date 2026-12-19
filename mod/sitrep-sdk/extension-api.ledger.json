@@ -45325,6 +45325,10 @@
         "note": "Optional space value on UiKitTheme"
       },
       {
+        "key": "sitrep-sdk . VesselSchematicOverlayContext#camera?",
+        "note": "New optional member: the zoom and pan the operator has given the diagram, so an overlay mark can stay on its part"
+      },
+      {
         "key": "sitrep-sdk . VesselSchematicOverlayContext#project?",
         "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
       },
@@ -49067,6 +49071,10 @@
       {
         "key": "sitrep-sdk ./registry ~UiKitTheme#space?",
         "note": "New optional foundation value ~UiKitTheme#space?"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~VesselSchematicOverlayContext#camera?",
+        "note": "New optional member: the zoom and pan the operator has given the diagram, so an overlay mark can stay on its part"
       },
       {
         "key": "sitrep-sdk ./registry ~VesselSchematicOverlayContext#project?",
@@ -53243,6 +53251,10 @@
       {
         "key": "sitrep-sdk ./testing ~Vec3Tuple",
         "note": "Now reached from the testing subpath through the provider path additions"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~VesselSchematicOverlayContext#camera?",
+        "note": "New optional member: the zoom and pan the operator has given the diagram, so an overlay mark can stay on its part"
       },
       {
         "key": "sitrep-sdk ./testing ~VesselSchematicOverlayContext#project?",

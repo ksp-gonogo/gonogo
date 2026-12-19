@@ -303,9 +303,9 @@ export interface VesselSchematicBounds {
  * Project a part at metre position `(lat, axial)` to overlay pixels with
  * `x = width / 2 + (lat - bounds.cx) * baseScale` and
  * `y = height / 2 - (axial - bounds.cy) * baseScale`. This is the diagram before
- * the operator zooms or pans it; the overlay does not follow the live zoom or
- * pan, so a mark placed this way drifts off its part once the operator moves
- * the diagram. Draw what belongs to the whole diagram here, and use the
+ * the operator zooms or pans it. To keep a mark on its part while the operator
+ * moves the diagram, apply `camera` to the result:
+ * `x * camera.zoom + camera.panX` and `y * camera.zoom + camera.panY`. Use the
  * `vessel-schematic.part-meters` contribution for something tied to one part. The slot
  * is not drawn until the vessel has parts.
  * Useful for marking something that belongs to the whole diagram rather than to
@@ -326,6 +326,12 @@ export interface VesselSchematicOverlayContext {
   baseScale: number;
   /** Margin in pixels the diagram leaves around the fitted vessel. */
   padding: number;
+  /**
+   * The zoom and pan the operator has given the diagram, applied to a fitted
+   * pixel position as `position * zoom + pan`. Absent where the diagram cannot
+   * be zoomed or panned.
+   */
+  camera?: { zoom: number; panX: number; panY: number };
   /**
    * Places a point given in the vessel's own frame, in metres, on the diagram:
    * the position across the diagram (`lat`) and along the long axis
