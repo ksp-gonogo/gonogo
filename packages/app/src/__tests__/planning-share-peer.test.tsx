@@ -1,4 +1,11 @@
 import {
+  type FlightPlan,
+  readFlightPlanSet,
+  resetPlanStoreCache,
+  savePlan,
+  savePredictedPlan,
+} from "@ksp-gonogo/components";
+import {
   getPlanningShared,
   type PlanningShared,
   resetPlanningRun,
@@ -26,8 +33,10 @@ import {
   setupStreamFixture,
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
+import { publishFlightPlans } from "../flightPlans/link";
 import { followHostPlanning, PlanningHost } from "../hosting/planningShare";
 import { ModeHost } from "../modes/ModeHost";
 import { ModeLayerProvider } from "../modes/ModeLayerProvider";
@@ -94,6 +103,24 @@ function Tile() {
   );
 }
 
+/* The most times the plan's figures change in one prediction: once for each batch of drawn runs, and once for the run that settles it. */
+const FIGURE_SAVES_A_PREDICTION = 4;
+
+/** Keeps the first stored plan's figures with what the prediction measured, as the Flight Plan does on the main screen. */
+function Figures() {
+  const feasibility = usePlanningFeasibility();
+  useEffect(() => {
+    const plan = readFlightPlanSet().plans[0];
+    if (!plan || !feasibility) return;
+    const measured = [...feasibility.values()]
+      .map((f) => f.met)
+      .reduce((a, b) => a + b, 0);
+    if (measured === plan.reserve) return;
+    savePredictedPlan({ ...plan, reserve: measured });
+  }, [feasibility]);
+  return null;
+}
+
 /** A prediction client that flies in this thread and counts the predictions it is asked to fly. */
 function counted() {
   const client = inThread();
@@ -109,13 +136,18 @@ function counted() {
 function joinedUp() {
   const host = new PeerHostService();
   const station = new PeerClientService();
+  /* How many of each kind of message the station has been sent. */
+  const told = new Map<string, number>();
   const connection: StationLink = {
     peer: "station-a",
     open: true,
     close: () => {},
     on: () => undefined,
-    // biome-ignore lint/complexity/useLiteralKeys: the station's intake is private, and a string key is how a test reaches it
-    send: (message: PeerMessage) => station["handleMessage"](message),
+    send: (message: PeerMessage) => {
+      told.set(message.type, (told.get(message.type) ?? 0) + 1);
+      // biome-ignore lint/complexity/useLiteralKeys: the station's intake is private, and a string key is how a test reaches it
+      station["handleMessage"](message);
+    },
   };
   // biome-ignore lint/complexity/useLiteralKeys: the host's connections are private, and a string key is how a test reaches them
   host["connections"].add(connection);
@@ -130,7 +162,7 @@ function joinedUp() {
       // biome-ignore lint/complexity/useLiteralKeys: the host's intake is private, and a string key is how a test reaches it
       host["handleIncoming"](JSON.parse(JSON.stringify(message)), connection),
   } satisfies StationLink;
-  return { host, station };
+  return { host, station, told };
 }
 
 /**
@@ -255,6 +287,67 @@ describe("the main screen flies the plan's prediction for every seat", () => {
     );
     expect(flights.count).toBe(2);
 
+    view.unmount();
+    host.stop();
+    await act(async () => {});
+  }, 90_000);
+  it("sends a station the settled run and the re-run while it tells it of the plan's figures, each time they change", async () => {
+    resetPlanStoreCache();
+    const fixture = setupStreamFixture({ pinnedUt: PAD_UT + 60 });
+    const { host, station, told } = joinedUp();
+    const unpublish = publishFlightPlans(host);
+    const plan: FlightPlan = { id: "p1", name: "Orbit", reserve: 0, steps: [] };
+    savePlan(plan);
+    const { client, flights } = counted();
+    setPathSource(keplerSource);
+    setPlanningSteps(STEPS);
+    const view = render(
+      <fixture.Provider>
+        <ModeHost relay={host} />
+        <PlanningHost host={host} />
+        <ModeLayerProvider>
+          <Tile />
+          <Figures />
+        </ModeLayerProvider>
+      </fixture.Provider>,
+    );
+    act(() => setPredictionClient(client));
+    await enterEditor(fixture, { dashboard: true });
+    await act(async () => {
+      await client.idle();
+    });
+    await waitFor(
+      () => expect(readyRuns(station.getPlanningShare())).toBe(RUNS),
+      { timeout: 15_000 },
+    );
+    const settled = told.get("flight-plans") ?? 0;
+
+    act(() =>
+      station.sendPlanningInput({ kind: "steps", steps: EAST, firstStep: 1 }),
+    );
+    await waitFor(() => expect(flights.count).toBe(2));
+    await act(async () => {
+      await client.idle();
+    });
+    await waitFor(
+      () => {
+        const held = station.getPlanningShare();
+        expect(firstHeading(held)).toEqual(value("°", 90));
+        expect(readyRuns(held)).toBe(RUNS);
+        expect(held?.output?.frames?.length).toBe(
+          getPlanningShared().output?.frames?.length,
+        );
+      },
+      { timeout: 30_000 },
+    );
+    const sent = told.get("flight-plans") ?? 0;
+    console.info(
+      `[planning-share] flight-plans sent to a station: ${settled} for the first prediction, ${sent} with the re-run`,
+    );
+    /* Each prediction changes the plan's figures a few times as its runs come in, never once per step of its progress. */
+    expect(sent).toBeLessThanOrEqual(2 * FIGURE_SAVES_A_PREDICTION);
+
+    unpublish();
     view.unmount();
     host.stop();
     await act(async () => {});

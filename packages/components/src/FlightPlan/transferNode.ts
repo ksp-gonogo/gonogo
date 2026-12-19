@@ -10,7 +10,7 @@ import { quantityOf } from "./inputs";
 import type { FlightPlan, PlannedTransfer, PlanStep } from "./plan";
 import {
   type PlanCraft,
-  savePlan,
+  savePredictedPlan,
   updatePlan,
   useFlightPlanChangeBlock,
 } from "./planStore";
@@ -131,7 +131,7 @@ export function useTransferBurn(
       ...live,
     };
     if (JSON.stringify(next) === JSON.stringify(plan.plannedTransfer)) return;
-    savePlan({ ...plan, plannedTransfer: next });
+    savePredictedPlan({ ...plan, plannedTransfer: next });
   }, [plan, step, live, craft, outOfDate, flying, blocked, mark]);
   if (!plan || !step) return undefined;
   return live ?? keptTransferBurn(plan, step.id, craft);

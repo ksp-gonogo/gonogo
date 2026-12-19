@@ -521,6 +521,7 @@ export {
   resetPlanStoreCache,
   restorePlan,
   savePlan,
+  savePredictedPlan,
   sendPlan,
   setFlightPlanWriter,
   setRemoteFlightPlans,

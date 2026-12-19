@@ -74,7 +74,7 @@ import {
 import { PlanHeader } from "./planHeader";
 import {
   discardUnreadablePlans,
-  savePlan,
+  savePredictedPlan,
   updatePlan,
   useFlightPlan,
   useFlightPlanChangeBlock,
@@ -149,7 +149,7 @@ export function useAppliedPlan(): {
   useEffect(() => {
     if (!planning || !plan || !runs || outOfDate) return;
     const measured = withFlownCosts(plan.steps, runs);
-    if (measured) savePlan({ ...plan, steps: measured });
+    if (measured) savePredictedPlan({ ...plan, steps: measured });
   }, [planning, plan, runs, outOfDate]);
   const { reachBurns } = score.live;
   /* In flight the prediction starts from now, so it flies the plan from the first step the craft has not done. */

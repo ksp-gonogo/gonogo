@@ -328,6 +328,18 @@ export function savePlan(plan: FlightPlan): void {
   ]);
 }
 
+/**
+ * Saves a plan carrying what the prediction worked out for it, such as the Δv
+ * each step used, on the screen that holds the plans. A joined screen saves
+ * nothing: the main screen keeps its own prediction's figures and tells every
+ * screen, and a joined screen showing an older run would otherwise send back
+ * different figures each time it is told. Used by the Flight Plan section.
+ */
+export function savePredictedPlan(plan: FlightPlan): void {
+  if (joined()) return;
+  savePlan(plan);
+}
+
 /** One edit an operator made to a plan, with the plan as it stood before and as it was left. */
 export interface PlanEdit {
   id: string;
