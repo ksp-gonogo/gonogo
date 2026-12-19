@@ -200,6 +200,9 @@ describe("a station waiting for the main screen's approval", () => {
       ).toBeInTheDocument(),
     );
     expect(screen.queryByText(WAITING)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Switch to pilot" }),
+    ).toBeInTheDocument();
     await act(async () => {});
   });
 });

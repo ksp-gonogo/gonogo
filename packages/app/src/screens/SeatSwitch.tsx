@@ -11,13 +11,14 @@ import { peerHostService } from "../peer/PeerHostService";
 import type { StartSeat } from "./seatChoice";
 
 interface SeatSwitchValue {
-  seat: StartSeat;
+  /** Where this screen sits now: a hosting screen's seat, or a joined station. */
+  seat: StartSeat | "station";
   switchTo: (seat: StartSeat) => void;
 }
 
 const SeatSwitchContext = createContext<SeatSwitchValue | null>(null);
 
-/** Gives the hosting screen's seat switch to the `SeatSwitch` link below it. */
+/** Gives a screen's seat switch to the `SeatSwitch` link below it. */
 export function SeatSwitchProvider({
   seat,
   switchTo,
@@ -38,11 +39,12 @@ function stationsLine(count: number): string {
 }
 
 /**
- * The host screen's link to its other seat, mission control or pilot. It
- * changes where this screen sits and nothing about who hosts, so every joined
- * screen stays connected. Leaving mission control leaves the game with no
- * main screen, so that way asks first and says how many stations are
- * connected. Renders nothing on a screen that does not host.
+ * A screen's link to its other seat. On the host it moves between mission
+ * control and pilot, changing nothing about who hosts, so every joined screen
+ * stays connected; leaving mission control leaves the game with no main
+ * screen, so that way asks first and says how many stations are connected. A
+ * joined station moves to the pilot seat at once. Renders nothing on a screen
+ * with no seat to switch to.
  */
 export function SeatSwitch() {
   const value = useContext(SeatSwitchContext);
@@ -57,6 +59,17 @@ export function SeatSwitch() {
         onClick={() => switchTo("main")}
       >
         <GroundStationIcon />
+      </IconButton>
+    );
+  }
+
+  if (seat === "station") {
+    return (
+      <IconButton
+        aria-label="Switch to pilot"
+        onClick={() => switchTo("pilot")}
+      >
+        <RocketIcon />
       </IconButton>
     );
   }

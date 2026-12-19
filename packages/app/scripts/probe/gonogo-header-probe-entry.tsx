@@ -185,7 +185,14 @@ async function renderScene(scene: Scene): Promise<void> {
           </SeatSwitchProvider>
         </>
       ) : null}
-      {scene.joined ? <PlanFlightButton /> : null}
+      {scene.joined ? (
+        <>
+          <PlanFlightButton />
+          <SeatSwitchProvider seat="station" switchTo={() => {}}>
+            <SeatSwitch />
+          </SeatSwitchProvider>
+        </>
+      ) : null}
       <LayoutHistoryControl dashboard={dashboard} />
       <HelpButton />
     </>

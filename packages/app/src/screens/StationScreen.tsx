@@ -105,6 +105,7 @@ import { UplinkIntegrityBanner } from "../uplinks/UplinkIntegrityBanner";
 import { UplinkLoadFailureScreen } from "../uplinks/UplinkLoadFailureScreen";
 import { useStationBrokers } from "../uplinks/useStationBrokers";
 import { JoinWaiting } from "./JoinWaiting";
+import { SeatSwitch, SeatSwitchProvider } from "./SeatSwitch";
 import { joinPath, leaveGame, normaliseCode, setJoined } from "./seatChoice";
 
 const DEFAULT_CONFIG: DashboardConfig = {
@@ -449,6 +450,20 @@ export function StationScreen({ code }: { code: string }) {
                                         actions={
                                           <>
                                             <PlanFlightButton />
+                                            <SeatSwitchProvider
+                                              seat="station"
+                                              switchTo={() => {
+                                                setJoined({
+                                                  code,
+                                                  seat: "pilot",
+                                                });
+                                                globalThis.location.assign(
+                                                  joinPath(code),
+                                                );
+                                              }}
+                                            >
+                                              <SeatSwitch />
+                                            </SeatSwitchProvider>
                                             <LayoutHistoryControl
                                               dashboard={controller}
                                             />
