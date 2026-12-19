@@ -1,0 +1,127 @@
+{
+  "_stream": {
+    "pinnedUt": 12000000,
+    "emits": [
+      {
+        "channel": "commandCentre.roster",
+        "value": [
+          {
+            "id": "ground:ksc",
+            "displayName": "Kennedy",
+            "active": true,
+            "isHome": true
+          },
+          {
+            "id": "ground:mission-control",
+            "displayName": "Mission Control",
+            "active": true,
+            "isHome": false
+          },
+          {
+            "id": "vessel:ares-4",
+            "displayName": "Ares 4",
+            "active": true,
+            "isHome": false
+          }
+        ],
+        "meta": {
+          "vantage": "ground:ksc",
+          "validAt": 12000000,
+          "deliveredAt": 12000000
+        }
+      },
+      {
+        "channel": "commandCentre.separation",
+        "value": {
+          "pairs": [
+            {
+              "from": "ground:ksc",
+              "to": "ground:ksc",
+              "oneWaySeconds": 0
+            },
+            {
+              "from": "ground:mission-control",
+              "to": "ground:mission-control",
+              "oneWaySeconds": 0
+            },
+            {
+              "from": "vessel:ares-4",
+              "to": "vessel:ares-4",
+              "oneWaySeconds": 0
+            },
+            {
+              "from": "ground:ksc",
+              "to": "ground:mission-control",
+              "oneWaySeconds": 3
+            },
+            {
+              "from": "ground:mission-control",
+              "to": "ground:ksc",
+              "oneWaySeconds": 3
+            },
+            {
+              "from": "ground:ksc",
+              "to": "vessel:ares-4",
+              "oneWaySeconds": 240
+            },
+            {
+              "from": "vessel:ares-4",
+              "to": "ground:ksc",
+              "oneWaySeconds": 240
+            },
+            {
+              "from": "ground:mission-control",
+              "to": "vessel:ares-4",
+              "oneWaySeconds": 240
+            },
+            {
+              "from": "vessel:ares-4",
+              "to": "ground:mission-control",
+              "oneWaySeconds": 240
+            }
+          ]
+        },
+        "meta": {
+          "vantage": "ground:ksc",
+          "validAt": 12000000,
+          "deliveredAt": 12000000
+        }
+      },
+      {
+        "channel": "comms.delay",
+        "value": {
+          "oneWaySeconds": 0
+        },
+        "meta": {
+          "vantage": "ground:ksc",
+          "validAt": 12000000,
+          "deliveredAt": 12000000
+        }
+      }
+    ]
+  },
+  "_scene": {
+    "kind": "commcast",
+    "ut": 12000000,
+    "vantage": "ground:ksc",
+    "stationName": "Flight Director",
+    "seat": "main",
+    "radioFrom": {
+      "id": "vessel:ares-4",
+      "name": "Jeb",
+      "seat": "pilot"
+    },
+    "inbox": [
+      {
+        "id": "r1",
+        "from": "vessel:ares-4",
+        "to": ["ground:ksc"],
+        "authorName": "Jeb",
+        "authorSeat": "pilot",
+        "body": "Standing by",
+        "sentAt": -900,
+        "separationSeconds": 240
+      }
+    ]
+  }
+}

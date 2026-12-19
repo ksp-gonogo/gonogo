@@ -9,6 +9,7 @@
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { makeTempDir } from "../../../scripts/temp-dir.mjs";
+import { listAppWidgets } from "./appWidgets";
 import { listUplinkWidgets } from "./uplinkWidgets";
 import { renderWidgets } from "./widgetRenderHarness";
 import { listWidgets } from "./widgets";
@@ -39,9 +40,11 @@ async function main(): Promise<void> {
     );
     process.exit(2);
   }
-  const configs = [...listWidgets(), ...(await listUplinkWidgets())].filter(
-    (c) => c.widgetId === widgetId || c.label === widgetId,
-  );
+  const configs = [
+    ...listWidgets(),
+    ...(await listUplinkWidgets()),
+    ...(await listAppWidgets()),
+  ].filter((c) => c.widgetId === widgetId || c.label === widgetId);
   if (configs.length === 0) {
     console.error(`Unknown widget id: ${widgetId}`);
     process.exit(2);
