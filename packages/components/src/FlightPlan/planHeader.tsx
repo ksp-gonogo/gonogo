@@ -2,6 +2,7 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
   Button,
+  Cluster,
   DeleteIcon,
   EmptyState,
   IconButton,
@@ -340,68 +341,75 @@ export function PlanHeader({
   };
   return (
     <Stack gap="related-dense">
-      <Inline gap="related-compact" wrap>
+      <Cluster justify="start" align="start" wrap>
         {plan ? <PlanTitle plan={plan} locked={block} /> : null}
-        <IconButton aria-label="Plans" onClick={openPlans}>
-          <MenuIcon />
-        </IconButton>
-        <IconButton
-          aria-label="New plan"
-          disabled={needsCraft !== undefined}
-          disabledReason={needsCraft}
-          onClick={() =>
-            openPlan(
-              craft,
-              starterPlan(unusedPlanId(plans.length + 1), hangar, launched),
-            )
-          }
+        <Cluster
+          justify="end"
+          gap="related-compact"
+          wrap
+          style={{ marginLeft: "auto" }}
         >
-          <PlusIcon />
-        </IconButton>
-        {plan ? (
-          <>
-            <IconButton
-              aria-label="Duplicate plan"
-              disabled={needsCraft !== undefined}
-              disabledReason={needsCraft}
-              onClick={() =>
-                openPlan(craft, {
-                  ...plan,
-                  id: unusedPlanId(plans.length + 1),
-                  name: `${plan.name} copy`,
-                })
-              }
-            >
-              <LayersIcon />
-            </IconButton>
-            <IconButton
-              aria-label="Delete plan"
-              disabled={block !== undefined}
-              disabledReason={block}
-              onClick={askDelete}
-            >
-              <DeleteIcon />
-            </IconButton>
-          </>
-        ) : null}
-        {ofCraft && !planning ? (
-          <>
-            <IconButton
-              aria-label="Send changes"
-              disabled={!differs || block !== undefined}
-              disabledReason={block ?? CRAFT_HAS_THIS_PLAN}
-              onClick={() => craft && sendPlan(craft)}
-            >
-              <SendIcon />
-            </IconButton>
-            {differs ? null : (
-              <Badge size="sm" tone="go">
-                On craft
-              </Badge>
-            )}
-          </>
-        ) : null}
-      </Inline>
+          <IconButton aria-label="Plans" onClick={openPlans}>
+            <MenuIcon />
+          </IconButton>
+          <IconButton
+            aria-label="New plan"
+            disabled={needsCraft !== undefined}
+            disabledReason={needsCraft}
+            onClick={() =>
+              openPlan(
+                craft,
+                starterPlan(unusedPlanId(plans.length + 1), hangar, launched),
+              )
+            }
+          >
+            <PlusIcon />
+          </IconButton>
+          {plan ? (
+            <>
+              <IconButton
+                aria-label="Duplicate plan"
+                disabled={needsCraft !== undefined}
+                disabledReason={needsCraft}
+                onClick={() =>
+                  openPlan(craft, {
+                    ...plan,
+                    id: unusedPlanId(plans.length + 1),
+                    name: `${plan.name} copy`,
+                  })
+                }
+              >
+                <LayersIcon />
+              </IconButton>
+              <IconButton
+                aria-label="Delete plan"
+                disabled={block !== undefined}
+                disabledReason={block}
+                onClick={askDelete}
+              >
+                <DeleteIcon />
+              </IconButton>
+            </>
+          ) : null}
+          {ofCraft && !planning ? (
+            <>
+              <IconButton
+                aria-label="Send changes"
+                disabled={!differs || block !== undefined}
+                disabledReason={block ?? CRAFT_HAS_THIS_PLAN}
+                onClick={() => craft && sendPlan(craft)}
+              >
+                <SendIcon />
+              </IconButton>
+              {differs ? null : (
+                <Badge size="sm" tone="go">
+                  On craft
+                </Badge>
+              )}
+            </>
+          ) : null}
+        </Cluster>
+      </Cluster>
       {ofCraft && planning ? (
         <Text size="sm" level="muted">
           Goes with the craft at launch
