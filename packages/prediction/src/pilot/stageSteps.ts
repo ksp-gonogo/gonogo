@@ -96,6 +96,10 @@ class Stages implements PilotRun, CatchesUp {
     return this.inner.cannotFollow;
   }
 
+  get notPredicted(): string | undefined {
+    return this.inner.notPredicted;
+  }
+
   close(): void {
     this.inner.close?.();
   }

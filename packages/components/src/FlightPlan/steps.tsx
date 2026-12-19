@@ -5,6 +5,7 @@ import {
   usePlanningApexAltitude,
   usePlanningCentre,
   usePlanningEngineRefusals,
+  usePlanningNotPredicted,
   usePlanningPilotFacts,
   usePlanningSettleBurns,
   usePlanningStepMisses,
@@ -44,6 +45,7 @@ import {
   likelyToFailTip,
   missionClock,
   NOT_KNOWN_BADGE,
+  NOT_PREDICTED_BADGE,
   NOT_REACHED_BADGE,
   progressToward,
   runCutTip,
@@ -190,6 +192,7 @@ export function StepCard({
   const reasons = usePlanningStepReasons();
   const unknownNow = usePlanningStepUnknown(step.id);
   const misses = usePlanningStepMisses();
+  const notPredicted = usePlanningNotPredicted();
   const centre = usePlanningCentre();
   const apex = usePlanningApexAltitude();
   const bodies = useBodyNames();
@@ -219,6 +222,11 @@ export function StepCard({
       ]
     : [];
   const armed = armedBadge(step);
+  /* A step the run had not reached when its script read what the prediction does not carry; the first of them says what was read. */
+  const unpredicted =
+    !scored.short && notPredicted?.steps.has(step.id) === true;
+  const firstUnpredicted =
+    unpredicted && [...(notPredicted?.steps ?? [])][0] === step.id;
   const judged: StepStatus = scored.short
     ? { kind: "short", by: scored.short }
     : status;
@@ -235,13 +243,15 @@ export function StepCard({
     ? inRow
       ? undefined
       : { tone: "nogo" as const, label: scripted, figure: undefined }
-    : scored.notReached
-      ? { ...NOT_REACHED_BADGE, figure: undefined }
-      : scored.notFlown || scored.endNotKnown
-        ? { ...NOT_KNOWN_BADGE, figure: undefined }
-        : scored.late
-          ? { tone: "caution" as const, label: "Late", figure: undefined }
-          : stepBadge(judged, scored.runs);
+    : unpredicted
+      ? { ...NOT_PREDICTED_BADGE, figure: undefined }
+      : scored.notReached
+        ? { ...NOT_REACHED_BADGE, figure: undefined }
+        : scored.notFlown || scored.endNotKnown
+          ? { ...NOT_KNOWN_BADGE, figure: undefined }
+          : scored.late
+            ? { tone: "caution" as const, label: "Late", figure: undefined }
+            : stepBadge(judged, scored.runs);
   const target = stepTarget(step, burns.get(step.id));
   const hint = stepTargetHint(step);
   /* A target too long to sit beside the name, such as an Uplink step's inputs, takes its own line under it, as the Δv row does. So does the target of a step carrying the Armed or Advisory badge, whose name and badge already fill the row. */
@@ -411,6 +421,11 @@ export function StepCard({
         {(scored.notFlown || scored.endNotKnown) && reasons.has(step.id) ? (
           <Text size="xs" level="muted">
             {reasons.get(step.id)}
+          </Text>
+        ) : null}
+        {firstUnpredicted ? (
+          <Text size="xs" level="muted">
+            {notPredicted?.text}
           </Text>
         ) : null}
         {scored.behindUnknown !== undefined ? (

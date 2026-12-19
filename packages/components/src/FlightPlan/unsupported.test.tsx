@@ -584,6 +584,108 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
     await act(async () => resetScreenModeForTests());
   });
 
+  it("marks the steps after a script read the prediction does not carry as not predicted, and says where, with no No prediction", async () => {
+    const stop = "launch.ks, line 14: SHIP:SENSORS is not in the prediction";
+    const reports: unknown[] = [];
+    await openInFlight(
+      twoSteps,
+      async ({ input, paths }) => {
+        const flown = await predict(input, { batches: 0, paths });
+        if (!flown) return undefined;
+        return {
+          ...flown,
+          runs: flown.runs.map((run, i) =>
+            i !== flown.centre
+              ? run
+              : {
+                  ...run,
+                  notPredicted: { t: 30, text: stop },
+                  events: [
+                    ...run.events,
+                    {
+                      t: 30,
+                      kind: "error" as const,
+                      text: stop,
+                      source: "launch.ks",
+                      line: 14,
+                      unknown: true as const,
+                    },
+                  ],
+                  steps: run.steps.map((step, n) =>
+                    n === 0
+                      ? step
+                      : {
+                          stepId: step.stepId,
+                          covered: true,
+                          unknown: true as const,
+                        },
+                  ),
+                },
+          ),
+        };
+      },
+      ((status: unknown) => reports.push(status)) as never,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText("Not predicted").length).toBeGreaterThan(0),
+    );
+    expect(screen.getAllByText(stop).length).toBeGreaterThan(0);
+    expect(screen.queryByText("No prediction")).toBeNull();
+    expect(screen.queryByText(/^Error$/)).toBeNull();
+    expect(reports.at(-1)).not.toMatchObject({ label: "No prediction" });
+    await act(async () => resetScreenModeForTests());
+  });
+
+  it("marks a step after the stop that the script does not fly as not predicted too, never as not reached", async () => {
+    const stop = "launch.ks, line 14: SHIP:SENSORS is not in the prediction";
+    const reports: unknown[] = [];
+    await openInFlight(
+      twoSteps,
+      async ({ input, paths }) => {
+        const flown = await predict(input, { batches: 0, paths });
+        if (!flown) return undefined;
+        return {
+          ...flown,
+          runs: flown.runs.map((run, i) =>
+            i !== flown.centre
+              ? run
+              : {
+                  ...run,
+                  notPredicted: { t: 30, text: stop },
+                  events: [
+                    ...run.events,
+                    {
+                      t: 30,
+                      kind: "error" as const,
+                      text: stop,
+                      source: "launch.ks",
+                      line: 14,
+                      unknown: true as const,
+                    },
+                  ],
+                  steps: run.steps.map((step, n) =>
+                    n === 0
+                      ? step
+                      : {
+                          stepId: step.stepId,
+                          covered: false,
+                          unknown: true as const,
+                        },
+                  ),
+                },
+          ),
+        };
+      },
+      ((status: unknown) => reports.push(status)) as never,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText("Not predicted").length).toBeGreaterThan(0),
+    );
+    expect(screen.getAllByText(stop).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Not reached")).toBeNull();
+    await act(async () => resetScreenModeForTests());
+  });
+
   it("says every gap of a model in flight, as in the editor, and not only a provider's refusal", async () => {
     const said =
       "Data sent home is not known, as the antennas' idle draw was not read";

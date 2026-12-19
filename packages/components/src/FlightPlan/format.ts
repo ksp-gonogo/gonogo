@@ -274,6 +274,12 @@ export function stepBadge(
 /** The badge for a plan, or a step of one, that there is no verdict on. */
 export const NOT_KNOWN_BADGE = { label: "Not known", tone: "neutral" } as const;
 
+/** The badge of a step the predicted run had not reached when a script read something the prediction does not carry. */
+export const NOT_PREDICTED_BADGE = {
+  label: "Not predicted",
+  tone: "neutral",
+} as const;
+
 /** The badge of a step the predicted run ended without reaching. */
 export const NOT_REACHED_BADGE = {
   label: "Not reached",

@@ -1037,6 +1037,13 @@ export interface PredictionRun {
   resources?: readonly ResourceSample[];
   /** Why the propagation provider would not answer, in its own words, when that ended the flight or stopped it being followed on. */
   refused?: string;
+  /**
+   * Where the run stopped being predicted: `t`, the run second its pilot read
+   * something the prediction does not carry, and `text`, what it read, in the
+   * pilot's words. The run ends there, flown up to it, and each step not yet
+   * reached is not known. Absent for a run predicted to its end.
+   */
+  notPredicted?: { t: number; text: string };
   /** The time from which the craft coasts past the end of the flight with its attitude held, as nothing steers it there. */
   attitudeHeldFrom?: number;
   /**

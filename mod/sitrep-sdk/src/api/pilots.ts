@@ -628,6 +628,18 @@ export interface PilotRun {
    */
   readonly cannotFollow?: string;
   /**
+   * What the pilot read that the prediction does not carry, in the pilot's
+   * own words, such as "launch.ks, line 14: SHIP:SENSORS is not in the
+   * prediction". Useful for showing the operator where a script stops being
+   * predicted, at that moment on the flight, rather than no prediction at
+   * all. The run ends at the step this is first set: the flight up to there
+   * is flown and drawn, and each step not yet reached is not known. It is
+   * not the run's error. A pilot that sets it also sets
+   * {@link PilotRun.cannotFollow} to the same words, which an app that does
+   * not read this one ends the run on.
+   */
+  readonly notPredicted?: string;
+  /**
    * True while the plan's current step is one this pilot can take no further,
    * such as a wait for a script that never ends, or, for a pilot flying
    * {@link Pilot.alongside}, while it holds a control for good and so keeps

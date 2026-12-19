@@ -1353,16 +1353,18 @@ export type StepMiss = { reason: string } | { outcome: RunOutcome };
 /**
  * Why `run` did not reach each plan step it flew and did not reach, by step
  * id: the pilot's reason for the step ({@link stepReasons}), else the fault
- * the pilot stopped on, else how the run ended.
+ * the pilot stopped on, else what it read that the prediction does not carry,
+ * else how the run ended.
  */
 export function stepMisses(
-  run: Pick<FramedRun, "events" | "steps" | "outcome" | "error">,
+  run: Pick<FramedRun, "events" | "steps" | "outcome" | "error"> &
+    Partial<Pick<FramedRun, "notPredicted">>,
 ): ReadonlyMap<string, StepMiss> {
   const reasons = stepReasons(run);
   const misses = new Map<string, StepMiss>();
   for (const s of run.steps) {
     if (!s.covered || s.reachedAt !== undefined) continue;
-    const reason = reasons.get(s.stepId) ?? run.error;
+    const reason = reasons.get(s.stepId) ?? run.error ?? run.notPredicted?.text;
     misses.set(
       s.stepId,
       reason !== undefined ? { reason } : { outcome: run.outcome },
@@ -1758,6 +1760,34 @@ export function usePlanningUnflown(): readonly string[] {
 
 const NONE_UNFLOWN: readonly string[] = [];
 
+/** Where a run stopped being predicted, and the steps of the plan it had not reached by then. */
+export interface NotPredicted {
+  /** The run second the pilot read what the prediction does not carry. */
+  t: number;
+  /** What it read, in the pilot's words. */
+  text: string;
+  /** The ids of the steps the run had not reached, each not known, whichever pilot flies them. */
+  steps: ReadonlySet<string>;
+}
+
+/** Where the prediction's main run stopped being predicted, or `undefined` for a run predicted to its end and without a prediction. */
+export function usePlanningNotPredicted(): NotPredicted | undefined {
+  const { run } = usePlanningFields("run");
+  return useMemo(() => {
+    if (run.status !== "ready") return undefined;
+    const main = run.prediction.runs[run.prediction.centre];
+    if (main?.notPredicted === undefined) return undefined;
+    return {
+      ...main.notPredicted,
+      steps: new Set(
+        main.steps
+          .filter((s) => s.reachedAt === undefined)
+          .map((s) => s.stepId),
+      ),
+    };
+  }, [run]);
+}
+
 /**
  * True while the game is in on-rails time warp and planning holds its
  * predictions: the prediction on show, if any, stays, and no new one starts
@@ -1989,6 +2019,8 @@ export function marksOf(
         ...(e.kind === "error" && e.source !== undefined && !e.unknown
           ? { priority: 2, tone: "no-go" as const }
           : {}),
+        /* Where a script read what the prediction does not carry is labelled, as an ordinary mark: nothing went wrong in the flight there. */
+        ...(e.kind === "error" && e.unknown ? { priority: 2 } : {}),
         /* A condition the plan runs into is a caution; what follows from one, such as crew lost, is a failure. */
         ...(e.kind === "condition"
           ? {

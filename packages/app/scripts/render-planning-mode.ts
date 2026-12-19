@@ -1646,6 +1646,31 @@ const SCENES: Record<string, Record<string, unknown>> = {
     propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
     tiles: [{ id: "flight-plan", w: 380, h: 440 }],
   },
+  "script-stops-mid-flight": {
+    ...base,
+    plan: "script-stops-mid-flight",
+    cursor: 170,
+    scriptStops: true,
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: tiles.map((t) =>
+      t.id === "graph"
+        ? {
+            ...t,
+            config: {
+              series: [{ id: "altitude", key: "vessel.flight.altitudeAsl" }],
+            },
+          }
+        : t,
+    ),
+  },
+  "script-stops-mid-flight-plan": {
+    ...base,
+    plan: "script-stops-mid-flight",
+    cursor: 170,
+    scriptStops: true,
+    propellant: { fuelTankSmallFlat: 3, "fuelTank.long": 2 },
+    tiles: [{ id: "flight-plan", w: 380, h: 440 }],
+  },
   "kos-wait-target-picked": {
     ...base,
     plan: "script-after-target",

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { drawnMarks, markLabel, marksOf, stepReasons } from "./planningRun";
+import {
+  drawnMarks,
+  markLabel,
+  marksOf,
+  stepMisses,
+  stepReasons,
+} from "./planningRun";
 
 describe("a pilot's event as a Timeline mark", () => {
   it("writes a reading after the text in the reader's units", () => {
@@ -200,5 +206,38 @@ describe("what the Timeline marks of a run", () => {
       [85.5, "Probodobodyne OKTO overheats", "no-go"],
       [400, "Z-100 Rechargeable Battery Pack overheats", "no-go"],
     ]);
+  });
+});
+
+describe("where a script read what the prediction does not carry", () => {
+  const stop = "launch.ks, line 14: SHIP:SENSORS is not in the prediction";
+  const read = {
+    t: 30,
+    kind: "error" as const,
+    text: stop,
+    source: "launch.ks",
+    line: 14,
+    unknown: true as const,
+  };
+
+  it("is marked on the Timeline in the script's words, labelled, as an ordinary mark", () => {
+    const [mark] = marksOf({ stages: [], steps: [], events: [read] }, 1000, []);
+    expect(mark).toMatchObject({ ut: 1030, label: stop, priority: 2 });
+    expect(mark?.tone).toBeUndefined();
+  });
+
+  it("is the reason given for each step the run had not reached", () => {
+    const misses = stepMisses({
+      events: [read],
+      steps: [
+        { stepId: "k1", covered: true, reachedAt: 5 },
+        { stepId: "w1", covered: true, unknown: true },
+      ],
+      outcome: { kind: "flying", t: 30 },
+      error: undefined,
+      notPredicted: { t: 30, text: stop },
+    });
+    expect(misses.get("w1")).toEqual({ reason: stop });
+    expect(misses.has("k1")).toBe(false);
   });
 });

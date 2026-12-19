@@ -43005,6 +43005,10 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotRun#notPredicted?",
+        "note": "New: what a pilot read that the prediction does not carry, which ends the run there as not known rather than refused"
+      },
+      {
         "key": "sitrep-sdk . PilotRun#reached",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },

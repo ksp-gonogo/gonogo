@@ -165,6 +165,9 @@ const RUN: Record<keyof PredictionRun, Published> = {
   },
   resources: { part: "stores" },
   refused: { part: "endReason" },
+  notPredicted: {
+    not: "a finding about a pilot flying the plan, and the live run flies no plan",
+  },
   attitudeHeldFrom: { not: "no Topic field reads it" },
   coast: { not: "no Topic field reads it" },
   coasts: {

@@ -111,7 +111,10 @@ import { worldEmitOptions } from "./capture";
 import world from "./planning-mode-world.json";
 import {
   SCRIPT_KIND,
+  SCRIPT_STEP,
+  stoppingPilot,
   twoStagePilot,
+  WAIT_SCRIPT_STEP,
   waitingPilot,
 } from "./twoStageScriptPilot";
 
@@ -397,6 +400,8 @@ interface Scene {
   realTrack?: { lat: number; lon: number }[];
   /** A second script waits for a target part-way through the predicted flight. */
   kosWait?: boolean;
+  /** A script beside the plan from the pad that reads, 45 seconds in, what the prediction does not carry. */
+  scriptStops?: boolean;
   /** A provider that refuses the bodies' accurate places, in these words. */
   refuseBodies?: string;
   /** The provider places the bodies and says nothing of how any of them turns, so the stations' places are not known. */
@@ -692,6 +697,49 @@ function registerMockScript(): void {
         name: "Run rendezvous.ks",
         group: "Scripts",
         inputs: {},
+      },
+    ],
+  } as never);
+}
+
+/*
+ * Stand-in "Script" and "Wait for script" steps, flown by a script pilot that
+ * stops at a read the prediction does not carry.
+ */
+function registerMockStoppingScript(): void {
+  registerPilot({
+    id: stoppingPilot.id,
+    steps: [SCRIPT_STEP, WAIT_SCRIPT_STEP],
+    module: { url: "", export: "" },
+    deps: [],
+    settings: () => ({}),
+  } as never);
+  const target = (inputs: Readonly<Record<string, unknown>>) =>
+    `${inputs.cpu} · ${inputs.file}`;
+  CORE_UPLINK_CLIENT.registerContribution({
+    id: "mock.script-plan-steps",
+    contributes: "flight-plan.steps",
+    compute: () => [
+      {
+        id: SCRIPT_STEP,
+        name: "Script",
+        group: "Script",
+        inputs: {
+          cpu: { label: "CPU", default: "" },
+          file: { label: "File", default: "" },
+          args: { label: "Parameters", default: "", optional: true },
+        },
+        target,
+      },
+      {
+        id: WAIT_SCRIPT_STEP,
+        name: "Wait for script",
+        group: "Script",
+        inputs: {
+          cpu: { label: "CPU", default: "" },
+          file: { label: "File", default: "" },
+        },
+        target,
       },
     ],
   } as never);
@@ -1014,6 +1062,24 @@ const ALL_PLANS = {
       ...TO_ORBIT.steps,
       { id: "k1", kind: SCRIPT_KIND, inputs: {} },
       { id: "w1", kind: "wait", inputs: { duration: 600 } },
+    ],
+  },
+  "script-stops-mid-flight": {
+    id: "script-stops-mid-flight",
+    name: "Orbit on launch.ks",
+    reserve: 0.1,
+    steps: [
+      {
+        id: "k1",
+        kind: SCRIPT_STEP,
+        inputs: { cpu: "main", file: "launch.ks", args: "" },
+      },
+      {
+        id: "kw",
+        kind: WAIT_SCRIPT_STEP,
+        inputs: { cpu: "main", file: "launch.ks" },
+      },
+      TO_ORBIT.steps[1],
     ],
   },
   "script-after-target": {
@@ -1577,8 +1643,15 @@ let newest: PredictionInput | undefined;
 /* The scene's number of drawn batches, when it gives one. */
 let sceneBatches: number | undefined;
 let waitingScript = false;
+let stoppingScript = false;
 const pilotNow = () =>
-  waitingScript ? waitingPilot : flownByScript ? twoStagePilot : undefined;
+  stoppingScript
+    ? stoppingPilot
+    : waitingScript
+      ? waitingPilot
+      : flownByScript
+        ? twoStagePilot
+        : undefined;
 /* The newest prediction asked for, which settles once every one of its runs has flown. */
 let flying: Promise<unknown> | undefined;
 /* The flights are swept for contact through the contact worker's own handler, in the page's thread, which the page waits on as it waits on a prediction. */
@@ -1643,7 +1716,8 @@ async function registered(
     }),
   );
   const aero = { ...aero0, ...(waitEnds.length > 0 ? { waitEnds } : {}) };
-  if (!request.pilot || waitingScript) return { pilot: pilotNow(), ...aero };
+  if (!request.pilot || waitingScript || stoppingScript)
+    return { pilot: pilotNow(), ...aero };
   const loaded = (await import(/* @vite-ignore */ request.pilot.url)) as Record<
     string,
     Pilot
@@ -2116,9 +2190,11 @@ async function render(scene: Scene): Promise<void> {
   if (scene.figures) registerStandInFigures();
   if (scene.mockPlaceStep) registerMockPlaceStep();
   if (scene.kosWait) registerMockScript();
+  if (scene.scriptStops) registerMockStoppingScript();
   realTrack = scene.realTrack ?? [];
   flownByScript = scene.realTrack !== undefined;
   waitingScript = scene.kosWait === true;
+  stoppingScript = scene.scriptStops === true;
   const live = setupStreamFixture({ pinnedUt: now });
   const refuseBodies = scene.refuseBodies;
   let askedFrom: number | undefined;

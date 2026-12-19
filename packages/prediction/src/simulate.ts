@@ -1269,6 +1269,8 @@ async function flyOnce(
     error = words;
     outcome = { kind: "flying", t };
   };
+  /* Ends the run where the pilot read something the prediction does not carry: the flight up to here stands, and nothing past it is known. */
+  let notPredicted: { t: number; text: string } | undefined;
   /* What a pilot asks the provider through its state. A refusal it hears is the flight's too. */
   const askPath = async (
     from: PathStart,
@@ -2144,6 +2146,12 @@ async function flyOnce(
         }
         command = answer;
         noteReached();
+        if (run.notPredicted !== undefined && refusal === undefined) {
+          notPredicted = { t, text: run.notPredicted };
+          outcome = { kind: "flying", t };
+          flightStopped = true;
+          break;
+        }
         const stopped = run.cannotFollow ?? refusal;
         if (stopped !== undefined) {
           refused(refusal ?? stopped);
@@ -3163,7 +3171,8 @@ async function flyOnce(
           !asksForMore(next, command) &&
           !run.finished &&
           !run.error &&
-          run.cannotFollow === undefined
+          run.cannotFollow === undefined &&
+          run.notPredicted === undefined
         )
           continue;
         dt = tick * dtFlight;
@@ -3348,9 +3357,12 @@ async function flyOnce(
      * past that is not stated.
      */
     const reach = system?.reach() ?? Number.POSITIVE_INFINITY;
-    /* A flight that was refused or ended in error is not carried on: nothing past its end is a flight the plan means. */
+    /* A flight that was refused, ended in error or stopped being predicted is not carried on: nothing past its end is a flight the plan means. */
     const stopped =
-      run.error !== undefined || error !== undefined || refusal !== undefined;
+      run.error !== undefined ||
+      error !== undefined ||
+      refusal !== undefined ||
+      notPredicted !== undefined;
     const onGround =
       full &&
       onPad &&
@@ -3667,7 +3679,8 @@ async function flyOnce(
         .map((u) => u.resource);
       const unsure =
         restsOn.length > 0 ||
-        run.events.some((e) => e.step === step.id && e.unknown);
+        run.events.some((e) => e.step === step.id && e.unknown) ||
+        (notPredicted !== undefined && ended === undefined);
       return {
         stepId: step.id,
         covered: run.covers.has(step.id),
@@ -3704,6 +3717,7 @@ async function flyOnce(
     ...(attitudeHeldFrom !== undefined ? { attitudeHeldFrom } : {}),
     ...(models.any ? { coast: { to: coastedTo, end: coastEnd } } : {}),
     ...(refusal !== undefined ? { refused: refusal } : {}),
+    ...(notPredicted !== undefined ? { notPredicted } : {}),
     ...(coastSeeds.length > 0 ? { coasts: coastSeeds } : {}),
     ...(burnSeeds.length > 0 ? { burns: burnSeeds } : {}),
     departedAt,

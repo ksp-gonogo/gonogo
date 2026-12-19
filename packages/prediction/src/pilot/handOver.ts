@@ -305,6 +305,10 @@ class Scheduled implements PilotRun, LeftToScript, HearsTouchdown {
     return this.lead.cannotFollow;
   }
 
+  get notPredicted(): string | undefined {
+    return this.lead.notPredicted;
+  }
+
   close(): void {
     this.lead.close?.();
   }
