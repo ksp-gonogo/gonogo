@@ -24,8 +24,10 @@ through. A report of lighter loss does the same while the data channel is taking
 while it is, no report takes the ceiling below the media, so the data channel gives way first.
 It climbs slowly while reports come back clean, to at most a quarter above what is being sent
 and just under the rate that last brought on loss, so it settles under the link instead of
-climbing back into it. Bringing a shed feed back raises the ceiling to fit it, which is the only
-way the pacer learns the link has more room; a return that brings heavy loss puts it back.
+climbing straight back into it. That rate is forgotten after overloadMemory, so a station whose
+loss was passing is not held to it for good. Bringing a shed feed back raises the ceiling to fit
+it, which with more than one feed is how the pacer learns the link has more room; a return that
+brings heavy loss puts it back.
 
 A browser's REMB estimate is kept for the heartbeat and not acted on: it covers one bridge's
 connection rather than the station's link, and a receive-side estimate starts low and climbs,
@@ -36,7 +38,8 @@ lowest-ranked video feed is shed: its packets are dropped here until there is ro
 it has waited out its hold, then the upstream is asked for a keyframe and the feed is forwarded
 again from the first packet of that keyframe, renumbered so the station sees no gap. Feeds rank
 in the order their media first arrived, so the feed the station has had longest is kept longest,
-and the top-ranked video feed is never shed.
+and the top-ranked video feed is never shed: while it is the only one forwarded, the pace
+is never less than it needs.
 
 Data channel messages share the same ceiling once one is known. They are given a floor of it
 ahead of the media, and otherwise go when no media waits. They do not go at all while a feed
@@ -73,8 +76,12 @@ type pacer struct {
 	// quietUntil is the end of the loss a failed return leaves behind, which lowers no ceiling.
 	quietUntil time.Time
 	lastShed   time.Time
-	// overloadRate is what was being sent when the station last reported heavy loss, until a feed brought back since has stayed.
+	// overloadRate is the most that was being sent when the station reported loss, until a feed brought back since has stayed or overloadMemory has passed.
 	overloadRate float64
+	// overloadAt is when overloadRate was last seen to bring on loss.
+	overloadAt time.Time
+	// tryingUntil is the end of the climb a forgotten overloadRate leaves room for, during which light loss sets no new one.
+	tryingUntil time.Time
 	// beforeProbe is the ceiling before a shed feed was brought back, which a failed return goes back to.
 	beforeProbe float64
 	lastUp      time.Time
@@ -176,6 +183,10 @@ const (
 	probeSettle = 4 * time.Second
 	// overloadMargin of overloadRate is as high as the ceiling climbs while it is known.
 	overloadMargin = 0.95
+	// overloadMemory is how long a rate that brought on loss holds the ceiling under it, after which the ceiling may climb to try the link again.
+	overloadMemory = 30 * time.Second
+	// lastFeedRoom times the media coming in is the least the pace is while no feed is left to shed, which spreads its keyframes and leaves the data channel its floor.
+	lastFeedRoom = 1.25
 	// minCeiling is the lowest the ceiling falls, in bytes a second (256 kbit/s).
 	minCeiling = 32_000
 
@@ -304,7 +315,7 @@ func (p *pacer) report(now time.Time, f *feed, loss float64) {
 			p.ceiling = math.Max(minCeiling, math.Max(firstMargin*media, sent*(1-loss)))
 		} else {
 			p.ceiling = math.Max(minCeiling, math.Min(before, sent)*(1-loss))
-			p.overloadRate = sent
+			p.overloaded(now, sent, storm)
 			if dataFlowing && p.ceiling < dataYield*media {
 				p.ceiling = dataYield * media
 			}
@@ -318,10 +329,36 @@ func (p *pacer) report(now time.Time, f *feed, loss float64) {
 	if loss < lossClean && p.ceiling > 0 && now.Sub(p.lastDown) >= upAfterDown && now.Sub(p.lastUp) >= upGap {
 		p.lastUp = now
 		grown := p.ceiling * ceilingGrowth
+		p.forgetOverload(now)
 		nearOverload := p.overloadRate > 0 && grown > overloadMargin*p.overloadRate
 		if grown <= maxHeadroom*p.sent.rate(now) && !nearOverload {
 			p.ceiling = grown
 		}
+	}
+}
+
+/*
+overloaded records that loss was reported while `sent` bytes a second were going out. Light loss
+at a lower rate than the one already known says nothing new about the link, since a few packets
+are lost on any path at any rate, so it leaves the known rate alone. Otherwise each such report
+would hold the ceiling under a lower rate than the last, and with nothing to shed it would
+never climb back.
+*/
+func (p *pacer) overloaded(now time.Time, sent float64, storm bool) {
+	p.forgetOverload(now)
+	if !storm && (now.Before(p.tryingUntil) || (p.overloadRate > 0 && sent < p.overloadRate)) {
+		return
+	}
+	p.overloadRate = sent
+	p.overloadAt = now
+	p.tryingUntil = time.Time{}
+}
+
+// forgetOverload drops an overloadRate older than overloadMemory and gives the ceiling as long again to climb before light loss sets another.
+func (p *pacer) forgetOverload(now time.Time) {
+	if p.overloadRate > 0 && now.Sub(p.overloadAt) >= overloadMemory {
+		p.overloadRate = 0
+		p.tryingUntil = now.Add(overloadMemory)
 	}
 }
 
@@ -369,8 +406,17 @@ func (p *pacer) incoming(now time.Time) float64 {
 	return sum
 }
 
+/*
+paceRate is what goes to the station, in bytes a second. Under a ceiling it is the ceiling,
+or more where the feed that cannot be shed needs more: holding that feed under its own rate
+saves the link nothing, it only fills the queue, and the packets dropped from a full queue read
+to the station as loss on the link, which would hold the ceiling down for good.
+*/
 func (p *pacer) paceRate(now time.Time) float64 {
 	if c := p.limit(); c > 0 {
+		if p.lowestSheddable() == nil {
+			c = math.Max(c, lastFeedRoom*p.incoming(now))
+		}
 		return c
 	}
 	return math.Max(paceFactor*p.incoming(now), minPace)

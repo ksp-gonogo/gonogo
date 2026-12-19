@@ -142,7 +142,10 @@ type simConfig struct {
 }
 
 type simCameraSpec struct {
-	rateBps  float64
+	rateBps float64
+	// risesTo, when set, is the camera's rate from risesAt on, as when the view turns to something busier.
+	risesTo  float64
+	risesAt  time.Duration
 	keyBytes int
 	startAt  time.Duration
 	phase    time.Duration
@@ -163,6 +166,7 @@ type simResult struct {
 	shown    []int
 	sheds    int64
 	restores int64
+	overflow int64
 	logs     []string
 	// maxWindow is the most bytes the station's link was offered in any 20 ms.
 	maxWindow int
@@ -242,6 +246,9 @@ func runSim(cfg simConfig) simResult {
 			if cfg.paced && !added[i] {
 				added[i] = true
 				p.addFeed(now, c.f)
+			}
+			if spec := cfg.cameras[i]; spec.risesTo > 0 && now.Sub(start) >= spec.risesAt {
+				c.rateBps = spec.risesTo
 			}
 			key := c.forceKey || c.frameNo%simGOP == 0
 			if key {
@@ -384,7 +391,7 @@ func runSim(cfg simConfig) simResult {
 		res.first = append(res.first, r.first)
 		res.shown = append(res.shown, r.shown)
 	}
-	res.sheds, res.restores = p.stats.sheds, p.stats.restores
+	res.sheds, res.restores, res.overflow = p.stats.sheds, p.stats.restores, p.stats.overflow
 	return res
 }
 
@@ -556,4 +563,36 @@ func TestTheFirstPictureIsNotQueuedBehindTheJoinSnapshot(t *testing.T) {
 		t.Errorf("the second feed showed %d frames after the snapshot was sent, wanted nearly %d\n%s", got, 20*simFPS, after.timeline("after"))
 	}
 	t.Logf("first picture before %v %v, after %v %v; snapshot done before %v after %v", before.first[0], before.first[1], after.first[0], after.first[1], before.dataDone, after.dataDone)
+}
+
+/*
+A station on a link with room to spare watches one camera. The link dips for three seconds,
+which sets a ceiling near the camera's rate at the time, and a minute later the view turns to
+something busier and the camera sends half as much again. The only feed cannot be shed, so the
+ceiling has to make room for it: held under the feed, the queue fills, the packets dropped from
+it read to the station as loss on the link, and each report of that loss holds the ceiling down.
+*/
+func TestTheOnlyFeedKeepsPlayingWhenItsRateRisesAboveAnEarlierCeiling(t *testing.T) {
+	link := func(at time.Duration) float64 {
+		if at >= 20*time.Second && at < 23*time.Second {
+			return 150_000
+		}
+		return 1_000_000
+	}
+	for _, risesTo := range []float64{2_300_000, 4_800_000} {
+		cam := simCameraSpec{rateBps: 1_600_000, keyBytes: 100 << 10, risesTo: risesTo, risesAt: 60 * time.Second}
+		after := runSim(simConfig{paced: true, linkRate: link, buffer: phoneBuffer, cameras: []simCameraSpec{cam}, snapshot: 40_000_000, length: 300 * time.Second})
+		title := fmt.Sprintf("One feed on an 8 Mbit/s link that dips at 20 s, the camera's rate rising from 1.6 to %.1f Mbit/s at 60 s", risesTo/1e6)
+		writeEvidence(t, fmt.Sprintf("only-feed-rises-to-%.0f.md", risesTo/1000), after.timeline(title)+"\nPacer log:\n\n```\n"+strings.Join(after.logs, "\n")+"\n```\n")
+
+		if after.seconds[30].ceiling == 0 {
+			t.Fatalf("the dip set no ceiling, so the test does not show one held under the feed:\n%s", after.timeline("after"))
+		}
+		if got := after.framesShownBetween(0, 70, 300); got < 230*simFPS*9/10 {
+			t.Errorf("rising to %s, the feed showed %d frames from 70 s on, wanted nearly %d\n%s", kbps(risesTo/8), got, 230*simFPS, strings.Join(after.logs[:min(12, len(after.logs))], "\n"))
+		}
+		if after.overflow > 0 {
+			t.Errorf("rising to %s, %d packets were dropped from a full queue on a link with room for them", kbps(risesTo/8), after.overflow)
+		}
+	}
 }

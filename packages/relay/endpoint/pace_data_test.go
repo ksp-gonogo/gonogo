@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -96,5 +97,67 @@ func TestAMessageSentAheadSkipsQueuedDataAndAFeedsKeyframeWait(t *testing.T) {
 	}
 	if p.dataBytes != 50*16<<10 {
 		t.Errorf("%d bytes of data held, wanted all of it, since the ahead message does not count", p.dataBytes)
+	}
+}
+
+/*
+A link with room for everything loses a few packets now and then, as any internet path does.
+One feed and a steady stream of data channel messages cross it for five minutes: one report of
+heavy loss early on, then a report of light loss every fifteen seconds.
+*/
+func TestLightLossNowAndThenDoesNotStarveTheDataChannelBesideOneFeed(t *testing.T) {
+	var logs []string
+	p := newTestPacer(&logs)
+	start := time.Unix(0, 0)
+	var asked int
+	only := videoFeed("bridge 1 section 0", &asked)
+	p.addFeed(start, only)
+	const (
+		step      = 10 * time.Millisecond
+		mediaRate = 144_000.0
+		dataRate  = 80_000.0
+	)
+	var seq uint16
+	owed, dataOwed := 0.0, 0.0
+	reports := 0
+	nextReport := start.Add(time.Second)
+	mostData, mostMedia := 0, 0
+	for now := start; now.Before(start.Add(5 * time.Minute)); now = now.Add(step) {
+		owed += mediaRate * step.Seconds()
+		for owed >= 1200 {
+			owed -= 1200
+			pkt := &rtp.Packet{Header: rtp.Header{SequenceNumber: seq}, Payload: make([]byte, 1188)}
+			pkt.Payload[0], pkt.Payload[1] = 0x7c, 0x01
+			if seq == 0 {
+				pkt.Payload[1] = 0x85
+			}
+			seq++
+			p.packet(now, only, pkt)
+		}
+		dataOwed += dataRate * step.Seconds()
+		for dataOwed >= 1000 {
+			dataOwed -= 1000
+			p.pushData(now, make([]byte, 1000))
+		}
+		p.pull(now, p.dataWindow())
+		if !now.Before(nextReport) {
+			nextReport = nextReport.Add(time.Second)
+			reports++
+			loss := 0.0
+			switch {
+			case reports == 5:
+				loss = 0.12
+			case reports%15 == 0:
+				loss = 0.04
+			}
+			p.report(now, only, loss)
+		}
+		mostData, mostMedia = max(mostData, p.dataBytes), max(mostMedia, p.mediaBytes)
+	}
+	if mostData > 512<<10 {
+		t.Errorf("%d bytes of data channel messages waited at once, wanted under 512 KiB: the ceiling ended at %s for %s of media and data\n%s", mostData, kbps(p.ceiling), kbps(mediaRate+dataRate), strings.Join(logs, "\n"))
+	}
+	if mostMedia > 64<<10 {
+		t.Errorf("%d bytes of video waited at once, wanted under 64 KiB, about half a second of it", mostMedia)
 	}
 }
