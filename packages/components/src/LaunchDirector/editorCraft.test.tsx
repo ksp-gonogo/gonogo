@@ -2,6 +2,7 @@ import { DashboardItemContext } from "@ksp-gonogo/core";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resetPlanStoreCache } from "../FlightPlan/planStore";
 import {
   type MockDataSourceFixture,
   setupMockDataSource,
@@ -130,6 +131,33 @@ describe("LaunchDirector craft open in the editor", () => {
       }),
     );
     expect(sent("ksp.launch")).toEqual([]);
+  });
+
+  it("records the craft a launch was sent from, so the vessel takes its plan", async () => {
+    const user = userEvent.setup();
+    resetPlanStoreCache();
+    localStorage.clear();
+    renderWidget();
+    emitEditor("Editor", "Brand New");
+    const launch = await screen.findByText("Launch Brand New");
+    act(() => {
+      stream.emit("ksp.saves", {
+        save: "Apollo",
+        quicksave: null,
+        previousQuicksave: null,
+      });
+    });
+
+    await user.click(launch);
+    await user.click(screen.getByText(/Confirm launch/i));
+
+    await waitFor(() =>
+      expect(
+        JSON.parse(
+          localStorage.getItem("gonogo.flightPlans.launchIntents") ?? "{}",
+        ),
+      ).toMatchObject({ Apollo: { craft: "craft:VAB/Brand New" } }),
+    );
   });
 
   it("shows the game's refusal beside the control", async () => {

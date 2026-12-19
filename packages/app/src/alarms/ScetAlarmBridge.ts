@@ -266,6 +266,12 @@ export class ScetAlarmBridge {
    * because what the mod holds is the condition that was replaced.
    */
   private owed = new Map<string, number>();
+  /** Plan uploads refused for the moment they were sent in, by craft and plan, each with the earliest time worth sending it again. */
+  private readonly uploadRevisions = new Map<string, number>();
+  private readonly owedUploads = new Map<
+    string,
+    { args: PlanUploadArgs; at: number }
+  >();
   /** Arms sent in a row with no answer, per id; reset by any answer. */
   private unanswered = new Map<string, number>();
   /**
@@ -420,7 +426,11 @@ export class ScetAlarmBridge {
    * on every tick.
    */
   reconcile(): void {
-    if (this.disposed || !this.rosterSeen) return;
+    if (this.disposed) return;
+    for (const { args, at } of [...this.owedUploads.values()]) {
+      if (this.ctx.nowMs() >= at) this.upload(args);
+    }
+    if (!this.rosterSeen) return;
 
     for (const alarm of this.ctx.getAlarms()) this.heldIds.add(alarm.id);
     const wanted = new Map<string, Alarm>();
@@ -635,9 +645,13 @@ export class ScetAlarmBridge {
   /**
    * Sends a plan to the craft. It rides the signal delay and replaces the plan
    * the craft holds whole when it arrives; a lost upload is not sent again
-   * here, since the next change to the plan sends the whole of it.
+   * here, since the next change to the plan sends the whole of it, and one refused
+   * as the game changes vessel is sent again.
    */
   upload(args: PlanUploadArgs): void {
+    const key = `${args.save}/${args.vessel}/${args.plan}`;
+    this.owedUploads.delete(key);
+    this.uploadRevisions.set(key, args.revision);
     const outcome = this.dispatch(SCET_PLAN_UPLOAD_COMMAND, args);
     if (!outcome.routed) {
       logger.warn("alarm-host: plan upload not routed", { plan: args.plan });
@@ -650,6 +664,16 @@ export class ScetAlarmBridge {
         code: refusal.errorCode,
         reason: refusal.detail ?? refusal.message,
       });
+      /* Sent in the middle of a vessel switch or a load, so nobody decided anything about the plan. */
+      if (
+        refusal.errorCode === CommandErrorCode.WrongState &&
+        this.uploadRevisions.get(key) === args.revision
+      ) {
+        this.owedUploads.set(key, {
+          args,
+          at: this.ctx.nowMs() + TRANSIENT_REARM_INTERVAL_MS,
+        });
+      }
     });
   }
 

@@ -149,6 +149,33 @@ describe("the Apply plan sheet", () => {
     await act(async () => {});
   });
 
+  it("opens on the plan the craft has, though another is listed first", async () => {
+    savePlan(planNamed("orbit", "Orbit"));
+    savePlan(planNamed("hop", "Hop"));
+    applyHere(EDITOR_CRAFT, "hop");
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <ModalProvider>
+          <FlightPlanSection />
+        </ModalProvider>
+      </fixture.Provider>,
+    );
+    act(() => loadSave(fixture.emit));
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      emitAt(fixture, KERBIN);
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Apply plan" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Hop" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await act(async () => {});
+  });
+
   it("counts the steps the craft has flown as done and asks Δv only of the step ahead", async () => {
     const fixture = renderInFlight();
     act(() => emitInOrbit(fixture, 2_470));

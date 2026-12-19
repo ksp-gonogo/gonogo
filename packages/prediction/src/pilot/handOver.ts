@@ -19,7 +19,8 @@ import {
   transferBurnOf,
 } from "../types";
 import type { WatchingCommand } from "./actionGroupSteps";
-import { awaiting } from "./stepChain";
+import type { HearsTouchdown } from "./planPilot";
+import { awaiting, runsWithin } from "./stepChain";
 
 /** The state the plan's own pilot is asked with: the controls a pilot flying alongside it held at its last answer, which the plan's pilot leaves to it. */
 export type AlongsideState = PilotState & {
@@ -127,7 +128,7 @@ export interface LeftToScript {
   readonly heldOnScript: string | undefined;
 }
 
-class Scheduled implements PilotRun, LeftToScript {
+class Scheduled implements PilotRun, LeftToScript, HearsTouchdown {
   private readonly segments: Segment[] = [];
   private at = 0;
   /* Whether core's last answer left its step unflown for what the pilot alongside holds. */
@@ -204,6 +205,30 @@ class Scheduled implements PilotRun, LeftToScript {
 
   private get cores(): PilotRun[] {
     return this.segments.flatMap((s) => (s.kind === "core" ? [s.run] : []));
+  }
+
+  /* Every run that may want to hear how the flight ended, through whatever each is wrapped in. */
+  private get hearing(): Partial<HearsTouchdown>[] {
+    return [this.lead, ...this.cores].flatMap(
+      (r) => runsWithin(r) as Partial<HearsTouchdown>[],
+    );
+  }
+
+  get landingBurnEndedAt(): number | undefined {
+    return this.hearing.find((r) => r.landingBurnEndedAt !== undefined)
+      ?.landingBurnEndedAt;
+  }
+
+  touchedDown(
+    t: number,
+    speed: number,
+    limit: number | undefined,
+  ): string | undefined {
+    for (const run of this.hearing) {
+      const landed = run.touchedDown?.(t, speed, limit);
+      if (landed !== undefined) return landed;
+    }
+    return undefined;
   }
 
   get reached(): ReadonlyMap<string, number> {

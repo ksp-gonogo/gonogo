@@ -13,6 +13,7 @@ import {
   Unit,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useId, useRef, useState } from "react";
+import { useCraftKey } from "../FlightPlan/craftPlan";
 import {
   craftId,
   planLaunch,
@@ -575,6 +576,8 @@ function LaunchEditorAction({
 }) {
   const { check } = handle;
   const args = { site };
+  const key = useCraftKey();
+  const clock = useViewClockOptional();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the site is the trigger
   useEffect(() => {
     void check?.(args);
@@ -588,6 +591,10 @@ function LaunchEditorAction({
       commandLabel={`Launch ${craftName}`}
       label={`Launch ${craftName}`}
       confirmLabel="Confirm launch"
+      onSend={() => {
+        /* The vessel that arrives takes the plan of the craft being built. */
+        if (key) planLaunch({ ...key, ut: clock?.confirmedEdgeUt() });
+      }}
     />
   );
 }

@@ -712,7 +712,9 @@ export function ApplySheet({
 }) {
   const plans = useFlightPlans();
   const applied = useCraftPlanId();
-  const [chosen, setChosen] = useState<string | undefined>(plans[0]?.id);
+  const [picked, setChosen] = useState<string>();
+  /* The dialog opens on the plan the craft has, which is not the first listed once another plan has been edited. */
+  const chosen = picked ?? applied ?? plans[0]?.id;
   const plan = withPinned(
     plans.find((p) => p.id === chosen),
     pinned,

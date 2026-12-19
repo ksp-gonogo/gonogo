@@ -638,6 +638,11 @@ export function carryLaunchPlan(craft: LaunchedCraft): boolean {
   writeDecided(vessel);
   if (fromIntent) writeIntent(save, undefined);
   if (planId === undefined) return false;
+  /* The craft flies the plan as it stood at launch, and a later edit reaches it only when sent. */
+  writeSent(
+    vessel,
+    read().find((p) => p.id === planId),
+  );
   countApply(vessel);
   writeApplied({ ...applied, [vessel]: planId });
   return true;

@@ -4,7 +4,13 @@ import { act, render } from "@ksp-gonogo/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { FlightPlan } from "./plan";
-import { resetPlanStoreCache, savePlan } from "./planStore";
+import {
+  craftId,
+  readFlightPlanSet,
+  resetPlanStoreCache,
+  savePlan,
+  updatePlan,
+} from "./planStore";
 import { applyHere, loadSave } from "./saveScene";
 import { FlightPlanUpkeep } from "./upkeep";
 
@@ -43,6 +49,52 @@ function fly() {
     });
   });
 }
+
+describe("the plan of a craft launched from the editor", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetPlanStoreCache();
+  });
+
+  const identity = {
+    vesselId: "v2",
+    name: "MkI",
+    vesselType: 0,
+    situation: Situation.PreLaunch,
+    parentBodyIndex: 1,
+  };
+
+  it("is carried though the editor's craft was withdrawn before the scene changed, and stays as it was at launch", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <FlightPlanUpkeep />
+      </fixture.Provider>,
+    );
+    act(() => {
+      loadSave(fixture.emit);
+      savePlan(plan);
+      applyHere(craftId("VAB", "MkI"), plan.id);
+      fixture.emit("spaceCenter.scene", { scene: "Editor" });
+      fixture.emit("editor.craft", { name: "MkI", facility: 1 } as never);
+    });
+    act(() => {
+      fixture.emit("editor.craft", null as never);
+    });
+    act(() => {
+      fixture.emit("spaceCenter.scene", { scene: "Flight" });
+      fixture.emit("vessel.identity", identity);
+    });
+    act(() => {
+      updatePlan(plan.id, (p) => ({ ...p, steps: [] }));
+    });
+
+    const set = readFlightPlanSet();
+    expect(set.applied["Apollo/v2"]).toBe(plan.id);
+    expect(set.sent?.["Apollo/v2"]?.steps).toHaveLength(1);
+    await act(async () => {});
+  });
+});
 
 describe("the plan's latch on the screen that holds the plans", () => {
   beforeEach(() => {

@@ -140,6 +140,8 @@ interface ModStandIn {
   armOf(id: string): ArmedAlarm | undefined;
   /** Every plan upload the stand-in received, in order. */
   uploads(): readonly Record<string, unknown>[];
+  /** Refuses the next `count` plan uploads as a vessel switch does. */
+  refuseUploads(count: number): void;
   /**
    * Publish the mod's verdict on a command-vantage alarm: the notice it would
    * send having judged the condition against what that place has been told.
@@ -241,11 +243,20 @@ function startSession(owlt: number): ModStandIn {
   const client = new TelemetryClient(transport);
   client.setDelaySource(() => owlt);
   const uploads: Record<string, unknown>[] = [];
+  let uploadsToRefuse = 0;
   transport.setCommandHandler((command, args) => {
     commands.push(command);
     const bag = (args ?? {}) as Record<string, unknown>;
     if (command === "alarm.scet.plan.upload") {
       uploads.push(bag);
+      if (uploadsToRefuse > 0) {
+        uploadsToRefuse -= 1;
+        return {
+          success: false,
+          errorCode: "wrongState",
+          detail: "Still switching vessels, so this order was not sent.",
+        };
+      }
       return { success: true };
     }
     if (command === "time.setWarpIndex") {
@@ -509,6 +520,9 @@ function startSession(owlt: number): ModStandIn {
     },
     armOf: (id) => conditions.get(id),
     uploads: () => uploads,
+    refuseUploads: (count) => {
+      uploadsToRefuse = count;
+    },
     armAttempts: (id) => armAttemptCounts.get(id) ?? 0,
     loseArms: (count) => {
       armsToLose = count;
@@ -2169,6 +2183,22 @@ describe("SCET alarms", () => {
         ],
       });
       expect(session.armOf(ordinary.id)?.stopsWarp).toBe(true);
+    });
+
+    it("sends a plan again after it is refused in the middle of a vessel switch", async () => {
+      const session = startSession(OWLT);
+      session.emitAt(UT_START);
+      session.refuseUploads(1);
+      const svc = service();
+      svc.syncPlanAlarms(
+        { save: "career-a", vessel: VESSEL_ID, plan: "p1", flight: UT_START },
+        [],
+      );
+      await step(session, UT_START + DT, UT_START + 4 * DT);
+      svc.dispose();
+
+      expect(session.uploads()).toHaveLength(2);
+      expect(session.uploads()[1]).toEqual(session.uploads()[0]);
     });
 
     it("re-arms the mod when only the actions are edited", async () => {

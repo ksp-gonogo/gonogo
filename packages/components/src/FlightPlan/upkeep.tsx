@@ -54,11 +54,17 @@ function useEditorCraftNote(): void {
   const clock = useViewClockOptional();
   const key = useCraftKey();
   const open = scene === "Editor" ? key?.craft : undefined;
+  /*
+   * A launch withdraws the editor's craft before the scene is heard to change,
+   * so no craft at all says nothing and the last one noted stays.
+   */
+  const heard =
+    stillTrue(useTelemetry("editor.craft"), undefined) !== undefined;
   useEffect(() => {
-    if (scene === "Editor" && save !== undefined) {
+    if (scene === "Editor" && save !== undefined && heard) {
       noteEditorCraft(save, open, clock?.confirmedEdgeUt());
     }
-  }, [scene, save, open, clock]);
+  }, [scene, save, heard, open, clock]);
 }
 
 interface PendingRename {
