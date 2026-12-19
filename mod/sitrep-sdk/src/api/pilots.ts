@@ -274,6 +274,123 @@ export interface PilotState {
   }>;
   /** The numbers of the action groups that are on at this step. Absent when the prediction does not track them, which says nothing about any group. */
   actionGroups?: readonly number[];
+  /** The craft's own orbit about `body` at this step. Absent reads as not given. */
+  orbit?: PilotOrbit;
+  /** The craft's mass with every tank it carries full, in tonnes. Absent reads as not given. */
+  wetMass?: number;
+  /**
+   * The Δv each stage still to burn gives, flown one after another from the
+   * craft as it is now, in the order they fire. A stage that burns nothing
+   * has no entry. Absent reads as not given.
+   */
+  stageDeltaV?: readonly PilotStageDeltaV[];
+  /**
+   * Every part still on the craft, in the craft's own order with its root
+   * first. Absent reads as not given.
+   */
+  parts?: readonly PilotPart[];
+}
+
+/**
+ * The craft's own orbit as a pilot reads it, in the game's terms: metres,
+ * degrees and seconds. Its apoapsis and periapsis are those of
+ * {@link PilotState}. Used by {@link PilotState}.
+ *
+ * @category Prediction
+ */
+export interface PilotOrbit {
+  /** The semi-major axis, in metres, negative on a path that does not close. */
+  sma: number;
+  /** The eccentricity, 1 or more on a path that does not close. */
+  ecc: number;
+  /** The inclination, in degrees. */
+  inc: number;
+  /** The longitude of the ascending node, in degrees. */
+  lan: number;
+  /** The argument of periapsis, in degrees. */
+  argPe: number;
+  /** The angle from periapsis to the craft along the orbit, in degrees from 0 to 360. */
+  trueAnomaly: number;
+  /** The mean anomaly at this step, in degrees from 0 to 360 on a closed orbit. */
+  meanAnomaly: number;
+  /** Seconds for one turn of the orbit. Absent on a path that does not close. */
+  period?: number;
+}
+
+/**
+ * The Δv one stage still to burn gives, flown after the stages before it.
+ * Used by {@link PilotState}.
+ *
+ * @category Prediction
+ */
+export interface PilotStageDeltaV {
+  /** The stage's number, as the game's staging list numbers it: the stage the craft is in now is {@link PilotState.stage}. */
+  stage: number;
+  /** The Δv in vacuum, in m/s. */
+  vacuum: number;
+  /** The Δv at the air pressure the craft is in now, in m/s. */
+  current: number;
+  /** The Δv at the air pressure at the datum of the body the craft is about, in m/s. */
+  seaLevel: number;
+  /** Seconds the stage burns at full throttle. */
+  duration: number;
+}
+
+/**
+ * One part of the craft as a pilot reads it. Masses are in tonnes. Used by
+ * {@link PilotState}.
+ *
+ * @category Prediction
+ */
+export interface PilotPart {
+  /** The part's id, the same for the part at every step. */
+  id: string;
+  /** The part's internal name, such as `fuelTank.long`. */
+  name: string;
+  /** The part's name as the game shows it. */
+  title: string;
+  /** The id of the part it is attached to. Absent for the root part. */
+  parentId?: string;
+  /** The stage that activates the part, as the game's staging list numbers it, or -1. */
+  stage: number;
+  /** The stage that separates the part from the craft, or -1 for a part that stays on. */
+  decoupledIn: number;
+  /** The part's mass with what it holds now. */
+  mass: number;
+  /** The part's mass with nothing in it. */
+  dryMass: number;
+  /** The part's mass with every tank in it full. */
+  wetMass: number;
+  /** The units of each resource the part holds now, and the most it can hold, by resource name. */
+  resources: Readonly<Record<string, { amount: number; capacity: number }>>;
+  /** The part's engine. Absent for a part with none. */
+  engine?: PilotEngine;
+}
+
+/**
+ * One engine of the craft as a pilot reads it: thrust in kN, specific impulse
+ * in seconds, mass flow in tonnes a second, all at the air pressure the craft
+ * is in now. Used by {@link PilotPart}.
+ *
+ * @category Prediction
+ */
+export interface PilotEngine {
+  /** `"inactive"` until its stage fires, `"flamed-out"` once it has no propellant to draw, otherwise `"active"`. */
+  state: "inactive" | "active" | "flamed-out";
+  /** Thrust at the throttle the craft last flew. 0 while that throttle is not known. */
+  thrust: number;
+  /** Thrust at full throttle with the thrust limiter as set, while the engine can burn, otherwise 0. */
+  availableThrust: number;
+  /** Thrust at full throttle with no thrust limiter, while the engine can burn, otherwise 0. */
+  maxThrust: number;
+  /** Mass flow at the throttle the craft last flew. */
+  massFlow: number;
+  /** Specific impulse at the air pressure the craft is in now. */
+  isp: number;
+  /** Specific impulse in vacuum. */
+  ispVacuum: number;
+  /** Specific impulse at one atmosphere of air pressure. */
+  ispSeaLevel: number;
 }
 
 /**

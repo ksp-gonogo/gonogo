@@ -42653,6 +42653,42 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotEngine",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
+        "key": "sitrep-sdk . PilotEngine#availableThrust",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
+        "key": "sitrep-sdk . PilotEngine#isp",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
+        "key": "sitrep-sdk . PilotEngine#ispSeaLevel",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
+        "key": "sitrep-sdk . PilotEngine#ispVacuum",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
+        "key": "sitrep-sdk . PilotEngine#massFlow",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
+        "key": "sitrep-sdk . PilotEngine#maxThrust",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
+        "key": "sitrep-sdk . PilotEngine#state",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
+        "key": "sitrep-sdk . PilotEngine#thrust",
+        "note": "One engine's predicted figures at a step, for a pilot reading its thrust, specific impulse, mass flow and whether it is lit"
+      },
+      {
         "key": "sitrep-sdk . PilotEvent",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -42829,6 +42865,90 @@
         "note": "New: the Δv still to burn radially out"
       },
       {
+        "key": "sitrep-sdk . PilotOrbit",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotOrbit#argPe",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotOrbit#ecc",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotOrbit#inc",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotOrbit#lan",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotOrbit#meanAnomaly",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotOrbit#period?",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotOrbit#sma",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotOrbit#trueAnomaly",
+        "note": "The predicted craft's own orbit elements at a step, for a pilot reading the orbit's shape and where the craft is on it"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#decoupledIn",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#dryMass",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#engine?",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#id",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#mass",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#name",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#parentId?",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#resources",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#stage",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#title",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
+        "key": "sitrep-sdk . PilotPart#wetMass",
+        "note": "One part of the predicted craft at a step, with its masses, resources, staging and engine, for a pilot listing parts"
+      },
+      {
         "key": "sitrep-sdk . PilotPlanStep",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
@@ -42907,6 +43027,30 @@
       {
         "key": "sitrep-sdk . PilotSettingsTopics",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotStageDeltaV",
+        "note": "One stage's predicted Δv in vacuum, in the air now and at the datum, and its burn time, for a pilot reading a stage's Δv"
+      },
+      {
+        "key": "sitrep-sdk . PilotStageDeltaV#current",
+        "note": "One stage's predicted Δv in vacuum, in the air now and at the datum, and its burn time, for a pilot reading a stage's Δv"
+      },
+      {
+        "key": "sitrep-sdk . PilotStageDeltaV#duration",
+        "note": "One stage's predicted Δv in vacuum, in the air now and at the datum, and its burn time, for a pilot reading a stage's Δv"
+      },
+      {
+        "key": "sitrep-sdk . PilotStageDeltaV#seaLevel",
+        "note": "One stage's predicted Δv in vacuum, in the air now and at the datum, and its burn time, for a pilot reading a stage's Δv"
+      },
+      {
+        "key": "sitrep-sdk . PilotStageDeltaV#stage",
+        "note": "One stage's predicted Δv in vacuum, in the air now and at the datum, and its burn time, for a pilot reading a stage's Δv"
+      },
+      {
+        "key": "sitrep-sdk . PilotStageDeltaV#vacuum",
+        "note": "One stage's predicted Δv in vacuum, in the air now and at the datum, and its burn time, for a pilot reading a stage's Δv"
       },
       {
         "key": "sitrep-sdk . PilotState",
@@ -43013,12 +43157,20 @@
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
+        "key": "sitrep-sdk . PilotState#orbit?",
+        "note": "Optional: the predicted craft's own orbit elements, for a pilot reading the craft's orbit"
+      },
+      {
         "key": "sitrep-sdk . PilotState#orbitalSpeed",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
       },
       {
         "key": "sitrep-sdk . PilotState#parachutesAhead",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#parts?",
+        "note": "Optional: every part of the predicted craft, worked out when read, for a pilot listing parts and engines"
       },
       {
         "key": "sitrep-sdk . PilotState#periapsis",
@@ -43047,6 +43199,10 @@
       {
         "key": "sitrep-sdk . PilotState#stage",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#stageDeltaV?",
+        "note": "Optional: the Δv of each stage still to burn, worked out when read, for a pilot reading a stage's Δv"
       },
       {
         "key": "sitrep-sdk . PilotState#stageResources",
@@ -43095,6 +43251,10 @@
       {
         "key": "sitrep-sdk . PilotState#verticalSpeed",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#wetMass?",
+        "note": "Optional: the predicted craft's mass with every tank full, in tonnes"
       },
       {
         "key": "sitrep-sdk . PilotTarget",

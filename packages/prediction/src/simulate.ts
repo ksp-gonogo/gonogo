@@ -2,9 +2,17 @@ import {
   type FlightSource,
   type FlightSourceState,
   orbitsBySentence,
+  type PilotOrbit,
+  type PilotPart,
+  type PilotStageDeltaV,
   type PilotLink as SourceLink,
 } from "@ksp-gonogo/sitrep-sdk";
-import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
+import {
+  elementsFromState,
+  localGravity,
+  STANDARD_GRAVITY,
+  solveAnomalies,
+} from "@ksp-gonogo/sitrep-sdk/maths";
 import { cubeBoxKnown } from "./aero/stock";
 import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { type Air, airAt, KPA_PER_ATM, warmed } from "./body";
@@ -70,7 +78,7 @@ import {
   ZERO,
 } from "./math";
 import { ModelRun, type ModelStep, type UnheardDevice } from "./models";
-import { fallFor, orbitOf } from "./orbit";
+import { fallFor, type Orbit, orbitOf } from "./orbit";
 import {
   ACTION_GROUP_KIND,
   actionGroupOf,
@@ -295,7 +303,6 @@ const PRESSING = 5;
 /** Degrees off its path at which a craft counts as having left it. */
 const DEPARTED = 30;
 
-/** The first moment in 0 to `end` at which `crossed` holds, to within `within`, for a `crossed` that holds at `end` and, once it holds, holds after. */
 /** Units of each resource on the craft now, by resource name. */
 function craftResourcesOf(live: LiveCraft): Record<string, number> {
   const out: Record<string, number> = {};
@@ -304,6 +311,64 @@ function craftResourcesOf(live: LiveCraft): Record<string, number> {
   return out;
 }
 
+const wrapDegrees = (radians: number) => (((radians / DEG) % 360) + 360) % 360;
+
+/** The craft's orbit as a pilot reads it, from the same elements `orbitOf` gives at `t`. */
+function pilotOrbitOf(
+  pos: Vec3,
+  vel: Vec3,
+  orbit: Orbit,
+  mu: number,
+  t: number,
+): PilotOrbit {
+  const elements = elementsFromState({ position: pos, velocity: vel }, mu, t);
+  const { trueAnomaly, meanAnomaly } = solveAnomalies(elements, t);
+  return {
+    sma: orbit.sma,
+    ecc: orbit.ecc,
+    inc: orbit.inc,
+    lan: orbit.lan,
+    argPe: orbit.argPe,
+    trueAnomaly: wrapDegrees(trueAnomaly),
+    meanAnomaly: orbit.ecc < 1 ? wrapDegrees(meanAnomaly) : meanAnomaly / DEG,
+    ...(orbit.ecc < 1 && orbit.sma > 0
+      ? { period: orbitPeriod(orbit.sma, mu) }
+      : {}),
+  };
+}
+
+/**
+ * Gives `state` the figures in `figures` as properties worked out on their
+ * first read, and returns the call that ends the look: a figure not yet read
+ * by then stays absent, since the craft has moved on from the one it was of.
+ */
+function lazyFigures(
+  state: object,
+  figures: Readonly<Record<string, () => unknown>>,
+): () => void {
+  /* These figures cost a simulation of their own, so a pilot that never reads them never pays for them. */
+  let open = true;
+  for (const [key, work] of Object.entries(figures)) {
+    let kept: unknown;
+    let done = false;
+    Object.defineProperty(state, key, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        if (!done && open) {
+          kept = work();
+          done = true;
+        }
+        return kept;
+      },
+    });
+  }
+  return () => {
+    open = false;
+  };
+}
+
+/** The first moment in 0 to `end` at which `crossed` holds, to within `within`, for a `crossed` that holds at `end` and, once it holds, holds after. */
 function firstTrue(
   crossed: (at: number) => boolean,
   end: number,
@@ -2024,7 +2089,48 @@ async function flyOnce(
             : orbit.periapsis > depth
               ? "orbiting"
               : "sub-orbital",
+        orbit: pilotOrbitOf(pos, vel, orbit, body.mu, t),
+        wetMass: live.wetMass(),
       };
+      /* The craft's conditions scale thrust and mass flow as the flight does, so Δv follows their ratio and burn time their flow. */
+      const ispScale = thrustScale / flowScale;
+      const endLook = lazyFigures(state, {
+        stageDeltaV: (): PilotStageDeltaV[] => {
+          const key = `${live.stage}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}`;
+          if (dvCache?.key !== key)
+            dvCache = { key, rows: live.remainingDv(pressureAtm) };
+          const seaLevel = live.remainingDv(
+            airAt(body, 0).pressure / KPA_PER_ATM,
+          );
+          return dvCache.rows.map((row) => ({
+            stage: row.stage,
+            vacuum: row.dvVac * ispScale,
+            current: row.dvActual * ispScale,
+            seaLevel:
+              (seaLevel.find((r) => r.stage === row.stage)?.dvActual ?? 0) *
+              ispScale,
+            duration: row.burnTime / flowScale,
+          }));
+        },
+        parts: (): PilotPart[] =>
+          live.pilotParts(flownThrottle, pressureAtm, intake).map((part) =>
+            part.engine && (thrustScale !== 1 || flowScale !== 1)
+              ? {
+                  ...part,
+                  engine: {
+                    ...part.engine,
+                    thrust: part.engine.thrust * thrustScale,
+                    availableThrust: part.engine.availableThrust * thrustScale,
+                    maxThrust: part.engine.maxThrust * thrustScale,
+                    massFlow: part.engine.massFlow * flowScale,
+                    isp: part.engine.isp * ispScale,
+                    ispVacuum: part.engine.ispVacuum * ispScale,
+                    ispSeaLevel: part.engine.ispSeaLevel * ispScale,
+                  },
+                }
+              : part,
+          ),
+      });
       /*
        * A group the pilot fires in this look can be reached by a step that began
        * in the same look, whose rule has then read the devices as they stood
@@ -2102,6 +2208,7 @@ async function flyOnce(
         state.devices = models.devices.snapshot();
         state.actionGroups = models.groupsNowOn();
       }
+      endLook();
       if (flightStopped) break;
       const staging = effects.has("no-staging") ? 0 : (command.stage ?? 0);
       for (let i = 0; i < staging; i++) {
