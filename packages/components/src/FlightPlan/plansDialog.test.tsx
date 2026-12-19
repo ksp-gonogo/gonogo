@@ -104,10 +104,7 @@ beforeEach(() => {
   setRemoteFlightPlans(undefined);
 });
 
-describe.each([
-  "pane",
-  "widget",
-] as const)("the Plans dialog on the %s", (view) => {
+describe.each(["pane"] as const)("the Plans dialog on the %s", (view) => {
   it("heads the plan with its name as a title and lists every plan with its step count, the craft's marked", async () => {
     savePlan(planNamed("orbit", "Orbit", 2));
     savePlan(planNamed("hop", "Hop", 1));
@@ -179,7 +176,7 @@ describe.each([
     inEditor(view);
     fireEvent.click(await screen.findByRole("button", { name: "Orbit" }));
     const field = screen.getByLabelText("Plan name");
-    expect(field).toHaveFocus();
+    await waitFor(() => expect(field).toHaveFocus());
     fireEvent.change(field, { target: { value: "Low orbit" } });
     fireEvent.keyDown(field, { key: "Escape" });
     expect(screen.queryByLabelText("Plan name")).toBeNull();
@@ -321,10 +318,7 @@ describe.each([
   });
 });
 
-describe.each([
-  "pane",
-  "widget",
-] as const)("sending the plan on the %s", (view) => {
+describe.each(["pane"] as const)("sending the plan on the %s", (view) => {
   it("shows On craft while the craft has the plan, and Send changes once it differs", async () => {
     savePlan(planNamed("orbit", "Orbit", 2));
     applyHere("v1", "orbit");
@@ -333,7 +327,6 @@ describe.each([
     expect(
       screen.getByRole("button", { name: "Send changes" }),
     ).toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByText("Goes with the craft at launch")).toBeNull();
 
     act(() => updatePlan("orbit", (p) => ({ ...p, steps: p.steps.slice(1) })));
     const send = await screen.findByRole("button", { name: "Send changes" });
@@ -373,13 +366,117 @@ describe.each([
   });
 });
 
+describe("the widget head", () => {
+  const noEditing = () => {
+    for (const name of [
+      "New plan",
+      "Duplicate plan",
+      "Delete plan",
+      "Send changes",
+    ])
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.queryByLabelText("Plan name")).toBeNull();
+    expect(screen.queryByText("On craft")).toBeNull();
+    expect(screen.queryByText("Changes not sent")).toBeNull();
+  };
+
+  it("shows the plan name as plain text beside a Plans button in the editor", async () => {
+    savePlan(planNamed("orbit", "Orbit", 2));
+    applyHere(EDITOR_CRAFT, "orbit");
+    inEditor("widget");
+    expect(await screen.findByText("Orbit")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Plans" })).toBeVisible();
+    noEditing();
+    await act(async () => {});
+  });
+
+  it("offers no chooser in flight, and follows an edit made in Planning", async () => {
+    savePlan(planNamed("orbit", "Orbit", 2));
+    applyHere("v1", "orbit");
+    inFlight("widget");
+    expect(await screen.findByText("Orbit")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Plans" })).toBeNull();
+    noEditing();
+    act(() => updatePlan("orbit", (p) => ({ ...p, steps: p.steps.slice(1) })));
+    await act(async () => {});
+    noEditing();
+    await act(async () => {});
+  });
+
+  it("chooses a saved plan for the craft in one action, with no unsent state", async () => {
+    savePlan(planNamed("orbit", "Orbit", 2));
+    savePlan(planNamed("lander", "Lander", 3));
+    applyHere(EDITOR_CRAFT, "orbit");
+    inEditor("widget");
+    const dialog = await openPlans();
+    expect(within(dialog).queryByText("New")).toBeNull();
+    expect(within(dialog).queryByText("Delete")).toBeNull();
+    expect(
+      within(within(dialog).getByRole("group", { name: "Orbit" })).getByRole(
+        "button",
+        { name: "Use" },
+      ),
+    ).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(
+      within(within(dialog).getByRole("group", { name: "Lander" })).getByRole(
+        "button",
+        { name: "Use" },
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("Lander")).toBeVisible();
+    noEditing();
+    await act(async () => {});
+  });
+
+  it("filters the pick list by name as the operator types, with focus in the field", async () => {
+    savePlan(planNamed("orbit", "Orbit", 2));
+    savePlan(planNamed("lander", "Lander", 3));
+    savePlan(planNamed("flyby", "Mun flyby", 4));
+    applyHere(EDITOR_CRAFT, "orbit");
+    inEditor("widget");
+    const dialog = await openPlans();
+    const field = within(dialog).getByRole("searchbox", {
+      name: "Filter plans",
+    });
+    await waitFor(() => expect(field).toHaveFocus());
+    fireEvent.change(field, { target: { value: "LAND" } });
+    expect(within(dialog).getByRole("group", { name: "Lander" })).toBeVisible();
+    expect(within(dialog).queryByRole("group", { name: "Orbit" })).toBeNull();
+    expect(
+      within(dialog).queryByRole("group", { name: "Mun flyby" }),
+    ).toBeNull();
+    fireEvent.change(field, { target: { value: "zzz" } });
+    expect(within(dialog).getByText("No plans match")).toBeVisible();
+    await act(async () => {});
+  });
+
+  it("is an empty state that offers the chooser where no plan is applied", async () => {
+    savePlan(planNamed("orbit", "Orbit"));
+    inEditor("widget");
+    expect(await screen.findByText("No flight plan")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Plans" })).toBeVisible();
+    noEditing();
+    await act(async () => {});
+  });
+
+  it("has no accessibility violations", async () => {
+    savePlan(planNamed("orbit", "Orbit", 2));
+    applyHere(EDITOR_CRAFT, "orbit");
+    const { container } = inEditor("widget");
+    await screen.findByText("Orbit");
+    await expectNoA11yViolations(container);
+    await act(async () => {});
+  });
+});
+
 describe("the editor", () => {
-  it("has no send button, and says the plan goes with the craft at launch", async () => {
+  it("has no send button", async () => {
     savePlan(planNamed("orbit", "Orbit", 2));
     applyHere(EDITOR_CRAFT, "orbit");
     inEditor("pane");
     expect(
-      await screen.findByText("Goes with the craft at launch"),
+      await screen.findByRole("button", { name: "Duplicate plan" }),
     ).toBeVisible();
     act(() => updatePlan("orbit", (p) => ({ ...p, steps: p.steps.slice(1) })));
     await act(async () => {});

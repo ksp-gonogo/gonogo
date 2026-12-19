@@ -503,11 +503,6 @@ const PLANS: Record<string, Record<string, unknown>> = {
   "editor-title-editing": { ...vab, click: ["Mun landing, east"] },
   "flight-widget-on-craft": { ...flying, sent: true },
   "flight-widget-differs": { ...flying, sent: true, editPeriapsis: 100_000 },
-  "flight-widget-plans-dialog": {
-    ...flying,
-    sent: true,
-    click: ["Plans"],
-  },
   "flight-pane-on-craft": {
     ...flying,
     sent: true,
@@ -559,63 +554,93 @@ const STAGE: Record<string, Record<string, unknown>> = {
   "flight-landed": hopScene(3),
 };
 
+/* The Flight Plan widget's head and the Planning pane's, each with a plan of several steps and the widget with none. */
+const WIDGET_TITLE: Record<string, Record<string, unknown>> = {
+  "widget-in-flight": { ...flying, sent: true },
+  "widget-in-editor": PLANS["editor-widget"],
+  "widget-in-editor-chooser": {
+    ...PLANS["editor-widget"],
+    otherPlans: true,
+    click: ["Plans"],
+  },
+  "widget-in-editor-chooser-filtered": {
+    ...PLANS["editor-widget"],
+    otherPlans: true,
+    click: ["Plans"],
+    filterPlans: "mun",
+  },
+  "widget-no-plan": { ...PLANS["editor-widget"], noPlan: true },
+  "pane-in-editor": PLANS["editor-pane"],
+  "pane-in-flight": {
+    ...flying,
+    sent: true,
+    pane: true,
+    planningPane: true,
+    predicted: true,
+    widget: undefined,
+    screen: tablet,
+  },
+};
+
 async function main(): Promise<void> {
   const scenes =
-    SET === "transfer-node"
-      ? NODE_SCENES
-      : SET === "stage-step"
-        ? STAGE
-        : SET === "plans"
-          ? PLANS
-          : SET === "newplan"
-            ? NEWPLAN
-            : SET === "timeline"
-              ? TIMELINE
-              : SET === "chrome"
-                ? CHROME
-                : SET === "manual-step"
-                  ? MANUAL
-                  : SET === "done"
-                    ? DONE
-                    : SET === "agx"
-                      ? AGX
-                      : SET === "armed"
-                        ? {
-                            "widget-flight-on-plan":
-                              SCENES["widget-flight-on-plan"],
-                            "planning-pane": RECEIVED["received-editor"],
-                            "dialog-new-step": {
-                              ...RECEIVED["received-editor"],
-                              addStep: "Action group",
-                              openStep: "Action group@last",
-                              toggle: ["Armed", "Advisory", "Armed"],
-                            },
-                            "dialog-telemetry": {
-                              ...RECEIVED["received-editor"],
-                              openStep: "Action group@0",
-                              hoverLabel: "When this is watched",
-                            },
-                          }
-                        : SET === "received"
-                          ? RECEIVED
-                          : SET === "short-step"
-                            ? {
-                                "widget-flight-short-now": {
-                                  ...SCENES["widget-flight-short"],
-                                  dv: 300,
-                                  padDv: 3_000,
-                                },
-                                "planning-pane-short-now": {
-                                  ...DONE["apply-sheet-planning-in-flight"],
-                                  t: 112,
-                                  dv: 300,
-                                  padDv: 3_000,
-                                  series: undefined,
-                                  predicted: false,
-                                  click: [],
-                                },
-                              }
-                            : SCENES;
+    SET === "widget-title"
+      ? WIDGET_TITLE
+      : SET === "transfer-node"
+        ? NODE_SCENES
+        : SET === "stage-step"
+          ? STAGE
+          : SET === "plans"
+            ? PLANS
+            : SET === "newplan"
+              ? NEWPLAN
+              : SET === "timeline"
+                ? TIMELINE
+                : SET === "chrome"
+                  ? CHROME
+                  : SET === "manual-step"
+                    ? MANUAL
+                    : SET === "done"
+                      ? DONE
+                      : SET === "agx"
+                        ? AGX
+                        : SET === "armed"
+                          ? {
+                              "widget-flight-on-plan":
+                                SCENES["widget-flight-on-plan"],
+                              "planning-pane": RECEIVED["received-editor"],
+                              "dialog-new-step": {
+                                ...RECEIVED["received-editor"],
+                                addStep: "Action group",
+                                openStep: "Action group@last",
+                                toggle: ["Armed", "Advisory", "Armed"],
+                              },
+                              "dialog-telemetry": {
+                                ...RECEIVED["received-editor"],
+                                openStep: "Action group@0",
+                                hoverLabel: "When this is watched",
+                              },
+                            }
+                          : SET === "received"
+                            ? RECEIVED
+                            : SET === "short-step"
+                              ? {
+                                  "widget-flight-short-now": {
+                                    ...SCENES["widget-flight-short"],
+                                    dv: 300,
+                                    padDv: 3_000,
+                                  },
+                                  "planning-pane-short-now": {
+                                    ...DONE["apply-sheet-planning-in-flight"],
+                                    t: 112,
+                                    dv: 300,
+                                    padDv: 3_000,
+                                    series: undefined,
+                                    predicted: false,
+                                    click: [],
+                                  },
+                                }
+                              : SCENES;
   mkdirSync(OUT, { recursive: true });
   const file = await page();
   const browser = await chromium.launch();
@@ -658,6 +683,12 @@ async function main(): Promise<void> {
         .getByRole("button", { name, exact: true })
         .nth(Number(nth ?? 0))
         .click();
+      await p.waitForTimeout(300);
+    }
+    if (scene.filterPlans) {
+      await p
+        .getByPlaceholder("Filter plans...")
+        .pressSequentially(scene.filterPlans as string);
       await p.waitForTimeout(300);
     }
     if (scene.detent) {

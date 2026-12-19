@@ -274,6 +274,10 @@ interface Scene {
   toldEmpty?: boolean;
   /** No vessel identity reaches the screen. */
   noCraft?: boolean;
+  /** Six more plans are saved beside the scene's own, with differing step counts. */
+  otherPlans?: boolean;
+  /** The plan is saved and applied to no craft. */
+  noPlan?: boolean;
   /** On a station: apply the plan to the editor craft through the writer, as the Plans dialog does. */
   applyHere?: boolean;
   /** Draws the proposed Action group step's dialog alone, with this trigger. */
@@ -691,6 +695,7 @@ async function render(scene: Scene): Promise<void> {
       "Probe/v1": PLAN.id,
     }),
   );
+  if (scene.noPlan) localStorage.setItem("gonogo.flightPlans.applied", "{}");
   /* A station or pilot screen has no plan of its own: it shows the main screen's, once told, or none before. */
   setRemoteFlightPlans(undefined);
   setFlightPlanWriter(undefined);
@@ -1056,6 +1061,24 @@ async function render(scene: Scene): Promise<void> {
     if (scene.transferNode.left === undefined) {
       await new Promise((r) => setTimeout(r, 120));
       listing();
+    }
+  }
+  if (scene.otherPlans) {
+    const others: [string, string, number][] = [
+      ["orbit-return", "Orbit and return", 4],
+      ["suborbital-hop", "Suborbital hop", 2],
+      ["mun-flyby", "Mun flyby", 5],
+      ["minmus-landing", "Minmus landing", 8],
+      ["duna-transfer", "Duna transfer", 6],
+      ["station-resupply", "Station resupply", 7],
+    ];
+    for (const [id, name, steps] of others) {
+      savePlan({
+        ...plan,
+        id,
+        name,
+        steps: plan.steps.slice(0, steps),
+      } as never);
     }
   }
   if (scene.editPeriapsis !== undefined) {

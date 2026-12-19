@@ -12,17 +12,12 @@ import {
   usePlanningRunCut,
   useTelemetry,
 } from "@ksp-gonogo/core";
-import {
-  KspEditorFacility,
-  Situation,
-  stillTrue,
-  type Value,
-} from "@ksp-gonogo/sitrep-sdk";
+import { Situation, stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetryOverlayRouting } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
+  Cluster,
   DataLine,
   DataLineGroup,
-  EmptyState,
   LockScope,
   type LockSummary,
   ModalProvider,
@@ -31,6 +26,7 @@ import {
   Stack,
   Text,
 } from "@ksp-gonogo/ui-kit";
+import { useId } from "react";
 import read from "./flight-plan.declarations.g";
 import {
   controlLossLabel,
@@ -60,7 +56,7 @@ import {
 } from "./nodePlacement";
 import { usePinnedSteps, withPinned } from "./pinned";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
-import { PlanHeader } from "./planHeader";
+import { PlanChooser } from "./planHeader";
 import { useOnRailsWarp, usePlanningProgress } from "./planningProgress";
 import { useFlightPlan, useFlightPlanChangeBlock } from "./planStore";
 import { nodesOf } from "./reachBurns";
@@ -159,13 +155,13 @@ function FlightPlanTile({
     identity?.launchUt == null ? undefined : Number(identity.launchUt);
   const soonest = useSoonestUt();
   const craft = useCraftKey();
-  const hangar =
-    stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
-    KspEditorFacility.SPH;
   /* A craft in flight has launched unless the game says it stands on the pad or runway. */
-  const situation = stillTrue(identityRead, undefined)?.situation;
+  const situation = identity?.situation;
   const launched =
     flying && situation !== undefined && situation !== Situation.PreLaunch;
+  /* A plan is chosen before launch only: sending one to a craft already flying would fire the steps whose condition already holds. */
+  const nameId = useId();
+  const chooser = launched ? null : <PlanChooser describedBy={nameId} />;
   /* The prediction is flown for the plan applied to the craft, so only that plan's Transfer step has a burn from it. */
   const transferStep =
     plan && plan.id === applied
@@ -189,15 +185,12 @@ function FlightPlanTile({
         panelTitle="FLIGHT PLAN"
         sections={
           <Section full>
-            <Stack gap="related-compact">
-              <EmptyState>No plan applied</EmptyState>
-              <PlanHeader
-                plan={undefined}
-                planning={planning}
-                hangar={hangar}
-                launched={launched}
-              />
-            </Stack>
+            <Cluster justify="between" align="center" gap="related-compact">
+              <span id={nameId}>
+                <Text level="muted">No flight plan</Text>
+              </span>
+              {chooser}
+            </Cluster>
           </Section>
         }
       />
@@ -296,12 +289,12 @@ function FlightPlanTile({
   const small = (h ?? SMALL_ROWS) < SMALL_ROWS;
   const header = (
     <Section>
-      <PlanHeader
-        plan={plan}
-        planning={planning}
-        hangar={hangar}
-        launched={launched}
-      />
+      <Cluster justify="between" align="center" gap="related-compact">
+        <span id={nameId}>
+          <Text>{plan.name}</Text>
+        </span>
+        {chooser}
+      </Cluster>
     </Section>
   );
   return (

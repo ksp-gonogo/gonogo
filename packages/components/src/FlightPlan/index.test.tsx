@@ -120,10 +120,10 @@ describe("FlightPlanComponent", () => {
     act(() => setModeLayer(undefined));
   });
 
-  it("says no plan is applied when the tile names none", async () => {
+  it("says there is no flight plan when the tile names none", async () => {
     const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
     renderPlan(fixture, 12, "never-saved");
-    await waitFor(() => expect(visibleText()).toContain("No plan applied"));
+    await waitFor(() => expect(visibleText()).toContain("No flight plan"));
   });
 
   it("shows each step, and the plan's state", async () => {

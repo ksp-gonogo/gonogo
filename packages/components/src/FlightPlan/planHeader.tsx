@@ -11,6 +11,7 @@ import {
   MenuIcon,
   Notice,
   PlusIcon,
+  SearchBox,
   SendIcon,
   Stack,
   Text,
@@ -132,6 +133,104 @@ function DeletePlan({
         ? `${plan.name} is the plan on this craft. Deleting it leaves the craft with no plan.`
         : `Delete ${plan.name}?`}
     </Notice>
+  );
+}
+
+/**
+ * The saved plans of the loaded save with a Use button on each, which puts the
+ * plan on the craft in one action: in flight it goes to the craft, in the
+ * editor it becomes the craft's plan. The plan on the craft is marked. Used by
+ * {@link PlanChooser}.
+ */
+function PlanPicker({
+  craft,
+  onChosen,
+}: {
+  craft: PlanCraft | undefined;
+  onChosen: () => void;
+}) {
+  const plans = useFlightPlans();
+  const onCraft = useCraftPlanId();
+  const block = useFlightPlanChangeBlock();
+  const [filter, setFilter] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  /* The dialog gives first focus to its Close button as it mounts, so the field takes it on the next tick. */
+  useEffect(() => {
+    const timer = setTimeout(
+      () => box.current?.querySelector("input")?.focus(),
+      0,
+    );
+    return () => clearTimeout(timer);
+  }, []);
+  const needsCraft =
+    block ?? (craft === undefined ? NO_CRAFT_FOR_PLAN : undefined);
+  if (plans.length === 0) return <EmptyState>No saved plans</EmptyState>;
+  const needle = filter.trim().toLowerCase();
+  const shown = plans.filter((p) => p.name.toLowerCase().includes(needle));
+  return (
+    <Stack gap="related-dense">
+      <div ref={box}>
+        <SearchBox
+          aria-label="Filter plans"
+          placeholder="Filter plans..."
+          value={filter}
+          onChange={setFilter}
+        />
+      </div>
+      {shown.length === 0 ? <EmptyState>No plans match</EmptyState> : null}
+      {shown.map((p) => (
+        <Cluster
+          key={p.id}
+          role="group"
+          aria-label={p.name}
+          justify="between"
+          align="center"
+          gap="related-compact"
+        >
+          <Text>{p.name}</Text>
+          <Cluster align="center" gap="related">
+            <Text level="muted">{stepCount(p)}</Text>
+            <Button
+              disabled={needsCraft !== undefined || p.id === onCraft}
+              disabledReason={needsCraft ?? CRAFT_HAS_THIS_PLAN}
+              onClick={() => {
+                if (!craft) return;
+                applyPlan(craft, p.id);
+                onChosen();
+              }}
+            >
+              Use
+            </Button>
+          </Cluster>
+        </Cluster>
+      ))}
+    </Stack>
+  );
+}
+
+/**
+ * A single Plans button that opens the saved plans to choose one for the
+ * craft. Choosing puts the plan on the craft in one action and closes the
+ * list; there is no new, copy, delete or edit and no separate send. Used at
+ * the head of the Flight Plan widget, where `describedBy` names the id of the
+ * text beside it, the plan's name or that there is none.
+ */
+export function PlanChooser({ describedBy }: { describedBy?: string }) {
+  const craft = useCraftKey();
+  const { open, close } = useModal();
+  return (
+    <IconButton
+      aria-label="Plans"
+      aria-describedby={describedBy}
+      onClick={() => {
+        const id = open(
+          <PlanPicker craft={craft} onChosen={() => close(id)} />,
+          { title: "Plans" },
+        );
+      }}
+    >
+      <MenuIcon />
+    </IconButton>
   );
 }
 
@@ -300,10 +399,9 @@ function PlanTitle({
  * on the same row icon buttons to switch plan, start a new one, duplicate and
  * delete the plan, and, in flight, to send changes to the craft. Send changes
  * is enabled only while the craft's copy differs from the plan; while it
- * matches, an "On craft" badge says so. Before launch there is no send, and a
- * line below says the plan goes with the craft at launch. Without a plan the
- * row holds the switch and new buttons alone. Used at the head of the Flight
- * Plan widget and of the Planning pane.
+ * matches, an "On craft" badge says so. In the editor there is no send. Without a plan the
+ * row holds the switch and new buttons alone. Used at the head of the Planning
+ * pane.
  */
 export function PlanHeader({
   plan,
@@ -410,11 +508,6 @@ export function PlanHeader({
           ) : null}
         </Cluster>
       </Cluster>
-      {ofCraft && planning ? (
-        <Text size="sm" level="muted">
-          Goes with the craft at launch
-        </Text>
-      ) : null}
     </Stack>
   );
 }

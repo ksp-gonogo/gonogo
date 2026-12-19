@@ -195,7 +195,7 @@ describe("FlightPlanSection", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
     expect(
-      await screen.findByText("Goes with the craft at launch"),
+      await screen.findByRole("button", { name: "Duplicate plan" }),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send changes" })).toBeNull();
     expect(visibleText()).not.toContain("No plan applied");
@@ -633,7 +633,7 @@ describe("FlightPlanSection in the editor", () => {
       emitCraft(fixture, 5_030);
     });
     expect(
-      await screen.findByText("Goes with the craft at launch"),
+      await screen.findByRole("button", { name: "Duplicate plan" }),
     ).toBeVisible();
     act(() => savePlan({ ...plan, steps: plan.steps.slice(1) }));
     await act(async () => {});
@@ -1153,7 +1153,7 @@ describe("a plan applied in the VAB, after launch", () => {
     const flight = setupStreamFixture({ suspendFrames: true });
     renderTile(flight);
     act(() => launched(flight, "old-1", 5, LAUNCH_UT - 3_600));
-    await waitFor(() => expect(visibleText()).toContain("No plan applied"));
+    await waitFor(() => expect(visibleText()).toContain("No flight plan"));
     await act(async () => {});
   });
 });
