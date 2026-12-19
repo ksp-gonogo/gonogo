@@ -233,8 +233,15 @@ describe("the worker", () => {
 
 describe("the client", () => {
   /** A worker in the same thread, with messages delivered on a later tick as a real one delivers them. */
-  function fakeWorker(): WorkerLike & { terminated: boolean } {
+  function fakeWorker(): WorkerLike & {
+    terminated: boolean;
+    ended: Promise<void>;
+  } {
     const listeners: Array<(event: { data: WorkerResponse }) => void> = [];
+    let end = () => {};
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+    });
     const handle = createRequestHandler(
       (data) =>
         setTimeout(() => {
@@ -244,6 +251,7 @@ describe("the client", () => {
     );
     return {
       terminated: false,
+      ended,
       postMessage: (message: WorkerRequest) =>
         setTimeout(() => handle(message), 0),
       addEventListener: (_type, listener) => {
@@ -251,6 +259,7 @@ describe("the client", () => {
       },
       terminate() {
         this.terminated = true;
+        end();
       },
     };
   }
@@ -386,17 +395,30 @@ describe("the client", () => {
    * answered a little later, and an open past the limit refused. The asks of
    * the pilot settings given to `hold` are left unanswered until the next
    * `hold` or `release`, so a test can act while those runs are certain to be
-   * in flight.
+   * in flight. `until` resolves once a message has left the host as asked,
+   * however slow the machine running the test is.
    */
   function sessionHost(limit: number) {
     const open = new Set<string>();
     const closed = new Set<string>();
     let held: string | undefined;
     const parked: (() => void)[] = [];
+    const waiting: (() => void)[] = [];
+    const changed = () => {
+      for (const check of waiting.splice(0)) check();
+    };
     const host = {
       open,
       opens: 0,
       refused: 0,
+      until: (holds: () => boolean) =>
+        new Promise<void>((resolve) => {
+          const check = () => {
+            if (holds()) resolve();
+            else waiting.push(check);
+          };
+          check();
+        }),
       /* The op of every message the relay was given, in order. */
       ops: [] as string[],
       hold: (settings: string) => {
@@ -418,8 +440,10 @@ describe("the client", () => {
         if (op === "close") {
           closed.add(key);
           open.delete(key);
+          changed();
           return {};
         }
+        changed();
         await new Promise((r) => setTimeout(r, 2));
         if (op !== "open") {
           if (held !== undefined && key.startsWith(held))
@@ -430,10 +454,12 @@ describe("the client", () => {
         if (closed.has(key)) return {};
         if (open.size >= limit) {
           host.refused++;
+          changed();
           throw new Error("every session is in use");
         }
         host.opens++;
         open.add(key);
+        changed();
         return {};
       },
     };
@@ -467,7 +493,7 @@ describe("the client", () => {
       /* The next is made once a run of this one has opened, and before any can end. */
       const before = host.opens;
       host.hold(`p${i}`);
-      await vi.waitFor(() => expect(host.opens).toBeGreaterThan(before));
+      await host.until(() => host.opens > before);
     }
     expect((await Promise.all(made)).slice(0, 5)).toEqual(
       Array.from({ length: 5 }, () => undefined),
@@ -476,7 +502,7 @@ describe("the client", () => {
     expect(last?.runs).toHaveLength(9);
     expect(last?.runs.filter((r) => r.error !== undefined)).toEqual([]);
     /* The closes of the last runs are still on their way to the page when the prediction is answered. */
-    await vi.waitFor(() => expect([...host.open]).toEqual([]));
+    await host.until(() => host.open.size === 0);
     expect(host.opens).toBeGreaterThan(9);
   });
 
@@ -490,17 +516,17 @@ describe("the client", () => {
       relay: host.relay,
     };
     await client.predict(request);
-    await vi.waitFor(() => expect([...host.open]).toEqual([]));
+    await host.until(() => host.open.size === 0);
     host.hold("p");
     const full = client.full(1);
-    await vi.waitFor(() => expect(host.open.size).toBe(1));
+    await host.until(() => host.open.size === 1);
     /* As a pool does with its first worker, which goes on to its next batch while the run flies. */
     const asked = client.predict({ ...request, pilotSettings: "q" });
     host.release();
     const next = await asked;
     expect(next?.runs).toHaveLength(9);
     expect(await full).toBeUndefined();
-    await vi.waitFor(() => expect([...host.open]).toEqual([]));
+    await host.until(() => host.open.size === 0);
     expect(host.refused).toBe(0);
   });
 
@@ -542,11 +568,11 @@ describe("the client", () => {
       pilotSettings: "p",
       relay: host.relay,
     });
-    await vi.waitFor(() => expect(host.ops).toContain("review"));
+    await host.until(() => host.ops.includes("review"));
     const before = host.ops.length;
     client.cancel();
     host.release();
-    await vi.waitFor(() => expect([...host.open]).toEqual([]));
+    await host.until(() => host.open.size === 0);
     /* Time for anything a run still flying would send. */
     await new Promise((r) => setTimeout(r, 50));
     const after = host.ops.slice(before);
@@ -565,11 +591,11 @@ describe("the client", () => {
       pilotSettings: "p",
       relay: host.relay,
     });
-    await vi.waitFor(() => expect(host.open.size).toBeGreaterThan(0));
+    await host.until(() => host.open.size > 0);
     client.dispose();
     expect(worker.terminated).toBe(false);
     host.release();
-    await vi.waitFor(() => expect(worker.terminated).toBe(true));
+    await worker.ended;
     expect([...host.open]).toEqual([]);
   });
 
