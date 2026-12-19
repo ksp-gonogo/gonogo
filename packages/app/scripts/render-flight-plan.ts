@@ -503,11 +503,6 @@ const PLANS: Record<string, Record<string, unknown>> = {
   "editor-title-editing": { ...vab, click: ["Mun landing, east"] },
   "flight-widget-on-craft": { ...flying, sent: true },
   "flight-widget-differs": { ...flying, sent: true, editPeriapsis: 100_000 },
-  "flight-widget-plans-dialog": {
-    ...flying,
-    sent: true,
-    click: ["Plans"],
-  },
   "flight-pane-on-craft": {
     ...flying,
     sent: true,

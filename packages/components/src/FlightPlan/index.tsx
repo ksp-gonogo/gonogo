@@ -301,6 +301,7 @@ function FlightPlanTile({
         planning={planning}
         hangar={hangar}
         launched={launched}
+        titleOnly
       />
     </Section>
   );
