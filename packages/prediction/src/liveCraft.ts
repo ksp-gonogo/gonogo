@@ -1,3 +1,4 @@
+import type { PilotPart } from "@ksp-gonogo/sitrep-sdk";
 import { STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
 import { type Curve, evaluate, makeCurve } from "./curve";
 import { add, type Mat3, rotate, scale, type Vec3 } from "./math";
@@ -130,6 +131,12 @@ const partMass = (l: LivePart) => {
   for (let i = 0; i < resources.length; i++)
     held += l.amounts[i] * resources[i].density;
   return l.part.dryMass + held;
+};
+
+const wetMassOf = (part: CraftPart) => {
+  let held = 0;
+  for (const r of part.resources) held += r.maxAmount * r.density;
+  return part.dryMass + held;
 };
 
 /** One tank: the part it is in, and where it is in the part's list. */
@@ -755,6 +762,76 @@ export class LiveCraft {
     return out;
   }
 
+  /** The craft's mass with every tank on it full, in tonnes. */
+  wetMass(): number {
+    let mass = 0;
+    for (const l of this.parts) if (l.attached) mass += wetMassOf(l.part);
+    return mass;
+  }
+
+  /**
+   * Every part still on the craft, as a pilot reads it, with each engine's
+   * figures at `throttle` and this air pressure in atmospheres. With no
+   * throttle known, an engine's thrust and mass flow are 0.
+   */
+  pilotParts(
+    throttle: number | undefined,
+    pressureAtm: number,
+    air?: IntakeAir,
+  ): PilotPart[] {
+    const flown = new Map(
+      throttle === undefined
+        ? []
+        : this.burns(throttle, pressureAtm, air).map((b) => [b.part.id, b]),
+    );
+    const full = new Map(
+      this.burns(1, pressureAtm, air, true).map((b) => [b.part.id, b]),
+    );
+    const { engines } = this.modules();
+    const out: PilotPart[] = [];
+    for (const l of this.parts) {
+      if (!l.attached) continue;
+      const { part } = l;
+      const resources: Record<string, { amount: number; capacity: number }> =
+        {};
+      part.resources.forEach((r, i) => {
+        const held = resources[r.name] ?? { amount: 0, capacity: 0 };
+        held.amount += l.amounts[i];
+        held.capacity += r.maxAmount;
+        resources[r.name] = held;
+      });
+      const pilot: PilotPart = {
+        id: part.id,
+        name: part.name,
+        title: part.title,
+        ...(part.parentId === null ? {} : { parentId: part.parentId }),
+        stage: part.stage,
+        decoupledIn: l.dropStage,
+        mass: partMass(l),
+        dryMass: part.dryMass,
+        wetMass: wetMassOf(part),
+        resources,
+      };
+      const e = part.engine;
+      if (e && l.isp) {
+        const at = full.get(part.id);
+        pilot.engine = {
+          state: engines[part.id] ?? "inactive",
+          thrust: flown.get(part.id)?.thrust ?? 0,
+          availableThrust: at?.thrust ?? 0,
+          maxThrust:
+            at && e.thrustLimiter > 0 ? at.thrust / e.thrustLimiter : 0,
+          massFlow: flown.get(part.id)?.massFlow ?? 0,
+          isp: evaluate(l.isp, pressureAtm),
+          ispVacuum: l.ispVac,
+          ispSeaLevel: evaluate(l.isp, 1),
+        };
+      }
+      out.push(pilot);
+    }
+    return out;
+  }
+
   /** The state of each engine and parachute still on the craft: the same object as the last time while nothing about them changed. */
   modules(): PredictedModules {
     const engines: Record<string, PredictedModules["engines"][string]> = {};
@@ -821,13 +898,20 @@ export class LiveCraft {
    * in atmospheres, without burning anything. With `air`, a jet's fuel flow
    * follows the air's density and the craft's Mach number as the game's does.
    */
-  burns(throttle: number, pressureAtm: number, air?: IntakeAir): EngineBurn[] {
+  burns(
+    throttle: number,
+    pressureAtm: number,
+    air?: IntakeAir,
+    /** True to read every engine at full throttle at once, as if spooled up. */
+    spooled = false,
+  ): EngineBurn[] {
     const out: EngineBurn[] = [];
     for (const l of this.parts) {
       const e = l.part.engine;
       if (!e || !l.isp || !this.canBurn(l)) continue;
-      const level =
-        e.accelerationSpeed !== undefined
+      const level = spooled
+        ? throttle
+        : e.accelerationSpeed !== undefined
           ? l.response
           : e.throttleLocked
             ? 1

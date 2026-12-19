@@ -2,9 +2,17 @@ import {
   type FlightSource,
   type FlightSourceState,
   orbitsBySentence,
+  type PilotOrbit,
+  type PilotPart,
+  type PilotStageDeltaV,
   type PilotLink as SourceLink,
 } from "@ksp-gonogo/sitrep-sdk";
-import { localGravity, STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
+import {
+  elementsFromState,
+  localGravity,
+  STANDARD_GRAVITY,
+  solveAnomalies,
+} from "@ksp-gonogo/sitrep-sdk/maths";
 import { cubeBoxKnown } from "./aero/stock";
 import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { type Air, airAt, KPA_PER_ATM, warmed } from "./body";
@@ -70,12 +78,13 @@ import {
   ZERO,
 } from "./math";
 import { ModelRun, type ModelStep, type UnheardDevice } from "./models";
-import { fallFor, orbitOf } from "./orbit";
+import { fallFor, type Orbit, orbitOf } from "./orbit";
 import {
   ACTION_GROUP_KIND,
   actionGroupOf,
   type WatchingCommand,
 } from "./pilot/actionGroupSteps";
+import { withFigures } from "./pilot/figures";
 import type { LeftToScript, ScriptSteered } from "./pilot/handOver";
 import { amount, text } from "./pilot/inputs";
 import type { HearsTouchdown } from "./pilot/planPilot";
@@ -295,7 +304,6 @@ const PRESSING = 5;
 /** Degrees off its path at which a craft counts as having left it. */
 const DEPARTED = 30;
 
-/** The first moment in 0 to `end` at which `crossed` holds, to within `within`, for a `crossed` that holds at `end` and, once it holds, holds after. */
 /** Units of each resource on the craft now, by resource name. */
 function craftResourcesOf(live: LiveCraft): Record<string, number> {
   const out: Record<string, number> = {};
@@ -304,6 +312,33 @@ function craftResourcesOf(live: LiveCraft): Record<string, number> {
   return out;
 }
 
+const wrapDegrees = (radians: number) => (((radians / DEG) % 360) + 360) % 360;
+
+/** The craft's orbit as a pilot reads it, from the same elements `orbitOf` gives at `t`. */
+function pilotOrbitOf(
+  pos: Vec3,
+  vel: Vec3,
+  orbit: Orbit,
+  mu: number,
+  t: number,
+): PilotOrbit {
+  const elements = elementsFromState({ position: pos, velocity: vel }, mu, t);
+  const { trueAnomaly, meanAnomaly } = solveAnomalies(elements, t);
+  return {
+    sma: orbit.sma,
+    ecc: orbit.ecc,
+    inc: orbit.inc,
+    lan: orbit.lan,
+    argPe: orbit.argPe,
+    trueAnomaly: wrapDegrees(trueAnomaly),
+    meanAnomaly: orbit.ecc < 1 ? wrapDegrees(meanAnomaly) : meanAnomaly / DEG,
+    ...(orbit.ecc < 1 && orbit.sma > 0
+      ? { period: orbitPeriod(orbit.sma, mu) }
+      : {}),
+  };
+}
+
+/** The first moment in 0 to `end` at which `crossed` holds, to within `within`, for a `crossed` that holds at `end` and, once it holds, holds after. */
 function firstTrue(
   crossed: (at: number) => boolean,
   end: number,
@@ -1345,6 +1380,11 @@ async function flyOnce(
   let maxAngleOfAttack = 0;
   let outcome: RunOutcome | undefined;
   let dvCache: { key: string; rows: PredictedStageDv[] } | undefined;
+  /* A pilot's figures are the same from look to look while the craft coasts, so each is kept against what it is worked out from. */
+  const figuresKept: {
+    stageDeltaV?: { key: string; rows: PilotStageDeltaV[] };
+    parts?: { key: string; modules: object; parts: PilotPart[] };
+  } = {};
 
   const direction = (
     want: PilotAttitude,
@@ -1951,7 +1991,7 @@ async function flyOnce(
         if (await rewound()) continue;
         break;
       }
-      const state: PathedState = {
+      const facts: PathedState = {
         askPath,
         askAnalytic,
         askOutline,
@@ -2025,6 +2065,64 @@ async function flyOnce(
               ? "orbiting"
               : "sub-orbital",
       };
+      /* The craft's conditions scale thrust and mass flow as the flight does, so Δv follows their ratio and burn time their flow. */
+      const ispScale = thrustScale / flowScale;
+      const { state, endLook } = withFigures(facts, {
+        orbit: () => pilotOrbitOf(pos, vel, orbit, body.mu, t),
+        wetMass: () => live.wetMass(),
+        stageDeltaV: (): PilotStageDeltaV[] => {
+          const key = `${live.stage}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}`;
+          if (figuresKept.stageDeltaV?.key === key)
+            return figuresKept.stageDeltaV.rows;
+          if (dvCache?.key !== key)
+            dvCache = { key, rows: live.remainingDv(pressureAtm) };
+          const seaLevel = live.remainingDv(
+            airAt(body, 0).pressure / KPA_PER_ATM,
+          );
+          const rows = dvCache.rows.map((row) => ({
+            stage: row.stage,
+            vacuum: row.dvVac * ispScale,
+            current: row.dvActual * ispScale,
+            seaLevel:
+              (seaLevel.find((r) => r.stage === row.stage)?.dvActual ?? 0) *
+              ispScale,
+            duration: row.burnTime / flowScale,
+          }));
+          figuresKept.stageDeltaV = { key, rows };
+          return rows;
+        },
+        parts: (): PilotPart[] => {
+          const modules = live.modules();
+          const key = `${live.stage}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${flownThrottle}:${intake.density.toFixed(6)}:${intake.mach.toFixed(4)}`;
+          if (
+            figuresKept.parts?.key === key &&
+            figuresKept.parts.modules === modules
+          )
+            return figuresKept.parts.parts;
+          const parts = live
+            .pilotParts(flownThrottle, pressureAtm, intake)
+            .map((part) =>
+              part.engine && (thrustScale !== 1 || flowScale !== 1)
+                ? {
+                    ...part,
+                    engine: {
+                      ...part.engine,
+                      thrust: part.engine.thrust * thrustScale,
+                      availableThrust:
+                        part.engine.availableThrust * thrustScale,
+                      maxThrust: part.engine.maxThrust * thrustScale,
+                      massFlow: part.engine.massFlow * flowScale,
+                      isp: part.engine.isp * ispScale,
+                      ispVacuum: part.engine.ispVacuum * ispScale,
+                      ispSeaLevel: part.engine.ispSeaLevel * ispScale,
+                    },
+                  }
+                : part,
+            );
+          figuresKept.parts = { key, modules, parts };
+          return parts;
+        },
+      });
       /*
        * A group the pilot fires in this look can be reached by a step that began
        * in the same look, whose rule has then read the devices as they stood
@@ -2102,6 +2200,7 @@ async function flyOnce(
         state.devices = models.devices.snapshot();
         state.actionGroups = models.groupsNowOn();
       }
+      endLook();
       if (flightStopped) break;
       const staging = effects.has("no-staging") ? 0 : (command.stage ?? 0);
       for (let i = 0; i < staging; i++) {

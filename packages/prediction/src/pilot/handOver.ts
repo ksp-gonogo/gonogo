@@ -19,6 +19,7 @@ import {
   transferBurnOf,
 } from "../types";
 import type { WatchingCommand } from "./actionGroupSteps";
+import { withFields } from "./figures";
 import type { HearsTouchdown } from "./planPilot";
 import { awaiting, runsWithin } from "./stepChain";
 
@@ -349,7 +350,7 @@ class Scheduled implements PilotRun, LeftToScript, HearsTouchdown {
     const leadFlies = !this.lead.finished && this.lead.error === undefined;
     if (current?.kind === "lead" && !this.done(current)) {
       const step = current.ids.find((id) => !this.lead.reached.has(id));
-      return this.asked(step ? { ...state, step } : state);
+      return this.asked(step ? withFields(state, { step }) : state);
     }
     if (!current || current.kind === "lead" || this.done(current))
       return this.asked(state);
@@ -358,7 +359,7 @@ class Scheduled implements PilotRun, LeftToScript, HearsTouchdown {
     /* A script that has staged and ended has still staged the craft. */
     if (!leadFlies) {
       const after: AlongsideState = this.leadStaged
-        ? { ...state, alongsideStaged: true }
+        ? withFields(state, { alongsideStaged: true })
         : state;
       return run.step(after);
     }
@@ -367,15 +368,14 @@ class Scheduled implements PilotRun, LeftToScript, HearsTouchdown {
       const holds = holdsOf(l);
       const asked: AlongsideState =
         holds.length > 0 || l.willStage || l.abandoned || this.leadStaged
-          ? {
-              ...state,
+          ? withFields(state, {
               ...(holds.length > 0
                 ? { alongsideHolds: holds, ...sourceOf(this.lead) }
                 : {}),
               ...(l.willStage ? { alongsideWillStage: true as const } : {}),
               ...(this.leadStaged ? { alongsideStaged: true as const } : {}),
               ...(l.abandoned ? { alongsideAbandoned: true as const } : {}),
-            }
+            })
           : state;
       const core = run.step(asked);
       const join = (c: StandingOff) => {
