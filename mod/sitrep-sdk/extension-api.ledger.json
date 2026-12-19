@@ -42953,8 +42953,16 @@
         "note": "Whether a stage still to fire releases a launch clamp that still holds the craft"
       },
       {
+        "key": "sitrep-sdk . PilotState#craftResources?",
+        "note": "Optional: units of each resource on the whole craft, for a script reading SHIP:<resource>"
+      },
+      {
         "key": "sitrep-sdk . PilotState#devices?",
         "note": "The predicted state of each device, for a script that reads it"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#dryMass?",
+        "note": "Optional: the craft's mass without its resources, for a script reading SHIP:DRYMASS"
       },
       {
         "key": "sitrep-sdk . PilotState#dynamicPressure",
@@ -42975,6 +42983,10 @@
       {
         "key": "sitrep-sdk . PilotState#heading",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#heightAboveGround?",
+        "note": "Optional: height above the prediction's ground, for a script reading ALT:RADAR"
       },
       {
         "key": "sitrep-sdk . PilotState#latitude",
@@ -43063,6 +43075,10 @@
       {
         "key": "sitrep-sdk . PilotState#target?",
         "note": "New: the pilot API, for an Uplink whose guidance flies Flight Plan steps in predicted runs"
+      },
+      {
+        "key": "sitrep-sdk . PilotState#thrust?",
+        "note": "Optional: thrust at the throttle last flown, for a script reading SHIP:THRUST"
       },
       {
         "key": "sitrep-sdk . PilotState#timeToApoapsis",

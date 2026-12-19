@@ -296,6 +296,14 @@ const PRESSING = 5;
 const DEPARTED = 30;
 
 /** The first moment in 0 to `end` at which `crossed` holds, to within `within`, for a `crossed` that holds at `end` and, once it holds, holds after. */
+/** Units of each resource on the craft now, by resource name. */
+function craftResourcesOf(live: LiveCraft): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [name, { current }] of Object.entries(live.resourceTotals()))
+    out[name] = current;
+  return out;
+}
+
 function firstTrue(
   crossed: (at: number) => boolean,
   end: number,
@@ -1976,8 +1984,19 @@ async function flyOnce(
               burnoutMass: mass.mass - live.litPropellantMass(),
             }
           : {}),
+        dryMass: mass.dryMass,
+        ...(flownThrottle === undefined
+          ? {}
+          : {
+              thrust:
+                live
+                  .burns(flownThrottle, pressureAtm, intake)
+                  .reduce((s, b) => s + b.thrust, 0) * thrustScale,
+            }),
+        heightAboveGround: here.altitude - floor(),
         stage: live.stage,
         stageResources: live.stageResources(),
+        craftResources: craftResourcesOf(live),
         enginesAhead: live.enginesAhead,
         parachutesAhead: live.parachutesAhead,
         ...(live.parachutesNext ? { parachutesNext: true } : {}),

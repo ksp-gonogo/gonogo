@@ -199,8 +199,14 @@ export interface PilotState {
   longitude: number;
   /** The craft's mass, in tonnes. */
   mass: number;
+  /** The craft's mass with every resource it carries taken out, in tonnes. Absent reads as not given. */
+  dryMass?: number;
   /** Thrust of every lit engine with propellant at full throttle, at this air pressure. */
   availableThrust: number;
+  /** Thrust the engines give at the throttle the craft last flew, in kN. Absent while that throttle is not known. */
+  thrust?: number;
+  /** Height above the ground the prediction lands on, in metres. Absent reads as not given. */
+  heightAboveGround?: number;
   /** The lit engines' thrust over their propellant flow at this air pressure, in m/s. Absent while no engine can burn. */
   exhaustVelocity?: number;
   /** The craft's mass once the lit engines have burned all the propellant they can reach, in tonnes. Absent while no engine can burn. */
@@ -209,6 +215,8 @@ export interface PilotState {
   stage: number;
   /** Units of each propellant the lit engines can still draw, by resource name. */
   stageResources: Readonly<Record<string, number>>;
+  /** Units of each resource on the whole craft, every stage counted, by resource name. Absent reads as not given. */
+  craftResources?: Readonly<Record<string, number>>;
   /** True while a stage still to fire lights an engine. */
   enginesAhead: boolean;
   /** True while a stage still to fire holds a stowed parachute. */
