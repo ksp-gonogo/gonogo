@@ -1774,6 +1774,13 @@ async function flyOnce(
     }
     if (!midCoast && !window && flownAhead > 0)
       window = { saved: save(), until: t + flownAhead, asks: 0 };
+    /* A state that is not a number never meets the ground, so nothing else would end the run. */
+    if (![...pos, ...vel, live.massProperties().mass].every(Number.isFinite)) {
+      error = "the craft's position, speed or mass could not be worked out";
+      outcome = { kind: "flying", t };
+      if (await rewound()) continue;
+      break;
+    }
     const here = geo(pos, t);
     if (!airKnown && here.altitude < depth) {
       error = `the air of ${body.name} is not known`;
