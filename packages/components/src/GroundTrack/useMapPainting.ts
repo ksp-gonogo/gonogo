@@ -179,11 +179,14 @@ export function useMapPainting({
 
     // Stackable layers composite in draw order over the stock texture. Suppression needs the suppressing augment's Domain live and withholds the real texture; the sketch stays as the base.
     const activeBaseAugments = getAugmentsForSlot("ground-track.base");
+    /* A Domain that has not answered counts as live until it says otherwise. */
+    const mayBeLive = (id: string) =>
+      baseLayers.suppressionAvailabilityRef.current.get(id) === true ||
+      baseLayers.suppressionPendingRef.current.has(id);
     const suppressVanilla = shouldSuppressVanillaBase(
       activeBaseAugments.map((a) => ({
         suppressesVanillaBase: a.suppressesVanillaBase,
-        available:
-          baseLayers.suppressionAvailabilityRef.current.get(a.id) === true,
+        available: mayBeLive(a.id),
       })),
     );
     const layers: BaseSurfaceLayer[] = [];
@@ -192,10 +195,7 @@ export function useMapPainting({
       if (layerCanvas) layers.push({ id: augment.id, canvas: layerCanvas });
     }
     const baseAugmentActive =
-      layers.length > 0 ||
-      activeBaseAugments.some(
-        (a) => baseLayers.suppressionAvailabilityRef.current.get(a.id) === true,
-      );
+      layers.length > 0 || activeBaseAugments.some((a) => mayBeLive(a.id));
     const sketch = baseIsSketch(bodyVisited, baseAugmentActive) ? pencil : null;
     paintMapBase(canvas, ctx, {
       w,

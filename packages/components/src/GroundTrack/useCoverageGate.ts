@@ -5,7 +5,7 @@ import {
   onCoverageSourcesChange,
 } from "@ksp-gonogo/core";
 import { type BodyMask, useCoverageMaskCache } from "@ksp-gonogo/data";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 export interface CoverageGate {
   /** Composite reveal intensity, one byte per cell, row-major, `width` by `height`. */
@@ -22,6 +22,9 @@ export interface CoverageGate {
 }
 
 const DEFAULT_WEIGHT = 255;
+
+/* One uncovered cell. A gate with no data at all reads as fully revealed, so a source whose masks are not resolved hands this out instead. */
+const UNCOVERED = { data: new Uint8Array(1), width: 1, height: 1 };
 
 /**
  * The brightest weighted mask at every one of `length` cells, over the sources
@@ -74,7 +77,7 @@ export function useCoverageGate(
     getSourcesSnapshot,
   );
   const cache = useCoverageMaskCache();
-  const [gate, setGate] = useState<CoverageGate>({
+  const [gate, setGate] = useState<CoverageGate & { bodyId?: string }>({
     data: null,
     version: 0,
     width: 0,
@@ -107,6 +110,7 @@ export function useCoverageGate(
         width * height,
       );
       setGate((g) => ({
+        bodyId,
         data: out,
         version: g.version + 1,
         width,
@@ -129,5 +133,20 @@ export function useCoverageGate(
     };
   }, [bodyId, sources, augmentSettings, cache]);
 
-  return gate;
+  /*
+   * A consumer paints from its own effect, which runs before the one above has
+   * built this body's composite, so the gate held for another body (or none)
+   * is never handed out as this one's.
+   */
+  const unresolved =
+    cache != null &&
+    bodyId !== undefined &&
+    sources.length > 0 &&
+    (gate.bodyId !== bodyId || gate.data === null);
+  /* A new object per body, so a consumer repaints on the change. */
+  const closed = useMemo(
+    () => ({ ...UNCOVERED, version: 0, hasAnySource: true, bodyId }),
+    [bodyId],
+  );
+  return unresolved ? closed : gate;
 }

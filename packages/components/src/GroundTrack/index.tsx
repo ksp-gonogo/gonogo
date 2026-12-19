@@ -72,7 +72,10 @@ import { useMapResize } from "./useMapResize";
 import { useMapTelemetry } from "./useMapTelemetry";
 import { useSeriesTrail } from "./useSeriesTrail";
 import { useTrajectoryBuffer } from "./useTrajectoryBuffer";
-import { VanillaSuppressionProbe } from "./VanillaSuppressionProbe";
+import {
+  VanillaHoldProbe,
+  VanillaSuppressionProbe,
+} from "./VanillaSuppressionProbe";
 // Side-effect only: registers the vanilla POI provider MapPoiLayer renders.
 import "./flagPoiProvider";
 import "./vanillaPoiProvider";
@@ -495,6 +498,16 @@ function GroundTrackComponent({
                         name="ground-track.base"
                         props={baseLayerContext}
                       />
+                    )}
+                    {getAugmentsForSlot("ground-track.base").map((a) =>
+                      a.suppressesVanillaBase === true && a.requires ? (
+                        <VanillaHoldProbe
+                          key={a.id}
+                          id={a.id}
+                          domain={a.requires}
+                          onPendingChange={baseLayers.onSuppressPendingChange}
+                        />
+                      ) : null,
                     )}
                     {getAugmentsForSlot("ground-track.base")
                       .filter((a) => a.suppressesVanillaBase === true)

@@ -99,6 +99,31 @@ describe("useCoverageGate: hook integration", () => {
     expect(result.current.hasAnySource).toBe(true);
   });
 
+  it("never hands a consumer an open gate for a body whose masks are not built yet", () => {
+    registerCoverageSource({
+      id: "example-uplink:altimetry-hi",
+      weight: 255,
+    });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(CoverageMaskCacheProvider, { children });
+    const seen: { body: string | undefined; data: Uint8Array | null }[] = [];
+    const { rerender, unmount } = renderHook(
+      ({ body }: { body: string | undefined }) => {
+        const gate = useCoverageGate(body, undefined);
+        seen.push({ body, data: gate.data });
+        return gate;
+      },
+      { wrapper, initialProps: { body: undefined as string | undefined } },
+    );
+    renderedTrees.push(unmount);
+    rerender({ body: "Kerbin" });
+    rerender({ body: "Mun" });
+
+    const forABody = seen.filter((s) => s.body !== undefined);
+    expect(forABody.length).toBeGreaterThan(0);
+    for (const s of forABody) expect(s.data?.every((v) => v === 0)).toBe(true);
+  });
+
   it("reports fully-open (hasAnySource false), not a null-data gated state, when no CoverageMaskCacheProvider is mounted", async () => {
     // A source with no cache provider must degrade to open, never blank the map.
     registerCoverageSource({

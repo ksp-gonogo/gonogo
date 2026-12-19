@@ -31,6 +31,18 @@ export function useBaseLayers() {
     [],
   );
 
+  // Suppressing augments whose Domain has not answered either way.
+  const suppressionPendingRef = useRef<Set<string>>(new Set());
+  const onSuppressPendingChange = useCallback(
+    (id: string, pending: boolean) => {
+      if (pending === suppressionPendingRef.current.has(id)) return;
+      if (pending) suppressionPendingRef.current.add(id);
+      else suppressionPendingRef.current.delete(id);
+      setVersion((v) => v + 1);
+    },
+    [],
+  );
+
   // The probe list is read from the registry at render time, so an augment registered after mount needs this to get a probe.
   useEffect(() => onAugmentsChange(() => setVersion((v) => v + 1)), []);
 
@@ -40,5 +52,7 @@ export function useBaseLayers() {
     version,
     onLayer,
     onSuppressAvailabilityChange,
+    suppressionPendingRef,
+    onSuppressPendingChange,
   };
 }
