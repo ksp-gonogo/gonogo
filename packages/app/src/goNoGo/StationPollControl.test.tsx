@@ -157,6 +157,34 @@ describe("GO/NO-GO in a station's header", () => {
     expect(votes.at(-1)).toBeNull();
   });
 
+  it("stays in the poll when a craft launched before this flight is still on hand", async () => {
+    const { fixture } = station(idlePeerClient(), "SpaceCenter", {
+      pinnedUt: 300,
+      suspendFrames: true,
+    });
+    act(() =>
+      fixture.emit("vessel.identity", { launchUt: 10 }, { validAt: 50 }),
+    );
+    act(() =>
+      fixture.emit(
+        "spaceCenter.scene",
+        { scene: "SpaceCenter" },
+        { validAt: 100 },
+      ),
+    );
+    act(() =>
+      fixture.emit("spaceCenter.scene", { scene: "Flight" }, { validAt: 101 }),
+    );
+    expect(await screen.findByText("NO-GO")).toBeInTheDocument();
+    expect(screen.queryByText("ABORT")).toBeNull();
+
+    act(() =>
+      fixture.emit("vessel.identity", { launchUt: 150 }, { validAt: 200 }),
+    );
+    expect(await screen.findByText("ABORT")).toBeInTheDocument();
+    expect(screen.queryByText("NO-GO")).toBeNull();
+  });
+
   it("drops its vote and countdown when the main screen resets the poll", async () => {
     let reset: (reopened: boolean) => void = () => {};
     const votes: Array<"go" | "no-go" | null> = [];

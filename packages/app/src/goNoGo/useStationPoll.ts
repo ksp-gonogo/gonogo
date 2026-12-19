@@ -5,6 +5,7 @@ import {
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { getActiveTimelineEpoch, useViewUt } from "@ksp-gonogo/sitrep-client";
+import type { Value } from "@ksp-gonogo/sitrep-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PeerClient } from "../peer/PeerClientContext";
 import type { GoNoGoNotice } from "./notice";
@@ -35,6 +36,42 @@ export interface StationPoll {
 }
 
 /**
+ * The liftoff time of the craft now flying, or undefined or null when it has
+ * not lifted off or nothing has been read of it.
+ *
+ * A vessel reading can outlive its flight and still be on hand when the next
+ * flight scene loads, naming a craft that launched long ago. One observed no
+ * later than the game was last seen outside flight is that leftover, so it
+ * says nothing about the craft now flying.
+ */
+function useLaunchUtOfThisFlight() {
+  const identity = useTelemetry("vessel.identity");
+  const scene = useTelemetry("spaceCenter.scene");
+  const epoch = getActiveTimelineEpoch()?.epoch;
+  const outsideFlight = useRef<{ atUt: Value<"ut">; epoch?: number }>(
+    undefined,
+  );
+  if (
+    (scene.state === "observed" || scene.state === "held") &&
+    scene.value.scene !== "Flight"
+  ) {
+    const atUt = scene.state === "observed" ? scene.atUt : scene.asOfUt;
+    outsideFlight.current = { atUt, epoch };
+  }
+  if (identity.state !== "observed" && identity.state !== "held") {
+    return undefined;
+  }
+  const readAt =
+    identity.state === "observed" ? identity.atUt : identity.asOfUt;
+  const left = outsideFlight.current;
+  // A quickload can go back past the time recorded, so it counts only on the timeline it was read on.
+  if (left && left.epoch === epoch && !readAt.greaterThan(left.atUt)) {
+    return undefined;
+  }
+  return identity.value.launchUt;
+}
+
+/**
  * This screen's vote in the main screen's GO/NO-GO poll, kept for as long as
  * the screen is open. Mount it once per screen: it sends the vote, answers the
  * main screen's resets and countdowns, and takes the bound key or controller
@@ -55,11 +92,7 @@ export function useStationPoll(client: PeerClient | null): StationPoll {
   }, [client]);
   const { inFlight } = useGameContext();
   // Launched once the view clock is past liftoff, so it runs against the same clock this screen reads everything else against. Never before the clamps release, `launchUt` being null until then.
-  const identity = useTelemetry("vessel.identity");
-  const launchUt =
-    identity.state === "observed" || identity.state === "held"
-      ? identity.value.launchUt
-      : undefined;
+  const launchUt = useLaunchUtOfThisFlight();
   const viewUt = useViewUt();
   const launched =
     launchUt != null && viewUt?.minus(launchUt).greaterThan(0) === true;
