@@ -741,9 +741,9 @@ describe("Place node on the Flight Plan widget's step", () => {
   it("offers a plan to apply where none is applied", async () => {
     tile(undefined);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Apply plan" }));
-    const dialog = await screen.findByRole("dialog", { name: "Apply plan" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Plans" }));
+    const dialog = await screen.findByRole("dialog", { name: "Plans" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Use" }));
 
     expect(await screen.findByText(/Maneuver/)).toBeTruthy();
     expect(screen.queryByText("No plan applied")).toBeNull();

@@ -25,47 +25,39 @@ import {
   Situation,
   stillTrue,
   type Tone,
-  type Value,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
   Button,
   ContributionsProvider,
-  DataLine,
-  DataLineGroup,
   EmptyState,
   Grid,
   Inline,
   ModalProvider,
   Notice,
-  Row,
   Stack,
   Text,
-  TextField,
   useModal,
 } from "@ksp-gonogo/ui-kit";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { withFlownCosts } from "./flownCost";
 import {
   controlLossLabel,
   forecastDvDetail,
   NOT_KNOWN_BADGE,
   NOT_REACHED_BADGE,
-  OUT_OF_DATE,
   planningBadge,
   planVerdict,
   signed,
-  simulatingLabel,
   stepBadge,
   stepName,
   stepTarget,
-  wholeFigure,
 } from "./format";
 import { quantityOf } from "./inputs";
 import { PINNED_SLOT, usePinnedSteps, withPinned } from "./pinned";
 import type { FlightPlan, PlanStep } from "./plan";
-import { MANEUVER, totalNeed } from "./plan";
+import { MANEUVER } from "./plan";
 import { useOnRailsWarp, usePlanningProgress } from "./planningProgress";
 import { burnSteps } from "./reachBurns";
 import { relayNotice } from "./relayNotice";
@@ -79,38 +71,21 @@ import {
   NewManeuver,
   nodeOf,
 } from "./maneuver";
+import { PlanHeader } from "./planHeader";
 import {
-  applyPlan,
-  applyPlanUnsent,
   discardUnreadablePlans,
-  type PlanCraft,
   savePlan,
-  sendPlan,
-  unusedPlanId,
   updatePlan,
   useFlightPlan,
   useFlightPlanChangeBlock,
-  useFlightPlans,
-  useSentPlan,
   useUnreadablePlans,
 } from "./planStore";
 import { MoveStep, moveStep, StepList } from "./reorder";
-import {
-  dvInHand,
-  type PlanLive,
-  type ScoredPlan,
-  scorePlan,
-  scoreToApply,
-  underHalf,
-} from "./scoring";
+import { type PlanLive, type ScoredPlan, underHalf } from "./scoring";
 import { stepKind } from "./stepKinds";
-import { StepCard } from "./steps";
 import { isTransfer, useTransferBurn } from "./transferNode";
 import { UnsupportedRun, useNoPredictionLabel } from "./unsupported";
 import { usePlanScore } from "./usePlanScore";
-
-/** Why Send to craft does nothing: the craft is already flying the plan as it stands. */
-export const CRAFT_HAS_THIS_PLAN = "The craft has this plan";
 
 /**
  * A step as the prediction flies it. A Maneuver step is a burn of its
@@ -258,37 +233,6 @@ function useReportStatus(
   }, [label, tone, detail, beside, report]);
 }
 
-const NO_CRAFT_FOR_PLAN = "No craft to apply a plan to";
-
-/**
- * A plan to start from, holding the steps still ahead of the craft: the first
- * step of a flight from the hangar it is built in, or no step where the craft
- * has `launched`.
- */
-function starterPlan(
-  id: string,
-  hangar: boolean,
-  launched: boolean,
-): FlightPlan {
-  const first: PlanStep = hangar
-    ? {
-        id: "s1",
-        kind: "take-off",
-        inputs: { pitch: value("°", 12), until: value("m", 150) },
-      }
-    : {
-        id: "s1",
-        kind: "launch",
-        inputs: { heading: value("°", 90), clearAltitude: value("km", 10) },
-      };
-  return {
-    id,
-    name: "New plan",
-    reserve: 0.1,
-    steps: launched ? [] : [first],
-  };
-}
-
 /**
  * The Flight Plan section of a mode's pane: the plan applied to the craft, one
  * row per step with its state, and the controls that save, change and apply
@@ -308,12 +252,9 @@ function FlightPlanSection(props: Partial<ModeSectionProps> = {}) {
 function FlightPlanSectionBody({
   reportStatus,
 }: Partial<ModeSectionProps> = {}) {
-  const craft = useCraftKey();
-  const sent = useSentPlan(craft);
-  const plans = useFlightPlans();
+  const _craft = useCraftKey();
   const changeBlock = useFlightPlanChangeBlock();
   const { plan, scored, planning, live } = useAppliedPlan();
-  const pinnedSteps = usePinnedSteps();
   const hangar =
     stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
     KspEditorFacility.SPH;
@@ -364,50 +305,17 @@ function FlightPlanSectionBody({
   const nodes = useManeuverNodes();
   const { open, close } = useModal();
   const fields = useStepFields(plan);
-  const openApply = () => {
-    const id = open(
-      <ApplySheet
-        craft={craft}
-        pinned={pinnedSteps}
-        onDone={() => close(id)}
-      />,
-      { title: "Apply plan" },
-    );
-  };
-  /* A plan is made for the craft at hand, which is the one it is then applied to. */
-  const newPlanBlock =
-    changeBlock ?? (craft === undefined ? NO_CRAFT_FOR_PLAN : undefined);
   if (!plan || !scored) {
     return (
       <Stack gap="related-compact">
         <UnreadablePlans />
         <EmptyState>No plan applied</EmptyState>
-        <Inline gap="related-compact">
-          <Button
-            variant="primary"
-            disabled={newPlanBlock !== undefined}
-            disabledReason={newPlanBlock}
-            onClick={() => {
-              /* The pane opens the new plan and Planning predicts from it. It reaches the craft only when it is sent. */
-              const p = starterPlan(
-                unusedPlanId(plans.length + 1),
-                hangar,
-                launched,
-              );
-              savePlan(p);
-              if (craft) applyPlanUnsent(craft, p.id);
-            }}
-          >
-            New plan
-          </Button>
-          <Button
-            disabled={changeBlock !== undefined}
-            disabledReason={changeBlock}
-            onClick={openApply}
-          >
-            Apply plan
-          </Button>
-        </Inline>
+        <PlanHeader
+          plan={undefined}
+          planning={planning}
+          hangar={hangar}
+          launched={launched}
+        />
       </Stack>
     );
   }
@@ -440,23 +348,15 @@ function FlightPlanSectionBody({
       { title: stepName(step) },
     );
   };
-  /* The craft flies the plan as it was last sent, so an edit reaches it only when it is sent. */
-  const sendBlock =
-    changeBlock ??
-    (sent !== undefined &&
-    sent.id === plan.id &&
-    JSON.stringify(sent.steps) === JSON.stringify(plan.steps)
-      ? CRAFT_HAS_THIS_PLAN
-      : undefined);
-  const openSave = () => {
-    const id = open(
-      <SaveSheet plan={plan} pinned={pinnedSteps} onDone={() => close(id)} />,
-      { title: "Save plan" },
-    );
-  };
   return (
     <Stack gap="related-compact">
       <UnreadablePlans />
+      <PlanHeader
+        plan={plan}
+        planning={planning}
+        hangar={hangar}
+        launched={launched}
+      />
       {planning && changeBlock === undefined ? (
         <PlanEditor plan={plan} scored={scored} live={live} />
       ) : (
@@ -564,29 +464,6 @@ function FlightPlanSectionBody({
           )}
         </Stack>
       )}
-      <Inline gap="related-compact">
-        <Button
-          disabled={changeBlock !== undefined}
-          disabledReason={changeBlock}
-          onClick={openSave}
-        >
-          Save plan
-        </Button>
-        <Button
-          disabled={changeBlock !== undefined}
-          disabledReason={changeBlock}
-          onClick={openApply}
-        >
-          Apply plan
-        </Button>
-        <Button
-          disabled={sendBlock !== undefined}
-          disabledReason={sendBlock}
-          onClick={() => craft && sendPlan(craft)}
-        >
-          Send to craft
-        </Button>
-      </Inline>
       <UnsupportedRun />
       {modelGaps.length > 0 ? (
         <Stack gap="related-dense">
@@ -630,162 +507,6 @@ function UnreadablePlans() {
         ))}
       </Stack>
     </Notice>
-  );
-}
-
-/**
- * Saves the plan as it stands: its steps and the reserve. The pinned steps are
- * listed at its head as the plan shows them, and are never saved with it.
- */
-function SaveSheet({
-  plan,
-  pinned,
-  onDone,
-}: {
-  plan: FlightPlan;
-  pinned: readonly PlanStep[];
-  onDone: () => void;
-}) {
-  const [name, setName] = useState(plan.name);
-  const shown = withPinned(plan, pinned) ?? plan;
-  const { live, progress } = usePlanScore(shown, false).basis;
-  const scored = scorePlan(shown, live, progress, undefined, true);
-  return (
-    <Stack gap="related">
-      <TextField label="Name" value={name} onChange={setName} />
-      <Stack gap="related-dense">
-        {scored.steps.map((s, i) => (
-          <StepCard
-            key={s.step.id}
-            index={i}
-            scored={{ ...s, status: { kind: "unscored" } }}
-            current={false}
-            live={live}
-            planning
-          />
-        ))}
-      </Stack>
-      <Inline gap="related-compact">
-        <Button variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            updatePlan(plan.id, (p) => ({
-              ...p,
-              name: name.trim() || p.name,
-            }));
-            onDone();
-          }}
-        >
-          Save
-        </Button>
-      </Inline>
-    </Stack>
-  );
-}
-
-/** The Δv what is left of a plan needs, `undefined` where that is not known. With the craft's Δv unknown, it is the whole need of every step not yet ended */
-function stillNeeded(
-  plan: FlightPlan,
-  scored: ReturnType<typeof scoreToApply>,
-): Value<"m/s"> | undefined {
-  if (scored.left !== undefined) return scored.need;
-  const open = scored.steps.filter(
-    (s) => s.status.kind !== "done" && s.status.kind !== "failed",
-  );
-  return totalNeed({ ...plan, steps: open.map((s) => s.step) });
-}
-
-/**
- * Picks a saved plan and re-scores it against this craft, the first failing
- * step expanded and the pinned steps at its head. The plan applied to the craft
- * keeps the steps it has flown as done, and Δv is asked only of what is left of
- * it. Another saved plan is scored with no step done.
- */
-export function ApplySheet({
-  craft,
-  pinned,
-  onDone,
-}: {
-  craft: PlanCraft | undefined;
-  pinned: readonly PlanStep[];
-  onDone: () => void;
-}) {
-  const plans = useFlightPlans();
-  const applied = useCraftPlanId();
-  const [picked, setChosen] = useState<string>();
-  /* The dialog opens on the plan the craft has, which is not the first listed once another plan has been edited. */
-  const chosen = picked ?? applied ?? plans[0]?.id;
-  const plan = withPinned(
-    plans.find((p) => p.id === chosen),
-    pinned,
-  );
-  const flown = plan !== undefined && plan.id === applied;
-  const { live, progress } = usePlanScore(plan, flown).basis;
-  const scored = plan ? scoreToApply(plan, live, progress) : undefined;
-  const firstFailing = scored?.steps.findIndex(
-    (s) =>
-      s.status.kind === "short" ||
-      s.status.kind === "likely-to-fail" ||
-      s.status.kind === "failed",
-  );
-  if (plans.length === 0) return <EmptyState>No saved plans</EmptyState>;
-  return (
-    <Stack gap="related">
-      <Stack gap="related-dense">
-        {plans.map((p) => (
-          <Row
-            key={p.id}
-            as="button"
-            interactive
-            selected={p.id === chosen}
-            aria-pressed={p.id === chosen}
-            onClick={() => setChosen(p.id)}
-          >
-            {p.name}
-          </Row>
-        ))}
-      </Stack>
-      {plan && scored ? (
-        <>
-          <Stack gap="related-dense">
-            {scored.steps.map((s, i) => (
-              <StepCard
-                key={s.step.id}
-                index={i}
-                scored={s}
-                current={i === firstFailing}
-                live={live}
-              />
-            ))}
-          </Stack>
-          <DataLineGroup>
-            <DataLine label="Needs">
-              {wholeFigure(stillNeeded(plan, scored))}
-            </DataLine>
-            <DataLine label="Has">{wholeFigure(dvInHand(live))}</DataLine>
-          </DataLineGroup>
-        </>
-      ) : null}
-      <Inline gap="related-compact">
-        <Button variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          disabled={!plan || craft === undefined}
-          disabledReason={!plan ? "Choose a plan" : "No craft to apply it to"}
-          onClick={() => {
-            if (plan && craft) applyPlan(craft, plan.id);
-            onDone();
-          }}
-        >
-          Apply
-        </Button>
-      </Inline>
-    </Stack>
   );
 }
 

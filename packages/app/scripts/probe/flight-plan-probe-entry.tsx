@@ -3,6 +3,7 @@ import {
   craftId,
   FlightPlanUpkeep,
   savePlan,
+  sendPlan,
   setFlightPlanWriter,
   setRemoteFlightPlans,
 } from "@ksp-gonogo/components";
@@ -259,6 +260,8 @@ interface Scene {
   peer?: "waiting" | "told" | "station";
   /** On a screen told the main screen's plan: the mission time, in seconds, the main screen latched each step done at, by step id. */
   hostDone?: Record<string, number>;
+  /** The craft in flight was sent the plan as it stands before any edit of the scene. */
+  sent?: boolean;
   /** Once the flight is up, edit the Reach orbit step's periapsis to this many metres, as the vehicle editor does to the applied plan. */
   editPeriapsis?: number;
   /** In flight, show the pane in planning mode, under the same planning overlay as the widget. */
@@ -271,7 +274,7 @@ interface Scene {
   toldEmpty?: boolean;
   /** No vessel identity reaches the screen. */
   noCraft?: boolean;
-  /** On a station: apply the plan to the editor craft through the writer, as the Apply plan dialog does. */
+  /** On a station: apply the plan to the editor craft through the writer, as the Plans dialog does. */
   applyHere?: boolean;
   /** Draws the proposed Action group step's dialog alone, with this trigger. */
   agMock?: "none" | "time" | "threshold";
@@ -683,11 +686,16 @@ async function render(scene: Scene): Promise<void> {
   localStorage.setItem("gonogo.flightPlans", JSON.stringify([plan]));
   localStorage.setItem(
     "gonogo.flightPlans.applied",
-    JSON.stringify({ editor: PLAN.id, v1: PLAN.id }),
+    JSON.stringify({
+      [`Probe/${craftId("VAB", "Mun Hopper Mk2")}`]: PLAN.id,
+      "Probe/v1": PLAN.id,
+    }),
   );
   /* A station or pilot screen has no plan of its own: it shows the main screen's, once told, or none before. */
   setRemoteFlightPlans(undefined);
   setFlightPlanWriter(undefined);
+  /* The craft was sent the plan as saved, so an edit to it afterwards is a difference to send. */
+  if (scene.sent) sendPlan({ save: "Probe", craft: "v1" });
   if (scene.peer === "station") {
     /* The main screen's round trip stood in by the writer: it stores the change and tells the set back. */
     let held = {

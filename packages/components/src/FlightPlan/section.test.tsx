@@ -186,7 +186,7 @@ describe("FlightPlanSection", () => {
     });
   });
 
-  it("opens the new plan on the craft without sending it, and offers no second New plan", async () => {
+  it("opens the new plan on the craft without sending it", async () => {
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
     renderSection(fixture);
     act(() => {
@@ -194,10 +194,14 @@ describe("FlightPlanSection", () => {
       emitCraft(fixture, 5_030);
     });
     fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
-    const send = await screen.findByRole("button", { name: "Send to craft" });
-    expect(send).not.toHaveAttribute("aria-disabled", "true");
+    expect(
+      await screen.findByText("Goes with the craft at launch"),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Send changes" })).toBeNull();
     expect(visibleText()).not.toContain("No plan applied");
-    expect(screen.queryByRole("button", { name: "New plan" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Duplicate plan" }),
+    ).toBeVisible();
     resetPlanStoreCache();
     const held = readFlightPlanSet();
     expect(held.plans.map((p) => p.name)).toEqual(["New plan"]);
@@ -259,7 +263,7 @@ describe("FlightPlanSection", () => {
       const button = await screen.findByRole("button", { name: "New plan" });
       expect(button).toHaveAttribute("aria-disabled", "true");
       expect(button.getAttribute("data-tooltip")).toBe(
-        "Not connected to the host",
+        "New plan: Not connected to the host",
       );
       fireEvent.click(button);
       expect(link.sent).toEqual([]);
@@ -297,7 +301,7 @@ describe("FlightPlanSection", () => {
       act(() => emitCraft(fixture, 5_030));
       const button = await screen.findByRole("button", { name: "New plan" });
       expect(button.getAttribute("data-tooltip")).toBe(
-        "Waiting for the host's plans",
+        "New plan: Waiting for the host's plans",
       );
     });
 
@@ -314,7 +318,7 @@ describe("FlightPlanSection", () => {
         fixture.emit("spaceCenter.scene", { scene: "Editor" });
         emitCraft(fixture, 5_030);
       });
-      for (const name of ["Save plan", "Apply plan", "+ Maneuver"]) {
+      for (const name of ["+ Maneuver"]) {
         const button = await screen.findByRole("button", { name });
         expect(button).toHaveAttribute("aria-disabled", "true");
         expect(button.getAttribute("data-tooltip")).toBe(
@@ -342,7 +346,7 @@ describe("FlightPlanSection", () => {
       act(() => emitCraft(fixture, 5_030));
       const button = await screen.findByRole("button", { name: "New plan" });
       expect(button.getAttribute("data-tooltip")).toBe(
-        "This screen only shows plans",
+        "New plan: This screen only shows plans",
       );
     });
   });
@@ -353,7 +357,7 @@ describe("FlightPlanSection", () => {
     const button = await screen.findByRole("button", { name: "New plan" });
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button.getAttribute("data-tooltip")).toBe(
-      "No craft to apply a plan to",
+      "New plan: No craft to apply a plan to",
     );
     fireEvent.click(button);
     expect(localStorage.getItem("gonogo.flightPlans")).toBeNull();
@@ -414,43 +418,6 @@ describe("FlightPlanSection", () => {
     await waitFor(() => expect(visibleText()).toContain("Reach orbit"));
     expect(visibleText()).toContain("Land");
     expect(visibleText()).toMatch(/-\d+ m\/s/);
-  });
-
-  it("opens the save sheet with the plan's steps and no choice of save", async () => {
-    savePlan(plan);
-    applyHere("v1", plan.id);
-    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
-    renderSection(fixture);
-    act(() => emitCraft(fixture, 5_620));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Save plan" }),
-      ).toBeInTheDocument(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
-    expect(
-      await screen.findByRole("dialog", { name: "Save plan" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Every save" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "This save" }),
-    ).not.toBeInTheDocument();
-    await act(async () => {});
-  });
-  it("keeps a step added elsewhere while the save sheet was open", async () => {
-    savePlan(plan);
-    applyHere("v1", plan.id);
-    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
-    renderSection(fixture);
-    act(() => emitCraft(fixture, 5_620));
-    fireEvent.click(await screen.findByRole("button", { name: "Save plan" }));
-    const dialog = await screen.findByRole("dialog", { name: "Save plan" });
-    act(() => savePlan({ ...plan, steps: [...plan.steps, extraStep] }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(storedStepIds(plan.id)).toContain(extraStep.id);
-    await act(async () => {});
   });
 });
 
@@ -656,7 +623,7 @@ describe("FlightPlanSection in the editor", () => {
     await act(async () => {});
   });
 
-  it("sends the craft its plan only when an edit has left the craft with an older one", async () => {
+  it("sends nothing from the editor, which says the plan goes with the craft at launch", async () => {
     savePlan(plan);
     applyHere(EDITOR_CRAFT, plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
@@ -665,23 +632,14 @@ describe("FlightPlanSection in the editor", () => {
       fixture.emit("spaceCenter.scene", { scene: "Editor" });
       emitCraft(fixture, 5_030);
     });
-    const send = await screen.findByRole("button", { name: "Send to craft" });
-    expect(send).toHaveAttribute("aria-disabled", "true");
-    expect(send).toHaveAccessibleDescription("The craft has this plan");
-
+    expect(
+      await screen.findByText("Goes with the craft at launch"),
+    ).toBeVisible();
     act(() => savePlan({ ...plan, steps: plan.steps.slice(1) }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Send to craft" }),
-      ).not.toHaveAttribute("aria-disabled", "true"),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Send to craft" }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Send to craft" }),
-      ).toHaveAttribute("aria-disabled", "true"),
-    );
     await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Send changes" })).toBeNull();
+    expect(screen.queryByText("On craft")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send to craft" })).toBeNull();
   });
 
   it("narrows Add step's open list to the kinds the filter names", async () => {

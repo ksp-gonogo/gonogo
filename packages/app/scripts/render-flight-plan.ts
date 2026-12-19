@@ -317,7 +317,7 @@ const vab = {
   screen: tablet,
   manual: 600,
 };
-/* The Done round's scenes: a station showing the main screen's Done times, and the Apply plan sheet in planning mode. */
+/* The Done round's scenes: a station showing the main screen's Done times, and the Plans dialog in planning mode. */
 const DONE: Record<string, Record<string, unknown>> = {
   "station-done-times": {
     ...flying,
@@ -336,7 +336,7 @@ const DONE: Record<string, Record<string, unknown>> = {
     planningPane: true,
     predicted: true,
     screen: tablet,
-    click: ["Apply plan"],
+    click: ["Plans"],
   },
 };
 
@@ -477,12 +477,51 @@ const NEWPLAN: Record<string, Record<string, unknown>> = {
     toldEmpty: true,
     hover: ["New plan"],
   },
-  "6-pilot-read-only-list": { ...vab, peer: "told", hover: ["Save plan"] },
+  "6-pilot-read-only-list": {
+    ...vab,
+    peer: "told",
+    click: ["Plans"],
+  },
   "0-before-link-down": {
     ...vab,
     peer: "station",
     blocked: "Not connected to the host",
     hover: ["New plan"],
+  },
+};
+
+/* The plan header and the Plans dialog: editor and flight, a plan with and without differences from the craft's copy. */
+const PLANS: Record<string, Record<string, unknown>> = {
+  "editor-pane": { ...vab },
+  "editor-widget": {
+    ...vab,
+    pane: false,
+    widget: { w: 390, h: 520, rows: 12 },
+    screen: { w: 410, h: 540 },
+  },
+  "editor-plans-dialog": { ...vab, click: ["Plans"] },
+  "editor-title-editing": { ...vab, click: ["Mun landing, east"] },
+  "flight-widget-on-craft": { ...flying, sent: true },
+  "flight-widget-differs": { ...flying, sent: true, editPeriapsis: 100_000 },
+  "flight-widget-plans-dialog": {
+    ...flying,
+    sent: true,
+    click: ["Plans"],
+  },
+  "flight-pane-on-craft": {
+    ...flying,
+    sent: true,
+    pane: true,
+    widget: undefined,
+    screen: tablet,
+  },
+  "flight-pane-differs": {
+    ...flying,
+    sent: true,
+    editPeriapsis: 100_000,
+    pane: true,
+    widget: undefined,
+    screen: tablet,
   },
 };
 
@@ -526,55 +565,57 @@ async function main(): Promise<void> {
       ? NODE_SCENES
       : SET === "stage-step"
         ? STAGE
-        : SET === "newplan"
-          ? NEWPLAN
-          : SET === "timeline"
-            ? TIMELINE
-            : SET === "chrome"
-              ? CHROME
-              : SET === "manual-step"
-                ? MANUAL
-                : SET === "done"
-                  ? DONE
-                  : SET === "agx"
-                    ? AGX
-                    : SET === "armed"
-                      ? {
-                          "widget-flight-on-plan":
-                            SCENES["widget-flight-on-plan"],
-                          "planning-pane": RECEIVED["received-editor"],
-                          "dialog-new-step": {
-                            ...RECEIVED["received-editor"],
-                            addStep: "Action group",
-                            openStep: "Action group@last",
-                            toggle: ["Armed", "Advisory", "Armed"],
-                          },
-                          "dialog-telemetry": {
-                            ...RECEIVED["received-editor"],
-                            openStep: "Action group@0",
-                            hoverLabel: "When this is watched",
-                          },
-                        }
-                      : SET === "received"
-                        ? RECEIVED
-                        : SET === "short-step"
-                          ? {
-                              "widget-flight-short-now": {
-                                ...SCENES["widget-flight-short"],
-                                dv: 300,
-                                padDv: 3_000,
-                              },
-                              "planning-pane-short-now": {
-                                ...DONE["apply-sheet-planning-in-flight"],
-                                t: 112,
-                                dv: 300,
-                                padDv: 3_000,
-                                series: undefined,
-                                predicted: false,
-                                click: [],
-                              },
-                            }
-                          : SCENES;
+        : SET === "plans"
+          ? PLANS
+          : SET === "newplan"
+            ? NEWPLAN
+            : SET === "timeline"
+              ? TIMELINE
+              : SET === "chrome"
+                ? CHROME
+                : SET === "manual-step"
+                  ? MANUAL
+                  : SET === "done"
+                    ? DONE
+                    : SET === "agx"
+                      ? AGX
+                      : SET === "armed"
+                        ? {
+                            "widget-flight-on-plan":
+                              SCENES["widget-flight-on-plan"],
+                            "planning-pane": RECEIVED["received-editor"],
+                            "dialog-new-step": {
+                              ...RECEIVED["received-editor"],
+                              addStep: "Action group",
+                              openStep: "Action group@last",
+                              toggle: ["Armed", "Advisory", "Armed"],
+                            },
+                            "dialog-telemetry": {
+                              ...RECEIVED["received-editor"],
+                              openStep: "Action group@0",
+                              hoverLabel: "When this is watched",
+                            },
+                          }
+                        : SET === "received"
+                          ? RECEIVED
+                          : SET === "short-step"
+                            ? {
+                                "widget-flight-short-now": {
+                                  ...SCENES["widget-flight-short"],
+                                  dv: 300,
+                                  padDv: 3_000,
+                                },
+                                "planning-pane-short-now": {
+                                  ...DONE["apply-sheet-planning-in-flight"],
+                                  t: 112,
+                                  dv: 300,
+                                  padDv: 3_000,
+                                  series: undefined,
+                                  predicted: false,
+                                  click: [],
+                                },
+                              }
+                            : SCENES;
   mkdirSync(OUT, { recursive: true });
   const file = await page();
   const browser = await chromium.launch();

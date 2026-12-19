@@ -115,7 +115,7 @@ describe("a step pinned to the head of the plan by an Uplink", () => {
     await act(async () => {});
   });
 
-  it("is listed at the head of the Save and Apply sheets, with no tag of its group, and never saved", async () => {
+  it("is never saved with the plan, whatever is done to it in the Plans dialog", async () => {
     savePlan(plan);
     applyHere(EDITOR_CRAFT, plan.id);
     const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
@@ -132,20 +132,13 @@ describe("a step pinned to the head of the plan by an Uplink", () => {
       emitCraft(fixture);
     });
     await screen.findByRole("button", { name: "Boot files" });
-
-    for (const [open, confirm] of [
-      ["Save plan", "Save"],
-      ["Apply plan", "Apply"],
-    ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: open }));
-      const dialog = await screen.findByRole("dialog");
-      const text = visibleText(dialog);
-      expect(text).toMatch(/1\s*Boot files\s*flight · boot\.ks/);
-      expect(text).not.toContain("Pin test");
-      expect(text).toMatch(/2\s*Launch/);
-      fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    }
+    fireEvent.click(screen.getByRole("button", { name: plan.name }));
+    const title = screen.getByLabelText("Plan name");
+    fireEvent.change(title, { target: { value: "Renamed" } });
+    fireEvent.submit(title);
+    fireEvent.click(screen.getByRole("button", { name: "Plans" }));
+    const dialog = await screen.findByRole("dialog", { name: "Plans" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Duplicate" }));
     expect(localStorage.getItem("gonogo.flightPlans")).not.toContain(
       "pin-test",
     );

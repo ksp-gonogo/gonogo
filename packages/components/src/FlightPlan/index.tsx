@@ -12,14 +12,17 @@ import {
   usePlanningRunCut,
   useTelemetry,
 } from "@ksp-gonogo/core";
-import { stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  KspEditorFacility,
+  Situation,
+  stillTrue,
+  type Value,
+} from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetryOverlayRouting } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
-  Button,
   DataLine,
   DataLineGroup,
   EmptyState,
-  Inline,
   LockScope,
   type LockSummary,
   ModalProvider,
@@ -27,7 +30,6 @@ import {
   Section,
   Stack,
   Text,
-  useModal,
 } from "@ksp-gonogo/ui-kit";
 import read from "./flight-plan.declarations.g";
 import {
@@ -42,7 +44,7 @@ import {
   wholeFigure,
 } from "./format";
 /* Before the Comms section, so the pane lists Flight Plan first. */
-import { ApplySheet } from "./section";
+import "./section";
 import "./commsSection";
 import "./plannerNodes";
 import { useCraftKey, useCraftPlanId } from "./craftPlan";
@@ -58,6 +60,7 @@ import {
 } from "./nodePlacement";
 import { usePinnedSteps, withPinned } from "./pinned";
 import { type FlightPlan, MANEUVER, type PlanStep } from "./plan";
+import { PlanHeader } from "./planHeader";
 import { useOnRailsWarp, usePlanningProgress } from "./planningProgress";
 import { useFlightPlan, useFlightPlanChangeBlock } from "./planStore";
 import { nodesOf } from "./reachBurns";
@@ -150,12 +153,19 @@ function FlightPlanTile({
   const flying = useGameContext().scene === "Flight";
   const answered = useTelemetryOverlayRouting()?.wholeCraft === true;
   const changeBlock = useFlightPlanChangeBlock();
-  const identity = stillTrue(useTelemetry("vessel.identity"), undefined);
+  const identityRead = useTelemetry("vessel.identity");
+  const identity = stillTrue(identityRead, undefined);
   const launchUt =
     identity?.launchUt == null ? undefined : Number(identity.launchUt);
   const soonest = useSoonestUt();
   const craft = useCraftKey();
-  const { open, close } = useModal();
+  const hangar =
+    stillTrue(useTelemetry("editor.craft"), undefined)?.facility ===
+    KspEditorFacility.SPH;
+  /* A craft in flight has launched unless the game says it stands on the pad or runway. */
+  const situation = stillTrue(identityRead, undefined)?.situation;
+  const launched =
+    flying && situation !== undefined && situation !== Situation.PreLaunch;
   /* The prediction is flown for the plan applied to the craft, so only that plan's Transfer step has a burn from it. */
   const transferStep =
     plan && plan.id === applied
@@ -181,25 +191,12 @@ function FlightPlanTile({
           <Section full>
             <Stack gap="related-compact">
               <EmptyState>No plan applied</EmptyState>
-              <Inline gap="related-compact">
-                <Button
-                  variant="primary"
-                  disabled={changeBlock !== undefined}
-                  disabledReason={changeBlock}
-                  onClick={() => {
-                    const id: string = open(
-                      <ApplySheet
-                        craft={craft}
-                        pinned={pinned}
-                        onDone={() => close(id)}
-                      />,
-                      { title: "Apply plan" },
-                    );
-                  }}
-                >
-                  Apply plan
-                </Button>
-              </Inline>
+              <PlanHeader
+                plan={undefined}
+                planning={planning}
+                hangar={hangar}
+                launched={launched}
+              />
             </Stack>
           </Section>
         }
@@ -297,6 +294,16 @@ function FlightPlanTile({
     progress,
   );
   const small = (h ?? SMALL_ROWS) < SMALL_ROWS;
+  const header = (
+    <Section>
+      <PlanHeader
+        plan={plan}
+        planning={planning}
+        hangar={hangar}
+        launched={launched}
+      />
+    </Section>
+  );
   return (
     <Panel
       panelTitle="FLIGHT PLAN"
@@ -311,6 +318,7 @@ function FlightPlanTile({
       sections={
         small ? (
           <>
+            {header}
             <Section fill>
               <SmallPlan plan={plan} scored={scored} />
             </Section>
@@ -327,6 +335,7 @@ function FlightPlanTile({
           </>
         ) : (
           <>
+            {header}
             <Section fill>
               <Stack gap="related-compact">
                 {scored.steps.map((s, i) => (
