@@ -6,6 +6,7 @@ export default {
     "crash.hasRecent",
     "crash.lastCrash",
     "editor.craft",
+    "editor.parts",
     "eva.crew",
     "ksp.activeVessel",
     "ksp.saves",

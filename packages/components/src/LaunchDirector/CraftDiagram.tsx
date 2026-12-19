@@ -1,5 +1,13 @@
-import type { PartResources, VesselTopology } from "@ksp-gonogo/core";
-import { useCraftFileTopology } from "@ksp-gonogo/data";
+import {
+  type PartResources,
+  useTelemetry,
+  type VesselTopology,
+} from "@ksp-gonogo/core";
+import {
+  buildResourcesByFlightId,
+  deriveTopologyFromVesselParts,
+  useCraftFileTopology,
+} from "@ksp-gonogo/data";
 import { NULL_DISPLAY, Spinner } from "@ksp-gonogo/ui-kit";
 import { useEffect, useMemo, useState } from "react";
 import { ShipDiagramSvg } from "../VesselSchematic/ShipDiagramSvg";
@@ -69,6 +77,49 @@ export function SavedCraftStages({
 }) {
   const tracked = useCraftFileTopology(facility, file);
   return <CraftStages stages={useCraftStages(tracked?.topology)} />;
+}
+
+/**
+ * The side view of the craft open in the editor, drawn from `editor.parts`. That
+ * craft has no file the mod can read, so it cannot use {@link SavedCraftDiagram}.
+ */
+export function LiveCraftDiagram() {
+  const tracked = useEditorCraftTopology();
+  const stages = useCraftStages(tracked?.topology);
+  return (
+    <CraftMapColumn>
+      <CraftDiagram
+        topology={tracked?.topology}
+        awaiting={!tracked}
+        resourcesByFlightId={tracked?.resourcesByFlightId}
+      />
+      <CraftStages stages={stages} />
+    </CraftMapColumn>
+  );
+}
+
+/** The staging order of the craft open in the editor, for a tile too small to draw its side view. */
+export function LiveCraftStages() {
+  const tracked = useEditorCraftTopology();
+  return <CraftStages stages={useCraftStages(tracked?.topology)} />;
+}
+
+function useEditorCraftTopology() {
+  const reading = useTelemetry("editor.parts");
+  const wire =
+    reading.state === "observed" || reading.state === "held"
+      ? reading.value
+      : undefined;
+  return useMemo(
+    () =>
+      wire
+        ? {
+            topology: deriveTopologyFromVesselParts(wire),
+            resourcesByFlightId: buildResourcesByFlightId(wire),
+          }
+        : undefined,
+    [wire],
+  );
 }
 
 function useCraftStages(topology: VesselTopology | undefined) {

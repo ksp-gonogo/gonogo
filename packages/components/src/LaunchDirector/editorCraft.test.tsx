@@ -1,4 +1,4 @@
-import { DashboardItemContext } from "@ksp-gonogo/core";
+import { DashboardItemContext, type VesselTopology } from "@ksp-gonogo/core";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,9 +9,15 @@ import {
   teardownMockDataSource,
 } from "../test/setupMockDataSource";
 import { setupStreamFixture } from "../test/setupStreamFixture";
+import { topologyToVesselPartsWire } from "../test/topologyToVesselPartsWire";
+import fuellinePostStage2 from "../VesselSchematic/__fixtures__/fuelline-tester-poststage2.json";
 import { LaunchDirectorComponent } from "./index";
 
 const ID = "ld";
+
+const EDITOR_PARTS = topologyToVesselPartsWire(
+  fuellinePostStage2["v.topology"] as VesselTopology,
+).parts;
 
 const SHIPS = [
   { name: "Mun Hopper", file: "Mun Hopper", facility: "VAB", ordinal: 1 },
@@ -104,6 +110,17 @@ describe("LaunchDirector craft open in the editor", () => {
     expect(row).toHaveAttribute("data-live-craft");
     expect(document.querySelector("[data-ship-row]")).toBe(row);
     expect(screen.getByText("Mun Hopper")).toBeInTheDocument();
+  });
+
+  it("draws the side view of the craft open in the editor", async () => {
+    renderWidget();
+    emitEditor("Editor", "Brand New");
+    await screen.findByText("Brand New");
+    act(() => {
+      stream.emit("editor.parts", { revision: 1, parts: EDITOR_PARTS });
+    });
+
+    expect(await screen.findByLabelText("Ship diagram")).toBeInTheDocument();
   });
 
   it("leaves the saved file of the same name an ordinary entry", async () => {

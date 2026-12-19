@@ -25,6 +25,8 @@ import {
 import { ArmedButton } from "./ArmedButton";
 import {
   CraftDiagram,
+  LiveCraftDiagram,
+  LiveCraftStages,
   SavedCraftDiagram,
   SavedCraftStages,
 } from "./CraftDiagram";
@@ -366,6 +368,7 @@ function OpenPad({
                 craftName={liveCraft.name}
               />
             </LaunchControls>
+            {!split && <LiveCraftStages />}
           </PadColumn>
         ) : (
           ship && (
@@ -431,6 +434,8 @@ function OpenPad({
           facility={launchFacilityArg(ship)}
           file={ship.file}
         />
+      ) : liveSelected ? (
+        <LiveCraftDiagram />
       ) : (
         <CraftDiagram topology={undefined} />
       )}
