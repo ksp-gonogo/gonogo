@@ -923,6 +923,12 @@ export function SystemDiagram({
         )}
       </svg>
 
+      {view.systemView && (
+        <TextButton type="button" onClick={view.systemView} style={SYSTEM_VIEW}>
+          System view
+        </TextButton>
+      )}
+
       <div style={VIEW_BUTTONS}>
         {/* Hidden rather than absent while the view is whole, so it holds its room beside Focus vessel, which stays in the corner. */}
         <TextButton
@@ -938,15 +944,6 @@ export function SystemDiagram({
         >
           Reset view
         </TextButton>
-        {view.systemView && (
-          <TextButton
-            type="button"
-            onClick={view.systemView}
-            style={VIEW_BUTTON}
-          >
-            System view
-          </TextButton>
-        )}
         {placed.vessel && (
           <TextButton
             type="button"
@@ -988,9 +985,6 @@ const VIEW_BUTTONS: CSSProperties = {
   bottom: "8px",
   right: "8px",
   display: "flex",
-  flexWrap: "wrap",
-  justifyContent: "flex-end",
-  maxWidth: "calc(100% - 16px)",
   gap: "var(--gap-related)",
 };
 
@@ -1002,6 +996,14 @@ const VIEW_BUTTON: CSSProperties = {
   fontSize: "var(--font-size-compact)",
   color: "var(--color-text-muted)",
   textDecoration: "none",
+};
+
+/** The way out to the whole system sits apart from the bottom row, which has no height to spare on a narrow tile. */
+const SYSTEM_VIEW: CSSProperties = {
+  ...VIEW_BUTTON,
+  position: "absolute",
+  top: "8px",
+  right: "8px",
 };
 
 const VIEW_BUTTON_ON: CSSProperties = {
