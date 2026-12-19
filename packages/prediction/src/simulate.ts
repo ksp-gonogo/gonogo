@@ -235,6 +235,10 @@ export const FLIGHT_COAST_LIMIT = 72 * 3_600;
 
 /** The least a coast step is cut to at a change of light, so the step that lands on a boundary does not stop short of it again and again. */
 const LIGHT_STEP_LEAST = 0.05;
+/** The most of its speed through the air a craft loses to drag in one step, as a share of that speed. */
+const STIFF_DRAG = 0.1;
+/** The shortest a step is cut to for drag, as a share of the step it would have been. */
+const SHORTEST_STEP = 1e-3;
 /** Seconds within which a moment of the run and the end of a provider's path are the same moment. */
 const PATH_END_SLACK = 1e-6;
 /** Seconds a run without control first goes before looking at whether control is back, and the most it goes between looks as the loss goes on. */
@@ -2491,6 +2495,8 @@ async function flyOnce(
             dot(airFlow.velocity, forward),
           ) / DEG
         : null;
+    /* How fast the air alone is taking speed off the craft, in m/s². */
+    let slowing = 0;
     if (inAir) {
       const loads = config.loads(
         elevators
@@ -2505,6 +2511,9 @@ async function flyOnce(
       }
       force = add(force, scale(loads.force, aeroScale));
       torque = add(torque, scale(loads.torque, aeroScale));
+      slowing =
+        (-dot(loads.force, airFlow.velocity) * aeroScale) /
+        (airSpeed * mass.mass);
       if (!onPad && q > PRESSING) {
         if (angleOfAttack > maxAngleOfAttack) maxAngleOfAttack = angleOfAttack;
         /* A craft nobody is steering follows its aerodynamics, which is what its model says, so only a craft the pilot is holding to an attitude can lose control of it. */
@@ -3139,6 +3148,17 @@ async function flyOnce(
     /* A step flown here, burning, in air or with the pilot looking, ends the coast under way. */
     coast = undefined;
     let dt = coasting ? Math.max(dtFlight, 0.5) : dtFlight;
+    /*
+     * Drag goes with the square of the speed and is worked out at the speed the
+     * step starts with. Held there through a step in which it takes off more
+     * than twice the speed the craft has (a parachute opening fast), it sends
+     * the craft back the other way faster than it came, and faster again at
+     * every step. So a step is cut to the time in which drag changes the speed
+     * by a small share of it. The floor only keeps a load without limit from
+     * stopping the clock.
+     */
+    if (slowing * dt > STIFF_DRAG * airSpeed)
+      dt = Math.max((STIFF_DRAG * airSpeed) / slowing, dt * SHORTEST_STEP);
     /*
      * A pilot reviewed later is shown every tick of a coast step, as a script
      * reads the craft every tick in the game, and the step ends at the tick it
