@@ -1820,6 +1820,18 @@ async function flyOnce(
     }
     if (!midCoast && !window && flownAhead > 0)
       window = { saved: save(), until: t + flownAhead, asks: 0 };
+    /*
+     * A position or speed that is not a number never meets the ground, so
+     * nothing else would end the run. A mass that is not known is left to
+     * fly on: a resource whose amount is not known makes it so, and the run
+     * still reports what that resource does to the steps after it.
+     */
+    if (![...pos, ...vel].every(Number.isFinite)) {
+      error = "the craft's position or speed could not be worked out";
+      outcome = { kind: "flying", t };
+      if (await rewound()) continue;
+      break;
+    }
     const here = geo(pos, t);
     if (!airKnown && here.altitude < depth) {
       error = `the air of ${body.name} is not known`;

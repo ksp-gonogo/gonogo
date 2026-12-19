@@ -1097,6 +1097,11 @@ export class LiveCraft {
         resources: {},
       };
       const held = sim.parts.map((l) => (l.attached ? [...l.amounts] : []));
+      /*
+       * A burn that leaves the craft no lighter, as one whose mass is not a
+       * number does, would be the same stage burning again for every row.
+       */
+      let stalled = false;
       /* Burn in slices short enough that the first tank to empty ends its engine close to on time. */
       for (let slices = 0; slices < 10_000; slices++) {
         const vac = sim.burns(1, 0);
@@ -1113,7 +1118,10 @@ export class LiveCraft {
         const slice = Math.max(0.05, Math.min(2, (mass * 0.01) / flow));
         sim.consume(vac, slice);
         const after = sim.massProperties().mass;
-        if (after >= mass) break;
+        if (!(after < mass)) {
+          stalled = true;
+          break;
+        }
         const ratio = Math.log(mass / after);
         row.dvVac += (thrustVac / flow) * ratio;
         row.dvActual += (thrustActual / flow) * ratio;
@@ -1133,6 +1141,7 @@ export class LiveCraft {
       });
       row.resources = aboard;
       out.push(row);
+      if (stalled) break;
     }
     return out;
   }
