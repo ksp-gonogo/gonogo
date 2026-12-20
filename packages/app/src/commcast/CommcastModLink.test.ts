@@ -136,6 +136,37 @@ describe("attachCommcastModLink", () => {
     expect(wire.subscribed).toEqual(["commcast.ledger", "commcast.radio"]);
   });
 
+  it("forgets what was said after the time a load kept, when the mod says it reset", () => {
+    log.send(
+      {
+        stationKey: "screen-a",
+        name: "Flight",
+        seat: "mission-control",
+        vantageId: KSC,
+      },
+      {
+        kind: "text",
+        groupId: "dead",
+        body: "said after the checkpoint",
+        to: [ARES],
+        sentUt: value("ut", 900),
+        separations: separationsTo(KSC, [ARES], 5),
+      },
+    );
+    expect(log.snapshot().outbox).toHaveLength(1);
+
+    wire.deliver({
+      type: "event",
+      topic: "commcast.ledger",
+      name: "timeline-reset",
+      meta: meta(500, 500),
+      keptThroughUt: 500,
+    });
+
+    expect(log.snapshot().outbox).toEqual([]);
+    expect(log.membersOfGroup("dead")).toEqual([]);
+  });
+
   it("sends a group's opening change as an open and a later one as an add", () => {
     const author = {
       stationKey: "screen-a",

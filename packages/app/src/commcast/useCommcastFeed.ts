@@ -245,9 +245,17 @@ export function useCommcastFeed(
      * saying it was never confirmed.
      */
     const byId = new Map(snapshot.outbox.map((o) => [o.msg.id, o]));
-    const entries = landed.map((e) =>
-      e.out ? { msg: e.msg, out: byId.get(e.msg.id) ?? e.out } : e,
-    );
+    // Something the log took back (a load put the clock before it was said) has landed here already but is no longer anyone's to read.
+    const held = new Set([
+      ...snapshot.inbox.map((m) => m.id),
+      ...snapshot.pending.map((m) => m.id),
+      ...byId.keys(),
+    ]);
+    const entries = landed
+      .filter((e) => held.has(e.msg.id))
+      .map((e) =>
+        e.out ? { msg: e.msg, out: byId.get(e.msg.id) ?? e.out } : e,
+      );
     const now = utNow ?? BEFORE_THE_CLOCK;
     // Kept while any recipient is still on its round trip, landed in the log or not: its line is one, its rows are one per recipient.
     const outbound = snapshot.outbox.filter((o) =>

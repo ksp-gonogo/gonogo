@@ -88,6 +88,41 @@ describe("CommcastLog, one vantage's own record", () => {
     expect(log.snapshot().outbox[0].deliveries[0]?.neverLeft).toBe(false);
   });
 
+  it("takes back a group opened after the kept time and keeps one opened before it", () => {
+    const say = (groupId: string, ut: number) =>
+      log.send(AUTHOR, {
+        kind: "text",
+        groupId,
+        body: groupId,
+        to: [ARES],
+        sentUt: value("ut", ut),
+        separations: separationsTo(KSC, [ARES], 240),
+      });
+    say("before", 100);
+    say("after", 900);
+
+    log.forgetAfter(value("ut", 500));
+
+    const groups = log.snapshot().outbox.map((o) => o.msg.groupId);
+    expect(groups).toEqual(["before"]);
+    expect(log.membersOfGroup("after")).toEqual([]);
+  });
+
+  it("takes back everything when the load kept no history", () => {
+    log.send(AUTHOR, {
+      kind: "text",
+      groupId: "g1",
+      body: "hello",
+      to: [ARES],
+      sentUt: value("ut", 100),
+      separations: separationsTo(KSC, [ARES], 240),
+    });
+
+    log.forgetAfter(undefined);
+
+    expect(log.snapshot().outbox).toEqual([]);
+  });
+
   it("hands the mod a message with no path now, and marks it queued rather than never-left", () => {
     /*
      * The mod keeps it for the next path, so the screen never decides it cannot

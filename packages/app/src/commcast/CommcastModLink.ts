@@ -250,6 +250,18 @@ export function attachCommcastModLink(
   const offRadio = wire.subscribe(COMMCAST_RADIO_TOPIC, () => {});
   const offRaw = wire.onRawMessage((message) => {
     if (
+      message.type === "event" &&
+      message.topic === COMMCAST_LEDGER_TOPIC &&
+      message.name === "timeline-reset"
+    ) {
+      log.forgetAfter(
+        typeof message.keptThroughUt === "number"
+          ? unitValue("ut", message.keptThroughUt)
+          : undefined,
+      );
+      return;
+    }
+    if (
       message.type === "stream-data" &&
       message.topic === COMMCAST_LEDGER_TOPIC
     ) {

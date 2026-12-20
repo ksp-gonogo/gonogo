@@ -171,6 +171,34 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void ACraftOnlyTheAbandonedTimelineHadIsForgottenAtEveryCentre()
+        {
+            var hearing = new CentreHearing(new Silent());
+            hearing.Restore(Saved());
+            hearing.Listen(new[] { Home }, new[] { "other" });
+            Assert.Single(hearing.HeardAt(Home));
+
+            // The load put the game where a save left it: the probe is not there and the save did not carry it.
+            Assert.Equal(2, hearing.ForgetCraftOfAbandonedTimeline(new[] { "other" }, null));
+
+            Assert.Empty(hearing.HeardAt(Home));
+            Assert.Null(hearing.RadioAt(Home, Probe));
+        }
+
+        [Fact]
+        public void ACraftTheLoadedGameHasOrTheSaveCarriedIsKeptAtEveryCentre()
+        {
+            var hearing = new CentreHearing(new Silent());
+            hearing.Restore(Saved());
+            hearing.Listen(new[] { Home }, new[] { "other" });
+
+            Assert.Equal(0, hearing.ForgetCraftOfAbandonedTimeline(new[] { "probe" }, null));
+            Assert.Equal(0, hearing.ForgetCraftOfAbandonedTimeline(new[] { "other" }, Saved()));
+
+            Assert.Single(hearing.HeardAt(Home));
+        }
+
+        [Fact]
         public void ACentreThatIsACraftStillInTheGameKeepsWhatItHeardWhileItIsNotListed()
         {
             var hearing = new CentreHearing(new Silent());

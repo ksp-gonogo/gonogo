@@ -693,6 +693,41 @@ export class CommcastLog {
     if (changed) this.persistAndEmit();
   }
 
+  /**
+   * Takes back everything said after `keptThroughUt`, which is what the mod
+   * does to its own conversations when a load puts the game clock back: a
+   * group opened after that time is gone from the mod, so it has to be gone
+   * here, and a message said after it never happened. `undefined` means the
+   * load kept nothing, so everything goes.
+   *
+   * What the mod kept comes down again on the ledger, which adds nothing this
+   * log already holds.
+   */
+  forgetAfter(keptThroughUt: Value<"ut"> | undefined): void {
+    const kept = (ut: Value<"ut">) =>
+      keptThroughUt !== undefined && ut.lessThanOrEqual(keptThroughUt);
+    const before = this.outbox.length + this.inbox.length + this.pending.length;
+    this.outbox = this.outbox.filter((o) => kept(o.msg.sentUt));
+    this.inbox = this.inbox.filter((m) => kept(m.sentUt));
+    this.pending = this.pending.filter((m) => kept(m.sentUt));
+    this.awaitingVantage = this.awaitingVantage.filter((m) => kept(m.sentUt));
+    this.awaitingLedger = undefined;
+    const held = new Set(
+      [...this.inbox, ...this.pending]
+        .map((m) => m.groupId)
+        .concat(this.outbox.map((o) => o.msg.groupId)),
+    );
+    this.readThrough = Object.fromEntries(
+      Object.entries(this.readThrough).filter(([groupId]) => held.has(groupId)),
+    );
+    if (
+      before !==
+      this.outbox.length + this.inbox.length + this.pending.length
+    ) {
+      this.persistAndEmit();
+    }
+  }
+
   /** Whether this log already holds `id` anywhere. */
   holds(id: string): boolean {
     return (

@@ -1173,6 +1173,10 @@ namespace Sitrep.Host.Comms
                 {
                     _hearing.Restore(StillKnown(knownBefore, carried));
                 }
+                if (looked.VesselsInGame != null && !looked.VesselsUnread)
+                {
+                    _hearing.ForgetCraftOfAbandonedTimeline(looked.VesselsInGame, carried);
+                }
                 _heardNowNews = -1;
                 _plansBeforeReset = new Dictionary<string, ContactPlan>(_plans, StringComparer.Ordinal);
                 _plans.Clear();

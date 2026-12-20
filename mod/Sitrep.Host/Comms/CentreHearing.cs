@@ -563,6 +563,73 @@ namespace Sitrep.Host.Comms
             return gone.Count;
         }
 
+        /// <summary>
+        /// Forgets, at every centre, each craft that the loaded game does not
+        /// have and that no centre was given back from the save: a load put the
+        /// game where a save left it, so a craft that only the abandoned
+        /// timeline had was never there, and no word of its end will come.
+        /// Called after <see cref="Restore"/> on a reset.
+        /// </summary>
+        /// <param name="vesselsInGame">Every vessel the game lists, by bare guid.</param>
+        /// <param name="carried">What the save gave back, whose craft stay.</param>
+        /// <returns>How many craft entries were dropped.</returns>
+        public int ForgetCraftOfAbandonedTimeline(IReadOnlyCollection<string> vesselsInGame, HeardSnapshot? carried)
+        {
+            var keep = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var id in vesselsInGame)
+            {
+                keep.Add(CraftStateRecorder.VesselPrefix + id);
+            }
+            if (carried != null)
+            {
+                foreach (var centre in carried.Centres)
+                {
+                    foreach (var state in centre.States)
+                    {
+                        keep.Add(state.Id);
+                    }
+                }
+            }
+            var dropped = 0;
+            foreach (var ear in AllEars())
+            {
+                var gone = new List<string>();
+                foreach (var id in ear.Known.Keys)
+                {
+                    if (id.StartsWith(CraftStateRecorder.VesselPrefix, StringComparison.Ordinal) && !keep.Contains(id))
+                    {
+                        gone.Add(id);
+                    }
+                }
+                foreach (var id in gone)
+                {
+                    ear.Heard.Remove(id);
+                    ear.Seen.Remove(id);
+                    ear.Known.Remove(id);
+                    ear.Link.Remove(id);
+                    ear.Radio.Remove(id);
+                    ear.Reach.Remove(id);
+                    ear.Forecasts.Remove(id);
+                    ear.Verdicts.Remove(id);
+                    ear.News++;
+                    dropped++;
+                }
+            }
+            return dropped;
+        }
+
+        private IEnumerable<Ear> AllEars()
+        {
+            foreach (var ear in _ears.Values)
+            {
+                yield return ear;
+            }
+            foreach (var ear in _away.Values)
+            {
+                yield return ear;
+            }
+        }
+
         /// <summary>Stops listening at a centre the game no longer lists, and keeps what it had heard for when it is listed again.</summary>
         private void Deafen(string centre)
         {
