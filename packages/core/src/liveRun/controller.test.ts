@@ -42,6 +42,7 @@ import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
 import { watchModels } from "../planning/planningRun";
 import { inThreadContactSweeper } from "../test/helpers";
+import recordedFlights from "./__fixtures__/recorded-flights.json";
 import recordedFlight from "./__fixtures__/reentry-blackout.json";
 import { heldBodyPlaces } from "./bodyPlaces";
 import { type LiveRunContext, startLiveRun } from "./controller";
@@ -281,10 +282,14 @@ function hear(
     h.say("trackingStation.bodies", over.bodies ?? bodies(), at);
   h.say("vessel.parts", wire["vessel.parts"], at);
   h.say("vessel.flightModel", wire["vessel.flightModel"], at);
-  h.say("vessel.structure", wire["vessel.structure"], at);
-  h.say("vessel.identity", wire["vessel.identity"], at);
+  h.say("vessel.structure", over.structure ?? wire["vessel.structure"], at);
+  h.say("vessel.identity", over.identity ?? wire["vessel.identity"], at);
   h.say("vessel.control", over.control ?? control(), at);
-  h.say("vessel.attitude", { heading: 90, pitch: 0, roll: 0 }, at);
+  h.say(
+    "vessel.attitude",
+    over.attitude ?? { heading: 90, pitch: 0, roll: 0 },
+    at,
+  );
   h.say("system.uplink.pending", { pending: over.pending ?? [] }, at);
   h.say("dv.stages", [{ stage: 0, burnTime: 60 }], at);
   h.say("vessel.target", over.target ?? null, at);
@@ -890,6 +895,106 @@ describe("the live run's controller", () => {
       expect(reentry[CHANGED]).toBeGreaterThanOrEqual(5);
       expect(reentry[CHANGED]).toBeLessThanOrEqual(7);
     }, 60_000);
+
+    /** One tick of a recorded flight: the game time and the payload of each Topic heard at it. */
+    interface Tick {
+      ut: number;
+      topics: Record<string, Record<string, unknown> | undefined>;
+    }
+    const hero: Tick[] = recordedFlights["hero-flight"];
+    const descent: Tick[] = recordedFlights["landing-sea-descent"];
+    const orbiting = hero.findIndex(
+      (tick) =>
+        tick.topics["vessel.identity"]?.situation === Situation.Orbiting,
+    );
+
+    /** The test craft's readings with the recording's orbit, flight, controls, attitude, situation and stage. */
+    const recorded = (tick: Tick) => {
+      const t = tick.topics;
+      return {
+        orbit: t["vessel.orbit"],
+        flight: t["vessel.flight"],
+        ...(t["vessel.control"]
+          ? {
+              control: {
+                ...control(),
+                ...t["vessel.control"],
+                speedMode: SpeedDisplayMode.Orbit,
+                flyByWire: false,
+              },
+            }
+          : {}),
+        ...(t["vessel.attitude"] ? { attitude: t["vessel.attitude"] } : {}),
+        identity: Object.assign({}, craft()["vessel.identity"], {
+          situation: t["vessel.identity"]?.situation ?? Situation.Flying,
+        }),
+        ...(t["vessel.structure"]
+          ? {
+              structure: Object.assign({}, craft()["vessel.structure"], {
+                currentStage: Number(t["vessel.structure"].currentStage) - 1,
+              }),
+            }
+          : {}),
+      };
+    };
+
+    /** The flights started for a change while the ticks are heard one at a time by a controller mounted for them. */
+    const changeFlights = async (ticks: Tick[]) => {
+      flights = [];
+      mount();
+      for (const tick of ticks) {
+        wall += 1200;
+        hear(recorded(tick), tick.ut);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      await new Promise((r) => setTimeout(r, 100));
+      stop?.();
+      return flights.filter(
+        (flight) => flight.because === "what the run is flown against changed",
+      ).length;
+    };
+
+    /**
+     * How many times a Topic differs from the tick before in what the run is
+     * flown against. The Topics of a tick are heard one after another, so a
+     * tick that moves two of them can fly twice.
+     */
+    const changesIn = (ticks: Tick[]) => {
+      const seen = ticks.map((tick) => {
+        const { control: held, identity, structure } = recorded(tick);
+        return [
+          JSON.stringify(identity.situation),
+          JSON.stringify(structure?.currentStage),
+          JSON.stringify([held?.throttle, held?.sas, held?.sasMode]),
+        ];
+      });
+      return seen.reduce(
+        (sum, now, i) =>
+          sum +
+          (i === 0 ? 0 : now.filter((s, k) => s !== seen[i - 1][k]).length),
+        0,
+      );
+    };
+
+    it("flies for no more than each change of stage, throttle, SAS or situation through a recorded launch", async () => {
+      const climb = hero.slice(0, orbiting);
+      const changes = changesIn(climb);
+      const flown = await changeFlights(climb);
+      expect(changes).toBe(28);
+      expect(flown).toBeGreaterThan(changes / 2);
+      expect(flown).toBeLessThanOrEqual(1 + changes);
+    });
+
+    it("flies once through a recorded orbit under SAS, heard at every tick and at every eighth as warp spaces them", async () => {
+      const orbit = hero.slice(orbiting);
+      expect(changesIn(orbit)).toBe(0);
+      expect(await changeFlights(orbit)).toBe(1);
+      expect(await changeFlights(orbit.filter((_, i) => i % 8 === 0))).toBe(1);
+    });
+
+    it("flies once through a recorded descent to the sea", async () => {
+      expect(await changeFlights(descent)).toBe(1);
+    });
   });
 
   describe("with a chart asking for spans while the live run is being flown", () => {
