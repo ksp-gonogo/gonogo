@@ -44153,6 +44153,10 @@
         "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
       },
       {
+        "key": "sitrep-sdk . PredictionFactor#inContact?",
+        "note": "A factor can apply only while the route home carries data, or only while it does not, such as the comfort a crew takes from a call home"
+      },
+      {
         "key": "sitrep-sdk . PredictionFactor#invert?",
         "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
       },
@@ -44175,6 +44179,10 @@
       {
         "key": "sitrep-sdk . PredictionFactor#valueWhere?",
         "note": "The multiplier where a place factor holds, in place of 1"
+      },
+      {
+        "key": "sitrep-sdk . PredictionFactor#whileContactNotKnown?",
+        "note": "What a factor that follows the route home takes the route as while it is not known, so a model can give the two ends of a range"
       },
       {
         "key": "sitrep-sdk . PredictionGap",
@@ -47965,6 +47973,10 @@
         "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#inContact?",
+        "note": "A factor can apply only while the route home carries data, or only while it does not, such as the comfort a crew takes from a call home"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionFactor#invert?",
         "note": "New: the surroundings a prediction process runs under, such as landed or breathable air"
       },
@@ -47987,6 +47999,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionFactor#valueWhere?",
         "note": "The multiplier where a place factor holds, in place of 1"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionFactor#whileContactNotKnown?",
+        "note": "What a factor that follows the route home takes the route as while it is not known, so a model can give the two ends of a range"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionGap",

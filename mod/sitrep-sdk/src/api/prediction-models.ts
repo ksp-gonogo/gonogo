@@ -632,6 +632,25 @@ export interface PredictionFactor {
   survival?: number;
   /** For `"temperature-difference"`: the kelvin either side of `survival` that count as no difference. */
   range?: number;
+  /**
+   * True applies the factor only while a route from the craft to a ground
+   * station carries data, and false only while none does. While it does not
+   * apply, the factor multiplies by 1. While the comms model cannot say, or
+   * the flight has not been given the route's data rate, what the factor
+   * scales is not known, unless `whileContactNotKnown` is given. Useful for
+   * predicting what depends on a call home, such as the comfort of a crew that
+   * can reach mission control. Absent applies the factor whatever the route
+   * does.
+   */
+  inContact?: boolean;
+  /**
+   * What a factor that sets `inContact` takes the route as while it is not
+   * known: `"in-contact"` as carrying data, and `"no-contact"` as carrying
+   * none. Useful for giving what the factor scales as a range, with one in the
+   * `least` of a model's `bounds` and the other in its `most`. Absent leaves
+   * what the factor scales not known then.
+   */
+  whileContactNotKnown?: "in-contact" | "no-contact";
 }
 
 /**

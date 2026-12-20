@@ -1275,8 +1275,9 @@ export class ModelRun {
     const held = this.active.has(c.id);
     const factors = after.scaledBy ?? [];
     const readable =
-      step.temperature !== undefined ||
-      !factors.some((f) => f.kind === "temperature-difference");
+      (step.temperature !== undefined ||
+        !factors.some((f) => f.kind === "temperature-difference")) &&
+      !factors.some((f) => contactUnknown(f, step));
     if (held && !readable) {
       this.buildUnknown.add(c.id);
       return;
@@ -1451,6 +1452,8 @@ export class ModelRun {
           (followsLink(p) &&
             p.whileRateNotKnown === undefined &&
             typeof step.linkRate !== "number" &&
+            this.couldRun(p, step, live)) ||
+          ((p.factors ?? []).some((f) => contactUnknown(f, step)) &&
             this.couldRun(p, step, live)) ||
           (p.notKnownWhile !== undefined &&
             live.has(p.partId) &&
@@ -2029,6 +2032,11 @@ export class ModelRun {
 
   /** The multiple of a recipe's rate one factor allows: 0 or 1 for a condition, the kelvin outside the band for a temperature difference. */
   private factorShare(factor: PredictionFactor, step: ModelStep): number {
+    if (factor.inContact !== undefined) {
+      const contact = contactAt(factor, step);
+      if (contact === undefined) return 0;
+      if (contact !== factor.inContact) return 1;
+    }
     if (factor.kind !== "temperature-difference")
       return this.holds(factor, step)
         ? (factor.valueWhere ?? 1)
@@ -2466,6 +2474,23 @@ function namesBiome(p: PredictionProcess): boolean {
     biomeNamed.set(p, named);
   }
   return named;
+}
+
+/** Whether the route home carries data at the step, as a factor that follows it takes it: as it is where the link's rate is known, as the factor says where it is not, and `undefined` where the factor does not say. */
+function contactAt(
+  factor: PredictionFactor,
+  step: ModelStep,
+): boolean | undefined {
+  if (typeof step.linkRate === "number") return step.linkRate > 0;
+  if (factor.whileContactNotKnown === undefined) return undefined;
+  return factor.whileContactNotKnown === "in-contact";
+}
+
+/** Whether a factor follows the route home and the route is not known at the step. */
+function contactUnknown(factor: PredictionFactor, step: ModelStep): boolean {
+  return (
+    factor.inContact !== undefined && contactAt(factor, step) === undefined
+  );
 }
 
 /** Whether what a process draws and makes depends on the route home: it runs only in contact, or draws an input at the link's rate. */
