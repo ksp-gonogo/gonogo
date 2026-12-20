@@ -12,7 +12,7 @@ import {
   usePorkchops,
 } from "./usePorkchop";
 
-/** The least time between two grids of destinations the operator has not chosen, so no frame solves more than one. */
+/** The least time between asking for two grids of destinations the operator has not chosen, which spreads their solving over many frames. */
 const GRID_STAGGER_MS = 300;
 
 export interface WantedGrid {

@@ -1,6 +1,7 @@
 import type { PorkchopGrid } from "@ksp-gonogo/core";
 import type { CelestialBody } from "@ksp-gonogo/sitrep-client";
 import { useEffect, useMemo, useState } from "react";
+import { solveInTurn } from "./solveInTurn";
 import { buildTransferPorkchop, porkchopAxes } from "./transferData";
 import { useBodyStatePropagators } from "./useBodyStatePropagators";
 
@@ -25,8 +26,8 @@ export interface PorkchopWindow {
  * body states can be asked of the game, once for all of them; no grid exists
  * until the provider has answered the whole. `idle` without both bodies.
  *
- * Grids are solved one to a task, in order, so the ones not yet reached read
- * `pending`.
+ * Grids are solved in order and one to a task, a task no other call's grid
+ * shares, so the ones not yet reached read `pending`.
  */
 export function usePorkchops({
   origin,
@@ -73,46 +74,47 @@ export function usePorkchops({
     () => new Map<number, PorkchopGrid | null>(),
     [asked, origin, dest, bodies, answer],
   );
-  const [step, setStep] = useState({ solved, upTo: 1 });
-  const upTo = step.solved === solved ? step.upTo : 1;
-  const behind = answer.status === "ready" && upTo < asked.length;
+  const [done, setDone] = useState({ solved, count: 0 });
+  const count = done.solved === solved ? done.count : 0;
   useEffect(() => {
-    if (!behind) return;
-    const timer = setTimeout(() => setStep({ solved, upTo: upTo + 1 }), 0);
-    return () => clearTimeout(timer);
-  }, [behind, solved, upTo]);
+    if (answer.status !== "ready" || count >= asked.length) return;
+    const w = asked[count];
+    return solveInTurn(() => {
+      solved.set(
+        count,
+        w.axes && origin && dest
+          ? buildTransferPorkchop({
+              origin,
+              dest,
+              bodies,
+              nowUt: w.nowUt,
+              centerDepUt: w.centerDepUt,
+              propagateOrigin: answer.propagateOrigin,
+              propagateDest: answer.propagateDest,
+            })
+          : null,
+      );
+      setDone({ solved, count: count + 1 });
+    });
+  }, [asked, origin, dest, bodies, answer, solved, count]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `count` is what says `solved` has another grid.
   return useMemo(
     () =>
-      asked.map((w, index): PorkchopResult => {
+      asked.map((_, index): PorkchopResult => {
         if (answer.status !== "ready") {
           return answer.status === "refused"
             ? { grid: null, status: "refused", why: answer.why }
             : { grid: null, status: answer.status };
         }
-        if (index >= upTo) {
-          return { grid: null, status: "pending" };
-        }
-        let grid = solved.get(index);
+        const grid = solved.get(index);
         if (grid === undefined) {
-          grid =
-            w.axes && origin && dest
-              ? buildTransferPorkchop({
-                  origin,
-                  dest,
-                  bodies,
-                  nowUt: w.nowUt,
-                  centerDepUt: w.centerDepUt,
-                  propagateOrigin: answer.propagateOrigin,
-                  propagateDest: answer.propagateDest,
-                })
-              : null;
-          solved.set(index, grid);
+          return { grid: null, status: "pending" };
         }
         return grid
           ? { grid, status: "ready" }
           : { grid: null, status: "idle" };
       }),
-    [asked, origin, dest, bodies, answer, solved, upTo],
+    [asked, answer, solved, count],
   );
 }

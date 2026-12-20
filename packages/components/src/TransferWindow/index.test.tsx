@@ -129,6 +129,8 @@ function setup(
     /** Elements to move Mars by, over its circular orbit. */
     mars?: Partial<typeof MARS.orbit>;
     createAlarm?: (alarm: unknown) => void;
+    /** Collects each reply instead of sending it, so a test chooses the task it arrives in. */
+    held?: (() => void)[];
   },
 ) {
   const mars = { ...MARS, orbit: { ...MARS.orbit, ...opts?.mars } };
@@ -140,6 +142,12 @@ function setup(
   fixture.transport.setCommandHandler((_command, args) => {
     asks.push(args);
     if (opts?.stalls) return new Promise(() => {});
+    const held = opts?.held;
+    if (held) {
+      return new Promise((resolve) => {
+        held.push(() => resolve(conicProvider(args, mars)));
+      });
+    }
     return opts?.refuses
       ? {
           solved: false,
@@ -276,9 +284,21 @@ describe("TransferWindow widget", () => {
           inThisTask = 0;
         }, 0);
       });
-    setup();
-    // The first destination's next window, then its four later ones
-    await waitFor(() => expect(solved).toBeGreaterThanOrEqual(5), {
+    const held: (() => void)[] = [];
+    const answerAll = () =>
+      act(async () => {
+        for (const answer of held.splice(0)) answer();
+      });
+    const asked = (replies: number) =>
+      waitFor(() => expect(held).toHaveLength(replies), { timeout: 3000 });
+    setup(undefined, { held });
+    // Two replies to a grid's ask, one per body: the first destination's next window
+    await asked(2);
+    await answerAll();
+    // Its four later windows and the other destination's next one, answered together
+    await asked(4);
+    await answerAll();
+    await waitFor(() => expect(solved).toBeGreaterThanOrEqual(6), {
       timeout: 3000,
     });
     record.mockRestore();
@@ -668,11 +688,11 @@ describe("TransferWindow reach list", () => {
 
   it("distinguishes cannot-afford from no-verdict: one is a NO, the other has no column", async () => {
     setup(undefined, { budgetDvVac: 500 });
+    // A computed NO renders as one, once a destination's grid has solved.
     await waitFor(() =>
-      expect(screen.getByText("Affords")).toBeInTheDocument(),
+      expect(screen.getAllByText("NO").length).toBeGreaterThanOrEqual(1),
     );
-    // A computed NO renders as one.
-    expect(screen.getAllByText("NO").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Affords")).toBeInTheDocument();
   });
 
   it("drops the verdict column entirely when no budget has arrived, keeping the costs", async () => {
