@@ -244,6 +244,9 @@ interface StoreHeld {
 /** The least miss of the craft's place on its orbit that flies the run again, in metres along the orbit. */
 const LEAST_PLACE_MISS = 1;
 
+/** The most orbit readings an empty run waits before it is flown again. */
+const EMPTY_RETRY_MOST = 64;
+
 /** The steps of a consequence's level, as a share of its arrival, that fly the run again. */
 const LEVEL_STEPS = 100;
 
@@ -849,15 +852,31 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * The run a retry was started for. A run that ends at its own start, because
    * the provider refused the first ask after a game loaded or an input was not
    * yet whole, has no figures to compare a reading with, so nothing else would
-   * fly it again until its key changed. Flown again from the next orbit
-   * reading, one retry at a time.
+   * fly it again until what it is flown against changed. Flown again from the
+   * next orbit reading, one retry at a time. A run that comes back empty for
+   * the same reason as the one before waits twice as many orbit readings as
+   * the last retry did, since a reason that lasts, such as a control mode the
+   * run does not model, would otherwise be flown at every reading.
    */
-  let retriedFor: LiveRunFlown | undefined;
+  let emptyWhy: string | undefined;
+  let emptyWait = 1;
+  let emptyHeard = 0;
   const retryEmpty = () => {
     if (inAir > 0) return;
-    if (!current || current.startUt !== current.endUt) return;
-    if (retriedFor === current) return;
-    retriedFor = current;
+    if (!current || current.startUt !== current.endUt) {
+      emptyWhy = undefined;
+      return;
+    }
+    const why = current.notKnown ?? current.endReason;
+    if (why !== emptyWhy) {
+      emptyWhy = why;
+      emptyWait = 1;
+      emptyHeard = 0;
+    }
+    emptyHeard += 1;
+    if (emptyHeard < emptyWait) return;
+    emptyHeard = 0;
+    emptyWait = Math.min(emptyWait * 2, EMPTY_RETRY_MOST);
     void fly("empty run");
   };
 

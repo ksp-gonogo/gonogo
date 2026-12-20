@@ -537,6 +537,24 @@ describe("the live run's controller", () => {
     expect(predictions).toBe(flown);
   });
 
+  it("flies an empty run again less and less often while its reason lasts", async () => {
+    mount();
+    const noTerrain = bodies();
+    const kerbin = noTerrain.bodies[1] as Record<string, unknown>;
+    kerbin.highestTerrain = null;
+    hear({ orbit: FALLING(), bodies: noTerrain });
+    await vi.waitFor(() => expect(liveRunNow()?.notKnown).toBeDefined());
+    const empty = () => given.filter((run) => run?.notKnown !== undefined);
+    const first = empty().length;
+    for (let i = 1; i <= 40; i++) {
+      h.say("vessel.orbit", { ...FALLING(), epoch: UT + i }, UT + i);
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    await new Promise((r) => setTimeout(r, 30));
+    /* Retried at the 1st, 3rd, 7th, 15th and 31st reading after it. */
+    expect(empty().length - first).toBe(5);
+  });
+
   describe("with a chart asking for spans while the live run is being flown", () => {
     /** A reading of the craft as a span holds it, from the wire. */
     const reading = (topic: string, wire: unknown) =>
