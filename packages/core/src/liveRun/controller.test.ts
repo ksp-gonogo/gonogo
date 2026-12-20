@@ -2188,6 +2188,51 @@ describe("the live run's controller", () => {
       expect(predictions).toBe(flown);
     });
 
+    it("keeps the run while the lab's stored science is read as the run has it, and flies it once when the science is taken", async () => {
+      /* The lab's data as the run has it, so only the science is ever off the run. */
+      const held = (science: number, at: number) =>
+        h.say(
+          "science.lab",
+          [
+            lab({
+              storedScience: value("science", science),
+              dataStored: value(
+                "Mit",
+                liveRunNow()?.storeAt?.(at, labDataStore(lab().partId)) ?? 100,
+              ),
+            }),
+          ],
+          at,
+        );
+      mount();
+      held(50, UT);
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const flown = predictions;
+      const store = labScienceStore(lab().partId);
+      for (let at = UT + 10; at <= UT + 100; at += 10) {
+        const modelled = liveRunNow()?.storeAt?.(at, store);
+        if (modelled === undefined) throw new Error("no science in the run");
+        held(modelled, at);
+        hear({}, at);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      await new Promise((r) => setTimeout(r, 30));
+      expect(predictions).toBe(flown);
+
+      /* The science is sent home, which shows on no part and no switch: only as the amount. */
+      held(0, UT + 110);
+      hear({}, UT + 110);
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+      /* From the newest orbit reading, which is the one before the lab's. */
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT + 100));
+      expect(liveRunNow()?.storeAt?.(UT + 100, store)).toBeCloseTo(0, 6);
+      held(liveRunNow()?.storeAt?.(UT + 120, store) ?? Number.NaN, UT + 120);
+      hear({}, UT + 120);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(predictions).toBe(flown + 1);
+    });
+
     it("flies again when more data arrives in the lab than the run held", async () => {
       mount();
       h.say("science.lab", [lab()]);

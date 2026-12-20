@@ -361,6 +361,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
         names: readonly string[];
         /** The least and the most of the run's stores along the paths it was flown, where it was flown along more than one. */
         ends?: StoreEnds;
+        /** The room of each store a model publishes a field of, for those the run began at the amount the field read. */
+        published: ReadonlyMap<string, number>;
       }
     | undefined;
   /** A run is wanted but the orbit it would start from is the one the last run did. */
@@ -713,6 +715,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
     lastBase = base;
     waiting = false;
     const stale = () => seq !== flights || stopped;
+    /* What the models are built from for this flight, which a later reading replaces while it is in the air. */
+    const read = [...publishedHeard].flatMap(([topic, payload]) =>
+      placesOf(topic, payload),
+    );
 
     const answer = await flyFrom(
       {
@@ -775,7 +781,44 @@ export function startLiveRun(context: LiveRunContext): () => void {
           : [];
       }),
       ...(made.storeEnds ? { ends: made.storeEnds } : {}),
+      published: new Map(
+        read.flatMap(({ store, read: amount }) => {
+          const begun = given.storeAt?.(base, store);
+          const room = made.run.resources?.[0]?.amounts[store]?.max;
+          return begun !== undefined &&
+            room !== undefined &&
+            Math.abs(begun - amount) <= room * STORE_WITHIN
+            ? [[store, room]]
+            : [];
+        }),
+      ),
     };
+  };
+
+  /**
+   * Whether a reading of a store lies outside what the run that stands gives
+   * for it at the reading's time: further than {@link STORE_WITHIN} of the
+   * store's room below the least or above the most of the paths the run was
+   * flown along. A run flown along one path gives one amount, which is both.
+   */
+  const offRun = (
+    name: string,
+    amount: number,
+    room: number,
+    validAt: number,
+  ) => {
+    const run = current;
+    const modelled = run?.storeAt?.(validAt, name);
+    if (!run || carried?.run !== run || modelled === undefined) return false;
+    const into = validAt - run.startUt;
+    const { ends } = carried;
+    const least = ends && storeAtColumns(ends.least, into, name);
+    const most = ends && storeAtColumns(ends.most, into, name);
+    const within = room * STORE_WITHIN;
+    return (
+      amount < Math.min(modelled, least ?? modelled) - within ||
+      amount > Math.max(modelled, most ?? modelled) + within
+    );
   };
 
   /** Compares a reading with the run at its instant, notes the difference, and says whether the run has missed by more than it has before and by more than `least`. */
@@ -804,50 +847,92 @@ export function startLiveRun(context: LiveRunContext): () => void {
     return figures.length > 0 ? { lead, figures } : undefined;
   };
 
-  /**
-   * The stores a reading of the craft's parts has outside the run that stands,
-   * by name. A store is outside when the reading lies further than
-   * {@link STORE_WITHIN} of its capacity below the least or above the most the
-   * run gives for it at the reading's time. A run flown along one path gives
-   * one amount, which is both.
-   */
+  /** The stores a reading of the craft's parts has outside the run that stands, by name. */
   const storesMissed = (parts: VesselParts, validAt: number | undefined) => {
     const run = current;
     if (!run || carried?.run !== run || validAt === undefined) return [];
     if (validAt <= run.startUt) return [];
     const held = carriedBy(parts);
-    const { ends } = carried;
-    const into = validAt - run.startUt;
     return carried.names.filter((name) => {
       const read = held.get(name);
-      const modelled = run.storeAt?.(validAt, name);
-      if (read === undefined || modelled === undefined) return false;
-      const least = ends && storeAtColumns(ends.least, into, name);
-      const most = ends && storeAtColumns(ends.most, into, name);
-      const within = read.capacity * STORE_WITHIN;
       return (
-        read.amount < Math.min(modelled, least ?? modelled) - within ||
-        read.amount > Math.max(modelled, most ?? modelled) + within
+        read !== undefined && offRun(name, read.amount, read.capacity, validAt)
       );
     });
   };
 
+  /** The last payload heard of each Topic a model publishes a field of. */
+  const publishedHeard = new Map<string, unknown>();
+
+  /** Each field a prediction model publishes of `topic` as `payload` reads it, with the store of the run that answers it, for every entry of a list payload. */
+  const placesOf = (topic: string, payload: unknown) => {
+    const rows = getPredictionModels().flatMap((model) =>
+      (model.publishes ?? []).filter((row) => row.topic === topic),
+    );
+    const found: { figure: string; store: string; read: number }[] = [];
+    if (rows.length === 0 || payload == null) return found;
+    const entries = Array.isArray(payload) ? payload : [payload];
+    for (const row of rows) {
+      for (const entry of entries as Record<string, unknown>[]) {
+        const name = row.entryKey === undefined ? "" : entry?.[row.entryKey];
+        if (typeof name !== "string") continue;
+        const places: { value: unknown; store: string }[] = [];
+        if (row.within === undefined) {
+          places.push({
+            value: entry?.[row.field],
+            store:
+              typeof row.store === "function" ? row.store(name, "") : row.store,
+          });
+        } else {
+          const items = entry?.[row.within.list];
+          for (const item of Array.isArray(items) ? items : []) {
+            const itemName = item?.[row.within.key];
+            if (typeof itemName !== "string") continue;
+            places.push({
+              value: item[row.field],
+              store:
+                typeof row.store === "function"
+                  ? row.store(name, itemName)
+                  : row.store,
+            });
+          }
+        }
+        for (const { value: field, store } of places) {
+          const read = num(
+            typeof field === "object" &&
+              field !== null &&
+              "in" in field &&
+              typeof field.in === "function"
+              ? field.in(row.unit)
+              : field,
+          );
+          if (read === undefined) continue;
+          found.push({
+            figure: publishedFigure(topic, figureField(row)),
+            store,
+            read,
+          });
+        }
+      }
+    }
+    return found;
+  };
+
   /**
-   * Notes how far the run's store has been from each field a prediction model
-   * publishes of `topic`, for every entry of a list payload together. It
-   * measures and nothing more: a published field that misses never flies the
-   * run again.
+   * Compares each field a prediction model publishes of `topic` with the run's
+   * store for it. It notes how far the two have been apart, for every entry of
+   * a list payload together, and flies the run again from the readings when a
+   * field lies outside what the run gives for its store, as for a store of
+   * the craft's own.
    */
   const measurePublished = (
     topic: string,
     payload: unknown,
     validAt: number | undefined,
   ) => {
-    const rows = getPredictionModels().flatMap((model) =>
-      (model.publishes ?? []).filter((row) => row.topic === topic),
-    );
-    if (rows.length === 0 || payload == null) return;
-    const entries = Array.isArray(payload) ? payload : [payload];
+    publishedHeard.set(topic, payload);
+    const places = placesOf(topic, payload);
+    if (places.length === 0 || validAt === undefined) return;
     const regime = regimeOf(
       num(heard.flight?.altitudeAsl) ?? 0,
       num(heard.control?.throttle) ?? 0,
@@ -857,57 +942,27 @@ export function startLiveRun(context: LiveRunContext): () => void {
       validAt,
       () => {
         const out: Record<string, number> = {};
-        for (const row of rows) {
-          for (const entry of entries as Record<string, unknown>[]) {
-            const name =
-              row.entryKey === undefined ? "" : entry?.[row.entryKey];
-            if (typeof name !== "string" || validAt === undefined) continue;
-            const places: { value: unknown; store: string }[] = [];
-            if (row.within === undefined) {
-              places.push({
-                value: entry?.[row.field],
-                store:
-                  typeof row.store === "function"
-                    ? row.store(name, "")
-                    : row.store,
-              });
-            } else {
-              const items = entry?.[row.within.list];
-              for (const item of Array.isArray(items) ? items : []) {
-                const itemName = item?.[row.within.key];
-                if (typeof itemName !== "string") continue;
-                places.push({
-                  value: item[row.field],
-                  store:
-                    typeof row.store === "function"
-                      ? row.store(name, itemName)
-                      : row.store,
-                });
-              }
-            }
-            for (const { value: field, store } of places) {
-              const read = num(
-                typeof field === "object" &&
-                  field !== null &&
-                  "in" in field &&
-                  typeof field.in === "function"
-                  ? field.in(row.unit)
-                  : field,
-              );
-              const modelled = current?.storeAt?.(validAt, store);
-              if (read === undefined || modelled === undefined) continue;
-              const figure = publishedFigure(topic, figureField(row));
-              out[figure] = Math.max(
-                out[figure] ?? 0,
-                Math.abs(read - modelled),
-              );
-            }
-          }
+        for (const { figure, store, read } of places) {
+          const modelled = current?.storeAt?.(validAt, store);
+          if (modelled === undefined) continue;
+          out[figure] = Math.max(out[figure] ?? 0, Math.abs(read - modelled));
         }
         return out as Residuals;
       },
       regime,
     );
+    const run = current;
+    if (!run || carried?.run !== run || validAt <= run.startUt) return;
+    const off = places.filter(({ store, read }) => {
+      const room = carried?.published.get(store);
+      return room !== undefined && offRun(store, read, room, validAt);
+    });
+    if (off.length > 0)
+      want(
+        "a published figure off the run",
+        undefined,
+        off.map(({ store }) => `stores.${store}`),
+      );
   };
 
   /**
@@ -1167,6 +1222,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
           if (missed) want("lab reading outside the spread", missed);
         }
       }
+      /* A Topic heard here is not heard through the models' own watch, so a field a model publishes of it is compared here. */
+      measurePublished(
+        topic,
+        (heard as Record<string, unknown>)[field],
+        validAt,
+      );
       if (field === "orbit" && heard.orbit) {
         const orbit = heard.orbit;
         const m = num(orbit.meanAnomalyAtEpoch);
