@@ -46,6 +46,7 @@ import type { ContactSweeper } from "../planning/contactSweeps";
 import { num } from "../planning/editorAdapter";
 import { type TerrainSource, watchModels } from "../planning/planningRun";
 import { stockCommsBuiltin } from "../planning/stockComms";
+import { stockPowerModel } from "../planning/stockPower";
 import { heldBodyPlaces, SPAN_PLACES_AT_LEAST } from "./bodyPlaces";
 import { followCommsModel, type ModuleLoader } from "./commsModel";
 import {
@@ -249,8 +250,8 @@ interface StoreHeld {
 /** The least miss of the craft's place on its orbit that flies the run again, in metres along the orbit. */
 const LEAST_PLACE_MISS = 1;
 
-/** The fields of what a run is flown against that hold what an Uplink or an aero model measured. A figure there that is not a whole number is a reading, and the run is flown again for it only once a reading leaves what the run foretold. */
-const MEASURED = ["models", "aero"];
+/** The fields of what a run is flown against that hold what an Uplink, an aero model or the craft's own charge model measured. A figure there that is not a whole number is a reading, and the run is flown again for it only once a reading leaves what the run foretold. */
+const MEASURED = ["models", "stock", "aero"];
 
 /** The fields of what a run is flown against that, changed, leave the run that stands describing another flight. */
 const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
@@ -424,6 +425,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const { parts, model, orbit, structure, identity, control, flight } = heard;
     if (!parts || !model || !orbit || !structure || !identity || !control)
       return undefined;
+    /* The craft's own charge model, as a run is flown with it: its switches say which devices the player has on. What a servo is set to draw is the player's setting of it and is held exactly, apart from the model's other figures. */
+    const stock = stockPowerModel(
+      { parts: parts.parts },
+      { parts: model.parts },
+      true,
+    );
     /* The control axes are left out: with SAS on, its own corrections move them every sample, and the run holds only throttle, SAS and the attitude. */
     return JSON.parse(
       JSON.stringify({
@@ -455,6 +462,16 @@ export function startLiveRun(context: LiveRunContext): () => void {
         },
         flightHeard: flight !== undefined,
         models: models.build().map(flownAgainst),
+        stock: stock ? flownAgainst(stock) : undefined,
+        servos: model.parts.flatMap((p) =>
+          (p.power ?? [])
+            .filter((flow) => flow.kind === "servo")
+            .map((flow) => ({
+              part: p.id,
+              module: flow.module,
+              rate: num(flow.rate),
+            })),
+        ),
         aero: aeroOf(model.aerodynamics),
       }),
     );

@@ -629,6 +629,52 @@ describe("the live run's controller", () => {
     });
   });
 
+  describe("a device of the craft's own", () => {
+    const rows = (on: boolean, servo: number, panel: number) => [
+      { ...powerRow("light", -0.001, false), onByDefault: on },
+      { ...powerRow("servo", servo, false), demand: "rotor" },
+      powerRow("solarPanel", panel, true),
+    ];
+    const settle = () => new Promise((r) => setTimeout(r, 40));
+    const begin = async () => {
+      mount();
+      hear({ craft: poweredCraft(rows(true, -0.001, 0.0015), 5000, 10000) });
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      await settle();
+      return predictions;
+    };
+    const say = (on: boolean, servo: number, panel: number) =>
+      h.say(
+        "vessel.flightModel",
+        poweredCraft(rows(on, servo, panel), 5000, 10000)["vessel.flightModel"],
+        UT,
+      );
+
+    it("flies once when it is switched off", async () => {
+      const flown = await begin();
+      say(false, -0.001, 0.0015);
+      await settle();
+      expect(predictions).toBe(flown + 1);
+    });
+
+    it("flies once when a servo is set to draw another amount", async () => {
+      const flown = await begin();
+      say(true, -0.0025, 0.0015);
+      await settle();
+      expect(predictions).toBe(flown + 1);
+    });
+
+    it("does not fly for what a panel is read to make", async () => {
+      const flown = await begin();
+      for (const made of [0.0021, 0.0004, 0.0033]) {
+        say(true, -0.001, made);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      await settle();
+      expect(predictions).toBe(flown);
+    });
+  });
+
   it("keeps a newer run standing while what it is flown against changes faster than a flight lands", async () => {
     superseding = true;
     mount();
