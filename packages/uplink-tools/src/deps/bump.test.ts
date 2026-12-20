@@ -72,6 +72,22 @@ describe("bumpDependencies", () => {
     expect(commands).toContain("uplink-tools check");
   });
 
+  it("keeps the minimum CKAN version the Uplink already declares when it moves the pin", async () => {
+    const dir = uplinkOn(
+      { ...ex1, mod: { ...ex1.mod, ckanVersion: "v4.7.0.0" } },
+      {},
+    );
+    const { result } = await bumpDependencies({
+      ...base(dir),
+      http: recordedHttp(),
+      run: passing,
+    });
+    const uplink = JSON.parse(readFileSync(join(dir, "uplink.json"), "utf8"));
+    expect(uplink.mod.builtAgainst).toBe("4.8.1.0");
+    expect(uplink.mod.ckanVersion).toBe("v4.7.0.0");
+    expect(result.bumps[0]).toMatchObject({ ckanMinVersion: "v4.7.0.0" });
+  });
+
   it("is red when a check fails, with the excerpt and a log", async () => {
     const dir = uplinkOn(ex1);
     const run: Runner = (_command, args) =>

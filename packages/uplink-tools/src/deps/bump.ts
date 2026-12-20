@@ -376,19 +376,28 @@ export async function bumpDependencies(
           (c): c is Extract<ModChannel, { ckan: string }> => "ckan" in c,
         );
         if (ckan) {
-          const spelled =
-            target.answer?.ckanVersion && target.answer.version === to
-              ? target.answer.ckanVersion
-              : await ckanSpelling(ckan.ckan, to, http).catch((err) => {
-                  throw err instanceof CkanSpellingError
-                    ? new BumpError(err.message)
-                    : err;
-                });
-          if (spelled) {
-            mod.ckanVersion = spelled;
-            entry.ckanMinVersion = spelled;
+          /*
+           * An Uplink's minimum is the oldest release it still works with,
+           * which a new build-against version does not move. Only an Uplink
+           * with no minimum yet takes the new version's spelling.
+           */
+          if (typeof mod.ckanVersion === "string" && mod.ckanVersion !== "") {
+            entry.ckanMinVersion = mod.ckanVersion;
           } else {
-            delete mod.ckanVersion;
+            const spelled =
+              target.answer?.ckanVersion && target.answer.version === to
+                ? target.answer.ckanVersion
+                : await ckanSpelling(ckan.ckan, to, http).catch((err) => {
+                    throw err instanceof CkanSpellingError
+                      ? new BumpError(err.message)
+                      : err;
+                  });
+            if (spelled) {
+              mod.ckanVersion = spelled;
+              entry.ckanMinVersion = spelled;
+            } else {
+              delete mod.ckanVersion;
+            }
           }
         }
         for (const name of target.packages ?? []) {

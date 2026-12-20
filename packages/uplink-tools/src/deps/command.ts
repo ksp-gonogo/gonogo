@@ -26,6 +26,7 @@ import {
   reportJson,
   reportTable,
 } from "./report";
+import { compareVersions, plainVersion } from "./version";
 
 export const DEPS_USAGE = `uplink-tools deps [--json] [options]
 uplink-tools deps bump [<dependency>...] [options]
@@ -48,7 +49,8 @@ uplink-tools deps verify-ckan [options]
   deps bump     move the pins of the named dependencies, or of every one that
                 is behind, to the newest release: uplink.json's
                 mod.builtAgainst (and mod.ckanVersion, the version as CKAN
-                spells it), the packages that move with the mod in
+                spells it, only when none is declared: a declared one is the
+                oldest release the Uplink works with and stays), the packages that move with the mod in
                 client/package.json and its lockfile, and the min_version of a
                 ckanDepends entry. Then write the page and run codegen --check,
                 check, the client's typecheck and tests, dotnet build of the
@@ -322,13 +324,33 @@ async function verifyCkan(uplinkDir: string, http: Http): Promise<number> {
     return 1;
   }
   if (declared !== found.spelled) {
-    console.error(
-      `${identifier} mod.ckanVersion is ${declared} and CKAN lists ${pin} as ${found.spelled}: run \`uplink-tools deps pin-ckan\`.`,
+    if (
+      !sameSpellingStyle(declared, found.spelled) ||
+      compareVersions(plainVersion(declared), pin) > 0
+    ) {
+      console.error(
+        `${identifier} mod.ckanVersion is ${declared} and CKAN lists ${pin} as ${found.spelled}: run \`uplink-tools deps pin-ckan\`, or set an older release in the same spelling.`,
+      );
+      return 1;
+    }
+    console.log(
+      `${identifier}: mod.ckanVersion ${declared} is an older release than ${pin}, in CKAN's spelling`,
     );
-    return 1;
+    return 0;
   }
   console.log(
     `${identifier}: mod.ckanVersion ${declared} is CKAN's spelling of ${pin}`,
   );
   return 0;
+}
+
+/** Whether two CKAN spellings carry the same epoch and the same leading `v`. */
+function sameSpellingStyle(a: string, b: string): boolean {
+  const style = (v: string) => ({
+    epoch: /^(\d+):/.exec(v)?.[1] ?? "0",
+    v: /^(?:\d+:)?v/i.test(v),
+  });
+  const x = style(a);
+  const y = style(b);
+  return x.epoch === y.epoch && x.v === y.v;
 }

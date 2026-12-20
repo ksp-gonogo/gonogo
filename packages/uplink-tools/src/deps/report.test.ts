@@ -82,6 +82,112 @@ describe("buildReport", () => {
     expect(reportExit(report)).toBe(0);
   });
 
+  describe("a mod whose newest CKAN entries are testing releases", () => {
+    const API =
+      "https://api.github.com/repos/KSP-CKAN/CKAN-meta/contents/Far-1";
+    const ckanOnly = [{ ckan: "Far-1" }];
+    const names = (versions: string[]) =>
+      versions.map((v) => ({ name: `Far-1-${v}.ckan` }));
+    const entry = (version: string, status?: string) => ({
+      identifier: "Far-1",
+      version,
+      ...(status ? { release_status: status } : {}),
+    });
+    const testingBuilds = Array.from(
+      { length: 10 },
+      (_, i) => `0.17.0.${i + 1}`,
+    );
+    const routesFor = (stable: string[]) => ({
+      [API]: names([...stable, ...testingBuilds]),
+      ...Object.fromEntries(
+        testingBuilds.map((v) => [
+          `${CKAN_RAW}/Far-1/Far-1-${v}.ckan`,
+          entry(v, "testing"),
+        ]),
+      ),
+      ...Object.fromEntries(
+        stable.map((v) => [`${CKAN_RAW}/Far-1/Far-1-${v}.ckan`, entry(v)]),
+      ),
+    });
+    const far = (builtAgainst: string) => ({
+      id: "far",
+      mod: {
+        name: "Far-1",
+        tier: "ckan",
+        ckan: "Far-1",
+        builtAgainst,
+        channels: ckanOnly,
+      },
+    });
+
+    it("finds the stable release below more testing builds than it reads for testing", async () => {
+      const report = await buildReport({
+        uplinkDir: uplinkOn(far("0.17.0.0")),
+        http: recordedHttp(routesFor(["0.17.0.0"])),
+      });
+      expect(report.dependencies[0]).toMatchObject({
+        newest: "0.17.0.0",
+        state: "current",
+      });
+      expect(reportExit(report)).toBe(0);
+    });
+
+    it("reports a stable release newer than the pin even with testing builds above it", async () => {
+      const report = await buildReport({
+        uplinkDir: uplinkOn(far("0.16.0.0")),
+        http: recordedHttp(routesFor(["0.17.0.0"])),
+      });
+      expect(report.dependencies[0]).toMatchObject({
+        newest: "0.17.0.0",
+        state: "behind",
+      });
+      expect(reportExit(report)).toBe(10);
+    });
+
+    it("never offers a testing release as the newest stable one", async () => {
+      const report = await buildReport({
+        uplinkDir: uplinkOn(far("0.17.0.0")),
+        http: recordedHttp(routesFor(["0.17.0.0"])),
+      });
+      expect(reportJson(report)).not.toContain("0.17.0.10");
+    });
+
+    it("skips the channel, and does not fail, when every entry is testing", async () => {
+      const report = await buildReport({
+        uplinkDir: uplinkOn(far("0.17.0.0")),
+        http: recordedHttp(routesFor([])),
+      });
+      expect(report.dependencies[0].channels[0].skipped).toBe(
+        "none of its entries is a stable release",
+      );
+      expect(reportExit(report)).toBe(0);
+    });
+
+    it("still fails when an entry cannot be read", async () => {
+      const routes = routesFor(["0.17.0.0"]);
+      delete (routes as Record<string, unknown>)[
+        `${CKAN_RAW}/Far-1/Far-1-0.17.0.5.ckan`
+      ];
+      const report = await buildReport({
+        uplinkDir: uplinkOn(far("0.17.0.0")),
+        http: recordedHttp(routes),
+      });
+      expect(report.dependencies[0].channels[0].error).toMatch(/answered 404/);
+      expect(reportExit(report)).toBe(2);
+    });
+
+    it("still fails when CKAN lists nothing for the mod", async () => {
+      const report = await buildReport({
+        uplinkDir: uplinkOn(far("0.17.0.0")),
+        http: recordedHttp({ [API]: [] }),
+      });
+      expect(report.dependencies[0].channels[0].error).toMatch(
+        /holds no entry/,
+      );
+      expect(reportExit(report)).toBe(2);
+    });
+  });
+
   it("reads a pin behind two channels that agree", async () => {
     const report = await buildReport({
       uplinkDir: uplinkOn(ex1("4.7.0.0")),

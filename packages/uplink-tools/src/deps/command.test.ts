@@ -158,6 +158,24 @@ describe("uplink-tools deps", () => {
       expect(String(err.mock.calls[0]?.[0])).toContain("v4.8.0.0");
     });
 
+    it("passes an older release in CKAN's spelling, the minimum the Uplink still works with", async () => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      expect(
+        await deps(["verify-ckan"], withPin("v4.7.0.0"), {
+          http: recordedHttp(),
+        }),
+      ).toBe(0);
+    });
+
+    it("fails a ckanVersion newer than the pin", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(
+        await deps(["verify-ckan"], withPin("v4.9.0.0"), {
+          http: recordedHttp(),
+        }),
+      ).toBe(1);
+    });
+
     it("exits 2 when CKAN cannot be read", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       expect(

@@ -389,7 +389,17 @@ async function readCkan(
   options: ReadOptions,
 ): Promise<ChannelAnswer> {
   const entries = await ckanEntries(channel, http);
-  for (const { file } of entries.slice(0, CKAN_CANDIDATES)) {
+  /*
+   * Testing is read from the newest few entries, where a testing release
+   * sits when there is one, so the usual answer of none costs a handful of
+   * reads. Stable is read down the whole listing: a mod can list many
+   * testing builds above its newest stable one, and stopping early would
+   * report a mod with a stable release as having none.
+   */
+  const candidates = options.ckanTesting
+    ? entries.slice(0, CKAN_CANDIDATES)
+    : entries;
+  for (const { file } of candidates) {
     const entry = await ckanEntry(channel, file, http);
     const status = str(entry.release_status) ?? "stable";
     if (
@@ -411,12 +421,18 @@ async function readCkan(
       download: str(download),
     };
   }
-  if (options.ckanTesting) throw new NoTestingRelease();
-  return fail(channel, "none of its newest entries is a stable release");
+  throw options.ckanTesting ? new NoTestingRelease() : new NoStableRelease();
 }
 
 /** CKAN lists no testing release among a mod's newest entries, which is the usual state and not an error. */
 class NoTestingRelease extends Error {}
+
+/**
+ * Every entry CKAN lists for a mod is a testing release, so there is no stable
+ * one to compare a pin with. The listing was read in full, so this is an
+ * answer and not a failure: the channel has nothing to report.
+ */
+class NoStableRelease extends Error {}
 
 /** CKAN's refusal to pick one spelling: no entry matches the pin, or several do. */
 export class CkanSpellingError extends Error {}
@@ -510,6 +526,12 @@ export async function readChannel(
       return {
         channel: label,
         skipped: "none of its newest entries is a testing release",
+      };
+    }
+    if (err instanceof NoStableRelease) {
+      return {
+        channel: label,
+        skipped: "none of its entries is a stable release",
       };
     }
     const message = err instanceof Error ? err.message : String(err);

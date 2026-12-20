@@ -194,9 +194,13 @@ describe("manifest/mod-channels ckanVersion", () => {
     expect(run({ ...ckanMod, ckanVersion: "v4.7.0.0" })).toEqual([]);
   });
 
-  it("fails a ckanVersion that names another release", () => {
+  it("passes a ckanVersion that names an older release, the minimum the Uplink still works with", () => {
+    expect(run({ ...ckanMod, ckanVersion: "v4.6.0.0" })).toEqual([]);
+  });
+
+  it("fails a ckanVersion newer than the release builtAgainst names", () => {
     expect(run({ ...ckanMod, ckanVersion: "v4.8.0.0" })[0].message).toContain(
-      "is not the release",
+      "is newer than the release",
     );
   });
 

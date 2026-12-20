@@ -11,7 +11,7 @@ import {
 } from "../../../cli/release";
 import { parseChannels } from "../../../deps/channels";
 import { onMain, prereleasePins } from "../../../deps/pins";
-import { normalisedVersion, plainVersion } from "../../../deps/version";
+import { compareVersions, plainVersion } from "../../../deps/version";
 import { CheckUnableError } from "../../program";
 import type { CheckContext, FixableFinding, Rule } from "../../types";
 
@@ -372,12 +372,12 @@ export const modChannelsRule: Rule = {
     if (
       ckanVersion !== "" &&
       pin !== "" &&
-      normalisedVersion(plainVersion(ckanVersion)) !== normalisedVersion(pin)
+      compareVersions(plainVersion(ckanVersion), pin) > 0
     ) {
       out.push(
         finding(
-          `uplink.json's "mod.ckanVersion" (${ckanVersion}) is not the release "mod.builtAgainst" (${pin}) names.`,
-          "Run `uplink-tools deps pin-ckan` to write the spelling CKAN lists the pinned release under.",
+          `uplink.json's "mod.ckanVersion" (${ckanVersion}) is newer than the release "mod.builtAgainst" (${pin}) names, so it would refuse a player on the release the Uplink is built against.`,
+          "Set it to the oldest release the Uplink works with, in the spelling CKAN lists it under; `uplink-tools deps pin-ckan` writes the one for builtAgainst.",
         ),
       );
     }
