@@ -168,6 +168,20 @@ describe("ConsoleFrame", () => {
     expect(rule).not.toContain("bottom:");
   });
 
+  it("insets the straddling reading from the right so the composer's corner shows", () => {
+    const { container } = render(
+      <ConsoleFrame standing={<span>chip</span>} composer={<input />}>
+        <p>scrollback</p>
+      </ConsoleFrame>,
+    );
+    const rule = ruleFor(
+      container.querySelector("[data-console-standing]") as HTMLElement,
+    ).replace(/\s+/g, " ");
+    expect(rule).toContain(
+      "right:calc( var(--inset-console-foot) + var(--inset-console-standing) )",
+    );
+  });
+
   it("deepens the foot's TOP inset so the half-chip clears the scrollback", () => {
     // Without the deeper inset, the half-chip above the border would reach over the log's last line.
     const { container } = render(

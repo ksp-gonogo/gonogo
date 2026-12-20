@@ -1013,6 +1013,8 @@ textarea {
   --inset-console-foot: var(--space-8);
   /* The foot's top when a reading straddles the composer's border. */
   --inset-console-foot-straddled: var(--space-16);
+  /* How far in from the foot's right edge the standing reading sits, so the composer's corner shows beside it. */
+  --inset-console-standing: var(--space-16);
   --gap-console-foot: var(--space-6);
   --gap-console-readings: var(--space-6);
   --gap-composer: var(--space-6);

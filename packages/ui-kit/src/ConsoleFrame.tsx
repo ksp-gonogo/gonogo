@@ -18,9 +18,9 @@ import styled, { css } from "styled-components";
  * ## The standing reading sits at the FOOT, on the composer's TOP border
  *
  * `standing` is a readout of the LINK right now, drawn right-aligned over the
- * composer's top border, never over the scrollback's prose. It shares a column
- * with the queue's countdowns (the offset is the FOOT's inset, so the figures
- * line up exactly), and the two are never drawn together.
+ * composer's top border, never over the scrollback's prose, and inset from
+ * the right edge so the composer's corner stays visible. The queue and the
+ * reading are never drawn together.
  *
  * `ComposerBar`'s own flag takes the LEFT end of the same border, since both
  * can be up at once: a terminal's separation and its refusal reveal on
@@ -61,8 +61,8 @@ export interface ConsoleFrameProps extends ComponentPropsWithoutRef<"div"> {
    */
   composer?: ReactNode;
   /**
-   * A standing reading of the link, drawn over the top border of the composer
-   * and right-aligned to the queue's column of times. Out of flow while there
+   * A standing reading of the link, drawn over the top border of the composer,
+   * right-aligned and inset from its corner. Out of flow while there
    * is a composer; an ordinary child at the foot when there is not.
    */
   standing?: ReactNode;
@@ -142,8 +142,9 @@ const ConsoleFrame__Surface = styled.div`
 
 /*
  * A row, so a second standing reading sits beside the first in reading order.
- * `right` is the FOOT's inset, putting the chip's right edge on the
- * composer's, which lines its figure up with the queue's countdowns. `top` is
+ * `right` is the FOOT's inset plus `--inset-console-standing`, so the chip's
+ * right edge sits in from the composer's and the corner of its border shows
+ * beside the chip. `top` is
  * the same token as the foot's padding-top, so no hand-computed offset drifts
  * when the font size changes on a coarse pointer. That assumes the composer is
  * the foot's first box, which holds because the chip and the queue are never
@@ -161,7 +162,9 @@ const ConsoleFrame__Standing = styled.div<{ $straddle: boolean }>`
     $straddle
       ? css`
           position: absolute;
-          right: var(--inset-console-foot);
+          right: calc(
+            var(--inset-console-foot) + var(--inset-console-standing)
+          );
           top: var(--inset-console-foot-straddled);
           transform: translateY(-50%);
           z-index: 1;
