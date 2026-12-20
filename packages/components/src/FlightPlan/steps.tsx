@@ -284,7 +284,13 @@ export function StepCard({
             <Inline inset>
               <Inline inset={planning}>
                 <Inline inset={planning}>
-                  <Grid cols="auto auto" gap="related-dense" align="center">
+                  <Grid
+                    cols="auto auto"
+                    gap="related-dense"
+                    align="center"
+                    /* Clear of the remove control the row draws over its left edge, so a click beside the open control cannot land on it. */
+                    style={planning ? { marginLeft: "0.5rem" } : undefined}
+                  >
                     {detail ? (
                       <IconButton
                         aria-label={`${open ? "Close" : "Open"} step ${index + 1} figures`}
@@ -323,7 +329,7 @@ export function StepCard({
             <Inline
               wrap
               gap="related-dense"
-              style={{ alignItems: "baseline", flex: "1 1 0%" }}
+              style={{ alignItems: "baseline", flex: "1 1 auto" }}
             >
               {onEdit ? (
                 <Button variant="text" onClick={onEdit}>
