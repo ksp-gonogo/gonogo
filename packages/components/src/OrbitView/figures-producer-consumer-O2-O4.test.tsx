@@ -162,7 +162,7 @@ describe("Orbit View figures: a craft under physics keeps every figure", () => {
     expect(getValueCell(container, "t-Pe")).toBe("30min 20s");
   });
 
-  it("states no countdown a minute past a sample when no run covers it", async () => {
+  it("runs the countdowns down a minute past a sample when no run covers it", async () => {
     const container = await renderLoaded(
       { timeToAp: 900, timeToPe: 1800 },
       40,
@@ -172,8 +172,8 @@ describe("Orbit View figures: a craft under physics keeps every figure", () => {
     await waitFor(() =>
       expect(getValueCell(container, "Ap")).toMatch(/^85\.0/),
     );
-    expect(getValueCell(container, "t-Ap")).toBe(NULL_DISPLAY);
-    expect(getValueCell(container, "t-Pe")).toBe(NULL_DISPLAY);
+    expect(getValueCell(container, "t-Ap")).toBe("14min");
+    expect(getValueCell(container, "t-Pe")).toBe("29min");
   });
 
   it("dashes the countdowns of a sample that carries none", async () => {

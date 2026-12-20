@@ -337,11 +337,11 @@ describe("a Maneuver step's node in flight", () => {
     await act(async () => {});
   });
 
-  it("waits, and does not say the orbit has no periapsis, where a closed orbit's place is not known at the time on screen", async () => {
+  it("waits, and does not say the orbit has no periapsis, where a simulated craft's sample states no countdown", async () => {
     withStep({ moment: "periapsis" });
     const fixture = live();
     act(() => inFlight(fixture));
-    /* A craft the game is simulating, read a second before the time on screen, with nothing to carry it there. */
+    /* A craft the game is simulating, read a second before the time on screen, whose sample carries no apsis countdown. */
     act(() =>
       fixture.emit(
         "vessel.orbit",
@@ -355,8 +355,6 @@ describe("a Maneuver step's node in flight", () => {
           meanAnomalyAtEpoch: 0,
           epoch: NOW - 1,
           mu: 3.5316e12,
-          timeToAp: 825,
-          timeToPe: 1_650,
           patches: [],
           horizon: ANALYTIC_UNBOUNDED_HORIZON,
         },

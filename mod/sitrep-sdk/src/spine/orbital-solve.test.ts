@@ -247,8 +247,8 @@ describe("bodyRadiusOf", () => {
  * The elements are osculating, so a conic cannot be carried forward from them,
  * but nothing drawn needs that: the apsides and the period are algebra on them
  * as they stand, the craft's anomaly at their own epoch is where it was when
- * they were taken, and the countdowns are the game's own at the sample's instant
- * and not known after it.
+ * they were taken, and the countdowns are the game's own at the sample's instant,
+ * run down by the time since.
  */
 describe("solveSelfOrbit under a declining reckoning", () => {
   const ELEMENTS = { ...circular(SMA, 0.2), referenceBodyIndex: 1 };
@@ -304,7 +304,7 @@ describe("solveSelfOrbit under a declining reckoning", () => {
     expect(s?.timeToPe).toBe(0);
   });
 
-  it("states no countdown once the view time is past the sample, since only a live run says how a burn moved it", () => {
+  it("runs the countdowns down by the time since the sample", () => {
     const s = solveSelfOrbit(
       WITH_KSP_COUNTDOWNS,
       UNDER_PHYSICS,
@@ -313,10 +313,11 @@ describe("solveSelfOrbit under a declining reckoning", () => {
       ut(1000),
     );
 
-    expect(s?.timeToAp).toBeNull();
-    expect(s?.timeToPe).toBeNull();
-    expect(s?.nextApsisType).toBeNull();
-    expect(s?.timeToNextApsis).toBeNull();
+    expect(s?.timeToAp).toBeCloseTo(PERIOD / 2 - 500, 6);
+    // Periapsis passed 500 seconds ago, so the next one is a period after it.
+    expect(s?.timeToPe).toBeCloseTo(PERIOD - 500, 6);
+    expect(s?.nextApsisType).toBe(1);
+    expect(s?.timeToNextApsis).toBe(s?.timeToAp);
   });
 
   it("gives a hyperbolic orbit no apoapsis, and its periapsis at the sample", () => {
