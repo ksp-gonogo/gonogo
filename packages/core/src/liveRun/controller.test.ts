@@ -2601,6 +2601,74 @@ describe("the live run's controller", () => {
     expect(predictions - flown).toBeLessThan(readings / 3);
   }, 60_000);
 
+  it("keeps the run while a store's readings lie between its lowest and highest paths, and flies it once when one leaves them", async () => {
+    /*
+     * A craft whose light draws 0.2 units a second, with a model that states a
+     * further draw it cannot read as between 0.1 a second made and 0.1 drawn,
+     * where the game drains the craft at 0.15 a second: every reading is
+     * inside what the run gives, though it parts from the middle path by more
+     * than the fixed share of the capacity within 15 seconds.
+     */
+    const rows = [powerRow("light", -0.2, false)];
+    const wire = poweredCraft(rows, 140, 150);
+    const core = wire["vessel.parts"].parts[0].id;
+    const draw = (perSecond: number) => ({
+      id: "test.draw",
+      resources: [{ partId: core, resource: "ElectricCharge", perSecond }],
+    });
+    clearPredictionModels();
+    registerPredictionModel({
+      id: "test.draw",
+      deps: [],
+      build: () => ({
+        ...draw(0),
+        bounds: { least: draw(0.1), most: draw(-0.1) },
+      }),
+    });
+    try {
+      const orbit = craft()["vessel.orbit"] as Record<string, number>;
+      const rate = Math.sqrt(orbit.mu / orbit.sma ** 3);
+      const reading = (at: number, charge: number) => {
+        h.say(
+          "vessel.orbit",
+          {
+            ...orbit,
+            epoch: at,
+            meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch + rate * (at - UT),
+          },
+          at,
+        );
+        h.say(
+          "vessel.parts",
+          poweredCraft(rows, charge, 150)["vessel.parts"],
+          at,
+        );
+      };
+      mount();
+      hear({ craft: wire });
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const flown = predictions;
+      for (let at = UT + 2; at <= UT + 120; at += 2) {
+        reading(at, 140 - 0.15 * (at - UT));
+        await new Promise((r) => setTimeout(r, 2));
+      }
+      await new Promise((r) => setTimeout(r, 30));
+      expect(predictions).toBe(flown);
+
+      /* A reading the highest draw does not reach flies the run from it, once. */
+      reading(UT + 122, 140 - 0.5 * 122);
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+      await vi.waitFor(() =>
+        expect(liveRunNow()?.startUt).toBeGreaterThan(UT + 120),
+      );
+      reading(UT + 124, 140 - 0.5 * 122 - 0.15 * 2);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(predictions).toBe(flown + 1);
+    } finally {
+      clearPredictionModels();
+    }
+  }, 30_000);
+
   it("drains a crewed craft in shadow at the game's rate once its life-support model states the craft's thermal figures", async () => {
     /*
      * The draws of a crewed craft read in Kerbin's shadow with its lights on,

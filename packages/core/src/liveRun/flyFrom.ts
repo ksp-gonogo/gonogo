@@ -34,7 +34,7 @@ import { type HoldAnswer, liveHoldOf } from "./hold";
 import { reasons } from "./reasons";
 import type { RunMade } from "./runOf";
 import { type Span, spanOf } from "./span";
-import { storesOf } from "./stores";
+import { storeEndsOf, storesOf } from "./stores";
 import { targetAsked, targetColumnsOf } from "./target";
 
 /** The craft as it was heard at one instant, which a run is flown from. */
@@ -363,15 +363,20 @@ export async function flyFrom(
   };
   /** The amounts of the stores the models gave the run, at each of its resource samples. */
   const storesFor = (r: PredictionRun) => {
-    const kept = storesOf(r.resources, [
+    const names = [
       ...new Set(
         flying.flatMap((m) => [
           ...(m.stores?.map((x) => x.resource) ?? []),
           ...(m.conditions?.map((c) => c.resource) ?? []),
         ]),
       ),
-    ]);
-    return kept ? { stores: kept } : {};
+    ];
+    const kept = storesOf(r.resources, names);
+    const ends = storeEndsOf(r.resources, names);
+    return {
+      ...(kept ? { stores: kept } : {}),
+      ...(ends ? { storeEnds: ends } : {}),
+    };
   };
   const give = (
     run: PredictionRun,

@@ -15,7 +15,7 @@ import { type GroundUnder, groundAt } from "./ground";
 import { reasons } from "./reasons";
 import type { RelayedRun } from "./relay";
 import { columnsOf, figuresAtColumns, stateAtColumns } from "./samples";
-import { type StoreColumns, storeAtColumns } from "./stores";
+import { type StoreColumns, type StoreEnds, storeAtColumns } from "./stores";
 import { type TargetColumns, targetAtColumns } from "./target";
 
 export interface RunMade {
@@ -45,6 +45,8 @@ export interface RunMade {
   toGame?: (s: { pos: Vec3; vel: Vec3 }) => { pos: Vec3; vel: Vec3 };
   /** The amounts of the stores the models keep at each resource sample. Absent where the run kept none. */
   stores?: StoreColumns;
+  /** The least and the most of each of those stores at each resource sample, where a model stated the two ends of a figure and the run was flown along each. Absent for a run flown along one path. */
+  storeEnds?: StoreEnds;
   /** The delay along the route home at each evaluated sample, or why the run states none. Absent where the pass was not made. */
   delay?: DelayColumns | { notKnown: string };
   /** The ground under the run along its track, from which the run holds the craft's height above it. Absent where the game was not asked or gave none. */

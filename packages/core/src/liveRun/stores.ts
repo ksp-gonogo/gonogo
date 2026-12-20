@@ -22,3 +22,34 @@ export function storesOf(
     amounts: kept.map((n) => samples.map((s) => s.amounts[n]?.current ?? 0)),
   };
 }
+
+/** The least and the most of the named stores at each resource sample of a run, across the paths the run was flown along. */
+export interface StoreEnds {
+  least: StoreColumns;
+  most: StoreColumns;
+}
+
+/**
+ * The least and the most of the named stores at each resource sample of a
+ * run, or `undefined` where the run kept none of them or was flown along one
+ * path only. A store the paths agree on has its one amount at both ends.
+ */
+export function storeEndsOf(
+  samples: readonly ResourceSample[] | undefined,
+  names: readonly string[],
+): StoreEnds | undefined {
+  const kept = storesOf(samples, names);
+  if (!samples || !kept) return undefined;
+  const banded = samples.some((s) =>
+    kept.names.some((n) => s.amounts[n]?.low !== undefined),
+  );
+  if (!banded) return undefined;
+  const end = (of: "low" | "high"): StoreColumns => ({
+    t: kept.t,
+    names: kept.names,
+    amounts: kept.names.map((n) =>
+      samples.map((s) => s.amounts[n]?.[of] ?? s.amounts[n]?.current ?? 0),
+    ),
+  });
+  return { least: end("low"), most: end("high") };
+}

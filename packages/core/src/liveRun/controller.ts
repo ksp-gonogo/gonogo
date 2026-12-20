@@ -78,6 +78,7 @@ import {
   type RunMade,
 } from "./runOf";
 import { spanFlyerOf } from "./spanFlyer";
+import { type StoreEnds, storeAtColumns } from "./stores";
 import { oneAtATime } from "./turns";
 
 /** What the live run needs of the page: the stream, a worker to fly in and the propagation provider. */
@@ -207,11 +208,14 @@ const LEAST_MISS: Residuals = {
 
 /**
  * The share of a resource's capacity a reading of the craft's stored amount
- * may lie from the run before the run is flown again from the reading. It is a
- * fixed share and not the spread measured before: a model that drains a store
- * at the wrong rate misses by more the longer the run stands, and a spread
- * that grew with each miss would leave the run's time for the store running
- * out further behind the readings at every flight.
+ * may lie outside what the run gives for the store before the run is flown
+ * again from the reading. What the run gives is the range between the least
+ * and the most of the paths it was flown along, where a model stated the two
+ * ends of a figure, and the one amount otherwise. The share is fixed and not
+ * the spread measured before: a model that drains a store at the wrong rate
+ * misses by more the longer the run stands, and a spread that grew with each
+ * miss would leave the run's time for the store running out further behind
+ * the readings at every flight.
  */
 const STORE_WITHIN = 0.005;
 
@@ -351,7 +355,14 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * readings: a store a model starts at another amount is not the craft's own,
    * and flying again would never bring the two together.
    */
-  let carried: { run: LiveRunFlown; names: readonly string[] } | undefined;
+  let carried:
+    | {
+        run: LiveRunFlown;
+        names: readonly string[];
+        /** The least and the most of the run's stores along the paths it was flown, where it was flown along more than one. */
+        ends?: StoreEnds;
+      }
+    | undefined;
   /** A run is wanted but the orbit it would start from is the one the last run did. */
   let waiting = false;
   /** The reading that was outside the spread when the wait began, for the log. */
@@ -763,6 +774,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
           ? [name]
           : [];
       }),
+      ...(made.storeEnds ? { ends: made.storeEnds } : {}),
     };
   };
 
@@ -792,19 +804,30 @@ export function startLiveRun(context: LiveRunContext): () => void {
     return figures.length > 0 ? { lead, figures } : undefined;
   };
 
-  /** The stores a reading of the craft's parts has further from the run that stands than {@link STORE_WITHIN} of their capacity, by name. */
+  /**
+   * The stores a reading of the craft's parts has outside the run that stands,
+   * by name. A store is outside when the reading lies further than
+   * {@link STORE_WITHIN} of its capacity below the least or above the most the
+   * run gives for it at the reading's time. A run flown along one path gives
+   * one amount, which is both.
+   */
   const storesMissed = (parts: VesselParts, validAt: number | undefined) => {
     const run = current;
     if (!run || carried?.run !== run || validAt === undefined) return [];
     if (validAt <= run.startUt) return [];
     const held = carriedBy(parts);
+    const { ends } = carried;
+    const into = validAt - run.startUt;
     return carried.names.filter((name) => {
       const read = held.get(name);
       const modelled = run.storeAt?.(validAt, name);
+      if (read === undefined || modelled === undefined) return false;
+      const least = ends && storeAtColumns(ends.least, into, name);
+      const most = ends && storeAtColumns(ends.most, into, name);
+      const within = read.capacity * STORE_WITHIN;
       return (
-        read !== undefined &&
-        modelled !== undefined &&
-        Math.abs(read.amount - modelled) > read.capacity * STORE_WITHIN
+        read.amount < Math.min(modelled, least ?? modelled) - within ||
+        read.amount > Math.max(modelled, most ?? modelled) + within
       );
     });
   };
