@@ -346,6 +346,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
       },
       requestRate: (topic, tier) => requestRateUnderChoice(client, topic, tier),
       dataRates: () => client.getValue("system.dataRates"),
+      sampleKind: (topic) => store?.tagsOf(topic).kind,
       command: client,
       history: (topic, fromUt, toUt) => {
         const points = store?.sampleRange<unknown>(topic, fromUt, toUt) ?? [];

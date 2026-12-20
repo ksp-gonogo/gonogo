@@ -130,6 +130,7 @@ const localStorageMock = {
 };
 vi.stubGlobal("localStorage", localStorageMock);
 
+import { logger } from "@ksp-gonogo/logger";
 import { approveConnection } from "../test/approveStation";
 import { asDataConnection } from "../test/peerFakes";
 import { HOST_SESSION, PeerHostService } from "./PeerHostService";
@@ -451,6 +452,164 @@ describe("a station that falls behind", () => {
     expect(sentOf(slow, "vessel.flight")).toBe(11);
     expect(sentOf(quick, "vessel.landing")).toBe(11);
     host.stop();
+  });
+
+  /** The kind each Topic's channel declares, as the host's stream says it. */
+  const kinds: Record<string, "continuous" | "discrete" | "event"> = {
+    "vessel.landing": "continuous",
+    "vessel.flight": "continuous",
+    "vessel.parts": "discrete",
+    "flight.started": "event",
+  };
+
+  function sized(topic: string, validAt: number, bytes: number): PeerMessage {
+    return {
+      type: "sitrep-frame",
+      message: {
+        type: "stream-data",
+        topic,
+        payload: { validAt, body: "x".repeat(bytes) },
+        meta: makeMeta({ validAt, deliveredAt: validAt }),
+      },
+    };
+  }
+
+  /**
+   * Gives `conn` a data channel that carries `bytesPerSecond`: what is sent
+   * waits in `bufferedAmount` until `drain` has let that much time pass.
+   */
+  function slowLink(conn: FakeConn, bytesPerSecond: number) {
+    const channel = { bufferedAmount: 0 };
+    Object.assign(conn, { dataChannel: channel });
+    const send = conn.send.bind(conn);
+    conn.send = (message?: unknown) => {
+      channel.bufferedAmount += JSON.stringify(message).length;
+      send(message);
+    };
+    return {
+      channel,
+      drain(ms: number) {
+        channel.bufferedAmount = Math.max(
+          0,
+          channel.bufferedAmount - (bytesPerSecond * ms) / 1_000,
+        );
+      },
+    };
+  }
+
+  function validAtsOf(conn: FakeConn, topic: string): number[] {
+    return conn.sent.flatMap((m) => {
+      if (typeof m !== "object" || m === null) return [];
+      if (Reflect.get(m, "type") !== "sitrep-frame") return [];
+      const message = Reflect.get(m, "message");
+      return Reflect.get(message, "topic") === topic
+        ? [Number(Reflect.get(Reflect.get(message, "meta"), "validAt"))]
+        : [];
+    });
+  }
+
+  it("is sent only the newest sample of each Topic once its queue is seconds deep, until the queue is short again", async () => {
+    vi.useFakeTimers({
+      toFake: ["setInterval", "clearInterval", "performance"],
+    });
+    const lines: string[] = [];
+    const transport = {
+      send: (entries: readonly { message: string }[]) => {
+        for (const entry of entries) lines.push(entry.message);
+      },
+    };
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    logger.setEnabled(true);
+    logger.addTransport(transport);
+    const host = await startedHost();
+    host.attachSitrepSink({
+      ...makeSink(),
+      dataRates: () => report,
+      sampleKind: (topic) => kinds[topic],
+    });
+    const slow = await connectStation(host, "station-slow");
+    const quick = await connectStation(host, "station-quick");
+    /* 40 KB a second, against 82 KB a second of samples at the lowest rate a station is held to. */
+    const link = slowLink(slow, 40_000);
+    Object.assign(quick, { dataChannel: { bufferedAmount: 0 } });
+    for (const conn of [slow, quick]) {
+      for (const topic of Object.keys(kinds)) claim(conn, topic);
+    }
+    slow.sent.length = 0;
+    quick.sent.length = 0;
+
+    const deepest: number[] = [];
+    let events = 0;
+    let links = 0;
+    for (let tick = 0; tick < 1_200; tick++) {
+      const ut = 100 + tick / 10;
+      host.broadcastToVantage(
+        HOST_SESSION,
+        sized("vessel.landing", ut, 60_000),
+      );
+      if (tick % 10 === 0) {
+        host.broadcastToVantage(
+          HOST_SESSION,
+          sized("vessel.flight", ut, 2_000),
+        );
+        host.broadcastToVantage(
+          HOST_SESSION,
+          sized("vessel.parts", ut, 20_000),
+        );
+      }
+      if (tick % 50 === 0) {
+        events += 1;
+        host.broadcastToVantage(HOST_SESSION, sized("flight.started", ut, 200));
+      }
+      if (tick % 70 === 0) {
+        links += 1;
+        host.broadcast({ type: "sitrep-link", connected: true });
+      }
+      vi.advanceTimersByTime(100);
+      link.drain(100);
+      const second = Math.floor(tick / 10);
+      deepest[second] = Math.max(
+        deepest[second] ?? 0,
+        link.channel.bufferedAmount,
+      );
+    }
+    /* The queue grows until the station is at the lowest rate, then drains at what the link carries: 1.2 MB is thirty seconds of it. */
+    expect(Math.max(...deepest.slice(0, 15))).toBeGreaterThan(1_000_000);
+    for (const depth of deepest.slice(45)) expect(depth).toBeLessThan(256_000);
+    /* Each time the queue clears, what waited goes: one sample of each Topic, not the eighty-odd it replaced. */
+    expect(validAtsOf(slow, "vessel.landing").length).toBeLessThan(120);
+    const paceLines = lines.filter((line) =>
+      line.includes("station station-slow"),
+    );
+    expect(
+      paceLines.some((line) => /newestOnly=yes shed=[1-9]/.test(line)),
+    ).toBe(true);
+    expect(
+      paceLines.some((line) => /sent=vessel\.landing:\d+,/.test(line)),
+    ).toBe(true);
+    /* The newest sample of each Topic is the one that goes: the last of each is no more than a few seconds old at the end. */
+    for (const topic of ["vessel.landing", "vessel.flight", "vessel.parts"]) {
+      const sent = validAtsOf(slow, topic);
+      expect(sent.at(-1)).toBeGreaterThan(100 + 1_200 / 10 - 5);
+      expect(sent).toEqual([...sent].sort((a, b) => a - b));
+    }
+    /* Nothing that happens once is held back. */
+    expect(validAtsOf(slow, "flight.started")).toHaveLength(events);
+    expect(
+      slow.sent.filter(
+        (m) =>
+          typeof m === "object" &&
+          m !== null &&
+          Reflect.get(m, "type") === "sitrep-link",
+      ),
+    ).toHaveLength(links);
+    /* A station that keeps up is sent every sample. */
+    expect(validAtsOf(quick, "vessel.landing")).toHaveLength(1_200);
+    expect(validAtsOf(quick, "vessel.parts")).toHaveLength(120);
+    host.stop();
+    logger.removeTransport(transport);
+    logger.setEnabled(false);
+    vi.restoreAllMocks();
   });
 
   it("is slowed on its own report that it is behind, with an empty queue", async () => {

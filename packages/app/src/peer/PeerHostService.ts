@@ -28,6 +28,7 @@ import {
 import type {
   DataRateTier,
   RelayCaller,
+  SampleKind,
   StreamData,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -90,7 +91,7 @@ import { type RunPatch, runPatch } from "./runPatch";
 import { ShareMeter, shareFailed } from "./ShareMeter";
 import { SentOnChange } from "./sentOnChange";
 import type { StationLink } from "./stationLink";
-import { StationPacer } from "./stationPace";
+import { QUEUE_CLEAR_BYTES, StationPacer } from "./stationPace";
 import { TypedListeners } from "./typedListeners";
 import { encodeWideNumbers } from "./wideNumbers";
 
@@ -207,6 +208,14 @@ export interface SitrepSubscriptionSink {
   history?(topic: string, fromUt: number, toUt: number): StreamData<unknown>[];
   /** The latest `system.dataRates` report this stream carries, or undefined before one arrives. */
   dataRates?(): unknown;
+  /**
+   * How the samples of `topic` relate in time, as its channel declares:
+   * `"continuous"` and `"discrete"` are readings, where a newer sample replaces
+   * the one before it, and each `"event"` sample is something that happened
+   * once. Absent on a sink that cannot say, which is read as every sample
+   * mattering.
+   */
+  sampleKind?(topic: string): SampleKind | undefined;
   /** Where a command from a connection reading this session is dispatched, when the session is the one it must leave from. */
   command?: CommandRoute;
 }
@@ -788,6 +797,16 @@ export class PeerHostService {
   private readonly replays = new WeakMap<StationLink, Map<string, object>>();
   private paceTimer: ReturnType<typeof setInterval> | null = null;
   private paceLooks = 0;
+  /** The newest live sample of each Topic that waits for a station's queue to clear, the Topic that has waited longest first. */
+  private readonly heldSamples = new WeakMap<
+    StationLink,
+    Map<string, PeerMessage>
+  >();
+  /** The samples each station was not sent since its last pace line, because a newer one of the same Topic took their place. */
+  private readonly shedSamples = new WeakMap<StationLink, number>();
+  /** The bytes each station was sent since its last pace line, by Topic or message type. */
+  private readonly sentBytes = new WeakMap<StationLink, Map<string, number>>();
+  private readonly messageSizes = new WeakMap<PeerMessage, number>();
   private peerSubs = new WeakMap<StationLink, Map<string, Set<string>>>();
 
   /**
@@ -2030,6 +2049,7 @@ export class PeerHostService {
   private releaseSitrepSub(conn: StationLink, topic: string): void {
     const claimed = this.sitrepSubs.get(conn);
     if (!claimed?.delete(topic)) return;
+    this.heldSamples.get(conn)?.delete(topic);
     if (claimed.size === 0) this.sitrepSubs.delete(conn);
     this.syncRateHold(conn, topic);
     const vantage = this.vantageOf(conn);
@@ -2851,7 +2871,15 @@ export class PeerHostService {
     const msg =
       windowsSentTo(original, this.windowPresses.get(conn) ?? NO_PRESSES) ??
       original;
-    if (msg.type === "sitrep-frame" && !this.paces(conn, msg)) return;
+    if (msg.type === "sitrep-frame") {
+      if (!this.paces(conn, msg) || this.waits(conn, msg)) return;
+    }
+    if (msg.type === "sitrep-reset") this.heldSamples.delete(conn);
+    this.deliver(conn, msg);
+  }
+
+  /** Send `msg` to `conn` now, past every hold. */
+  private deliver(conn: StationLink, msg: PeerMessage): void {
     let sentOnChange = this.sentOnChange.get(conn);
     if (!sentOnChange) {
       sentOnChange = new SentOnChange();
@@ -2867,6 +2895,7 @@ export class PeerHostService {
     try {
       conn.send(outgoing);
       sent();
+      this.countSent(conn, msg);
       return;
     } catch (err) {
       if (outgoing.type !== "sitrep-frame") throw err;
@@ -2877,6 +2906,7 @@ export class PeerHostService {
           wide: true,
         } satisfies PeerMessage);
         sent();
+        this.countSent(conn, msg);
       } catch (retryErr) {
         const topic =
           "topic" in outgoing.message ? outgoing.message.topic : undefined;
@@ -2911,6 +2941,102 @@ export class PeerHostService {
     return pacer.forwards(frame.topic, frame.meta.validAt);
   }
 
+  /**
+   * Whether a relayed frame waits instead of going to `conn` now. Only a live
+   * reading waits, and only for a station sent the newest sample of each Topic
+   * alone (see {@link StationPacer.newestOnly}) whose queue is not clear: a
+   * newer sample of the Topic then takes its place, and what waits goes once
+   * the queue is clear. A replay, an event and a sample of a Topic whose kind
+   * is not known always go.
+   */
+  private waits(
+    conn: StationLink,
+    msg: Extract<PeerMessage, { type: "sitrep-frame" }>,
+  ): boolean {
+    const frame = msg.message;
+    if (msg.replay || frame.type !== "stream-data") return false;
+    const held = this.heldSamples.get(conn);
+    const pacer = this.pacers.get(conn);
+    if (!pacer?.newestOnly()) {
+      if (held) this.sendWaiting(conn);
+      return false;
+    }
+    const kind = this.sitrepSinks.get(HOST_SESSION)?.sampleKind?.(frame.topic);
+    if (kind !== "continuous" && kind !== "discrete") return false;
+    const queued = queuedBytes(conn);
+    if (queued !== null && queued < QUEUE_CLEAR_BYTES) {
+      /* This sample is newer than the one of its Topic that waits. */
+      held?.delete(frame.topic);
+      if (held) this.sendWaiting(conn);
+      return false;
+    }
+    if (held?.has(frame.topic)) {
+      this.shedSamples.set(conn, (this.shedSamples.get(conn) ?? 0) + 1);
+      pacer.replaced(performance.now());
+    }
+    if (held) held.set(frame.topic, msg);
+    else this.heldSamples.set(conn, new Map([[frame.topic, msg]]));
+    return true;
+  }
+
+  /** Send every sample that waits for `conn`, the Topic that has waited longest first. */
+  private sendWaiting(conn: StationLink): void {
+    const held = this.heldSamples.get(conn);
+    if (!held) return;
+    this.heldSamples.delete(conn);
+    for (const msg of held.values()) this.deliver(conn, msg);
+  }
+
+  /** Add `msg` to what `conn` has been sent since its last pace line, under its Topic, or its message type when it has none. */
+  private countSent(conn: StationLink, msg: PeerMessage): void {
+    const topic =
+      msg.type === "sitrep-frame" && "topic" in msg.message
+        ? msg.message.topic
+        : undefined;
+    const name = topic ?? msg.type;
+    let sent = this.sentBytes.get(conn);
+    if (!sent) {
+      sent = new Map();
+      this.sentBytes.set(conn, sent);
+    }
+    sent.set(name, (sent.get(name) ?? 0) + this.sizeOf(msg));
+  }
+
+  /**
+   * The size of `msg` as JSON text, or as the bytes of what it carries packed:
+   * a measure of what each kind of message costs a station's link against the
+   * others, taken once however many stations it goes to.
+   */
+  private sizeOf(msg: PeerMessage): number {
+    const known = this.messageSizes.get(msg);
+    if (known !== undefined) return known;
+    let size = 0;
+    try {
+      size =
+        "gz" in msg
+          ? msg.gz.byteLength
+          : msg.type === "uplink-bundle-response"
+            ? (msg.bytes?.byteLength ?? 0)
+            : JSON.stringify(msg).length;
+    } catch {
+      /* A message that cannot be written as JSON counts as nothing. */
+    }
+    this.messageSizes.set(msg, size);
+    return size;
+  }
+
+  /** What `conn` was sent since its last pace line, largest first, as `name:bytes` for the five largest and the rest in one figure. */
+  private takeSentBytes(conn: StationLink): string {
+    const sent = [...(this.sentBytes.get(conn) ?? [])].sort(
+      (a, b) => b[1] - a[1],
+    );
+    this.sentBytes.delete(conn);
+    if (sent.length === 0) return "none";
+    const top = sent.slice(0, 5).map(([name, bytes]) => `${name}:${bytes}`);
+    const rest = sent.slice(5).reduce((sum, [, bytes]) => sum + bytes, 0);
+    return rest > 0 ? `${top.join(",")},others:${rest}` : top.join(",");
+  }
+
   /** The rate report on the host's own stream, which says how fast the mod sends each Topic. */
   private hostDataRates(): unknown {
     return this.sitrepSinks.get(HOST_SESSION)?.dataRates?.();
@@ -2929,10 +3055,20 @@ export class PeerHostService {
       }
       const queued = queuedBytes(conn);
       const step = pacer.look(queued, modRate, now);
+      /* A queue that cannot be read gives nothing to wait on, so what waits goes once a look. */
+      if (
+        !pacer.newestOnly() ||
+        queued === null ||
+        queued < QUEUE_CLEAR_BYTES
+      ) {
+        this.sendWaiting(conn);
+      }
       if (step === "hold" && this.paceLooks % 10 !== 0) continue;
       const note = pacer.note;
+      const shed = this.shedSamples.get(conn) ?? 0;
+      this.shedSamples.delete(conn);
       paceLogger.info(
-        `station ${conn.peer} ${step} rate=${pacer.heldRate() ?? modRate}/${modRate} queued=${queued ?? "?"} backlog=${note?.backlogMs.toFixed(0) ?? "?"}ms lag=${note?.loopLagMs.toFixed(0) ?? "?"}ms frame=${note?.frameMs.toFixed(0) ?? "?"}ms`,
+        `station ${conn.peer} ${step} rate=${pacer.heldRate() ?? modRate}/${modRate} queued=${queued ?? "?"} backlog=${note?.backlogMs.toFixed(0) ?? "?"}ms lag=${note?.loopLagMs.toFixed(0) ?? "?"}ms frame=${note?.frameMs.toFixed(0) ?? "?"}ms newestOnly=${pacer.newestOnly() ? "yes" : "no"} shed=${shed} sent=${this.takeSentBytes(conn)}`,
       );
     }
   }

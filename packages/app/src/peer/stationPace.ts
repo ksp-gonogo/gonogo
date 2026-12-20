@@ -155,7 +155,11 @@ export interface StationPaceNote extends PaceReading {
 /** The send queue to one station that counts as falling behind: well under what the relay's endpoint drops a station at. */
 const QUEUE_BEHIND_BYTES = 256 * 1024;
 /** The send queue that counts as clear again. */
-const QUEUE_CLEAR_BYTES = 32 * 1024;
+export const QUEUE_CLEAR_BYTES = 32 * 1024;
+/** The send queue to a station already at the lowest rate that counts as seconds deep, where only the newest sample of each Topic is still worth sending. */
+const QUEUE_DEEP_BYTES = 512 * 1024;
+/** The backlog such a station reports that counts the same. */
+const BACKLOG_DEEP_MS = 3_000;
 const BACKLOG_BEHIND_MS = 1_000;
 const BACKLOG_CLEAR_MS = 300;
 /** A station's rate is not lowered again sooner than this after the last change, so the queue has time to answer it. */
@@ -226,9 +230,15 @@ export type PaceStep = "down" | "up" | "hold";
  * falls as soon as the station falls behind, by its send queue first and its own
  * report second, and climbs back once it has kept up (see {@link RateClimb}),
  * never below once a second or above the rate the mod sends.
+ *
+ * A station whose queue is still seconds deep at the lowest rate is sent only
+ * the newest sample of each Topic (see {@link StationPacer.newestOnly}), until
+ * a few seconds pass in which no sample had to be replaced.
  */
 export class StationPacer {
   private rate: number | null = null;
+  private deep = false;
+  private replacedAt = 0;
   private changedAt = Number.NEGATIVE_INFINITY;
   private readonly climb = new RateClimb();
   private lastForwarded = new Map<string, number>();
@@ -237,6 +247,20 @@ export class StationPacer {
   /** The rate the station is held to, or null while it is sent everything. */
   heldRate(): number | null {
     return this.rate;
+  }
+
+  /**
+   * Whether the station is sent only the newest sample of each Topic: a sample
+   * waits while the queue is not clear, and a newer one of its Topic replaces
+   * it.
+   */
+  newestOnly(): boolean {
+    return this.deep;
+  }
+
+  /** Record that a sample waiting for the station was replaced by a newer one of its Topic at `now`. */
+  replaced(now: number): void {
+    this.replacedAt = now;
   }
 
   /**
@@ -255,6 +279,15 @@ export class StationPacer {
     const current = this.rate ?? modRate;
 
     if (queueBehind || noteBehind) {
+      /* A lower rate thins only the fast Topics, so a queue that keeps growing at the lowest one has nothing left to answer it but this. */
+      if (
+        current <= MIN_RATE &&
+        ((queuedBytes !== null && queuedBytes > QUEUE_DEEP_BYTES) ||
+          (note !== null && note.backlogMs > BACKLOG_DEEP_MS))
+      ) {
+        if (!this.deep) this.replacedAt = now;
+        this.deep = true;
+      }
       const hold = queueBehind ? STEP_DOWN_HOLD_MS : REPORT_DOWN_HOLD_MS;
       if (now - this.changedAt < hold || current <= MIN_RATE) {
         return "hold";
@@ -262,6 +295,14 @@ export class StationPacer {
       this.rate = this.climb.fall(current, now);
       this.changedAt = now;
       return "down";
+    }
+    /*
+     * Sending the newest sample alone keeps the queue short whatever the link
+     * carries, so the queue cannot say the link has recovered. A stretch with
+     * no sample replaced can: everything offered went.
+     */
+    if (this.deep && clear && now - this.replacedAt >= RISE_HOLD_MS) {
+      this.deep = false;
     }
     if (this.rate === null || !clear) return "hold";
     if (now - this.changedAt < this.climb.holdAt(this.rate)) return "hold";

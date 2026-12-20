@@ -25,6 +25,58 @@ describe("StationPacer", () => {
     expect(pacer.heldRate()).toBe(1);
   });
 
+  it("sends only the newest sample of each Topic once the queue is seconds deep at the lowest rate, and not before", () => {
+    const pacer = new StationPacer();
+    pacer.look(600_000, 10, 0);
+    pacer.look(600_000, 10, 2_000);
+    expect(pacer.heldRate()).toBe(2);
+    expect(pacer.newestOnly()).toBe(false);
+    pacer.look(600_000, 10, 4_000);
+    expect(pacer.heldRate()).toBe(1);
+    expect(pacer.newestOnly()).toBe(false);
+    pacer.look(600_000, 10, 5_000);
+    expect(pacer.newestOnly()).toBe(true);
+  });
+
+  it("leaves a queue that is behind but not seconds deep to the lowest rate alone", () => {
+    const pacer = new StationPacer();
+    for (let now = 0; now <= 20_000; now += 1_000) {
+      pacer.look(300_000, 10, now);
+    }
+    expect(pacer.heldRate()).toBe(1);
+    expect(pacer.newestOnly()).toBe(false);
+  });
+
+  it("goes on sending only the newest while samples are still being replaced, whatever the rate, and stops a few seconds after the last", () => {
+    const pacer = new StationPacer();
+    for (let now = 0; now <= 6_000; now += 1_000) {
+      pacer.look(600_000, 10, now);
+    }
+    expect(pacer.newestOnly()).toBe(true);
+
+    for (let now = 7_000; now <= 60_000; now += 1_000) {
+      pacer.replaced(now);
+      pacer.look(1_000, 10, now);
+    }
+    expect(pacer.heldRate()).toBeNull();
+    expect(pacer.newestOnly()).toBe(true);
+
+    pacer.look(1_000, 10, 65_000);
+    expect(pacer.newestOnly()).toBe(true);
+    pacer.look(1_000, 10, 66_000);
+    expect(pacer.newestOnly()).toBe(false);
+  });
+
+  it("sends only the newest to a station at the lowest rate that says it is seconds behind", () => {
+    const pacer = new StationPacer();
+    pacer.note = { ...KEEPING_UP, backlogMs: 5_000 };
+    for (let now = 0; now <= 40_000; now += 1_000) {
+      pacer.look(0, 10, now);
+    }
+    expect(pacer.heldRate()).toBe(1);
+    expect(pacer.newestOnly()).toBe(true);
+  });
+
   it("slows a station that says it is behind even with an empty queue, once a whole window has been read since the last change", () => {
     const pacer = new StationPacer();
     pacer.note = { ...KEEPING_UP, backlogMs: 2_500 };
