@@ -676,6 +676,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     } finally {
       inAir--;
     }
+    if (passedOver && inAir === 0 && !stopped) look();
   };
 
   const flight = async () => {
@@ -964,6 +965,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
     publish(undefined);
   };
 
+  /** Whether a change to what the run is flown against was heard while a flight was in the air, and is still to be flown. */
+  let passedOver = false;
   /** The real time the last run flown for a change was started. */
   let changeFlownAt = 0;
 
@@ -976,6 +979,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         : changedSince(key, next, MEASURED, FIGURE_WITHIN);
     /* A reading the key does not hold, such as the bodies, can arrive after the rest, and nothing else would fly the run it was missing for. */
     if (changed?.length === 0) {
+      passedOver = false;
       if (lastBase === undefined) void fly("first readings");
       return;
     }
@@ -983,6 +987,17 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const another =
       changed === undefined ||
       changed.some((path) => ANOTHER_FLIGHT.test(path));
+    /*
+     * The flight in the air starts later than the run that stands, and a
+     * flight taken over gives the store no run. Taking over at each change
+     * would leave the run that stands in place however old it grew whenever
+     * changes come faster than a flight lands, so the change is flown once
+     * that flight is down.
+     */
+    if (!another && inAir > 0) {
+      passedOver = true;
+      return;
+    }
     /*
      * A figure that swings as the craft turns, such as the face it shows the
      * sun, is past any share of itself again within seconds, and no run can
@@ -995,6 +1010,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     )
       return;
     changeFlownAt = Date.now();
+    passedOver = false;
     if (key === undefined || key.craft !== next.craft) envelope.clear();
     key = next;
     if (another) publish(undefined);

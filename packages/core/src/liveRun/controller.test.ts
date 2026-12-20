@@ -1,3 +1,4 @@
+import { logger } from "@ksp-gonogo/logger";
 import {
   type PredictionInput,
   type PredictionRequest,
@@ -18,6 +19,7 @@ import {
   registerCommsModel,
   registerPredictionModel,
   SasMode,
+  Situation,
   SpeedDisplayMode,
   type TopicId,
   TrajectoryKind,
@@ -622,6 +624,30 @@ describe("the live run's controller", () => {
     });
   });
 
+  it("keeps a newer run standing while what it is flown against changes faster than a flight lands", async () => {
+    superseding = true;
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const flown = predictions;
+    const orbit = craft()["vessel.orbit"];
+    /* A flight takes 20 ms here and the stage changes every 5 ms. */
+    let newest = UT;
+    for (let i = 1; i <= 40; i++) {
+      const wire = craft();
+      h.say(
+        "vessel.structure",
+        Object.assign({}, wire["vessel.structure"], { currentStage: i % 2 }),
+        UT + i,
+      );
+      h.say("vessel.orbit", { ...orbit, epoch: UT + i }, UT + i);
+      await new Promise((r) => setTimeout(r, 5));
+      if (i === 30) newest = liveRunNow()?.startUt ?? UT;
+    }
+    expect(newest).toBeGreaterThan(UT + 10);
+    expect(predictions - flown).toBeLessThan(20);
+  });
+
   it("flies an empty run again less and less often while its reason lasts", async () => {
     mount();
     const noTerrain = bodies();
@@ -638,6 +664,232 @@ describe("the live run's controller", () => {
     await new Promise((r) => setTimeout(r, 30));
     /* Retried at the 1st, 3rd, 7th, 15th and 31st reading after it. */
     expect(empty().length - first).toBe(5);
+  });
+
+  describe("through a flight from the pad to the sea", () => {
+    let wall: number;
+    let flights: { because: string }[];
+    const heardLog = {
+      send(entries: readonly { message: string; context?: unknown }[]) {
+        for (const entry of entries) {
+          if (!entry.message.endsWith("flight started")) continue;
+          const context = entry.context;
+          if (typeof context !== "object" || context === null) continue;
+          if (!("because" in context)) continue;
+          if (typeof context.because !== "string") continue;
+          flights.push({ because: context.because });
+        }
+      },
+    };
+
+    beforeEach(() => {
+      wall = 1_000_000;
+      flights = [];
+      vi.spyOn(Date, "now").mockImplementation(() => wall);
+      logger.setEnabled(true);
+      logger.addTransport(heardLog as never);
+      /* The face the craft shows the body it orbits, as a supplies model measures it at each reading. */
+      registerPredictionModel({
+        id: "test.measured",
+        deps: ["test.measured"],
+        build: (topics: Record<string, unknown>) => {
+          const face = topics["test.measured"];
+          if (typeof face !== "number") return undefined;
+          const model = {
+            id: "test.measured",
+            conditions: [
+              {
+                id: "cold",
+                resource: "_cold",
+                atOrBelow: 1e18,
+                effects: [],
+                followedBy: { afterSeconds: 999.7 * face, mark: "Cold" },
+              },
+            ],
+          };
+          return { ...model, bounds: { least: model, most: model } };
+        },
+      } as never);
+    });
+
+    afterEach(() => {
+      logger.removeTransport(heardLog as never);
+      logger.setEnabled(false);
+      vi.restoreAllMocks();
+      clearPredictionModels();
+      registerLabModel();
+    });
+
+    const sma = KERBIN_RADIUS + FLIGHT.altitudeAsl;
+    const rate = Math.sqrt(3.5316e12 / sma ** 3);
+    let ut = UT;
+    let sample = 0;
+    let now: {
+      situation: Situation;
+      stage: number;
+      throttle: number;
+      sas: boolean;
+    };
+
+    /**
+     * One reading of every Topic, as the game sends them: the craft further
+     * round its orbit, SAS writing its own corrections into the axes, and the
+     * measured face swinging between 2 and 6 square metres over 300 readings.
+     */
+    const reading = async (seconds: number) => {
+      sample += 1;
+      ut += seconds;
+      wall += 1_200;
+      const wire = craft();
+      h.say("test.measured", 4 + 2 * Math.sin((2 * Math.PI * sample) / 300));
+      h.say(
+        "vessel.structure",
+        Object.assign({}, wire["vessel.structure"], {
+          currentStage: now.stage,
+        }),
+        ut,
+      );
+      h.say(
+        "vessel.identity",
+        Object.assign({}, wire["vessel.identity"], {
+          situation: now.situation,
+        }),
+        ut,
+      );
+      h.say(
+        "vessel.control",
+        control({
+          sas: now.sas,
+          throttle: now.throttle,
+          pitch: now.sas && sample % 2 === 0 ? 0.0063 : 0,
+          yaw: now.sas && sample % 3 !== 0 ? -0.0002 : 0,
+          roll: now.sas && sample % 5 !== 0 ? -8.3e-5 : 0,
+        }),
+        ut,
+      );
+      h.say(
+        "vessel.flight",
+        {
+          ...FLIGHT,
+          altitudeTerrain: FLIGHT.altitudeAsl,
+          orbitalSpeed: Math.sqrt(3.5316e12 / sma),
+        },
+        ut,
+      );
+      h.say(
+        "vessel.orbit",
+        {
+          ...wire["vessel.orbit"],
+          epoch: ut,
+          meanAnomalyAtEpoch: rate * (ut - UT),
+        },
+        ut,
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    };
+
+    /** Hears `count` readings `seconds` of game time apart, and returns how many runs were started for each reason over them. */
+    const phase = async (count: number, seconds = 1.2) => {
+      const from = flights.length;
+      for (let i = 0; i < count; i++) await reading(seconds);
+      await new Promise((r) => setTimeout(r, 60));
+      const counts: Record<string, number> = {};
+      for (const { because } of flights.slice(from))
+        counts[because] = (counts[because] ?? 0) + 1;
+      return counts;
+    };
+
+    const CHANGED = "what the run is flown against changed";
+
+    it("starts a run for each thing the pilot or the flight changes, and about one a minute for a figure that keeps swinging", async () => {
+      ut = UT;
+      sample = 0;
+      now = {
+        situation: Situation.PreLaunch,
+        stage: 1,
+        throttle: 0,
+        sas: true,
+      };
+      mount();
+      h.say("test.measured", 4);
+      hear({}, UT);
+      await phase(1);
+
+      /* Launch, 60 readings: throttle up, lift off, stage, leave the air, throttle down, reach orbit. */
+      const launch: Record<string, number> = {};
+      const steps: (() => void)[] = [
+        () => {
+          now.throttle = 1;
+        },
+        () => {
+          now.situation = Situation.Flying;
+        },
+        () => {
+          now.stage = 0;
+        },
+        () => {
+          now.situation = Situation.SubOrbital;
+        },
+        () => {
+          now.throttle = 0;
+        },
+        () => {
+          now.situation = Situation.Orbiting;
+        },
+      ];
+      for (const step of steps) {
+        step();
+        for (const [because, n] of Object.entries(await phase(10)))
+          launch[because] = (launch[because] ?? 0) + n;
+      }
+
+      /* A steady orbit under SAS, 200 readings over four minutes. */
+      const orbit = await phase(200);
+
+      /* Warp, 60 readings 100 s of game time apart over 72 s: SAS is off and the axes are still. */
+      now.sas = false;
+      const offSas = await phase(1);
+      const warp = await phase(60, 100);
+
+      /* Re-entry, 50 readings: burn, burn out, fall below orbit, meet the air, splash down. */
+      now.sas = true;
+      await phase(1);
+      const reentry: Record<string, number> = {};
+      const down: (() => void)[] = [
+        () => {
+          now.throttle = 1;
+        },
+        () => {
+          now.throttle = 0;
+        },
+        () => {
+          now.situation = Situation.SubOrbital;
+        },
+        () => {
+          now.situation = Situation.Flying;
+        },
+        () => {
+          now.situation = Situation.Splashed;
+        },
+      ];
+      for (const step of down) {
+        step();
+        for (const [because, n] of Object.entries(await phase(10)))
+          reentry[because] = (reentry[because] ?? 0) + n;
+      }
+
+      /* Six things change over the launch and 72 s pass, so the swinging face adds one or two. */
+      expect(launch[CHANGED]).toBeGreaterThanOrEqual(6);
+      expect(launch[CHANGED]).toBeLessThanOrEqual(8);
+      /* Nothing changes in four minutes but the face, which is flown once a minute or at a jump. */
+      expect(orbit[CHANGED] ?? 0).toBeLessThanOrEqual(5);
+      /* SAS going off is one change, and 72 s of warp are one or two flights for the face. */
+      expect(offSas[CHANGED]).toBe(1);
+      expect(warp[CHANGED] ?? 0).toBeLessThanOrEqual(2);
+      /* Five things change over the re-entry and 60 s pass. */
+      expect(reentry[CHANGED]).toBeGreaterThanOrEqual(5);
+      expect(reentry[CHANGED]).toBeLessThanOrEqual(7);
+    }, 60_000);
   });
 
   describe("with a chart asking for spans while the live run is being flown", () => {
