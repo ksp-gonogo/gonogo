@@ -604,28 +604,29 @@ describe("the live run's controller", () => {
       await vi.waitFor(() => expect(predictions).toBe(flown + 1));
     });
 
-    it("flies once in a minute for a figure that keeps swinging by less than a jump", async () => {
+    it("does not fly for a figure that keeps swinging by less than a jump, however long it does", async () => {
       let wall = 1_000_000;
       vi.spyOn(Date, "now").mockImplementation(() => wall);
       const flown = await begin();
-      /* The first readings were flown at this moment, so a swing within the minute after waits. */
-      for (let i = 1; i <= 50; i++) {
-        wall += 1_000;
-        h.say("test.measured", i % 2 === 0 ? 2.5 : 3);
+      for (let i = 1; i <= 200; i++) {
+        wall += 1_200;
+        h.say("test.measured", i % 2 === 0 ? 2.5 : 3.5);
         await new Promise((r) => setTimeout(r, 0));
       }
       await settle();
       expect(predictions).toBe(flown);
-      wall += 11_000;
-      h.say("test.measured", 3);
-      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
-      for (let i = 1; i <= 50; i++) {
-        wall += 1_000;
-        h.say("test.measured", i % 2 === 0 ? 2.5 : 3);
+    });
+
+    it("flies once small moves have added up to a jump from what the run was flown with", async () => {
+      const flown = await begin();
+      for (const face of [2.9, 3.3, 3.7, 4.1, 4.5, 4.9]) {
+        h.say("test.measured", face);
         await new Promise((r) => setTimeout(r, 0));
       }
       await settle();
-      expect(predictions).toBe(flown + 1);
+      expect(predictions).toBe(flown);
+      h.say("test.measured", 5.3);
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
     });
   });
 
@@ -806,7 +807,7 @@ describe("the live run's controller", () => {
 
     const CHANGED = "what the run is flown against changed";
 
-    it("starts a run for each thing the pilot or the flight changes, and about one a minute for a figure that keeps swinging", async () => {
+    it("starts a run for each thing the pilot or the flight changes, and none for a figure that keeps swinging", async () => {
       ut = UT;
       sample = 0;
       now = {
@@ -883,17 +884,14 @@ describe("the live run's controller", () => {
           reentry[because] = (reentry[because] ?? 0) + n;
       }
 
-      /* Six things change over the launch and 72 s pass, so the swinging face adds one or two. */
-      expect(launch[CHANGED]).toBeGreaterThanOrEqual(6);
-      expect(launch[CHANGED]).toBeLessThanOrEqual(8);
-      /* Nothing changes in four minutes but the face, which is flown once a minute or at a jump. */
-      expect(orbit[CHANGED] ?? 0).toBeLessThanOrEqual(5);
-      /* SAS going off is one change, and 72 s of warp are one or two flights for the face. */
+      /* Six things change over the launch, and the swinging face adds none. */
+      expect(launch[CHANGED]).toBe(6);
+      /* Nothing changes in orbit or through the warp but the face. It is three times as large at its most as at its least, so a run flown near one end meets a jump near the other. */
+      expect(orbit[CHANGED] ?? 0).toBeLessThanOrEqual(2);
       expect(offSas[CHANGED]).toBe(1);
-      expect(warp[CHANGED] ?? 0).toBeLessThanOrEqual(2);
-      /* Five things change over the re-entry and 60 s pass. */
-      expect(reentry[CHANGED]).toBeGreaterThanOrEqual(5);
-      expect(reentry[CHANGED]).toBeLessThanOrEqual(7);
+      expect(warp[CHANGED] ?? 0).toBeLessThanOrEqual(1);
+      /* Five things change over the re-entry. */
+      expect(reentry[CHANGED]).toBe(5);
     }, 60_000);
 
     /** One tick of a recorded flight: the game time and the payload of each Topic heard at it. */

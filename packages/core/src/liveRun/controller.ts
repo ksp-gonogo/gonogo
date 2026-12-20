@@ -248,14 +248,12 @@ const LEAST_PLACE_MISS = 1;
 /** The fields of what a run is flown against that hold what an Uplink or an aero model measured, where a figure moves a little with every reading. */
 const MEASURED = ["models", "aero"];
 
-/** The share of its own size a measured figure moves by, from what the run that stands was flown with, before the run is flown again for it. */
-const FIGURE_WITHIN = 0.05;
-
-/** The share of its own size a measured figure moves by before the run is flown again for it at once. */
+/**
+ * The share of its own size a measured figure moves by, from what the run
+ * that stands was flown with, before the run is flown again for it. A smaller
+ * move flies the run again only once a reading misses what the run foretold.
+ */
 const FIGURE_JUMP = 0.5;
-
-/** The least real time, in milliseconds, between two runs flown for measured figures that moved by less than a jump. */
-const DRIFT_GAP_MS = 60_000;
 
 /** The fields of what a run is flown against that, changed, leave the run that stands describing another flight. */
 const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
@@ -319,8 +317,8 @@ interface Missed {
  *
  * It flies again only when something changes: the craft, its parts, the body
  * it is about, its stage, its controls, the commands on their way to it, or
- * what a model is built from, where a figure a model measured counts once it
- * has moved by a share of itself and, short of a jump, once a minute;
+ * what a model is built from, where a figure a model measured counts only
+ * once it has moved by half of itself;
  * when a reading lies outside the spread of what the run was measured to miss
  * by; when the craft's stored amount of a resource the run keeps lies off the
  * run by more than a small share of its capacity; or when a reading wants a
@@ -649,6 +647,14 @@ export function startLiveRun(context: LiveRunContext): () => void {
     }
     owed = undefined;
     read = false;
+    /* Every flight is flown with the measured figures of the moment, so those become the ones a later jump is counted from. */
+    const flownWith = keyOf();
+    if (
+      key !== undefined &&
+      flownWith !== undefined &&
+      changedSince(key, flownWith, MEASURED, FIGURE_JUMP).length === 0
+    )
+      key = flownWith;
     flightLog.debug("flight started", {
       because,
       baseUt: heard.orbitAt,
@@ -967,8 +973,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   /** Whether a change to what the run is flown against was heard while a flight was in the air, and is still to be flown. */
   let passedOver = false;
-  /** The real time the last run flown for a change was started. */
-  let changeFlownAt = 0;
 
   const look = () => {
     const next = keyOf();
@@ -976,7 +980,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const changed =
       key === undefined
         ? undefined
-        : changedSince(key, next, MEASURED, FIGURE_WITHIN);
+        : changedSince(key, next, MEASURED, FIGURE_JUMP);
     /* A reading the key does not hold, such as the bodies, can arrive after the rest, and nothing else would fly the run it was missing for. */
     if (changed?.length === 0) {
       passedOver = false;
@@ -998,18 +1002,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
       passedOver = true;
       return;
     }
-    /*
-     * A figure that swings as the craft turns, such as the face it shows the
-     * sun, is past any share of itself again within seconds, and no run can
-     * hold it still. Short of a jump it flies the run again once in a while.
-     */
-    if (
-      key !== undefined &&
-      Date.now() - changeFlownAt < DRIFT_GAP_MS &&
-      changedSince(key, next, MEASURED, FIGURE_JUMP).length === 0
-    )
-      return;
-    changeFlownAt = Date.now();
     passedOver = false;
     if (key === undefined || key.craft !== next.craft) envelope.clear();
     key = next;
