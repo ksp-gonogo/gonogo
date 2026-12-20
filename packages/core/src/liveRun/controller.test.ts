@@ -537,6 +537,91 @@ describe("the live run's controller", () => {
     expect(predictions).toBe(flown);
   });
 
+  describe("a model with figures measured anew at every reading", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      clearPredictionModels();
+      registerLabModel();
+    });
+
+    /** A model whose figures are taken from a reading, among them one in a field no rule here names. */
+    const measuredModel = () =>
+      registerPredictionModel({
+        id: "test.measured",
+        deps: ["test.measured"],
+        build: (topics: Record<string, unknown>) => {
+          const face = topics["test.measured"];
+          if (typeof face !== "number") return undefined;
+          const model = {
+            id: "test.measured",
+            conditions: [
+              {
+                id: "cold",
+                resource: "_cold",
+                atOrBelow: 1e18,
+                effects: [],
+                followedBy: { afterSeconds: 999.7 * face, mark: "Cold" },
+              },
+            ],
+            addedLater: { deep: [{ figure: face }] },
+          };
+          return { ...model, bounds: { least: model, most: model } };
+        },
+      } as never);
+
+    const settle = () => new Promise((r) => setTimeout(r, 30));
+
+    const begin = async () => {
+      measuredModel();
+      mount();
+      h.say("test.measured", 2.5);
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      await settle();
+      return predictions;
+    };
+
+    it("keeps one run through 200 readings while every figure moves a little each time", async () => {
+      const flown = await begin();
+      for (let i = 1; i <= 200; i++) {
+        h.say("test.measured", 2.5 * (1 + i * 1e-4));
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      await settle();
+      expect(predictions).toBe(flown);
+    });
+
+    it("flies again at once for a figure that jumps", async () => {
+      const flown = await begin();
+      h.say("test.measured", 6);
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+    });
+
+    it("flies once in a minute for a figure that keeps swinging by less than a jump", async () => {
+      let wall = 1_000_000;
+      vi.spyOn(Date, "now").mockImplementation(() => wall);
+      const flown = await begin();
+      /* The first readings were flown at this moment, so a swing within the minute after waits. */
+      for (let i = 1; i <= 50; i++) {
+        wall += 1_000;
+        h.say("test.measured", i % 2 === 0 ? 2.5 : 3);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      await settle();
+      expect(predictions).toBe(flown);
+      wall += 11_000;
+      h.say("test.measured", 3);
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+      for (let i = 1; i <= 50; i++) {
+        wall += 1_000;
+        h.say("test.measured", i % 2 === 0 ? 2.5 : 3);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      await settle();
+      expect(predictions).toBe(flown + 1);
+    });
+  });
+
   it("flies an empty run again less and less often while its reason lasts", async () => {
     mount();
     const noTerrain = bodies();

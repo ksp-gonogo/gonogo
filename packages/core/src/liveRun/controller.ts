@@ -65,6 +65,7 @@ import {
   type Residuals,
   regimeFor,
 } from "./envelope";
+import { changedSince } from "./flownAgainst";
 import { flyFrom } from "./flyFrom";
 import { labData } from "./labModel";
 import { delayWords, noteDelayReason } from "./reasons";
@@ -244,8 +245,26 @@ interface StoreHeld {
 /** The least miss of the craft's place on its orbit that flies the run again, in metres along the orbit. */
 const LEAST_PLACE_MISS = 1;
 
+/** The fields of what a run is flown against that hold what an Uplink or an aero model measured, where a figure moves a little with every reading. */
+const MEASURED = ["models", "aero"];
+
+/** The share of its own size a measured figure moves by, from what the run that stands was flown with, before the run is flown again for it. */
+const FIGURE_WITHIN = 0.05;
+
+/** The share of its own size a measured figure moves by before the run is flown again for it at once. */
+const FIGURE_JUMP = 0.5;
+
+/** The least real time, in milliseconds, between two runs flown for measured figures that moved by less than a jump. */
+const DRIFT_GAP_MS = 60_000;
+
+/** The fields of what a run is flown against that, changed, leave the run that stands describing another flight. */
+const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
+
 /** The most orbit readings an empty run waits before it is flown again. */
 const EMPTY_RETRY_MOST = 64;
+
+/** The most changed fields one flight's log entry names. */
+const CHANGES_LOGGED = 8;
 
 /** The steps of a consequence's level, as a share of its arrival, that fly the run again. */
 const LEVEL_STEPS = 100;
@@ -299,7 +318,9 @@ interface Missed {
  * long as it is mounted.
  *
  * It flies again only when something changes: the craft, its parts, the body
- * it is about, its stage, its controls, or the commands on their way to it;
+ * it is about, its stage, its controls, the commands on their way to it, or
+ * what a model is built from, where a figure a model measured counts once it
+ * has moved by a share of itself and, short of a jump, once a minute;
  * when a reading lies outside the spread of what the run was measured to miss
  * by; when the craft's stored amount of a resource the run keeps lies off the
  * run by more than a small share of its capacity; or when a reading wants a
@@ -321,8 +342,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
     () => look(),
     (topic, payload, validAt) => measurePublished(topic, payload, validAt),
   );
-  let key: string | undefined;
-  let craft: string | undefined;
+  /** What the last run flown for a change was flown against. */
+  let key: Record<string, unknown> | undefined;
   let current: LiveRunFlown | undefined;
   /** The orbit reading time the last run started from. */
   let lastBase: number | undefined;
@@ -381,45 +402,49 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   const pendingList = () => heard.pending?.pending ?? [];
 
-  /** What the run is flown against, apart from the readings it starts from. */
-  const keyOf = (): string | undefined => {
+  /**
+   * What the run is flown against, apart from the readings it starts from, as
+   * plain data under one name each.
+   */
+  const keyOf = (): Record<string, unknown> | undefined => {
     const { parts, model, orbit, structure, identity, control, flight } = heard;
     if (!parts || !model || !orbit || !structure || !identity || !control)
       return undefined;
     /* The control axes are left out: with SAS on, its own corrections move them every sample, and the run holds only throttle, SAS and the attitude. */
-    return JSON.stringify([
-      identity.vesselId,
-      identity.situation,
-      [...parts.parts.map((p) => p.id)].sort(),
-      model.bodyName,
-      model.aerodynamics,
-      orbit.referenceBodyIndex,
-      structure.currentStage,
-      num(control.throttle),
-      control.sas,
-      num(control.sasMode),
-      control.flyByWire,
-      num(control.speedMode),
-      pendingList().map((p) => [
-        p.id,
-        p.command,
-        p.craft,
-        num(p.commandedValue),
-        num(p.predictedArrivalUt),
-        num(p.dispatchedAt),
-        num(p.oneWaySeconds),
-      ]),
-      heard.target?.kind,
-      heard.target?.vesselId,
-      heard.target?.bodyIndex,
-      flight === undefined,
-      modelsKey(),
-      aeroOf(model.aerodynamics),
-    ]);
+    return JSON.parse(
+      JSON.stringify({
+        craft: identity.vesselId,
+        situation: identity.situation,
+        parts: [...parts.parts.map((p) => p.id)].sort(),
+        body: model.bodyName,
+        aerodynamics: model.aerodynamics,
+        referenceBody: orbit.referenceBodyIndex,
+        stage: structure.currentStage,
+        throttle: num(control.throttle),
+        sas: control.sas,
+        sasMode: num(control.sasMode),
+        flyByWire: control.flyByWire,
+        speedMode: num(control.speedMode),
+        pending: pendingList().map((p) => ({
+          id: p.id,
+          command: p.command,
+          craft: p.craft,
+          commandedValue: num(p.commandedValue),
+          predictedArrivalUt: num(p.predictedArrivalUt),
+          dispatchedAt: num(p.dispatchedAt),
+          oneWaySeconds: num(p.oneWaySeconds),
+        })),
+        target: {
+          kind: heard.target?.kind,
+          vesselId: heard.target?.vesselId,
+          bodyIndex: heard.target?.bodyIndex,
+        },
+        flightHeard: flight !== undefined,
+        models: models.build().map(flownAgainst),
+        aero: aeroOf(model.aerodynamics),
+      }),
+    );
   };
-
-  /** The models the run flies with, as far as a change to them flies the run again. */
-  const modelsKey = () => JSON.stringify(models.build().map(flownAgainst));
 
   /** The aero model a craft the game flies with `aerodynamics` is flown by, chosen as Planning chooses it. A flight has no editor revision for the model's data to match. */
   const aeroOf = (aerodynamics: string) => models.aero(aerodynamics, undefined);
@@ -608,9 +633,15 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * written to the log under the `liveRun` tag with the game time it starts
    * at and, for a reading outside the spread, each figure that was, with its
    * miss, the spread and what the run was unsure by, and the seconds the run
-   * had flown when the reading was taken.
+   * had flown when the reading was taken. `changed` names what it is flown
+   * for, as the path to each field or the name of each store, and is written
+   * to the log with it.
    */
-  const fly = async (because: string, outside?: Missed) => {
+  const fly = async (
+    because: string,
+    outside?: Missed,
+    changed?: readonly string[],
+  ) => {
     if (!isRead()) {
       owed = { because, ...(outside ? { outside } : {}) };
       if (current !== undefined) publish(undefined);
@@ -622,6 +653,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       because,
       baseUt: heard.orbitAt,
       inAir,
+      ...(changed ? { changed: changed.slice(0, CHANGES_LOGGED) } : {}),
       ...(outside
         ? {
             leadSeconds: outside.lead,
@@ -753,13 +785,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
     return figures.length > 0 ? { lead, figures } : undefined;
   };
 
-  /** Whether a reading of the craft's parts has a stored amount further from the run that stands than {@link STORE_WITHIN} of its capacity. */
-  const storeMissed = (parts: VesselParts, validAt: number | undefined) => {
+  /** The stores a reading of the craft's parts has further from the run that stands than {@link STORE_WITHIN} of their capacity, by name. */
+  const storesMissed = (parts: VesselParts, validAt: number | undefined) => {
     const run = current;
-    if (!run || carried?.run !== run || validAt === undefined) return false;
-    if (validAt <= run.startUt) return false;
+    if (!run || carried?.run !== run || validAt === undefined) return [];
+    if (validAt <= run.startUt) return [];
     const held = carriedBy(parts);
-    return carried.names.some((name) => {
+    return carried.names.filter((name) => {
       const read = held.get(name);
       const modelled = run.storeAt?.(validAt, name);
       return (
@@ -887,7 +919,11 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * gives the store no run, so taking over at every reading would leave the
    * run that stands in place however old it grew.
    */
-  const want = (because: string, outside?: Missed) => {
+  const want = (
+    because: string,
+    outside?: Missed,
+    changed?: readonly string[],
+  ) => {
     if (inAir > 0) return;
     if (
       lastBase !== undefined &&
@@ -898,7 +934,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       waitingFor = outside;
       return;
     }
-    void fly(because, outside);
+    void fly(because, outside, changed);
   };
 
   /**
@@ -928,30 +964,41 @@ export function startLiveRun(context: LiveRunContext): () => void {
     publish(undefined);
   };
 
+  /** The real time the last run flown for a change was started. */
+  let changeFlownAt = 0;
+
   const look = () => {
     const next = keyOf();
     if (next === undefined) return;
+    const changed =
+      key === undefined
+        ? undefined
+        : changedSince(key, next, MEASURED, FIGURE_WITHIN);
     /* A reading the key does not hold, such as the bodies, can arrive after the rest, and nothing else would fly the run it was missing for. */
-    if (next === key) {
+    if (changed?.length === 0) {
       if (lastBase === undefined) void fly("first readings");
       return;
     }
-    const previous = key === undefined ? undefined : JSON.parse(key);
-    key = next;
-    const now = JSON.parse(next);
     /* A different craft, or the same craft with other parts or about another body, has no run worth keeping. */
-    if (previous === undefined || previous[0] !== now[0]) envelope.clear();
+    const another =
+      changed === undefined ||
+      changed.some((path) => ANOTHER_FLIGHT.test(path));
+    /*
+     * A figure that swings as the craft turns, such as the face it shows the
+     * sun, is past any share of itself again within seconds, and no run can
+     * hold it still. Short of a jump it flies the run again once in a while.
+     */
     if (
-      previous === undefined ||
-      previous[0] !== now[0] ||
-      JSON.stringify(previous[2]) !== JSON.stringify(now[2]) ||
-      previous[3] !== now[3] ||
-      previous[4] !== now[4] ||
-      previous[5] !== now[5]
+      key !== undefined &&
+      Date.now() - changeFlownAt < DRIFT_GAP_MS &&
+      changedSince(key, next, MEASURED, FIGURE_JUMP).length === 0
     )
-      publish(undefined);
-    craft = now[0];
-    void fly("what the run is flown against changed");
+      return;
+    changeFlownAt = Date.now();
+    if (key === undefined || key.craft !== next.craft) envelope.clear();
+    key = next;
+    if (another) publish(undefined);
+    void fly("what the run is flown against changed", undefined, changed);
   };
 
   const releases = TOPICS.map(([topic, field]) =>
@@ -999,8 +1046,15 @@ export function startLiveRun(context: LiveRunContext): () => void {
           if (missed) want("flight reading outside the spread", missed);
         }
       }
-      if (field === "parts" && heard.parts && storeMissed(heard.parts, validAt))
-        want("a stored amount off the run");
+      if (field === "parts" && heard.parts) {
+        const off = storesMissed(heard.parts, validAt);
+        if (off.length > 0)
+          want(
+            "a stored amount off the run",
+            undefined,
+            off.map((name) => `stores.${name}`),
+          );
+      }
       if (field === "target" && heard.target) {
         const target = heard.target;
         const vector = (
@@ -1194,7 +1248,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
     unlistenPast();
     unlistenRead();
     unwatchElsewhere?.();
-    craft = undefined;
     setLiveRun(undefined);
     context.onRun?.(undefined);
   };
