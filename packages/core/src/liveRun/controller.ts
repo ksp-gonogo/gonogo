@@ -383,7 +383,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const { parts, model, orbit, structure, identity, control, flight } = heard;
     if (!parts || !model || !orbit || !structure || !identity || !control)
       return undefined;
-    const axis = (v: unknown) => (num(v) ?? 0) !== 0;
+    /* The control axes are left out: with SAS on, its own corrections move them every sample, and the run holds only throttle, SAS and the attitude. */
     return JSON.stringify([
       identity.vesselId,
       identity.situation,
@@ -397,9 +397,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
       num(control.sasMode),
       control.flyByWire,
       num(control.speedMode),
-      axis(control.pitch),
-      axis(control.yaw),
-      axis(control.roll),
       pendingList().map((p) => [
         p.id,
         p.command,

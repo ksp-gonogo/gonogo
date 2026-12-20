@@ -288,9 +288,10 @@ function hear(
   h.say("vessel.target", over.target ?? null, at);
   h.say(
     "vessel.flight",
-    over.terrain === false
-      ? FLIGHT
-      : { ...FLIGHT, altitudeTerrain: FLIGHT.altitudeAsl },
+    over.flight ??
+      (over.terrain === false
+        ? FLIGHT
+        : { ...FLIGHT, altitudeTerrain: FLIGHT.altitudeAsl }),
     at,
   );
   h.say("vessel.orbit", over.orbit ?? wire["vessel.orbit"], at);
@@ -495,6 +496,43 @@ describe("the live run's controller", () => {
     await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
     const flown = predictions;
     hear({}, UT + 5);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(predictions).toBe(flown);
+  });
+
+  it("keeps one run through 200 samples of a stable orbit while SAS holds the attitude and its axis outputs come and go", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const flown = predictions;
+    const orbit = craft()["vessel.orbit"];
+    const sma = KERBIN_RADIUS + FLIGHT.altitudeAsl;
+    const rate = Math.sqrt(3.5316e12 / sma ** 3);
+    /* SAS writes its own corrections into the axes, so each sample finds some of them at zero and some not. */
+    const wobble = (i: number) => ({
+      pitch: i % 2 === 0 ? 0.0063 : 0,
+      yaw: i % 3 === 0 ? 0 : -0.0002,
+      roll: i % 5 === 0 ? 0 : -8.3e-5,
+    });
+    for (let i = 1; i <= 200; i++) {
+      hear(
+        {
+          control: control(wobble(i)),
+          flight: {
+            ...FLIGHT,
+            altitudeTerrain: FLIGHT.altitudeAsl,
+            orbitalSpeed: Math.sqrt(3.5316e12 / sma),
+          },
+          orbit: {
+            ...orbit,
+            epoch: UT + i,
+            meanAnomalyAtEpoch: rate * i,
+          },
+        },
+        UT + i,
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    }
     await new Promise((r) => setTimeout(r, 30));
     expect(predictions).toBe(flown);
   });
