@@ -267,8 +267,11 @@ const LEVEL_STEPS = 100;
 /**
  * A model less what moves with every reading of a craft that is doing nothing
  * new: the amounts its stores start with, and how far each consequence has
- * built, held to whole steps so that a level a step further on is another
- * thing to fly against.
+ * built. A level the consequence writes to a store is left out, since the
+ * run's own amount of that store says whether a later level is the one it
+ * foretold. A level kept to the consequence alone has nothing to be compared
+ * with, so it is held to whole steps, where a level a step further on is
+ * another thing to fly against.
  */
 const flownAgainst = (model: PredictionModel): PredictionModel => ({
   ...model,
@@ -284,7 +287,10 @@ const flownAgainst = (model: PredictionModel): PredictionModel => ({
                 ...c,
                 followedBy: {
                   ...c.followedBy,
-                  startsAt: Math.round(c.followedBy.startsAt * LEVEL_STEPS),
+                  startsAt:
+                    c.followedBy.store === undefined
+                      ? Math.round(c.followedBy.startsAt * LEVEL_STEPS)
+                      : undefined,
                 },
               },
         ),
@@ -358,6 +364,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ends?: StoreEnds;
         /** The room of each store a model publishes a field of, for those the run began at the amount the field read. */
         published: ReadonlyMap<string, number>;
+        /** The stores a consequence writes its level to, for those the run began at the level read. */
+        levels: ReadonlySet<string>;
       }
     | undefined;
   /** A run is wanted but the orbit it would start from is the one the last run did. */
@@ -714,6 +722,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const read = [...publishedHeard].flatMap(([topic, payload]) =>
       placesOf(topic, payload),
     );
+    const levels = levelsOf(models.build());
 
     const answer = await flyFrom(
       {
@@ -787,6 +796,16 @@ export function startLiveRun(context: LiveRunContext): () => void {
             : [];
         }),
       ),
+      /* A run that begins a level elsewhere, as one with no recovery loses it at the first step the condition is not held through, would be flown again at every reading and never meet it. */
+      levels: new Set(
+        levels.flatMap(({ store, amount, room }) => {
+          const begun = given.storeAt?.(base, store);
+          return begun !== undefined &&
+            Math.abs(begun - amount) <= room * STORE_WITHIN
+            ? [store]
+            : [];
+        }),
+      ),
     };
   };
 
@@ -843,6 +862,28 @@ export function startLiveRun(context: LiveRunContext): () => void {
   };
 
   /** The stores a reading of the craft's parts has outside the run that stands, by name. */
+  /** Each store a consequence of `built` writes its level to and is sized by a store of the same model, with the amount the level read now puts in it. */
+  const levelsOf = (built: readonly PredictionModel[]) =>
+    built.flatMap((model) =>
+      (model.conditions ?? []).flatMap((c) => {
+        const { store, startsAt } = c.followedBy ?? {};
+        const room = model.stores?.find((s) => s.resource === store)?.capacity;
+        return store !== undefined && startsAt !== undefined && room
+          ? [{ store, amount: startsAt * room, room }]
+          : [];
+      }),
+    );
+
+  /** The stores whose level, as the models read it now, lies outside what the run that stands gives for this moment. */
+  const levelsMissed = () => {
+    const at = heard.orbitAt;
+    if (at === undefined) return [];
+    return levelsOf(models.build()).filter(
+      ({ store, amount, room }) =>
+        carried?.levels.has(store) && offRun(store, amount, room, at),
+    );
+  };
+
   const storesMissed = (parts: VesselParts, validAt: number | undefined) => {
     const run = current;
     if (!run || carried?.run !== run || validAt === undefined) return [];
@@ -1055,7 +1096,17 @@ export function startLiveRun(context: LiveRunContext): () => void {
     /* A reading the key does not hold, such as the bodies, can arrive after the rest, and nothing else would fly the run it was missing for. */
     if (changed?.length === 0) {
       passedOver = false;
-      if (lastBase === undefined) void fly("first readings");
+      if (lastBase === undefined) {
+        void fly("first readings");
+        return;
+      }
+      const off = levelsMissed();
+      if (off.length > 0)
+        want(
+          "a level off the run",
+          undefined,
+          off.map(({ store }) => `stores.${store}`),
+        );
       return;
     }
     /* A different craft, or the same craft with other parts or about another body, has no run worth keeping. */
