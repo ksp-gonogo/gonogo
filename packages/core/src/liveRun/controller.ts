@@ -249,15 +249,8 @@ interface StoreHeld {
 /** The least miss of the craft's place on its orbit that flies the run again, in metres along the orbit. */
 const LEAST_PLACE_MISS = 1;
 
-/** The fields of what a run is flown against that hold what an Uplink or an aero model measured, where a figure moves a little with every reading. */
+/** The fields of what a run is flown against that hold what an Uplink or an aero model measured. A figure there that is not a whole number is a reading, and the run is flown again for it only once a reading leaves what the run foretold. */
 const MEASURED = ["models", "aero"];
-
-/**
- * The share of its own size a measured figure moves by, from what the run
- * that stands was flown with, before the run is flown again for it. A smaller
- * move flies the run again only once a reading misses what the run foretold.
- */
-const FIGURE_JUMP = 0.5;
 
 /** The fields of what a run is flown against that, changed, leave the run that stands describing another flight. */
 const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
@@ -274,7 +267,8 @@ const LEVEL_STEPS = 100;
 /**
  * A model less what moves with every reading of a craft that is doing nothing
  * new: the amounts its stores start with, and how far each consequence has
- * built, held to whole steps so that a jump still counts.
+ * built, held to whole steps so that a level a step further on is another
+ * thing to fly against.
  */
 const flownAgainst = (model: PredictionModel): PredictionModel => ({
   ...model,
@@ -321,12 +315,13 @@ interface Missed {
  *
  * It flies again only when something changes: the craft, its parts, the body
  * it is about, its stage, its controls, the commands on their way to it, or
- * what a model is built from, where a figure a model measured counts only
- * once it has moved by half of itself;
- * when a reading lies outside the spread of what the run was measured to miss
- * by; when the craft's stored amount of a resource the run keeps lies off the
- * run by more than a small share of its capacity; or when a reading wants a
- * value past a run that ended for want of time. Never once per reading.
+ * what a model is built from, where a figure a model measured is no change
+ * however far it moved; when a reading lies outside the spread of what the
+ * run was measured to miss by; when the craft's stored amount of a resource
+ * the run keeps, or a field a model publishes of a store, lies outside the
+ * least and the most the run gives for it by more than a small share of its
+ * capacity; or when a reading wants a value past a run that ended for want of
+ * time. Never once per reading.
  *
  * It flies only while the run is read: by a reading on this page that takes a
  * modelled value from it, or somewhere the page says it is read. A flight that
@@ -660,12 +655,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
     }
     owed = undefined;
     read = false;
-    /* Every flight is flown with the measured figures of the moment, so those become the ones a later jump is counted from. */
+    /* Every flight is flown with the measured figures of the moment, so those become the ones the next comparison starts from. */
     const flownWith = keyOf();
     if (
       key !== undefined &&
       flownWith !== undefined &&
-      changedSince(key, flownWith, MEASURED, FIGURE_JUMP).length === 0
+      changedSince(key, flownWith, MEASURED).length === 0
     )
       key = flownWith;
     flightLog.debug("flight started", {
@@ -1056,9 +1051,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const next = keyOf();
     if (next === undefined) return;
     const changed =
-      key === undefined
-        ? undefined
-        : changedSince(key, next, MEASURED, FIGURE_JUMP);
+      key === undefined ? undefined : changedSince(key, next, MEASURED);
     /* A reading the key does not hold, such as the bodies, can arrive after the rest, and nothing else would fly the run it was missing for. */
     if (changed?.length === 0) {
       passedOver = false;

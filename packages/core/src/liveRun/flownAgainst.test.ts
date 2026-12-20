@@ -25,7 +25,7 @@ const withModel = (over: Record<string, unknown>) => ({
 });
 
 const changed = (now: Record<string, unknown>) =>
-  changedSince(flown, now, ["models"], 0.05);
+  changedSince(flown, now, ["models"]);
 
 describe("what changed since a run was flown", () => {
   it("is nothing for the same data", () => {
@@ -42,12 +42,11 @@ describe("what changed since a run was flown", () => {
     ).toEqual(["pending.1.predictedArrivalUt"]);
   });
 
-  it("passes over a measured figure within its share and names one past it, by the model's id", () => {
+  it("passes over a measured figure however far it moved, to and from nothing too", () => {
     expect(changed(withModel({ face: 2.6 }))).toEqual([]);
-    expect(changed(withModel({ face: 2.7 }))).toEqual(["models.supplies.face"]);
-    expect(changed(withModel({ rates: [0.25, 0.8] }))).toEqual([
-      "models.supplies.rates.1",
-    ]);
+    expect(changed(withModel({ face: 250.5 }))).toEqual([]);
+    expect(changed(withModel({ face: 0 }))).toEqual([]);
+    expect(changed(withModel({ rates: [0.25, 0.8] }))).toEqual([]);
   });
 
   it("names a measured count that moved by one however large it is", () => {
