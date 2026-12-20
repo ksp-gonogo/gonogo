@@ -44349,6 +44349,18 @@
         "note": "A gate situation can bound the climb rate from below"
       },
       {
+        "key": "sitrep-sdk . PredictionInterval",
+        "note": "New: how often a prediction process runs, for one that runs once every so often in place of all the time"
+      },
+      {
+        "key": "sitrep-sdk . PredictionInterval#lastUt?",
+        "note": "New: the game time of the last run before the flight, which the runs of a prediction process are counted from"
+      },
+      {
+        "key": "sitrep-sdk . PredictionInterval#seconds",
+        "note": "New: the seconds of game time between two runs of a prediction process"
+      },
+      {
         "key": "sitrep-sdk . PredictionModel",
         "note": "New: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
       },
@@ -44487,6 +44499,10 @@
       {
         "key": "sitrep-sdk . PredictionProcess#dumps?",
         "note": "New: the outputs of a prediction process that are thrown overboard and never hold it back"
+      },
+      {
+        "key": "sitrep-sdk . PredictionProcess#every?",
+        "note": "New: runs a prediction process once every so often, each run drawing what its rates give over the interval. Optional, so a process without it runs all the time as before"
       },
       {
         "key": "sitrep-sdk . PredictionProcess#factors?",
@@ -48145,6 +48161,18 @@
         "note": "A gate situation can bound the climb rate from below"
       },
       {
+        "key": "sitrep-sdk ./registry ~PredictionInterval",
+        "note": "Reached from getPredictionModels on /registry: new: how often a prediction process runs, for one that runs once every so often in place of all the time"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionInterval#lastUt?",
+        "note": "Reached from getPredictionModels on /registry: new: the game time of the last run before the flight, which the runs of a prediction process are counted from"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionInterval#seconds",
+        "note": "Reached from getPredictionModels on /registry: new: the seconds of game time between two runs of a prediction process"
+      },
+      {
         "key": "sitrep-sdk ./registry ~PredictionModel",
         "note": "Reached from getPredictionModels on /registry: new: a model an Uplink adds to the prediction of a flight from the editor, as plain data"
       },
@@ -48295,6 +48323,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionProcess#dumps?",
         "note": "New: the outputs of a prediction process that are thrown overboard and never hold it back"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionProcess#every?",
+        "note": "Reached from getPredictionModels on /registry: new: runs a prediction process once every so often, each run drawing what its rates give over the interval. Optional, so a process without it runs all the time as before"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionProcess#factors?",

@@ -665,6 +665,7 @@ export {
   type PredictionGap,
   type PredictionGate,
   type PredictionGateTerm,
+  type PredictionInterval,
   type PredictionModel,
   type PredictionModelDefinition,
   type PredictionModelTopics,

@@ -649,6 +649,22 @@ export interface PredictionFactor {
 export const PREDICTION_DATA_TO_SEND = "data.toSend";
 
 /**
+ * How often a recipe of a predicted flight runs, for one that runs once every
+ * `seconds` of game time in place of all the time, such as a crew member who
+ * eats a whole meal every few hours. Useful for predicting what such a recipe
+ * leaves in the craft's stores between one run and the next. Used by
+ * {@link PredictionProcess}.
+ *
+ * @category Prediction
+ */
+export interface PredictionInterval {
+  /** Seconds of game time from one run to the next. */
+  seconds: number;
+  /** The game time in seconds of the last run before the flight began. Absent counts from the start of the flight, so the first run is `seconds` after it. */
+  lastUt?: number;
+}
+
+/**
  * A recipe a part of the craft runs in a predicted flight, such as a life
  * support scrubber, a crew member's need for food or a fuel cell: each of
  * `inputs` it draws and each of `outputs` it makes, in units a second, while
@@ -739,6 +755,15 @@ export interface PredictionProcess {
    * wherever it runs.
    */
   notKnownWhile?: readonly PredictionFactor[];
+  /**
+   * Runs the recipe once every so often in place of all the time. At each run
+   * it draws and makes in one go what its rates give over the whole interval,
+   * at the share its switches, gate, factors and stores allow at that moment,
+   * and between runs it draws and makes nothing. A stretch of the flight
+   * predicted in steps longer than the interval takes the runs that fall in
+   * each step across that step. Absent runs the recipe all the time.
+   */
+  every?: PredictionInterval;
 }
 
 /**

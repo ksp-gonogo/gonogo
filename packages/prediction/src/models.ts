@@ -10,6 +10,7 @@ import type {
   PredictionGap,
   PredictionGate,
   PredictionGateTerm,
+  PredictionInterval,
   PredictionModel,
   PredictionPanel,
   PredictionProcess,
@@ -395,6 +396,11 @@ export class ModelRun {
   private readonly lastSeen = new Map<string, boolean | undefined>();
   private readonly changedAt = new Map<string, number>();
   private readonly processes: PredictionProcess[];
+  /* The game time the run starts at, and for each process that runs once every so often, how many runs it had made by the last step. */
+  private readonly startUt: number;
+  private readonly runsMade = new Map<PredictionProcess, number>();
+  /* What the processes that run once every so often make of each resource a second, less what they draw, taken as running all the time: worked by untilNextCondition. */
+  private readonly ratesInRuns = new Map<string, number>();
   private readonly rotations: Map<string, Quat>;
   /* The resources the models change, and the conditions that hold now with whether a part keeps control under each. */
   private readonly tracked: string[];
@@ -484,6 +490,7 @@ export class ModelRun {
     startUt = 0,
   ) {
     this.parts = parts;
+    this.startUt = startUt;
     this.settles = plan.flatMap((step, i) => {
       const next = plan.slice(i + 1).find((x) => x.kind !== SETTLE_STEP)?.id;
       const source = textOf(step, "source");
@@ -1038,7 +1045,7 @@ export class ModelRun {
       part[change.resource] = (part[change.resource] ?? 0) + units;
       byPart[s.partId] = part;
     }
-    this.executeProcesses(live, step, dt > 0 ? dt : 1, made, drawn, byPart);
+    this.executeProcesses(live, step, dt > 0 ? dt : 1, made, drawn, byPart, dt);
     this.carryUnknown(step, live);
     if (dt > 0)
       for (const resource of this.tracked) {
@@ -1607,6 +1614,12 @@ export class ModelRun {
    * seconds, in several passes so a process that waits on another's output gets
    * what is left to run. Adds what they draw and make, a second, to `drawn` and
    * `made`, and to `byPart` when given.
+   *
+   * With `ticked`, the seconds of a step that ends at `step.t`, a process that
+   * runs once every so often makes the runs that fall in the step, spread
+   * across it. Without it such a process is taken as running all the time, as
+   * a rate worked out away from a step is its average, and what it draws and
+   * makes is noted in `ratesInRuns` as well.
    */
   private executeProcesses(
     live: LiveCraft,
@@ -1615,6 +1628,7 @@ export class ModelRun {
     made: Amounts,
     drawn: Amounts,
     byPart?: Record<string, Record<string, number>>,
+    ticked?: number,
   ): void {
     const pool = (resource: string) =>
       live.amountOf(resource) +
@@ -1639,6 +1653,10 @@ export class ModelRun {
         if (p.factors)
           for (const f of p.factors) share *= this.factorShare(f, step);
       }
+      const every = intervalOf(p);
+      if (every && ticked !== undefined)
+        share *=
+          (this.runsDue(p, every, step.t, ticked) * every.seconds) / window;
       left[i] = share;
       if (!(share <= SHARE_EPSILON)) anyLeft = true;
     }
@@ -1675,11 +1693,17 @@ export class ModelRun {
           part = byPart[p.partId] ?? {};
           byPart[p.partId] = part;
         }
+        const inRuns =
+          ticked === undefined && intervalOf(p) ? this.ratesInRuns : undefined;
         for (const input of inputs) {
           const rate = input.rate * (input.perLink ? linked : 1);
           drawn.set(
             input.resource,
             (drawn.get(input.resource) ?? 0) + rate * share,
+          );
+          inRuns?.set(
+            input.resource,
+            (inRuns.get(input.resource) ?? 0) - rate * share,
           );
           if (part)
             part[input.resource] = (part[input.resource] ?? 0) - rate * share;
@@ -1689,6 +1713,10 @@ export class ModelRun {
             output.resource,
             (made.get(output.resource) ?? 0) + output.rate * share,
           );
+          inRuns?.set(
+            output.resource,
+            (inRuns.get(output.resource) ?? 0) + output.rate * share,
+          );
           if (part)
             part[output.resource] =
               (part[output.resource] ?? 0) + output.rate * share;
@@ -1696,6 +1724,52 @@ export class ModelRun {
       }
       if (!progressed) break;
     }
+  }
+
+  /** How many runs a process that runs once every so often has made by run second `t`, counted from its last run before the flight. */
+  private runsBy(every: PredictionInterval, t: number): number {
+    const since = t + this.startUt - (every.lastUt ?? this.startUt);
+    return Math.max(0, Math.floor(since / every.seconds));
+  }
+
+  /** The runs of a process that fall in the step of `dt` seconds ending at run second `t`. Each run is counted in one step only, however the steps' ends round. */
+  private runsDue(
+    p: PredictionProcess,
+    every: PredictionInterval,
+    t: number,
+    dt: number,
+  ): number {
+    const by = this.runsBy(every, t);
+    const before = this.runsMade.get(p) ?? this.runsBy(every, t - dt);
+    this.runsMade.set(p, by);
+    return Math.max(0, by - before);
+  }
+
+  /** Seconds from the step until a process that runs once every so often next draws or makes `resource`. Infinity when none does. */
+  private untilNextRun(
+    resource: string,
+    step: ModelStep,
+    live: LiveCraft,
+  ): number {
+    let soonest = Number.POSITIVE_INFINITY;
+    const recipes = this.recipesAt(step.biome);
+    for (let i = 0; i < this.processes.length; i++) {
+      const p = this.processes[i];
+      const every = intervalOf(p);
+      if (!every || !live.has(p.partId)) continue;
+      const { inputs, outputs } = recipes[i];
+      if (
+        !inputs.some((x) => x.resource === resource) &&
+        !outputs.some((x) => x.resource === resource)
+      )
+        continue;
+      const since = step.t + this.startUt - (every.lastUt ?? this.startUt);
+      soonest = Math.min(
+        soonest,
+        (this.runsBy(every, step.t) + 1) * every.seconds - since,
+      );
+    }
+    return soonest;
   }
 
   /**
@@ -2125,6 +2199,8 @@ export class ModelRun {
     const drawn = this.ratesDrawn;
     made.clear();
     drawn.clear();
+    const inRuns = this.ratesInRuns;
+    inRuns.clear();
     for (const r of this.rates) {
       if (!live.has(r.partId)) continue;
       const units = this.units(r, step, live);
@@ -2134,6 +2210,22 @@ export class ModelRun {
     this.executeProcesses(live, step, 1, made, drawn);
     const net = (resource: string) =>
       (made.get(resource) ?? 0) - (drawn.get(resource) ?? 0);
+    /*
+     * A resource moves at its average rate toward a level in `toGo` seconds.
+     * The part of that rate that comes in runs moves it only at a run, so
+     * before the next run it gets there no sooner than the rest of the rate
+     * takes it, and otherwise at that run.
+     */
+    const paced = (resource: string, toGo: number, rate: number): number => {
+      const runs = inRuns.get(resource) ?? 0;
+      if (toGo <= 0 || runs === 0 || runs > 0 !== rate > 0) return toGo;
+      const next = this.untilNextRun(resource, step, live);
+      if (toGo >= next) return toGo;
+      const steady = rate - runs;
+      return steady > 0 === rate > 0 && Math.abs(steady) > STORE_EDGE
+        ? Math.min(next, (toGo * rate) / steady)
+        : next;
+    };
     for (const c of this.conditions) {
       const began = this.since.get(c.id);
       if (
@@ -2147,17 +2239,18 @@ export class ModelRun {
       }
       if (this.active.has(c.id) || this.unknownSince.has(c.resource)) continue;
       const toGo = untilLevel(c, live.amountOf(c.resource), net(c.resource));
-      if (toGo !== undefined) soonest = Math.min(soonest, toGo);
+      if (toGo !== undefined)
+        soonest = Math.min(soonest, paced(c.resource, toGo, net(c.resource)));
     }
     for (const resource of this.tracked) {
       if (this.unknownSince.has(resource)) continue;
       const rate = net(resource);
       const amount = live.amountOf(resource);
       if (rate < -STORE_EDGE && amount > 0)
-        soonest = Math.min(soonest, amount / -rate);
+        soonest = Math.min(soonest, paced(resource, amount / -rate, rate));
       const room = live.capacityOf(resource) - amount;
       if (rate > STORE_EDGE && Number.isFinite(room) && room > 0)
-        soonest = Math.min(soonest, room / rate);
+        soonest = Math.min(soonest, paced(resource, room / rate, rate));
     }
     for (const { id, rule } of this.devices.selfStopping()) {
       const on = this.devices.state(id);
@@ -2338,6 +2431,11 @@ function untilLevel(
   if (c.atOrAbove !== undefined)
     return rate > 0 ? (c.atOrAbove - amount) / rate : undefined;
   return rate < 0 ? (amount - c.atOrBelow) / -rate : undefined;
+}
+
+/** How often a process runs, for one that runs once every so often. A process with no interval, or one that is not a length of time, runs all the time. */
+function intervalOf(p: PredictionProcess): PredictionInterval | undefined {
+  return p.every !== undefined && p.every.seconds > 0 ? p.every : undefined;
 }
 
 /** What a process draws and makes at a step, with the biome put in the keys that name it. */
