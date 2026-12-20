@@ -65,6 +65,11 @@ const ADVANCE_LABEL = {
   health: "health.advance",
 } as const satisfies Record<Exclude<SetupStep, "done">, CopyKey>;
 
+/** The steps the setup walks, in order. The one list every step's number and total are read from. */
+export function setupOrder(withRecommended: boolean): readonly SetupStep[] {
+  return withRecommended ? ORDER : ORDER.filter((s) => s !== "recommended");
+}
+
 export interface FirstRunSetupProps {
   /**
    * Called from the last step's Close button, so the host can close the modal
@@ -91,12 +96,17 @@ export function FirstRunSetup({
   initialStep = "welcome",
 }: Readonly<FirstRunSetupProps> = {}) {
   const [step, setStep] = useState<SetupStep>(initialStep);
-  // The recommended settings step is there while some setting is tagged for it, and stays while it is open.
   const hasRecommended = useHasSetupSettings();
-  const order =
-    hasRecommended || step === "recommended"
-      ? ORDER
-      : ORDER.filter((s) => s !== "recommended");
+  /*
+   * Once the recommended settings step has been offered it stays, so a lapse
+   * in the mod's settings report cannot take a step out from under the count
+   * or move the operator's place in it.
+   */
+  const [recommendedOffered, setRecommendedOffered] = useState(false);
+  if (hasRecommended && !recommendedOffered) setRecommendedOffered(true);
+  const order = setupOrder(
+    hasRecommended || recommendedOffered || step === "recommended",
+  );
   const index = order.indexOf(step);
   const saves = useRef(new Set<LeaveSave>());
   const [leaving, setLeaving] = useState(false);

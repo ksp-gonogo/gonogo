@@ -30,7 +30,10 @@ import {
 import { useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
-import { FirstRunSetup } from "../../src/firstRun/FirstRunSetup";
+import {
+  FirstRunSetup,
+  type SetupStep,
+} from "../../src/firstRun/FirstRunSetup";
 import { SettingsProvider } from "../../src/settings/SettingsContext";
 import { SettingsModal } from "../../src/settings/SettingsModal";
 import { SettingsService } from "../../src/settings/SettingsService";
@@ -98,7 +101,9 @@ interface Scene {
   /** Draw the station's floating button cluster instead of the settings modal. */
   fab?: boolean;
   /** Draw this first-run setup step instead of the settings modal. */
-  setup?: "recommended" | "delay";
+  setup?: SetupStep;
+  /** Published after `emit` has settled, for a topic that goes quiet once the setup is open. */
+  lapse?: Record<string, unknown>;
   /** The id of the theme this device has chosen, as Settings stores it. */
   theme?: string;
 }
@@ -249,6 +254,7 @@ async function renderScene(scene: Scene): Promise<void> {
     requestAnimationFrame(() => requestAnimationFrame(r)),
   );
   await emitSettings(scene.emit);
+  if (scene.lapse) await emitSettings(scene.lapse);
 }
 
 /**

@@ -375,7 +375,9 @@ interface Scene {
   /** Draw the floating button cluster instead of the settings. */
   fab?: "closed" | "open" | "chosen";
   /** Draw this first-run setup step instead of the settings. */
-  setup?: "recommended" | "delay";
+  setup?: string;
+  /** Published after `emit`, for a topic that goes quiet once the setup is open. */
+  lapse?: Record<string, unknown>;
 }
 
 /** The comms Uplink as `system.uplinks` lists it: compiled into the mod, with a host mod setting tagged for the setup. */
@@ -843,6 +845,31 @@ const SCENES: Scene[] = [
     connected: true,
     setup: "recommended",
   },
+  {
+    // The setup opened on the delay step after the mod's settings report lapsed: the count still holds the recommended step.
+    name: "setup-count-lapsed",
+    emit: {
+      "system.uplinks": COMMS_ROSTER,
+      "settings.comms": commsSettings({ value: "False" }),
+    },
+    lapse: { "system.uplinks": { uplinks: [] } },
+    pxW: 900,
+    pxH: 560,
+    connected: true,
+    setup: "delay",
+  },
+  {
+    // The same step with the settings present throughout.
+    name: "setup-count-welcome",
+    emit: {
+      "system.uplinks": COMMS_ROSTER,
+      "settings.comms": commsSettings({ value: "False" }),
+    },
+    pxW: 900,
+    pxH: 560,
+    connected: true,
+    setup: "welcome",
+  },
 ];
 
 /** The theme sheet whole, checked to be the tokens file. The border-box reset
@@ -969,6 +996,7 @@ async function main(): Promise<void> {
       phone,
       fab,
       setup,
+      lapse,
     } of SCENES) {
       if (phoneOnly !== (phone !== undefined)) continue;
       await page.evaluate(
@@ -990,6 +1018,7 @@ async function main(): Promise<void> {
           modal: phone !== undefined && fab === undefined,
           fab: fab !== undefined,
           setup,
+          lapse,
         },
       );
       if (clickTab !== undefined) {
