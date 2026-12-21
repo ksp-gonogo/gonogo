@@ -179,11 +179,22 @@ function BannerField({
  */
 function VesselField() {
   const active = useTelemetry("ksp.activeVessel");
+  const identity = useTelemetry("vessel.identity");
   const { inFlight } = useGameContext();
-  const known =
+  const activeName =
     active.state === "observed" || active.state === "held"
       ? active.value.name.trim()
       : "";
+  /*
+   * The game's statement is not delayed, so it goes empty the instant the
+   * craft is destroyed. The craft's own identity is delayed, and it names the
+   * craft until the view reaches the destruction.
+   */
+  const delayedName =
+    identity.state === "observed" || identity.state === "held"
+      ? identity.value.name.trim()
+      : "";
+  const known = activeName !== "" ? activeName : delayedName;
   if (known === "" && !inFlight) return null;
   return (
     <BannerField label="Vessel">

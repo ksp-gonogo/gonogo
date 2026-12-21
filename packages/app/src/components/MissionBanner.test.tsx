@@ -690,6 +690,45 @@ describe("MissionBanner signal delay", () => {
     });
   });
 
+  it("keeps the vessel's name until the delayed view reaches its destruction", async () => {
+    const fixture = setupDelayedStream();
+    render(
+      <fixture.Provider>
+        <MissionBanner />
+      </fixture.Provider>,
+    );
+    await fixture.flyAt(146);
+    fixture.emit(
+      "ksp.activeVessel",
+      { vesselId: "probe", name: "Mun Probe" },
+      KSC,
+      0,
+    );
+    // The craft's own samples carry its signal delay, so they reach the view a light-time late.
+    for (const validAt of [0, 292]) {
+      act(() => {
+        fixture.transport.emit(
+          "vessel.identity",
+          { vesselId: "probe", name: "Mun Probe" },
+          {
+            vantage: KSC,
+            validAt,
+            deliveredAt: validAt,
+            source: "vessel:probe",
+          },
+        );
+      });
+    }
+    await screen.findByText("Mun Probe");
+
+    // The game has no active vessel once the craft is destroyed, and says so with no delay.
+    fixture.emit("ksp.activeVessel", null, KSC, 1);
+
+    await settleFrames();
+    expect(screen.getByText("Mun Probe")).toBeInTheDocument();
+    expect(screen.queryByText("not known")).toBeNull();
+  });
+
   it("says disconnected when there is no path, never a zero or the held delay", async () => {
     const atDelay = unitMarkup(187.4);
     const fixture = setupDelayedStream();

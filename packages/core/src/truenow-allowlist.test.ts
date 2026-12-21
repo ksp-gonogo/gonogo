@@ -198,7 +198,10 @@ const ALLOWED_TRUENOW: Record<string, number> = {
   // Also ksp.activeVessel: the id, name and type of the vessel the game is
   // flying. A change of active vessel is a scene change every command centre
   // sees whatever the link to the new craft, and the payload carries no
-  // position, situation, distance or link state.
+  // position, situation, distance or link state. It is true-now, so it goes
+  // empty the moment the active craft is destroyed: a reader that shows
+  // anything about the craft itself, its name included, must fall back to a
+  // delayed Topic such as vessel.identity.
   // 6 explicit declarations.
   "mod/Gonogo.KSP/SystemUplink.cs": 6,
 
