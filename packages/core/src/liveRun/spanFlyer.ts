@@ -29,8 +29,7 @@ export interface SpanFlyWith {
   client: FlyWith["client"];
   paths: () => FlyWith["paths"];
   terrain?: () => FlyWith["terrain"];
-  /** The models a span of the craft with `parts` is flown with. */
-  models: (parts: HeardState["parts"]) => FlyWith["models"];
+  models: () => FlyWith["models"];
   aeroOf: FlyWith["aeroOf"];
   bodyPlaces: FlyWith["bodyPlaces"];
   /** True once spans are no longer wanted. */
@@ -117,7 +116,7 @@ export function spanFlyerOf(using: SpanFlyWith): SpanFlyer {
         client: using.client,
         paths: using.paths(),
         terrain: using.terrain?.(),
-        models: using.models(state.parts),
+        models: using.models(),
         aeroOf: using.aeroOf,
         bodyPlaces: using.bodyPlaces,
         stale: using.stopped,

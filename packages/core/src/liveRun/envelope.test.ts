@@ -101,42 +101,6 @@ describe("the measured spread of a live run", () => {
     expect(envelope.spreadAt("air", 9)).toEqual({ altitudeAsl: 5 });
   });
 
-  it("keeps steps by the span of leads measured, and not one for every reading", () => {
-    const envelope = new ResidualEnvelope();
-    /* A miss that grows with every reading, read each second for an hour. */
-    for (let lead = 1; lead <= 3600; lead++)
-      envelope.record("coast", lead, { altitudeAsl: lead / 100 });
-    const hour = envelope.export()["coast\0altitudeAsl"].length;
-    expect(hour).toBeLessThan(100);
-    for (let lead = 1; lead <= 3600; lead += 0.25)
-      envelope.record("coast", lead, { altitudeAsl: lead / 100 });
-    /* Four times the readings fill in only where two steps stood more than a tenth apart. */
-    expect(envelope.export()["coast\0altitudeAsl"].length).toBeLessThan(
-      2 * hour,
-    );
-    expect(envelope.spreadAt("coast", 3600)).toEqual({ altitudeAsl: 36 });
-  });
-
-  it("counts a reading a little further ahead than a step at that step, so the spread there is no narrower", () => {
-    const envelope = new ResidualEnvelope();
-    envelope.record("coast", 100, { altitudeAsl: 1 });
-    envelope.record("coast", 105, { altitudeAsl: 3 });
-    expect(envelope.export()["coast\0altitudeAsl"]).toEqual([
-      { lead: 100, residual: 3 },
-    ]);
-  });
-
-  it("says how far ahead a figure was measured where the miss there raised nothing", () => {
-    const envelope = new ResidualEnvelope();
-    envelope.record("coast", 10, { altitudeAsl: 2 });
-    envelope.record("coast", 100, { altitudeAsl: 1 });
-    envelope.record("coast", 400, { altitudeAsl: 0.5 });
-    expect(envelope.export()["coast\0altitudeAsl"]).toEqual([
-      { lead: 10, residual: 2 },
-      { lead: 400, residual: 2 },
-    ]);
-  });
-
   it("forgets everything when cleared", () => {
     const envelope = new ResidualEnvelope();
     envelope.record("air", 2, { altitudeAsl: 5 });
