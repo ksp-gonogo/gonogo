@@ -215,14 +215,13 @@ export async function flyFrom(
     further > worked.seconds ? { ...worked, seconds: further } : worked;
   /*
    * The engine samples a coast at most a minute apart and does not sample the
-   * moment a run is capped, so a run asked to reach a time is flown a sample's
-   * spacing past it and cut there: its last stretch is then drawn between two
-   * samples rather than held at the last one.
+   * moment a run is capped, so a run that ends at a time, and not at a command
+   * it cannot apply, is flown a sample's spacing past it and cut there: its
+   * last stretch is then drawn between two samples rather than held at the
+   * last one.
    */
   const pastAsked =
-    ask.until !== undefined && span.reason === reasons.timeAsked
-      ? COAST_SAMPLE_LIMIT
-      : 0;
+    hold.cap && span.reason === hold.cap.reason ? 0 : COAST_SAMPLE_LIMIT;
 
   const paths = using.paths;
   if (!paths) return none(reasons.noProvider);
@@ -395,14 +394,28 @@ export async function flyFrom(
     };
   };
   const give = (
-    run: PredictionRun,
+    flew: PredictionRun,
     cutAt?: { t: number; reason: string },
   ): FlownFrom => {
+    const past = pastAsked > 0 && flew.outcome.t > span.seconds;
     const cut =
       cutAt ??
-      (pastAsked > 0 && run.outcome.t > span.seconds
-        ? { t: span.seconds, reason: span.reason }
+      (past
+        ? {
+            t: span.seconds,
+            reason: span.reason,
+            ...(ask.until === undefined ? { forWantOfTime: true } : {}),
+          }
         : undefined);
+    /* Of the samples past the end of a run that ends for want of time, only the first is kept: the one its last stretch is drawn to. */
+    const drawnTo =
+      past && !cutAt && ask.until === undefined
+        ? flew.samples.findIndex((sample) => sample.t >= span.seconds)
+        : -1;
+    const run =
+      drawnTo < 0
+        ? flew
+        : { ...flew, samples: flew.samples.slice(0, drawnTo + 1) };
     return {
       made: {
         run,

@@ -3637,6 +3637,8 @@ export function watchModels(
   };
   /* A model that throws is left out and said once. */
   const failed = new Set<string>();
+  /** The registered model each built model came from, by the built model's own id, which need not be the one it is registered under. */
+  const builtFrom = new Map<string, string>();
   const build = (): PredictionModel[] =>
     getPredictionModels().flatMap((def) => {
       if (def.requires && topics.get(`${def.requires}.available`) !== true)
@@ -3647,7 +3649,10 @@ export function watchModels(
             def.deps.map((topic) => [topic, topics.get(topic)]),
           ) as never,
         );
-        if (model) return [model];
+        if (model) {
+          builtFrom.set(model.id, def.id);
+          return [model];
+        }
         /* A model whose Domain is here but none of whose Topics are published in this scene would be left out silently; it is named instead. Only an Uplink's model has a Domain to be here, and core's own models are left out without a word. */
         return def.requires !== undefined &&
           def.deps.length > 0 &&
@@ -3900,9 +3905,10 @@ export function watchModels(
       topics.set(topic, value);
       if (validAt !== undefined) times.set(topic, validAt);
     },
-    /** The game time of the newest reading a registered model's figures are built from, where any of its Topics has been heard with one. */
+    /** The game time of the newest reading the figures of a built model are built from, by the built model's id, where any Topic of the registered model it came from has been heard with one. */
     readAt: (id: string) => {
-      const def = getPredictionModels().find((d) => d.id === id);
+      const from = builtFrom.get(id) ?? id;
+      const def = getPredictionModels().find((d) => d.id === from);
       const heardAt = (def?.deps ?? []).flatMap((topic) => {
         const at = times.get(topic);
         return at === undefined ? [] : [at];

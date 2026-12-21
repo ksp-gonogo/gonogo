@@ -38,7 +38,12 @@ export interface RunMade {
   /** How many runs have been flown, this one included. */
   generation: number;
   /** Where the run stops being known although the simulation went on, and why. */
-  cut?: { t: number; reason: string };
+  cut?: {
+    t: number;
+    reason: string;
+    /** True where the run was flown past the time it was to end at only to be drawn up to it, so it ends there for want of time as an uncut run does. */
+    forWantOfTime?: boolean;
+  };
   /** The target's place at each sample, or why the run states none for a target that is set. Absent with no target. */
   target?: TargetColumns | { notKnown: string };
   /** The system's turn of the run's axes into the game's non-rotating ones, where the run has one. */
@@ -309,11 +314,11 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
   const span = made.cut ? Math.min(run.outcome.t, made.cut.t) : run.outcome.t;
   const outcome = outcomeOf(made, span);
   const events = eventsOf(made, span);
-  const terminal =
-    made.cut !== undefined ||
-    !made.spanBound ||
-    run.outcome.kind === "impact" ||
-    run.error !== undefined;
+  const terminal = made.cut
+    ? !made.cut.forWantOfTime
+    : !made.spanBound ||
+      run.outcome.kind === "impact" ||
+      run.error !== undefined;
   const endReason = made.cut
     ? made.cut.reason
     : run.error

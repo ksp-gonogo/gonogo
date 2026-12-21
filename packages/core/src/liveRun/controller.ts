@@ -74,7 +74,7 @@ import {
 import { changedSince } from "./flownAgainst";
 import { flyFrom } from "./flyFrom";
 import { labData } from "./labModel";
-import { excusedAtMost, PHYSICS_STEP } from "./mistimed";
+import { excusedAtMost, MISTIMED_AT_MOST, PHYSICS_STEP } from "./mistimed";
 import { delayWords, noteDelayReason } from "./reasons";
 import {
   type LiveRunFlown,
@@ -229,6 +229,7 @@ const LEAST_MISS: Residuals = {
 const STORE_WITHIN = 0.005;
 
 /** How many readings of a store are kept to tell its rate from. */
+/* A bound on what is kept for each store, and no figure of the physics: the list is thinned by half when full and keeps its first and last reading, so it always spans everything read and this number sets only how finely the readings between are kept. */
 const RATE_READINGS = 32;
 
 /**
@@ -287,9 +288,6 @@ const POINTING_WITHIN = 1;
 /** The name a store of the craft's own is measured under, beside the figures of its flight. */
 const storeFigure = (name: string) => `stores.${name}`;
 
-/** The name a store's distance from the run's own path is judged under. */
-const pathFigure = (name: string) => `paths.${name}`;
-
 /**
  * The least miss of the craft's place on its orbit that flies the run again,
  * in metres along the orbit, for a craft the ground holds. A craft in flight
@@ -298,6 +296,7 @@ const pathFigure = (name: string) => `paths.${name}`;
  * the orbit it works out from the craft's own motion one step before the
  * place it took the orbit from.
  */
+/* A metre is chosen as the grain a place on the ground is read at: the game's own readings of a craft at rest move by less from one to the next. */
 const LEAST_PLACE_MISS = 1;
 
 /** The fields of what a run is flown against that hold what an Uplink, an aero model or the craft's own charge model measured. A figure there that is not a whole number is a reading, and the run is flown again for it only once a reading leaves what the run foretold. */
@@ -307,6 +306,7 @@ const MEASURED = ["models", "stock", "aero"];
 const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
 
 /** The most orbit readings an empty run waits before it is flown again. */
+/* Chosen, as the price of noticing a reason that goes away with no change in what the run is flown against, such as a provider that starts to answer: at about one orbit reading a second the run is flown again within about a minute, for no more than one flight in 64 readings. */
 const EMPTY_RETRY_MOST = 64;
 
 /** The most changed fields one flight's log entry names. */
@@ -742,6 +742,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     because: string,
     outside?: Missed,
     changed?: readonly string[],
+    ended?: string,
   ) => {
     if (!isRead()) {
       owed = { because, ...(outside ? { outside } : {}) };
@@ -766,6 +767,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       baseUt: heard.orbitAt,
       inAir,
       ...(changed ? { changed: changed.slice(0, CHANGES_LOGGED) } : {}),
+      ...(ended === undefined ? {} : { ended }),
       ...(outside
         ? {
             leadSeconds: outside.lead,
@@ -837,7 +839,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ...(heard.target ? { target: heard.target } : {}),
         ...(heard.targetAt !== undefined ? { targetAt: heard.targetAt } : {}),
       },
-      /* Readings further apart than a run's own span, as under time warp, are met by a run that reaches past the next two. */
+      /* Readings further apart than a run's own span, as under time warp, are met by a run that reaches past the next two: the next reading is the first the run can be compared at, and a run flown from it lands before the one after. */
       orbitEvery === undefined ? {} : { reaching: base + 2 * orbitEvery },
       {
         client: context.client,
@@ -872,6 +874,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const given = liveRunOf(made);
     publish(given);
     landed += 1;
+    landsIn = Math.max(0, newest - base);
     standing = { made, input, paths, seconds };
 
     carried = {
@@ -945,19 +948,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
     );
   };
 
-  /**
-   * Whether the run that stands gives a store a range at a game time: a least
-   * and a most that lie apart there.
-   */
-  const rangedAt = (name: string, at: number) => {
-    const run = current;
-    if (!run || carried?.run !== run || !carried.ends) return false;
-    const into = at - run.startUt;
-    const least = storeAtColumns(carried.ends.least, into, name);
-    const most = storeAtColumns(carried.ends.most, into, name);
-    return least !== undefined && most !== undefined && most > least;
-  };
-
   /** What had been measured when the run that stands began, which its readings are judged against, with the misses that lay outside it during the run before, and the game time the run that stands began at. */
   let known:
     | { landed: number; startUt: number; steps: Steps; missed: Steps }
@@ -1012,6 +1002,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ? Math.log(last.residual / half.residual) /
           Math.log(last.lead / half.lead)
         : 1;
+    /* The square is the most a miss grows by under a force the run leaves out that holds steady, which moves the craft by half the force's acceleration times the square of the time. A measured growth above it is scatter between two steps. */
     return last.residual * (lead / last.lead) ** Math.min(2, Math.max(1, grew));
   };
 
@@ -1038,6 +1029,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     regime: string,
     least: Residuals = LEAST_MISS,
     held = false,
+    movedBetween?: (at: number, then: number) => Residuals,
   ) => {
     const run = current;
     if (!run || run.notKnown !== undefined || validAt === undefined)
@@ -1089,7 +1081,24 @@ export function startLiveRun(context: LiveRunContext): () => void {
       return found;
     };
     const unsure: Residuals = run.unsureAt?.(validAt) ?? {};
-    const most = excusedAtMost(run, validAt, regime, physicsStep());
+    /* A figure that is not of the craft's own flight is excused as the craft's are: no further than the run's own figure moves in the time a run may mistime the craft by, before the reading or after it. */
+    const moved: Partial<Record<Figure, number>> = {};
+    for (const then of [
+      validAt - MISTIMED_AT_MOST,
+      validAt + MISTIMED_AT_MOST,
+    ]) {
+      if (!movedBetween || then < run.startUt || then > run.endUt) continue;
+      const by = movedBetween(validAt, then);
+      for (const figure of Object.keys(by) as Figure[]) {
+        const far = by[figure];
+        if (far === undefined || !Number.isFinite(far)) continue;
+        moved[figure] = Math.max(moved[figure] ?? 0, far);
+      }
+    }
+    const most = {
+      ...moved,
+      ...excusedAtMost(run, validAt, regime, physicsStep()),
+    };
     const before = spreadOf(known.missed, regime, lead) ?? {};
     const figures: Outside[] = [];
     const inside: Partial<Record<Figure, number>> = {};
@@ -1632,28 +1641,34 @@ export function startLiveRun(context: LiveRunContext): () => void {
   };
 
   /**
-   * The stores a reading of the craft's parts has outside the run that
-   * stands, by name: `off` the run, outside every path it gives the store,
-   * and `astray`, inside its range but off its own path and running steadily
-   * at another rate than it. A store is judged as the craft's other figures
-   * are: its reading is outside where it lies further from the run than a run
-   * was known to lie at that lead, by more than {@link STORE_WITHIN} of its
-   * capacity, and a miss the run before had by that lead too is the run's
-   * own and is noted. A store the run gives a range, a least and a
-   * most that lie apart, is one the models say may lie anywhere between
-   * them, and is not looked for at another rate while it does.
+   * The stores a reading of the craft's parts has off the run that stands,
+   * outside every path it gives the store, by name. A store is judged as the
+   * craft's other figures are: its reading is outside where it lies further
+   * from the run than a run was known to lie at that lead, by more than
+   * {@link STORE_WITHIN} of its capacity, and a miss the run before had by
+   * that lead too is the run's own and is noted. A store the run gives a
+   * range, a least and a most that lie apart, is one the models say may lie
+   * anywhere between them, so its distance from the run's own path there is
+   * no miss.
    */
   const storesMissed = (parts: VesselParts, validAt: number | undefined) => {
     const run = current;
-    const none = { off: [], astray: [] };
-    if (!run || carried?.run !== run || validAt === undefined) return none;
-    if (validAt <= run.startUt) return none;
+    if (!run || carried?.run !== run || validAt === undefined) return [];
+    if (validAt <= run.startUt) return [];
     const held = carriedBy(parts);
     const read = carried.names.flatMap((name) => {
       const store = held.get(name);
       return store === undefined ? [] : [{ name, ...store }];
     });
-    if (read.length === 0) return none;
+    if (read.length === 0) return [];
+    /*
+     * A store is given no most its miss may be excused by, as the craft's
+     * other figures are. A store the game moves at another rate than the run
+     * is flown at the rate read by the next run, which removes the miss, so a
+     * miss the next run has again by the same lead is of a rate that itself
+     * varies, as a draw that swings about the model's own does: the store
+     * comes back, and the miss is how far the run is known to lie from it.
+     */
     const missed = measure(
       validAt,
       (_, at) => {
@@ -1661,9 +1676,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
         for (const { name, amount } of read) {
           const outside = outsideRun(name, amount, at);
           if (outside !== undefined) out[storeFigure(name)] = outside;
-          const flown = run.storeAt?.(at, name);
-          if (flown !== undefined)
-            out[pathFigure(name)] = Math.abs(amount - flown);
         }
         return out as Residuals;
       },
@@ -1673,29 +1685,17 @@ export function startLiveRun(context: LiveRunContext): () => void {
         AT_REST.has(Number(heard.identity?.situation)),
       ),
       Object.fromEntries(
-        read.flatMap(({ name, capacity }) => [
-          [storeFigure(name), capacity * STORE_WITHIN],
-          [pathFigure(name), capacity * STORE_WITHIN],
+        read.map(({ name, capacity }) => [
+          storeFigure(name),
+          capacity * STORE_WITHIN,
         ]),
       ) as Residuals,
       true,
     );
     const outside = new Set<string>(missed?.figures.map((o) => o.figure));
-    const off = read.flatMap(({ name }) =>
+    return read.flatMap(({ name }) =>
       outside.has(storeFigure(name)) ? [name] : [],
     );
-    /* None is looked for at another rate while one is off the run. */
-    if (off.length > 0) return { off, astray: [] };
-    return {
-      off,
-      astray: read.flatMap(({ name, capacity }) =>
-        outside.has(pathFigure(name)) &&
-        !rangedAt(name, validAt) &&
-        rateOff(name, capacity, capacity * STORE_WITHIN) !== undefined
-          ? [name]
-          : [],
-      ),
-    };
   };
 
   /** The last payload heard of each Topic a model publishes a field of. */
@@ -1787,6 +1787,18 @@ export function startLiveRun(context: LiveRunContext): () => void {
         return out as Residuals;
       },
       regime,
+      LEAST_MISS,
+      false,
+      (at, then) => {
+        const out: Record<string, number> = {};
+        for (const { figure, store } of places) {
+          const here = current?.storeAt?.(at, store);
+          const there = current?.storeAt?.(then, store);
+          if (here === undefined || there === undefined) continue;
+          out[figure] = Math.max(out[figure] ?? 0, Math.abs(here - there));
+        }
+        return out as Residuals;
+      },
     );
     const run = current;
     if (!run || carried?.run !== run || validAt <= run.startUt) return;
@@ -1818,6 +1830,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * did, and the wait starts over with a run that ends for another reason or
    * for want of time.
    */
+  /** The game time that passed between the reading the last run was flown from and its landing. */
+  let landsIn = 0;
   let emptyWhy: string | undefined;
   let emptyWait = 1;
   let emptyHeard = 0;
@@ -1825,7 +1839,34 @@ export function startLiveRun(context: LiveRunContext): () => void {
     if (inAir > 0) return;
     const ended = current?.terminal === true;
     if (!ended) emptyWhy = undefined;
-    if (!current || at === undefined || at <= current.endUt) return;
+    if (!current || at === undefined) return;
+    if (!ended && at <= current.endUt) {
+      /*
+       * A run that ends for want of time while the craft is still on it is
+       * flown again while it still reaches the readings, so no reading is
+       * left with no run ahead of it. The next reading comes one spacing on,
+       * and a flight from this one lands as long after as the last one did.
+       * That time is counted in the readings heard by then, so it is up to
+       * one spacing longer than counted, and a run that ends sooner than
+       * two spacings and the counted time together might have ended before
+       * a flight from the next reading landed. The second spacing also
+       * reaches a reading that comes up to twice as late as the last one,
+       * as while time warp speeds up. A run no longer than that is left to
+       * end, since flying it from here would only be asked again at the
+       * next reading. A craft last read outside the run is not on it, and
+       * what its next reading shows is what flies it.
+       */
+      const lead = 2 * (orbitEvery ?? 0) + landsIn;
+      const onRun = ![...lastRead.values()].some((read) => read.outside);
+      if (
+        onRun &&
+        at + lead > current.endUt &&
+        current.endUt - current.startUt > lead
+      )
+        void fly("the run nears its end");
+      return;
+    }
+    if (at <= current.endUt) return;
     if (!ended) {
       void fly("a reading after the run's end");
       return;
@@ -1844,6 +1885,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
       current.startUt === current.endUt
         ? "empty run"
         : "a reading after the run's end",
+      undefined,
+      undefined,
+      why,
     );
   };
 
@@ -2028,7 +2072,27 @@ export function startLiveRun(context: LiveRunContext): () => void {
       }
       /* The warp rate changes how readings are judged and nothing a run is flown against. */
       if (field === "warp") {
-        clockStepMost = Math.max(clockStepMost, clockStep());
+        const step = clockStep();
+        if (step >= clockStepMost) {
+          clockStepMost = step;
+          return;
+        }
+        /*
+         * The clock steps more finely than it has since the figures were
+         * read. Where they still read as they did, to the coarsest step
+         * taken, they are read again from now, so a time the game moves from
+         * here on is placed as finely as the clock now steps. Where they do
+         * not, the next reading flies the run for it.
+         */
+        const next = keyOf();
+        if (
+          key !== undefined &&
+          next !== undefined &&
+          changedSince(key, next, MEASURED, clockStepMost).length === 0
+        ) {
+          key = next;
+          clockStepMost = step;
+        }
         return;
       }
 
@@ -2061,18 +2125,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
       }
       if (field === "parts" && heard.parts) {
         if (validAt !== undefined) noteStores(heard.parts, validAt);
-        const { off, astray } = storesMissed(heard.parts, validAt);
+        const off = storesMissed(heard.parts, validAt);
         if (off.length > 0)
           want(
             "a stored amount off the run",
             undefined,
             off.map((name) => `stores.${name}`),
-          );
-        if (astray.length > 0)
-          want(
-            "a stored amount at another rate than the run",
-            undefined,
-            astray.map((name) => `stores.${name}`),
           );
       }
       if (field === "target" && heard.target) {
@@ -2119,6 +2177,24 @@ export function startLiveRun(context: LiveRunContext): () => void {
               };
             },
             regime,
+            LEAST_MISS,
+            false,
+            (at, then) => {
+              const here = current?.targetAt?.(at);
+              const there = current?.targetAt?.(then);
+              if (!here || !there || here.id !== id || there.id !== id)
+                return {};
+              return {
+                orbitRelativePosition: miss(
+                  here.orbitRelativePosition,
+                  there.orbitRelativePosition,
+                ),
+                orbitRelativeVelocity: miss(
+                  here.orbitRelativeVelocity,
+                  there.orbitRelativeVelocity,
+                ),
+              };
+            },
           );
           if (missed) want("target reading outside the spread", missed);
         }
@@ -2146,6 +2222,20 @@ export function startLiveRun(context: LiveRunContext): () => void {
               return furthest === undefined ? {} : { labData: furthest };
             },
             regime,
+            LEAST_MISS,
+            false,
+            (at, then) => {
+              /* Of the labs the run drains, the one whose data moves furthest. */
+              let furthest: number | undefined;
+              for (const lab of labs) {
+                if (lab.partId == null) continue;
+                const here = current?.storeAt?.(at, labData(lab.partId));
+                const there = current?.storeAt?.(then, labData(lab.partId));
+                if (here === undefined || there === undefined) continue;
+                furthest = Math.max(furthest ?? 0, Math.abs(here - there));
+              }
+              return furthest === undefined ? {} : { labData: furthest };
+            },
           );
           if (missed) want("lab reading outside the spread", missed);
         }

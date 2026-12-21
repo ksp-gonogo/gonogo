@@ -42,6 +42,7 @@ export const FIGURE_UNITS: Readonly<Record<(typeof FIGURES)[number], string>> =
 export type Residuals = Readonly<Partial<Record<Figure, number>>>;
 
 /** How much further ahead than the step before it a reading is measured before it is kept as a step of its own, as a share of that step's lead. */
+/* A choice of size, not of physics: each step kept is a tenth further ahead than the last, so an hour measured from one second ahead keeps under ninety steps a figure, which go to every screen with each run. Between two steps the miss is read along the line that joins them, so a coarser share would flatten a miss that grows faster than in proportion. */
 const STEP_APART = 0.1;
 
 /**

@@ -8,6 +8,7 @@ import { placeOn, placesApart } from "./runOf";
  * figure moves by in this time, so a run that has drifted that far is flown
  * again however slowly it got there.
  */
+/* Nothing in the game's physics gives this figure. It is the grain a forecast's times are read at: a run within a second of the craft gives every event the time a run flown again would, to the second. */
 export const MISTIMED_AT_MOST = 1;
 
 /** The seconds of game time between two steps of the game's physics at normal speed. */
