@@ -1,7 +1,8 @@
-import { readingSource } from "@ksp-gonogo/sitrep-sdk";
+import { readingSource, value } from "@ksp-gonogo/sitrep-sdk";
 import { overlayCovers } from "@ksp-gonogo/sitrep-sdk/spine";
 import { describe, expect, it, vi } from "vitest";
 import { stripEpochs } from "./full-history-replay";
+import { solveSelfOrbit } from "./index";
 import {
   applyLayerDelta,
   buildModeLayer,
@@ -647,5 +648,117 @@ describe("the live world a layer borrows", () => {
     ).length;
     parse.mockRestore();
     expect(reads).toBe(1);
+  });
+});
+
+describe("a mode's store when one Topic's frames end before another's", () => {
+  it("reads the earlier Topic as observed between and after its samples", () => {
+    const samples = [
+      ...[1000, 1001, 1002].map((validAt) => ({
+        topic: "vessel.orbit",
+        validAt,
+        payload: orbit(700_000),
+      })),
+      ...[1000, 5000].map((validAt) => ({
+        topic: "comms.link",
+        validAt,
+        payload: {
+          connected: true,
+          routeHome: null,
+          meta: { source: "vessel:a" },
+        },
+      })),
+    ];
+    const built = modeFrames("planning", samples);
+    if (!("frames" in built)) throw new Error(built.refused);
+    const overlay = buildModeLayer({
+      mode: "planning",
+      entry: 1,
+      modelled: true,
+      frames: built.frames,
+    });
+    if (!overlay) throw new Error("a layer with samples built no store");
+    const states = [1001.5, 3000].map((ut) => {
+      overlay.store.clock.scrubTo(ut);
+      overlay.store.beginFrame();
+      return overlay.store.sampleReading<unknown>("vessel.orbit").state;
+    });
+    expect(states).toEqual(["observed", "observed"]);
+  });
+
+  it("lets the orbit be solved from the layer's own elements at those moments", () => {
+    const built = modeFrames("planning", [
+      ...[1000, 1001, 1002].map((validAt) => ({
+        topic: "vessel.orbit",
+        validAt,
+        payload: { ...orbit(700_000), timeToAp: 100, timeToPe: 200 },
+      })),
+      {
+        topic: "comms.link",
+        validAt: 5000,
+        payload: {
+          connected: true,
+          routeHome: null,
+          meta: { source: "vessel:a" },
+        },
+      },
+    ]);
+    if (!("frames" in built)) throw new Error(built.refused);
+    const overlay = buildModeLayer({
+      mode: "planning",
+      entry: 1,
+      modelled: true,
+      frames: built.frames,
+    });
+    if (!overlay) throw new Error("a layer with samples built no store");
+    overlay.store.clock.scrubTo(1500);
+    overlay.store.beginFrame();
+    const reading =
+      overlay.store.sampleReading<ReturnType<typeof orbit>>("vessel.orbit");
+    if (reading.state !== "observed") throw new Error(`was ${reading.state}`);
+    const solve = solveSelfOrbit(
+      reading.value as never,
+      reading.reckoning,
+      { bodies: [{ index: 1, radius: 600_000 }] } as never,
+      value("ut", 1500),
+      value("ut", 1500),
+    );
+    expect(solve).not.toBeNull();
+  });
+
+  it("still reads a Topic with no stated reach as held once the cursor is past its last frame", () => {
+    const link = (validAt: number) => ({
+      topic: "comms.link",
+      validAt,
+      payload: {
+        connected: true,
+        routeHome: null,
+        meta: { source: "vessel:a" },
+      },
+    });
+    const built = modeFrames("planning", [
+      link(1000),
+      link(1001),
+      link(1002),
+      {
+        topic: "vessel.orbit",
+        validAt: 5000,
+        payload: orbit(700_000),
+      },
+    ]);
+    if (!("frames" in built)) throw new Error(built.refused);
+    const overlay = buildModeLayer({
+      mode: "planning",
+      entry: 1,
+      modelled: true,
+      frames: built.frames,
+    });
+    if (!overlay) throw new Error("a layer with samples built no store");
+    const states = [1001.5, 3000].map((ut) => {
+      overlay.store.clock.scrubTo(ut);
+      overlay.store.beginFrame();
+      return overlay.store.sampleReading<unknown>("comms.link").state;
+    });
+    expect(states).toEqual(["observed", "held"]);
   });
 });

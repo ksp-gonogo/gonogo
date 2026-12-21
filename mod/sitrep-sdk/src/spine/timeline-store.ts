@@ -4423,6 +4423,27 @@ export class TimelineStore {
     if (this.predatesLossOfLink(topic, point.validAt, token)) {
       return "last-before-blackout";
     }
+    /*
+     * A mode's store is filled whole and read at a cursor, so a Topic is
+     * overdue only where the cursor is past that Topic's own last frame. The
+     * clock's edge there is the newest sample of any Topic, and measuring
+     * against it would read a Topic whose frames end sooner as held at every
+     * cursor position. A Topic whose last frame states an unbounded reach, as
+     * an analytic orbit does, is still true past that frame.
+     */
+    if (this.options.mode !== undefined) {
+      const horizon = (point.payload as { horizon?: { kind?: unknown } })
+        ?.horizon;
+      if (horizon?.kind === 1) return "live";
+      return this.heartbeats.isOverdue(
+        topic,
+        this.viewUtFor(token, this.laneForTopic(topic)),
+        this.clock.confidence(),
+        this.keyframeFloorGapUt(token),
+      )
+        ? "held"
+        : "live";
+    }
     return this.heartbeats.isOverdue(
       topic,
       this.clock.certaintyHorizonUt(),
