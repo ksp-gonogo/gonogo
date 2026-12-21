@@ -21,6 +21,22 @@ describe("CommitLayer", () => {
     expect(screen.getByText("SUICIDE BURN")).toBeInTheDocument();
   });
 
+  it.each([
+    ["overdue", "OVERDUE", true],
+    ["overdue", "OVERDUE", false],
+    ["lost", "PRESUMED LOST", true],
+    ["lost", "PRESUMED LOST", false],
+  ] as const)("lets the time of the last contact move under the headline for a craft %s (%s, engine %s)", (phase, words, engine) => {
+    render(
+      <CommitLayer
+        {...live}
+        engine={engine}
+        contactLoss={{ phase, sinceUt: value("ut", 500_000) }}
+      />,
+    );
+    expect(screen.getByText(words)).toHaveStyle({ flexWrap: "wrap" });
+  });
+
   describe("a craft not descending yet whose orbit meets the surface", () => {
     it("heads the block with the time to impact, not the absence of a prediction", () => {
       render(

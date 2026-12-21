@@ -261,7 +261,10 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
         ) : props.landed ? (
           <Readout tone="go">LANDED</Readout>
         ) : props.contactLoss ? (
-          <Readout tone={props.contactLoss.phase === "lost" ? "nogo" : "warn"}>
+          <Readout
+            tone={props.contactLoss.phase === "lost" ? "nogo" : "warn"}
+            style={CAPTION_UNDER}
+          >
             {props.contactLoss.phase === "lost" ? "PRESUMED LOST" : "OVERDUE"}
             <ReadoutCaption>
               {lostContactCaption(props.contactLoss)}
@@ -321,7 +324,10 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
     >
       {/* Two rows in every state, so a change of state never adds or takes away a row; in a tile too narrow for a row's words they wrap rather than being cut off. */}
       <RowsOrLine inline={props.inline}>
-        <Readout tone={heroTone}>
+        <Readout
+          tone={heroTone}
+          style={props.contactLoss ? CAPTION_UNDER : undefined}
+        >
           {heroValue}
           {heroCaption && (
             <ReadoutCaption
