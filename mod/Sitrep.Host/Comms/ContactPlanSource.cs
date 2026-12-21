@@ -732,6 +732,7 @@ namespace Sitrep.Host.Comms
                 _streams.OnAddressedSubscribed(topic, centre => asked.Add(centre));
             }
             _hearing = new CentreHearing(_craftHost, plans == null ? (Action<string, string>?)null : plans.NoteHeard);
+            (host as ICraftEdgeHost)?.SetCraftEdges(Edges);
             host.AddVantageCommandHandler<TrackingStationDismissArgs, CommandResult>(DismissCommand, Dismiss);
             _craftHost.OnTimelineReset(() =>
             {
@@ -1045,6 +1046,9 @@ namespace Sitrep.Host.Comms
         /// <summary>What each centre knows of where each craft is, for the <c>craftKnowledge</c> capability. Any thread.</summary>
         public CraftKnowledgeBoard Knowledge { get; } = new CraftKnowledgeBoard();
 
+        /// <summary>The newest instant of each craft's telemetry to have reached each centre, for the <c>craftEdges</c> capability. Any thread.</summary>
+        public CraftEdges Edges { get; } = new CraftEdges();
+
         /// <summary>The home centre's judgement of the craft as it has reached <paramref name="centre"/>. Courier thread only.</summary>
         internal HomeVerdict? VerdictHeardAt(string centre, string nodeId) => _hearing?.VerdictAt(centre, nodeId);
 
@@ -1261,6 +1265,13 @@ namespace Sitrep.Host.Comms
                 _lastRead[state.Id] = state;
             }
             _listeningAtLook = listening;
+            foreach (var centre in listening)
+            {
+                foreach (var state in _hearing.SaidAt(centre))
+                {
+                    Edges.Heard(centre, CraftStateRecorder.GuidOf(state.Id), state.CapturedUt);
+                }
+            }
             CourierSteps.Mark("knowledge board");
             using (PerfTelemetry.Time("courier.knowledgeBoard"))
             {

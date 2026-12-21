@@ -219,6 +219,20 @@ namespace Sitrep.Host.IntegrationTests
                     + "refreshed from the frame loop, not from a capture a subscription could skip. "
                     + "An Uplink registering a provider makes this line stale and fails."),
             new Entry(
+                "craftEdges",
+                "Gonogo.KSP/ContactPlanUplink.cs",
+                FedByGatedCapture: false,
+                Excuse: Excuse.NoUplinkProvider,
+                WhyNoBehaviouralCase: "No Uplink registers a provider: core ships the only one, as "
+                    + "the capability's Vanilla, because how far a craft's telemetry has reached "
+                    + "each command centre is the courier's own record of the delays it delivers "
+                    + "under rather than a model a mod could hold a rival opinion about. No gated "
+                    + "capture feeds it: each edge advances on the courier's own tick from the "
+                    + "delay ledger and the link state, whatever is subscribed, and its starting "
+                    + "value comes from the contact plan's look at the game, which is an UNGATED "
+                    + "sampled source. An Uplink registering a provider makes this line stale and "
+                    + "fails."),
+            new Entry(
                 "lensSites",
                 "Gonogo.KSP/CommandCentres/CommandCentreDelayUplink.cs",
                 FedByGatedCapture: false,
