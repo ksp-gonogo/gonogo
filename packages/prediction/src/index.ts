@@ -68,7 +68,7 @@ export {
 } from "./ground";
 export * from "./lambert";
 export { type Quat, quatFromAxes, rotate, type Vec3 } from "./math";
-export { settlesPropellant } from "./models";
+export { levelStoreOf, settlesPropellant } from "./models";
 export {
   ACTION_GROUP_KIND,
   ACTION_GROUP_READINGS,

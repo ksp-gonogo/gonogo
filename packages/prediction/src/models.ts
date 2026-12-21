@@ -358,6 +358,8 @@ export class ModelRun {
   private readonly environment: PredictionEnvironment | undefined;
   private readonly panelFlux: PredictionModel["panelFlux"];
   private readonly stores: NonNullable<PredictionModel["stores"]>;
+  /** The conditions a step has looked at. */
+  private readonly met = new Set<string>();
   /* Devices that draw while they change state, each with the state it was last seen in and when it last changed. */
   private readonly changers: PredictionSwitch[];
   /* The gate each gated rate and process runs under, from its own model's gates; a gate the model does not declare is taken as not known. */
@@ -514,7 +516,17 @@ export class ModelRun {
     const inForce = modelsInForce(models);
     this.environment = inForce.find((m) => m.environment)?.environment;
     this.panelFlux = inForce.find((m) => m.panelFlux)?.panelFlux;
-    this.stores = inForce.flatMap((m) => m.stores ?? []);
+    /* A consequence that builds and names no store of its model is given one of its own, sized to the arrival, so that the run holds its level at every sample as it holds any other store. */
+    this.stores = [
+      ...inForce.flatMap((m) => m.stores ?? []),
+      ...inForce.flatMap((m) =>
+        (m.conditions ?? []).flatMap((c) =>
+          builds(c) && c.followedBy?.store === undefined
+            ? [{ resource: levelStoreOf(c.id), capacity: 1 }]
+            : [],
+        ),
+      ),
+    ];
     this.storeNames = new Set(this.stores.map((st) => st.resource));
     this.names = {
       ...Object.fromEntries(
@@ -1096,7 +1108,16 @@ export class ModelRun {
       else this.kept.delete(c.id);
       const began = this.since.get(c.id);
       const building = builds(c);
-      if (building) this.build(live, c, step, dt);
+      /* Whether the condition held over the time up to a step is what the step before found. The first step has none before it, so what it finds itself stands for that time, and a level the flight begins with is not lost to a condition that was never yet looked at. */
+      if (building)
+        this.build(
+          live,
+          c,
+          step,
+          dt,
+          this.met.has(c.id) ? this.active.has(c.id) : holds,
+        );
+      this.met.add(c.id);
       if (
         !building &&
         c.followedBy &&
@@ -1264,6 +1285,7 @@ export class ModelRun {
     c: PredictionCondition,
     step: ModelStep,
     dt: number,
+    held: boolean,
   ): void {
     const after = c.followedBy;
     if (
@@ -1272,7 +1294,6 @@ export class ModelRun {
       (this.consequent.has(c.id) && !this.arrival.has(c.id))
     )
       return;
-    const held = this.active.has(c.id);
     const factors = after.scaledBy ?? [];
     const readable =
       (step.temperature !== undefined ||
@@ -1300,11 +1321,8 @@ export class ModelRun {
     );
     this.built.set(c.id, early.value);
     /* The level is written as a share of the store's capacity, so a store sized to the arrival holds the amount that has built. */
-    if (after.store)
-      live.setStoreAmount(
-        after.store,
-        early.value * live.capacityOf(after.store),
-      );
+    const into = after.store ?? levelStoreOf(c.id);
+    live.setStoreAmount(into, early.value * live.capacityOf(into));
     let late = early;
     if (ranged) {
       late = this.advanceBuilt(
@@ -2420,6 +2438,10 @@ export class ModelRun {
 }
 
 /** True for a consequence that builds with its factors or survives a break in its condition, rather than arriving a fixed time after the condition began. */
+/** The store the run holds the level of a building consequence in, as a share from 0 to 1 of the arrival, where the consequence of the condition `conditionId` names no store of its own. */
+export const levelStoreOf = (conditionId: string): string =>
+  `level:${conditionId}`;
+
 function builds(c: PredictionCondition): boolean {
   return (
     c.followedBy?.scaledBy !== undefined ||
