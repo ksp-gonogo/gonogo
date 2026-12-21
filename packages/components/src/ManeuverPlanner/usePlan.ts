@@ -1,7 +1,8 @@
 import { useTelemetry } from "@ksp-gonogo/core";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { isGroundedSituation } from "../LandingStatus/grounded";
 import type { BurnPathSeed } from "./burnPath";
+import { holdFreeStart } from "./freeStart";
 import { usePathSource } from "./pathSource";
 import {
   burnInstant,
@@ -9,6 +10,7 @@ import {
   captureFault as captureFaultOf,
   computeBurnTrueAnomaly,
   computePlan,
+  hohmannStart,
   isSequence,
   meetsSurfaceBeforeBurn,
   type PlanResult,
@@ -72,6 +74,8 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
     craftBody,
     celestialBodies,
     nowUtSeconds,
+    apsisDefined,
+    period,
   } = telemetry;
 
   const target = usesBodyTransfer(preset)
@@ -143,7 +147,7 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
   const burnState = heldBurn.kind === "ready" ? heldBurn.at : undefined;
   const transferPlan = heldTransfer.kind === "plan" ? heldTransfer.plan : null;
 
-  const plan: PlanResult | null = useMemo(
+  const computed: PlanResult | null = useMemo(
     () =>
       computePlan({
         preset,
@@ -212,6 +216,38 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
       burnState,
       craftBody,
     ],
+  );
+
+  /*
+   * A Hohmann start is free where the apsis cannot be located, so the first
+   * instant planned is kept rather than following the apsis as it wanders. A
+   * frame with no orbit keeps it too; only a start the apsis decides lets it go.
+   */
+  const heldStart = useRef<number | null>(null);
+  const startTied =
+    preset !== "hohmann-to-altitude" ||
+    apsisDefined === true ||
+    (currentOrbit !== null &&
+      body?.radius !== undefined &&
+      hohmannStart(
+        currentOrbit,
+        body.radius,
+        craftBody?.atmosphere?.depth ?? undefined,
+      ) !== undefined);
+  heldStart.current = nextHeldStart(heldStart.current, startTied, computed);
+  const held = heldStart.current;
+  const now = currentUT?.valueOf();
+  const plan: PlanResult | null = useMemo(
+    () =>
+      !startTied &&
+      held !== null &&
+      computed !== null &&
+      isSequence(computed) &&
+      now !== undefined &&
+      period !== undefined
+        ? holdFreeStart(computed, held, now, period)
+        : computed,
+    [startTied, held, computed, now, period],
   );
 
   let requiredDeltaV = 0;
@@ -310,4 +346,16 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
     heldTransfer,
     heldBurn,
   };
+}
+
+/** The burn-1 instant a free Hohmann start keeps: none once the apsis decides the start, else the one already kept, else the plan's own. */
+function nextHeldStart(
+  held: number | null,
+  startTied: boolean,
+  computed: PlanResult | null,
+): number | null {
+  if (startTied) return null;
+  if (held !== null) return held;
+  if (computed === null || !isSequence(computed)) return null;
+  return computed.burns[0]?.ut.valueOf() ?? null;
 }
