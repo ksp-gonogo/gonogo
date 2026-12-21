@@ -41,9 +41,6 @@ export const FIGURE_UNITS: Readonly<Record<(typeof FIGURES)[number], string>> =
 /** How far each figure of a reading lay from the run at its instant, in the figure's own unit. */
 export type Residuals = Readonly<Partial<Record<Figure, number>>>;
 
-/** How much further ahead than the step before it a reading is measured before it is kept as a step of its own, as a share of that step's lead. */
-const STEP_APART = 0.1;
-
 /**
  * The differences measured between readings and the live run, kept per
  * regime. The spread at a lead is the largest difference measured at that
@@ -51,12 +48,9 @@ const STEP_APART = 0.1;
  * any measured has the spread of the longest. A figure never measured has no
  * spread at all, which is not the same as none being wide.
  *
- * Each figure keeps the steps that raise that running maximum, and one more
- * at the longest lead measured where the difference there raised nothing, so
- * the steps also say how far ahead the figure has been measured. A reading
- * less than {@link STEP_APART} further ahead than the step before it is
- * counted at that step, so readings each second for an hour keep tens of
- * steps and not thousands.
+ * Each figure keeps only the steps that raise that running maximum: a
+ * difference measured further ahead and no larger than one measured nearer
+ * never changes any answer, so it is dropped.
  */
 export class ResidualEnvelope {
   private readonly steps = new Map<string, Step[]>();
@@ -69,26 +63,12 @@ export class ResidualEnvelope {
       const key = `${regime}\0${figure}`;
       const kept = this.steps.get(key) ?? [];
       const nearer = kept.filter((s) => s.lead <= lead);
-      const last = nearer[nearer.length - 1];
-      const near = last !== undefined && lead <= last.lead * (1 + STEP_APART);
-      if (residual <= (last?.residual ?? -1)) {
-        /* Nothing is raised: only a lead further than any measured is news, and it moves the step that says how far that is. */
-        if (near || nearer.length < kept.length || !last) continue;
-        const flat = nearer[nearer.length - 2]?.residual === last.residual;
-        this.steps.set(key, [
-          ...(flat ? nearer.slice(0, -1) : nearer),
-          { lead, residual: last.residual },
-        ]);
-        continue;
-      }
+      const largest = nearer.reduce((m, s) => Math.max(m, s.residual), -1);
+      if (residual <= largest) continue;
       const further = kept.filter(
         (s) => s.lead > lead && s.residual > residual,
       );
-      this.steps.set(key, [
-        ...(near ? nearer.slice(0, -1) : nearer),
-        { lead: near ? last.lead : lead, residual },
-        ...further,
-      ]);
+      this.steps.set(key, [...nearer, { lead, residual }, ...further]);
     }
   }
 

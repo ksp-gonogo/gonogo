@@ -3600,8 +3600,6 @@ export function watchModels(
   ) => void,
 ) {
   const topics = new Map<string, unknown>();
-  /** The game time of the last reading heard of each Topic. */
-  const times = new Map<string, number>();
   const watches = new Map<string, () => void>();
   const watchTopics = () => {
     for (const def of [
@@ -3627,7 +3625,6 @@ export function watchModels(
                 ? undefined
                 : wrapTopicPayload(topic as never, payload as never),
             );
-            if (validAt !== undefined) times.set(topic, validAt);
             onReading?.(topic, topics.get(topic), validAt);
             onChange();
           }),
@@ -3896,19 +3893,7 @@ export function watchModels(
     build,
     pilot,
     aero,
-    heard: (topic: string, value: unknown, validAt?: number) => {
-      topics.set(topic, value);
-      if (validAt !== undefined) times.set(topic, validAt);
-    },
-    /** The game time of the newest reading a registered model's figures are built from, where any of its Topics has been heard with one. */
-    readAt: (id: string) => {
-      const def = getPredictionModels().find((d) => d.id === id);
-      const heardAt = (def?.deps ?? []).flatMap((topic) => {
-        const at = times.get(topic);
-        return at === undefined ? [] : [at];
-      });
-      return heardAt.length > 0 ? Math.max(...heardAt) : undefined;
-    },
+    heard: (topic: string, value: unknown) => topics.set(topic, value),
     start: () => {
       const stopModels = onPredictionModelsChange(onRegistry);
       const stopPilots = onPilotsChange(onRegistry);
