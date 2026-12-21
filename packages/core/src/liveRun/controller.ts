@@ -916,8 +916,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
   let landed = 0;
   /** The misses of the run that stands that lay outside what was known. */
   const outsideNow = new ResidualEnvelope();
-  /** For each figure of the run that stands, whether its last reading lay outside what was known. */
-  const lastRead = new Map<string, { outside: boolean }>();
+  /** For each figure of the run that stands, whether its last reading lay outside what was known, and the game time it was taken at. */
+  const lastRead = new Map<string, { outside: boolean; at: number }>();
 
   /**
    * How far a run is known to lie from the readings `lead` seconds after it
@@ -960,9 +960,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   /**
    * Compares a reading with the run at its instant and names each figure the
-   * run has missed, for two readings running, by `least` more than a run was
-   * known to miss at that lead when this one began. `residualsOf` gives how
-   * far the reading lies from the run's state.
+   * run has missed by `least` more than a run was known to miss at that lead
+   * when this one began: for two readings running, or for one that no mistake
+   * in the moment the reading was taken at explains. `residualsOf` gives how
+   * far the reading lies from the run's state at a game time.
    *
    * A miss is noted as how far a run lies from the game at that lead in two
    * cases. One is a reading with every figure inside what was known, while no
@@ -976,7 +977,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
    */
   const measure = (
     validAt: number | undefined,
-    residualsOf: (s: LiveRunState) => Residuals,
+    residualsOf: (s: LiveRunState, at: number) => Residuals,
     regime: string,
     least: Residuals = LEAST_MISS,
   ) => {
@@ -1009,7 +1010,26 @@ export function startLiveRun(context: LiveRunContext): () => void {
       }
       lastRead.clear();
     }
-    const residuals = residualsOf(state);
+    const residuals = residualsOf(state, validAt);
+    /*
+     * How far the reading lies from the run at moments up to `gap` seconds
+     * either side of its own. A reading taken at another moment than it says
+     * lies nearer the run at one of them by as much as it lies outside at its
+     * own, and one the game has departed by lies as far from them all.
+     */
+    const around = new Map<number, Residuals[]>();
+    const aroundBy = (gap: number) => {
+      const kept = around.get(gap);
+      if (kept) return kept;
+      const found: Residuals[] = [];
+      for (const share of [-1, -0.5, 0.5, 1]) {
+        const at = validAt + share * gap;
+        const then = at > run.startUt ? run.stateAt(at) : undefined;
+        if (then) found.push(residualsOf(then, at));
+      }
+      around.set(gap, found);
+      return found;
+    };
     const unsure: Residuals = run.unsureAt?.(validAt) ?? {};
     const most = excusedAtMost(run, validAt, regime, physicsStep());
     const before = spreadOf(known.missed, regime, lead) ?? {};
@@ -1030,15 +1050,40 @@ export function startLiveRun(context: LiveRunContext): () => void {
         residual <= (before[figure] ?? Number.NEGATIVE_INFINITY) + floor &&
         residual <= excused + allowed + floor;
       const outside = beyond && !repeated;
-      /* One reading outside can be the reading's own fault, which the next reading shows. The two need not share a regime: a craft at the edge of one changes regime between readings for as long as it stays there. */
+      /*
+       * One reading outside can be the reading's own fault, which the next
+       * reading shows. The two need not share a regime: a craft at the edge
+       * of one changes regime between readings for as long as it stays
+       * there. The fault a reading can have
+       * is the moment it says it was taken at, by less than the time since
+       * the reading before it, so the run is not left standing for a second
+       * reading where the first lies further outside than the run's own
+       * figure moves in that time.
+       */
       const last = lastRead.get(figure);
-      if (outside && last?.outside)
+      const second = last?.outside === true;
+      const gap = last === undefined ? 0 : validAt - last.at;
+      const reach =
+        outside && !second && gap > 0
+          ? aroundBy(gap).reduce<number | undefined>((furthest, near) => {
+              const there = near[figure];
+              return there === undefined || !Number.isFinite(there)
+                ? furthest
+                : Math.max(furthest ?? 0, Math.abs(there - residual));
+            }, undefined)
+          : undefined;
+      /* A reading is trusted to the least miss that counts and to what a second's mistiming of it could show, so a first reading outside by less than the two together is at the edge and waits for the next. */
+      const departed =
+        reach !== undefined &&
+        residual - (spread + allowed + floor) >
+          reach + floor + (most[figure] ?? 0);
+      if (outside && (second || departed))
         figures.push({ figure, miss: residual, spread, unsure: allowed });
       /* A repeated miss is never outside, so one of the three holds. */
       if (repeated) again[figure] = residual;
       if (outside) outsideNow.record(regime, lead, { [figure]: residual });
       if (!repeated && !outside) inside[figure] = residual;
-      lastRead.set(figure, { outside });
+      lastRead.set(figure, { outside, at: validAt });
     }
     envelope.record(
       regime,
@@ -1628,10 +1673,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
     );
     measure(
       validAt,
-      () => {
+      (_, at) => {
         const out: Record<string, number> = {};
         for (const { figure, store, read } of places) {
-          const modelled = current?.storeAt?.(validAt, store);
+          const modelled = current?.storeAt?.(at, store);
           if (modelled === undefined) continue;
           out[figure] = Math.max(out[figure] ?? 0, Math.abs(read - modelled));
         }
@@ -1921,11 +1966,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
         {
           const missed = measure(
             validAt,
-            () => {
-              const modelled =
-                validAt === undefined
-                  ? undefined
-                  : current?.targetAt?.(validAt);
+            (_, at) => {
+              const modelled = current?.targetAt?.(at);
               if (!modelled || modelled.id !== id) return {};
               return {
                 ...(position
@@ -1961,16 +2003,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
         {
           const missed = measure(
             validAt,
-            () => {
+            (_, at) => {
               /* Of the labs the run drains, the one the reading lies furthest from. */
               let furthest: number | undefined;
               for (const lab of labs) {
-                if (lab.partId == null || validAt === undefined) continue;
+                if (lab.partId == null) continue;
                 const held = num(lab.dataStored?.in("Mit"));
-                const modelled = current?.storeAt?.(
-                  validAt,
-                  labData(lab.partId),
-                );
+                const modelled = current?.storeAt?.(at, labData(lab.partId));
                 if (held === undefined || modelled === undefined) continue;
                 furthest = Math.max(furthest ?? 0, Math.abs(held - modelled));
               }
@@ -2030,9 +2069,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
           const out = readAt ? Math.hypot(...readAt) : Math.abs(sma);
           const missed = measure(
             validAt,
-            (s) => {
+            (s, at) => {
               /* Each place is the one its own elements give at that instant, so two orbits that count the craft's anomaly from different low points, or give the same low point a different eccentricity, are apart only by how far apart they put the craft. */
-              const apart = placesApart(readAt, placeOn(s, validAt));
+              const apart = placesApart(readAt, placeOn(s, at));
               return (
                 apart === undefined ? {} : { meanAnomalyAtEpoch: apart }
               ) satisfies Partial<Record<Figure, number>>;

@@ -3603,6 +3603,85 @@ describe("the live run's controller, where the game departs from the run", () =>
     expect(predictions - flown).toBe(1);
   }, 60_000);
 
+  describe("with one reading outside what the run gives", () => {
+    /** Readings of the craft's flight and orbit at `at`: where the run has it, but for a speed `faster` and a place `further` round the orbit, in metres. */
+    const read = (at: number, { faster = 0, further = 0 } = {}) => {
+      const along = liveRunNow()?.stateAt(at);
+      if (!along) throw new Error("no run stands at the reading");
+      const orbit = orbitAtTime(at);
+      h.say(
+        "vessel.flight",
+        {
+          ...FLIGHT,
+          altitudeAsl: along.altitudeAsl,
+          altitudeAslCentreOfMass: along.altitudeAsl,
+          altitudeTerrain: along.altitudeAsl,
+          orbitalSpeed: along.orbitalSpeed + faster,
+        },
+        at,
+      );
+      h.say(
+        "vessel.orbit",
+        {
+          ...orbit,
+          meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch + further / orbit.sma,
+        },
+        at,
+      );
+    };
+    /** Mounts the controller and hears readings `every` game seconds apart that agree with the run, then returns the time of the next and the flights so far. */
+    const settled = async (every: number) => {
+      mount();
+      hear();
+      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+      let at = UT;
+      for (let i = 0; i < 4; i++) {
+        at += every;
+        read(at);
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      return { next: at + every, flown: predictions };
+    };
+
+    it("flies again at once for a craft read 20 m/s faster than the run has it", async () => {
+      const { next, flown } = await settled(1);
+      read(next, { faster: 20 });
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+    });
+
+    it("flies again at once for a craft read 20 m/s faster than the run has it under warp, with readings 100 game seconds apart", async () => {
+      const { next, flown } = await settled(100);
+      read(next, { faster: 20 });
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+    });
+
+    it("flies again at once for a craft read further round its orbit than it travels between two readings", async () => {
+      const { next, flown } = await settled(1);
+      read(next, { further: 50_000 });
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+    });
+
+    it("waits for a second reading of a craft read 50 m further round its orbit, where it is a fiftieth of a second later", async () => {
+      const { next, flown } = await settled(1);
+      read(next, { further: 50 });
+      await new Promise((r) => setTimeout(r, 150));
+      expect(predictions).toBe(flown);
+      read(next + 1, { further: 50 });
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+    });
+
+    it("flies no run for a single reading of a craft 50 m further round its orbit, with the next back where the run has it", async () => {
+      const { next, flown } = await settled(1);
+      read(next, { further: 50 });
+      await new Promise((r) => setTimeout(r, 40));
+      for (let i = 1; i <= 4; i++) {
+        read(next + i);
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      expect(predictions).toBe(flown);
+    });
+  });
+
   it("flies again for a second transfer of data into a lab, no larger than the first", async () => {
     registerLabModel();
     const id = firstPart();
@@ -4013,6 +4092,64 @@ describe("the live run's controller, where the craft departs from the run by a f
     },
     60_000,
   );
+
+  it("waits for a second reading where the first lies outside by less than the least miss that counts", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const reading = async (at: number, off: number) => {
+      const state = liveRunNow()?.stateAt(at);
+      if (!state) throw new Error("no run stands at the reading");
+      h.say(
+        "vessel.flight",
+        {
+          ...FLIGHT,
+          altitudeAsl: state.altitudeAsl,
+          altitudeAslCentreOfMass: state.altitudeAsl,
+          altitudeTerrain: state.altitudeAsl,
+          orbitalSpeed: state.orbitalSpeed + off,
+        },
+        at,
+      );
+      h.say("vessel.orbit", orbitAtTime(at), at);
+      await new Promise((r) => setTimeout(r, 40));
+    };
+    await reading(UT + 1, 0);
+    await reading(UT + 2, 0.015);
+    expect(departures()).toBe(0);
+    await reading(UT + 3, 0.015);
+    await reading(UT + 4, 0.015);
+    await vi.waitFor(() => expect(departures()).toBe(1));
+  }, 60_000);
+
+  it("waits for a second reading where the first lies outside by less than a reading a second out could", async () => {
+    mount();
+    hear();
+    await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const reading = async (at: number, off: number) => {
+      const state = liveRunNow()?.stateAt(at);
+      if (!state) throw new Error("no run stands at the reading");
+      h.say(
+        "vessel.flight",
+        {
+          ...FLIGHT,
+          altitudeAsl: state.altitudeAsl,
+          altitudeAslCentreOfMass: state.altitudeAsl,
+          altitudeTerrain: state.altitudeAsl,
+          orbitalSpeed: state.orbitalSpeed + off,
+        },
+        at,
+      );
+      h.say("vessel.orbit", orbitAtTime(at), at);
+      await new Promise((r) => setTimeout(r, 40));
+    };
+    await reading(UT + 1, 0);
+    /* A fifth of a metre a second is under what leaves a craft on this orbit a second out by the run's end. */
+    await reading(UT + 2, 0.2);
+    expect(departures()).toBe(0);
+    await reading(UT + 3, 0.2);
+    await vi.waitFor(() => expect(departures()).toBe(1));
+  }, 60_000);
 });
 
 describe("a craft whose readings keep to one side of the run", () => {
