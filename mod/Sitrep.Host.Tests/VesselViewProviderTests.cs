@@ -2856,6 +2856,8 @@ namespace Sitrep.Host.Tests
                     ["parachuteDeployment"] = "armed",
                     ["parachuteDeploySafety"] = "risky",
                     ["parachuteFullDeployAltitude"] = 1000.0,
+                    ["fullDeployTouchdownSpeed"] = 8.5,
+                    ["fullDeployTimeToImpact"] = 130.0,
                 });
 
             var landing = VesselViewProvider.BuildLanding(snapshot);
@@ -2870,6 +2872,8 @@ namespace Sitrep.Host.Tests
             Assert.Equal("armed", landing.ParachuteDeployment);
             Assert.Equal("risky", landing.ParachuteDeploySafety);
             Assert.Equal(1000.0, landing.ParachuteFullDeployAltitude);
+            Assert.Equal(8.5, landing.FullDeployTouchdownSpeed);
+            Assert.Equal(130.0, landing.FullDeployTimeToImpact);
             // A group without terrain readings leaves every terrain field null.
             Assert.Null(landing.PredictedSlopeAngle);
             Assert.Null(landing.PredictedBiome);

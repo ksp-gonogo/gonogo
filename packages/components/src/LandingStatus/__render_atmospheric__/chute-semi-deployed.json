@@ -1,0 +1,132 @@
+{
+  "_meta": {
+    "shows": "A capsule 1.8 km over Kerbin falling at 200 m/s under a semi-deployed parachute that opens fully at 1 km, giving the soft touchdown under the open canopy, with the terminal curve stepping where it opens.",
+    "scenario": "atmospheric-chute-semi-deployed",
+    "synthetic": true,
+    "notes": "SYNTHETIC. A 3.04 t capsule under a Mk16-XL semi-deployed at 1767 m above ground that stands 2415 m above sea level, at terminal speed. On the drag measured now it would land at 173 m/s; the canopy opens fully at 1000 m and it lands at 7.8 m/s."
+  },
+  "_stream": {
+    "pinnedUt": 10,
+    "emits": [
+      {
+        "channel": "trackingStation.bodies",
+        "value": {
+          "bodies": [
+            {
+              "name": "Kerbin",
+              "index": 1,
+              "parentIndex": 0,
+              "radius": 600000,
+              "orbit": null,
+              "gravParameter": 3531600000000
+            }
+          ]
+        }
+      },
+      {
+        "channel": "vessel.identity",
+        "value": {
+          "vesselId": "atmo-chute-semi",
+          "name": "Reentry Capsule",
+          "vesselType": 0,
+          "situation": 6,
+          "parentBodyIndex": 1,
+          "launchUt": null
+        }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 615000,
+          "ecc": 0.01,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 0,
+          "meanAnomalyAtEpoch": 0,
+          "epoch": 10,
+          "mu": 3531600000000,
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1
+          }
+        },
+        "meta": {
+          "quality": 1
+        }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -0.05,
+          "longitude": -74.6,
+          "altitudeAsl": 4182,
+          "altitudeTerrain": 1767,
+          "verticalSpeed": -200.3,
+          "surfaceSpeed": 200.3,
+          "orbitalSpeed": 200.3,
+          "atmDensity": 0.61,
+          "atmosphericTemperature": 261,
+          "externalTemperature": 280,
+          "mach": 0.62
+        }
+      },
+      {
+        "channel": "vessel.surface",
+        "value": {
+          "biome": "Grasslands",
+          "landedAt": null,
+          "heightFromTerrain": 1767
+        }
+      },
+      {
+        "channel": "vessel.propulsion",
+        "value": {
+          "totalMass": 3.04,
+          "dryMass": 3.04,
+          "currentThrust": 0,
+          "availableThrust": 0
+        }
+      },
+      {
+        "channel": "vessel.control",
+        "value": {
+          "gear": false,
+          "brakes": false
+        }
+      },
+      {
+        "channel": "dv.summary",
+        "value": {
+          "totalDvActual": 0,
+          "totalDvVac": 0
+        }
+      },
+      {
+        "channel": "comms.delay",
+        "value": {
+          "source": 1,
+          "oneWaySeconds": 1.2
+        }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": null,
+          "terminalVelocity": 200.3,
+          "projectedTouchdownSpeed": 172.9,
+          "atmosphericTimeToImpact": 9.5,
+          "fullDeployTouchdownSpeed": 7.8,
+          "fullDeployTimeToImpact": 97.4,
+          "descentRegime": "at-terminal",
+          "parachuteState": "deployed",
+          "parachuteDeployment": "semi-deployed",
+          "parachuteDeploySafety": null,
+          "parachuteFullDeployAltitude": 1000,
+          "dragToWeightRatio": 1
+        }
+      }
+    ]
+  }
+}

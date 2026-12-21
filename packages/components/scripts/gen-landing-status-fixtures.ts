@@ -374,8 +374,12 @@ function kerbinScenes(): GeneratedScene[] {
         outcome: "atmosphere-modelled",
         sampleSource: null,
         terminalVelocity: 220,
-        projectedTouchdownSpeed: 8.4,
+        // On the drag of a craft with its chutes still packed: 220 m/s scaled by the root of 0.087 over a sea-level 1.225 kg/m³.
+        projectedTouchdownSpeed: 58.6,
         atmosphericTimeToImpact: 95,
+        // The last 1000 m at 8.4 m/s instead of 58.6 adds 102 s.
+        fullDeployTouchdownSpeed: 8.4,
+        fullDeployTimeToImpact: 197,
         descentRegime: "hypersonic",
         parachuteState: "armed",
         // Armed high, as a capsule's chutes are set before reentry: at 210 m/s the game would rate opening them safe, and they open fully at 1000 m.
