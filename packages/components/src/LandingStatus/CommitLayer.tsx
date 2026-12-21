@@ -250,7 +250,7 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
   } = props;
   // Nothing to burn means no countdown and no best burn to speak of; a touchdown is still a touchdown. The live region stays mounted either way, so the touchdown is announced.
   if (!engine) {
-    // One row in every state: the parachutes on the way down, LANDED once down, blank while nothing is known, so no change of state moves what sits below the block.
+    // One row in every state: the parachutes on the way down, LANDED once down, a dash over the impact caption while a fall through air has no time to impact, blank where there is no air, so no change of state moves what sits below the block.
     return (
       <Section role="status" aria-live="polite">
         {props.crashed ? (
@@ -279,6 +279,13 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
               {NULL_DISPLAY}
               <ReadoutCaption>
                 {props.predicted ? "NOT DESCENDING" : "NO LANDING PREDICTION"}
+              </ReadoutCaption>
+            </Readout>
+          ) : !burnSolve ? (
+            <Readout>
+              {NULL_DISPLAY}
+              <ReadoutCaption style={FILL_BESIDE}>
+                {IMPACT_ETA_CAPTION}
               </ReadoutCaption>
             </Readout>
           ) : (
