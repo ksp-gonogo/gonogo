@@ -31,6 +31,8 @@ type AnyRun = PredictionRun | FramedRun;
  * next batch when it is free. The page is handed the batches in their own
  * order whichever worker flew them, so every partial prediction and the
  * finished one are the ones a single worker gives for the same request.
+ * A prediction handed on as each run ends is shared out once instead, each
+ * worker flying its whole share of the drawn runs together.
  *
  * A worker keeps the provider modules it has loaded from one prediction to
  * the next. A run asked for in full, and the craft's balance, are answered by
@@ -93,10 +95,12 @@ export function createPredictionPool(
       client: PredictionClient,
       runs: readonly number[],
       ended?: (runs: readonly AnyRun[]) => void,
+      atOnce?: number,
     ) =>
       client.predict({
         ...shared,
         runs,
+        ...(atOnce === undefined ? {} : { atOnce }),
         ...(onTrack
           ? {
               onTrack: (run, track) => {
@@ -140,19 +144,28 @@ export function createPredictionPool(
       if (!main || mine.cancelled) return undefined;
       let latest = main;
       handOn?.(latest);
-      /* The runs after the first job, in groups that fly in one worker. */
-      const groups = (numbers: readonly number[]) =>
-        Array.from(
-          { length: Math.ceil(numbers.length / RUNS_PER_BATCH) },
-          (_, i) => numbers.slice(i * RUNS_PER_BATCH, (i + 1) * RUNS_PER_BATCH),
-        );
-      const jobs = groups(
+      const drawn =
         some === undefined
           ? Array.from(
               { length: Math.max(0, main.planned - 1) },
               (_, i) => i + 1,
             )
-          : some.slice(headRuns.length),
+          : some.slice(headRuns.length);
+      /*
+       * A run waits on the provider far longer than it computes, and a worker
+       * flies the runs of one job together. Handed on as each run ends, the
+       * runs are shared out once, a worker's whole share in one job, so every
+       * run is waiting on the provider at the same time. Handed on a batch at
+       * a time, a job is one batch.
+       */
+      const jobSize = request.asRunsEnd
+        ? RUNS_PER_BATCH *
+          Math.max(1, Math.ceil(drawn.length / RUNS_PER_BATCH / clients.length))
+        : RUNS_PER_BATCH;
+      /* The runs after the first job, in groups that fly in one worker. */
+      const jobs = Array.from(
+        { length: Math.ceil(drawn.length / jobSize) },
+        (_, i) => drawn.slice(i * jobSize, (i + 1) * jobSize),
       );
       const batches = jobs.length;
       const flown: (readonly AnyRun[] | undefined)[] = [];
@@ -193,7 +206,7 @@ export function createPredictionPool(
           while (!mine.cancelled && next <= batches) {
             const batch = next++;
             const numbers = jobs[batch - 1];
-            const got = await fly(client, numbers, ended);
+            const got = await fly(client, numbers, ended, jobSize);
             if (!got || mine.cancelled) return;
             if (ended) continue;
             flown[batch] = got.runs;

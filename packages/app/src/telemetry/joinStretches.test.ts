@@ -1,6 +1,6 @@
 import type { CoastAnswer, CoastAsk } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { joinStretches } from "./joinStretches";
+import { joinStretches, pointsAsked } from "./joinStretches";
 
 const ask = (over: Partial<CoastAsk> = {}): CoastAsk => ({
   bodyIndex: 1,
@@ -96,5 +96,22 @@ describe("joinStretches", () => {
     ];
 
     expect(joinStretches(asks).sent).toEqual(asks.map((a) => ({ ask: a })));
+  });
+});
+
+describe("pointsAsked", () => {
+  it("is every point an ask allows when it names no stretch", () => {
+    expect(pointsAsked({ ask: ask() })).toBe(1_024);
+  });
+
+  it("is the points from an ask's first to its last, and no more than it allows", () => {
+    expect(pointsAsked({ ask: stretch(64, 255) })).toBe(192);
+    expect(pointsAsked({ ask: stretch(1_000, 2_000) })).toBe(24);
+  });
+
+  it("is the points of every stretch of a joined ask", () => {
+    const { sent } = joinStretches([stretch(0, 63), stretch(64, 255)]);
+    expect(sent).toHaveLength(1);
+    expect(pointsAsked(sent[0])).toBe(256);
   });
 });

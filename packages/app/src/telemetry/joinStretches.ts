@@ -75,3 +75,18 @@ export function joinStretches(asks: readonly CoastAsk[]): {
     },
   };
 }
+
+/**
+ * The most points the game answers `sent` with: each stretch it names, or the
+ * points from its first to its last, and never more than the ask allows.
+ */
+export function pointsAsked({ ask, stretches }: StretchedAsk): number {
+  if (stretches) {
+    let points = 0;
+    for (let i = 0; i + 1 < stretches.length; i += 2)
+      points += stretches[i + 1] - stretches[i] + 1;
+    return points;
+  }
+  const last = Math.min(ask.lastPoint ?? ask.maxPoints - 1, ask.maxPoints - 1);
+  return Math.max(0, last - (ask.firstPoint ?? 0) + 1);
+}

@@ -274,6 +274,24 @@ describe("a prediction handed on as it forms", () => {
     expect(partials.at(-1)).toBe(done);
   });
 
+  it("gives each worker its whole share of the drawn runs in one job, and flies them the same", async () => {
+    const plain = await predicted([fakeWorker()], false, SECONDS);
+    const one = fakeWorker();
+    const alone = await formed([one]);
+    expect(one.asked).toEqual([
+      [0],
+      Array.from({ length: BATCHES * 8 }, (_, i) => i + 1),
+    ]);
+    expect(alone.done).toEqual(plain.done);
+    const two = [fakeWorker(), fakeWorker()];
+    const shared = await formed(two);
+    expect(two.map((w) => w.asked.filter((runs) => runs[0] !== 0))).toEqual([
+      [[1, 2, 3, 4, 5, 6, 7, 8]],
+      [[9, 10, 11, 12, 13, 14, 15, 16]],
+    ]);
+    expect(shared.done).toEqual(plain.done);
+  });
+
   it("hands on the track of a run still in the air", async () => {
     const { tracks, done } = await formed([fakeWorker(), fakeWorker()]);
     const main = tracks.filter(([run]) => run === 0);

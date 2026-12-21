@@ -60,6 +60,8 @@ export interface PredictionRequest {
   onPartial?: (prediction: Prediction) => void;
   /** True hands the prediction on as each run ends, with the runs in the order of their numbers. The finished prediction is the same either way. */
   asRunsEnd?: boolean;
+  /** How many drawn runs fly together. Absent flies a batch of them. The finished prediction is the same either way. */
+  atOnce?: number;
   /** Called while a run flies, with its track so far cut to what a screen draws of it, at most twice a second for each run. */
   onTrack?: (run: number, track: readonly TrackPoint[]) => void;
   /**
@@ -381,6 +383,7 @@ export function createPredictionClient(
       onFlown,
       onPartial,
       asRunsEnd,
+      atOnce,
       onTrack,
       sharedAs: _sharedAs,
       ...rest
@@ -411,6 +414,7 @@ export function createPredictionClient(
         ...(coastTurn === undefined ? {} : { coastTurn }),
         ...(runs === undefined ? {} : { runs }),
         ...(asRunsEnd ? { asRunsEnd } : {}),
+        ...(atOnce === undefined ? {} : { atOnce }),
         ...(onTrack ? { tracked: true } : {}),
       };
       if (heldAs !== undefined) {

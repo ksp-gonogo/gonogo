@@ -14,6 +14,7 @@ import {
   predictionPoolSize,
 } from "@ksp-gonogo/prediction";
 import {
+  PACKED_POINT_BYTES,
   useCommand,
   useStream,
   useTelemetryStoreOptional,
@@ -37,7 +38,8 @@ import {
   statePathsReply,
 } from "./answeredRead";
 import { askPacer } from "./askPacer";
-import { joinStretches, type StretchedAsk } from "./joinStretches";
+import { bytePacer } from "./bytePacer";
+import { joinStretches, pointsAsked, type StretchedAsk } from "./joinStretches";
 import { mergedAsks } from "./mergedAsks";
 import { pairBodyAsks } from "./pairBodyAsks";
 import { usePlanningCentreOnLandings } from "./usePlanningCentreOnLandings";
@@ -125,6 +127,33 @@ async function inTurn<Reply>(
  * keeps a body ask a few requests from its answer.
  */
 export const PATH_REQUESTS_OUT = 2;
+
+/**
+ * The most bytes of path requests this file sends the game in one second. A
+ * prediction's runs all ask at once, and the stream's budget for everything
+ * the app sends is 200 kB a second, so the paths keep to four fifths of it.
+ */
+export const PATH_BYTES_PER_SECOND = 160_000;
+
+/**
+ * The most bytes of points this file asks the game to answer with in one
+ * second. A prediction's replies are far larger than its asks, and they share
+ * the connection with the telemetry. Its runs flown eight to a worker drew
+ * 0.9 MB a second across a whole spread on a played game with the connection
+ * holding, and this allows about twice that.
+ */
+export const PATH_REPLY_BYTES_PER_SECOND = 2_000_000;
+
+/* One of each for the page, as the connection the bytes cross is. */
+const pathBytesTurn = bytePacer(PATH_BYTES_PER_SECOND);
+const pathReplyTurn = bytePacer(PATH_REPLY_BYTES_PER_SECOND);
+
+/** The bytes around a path request's seeds on the wire. */
+const REQUEST_ENVELOPE_BYTES = 300;
+
+/** The bytes of points the game answers `sent` with at most. */
+export const replyBytesAsked = (sent: readonly StretchedAsk[]): number =>
+  sent.reduce((sum, ask) => sum + pointsAsked(ask), 0) * PACKED_POINT_BYTES;
 
 /** The most places the game gives heights for in one call. */
 const PLACES_PER_CALL = 256;
@@ -239,13 +268,19 @@ function useGamePaths(): void {
     ): Promise<readonly (CoastAnswer | undefined)[] | undefined> => {
       const read = (sent: readonly StretchedAsk[]) =>
         answeredRead(
-          (args) =>
-            pathsNow.current
+          async (args) => {
+            /* A seed on the wire is its ask's figures written out, so the asks' own length stands for the request's. */
+            await pathBytesTurn(
+              REQUEST_ENVELOPE_BYTES + JSON.stringify(sent).length,
+            );
+            await pathReplyTurn(replyBytesAsked(sent));
+            return pathsNow.current
               .dangerouslySendWithoutInput(args)
               .catch((error: unknown) => {
                 lost();
                 throw error;
-              }),
+              });
+          },
           () => pathsNow.current,
           statePathsReply,
           {

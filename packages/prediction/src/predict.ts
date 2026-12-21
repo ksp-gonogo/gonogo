@@ -102,6 +102,12 @@ export interface PredictOptions {
   paths?: CoastSource;
   /** How many batches of drawn runs to fly after the main run. Absent flies {@link BATCHES}. */
   batches?: number;
+  /**
+   * How many drawn runs fly together where there is a link or a provider to
+   * wait on. Absent flies {@link RUNS_PER_BATCH}. Each run is the same flight
+   * however many fly beside it.
+   */
+  atOnce?: number;
   /** Seconds of flight after which a run that has not ended otherwise stops as still flying. Absent leaves it to the plan. */
   maxTime?: number;
   /** Radians of true anomaly between two samples of a coast that keeps to its conic, in place of the spacing by height. Absent spaces every coast by height. */
@@ -403,7 +409,10 @@ export async function predict(
   /* The answer is the last prediction handed to `onPartial`, the same object. */
   let latest = soFar();
   /* With a link or a provider to wait on, the runs of a batch fly together, so their requests share a tick; otherwise one after another. */
-  const together = options.link || options.paths ? RUNS_PER_BATCH : 1;
+  const together =
+    options.link || options.paths
+      ? Math.max(1, Math.floor(options.atOnce ?? RUNS_PER_BATCH))
+      : 1;
   const order =
     options.runs?.filter((n) => Number.isInteger(n) && n >= 0 && n < planned) ??
     Array.from({ length: planned }, (_, n) => n);
