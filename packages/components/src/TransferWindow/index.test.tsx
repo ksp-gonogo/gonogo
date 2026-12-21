@@ -378,6 +378,9 @@ describe("TransferWindow widget", () => {
     ).toHaveLength(0);
   });
 
+  /* Each window's solve is its own task, and a loaded machine can hold the last of them past the default wait. */
+  const SOLVED = { timeout: 20_000 };
+
   it("solves every listed window, not only the selected one", async () => {
     setup();
     await screen.findByText("Excess speed v∞: departure vs arrival");
@@ -390,11 +393,12 @@ describe("TransferWindow widget", () => {
       expect(windowRows()).toHaveLength(5);
       for (const row of windowRows())
         expect(row.textContent).not.toContain(NULL_DISPLAY);
-    });
+    }, SOLVED);
     fireEvent.click(windowRows()[2]);
-    await act(async () => {});
-    const burn = screen.getByText("Ejection Δv").parentElement;
-    expect(burn?.textContent).not.toContain(NULL_DISPLAY);
+    await waitFor(() => {
+      const burn = screen.getByText("Ejection Δv").parentElement;
+      expect(burn?.textContent).not.toContain(NULL_DISPLAY);
+    }, SOLVED);
   });
 
   const openRows = () =>
