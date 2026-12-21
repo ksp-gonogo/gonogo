@@ -374,6 +374,7 @@ namespace Gonogo.KSP
                 ["centreOfLiftOffset"] = Vec(part.CoLOffset),
                 ["dragCube"] = drag.Cube is { } blend ? Cube(blend.Area, blend.Drag, blend.Depth, blend.Center, blend.Size) : null,
                 ["dragModel"] = drag.Model,
+                ["colliders"] = Colliders(part),
                 ["resources"] = resources,
                 ["stackAttachments"] = attachments,
                 ["engines"] = engines,
@@ -386,6 +387,20 @@ namespace Gonogo.KSP
                 ["decoupler"] = part.Modules.GetModules<ModuleDecouplerBase>().Count > 0,
                 ["launchClamp"] = part.isLaunchClamp(),
             };
+        }
+
+        /* A part whose colliders cannot be read still has every other figure, so the read is on its own and leaves the shapes not known. */
+        private static List<object?>? Colliders(Part part)
+        {
+            try
+            {
+                return PartColliderRead.Rows(part);
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("editor.physics collider read failed on \"" + (part.partInfo != null ? part.partInfo.name : part.name) + "\", skipping", ex);
+                return null;
+            }
         }
 
         private static readonly Dictionary<Part.DragModel, string> DragModelNames = NamesOfDragModels();

@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.16.0
+  version: 52.17.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 103 commands it sends, each with its payload and what it
@@ -19776,6 +19776,75 @@ components:
             The `Id` of the part attached over the surface, which switches off its lift
             and drag until the two separate. `null` when nothing is attached there, and
             for a surface no attached part switches off.
+    EditorPanelSunRay:
+      type: object
+      description: |-
+        The line of sight a solar panel needs to the star. The game draws one line
+        from `EditorPanelSunRay.origin`, moved `EditorPanelSunRay.offset` toward the
+        star, on toward the star, and the panel makes nothing while any solid part
+        of the craft other than the panel itself lies on it. A solid the line starts
+        inside does not count. Useful for predicting when a craft's own parts shade
+        a panel.
+      required:
+        - origin
+        - offset
+      properties:
+        origin:
+          type: object
+          description: |-
+            The point the line starts from, as the panel stands (metres, in the part's
+            frame).
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a15
+              type: number
+              x-sitrep-unit: m
+            y: *a15
+            z: *a15
+        offset:
+          type: number
+          x-sitrep-unit: m
+          description: |-
+            How far toward the star the line's start is moved from
+            `EditorPanelSunRay.origin` (metres).
+        pivotOrigin:
+          type:
+            - object
+            - "null"
+          description: |-
+            A point on the axis a tracking panel turns about (metres, in the part's
+            frame). `EditorPanelSunRay.origin` turns with the panel about this axis.
+            `null` for a panel with no pivot.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a16
+              type: number
+              x-sitrep-unit: m
+            y: *a16
+            z: *a16
+        pivotAxis:
+          type:
+            - object
+            - "null"
+          description: |-
+            The axis a tracking panel turns about, as a unit vector in the part's frame.
+            `null` for a panel with no pivot.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a17
+              type: number
+              x-sitrep-unit: "1"
+            y: *a17
+            z: *a17
     EditorParachute:
       type: object
       description: A part's parachute.
@@ -19892,11 +19961,11 @@ components:
             - y
             - z
           properties:
-            x: &a15
+            x: &a18
               type: number
               x-sitrep-unit: m
-            y: *a15
-            z: *a15
+            y: *a18
+            z: *a18
         inertia:
           type:
             - array
@@ -19920,11 +19989,11 @@ components:
             - y
             - z
           properties:
-            x: &a16
+            x: &a19
               type: number
               x-sitrep-unit: m
-            y: *a16
-            z: *a16
+            y: *a19
+            z: *a19
         centreOfLiftOffset:
           type: object
           description: |-
@@ -19935,11 +20004,11 @@ components:
             - y
             - z
           properties:
-            x: &a17
+            x: &a20
               type: number
               x-sitrep-unit: m
-            y: *a17
-            z: *a17
+            y: *a20
+            z: *a20
         dragCube:
           description: |-
             The part's drag cube as the game weights it for the part as it stands.
@@ -19947,6 +20016,20 @@ components:
           anyOf:
             - $ref: "#/components/schemas/EditorDragCube"
             - type: "null"
+        colliders:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/PartShapeMesh"
+          description: |-
+            The part's solid shapes, one for each collider the game tests a line of
+            sight against, in the part's own frame and as the part stands (a deployed
+            leg where it is deployed). Each is packed the way a `PartShapeMesh` of
+            `parts.shape.<key>` is, and is convex: the solid is everything inside its
+            points. Useful for working out whether one part of the craft hides another
+            from the sun. `null` when the shapes were not read, which is not the same as
+            an empty list, a part with nothing solid.
         dragModel:
           type: string
           x-sitrep-unit: enum
@@ -20394,11 +20477,11 @@ components:
             - y
             - z
           properties:
-            x: &a18
+            x: &a21
               type: number
               x-sitrep-unit: "1"
-            y: *a18
-            z: *a18
+            y: *a21
+            z: *a21
         sunCurve:
           type: array
           items:
@@ -20407,6 +20490,14 @@ components:
             The output multiplier against distance from the star in metres, as the keys
             of the game's curve. Empty when the panel has no curve, which is read as 1
             everywhere.
+        sunRay:
+          description: |-
+            The line the game tests for anything between the panel and the star. `null`
+            when the panel names no point to test from, and the panel is then taken to
+            see the star whenever its craft does.
+          anyOf:
+            - $ref: "#/components/schemas/EditorPanelSunRay"
+            - type: "null"
     EditorStackAttachment:
       type: object
       description: A part attached at one of another part's stack nodes.
@@ -20426,11 +20517,11 @@ components:
             - y
             - z
           properties:
-            x: &a19
+            x: &a22
               type: number
               x-sitrep-unit: "1"
-            y: *a19
-            z: *a19
+            y: *a22
+            z: *a22
     EditorWheel:
       type: object
       description: "A part's wheel: where it meets the ground and what it can brake with."
@@ -20451,11 +20542,11 @@ components:
             - y
             - z
           properties:
-            x: &a20
+            x: &a23
               type: number
               x-sitrep-unit: m
-            y: *a20
-            z: *a20
+            y: *a23
+            z: *a23
         brakeTorque:
           type:
             - number
@@ -20967,11 +21058,11 @@ components:
             - y
             - z
           properties:
-            x: &a21
+            x: &a24
               type: number
               x-sitrep-unit: m
-            y: *a21
-            z: *a21
+            y: *a24
+            z: *a24
         axis:
           type: object
           description: |-
@@ -20982,11 +21073,11 @@ components:
             - y
             - z
           properties:
-            x: &a22
+            x: &a25
               type: number
               x-sitrep-unit: "1"
-            y: *a22
-            z: *a22
+            y: *a25
+            z: *a25
         rings:
           type: array
           items:
@@ -25157,11 +25248,11 @@ components:
             - y
             - z
           properties:
-            x: &a23
+            x: &a26
               type: number
               x-sitrep-unit: m
-            y: *a23
-            z: *a23
+            y: *a26
+            z: *a26
         center:
           type:
             - object
@@ -25175,11 +25266,11 @@ components:
             - y
             - z
           properties:
-            x: &a24
+            x: &a27
               type: number
               x-sitrep-unit: m
-            y: *a24
-            z: *a24
+            y: *a27
+            z: *a27
     PartModuleState:
       type: object
       description: |-
@@ -25333,6 +25424,88 @@ components:
           type: boolean
           x-sitrep-unit: flag
           description: True for an external command seat, which is never a source or destination.
+    PartShapeMesh:
+      type: object
+      description: |-
+        One mesh of a `PartShape` as a small indexed triangle list in the part's own
+        frame.
+
+        To read the points: decode `PartShapeMesh.positions` from base64 into
+        unsigned 16-bit little-endian integers, three per point (x, y, z); each
+        value `q` stands for `min + q / 65535 × (max − min)` on its axis, with
+        `PartShapeMesh.min` and `PartShapeMesh.max`. Decode `PartShapeMesh.indices`
+        the same way into unsigned 16-bit integers, three per triangle, each an
+        index into those points.
+      required:
+        - key
+        - shown
+        - min
+        - max
+        - positions
+        - indices
+        - sourceTriangles
+      properties:
+        key:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            The mesh's name within its part: the path of transform names from the part's
+            model down to the mesh, joined by `/`, with `#2`, `#3` and so on after a
+            name that an earlier sibling already has. The same mesh on every part of
+            this kind has the same key, and `PartShapePose.mesh` names a mesh by it.
+        shown:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the part as built draws this mesh. A mesh it hides, such as an
+            engine's shroud with nothing mounted below, is still here, so a part that
+            later shows it can draw it.
+        min:
+          type: object
+          description: The low corner of the box the points are packed into (metres, part-local).
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a28
+              type: number
+              x-sitrep-unit: m
+            y: *a28
+            z: *a28
+        max:
+          type: object
+          description: |-
+            The high corner of the box the points are packed into (metres, part-local).
+            Equal to `PartShapeMesh.min` on an axis the mesh is flat along.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a29
+              type: number
+              x-sitrep-unit: m
+            y: *a29
+            z: *a29
+        positions:
+          type: string
+          x-sitrep-unit: n/a
+          description: |-
+            The points, base64 of unsigned 16-bit little-endian integers, three per
+            point, packed into the box from `PartShapeMesh.min` to `PartShapeMesh.max`.
+        indices:
+          type: string
+          x-sitrep-unit: n/a
+          description: |-
+            The triangles, base64 of unsigned 16-bit little-endian point indices, three
+            per triangle. Empty for a mesh with no triangles.
+        sourceTriangles:
+          type: number
+          x-sitrep-unit: count
+          description: |-
+            How many triangles the mesh has in the game, before it was reduced for the
+            wire.
     PartShapePose:
       type: object
       description: |-
@@ -32052,11 +32225,11 @@ components:
             - y
             - z
           properties:
-            x: &a25
+            x: &a30
               type: number
               x-sitrep-unit: m
-            y: *a25
-            z: *a25
+            y: *a30
+            z: *a30
         velocity:
           type: object
           description: |-
@@ -32067,11 +32240,11 @@ components:
             - y
             - z
           properties:
-            x: &a26
+            x: &a31
               type: number
               x-sitrep-unit: m/s
-            y: *a26
-            z: *a26
+            y: *a31
+            z: *a31
         frameRotating:
           type: boolean
           x-sitrep-unit: flag
@@ -32145,11 +32318,11 @@ components:
             - y
             - z
           properties:
-            x: &a27
+            x: &a32
               type: number
               x-sitrep-unit: m
-            y: *a27
-            z: *a27
+            y: *a32
+            z: *a32
         up:
           type:
             - object
@@ -32162,11 +32335,11 @@ components:
             - y
             - z
           properties:
-            x: &a28
+            x: &a33
               type: number
               x-sitrep-unit: "1"
-            y: *a28
-            z: *a28
+            y: *a33
+            z: *a33
         forward:
           type:
             - object
@@ -32181,11 +32354,11 @@ components:
             - y
             - z
           properties:
-            x: &a29
+            x: &a34
               type: number
               x-sitrep-unit: "1"
-            y: *a29
-            z: *a29
+            y: *a34
+            z: *a34
         bounds:
           description: The part's bounding box, in the part's own frame. Always present.
           allOf:
@@ -32713,11 +32886,11 @@ components:
             - y
             - z
           properties:
-            x: &a30
+            x: &a35
               type: number
               x-sitrep-unit: m
-            y: *a30
-            z: *a30
+            y: *a35
+            z: *a35
         relativeVelocity:
           type:
             - object
@@ -32731,11 +32904,11 @@ components:
             - y
             - z
           properties:
-            x: &a31
+            x: &a36
               type: number
               x-sitrep-unit: m/s
-            y: *a31
-            z: *a31
+            y: *a36
+            z: *a36
         orbitRelativePosition:
           type:
             - object
@@ -32752,11 +32925,11 @@ components:
             - y
             - z
           properties:
-            x: &a32
+            x: &a37
               type: number
               x-sitrep-unit: m
-            y: *a32
-            z: *a32
+            y: *a37
+            z: *a37
         orbitRelativeVelocity:
           type:
             - object
@@ -32772,11 +32945,11 @@ components:
             - y
             - z
           properties:
-            x: &a33
+            x: &a38
               type: number
               x-sitrep-unit: m/s
-            y: *a33
-            z: *a33
+            y: *a38
+            z: *a38
         sceneTurn:
           type:
             - number

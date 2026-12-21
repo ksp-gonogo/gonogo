@@ -44489,6 +44489,10 @@
         "note": "The panel's face, or a cylindrical panel's axis, in the part's frame"
       },
       {
+        "key": "sitrep-sdk . PredictionPanel#ray?",
+        "note": "A solar panel's line of sight to the star, so a prediction makes nothing from it while the craft's own parts are in the way"
+      },
+      {
         "key": "sitrep-sdk . PredictionPanel#shape",
         "note": "Flat, cylindrical or spherical, the game's rules for how output follows the angle to the star"
       },
@@ -48319,6 +48323,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionPanel#normal",
         "note": "Reached from getPredictionModels on /registry: the panel's face, or a cylindrical panel's axis, in the part's frame"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPanel#ray?",
+        "note": "A solar panel's line of sight to the star, so a prediction makes nothing from it while the craft's own parts are in the way"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionPanel#shape",

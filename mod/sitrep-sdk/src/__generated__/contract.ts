@@ -4627,6 +4627,16 @@ export interface EditorPartPhysics
 	*/
 	dragCube?: EditorDragCube | null;
 	/**
+	* The part's solid shapes, one for each collider the game tests a line of
+	* sight against, in the part's own frame and as the part stands (a deployed
+	* leg where it is deployed). Each is packed the way a `PartShapeMesh` of
+	* `parts.shape.<key>` is, and is convex: the solid is everything inside its
+	* points. Useful for working out whether one part of the craft hides another
+	* from the sun. `null` when the shapes were not read, which is not the same as
+	* an empty list, a part with nothing solid.
+	*/
+	colliders?: PartShapeMesh[] | null;
+	/**
 	* Where the part's drag comes from, and why `EditorPartPhysics.dragCube` is
 	* absent when it is. `"cube"`: the weighted cube is on
 	* `EditorPartPhysics.dragCube`. `"none"`: the game gives the part no drag of
@@ -5170,6 +5180,46 @@ export interface EditorSolarPanel
 	* everywhere.
 	*/
 	sunCurve: EditorCurveKey[];
+	/**
+	* The line the game tests for anything between the panel and the star. `null`
+	* when the panel names no point to test from, and the panel is then taken to
+	* see the star whenever its craft does.
+	*/
+	sunRay?: EditorPanelSunRay | null;
+}
+/**
+* The line of sight a solar panel needs to the star. The game draws one line
+* from `EditorPanelSunRay.origin`, moved `EditorPanelSunRay.offset` toward the
+* star, on toward the star, and the panel makes nothing while any solid part
+* of the craft other than the panel itself lies on it. A solid the line starts
+* inside does not count. Useful for predicting when a craft's own parts shade
+* a panel.
+*
+* @category Editor
+*/
+export interface EditorPanelSunRay
+{
+	/**
+	* The point the line starts from, as the panel stands (metres, in the part's
+	* frame).
+	*/
+	origin: Vec3Of<"m">;
+	/**
+	* How far toward the star the line's start is moved from
+	* `EditorPanelSunRay.origin` (metres).
+	*/
+	offset: Value<"m">;
+	/**
+	* A point on the axis a tracking panel turns about (metres, in the part's
+	* frame). `EditorPanelSunRay.origin` turns with the panel about this axis.
+	* `null` for a panel with no pivot.
+	*/
+	pivotOrigin?: Vec3Of<"m"> | null;
+	/**
+	* The axis a tracking panel turns about, as a unit vector in the part's frame.
+	* `null` for a panel with no pivot.
+	*/
+	pivotAxis?: Vec3Of<"1"> | null;
 }
 /**
 * The body the craft in the vehicle editor launches from and the site it

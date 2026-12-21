@@ -1,6 +1,7 @@
 import {
   type CraftPart,
   type DragCube,
+  type PartSolid,
   type PlanStep,
   type PredictionBody,
   type PredictionInput,
@@ -24,6 +25,7 @@ import {
   type EditorPhysics,
   isValue,
   KspEditorFacility,
+  type PartShapeMesh,
   Situation,
   type SystemBodies,
   type TrackingStationCatalog,
@@ -71,6 +73,40 @@ const vec = (v: { x: unknown; y: unknown; z: unknown }): Vec3 => [
   num(v.y) ?? 0,
   num(v.z) ?? 0,
 ];
+
+/* The top of the 16-bit range a packed point's coordinate runs over, from the low corner of its box to the high. */
+const PACKED_MAX = 65535;
+
+function uint16s(base64: string): number[] {
+  const text = atob(base64);
+  const out: number[] = [];
+  for (let i = 0; i + 1 < text.length; i += 2)
+    out.push(text.charCodeAt(i) | (text.charCodeAt(i + 1) << 8));
+  return out;
+}
+
+/** A part's solids off its packed colliders, leaving out one whose faces name a point it does not have. */
+export function partSolids(
+  colliders: readonly {
+    min: { x: unknown; y: unknown; z: unknown };
+    max: { x: unknown; y: unknown; z: unknown };
+    positions: string;
+    indices: string;
+  }[],
+): PartSolid[] {
+  const out: PartSolid[] = [];
+  for (const c of colliders) {
+    const low = vec(c.min);
+    const high = vec(c.max);
+    const points = uint16s(c.positions).map(
+      (q, i) => low[i % 3] + (q / PACKED_MAX) * (high[i % 3] - low[i % 3]),
+    );
+    const triangles = uint16s(c.indices);
+    if (triangles.some((index) => index * 3 + 2 >= points.length)) continue;
+    out.push({ points, triangles });
+  }
+  return out;
+}
 
 const six = (a: readonly unknown[]): Six => [
   num(a[0]) ?? 0,
@@ -596,6 +632,7 @@ export function craftParts(
           }
         : {}),
       dragCube: p.dragCube ? cube(p.dragCube) : undefined,
+      ...(p.colliders ? { colliders: partSolids(p.colliders) } : {}),
       ...thermalOf(row, p, temperatures),
       ...(num(p.crashTolerance) !== undefined
         ? { crashTolerance: num(p.crashTolerance) }

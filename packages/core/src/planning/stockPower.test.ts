@@ -13,7 +13,7 @@ import type {
 } from "@ksp-gonogo/sitrep-sdk";
 import { value, wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { predictionInput } from "./editorAdapter";
+import { partSolids, predictionInput } from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
 import { STOCK_ELECTRIC, stockPowerModel } from "./stockPower";
 
@@ -240,6 +240,113 @@ describe("the craft's electric charge as a prediction model", () => {
     /* The craft's batteries hold a little over 200 units and the command module draws 5 a second. */
     expect(mark?.t).toBeGreaterThan(30);
     expect(mark?.t).toBeLessThan(60);
+  });
+});
+
+/* A solid's points and faces as `editor.physics` packs them: each coordinate 16 bits across the box from `min` to `max`, each face three 16-bit point numbers. */
+const packed = (points: readonly number[], triangles: readonly number[]) => {
+  const low = [0, 1, 2].map((axis) =>
+    Math.min(...points.filter((_, i) => i % 3 === axis)),
+  );
+  const high = [0, 1, 2].map((axis) =>
+    Math.max(...points.filter((_, i) => i % 3 === axis)),
+  );
+  const base64 = (values: readonly number[]) =>
+    btoa(values.map((v) => String.fromCharCode(v & 255, v >> 8)).join(""));
+  return {
+    key: "box",
+    shown: true,
+    min: { x: low[0], y: low[1], z: low[2] },
+    max: { x: high[0], y: high[1], z: high[2] },
+    positions: base64(
+      points.map((v, i) =>
+        Math.round(((v - low[i % 3]) / (high[i % 3] - low[i % 3])) * 65535),
+      ),
+    ),
+    indices: base64(triangles),
+    sourceTriangles: triangles.length / 3,
+  };
+};
+
+describe("a plan for a craft whose parts shade its panel", () => {
+  const corners = [
+    -1, -0.5, -2, 1, -0.5, -2, -1, 0.5, -2, 1, 0.5, -2, -1, -0.5, 2, 1, -0.5, 2,
+    -1, 0.5, 2, 1, 0.5, 2,
+  ];
+  const faces = [
+    0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0,
+    1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5,
+  ];
+
+  it("unpacks a part's solids to the points and faces they were packed from", () => {
+    const [solid] = partSolids([packed(corners, faces)]);
+    expect(solid.triangles).toEqual(faces);
+    solid.points.forEach((v, i) => {
+      expect(v).toBeCloseTo(corners[i], 3);
+    });
+    /* A face naming a point the solid does not have leaves the solid out. */
+    expect(partSolids([packed(corners, [0, 1, 9])])).toEqual([]);
+  });
+
+  it("gives the prediction each part's solids and the panel's line of sight from the editor's readings", () => {
+    const {
+      craft: c,
+      parts,
+      physics,
+      launch,
+      body,
+    } = editorReadings("editor-two-stage");
+    const [first, second] = parts.parts;
+    const shaded = {
+      ...physics,
+      parts: physics.parts.map((p) =>
+        p.id === first.id
+          ? {
+              ...p,
+              power: [
+                flow("solarPanel", 1.64, "constant", {
+                  panel: {
+                    shape: "flat",
+                    tracking: true,
+                    normal: { x: 0, y: 0, z: 1 },
+                    sunCurve: [],
+                    sunRay: {
+                      origin: { x: 0.5, y: 0, z: 0.1 },
+                      offset: 0.25,
+                      pivotOrigin: { x: 0, y: 0, z: 0 },
+                      pivotAxis: { x: 1, y: 0, z: 0 },
+                    },
+                  },
+                }),
+              ],
+            }
+          : p.id === second.id
+            ? { ...p, power: [], colliders: [packed(corners, faces)] }
+            : { ...p, power: [] },
+      ),
+    } as never as EditorPhysics;
+    const model = stockPowerModel(parts, shaded, true);
+    expect(model?.resources?.[0].panel?.ray).toEqual({
+      origin: [0.5, 0, 0.1],
+      offset: 0.25,
+      pivot: { origin: [0, 0, 0], axis: [1, 0, 0] },
+    });
+    const input = predictionInput(c, parts, shaded, launch, body, []);
+    if (typeof input === "string") throw new Error(input);
+    const solids = input.craft.parts.find((p) => p.id === second.id)?.colliders;
+    expect(solids).toHaveLength(1);
+    expect(solids?.[0].triangles).toEqual(faces);
+    /* A part whose solids were not read has none, which is not the same as a part with nothing solid. */
+    expect(
+      input.craft.parts.find((p) => p.id === first.id)?.colliders,
+    ).toBeUndefined();
+  });
+
+  it("leaves a panel that names no line of sight as it was", () => {
+    const { parts, physics } = craft({ core: [panel(true)] });
+    expect(stockPowerModel(parts, physics, true)?.resources?.[0].panel).toEqual(
+      { shape: "flat", tracking: true, normal: [0, 0, 1] },
+    );
   });
 });
 

@@ -506,6 +506,7 @@ public static class RtConfig
                 typeof(EditorWheel),
                 typeof(EditorPowerFlow),
                 typeof(EditorSolarPanel),
+                typeof(EditorPanelSunRay),
                 typeof(EditorLaunch),
                 typeof(EditorAtmosphere),
                 // vessel.flightModel: the active vessel's figures for a flight model

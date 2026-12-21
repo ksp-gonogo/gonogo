@@ -990,6 +990,18 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     perpendicularOnly: "flag",
     useInternalDragModel: "flag",
   },
+  "EditorPanelSunRay": {
+    offset: "m",
+    "origin.x": "m",
+    "origin.y": "m",
+    "origin.z": "m",
+    "pivotAxis.x": "1",
+    "pivotAxis.y": "1",
+    "pivotAxis.z": "1",
+    "pivotOrigin.x": "m",
+    "pivotOrigin.y": "m",
+    "pivotOrigin.z": "m",
+  },
   "EditorParachute": {
     deployAltitude: "m",
     minAirPressureToOpen: "ratio",
@@ -3743,6 +3755,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     semiDeployed: "EditorDragCube",
   },
   "EditorPartPhysics": {
+    colliders: "PartShapeMesh[]",
     dragCube: "EditorDragCube",
     engines: "EditorEngine[]",
     liftingSurface: "EditorLiftingSurface",
@@ -3773,6 +3786,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "EditorSolarPanel": {
     sunCurve: "EditorCurveKey[]",
+    sunRay: "EditorPanelSunRay",
   },
   "EmissionPolicy": {
     quantum: "EmissionQuantum",

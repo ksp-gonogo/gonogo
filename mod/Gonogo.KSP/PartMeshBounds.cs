@@ -390,7 +390,7 @@ namespace Gonogo.KSP
             return false;
         }
 
-        private static bool BelongsToAnotherPart(Transform t, Transform model)
+        internal static bool BelongsToAnotherPart(Transform t, Transform model)
         {
             for (var at = t; at != null && at != model; at = at.parent)
             {

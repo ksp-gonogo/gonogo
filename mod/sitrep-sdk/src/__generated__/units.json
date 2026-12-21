@@ -950,6 +950,18 @@
       "perpendicularOnly": "flag",
       "useInternalDragModel": "flag"
     },
+    "EditorPanelSunRay": {
+      "offset": "m",
+      "origin.x": "m",
+      "origin.y": "m",
+      "origin.z": "m",
+      "pivotAxis.x": "1",
+      "pivotAxis.y": "1",
+      "pivotAxis.z": "1",
+      "pivotOrigin.x": "m",
+      "pivotOrigin.y": "m",
+      "pivotOrigin.z": "m"
+    },
     "EditorParachute": {
       "deployAltitude": "m",
       "minAirPressureToOpen": "ratio"
@@ -3669,6 +3681,7 @@
       "semiDeployed": "EditorDragCube"
     },
     "EditorPartPhysics": {
+      "colliders": "PartShapeMesh[]",
       "dragCube": "EditorDragCube",
       "engines": "EditorEngine[]",
       "liftingSurface": "EditorLiftingSurface",
@@ -3698,7 +3711,8 @@
       "propellants": "EditorPropellant[]"
     },
     "EditorSolarPanel": {
-      "sunCurve": "EditorCurveKey[]"
+      "sunCurve": "EditorCurveKey[]",
+      "sunRay": "EditorPanelSunRay"
     },
     "EmissionPolicy": {
       "quantum": "EmissionQuantum"

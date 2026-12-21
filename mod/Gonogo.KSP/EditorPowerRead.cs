@@ -238,8 +238,39 @@ namespace Gonogo.KSP
                 ["tracking"] = panel.isTracking && panel.trackingMode == ModuleDeployablePart.TrackingMode.SUN,
                 ["normal"] = Normal(part, panel),
                 ["sunCurve"] = curve,
+                ["sunRay"] = SunRay(part, panel),
             };
             return row;
+        }
+
+        /* The point ModuleDeployableSolarPanel.CalculateTrackingLOS casts from, and the pivot that point rides on. */
+        private static Dictionary<string, object?>? SunRay(Part part, ModuleDeployableSolarPanel panel)
+        {
+            var from = string.IsNullOrEmpty(panel.secondaryTransformName) ? null : part.FindModelTransform(panel.secondaryTransformName);
+            if (from == null)
+            {
+                return null;
+            }
+
+            var pivot = panel.panelRotationTransform != null
+                ? panel.panelRotationTransform
+                : string.IsNullOrEmpty(panel.pivotName) ? null : part.FindModelTransform(panel.pivotName);
+            var origin = part.transform.InverseTransformPoint(from.position);
+            var ray = new Dictionary<string, object?>
+            {
+                ["origin"] = new double[] { origin.x, origin.y, origin.z },
+                ["offset"] = (double)panel.raycastOffset,
+                ["pivotOrigin"] = null,
+                ["pivotAxis"] = null,
+            };
+            if (pivot != null)
+            {
+                var at = part.transform.InverseTransformPoint(pivot.position);
+                var axis = part.transform.InverseTransformDirection(pivot.up).normalized;
+                ray["pivotOrigin"] = new double[] { at.x, at.y, at.z };
+                ray["pivotAxis"] = new double[] { axis.x, axis.y, axis.z };
+            }
+            return ray;
         }
 
         /* A flat panel faces along the forward axis of the transform the game measures the sun's angle against, a cylindrical one is turned about the part axis its alignment names. */

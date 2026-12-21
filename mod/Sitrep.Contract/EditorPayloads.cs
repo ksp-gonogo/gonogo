@@ -347,6 +347,18 @@ public class EditorPartPhysics
     public EditorDragCube? DragCube { get; set; }
 
     /// <summary>
+    /// The part's solid shapes, one for each collider the game tests a line of
+    /// sight against, in the part's own frame and as the part stands (a
+    /// deployed leg where it is deployed). Each is packed the way a
+    /// <see cref="PartShapeMesh"/> of <c>parts.shape.&lt;key&gt;</c> is, and is
+    /// convex: the solid is everything inside its points. Useful for working
+    /// out whether one part of the craft hides another from the sun.
+    /// <c>null</c> when the shapes were not read, which is not the same as an
+    /// empty list, a part with nothing solid.
+    /// </summary>
+    public List<PartShapeMesh>? Colliders { get; set; }
+
+    /// <summary>
     /// Where the part's drag comes from, and why <see cref="DragCube"/> is absent
     /// when it is. <c>"cube"</c>: the weighted cube is on <see cref="DragCube"/>.
     /// <c>"none"</c>: the game gives the part no drag of its own (a strut, a fin
@@ -999,6 +1011,52 @@ public class EditorSolarPanel
     /// curve. Empty when the panel has no curve, which is read as 1 everywhere.
     /// </summary>
     public List<EditorCurveKey> SunCurve { get; set; } = new();
+
+    /// <summary>
+    /// The line the game tests for anything between the panel and the star.
+    /// <c>null</c> when the panel names no point to test from, and the panel is
+    /// then taken to see the star whenever its craft does.
+    /// </summary>
+    public EditorPanelSunRay? SunRay { get; set; }
+}
+
+/// <summary>
+/// The line of sight a solar panel needs to the star. The game draws one line
+/// from <see cref="Origin"/>, moved <see cref="Offset"/> toward the star, on
+/// toward the star, and the panel makes nothing while any solid part of the
+/// craft other than the panel itself lies on it. A solid the line starts
+/// inside does not count. Useful for predicting when a craft's own parts shade
+/// a panel.
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorPanelSunRay
+{
+    /// <summary>The point the line starts from, as the panel stands (metres, in the part's frame).</summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 Origin { get; set; } = new();
+
+    /// <summary>How far toward the star the line's start is moved from <see cref="Origin"/> (metres).</summary>
+    [SitrepUnit(Units.Metres)]
+    public double Offset { get; set; }
+
+    /// <summary>
+    /// A point on the axis a tracking panel turns about (metres, in the part's
+    /// frame). <see cref="Origin"/> turns with the panel about this axis.
+    /// <c>null</c> for a panel with no pivot.
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3? PivotOrigin { get; set; }
+
+    /// <summary>The axis a tracking panel turns about, as a unit vector in the part's frame. <c>null</c> for a panel with no pivot.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3? PivotAxis { get; set; }
 }
 
 /// <summary>

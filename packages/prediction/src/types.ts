@@ -245,6 +245,14 @@ export interface CraftPart {
   wheel?: PartWheel;
   /** How the part heats and cools. Absent when the game did not give every figure, and the part then has no temperature in the run. */
   thermal?: PartThermal;
+  /** The part's solid shapes as it stands, each convex, in the part's frame as the game's own axes have it. Absent when they are not known, and the part then shades nothing. */
+  colliders?: readonly PartSolid[];
+}
+
+/** One convex solid of a part: its points as `x, y, z` in metres one after another, and its faces as three point numbers each. */
+export interface PartSolid {
+  points: readonly number[];
+  triangles: readonly number[];
 }
 
 /** The craft in the vehicle editor. */

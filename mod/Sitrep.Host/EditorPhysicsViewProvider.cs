@@ -96,6 +96,7 @@ namespace Sitrep.Host
             CentreOfPressureOffset = SnapshotDict.GetVec3(raw, "centreOfPressureOffset") ?? new Vec3(),
             CentreOfLiftOffset = SnapshotDict.GetVec3(raw, "centreOfLiftOffset") ?? new Vec3(),
             DragCube = Row(raw, "dragCube") is { } cube ? ReadCube(cube) : null,
+            Colliders = raw.TryGetValue("colliders", out var solids) && solids != null ? Rows(raw, "colliders").Select(ReadCollider).Where(c => c != null).Select(c => c!).ToList() : null,
             DragModel = SnapshotDict.GetString(raw, "dragModel") ?? "none",
             Resources = Rows(raw, "resources").Select(r => new EditorResourceDensity
             {
@@ -303,7 +304,22 @@ namespace Sitrep.Host
             Tracking = SnapshotDict.GetBool(raw, "tracking") ?? false,
             Normal = SnapshotDict.GetVec3(raw, "normal") ?? new Vec3(),
             SunCurve = Rows(raw, "sunCurve").Select(ReadCurveKey).ToList(),
+            SunRay = Row(raw, "sunRay") is { } ray && SnapshotDict.GetVec3(ray, "origin") is { } origin
+                ? new EditorPanelSunRay
+                {
+                    Origin = origin,
+                    Offset = SnapshotDict.GetDouble(ray, "offset") ?? 0.0,
+                    PivotOrigin = SnapshotDict.GetVec3(ray, "pivotOrigin"),
+                    PivotAxis = SnapshotDict.GetVec3(ray, "pivotAxis"),
+                }
+                : null,
         };
+
+        /* A collider's points arrive as plain floats and leave packed, so a craft's shapes cost the wire a fraction of what its figures do. */
+        private static PartShapeMesh? ReadCollider(IDictionary<string, object?> raw) =>
+            raw.TryGetValue("positions", out var p) && p is float[] positions && raw.TryGetValue("triangles", out var t) && t is int[] triangles
+                ? PartShapeWire.Pack(new PartShapeWire.Mesh(SnapshotDict.GetString(raw, "key") ?? "", true, positions, triangles, triangles.Length / 3))
+                : null;
 
         private static EditorParachute ReadParachute(IDictionary<string, object?> raw) => new EditorParachute
         {
@@ -387,6 +403,7 @@ namespace Sitrep.Host
             ["centreOfPressureOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfPressureOffset),
             ["centreOfLiftOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfLiftOffset),
             ["dragCube"] = part.DragCube != null ? ToWire(part.DragCube) : null,
+            ["colliders"] = part.Colliders?.Select(c => (object?)PartShapeWire.ToWire(c)).ToList(),
             ["dragModel"] = part.DragModel,
             ["resources"] = part.Resources.Select(r => (object?)ToWire(r)).ToList(),
             ["stackAttachments"] = part.StackAttachments.Select(a => (object?)ToWire(a)).ToList(),
@@ -513,6 +530,15 @@ namespace Sitrep.Host
             ["tracking"] = panel.Tracking,
             ["normal"] = VesselPartsViewProvider.ToWire(panel.Normal),
             ["sunCurve"] = panel.SunCurve.Select(k => (object?)ToWire(k)).ToList(),
+            ["sunRay"] = panel.SunRay != null ? ToWire(panel.SunRay) : null,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorPanelSunRay ray) => new Dictionary<string, object?>
+        {
+            ["origin"] = VesselPartsViewProvider.ToWire(ray.Origin),
+            ["offset"] = ray.Offset,
+            ["pivotOrigin"] = ray.PivotOrigin != null ? VesselPartsViewProvider.ToWire(ray.PivotOrigin) : null,
+            ["pivotAxis"] = ray.PivotAxis != null ? VesselPartsViewProvider.ToWire(ray.PivotAxis) : null,
         };
 
         private static Dictionary<string, object?> ToWire(EditorWheel wheel) => new Dictionary<string, object?>

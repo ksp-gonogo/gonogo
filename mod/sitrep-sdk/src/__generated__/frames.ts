@@ -64,6 +64,11 @@ export const GENERATED_TYPE_FRAMES = {
   "EditorLiftingSurface": {
     normal: { frame: "part-local" },
   },
+  "EditorPanelSunRay": {
+    origin: { frame: "part-local" },
+    pivotAxis: { frame: "part-local" },
+    pivotOrigin: { frame: "part-local" },
+  },
   "EditorPartPhysics": {
     centreOfLiftOffset: { frame: "part-local" },
     centreOfMassOffset: { frame: "part-local" },

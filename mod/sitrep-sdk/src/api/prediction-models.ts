@@ -92,6 +92,22 @@ export interface PredictionPanel {
   normal: readonly [x: number, y: number, z: number];
   /** The output against distance from the star in metres, as points joined by straight lines, in rising distance. Absent reads as 1 everywhere. */
   distanceCurve?: readonly { x: number; y: number }[];
+  /**
+   * The line of sight the panel needs to the star, in the part's frame: the
+   * panel makes nothing while another part of the craft lies on the line from
+   * `origin`, moved `offset` metres toward the star, on toward the star.
+   * `pivot` is a point on the axis a tracking panel turns about and that
+   * axis, and `origin` turns with the panel about it. Absent, the panel sees
+   * the star whenever its craft does.
+   */
+  ray?: {
+    origin: readonly [x: number, y: number, z: number];
+    offset: number;
+    pivot?: {
+      origin: readonly [x: number, y: number, z: number];
+      axis: readonly [x: number, y: number, z: number];
+    };
+  };
 }
 
 /**

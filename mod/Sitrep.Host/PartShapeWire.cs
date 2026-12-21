@@ -200,7 +200,8 @@ namespace Sitrep.Host
             ["meshes"] = shape.Meshes.Select(m => (object?)ToWire(m)).ToList(),
         };
 
-        private static Dictionary<string, object?> ToWire(PartShapeMesh mesh) => new Dictionary<string, object?>
+        /// <summary>The dictionary tree the stream's JSON writer takes for <paramref name="mesh"/>.</summary>
+        public static Dictionary<string, object?> ToWire(PartShapeMesh mesh) => new Dictionary<string, object?>
         {
             ["key"] = mesh.Key,
             ["shown"] = mesh.Shown,

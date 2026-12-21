@@ -24,11 +24,13 @@ import {
   add,
   clamp,
   conjugate,
+  cross,
   dot,
   normalize,
   type Quat,
   rotate,
   scale,
+  sub,
   type Vec3,
   ZERO,
 } from "./math";
@@ -36,6 +38,7 @@ import { PartState } from "./partState";
 import { amount, count as numberOf, text as textOf } from "./pilot/inputs";
 import { TurnKeeper } from "./resourceTurns";
 import { settleSource } from "./settle";
+import { CraftSolids } from "./shading";
 import {
   type CraftGeometry,
   densityThermalLerp,
@@ -404,6 +407,7 @@ export class ModelRun {
   /* What the processes that run once every so often make of each resource a second, less what they draw, taken as running all the time: worked by untilNextCondition. */
   private readonly ratesInRuns = new Map<string, number>();
   private readonly rotations: Map<string, Quat>;
+  private readonly solids: CraftSolids;
   /* The resources the models change, and the conditions that hold now with whether a part keeps control under each. */
   private readonly tracked: string[];
   private readonly kept = new Set<string>();
@@ -552,6 +556,7 @@ export class ModelRun {
     this.conditions = inForce.flatMap((m) => m.conditions ?? []);
     this.controlRules = inForce.flatMap((m) => m.controlRules ?? []);
     this.rotations = new Map(parts.map((p) => [p.id, p.rotation]));
+    this.solids = new CraftSolids(parts);
     for (const p of parts)
       if (p.engine)
         this.axes.set(
@@ -2150,12 +2155,16 @@ export class ModelRun {
   ): number {
     if (rate.gate !== undefined && this.gateHolds(rate, step, live) !== true)
       return 0;
-    const units = rate.perSecond * this.factor(rate, step);
+    const units = rate.perSecond * this.factor(rate, step, live);
     if (rate.upTo === undefined || Math.abs(units) <= rate.upTo) return units;
     return Math.sign(units) * rate.upTo;
   }
 
-  private factor(rate: PredictionResourceRate, step: ModelStep): number {
+  private factor(
+    rate: PredictionResourceRate,
+    step: ModelStep,
+    live: LiveCraft,
+  ): number {
     const gate = this.devices.gate(rate.switch);
     if (gate === 0) return 0;
     const when = rate.when ?? { kind: "always" };
@@ -2163,7 +2172,7 @@ export class ModelRun {
       case "always":
         return 1;
       case "sunlit":
-        return this.sunlit(rate, step);
+        return this.sunlit(rate, step, live);
       case "steering":
         return step.steering;
       case "engine-lit":
@@ -2181,15 +2190,28 @@ export class ModelRun {
 
   /*
    * A panel's output against the star: the shape's own rule for how the face
-   * meets the light, and the panel's curve at the star's distance. With no
-   * star known a panel is taken to face the light.
+   * meets the light, and the panel's curve at the star's distance, and nothing
+   * while another part of the craft stands between the panel and the star.
+   * With no star known a panel is taken to face the light.
+   *
+   * The craft's attitude is the step's: the one the run flies while it is
+   * flown, and past its end the one it ended in, held against the stars, since
+   * a coast has nobody steering and no torque on the craft. The game turns a
+   * coasting craft with its body below the height where it flies in the
+   * body's turning frame, which the coast does not follow, so a low orbit's
+   * shading drifts from the game's at the body's rate of turn.
    */
-  private sunlit(rate: PredictionResourceRate, step: ModelStep): number {
+  private sunlit(
+    rate: PredictionResourceRate,
+    step: ModelStep,
+    live: LiveCraft,
+  ): number {
     const star = step.star;
     if (star?.shadowed) return 0;
     const panel: PredictionPanel | undefined = rate.panel;
     if (!panel) return star?.light ?? 1;
     if (!star) return 1;
+    if (this.selfShaded(rate.partId, panel, step, star, live)) return 0;
     const distance = this.panelFlux
       ? (this.panelFlux.referenceDistance / star.distance) ** 2
       : panel.distanceCurve
@@ -2207,6 +2229,42 @@ export class ModelRun {
       (panel.shape === "cylindrical"
         ? (1 - Math.abs(cosine)) / Math.PI
         : clamp(cosine, 0, 1)) * distance
+    );
+  }
+
+  /* Whether the craft's own parts hide the star from a panel that says where it looks from. A panel that does not, or a craft whose solids are not known, is not shaded. */
+  private selfShaded(
+    partId: string,
+    panel: PredictionPanel,
+    step: ModelStep,
+    star: StarSight,
+    live: LiveCraft,
+  ): boolean {
+    const ray = panel.ray;
+    if (!ray || !this.solids.known) return false;
+    const toStar = rotate(conjugate(step.attitude), star.direction);
+    const turn = this.rotations.get(partId) ?? [0, 0, 0, 1];
+    const pivot = ray.pivot
+      ? { origin: ray.pivot.origin as Vec3, axis: ray.pivot.axis as Vec3 }
+      : undefined;
+    let turned = 0;
+    if (panel.tracking && pivot) {
+      /* A tracking panel turns about its pivot until its face is as near the star as the one axis allows, and the point it looks from rides round with it. */
+      const axis = normalize(rotate(turn, flipped(pivot.axis)));
+      const face = rotate(turn, flipped(panel.normal as Vec3));
+      const across = (v: Vec3): Vec3 => sub(v, scale(axis, dot(v, axis)));
+      const from = across(face);
+      const to = across(toStar);
+      if (dot(from, from) > 1e-12 && dot(to, to) > 1e-12)
+        /* The game's axes mirror the craft's, so a turn seen in the craft's frame runs the other way about the pivot as the game has it. */
+        turned = 0 - Math.atan2(dot(cross(from, to), axis), dot(from, to));
+    }
+    return this.solids.shaded(
+      partId,
+      { origin: ray.origin as Vec3, offset: ray.offset, pivot },
+      toStar,
+      turned,
+      (id) => live.has(id),
     );
   }
 

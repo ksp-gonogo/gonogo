@@ -1,13 +1,38 @@
 import type {
+  EditorPanelSunRay,
   EditorParts,
   EditorPhysics,
   PredictionCondition,
   PredictionGap,
   PredictionModel,
+  PredictionPanel,
   PredictionResourceRate,
   PredictionSwitch,
 } from "@ksp-gonogo/sitrep-sdk";
 import { num } from "./editorAdapter";
+
+type Triple = readonly [x: number, y: number, z: number];
+
+const triple = (v: { x: unknown; y: unknown; z: unknown }): Triple => [
+  num(v.x) ?? 0,
+  num(v.y) ?? 0,
+  num(v.z) ?? 0,
+];
+
+function sunRay(ray: EditorPanelSunRay): NonNullable<PredictionPanel["ray"]> {
+  return {
+    origin: triple(ray.origin),
+    offset: num(ray.offset) ?? 0,
+    ...(ray.pivotOrigin && ray.pivotAxis
+      ? {
+          pivot: {
+            origin: triple(ray.pivotOrigin),
+            axis: triple(ray.pivotAxis),
+          },
+        }
+      : {}),
+  };
+}
 
 /** The id of the electric charge model the prediction carries for every craft. */
 export const STOCK_ELECTRIC = "stock.electric";
@@ -190,6 +215,7 @@ export function stockPowerModel(
               num(flow.panel.normal.z) ?? 0,
             ],
             ...(curve.length > 0 ? { distanceCurve: curve } : {}),
+            ...(flow.panel.sunRay ? { ray: sunRay(flow.panel.sunRay) } : {}),
           },
         });
         continue;

@@ -121,12 +121,28 @@ namespace Sitrep.Host.Tests
                         ["tracking"] = false,
                         ["normal"] = new double[] { 0, 1, 0 },
                         ["sunCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 1.36e10, ["value"] = 1.0, ["inTangent"] = 0.0, ["outTangent"] = 0.0 } },
+                        ["sunRay"] = new Dictionary<string, object?>
+                        {
+                            ["origin"] = new double[] { -0.7, 0, 0.1 },
+                            ["offset"] = 0.25,
+                            ["pivotOrigin"] = new double[] { 0, 0, 0 },
+                            ["pivotAxis"] = new double[] { 1, 0, 0 },
+                        },
                     },
                 },
                 new Dictionary<string, object?> { ["module"] = "ModuleCommand", ["kind"] = "command", ["rate"] = -0.5, ["onByDefault"] = true, ["demand"] = "constant", ["panel"] = null },
             },
             ["decoupler"] = true,
             ["launchClamp"] = false,
+            ["colliders"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["key"] = "collider",
+                    ["positions"] = new float[] { 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 8 },
+                    ["triangles"] = new int[] { 0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3 },
+                },
+            },
         };
 
         private static Dictionary<string, object?> Thermal() => new Dictionary<string, object?>
@@ -223,6 +239,17 @@ namespace Sitrep.Host.Tests
             var panel = Dict(solar["panel"]);
             AssertKeys(typeof(EditorSolarPanel), panel);
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)panel["sunCurve"]!)));
+            var ray = Dict(panel["sunRay"]);
+            AssertKeys(typeof(EditorPanelSunRay), ray);
+            Assert.Equal(0.25, ray["offset"]);
+            Assert.Equal(-0.7, Dict(ray["origin"])["x"]);
+            Assert.Equal(1.0, Dict(ray["pivotAxis"])["x"]);
+            var collider = Dict(Assert.Single((List<object?>)part["colliders"]!));
+            AssertKeys(typeof(PartShapeMesh), collider);
+            Assert.Equal(8.0, Dict(collider["max"])["z"]);
+            /* Four points of three 16-bit values and four faces of three, each as base64. */
+            Assert.Equal(24, Convert.FromBase64String((string)collider["positions"]!).Length);
+            Assert.Equal(24, Convert.FromBase64String((string)collider["indices"]!).Length);
             Assert.Null(Dict(flows[1])["panel"]);
             var chute = Dict(part["parachute"]);
             AssertKeys(typeof(EditorParachute), chute);
@@ -253,6 +280,46 @@ namespace Sitrep.Host.Tests
                 Assert.True(part.ContainsKey("inertia"));
                 Assert.Null(part["inertia"]);
             }
+        }
+
+        [Fact]
+        public void APartsCollidersAreNullWhereTheyWereNotRead_AndAnEmptyListForAPartWithNothingSolid()
+        {
+            Dictionary<string, object?> PartOf(object? colliders)
+            {
+                var part = FullPart();
+                part["colliders"] = colliders;
+                var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+                {
+                    ["revision"] = 4,
+                    ["rootPartId"] = "11",
+                    ["aerodynamics"] = "stock",
+                    ["parts"] = new List<object?> { part },
+                })!;
+                return Dict(Assert.Single((List<object?>)wire["parts"]!));
+            }
+
+            var unread = PartOf(null);
+            Assert.True(unread.ContainsKey("colliders"));
+            Assert.Null(unread["colliders"]);
+            Assert.Empty((List<object?>)PartOf(new List<object?>())["colliders"]!);
+        }
+
+        [Fact]
+        public void APanelThatNamesNoPointToLookFromHasNoSunRay()
+        {
+            var part = FullPart();
+            Dict(Dict(((List<object?>)part["power"]!)[0])["panel"]).Remove("sunRay");
+            var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+            {
+                ["revision"] = 4,
+                ["rootPartId"] = "11",
+                ["aerodynamics"] = "stock",
+                ["parts"] = new List<object?> { part },
+            })!;
+            var panel = Dict(Dict(((List<object?>)Dict(Assert.Single((List<object?>)wire["parts"]!))["power"]!)[0])["panel"]);
+            Assert.True(panel.ContainsKey("sunRay"));
+            Assert.Null(panel["sunRay"]);
         }
 
         [Fact]

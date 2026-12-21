@@ -173,6 +173,7 @@ export type {
   PartLiftingSurface,
   PartParachute,
   PartResource,
+  PartSolid,
   PartWheel,
   PilotEvent,
   PlanStep,
