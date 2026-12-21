@@ -164,6 +164,19 @@ describe("CommitLayer", () => {
         );
       });
 
+      it("lets the height it opens fully at move under the headline rather than past the panel's edge", () => {
+        render(
+          <CommitLayer
+            {...live}
+            engine={false}
+            parachute={chute("semi-deployed", null, 1000)}
+          />,
+        );
+        expect(screen.getByText("CHUTE SEMI-DEPLOYED")).toHaveStyle({
+          flexWrap: "wrap",
+        });
+      });
+
       it("keeps the one row in every parachute state, so nothing below moves", () => {
         const { container, rerender } = render(
           <CommitLayer {...live} engine={false} parachute={chute(null)} />,

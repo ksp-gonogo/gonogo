@@ -44,6 +44,9 @@ const IMPACT_ETA_CAPTION = "IMPACT ETA";
 /** Lets the caption take the width left beside its figure and wrap there, so the figure is not squeezed by the caption's full length. */
 const FILL_BESIDE = { flex: "1 1 0" } as const;
 
+/** Moves the caption under its headline where the two do not fit side by side: the altitude rail can leave too little width in a panel that is not itself narrow. */
+const CAPTION_UNDER = { flexWrap: "wrap" } as const;
+
 /** The craft's parachutes as `vessel.landing` reports them; each field null when unsent. */
 export interface ParachuteStatus {
   deployment: string | null;
@@ -84,7 +87,7 @@ function parachuteLine(parachute: ParachuteStatus | undefined): ReactNode {
     .filter(Boolean)
     .join(" · ");
   return (
-    <Readout tone={safety?.tone ?? line.tone}>
+    <Readout tone={safety?.tone ?? line.tone} style={CAPTION_UNDER}>
       {line.text}{" "}
       {words && (
         <ReadoutCaption>
