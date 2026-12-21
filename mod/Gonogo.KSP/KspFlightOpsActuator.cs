@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Sitrep.Contract;
 using Sitrep.Host;
 
@@ -339,15 +340,14 @@ namespace Gonogo.KSP
         ///
         /// <para>In the Tracking Station, the Fly button's own path:
         /// <c>SpaceTracking.FlyVessel</c> saves, then
-        /// <c>FlightDriver.StartAndFocusVessel("persistent", index)</c> with the
-        /// vessel's index in <c>FlightGlobals.Vessels</c>. A vessel that is not
-        /// <c>DiscoveryLevels.Owned</c> is refused (stock posts a screen message
-        /// and does nothing), as is a game where
+        /// <c>FlightDriver.StartAndFocusVessel("persistent", index)</c>, with the
+        /// index taken from the flight state the save just wrote. A vessel that is
+        /// not <c>DiscoveryLevels.Owned</c> is refused (stock posts a screen
+        /// message and does nothing), as is a game where
         /// <c>Parameters.TrackingStation.CanFlyVessel</c> is off or that is a
         /// mission builder, the two cases stock hides or ignores the button. The
-        /// index is read after the save returns, so it is the one the written file
-        /// was ordered by, and the load goes through <see cref="SceneExitRule"/>
-        /// exactly as the scene exits do.</para>
+        /// load goes through <see cref="SceneExitRule"/> exactly as the scene
+        /// exits do.</para>
         ///
         /// <para>From the Space Center, where stock's Fly marker takes the same
         /// save-then-load (<c>KSCVesselMarkers.FlyVessel</c>), it is the same path
@@ -379,14 +379,35 @@ namespace Gonogo.KSP
                     break;
                 }
             }
-            if (found == null)
+            // A destroyed craft stays listed for a while, but no save holds it
+            if (found == null || found.state == Vessel.State.DEAD)
             {
                 return CommandResult.Fail(CommandErrorCode.NotFound);
             }
 
             if (inFlight)
             {
-                return FlightGlobals.SetActiveVessel(found)
+                // For a craft that is not loaded the game saves and reloads, naming it by
+                // its place in the live list, and the save drops destroyed craft. The reload
+                // is only queued when the call returns, so the place can still be corrected.
+                // No place is negative, so a value still -1 means no reload was queued
+                var focus = FlightDriver.FocusVesselAfterLoad;
+                FlightDriver.FocusVesselAfterLoad = -1;
+                var switched = FlightGlobals.SetActiveVessel(found);
+                if (FlightDriver.FocusVesselAfterLoad == -1)
+                {
+                    FlightDriver.FocusVesselAfterLoad = focus;
+                }
+                else
+                {
+                    var index = SavedIndexOf(FlightDriver.FlightStateCache, found);
+                    if (index < 0)
+                    {
+                        return NotInTheSave();
+                    }
+                    FlightDriver.FocusVesselAfterLoad = index;
+                }
+                return switched
                     ? CommandResult.Ok()
                     : CommandResult.Fail(CommandErrorCode.NotClearToProceed, SwitchRefusalReason(found));
             }
@@ -403,10 +424,27 @@ namespace Gonogo.KSP
                     ? "this game does not permit flying a vessel from here"
                     : null;
 
-            return SaveThenLeaveTo(
+            var missing = false;
+            var left = SaveThenLeaveTo(
                 flyRefusal,
-                () => FlightDriver.StartAndFocusVessel("persistent", FlightGlobals.Vessels.IndexOf(found)));
+                () =>
+                {
+                    var index = SavedIndexOf(HighLogic.CurrentGame, found);
+                    if (index < 0)
+                    {
+                        missing = true;
+                        return;
+                    }
+                    FlightDriver.StartAndFocusVessel("persistent", index);
+                });
+            return missing ? NotInTheSave() : left;
         }
+
+        private static int SavedIndexOf(Game saved, Vessel vessel) =>
+            SavedVesselIndex.Of(saved.flightState.protoVessels.Select(proto => proto.vesselID), vessel.id);
+
+        private static CommandResult NotInTheSave() =>
+            CommandResult.Fail(CommandErrorCode.NotFound, "the save does not hold that vessel");
 
         /// <summary>
         /// Which of <c>setActiveVessel</c>'s refusals it was, read back after the

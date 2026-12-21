@@ -150,8 +150,9 @@ namespace Gonogo.KSP.Tests.FlightOps
             Assert.Contains("DiscoveryLevels.Owned", body);
             Assert.Contains("CanFlyVessel", body);
             Assert.Contains("MISSION_BUILDER", body);
-            // The index is read inside the leave closure, after the save has written the file it indexes.
-            Assert.Contains("() => FlightDriver.StartAndFocusVessel(\"persistent\", FlightGlobals.Vessels.IndexOf(found))", body);
+            // The index is read inside the leave closure, from the state the save has just written.
+            Assert.Contains("var index = SavedIndexOf(HighLogic.CurrentGame, found);", body);
+            Assert.Contains("FlightDriver.StartAndFocusVessel(\"persistent\", index);", body);
         }
     }
 }
