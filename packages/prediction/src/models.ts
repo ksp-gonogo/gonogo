@@ -2437,11 +2437,11 @@ export class ModelRun {
   }
 }
 
-/** True for a consequence that builds with its factors or survives a break in its condition, rather than arriving a fixed time after the condition began. */
 /** The store the run holds the level of a building consequence in, as a share from 0 to 1 of the arrival, where the consequence of the condition `conditionId` names no store of its own. */
 export const levelStoreOf = (conditionId: string): string =>
   `level:${conditionId}`;
 
+/** True for a consequence that builds with its factors or survives a break in its condition, rather than arriving a fixed time after the condition began. */
 function builds(c: PredictionCondition): boolean {
   return (
     c.followedBy?.scaledBy !== undefined ||

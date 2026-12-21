@@ -55,6 +55,23 @@ describe("what changed since a run was flown", () => {
     ]);
   });
 
+  it("holds a measured game time to one step of the game's clock where the step is longer than a second", () => {
+    const at = (atUt: number, clockStep: number) =>
+      changedSince(
+        flown,
+        withModel({ events: [{ id: "storm", atUt }] }),
+        ["models"],
+        clockStep,
+      );
+    /* At a hundred times warp the clock moves two seconds a step. */
+    expect(at(80_000_002.4, 2)).toEqual([]);
+    expect(at(80_000_002.6, 2)).toEqual(["models.supplies.events.storm.atUt"]);
+    expect(at(80_000_001.25, 0.02)).toEqual([]);
+    expect(at(80_000_002.25, 0.02)).toEqual([
+      "models.supplies.events.storm.atUt",
+    ]);
+  });
+
   it("holds a measured game time to a second", () => {
     const at = (atUt: number) =>
       changed(withModel({ events: [{ id: "storm", atUt }] }));

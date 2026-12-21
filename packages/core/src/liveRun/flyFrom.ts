@@ -83,6 +83,8 @@ export type UnknownControls = "not-known" | "released";
 export interface FlyFromAsk {
   /** The game time to fly to. Absent, the span is worked out from the state. */
   until?: number;
+  /** A game time the run reaches where the span worked out from the state ends sooner, as for readings that come further apart than that span. Nothing with `until`. */
+  reaching?: number;
   /** Absent states the run not known where a pilot input is not known. */
   unknownControls?: UnknownControls;
   /** Radians of true anomaly between two samples of a coast that keeps to its conic. Absent spaces the run's coasts by height. */
@@ -191,7 +193,7 @@ export async function flyFrom(
     return none(reasons.aeroUnset);
 
   const about = bodies.bodies.find((b) => b.index === orbit.referenceBodyIndex);
-  const span =
+  const worked =
     ask.until === undefined
       ? spanOf({
           orbit,
@@ -203,7 +205,14 @@ export async function flyFrom(
           ...(hold.cap ? { capAt: hold.cap } : {}),
         })
       : spanTo(ask.until, base, hold.cap);
-  if ("notKnown" in span) return none(span.notKnown);
+  if ("notKnown" in worked) return none(worked.notKnown);
+  /* A command the run cannot apply ends it wherever it is asked to reach. */
+  const further =
+    ask.until === undefined && ask.reaching !== undefined && !hold.cap
+      ? ask.reaching - base
+      : 0;
+  const span =
+    further > worked.seconds ? { ...worked, seconds: further } : worked;
   /*
    * The engine samples a coast at most a minute apart and does not sample the
    * moment a run is capped, so a run asked to reach a time is flown a sample's
@@ -399,7 +408,9 @@ export async function flyFrom(
         run,
         baseUt: base,
         spanReason: span.reason,
-        spanBound: run.outcome.kind === "flying",
+        /* A craft held at rest to the end of its span ran out of time as one still flying did. */
+        spanBound:
+          run.outcome.kind === "flying" || run.outcome.kind === "resting",
         gaps: leftOut,
         indexOfBody: indexOf,
         regime: {

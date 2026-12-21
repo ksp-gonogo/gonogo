@@ -9,13 +9,14 @@ import {
   type PredictionRun,
   SolarSystem,
 } from "@ksp-gonogo/prediction";
-import type { PredictionModel } from "@ksp-gonogo/sitrep-sdk";
 import {
   type CommsContacts,
   type CommsGroundStations,
   type CommsOcclusion,
   dynamicValue,
   type PendingEntry,
+  type PredictionModel,
+  SasMode,
   Situation,
   type StageDeltaVEntry,
   type SystemBodies,
@@ -30,6 +31,7 @@ import {
   type VesselParts,
   type VesselStructure,
   type VesselTarget,
+  WarpMode,
   wrapTopicPayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import { getPredictionModels } from "@ksp-gonogo/sitrep-sdk/registry";
@@ -66,10 +68,13 @@ import {
   ResidualEnvelope,
   type Residuals,
   regimeFor,
+  type Steps,
+  spreadOf,
 } from "./envelope";
 import { changedSince } from "./flownAgainst";
 import { flyFrom } from "./flyFrom";
 import { labData } from "./labModel";
+import { excusedAtMost, PHYSICS_STEP } from "./mistimed";
 import { delayWords, noteDelayReason } from "./reasons";
 import {
   type LiveRunFlown,
@@ -144,6 +149,7 @@ interface Heard {
   stations?: CommsGroundStations;
   occlusion?: CommsOcclusion;
   catalog?: TrackingStationCatalog;
+  warp?: TopicPayload<"time.warp">;
 }
 
 /** The Topic whose controls the run holds, named once so the reading of its speed mode is plain. */
@@ -178,6 +184,7 @@ const TOPICS = [
   ["comms.groundStations", "stations"],
   [OCCLUSION_TOPIC, "occlusion"],
   ["trackingStation.catalog", "catalog"],
+  ["time.warp", "warp"],
 ] as const satisfies readonly (readonly [string, keyof Heard])[];
 
 /** The fields of `Heard` that only the delay reads, so a change to one works the delay again and does not fly the run again. */
@@ -221,6 +228,28 @@ const LEAST_MISS: Residuals = {
  */
 const STORE_WITHIN = 0.005;
 
+/** How many readings of a store are kept to tell its rate from. */
+const RATE_READINGS = 32;
+
+/**
+ * What the readings showed the game to move a store by beyond what the run
+ * gave: for the run's own path, and for both ends of its range. Per second,
+ * or per second for each unit held of the store named in `by`, where the
+ * models move the store in proportion to that one.
+ */
+interface MeasuredRate {
+  middle: number;
+  ends: number;
+  by?: string;
+}
+
+/** The mean of two amounts that a store draining in proportion to itself holds on average between them, and the plain mean where either is nothing. */
+const meanHeld = (a: number, b: number) =>
+  a > 0 && b > 0 && a !== b ? (b - a) / Math.log(b / a) : (a + b) / 2;
+
+/** The id of the model that carries what the readings showed the game to move each store by beyond the registered models. */
+const MEASURED_MODEL = "gonogo.measured";
+
 /** The amount and capacity of each resource the craft carries, summed over its parts. A resource with a part whose amount was not read is left out. */
 function carriedBy(parts: VesselParts): Map<string, StoreHeld> {
   const held = new Map<string, StoreHeld>();
@@ -248,7 +277,27 @@ interface StoreHeld {
   capacity: number;
 }
 
-/** The least miss of the craft's place on its orbit that flies the run again, in metres along the orbit. */
+/**
+ * How far, in degrees, a craft burning under Stability Assist may turn from
+ * where the run burns along before the run is flown again. A burn a degree
+ * off puts under a fiftieth of what it adds across the path the run has.
+ */
+const POINTING_WITHIN = 1;
+
+/** The name a store of the craft's own is measured under, beside the figures of its flight. */
+const storeFigure = (name: string) => `stores.${name}`;
+
+/** The name a store's distance from the run's own path is judged under. */
+const pathFigure = (name: string) => `paths.${name}`;
+
+/**
+ * The least miss of the craft's place on its orbit that flies the run again,
+ * in metres along the orbit, for a craft the ground holds. A craft in flight
+ * is placed no more finely than it travels in one step of the game's physics,
+ * where that is more: the game moves its clock a step at a time, and stamps
+ * the orbit it works out from the craft's own motion one step before the
+ * place it took the orbit from.
+ */
 const LEAST_PLACE_MISS = 1;
 
 /** The fields of what a run is flown against that hold what an Uplink, an aero model or the craft's own charge model measured. A figure there that is not a whole number is a reading, and the run is flown again for it only once a reading leaves what the run foretold. */
@@ -353,6 +402,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
     | {
         run: LiveRunFlown;
         names: readonly string[];
+        /** What the models stated they move each store by when the run was flown, per second. */
+        flows: ReadonlyMap<string, number>;
+        /** What the readings had shown each store to move by beyond the models when the run was flown, per second. */
+        rates: ReadonlyMap<string, MeasuredRate>;
         /** The least and the most of the run's stores along the paths it was flown, where it was flown along more than one. */
         ends?: StoreEnds;
         /** The room of each store a model publishes a field of, for those the run began at the amount the field read. */
@@ -363,6 +416,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
     | undefined;
   /** A run is wanted but the orbit it would start from is the one the last run did. */
   let waiting = false;
+  /** The latest game time any reading has been of. */
+  let newest = Number.NEGATIVE_INFINITY;
+  /** The game time between the last two readings of the orbit. */
+  let orbitEvery: number | undefined;
   /** The reading that was outside the spread when the wait began, for the log. */
   let waitingFor: Missed | undefined;
   let flights = 0;
@@ -455,6 +512,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         flightHeard: flight !== undefined,
         models: models.build().map(flownAgainst),
         stock: stock ? flownAgainst(stock) : undefined,
+        pointing: pointingFlown(),
         servos: model.parts.flatMap((p) =>
           (p.power ?? [])
             .filter((flow) => flow.kind === "servo")
@@ -471,6 +529,26 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   /** The aero model a craft the game flies with `aerodynamics` is flown by, chosen as Planning chooses it. A flight has no editor revision for the model's data to match. */
   const aeroOf = (aerodynamics: string) => models.aero(aerodynamics, undefined);
+
+  /** The seconds of game time between two steps of the game's physics now, which physics warp lengthens by its rate. */
+  const physicsStep = () => {
+    const rate = num(heard.warp?.warpRate);
+    return heard.warp?.warpMode === WarpMode.Low &&
+      rate !== undefined &&
+      rate > 1
+      ? PHYSICS_STEP * rate
+      : PHYSICS_STEP;
+  };
+
+  /** The seconds of game time the game's clock moves by in one step now, which either kind of warp lengthens by its rate. */
+  const clockStep = () =>
+    PHYSICS_STEP * Math.max(1, num(heard.warp?.warpRate) ?? 1);
+
+  /** The kind of flight the craft was in when what the run is flown against last changed, which the measured rates of its stores belong to. */
+  let measuredIn: ReturnType<typeof regimeFor> | undefined;
+
+  /** The longest step the game's clock has taken since the figures the run is compared against were read. A time the game set in that while is placed no more finely. */
+  let clockStepMost = PHYSICS_STEP;
 
   const regimeOf = (altitude: number, throttle: number, rest: boolean) =>
     regimeFor(altitude, {
@@ -674,12 +752,15 @@ export function startLiveRun(context: LiveRunContext): () => void {
     read = false;
     /* Every flight is flown with the measured figures of the moment, so those become the ones the next comparison starts from. */
     const flownWith = keyOf();
+    takeUpRates();
     if (
       key !== undefined &&
       flownWith !== undefined &&
-      changedSince(key, flownWith, MEASURED).length === 0
-    )
+      changedSince(key, flownWith, MEASURED, clockStepMost).length === 0
+    ) {
       key = flownWith;
+      clockStepMost = clockStep();
+    }
     flightLog.debug("flight started", {
       because,
       baseUt: heard.orbitAt,
@@ -701,6 +782,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
           }
         : {}),
     });
+    /* The flight is flown with each amount a model states as read now, so those readings have a run flown for them. */
+    for (const { store, stated, readAt } of levelsOf(models.build()))
+      if (stated && readAt !== undefined) levelJudged.set(store, readAt);
     inAir++;
     try {
       await flight();
@@ -724,6 +808,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       return;
     const seq = ++flights;
     const base = orbitAt;
+    held = pointingHeld();
     lastBase = base;
     waiting = false;
     const stale = () => seq !== flights || stopped;
@@ -732,6 +817,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
       placesOf(topic, payload),
     );
     const levels = levelsOf(models.build());
+    const flows = flowsStated();
+    const rates = new Map(measured);
 
     const answer = await flyFrom(
       {
@@ -750,12 +837,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
         ...(heard.target ? { target: heard.target } : {}),
         ...(heard.targetAt !== undefined ? { targetAt: heard.targetAt } : {}),
       },
-      {},
+      /* Readings further apart than a run's own span, as under time warp, are met by a run that reaches past the next two. */
+      orbitEvery === undefined ? {} : { reaching: base + 2 * orbitEvery },
       {
         client: context.client,
         paths: context.paths(),
         terrain: context.terrain?.(),
-        models: models.build(),
+        models: [...models.build(), ...measuredModels(parts)],
         aeroOf,
         bodyPlaces,
         stale,
@@ -783,9 +871,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
     };
     const given = liveRunOf(made);
     publish(given);
+    landed += 1;
     standing = { made, input, paths, seconds };
+
     carried = {
       run: given,
+      flows,
+      rates,
       names: [...carriedBy(parts)].flatMap(([name, held]) => {
         const begun = given.storeAt?.(base, name);
         return begun !== undefined &&
@@ -829,27 +921,123 @@ export function startLiveRun(context: LiveRunContext): () => void {
     amount: number,
     room: number,
     validAt: number,
-  ) => {
+  ) => (outsideRun(name, amount, validAt) ?? 0) > room * STORE_WITHIN;
+
+  /**
+   * How far an amount of a store lies below the least or above the most of
+   * the paths the run that stands was flown along, at a game time: nothing
+   * for an amount between them, and none where the run gives the store no
+   * amount then.
+   */
+  const outsideRun = (name: string, amount: number, at: number) => {
     const run = current;
-    const modelled = run?.storeAt?.(validAt, name);
-    if (!run || carried?.run !== run || modelled === undefined) return false;
-    const into = validAt - run.startUt;
+    const modelled = run?.storeAt?.(at, name);
+    if (!run || carried?.run !== run || modelled === undefined)
+      return undefined;
+    const into = at - run.startUt;
     const { ends } = carried;
     const least = ends && storeAtColumns(ends.least, into, name);
     const most = ends && storeAtColumns(ends.most, into, name);
-    const within = room * STORE_WITHIN;
-    return (
-      amount < Math.min(modelled, least ?? modelled) - within ||
-      amount > Math.max(modelled, most ?? modelled) + within
+    return Math.max(
+      0,
+      Math.min(modelled, least ?? modelled) - amount,
+      amount - Math.max(modelled, most ?? modelled),
     );
   };
 
-  /** Compares a reading with the run at its instant, notes the difference, and says whether the run has missed by more than it has before and by more than `least`. */
+  /**
+   * Whether the run that stands gives a store a range at a game time: a least
+   * and a most that lie apart there.
+   */
+  const rangedAt = (name: string, at: number) => {
+    const run = current;
+    if (!run || carried?.run !== run || !carried.ends) return false;
+    const into = at - run.startUt;
+    const least = storeAtColumns(carried.ends.least, into, name);
+    const most = storeAtColumns(carried.ends.most, into, name);
+    return least !== undefined && most !== undefined && most > least;
+  };
+
+  /** What had been measured when the run that stands began, which its readings are judged against, with the misses that lay outside it during the run before, and the game time the run that stands began at. */
+  let known:
+    | { landed: number; startUt: number; steps: Steps; missed: Steps }
+    | undefined;
+  /** How many flights have given the store a run. */
+  let landed = 0;
+  /** The misses of the run that stands that lay outside what was known. */
+  const outsideNow = new ResidualEnvelope();
+  /** For each figure of the run that stands, whether its last reading lay outside what was known, and the game time it was taken at. */
+  const lastRead = new Map<string, { outside: boolean; at: number }>();
+
+  /**
+   * How far a run is known to lie from the readings `lead` seconds after it
+   * began, from the misses measured before the run that stands began: along
+   * the line between the two leads measured either side of it. Past the
+   * longest lead measured it goes on growing as the measured misses grew
+   * over the later half of the leads measured: in proportion to the lead
+   * where a run misses by a steady rate, and up to its square where the rate
+   * itself grows. It never grows slower than in proportion: a run misses by
+   * nothing where it begins, so a miss at any lead is one it came to at some
+   * rate, and the short leads that would show a slower growth are the ones
+   * where a reading's own scatter is most of the miss. A figure never
+   * measured is known to miss by nothing. With `held`, the miss past the
+   * longest lead measured stays what it was there: a stored amount a run
+   * flown again would move at the rate now read is known to miss only as far
+   * as it was seen to.
+   */
+  const knownMiss = (figure: string, lead: number, held = false) => {
+    const kept = known?.steps[figure];
+    const last = kept?.[kept.length - 1];
+    if (!kept || !last) return 0;
+    if (held && lead > last.lead) return last.residual;
+    if (lead <= last.lead || last.lead <= 0) {
+      /* Between two leads measured, the miss lies on the line that joins them, and before the first on the line from a run's start, where it misses by nothing. */
+      const after = kept.findIndex((step) => step.lead >= lead);
+      const to = kept[after] ?? last;
+      const from = kept[after - 1] ?? { lead: 0, residual: 0 };
+      return to.lead <= from.lead
+        ? to.residual
+        : from.residual +
+            ((to.residual - from.residual) * (lead - from.lead)) /
+              (to.lead - from.lead);
+    }
+    /* The step nearest half the longest lead gives the growth over the later half of what was measured. One step alone is taken as a run that misses by a steady rate from its start. */
+    const half = kept.reduce((a, b) =>
+      Math.abs(b.lead - last.lead / 2) < Math.abs(a.lead - last.lead / 2)
+        ? b
+        : a,
+    );
+    const grew =
+      half !== last && half.lead > 0 && half.residual > 0
+        ? Math.log(last.residual / half.residual) /
+          Math.log(last.lead / half.lead)
+        : 1;
+    return last.residual * (lead / last.lead) ** Math.min(2, Math.max(1, grew));
+  };
+
+  /**
+   * Compares a reading with the run at its instant and names each figure the
+   * run has missed by `least` more than a run was known to miss at that lead
+   * when this one began: for two readings running, or for one that no mistake
+   * in the moment the reading was taken at explains. `residualsOf` gives how
+   * far the reading lies from the run's state at a game time.
+   *
+   * A miss is noted as how far a run lies from the game at that lead in two
+   * cases. One is a reading with every figure inside what was known, while no
+   * figure of the run's other readings last lay outside it. The other is a
+   * miss outside what was known that the run before this one, begun from an
+   * earlier reading of the craft, had by that lead too: flying the run again
+   * did not remove it, so it is the run's own. Neither notes more than
+   * {@link excusedAtMost} allows, and a miss the game departed from one run
+   * by is never noted, so it cannot widen what the next run is judged
+   * against.
+   */
   const measure = (
     validAt: number | undefined,
-    residualsOf: (s: LiveRunState) => Residuals,
+    residualsOf: (s: LiveRunState, at: number) => Residuals,
     regime: string,
     least: Residuals = LEAST_MISS,
+    held = false,
   ) => {
     const run = current;
     if (!run || run.notKnown !== undefined || validAt === undefined)
@@ -857,11 +1045,111 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const state = run.stateAt(validAt);
     const lead = validAt - run.startUt;
     if (!state || lead <= 0) return undefined;
-    const residuals = residualsOf(state);
-    const figures = envelope
-      .outsideBy(regime, lead, residuals, run.unsureAt?.(validAt))
-      .filter((o) => o.miss > (least[o.figure] ?? 0));
-    envelope.record(regime, lead, residuals);
+    /*
+     * A run is judged against what was known before it, so what it adds to
+     * the spread as it ages never hides how far it has itself gone.
+     */
+    if (known?.landed !== landed) {
+      /*
+       * A run flown again from the same reading as the one before it, for a
+       * change in what it is flown against, starts where that one did, so a
+       * miss it shares with that one says nothing of whose miss it is: the
+       * two count as one run, but for which readings were the last.
+       */
+      if (known?.startUt === run.startUt) known = { ...known, landed };
+      else {
+        known = {
+          landed,
+          startUt: run.startUt,
+          steps: envelope.export(),
+          missed: outsideNow.export(),
+        };
+        outsideNow.clear();
+      }
+      lastRead.clear();
+    }
+    const residuals = residualsOf(state, validAt);
+    /*
+     * How far the reading lies from the run at moments up to `gap` seconds
+     * either side of its own. A reading taken at another moment than it says
+     * lies nearer the run at one of them by as much as it lies outside at its
+     * own, and one the game has departed by lies as far from them all.
+     */
+    const around = new Map<number, Residuals[]>();
+    const aroundBy = (gap: number) => {
+      const kept = around.get(gap);
+      if (kept) return kept;
+      const found: Residuals[] = [];
+      for (const share of [-1, -0.5, 0.5, 1]) {
+        const at = validAt + share * gap;
+        const then = at > run.startUt ? run.stateAt(at) : undefined;
+        if (then) found.push(residualsOf(then, at));
+      }
+      around.set(gap, found);
+      return found;
+    };
+    const unsure: Residuals = run.unsureAt?.(validAt) ?? {};
+    const most = excusedAtMost(run, validAt, regime, physicsStep());
+    const before = spreadOf(known.missed, regime, lead) ?? {};
+    const figures: Outside[] = [];
+    const inside: Partial<Record<Figure, number>> = {};
+    const again: Partial<Record<Figure, number>> = {};
+    for (const figure of Object.keys(residuals) as Figure[]) {
+      const residual = residuals[figure];
+      if (residual === undefined || !Number.isFinite(residual)) continue;
+      const name = `${regime}\0${figure}`;
+      const floor = least[figure] ?? 0;
+      const allowed = unsure[figure] ?? 0;
+      const excused = most[figure] ?? Number.POSITIVE_INFINITY;
+      const spread = Math.min(knownMiss(name, lead, held), excused);
+      const beyond = residual > spread + allowed + floor;
+      const repeated =
+        beyond &&
+        residual <= (before[figure] ?? Number.NEGATIVE_INFINITY) + floor &&
+        residual <= excused + allowed + floor;
+      const outside = beyond && !repeated;
+      /*
+       * One reading outside can be the reading's own fault, which the next
+       * reading shows. The two need not share a regime: a craft at the edge
+       * of one changes regime between readings for as long as it stays
+       * there. The fault a reading can have
+       * is the moment it says it was taken at, by less than the time since
+       * the reading before it, so the run is not left standing for a second
+       * reading where the first lies further outside than the run's own
+       * figure moves in that time.
+       */
+      const last = lastRead.get(figure);
+      const second = last?.outside === true;
+      const gap = last === undefined ? 0 : validAt - last.at;
+      const reach =
+        outside && !second && gap > 0
+          ? aroundBy(gap).reduce<number | undefined>((furthest, near) => {
+              const there = near[figure];
+              return there === undefined || !Number.isFinite(there)
+                ? furthest
+                : Math.max(furthest ?? 0, Math.abs(there - residual));
+            }, undefined)
+          : undefined;
+      /* A reading is trusted to the least miss that counts and to what a second's mistiming of it could show, so a first reading outside by less than the two together is at the edge and waits for the next. */
+      const departed =
+        reach !== undefined &&
+        residual - (spread + allowed + floor) >
+          reach + floor + (most[figure] ?? 0);
+      if (outside && (second || departed))
+        figures.push({ figure, miss: residual, spread, unsure: allowed });
+      /* A repeated miss is never outside, so one of the three holds. */
+      if (repeated) again[figure] = residual;
+      if (outside) outsideNow.record(regime, lead, { [figure]: residual });
+      if (!repeated && !outside) inside[figure] = residual;
+      lastRead.set(figure, { outside, at: validAt });
+    }
+    envelope.record(
+      regime,
+      lead,
+      [...lastRead.values()].some((read) => read.outside)
+        ? again
+        : { ...inside, ...again },
+    );
     const steps = JSON.stringify(envelope.export());
     if (steps !== relayedSteps) {
       relayedSteps = steps;
@@ -870,10 +1158,27 @@ export function startLiveRun(context: LiveRunContext): () => void {
     return figures.length > 0 ? { lead, figures } : undefined;
   };
 
-  /** Each store the run holds the level of a consequence of `built` in, with its capacity and the amount the level read now puts in it. */
+  /**
+   * Each store whose amount the models of `built` read from the game, with
+   * its capacity and the amount read now: a store a model states with an
+   * amount, and the store the run holds the level of a consequence in.
+   */
   const levelsOf = (built: readonly PredictionModel[]) =>
-    built.flatMap((model) =>
-      (model.conditions ?? []).flatMap((c) => {
+    built.flatMap((model) => [
+      ...(model.stores ?? []).flatMap((s) =>
+        s.amount === undefined || !(s.capacity > 0)
+          ? []
+          : [
+              {
+                store: s.resource,
+                amount: s.amount,
+                room: s.capacity,
+                stated: true,
+                readAt: models.readAt(model.id),
+              },
+            ],
+      ),
+      ...(model.conditions ?? []).flatMap((c) => {
         const { store, startsAt } = c.followedBy ?? {};
         if (startsAt === undefined) return [];
         const room =
@@ -886,34 +1191,511 @@ export function startLiveRun(context: LiveRunContext): () => void {
                 store: store ?? levelStoreOf(c.id),
                 amount: startsAt * room,
                 room,
+                stated: false,
+                readAt: undefined,
               },
             ]
           : [];
       }),
-    );
+    ]);
 
-  /** The stores whose level, as the models read it now, lies outside what the run that stands gives for this moment. */
+  /**
+   * The size a store a model states is judged by: the larger of the amount
+   * read and the amount the run gives, and never more than its capacity. No
+   * part holds such a store, and a model that cannot read how much it may
+   * hold states a capacity far beyond anything it ever will, which a share of
+   * says nothing about the amount.
+   */
+  const statedRoom = (
+    store: string,
+    amount: number,
+    capacity: number,
+    at: number,
+  ) => Math.min(capacity, Math.max(amount, current?.storeAt?.(at, store) ?? 0));
+
+  /** The reading of each store a model states that has been compared with a run, by the game time it was taken at. */
+  const levelJudged = new Map<string, number>();
+
+  /**
+   * The stores whose amount, as the models read it now, lies outside what the
+   * run that stands gives for this moment. An amount a model states is
+   * compared once after an orbit reading later than it has arrived: a run
+   * flown for it then would start at the later reading with the earlier
+   * amount, lie off the next reading of the store by what the store moved in
+   * between, and be flown again at every reading. The store's next reading is
+   * compared when it arrives.
+   */
   const levelsMissed = () => {
-    const at = heard.orbitAt;
-    if (at === undefined) return [];
+    const orbitAt = heard.orbitAt;
+    if (orbitAt === undefined) return [];
     return levelsOf(models.build()).filter(
-      ({ store, amount, room }) =>
-        carried?.levels.has(store) && offRun(store, amount, room, at),
+      ({ store, amount, room, stated, readAt }) => {
+        if (stated && readAt !== undefined) {
+          const again = levelJudged.get(store) === readAt;
+          levelJudged.set(store, readAt);
+          if (again && readAt < orbitAt) return false;
+        }
+        /* An amount a model states is of the moment its readings were taken, which the orbit's reading can be some way from. */
+        const at = stated ? (readAt ?? orbitAt) : orbitAt;
+        return (
+          carried?.levels.has(store) &&
+          offRun(
+            store,
+            amount,
+            stated ? statedRoom(store, amount, room, at) : room,
+            at,
+          )
+        );
+      },
     );
   };
 
-  /** The stores a reading of the craft's parts has outside the run that stands, by name. */
+  /** Whether a model states an amount, as read now, that has been compared with no run. */
+  const levelsUnjudged = () =>
+    levelsOf(models.build()).some(
+      ({ store, stated, readAt }) =>
+        stated && readAt !== undefined && levelJudged.get(store) !== readAt,
+    );
+
+  /** The readings of each store the game gives an amount of, oldest first, kept to tell the rate the game moves the store at. */
+  const storeReadings = new Map<string, { at: number; amount: number }[]>();
+  /** The capacity of each store with readings kept, and whether a part of the craft holds it. */
+  const storeRooms = new Map<string, { capacity: number; held: boolean }>();
+  /** What the readings showed the game to move each store by beyond what the run gave. */
+  const measured = new Map<string, MeasuredRate>();
+
+  /** Keeps a reading of a store, a later one than the last kept. */
+  const noteStore = (
+    name: string,
+    at: number,
+    amount: number,
+    capacity: number,
+    held: boolean,
+  ) => {
+    storeRooms.set(name, { capacity, held });
+    const kept = storeReadings.get(name) ?? [];
+    const last = kept[kept.length - 1];
+    if (last && at <= last.at) return;
+    kept.push({ at, amount });
+    /* Every other reading goes once the list is full, so it reaches back twice as far each time and never loses its ends. */
+    storeReadings.set(
+      name,
+      kept.length > RATE_READINGS
+        ? kept.filter((_, i) => i % 2 === 0 || i === kept.length - 1)
+        : kept,
+    );
+  };
+
+  /** Keeps a reading of the stores the craft's parts hold. */
+  const noteStores = (parts: VesselParts, validAt: number) => {
+    for (const [name, { amount, capacity }] of carriedBy(parts))
+      noteStore(name, validAt, amount, capacity, true);
+  };
+
+  /** Keeps a reading of each store a model states with an amount, at the time the model's figures were read. */
+  const noteStated = () => {
+    for (const { store, amount, room, stated, readAt } of levelsOf(
+      models.build(),
+    )) {
+      const at = readAt ?? heard.orbitAt;
+      if (stated && at !== undefined && !storeRooms.get(store)?.held)
+        noteStore(store, at, amount, room, false);
+    }
+  };
+
+  /** What the registered models state they move each store by on the run's own path, per second, summed over the craft. */
+  const flowsStated = () => {
+    const flows = new Map<string, number>();
+    for (const model of models.build())
+      for (const flow of model.resources ?? [])
+        flows.set(
+          flow.resource,
+          (flows.get(flow.resource) ?? 0) + flow.perSecond,
+        );
+    return flows;
+  };
+
+  /**
+   * The store the models move `name` in proportion to, with the part that
+   * does it, for a store no part of the craft holds. A part's resource is
+   * moved by everything on the craft that uses it, and what is measured of it
+   * is a plain rate.
+   */
+  const scalingOf = (name: string) => {
+    if (storeRooms.get(name)?.held !== false) return undefined;
+    for (const model of models.build())
+      for (const p of model.processes ?? [])
+        if (p.scaledBy !== undefined && (name in p.inputs || name in p.outputs))
+          return { by: p.scaledBy, partId: p.partId };
+    return undefined;
+  };
+
+  /** The amount the kept readings of a store give for a moment between two of them. */
+  const readingAt = (name: string, ut: number) => {
+    const kept = storeReadings.get(name);
+    if (!kept) return undefined;
+    const next = kept.findIndex((r) => r.at >= ut);
+    if (next < 0) return undefined;
+    const after = kept[next];
+    if (after.at === ut) return after.amount;
+    const before = kept[next - 1];
+    if (!before) return undefined;
+    const share = (ut - before.at) / (after.at - before.at);
+    return before.amount > 0 && after.amount > 0
+      ? before.amount * (after.amount / before.amount) ** share
+      : before.amount + (after.amount - before.amount) * share;
+  };
+
+  /**
+   * What a rate is counted against between two moments: the seconds between
+   * them, or for a store moved in proportion to another, that other store's
+   * amount summed over those seconds, taken at the moments in `nodes` that
+   * lie between the two. There is none where the amount is not known at one
+   * of them.
+   */
+  const weightOver = (
+    from: number,
+    to: number,
+    nodes: readonly number[],
+    amountAt: ((ut: number) => number | undefined) | undefined,
+  ) => {
+    if (!amountAt) return to - from;
+    const times = [from, ...nodes.filter((ut) => ut > from && ut < to), to];
+    let sum = 0;
+    let before = amountAt(from);
+    for (let i = 1; i < times.length; i++) {
+      const after = amountAt(times[i]);
+      if (before === undefined || after === undefined) return undefined;
+      sum += meanHeld(before, after) * (times[i] - times[i - 1]);
+      before = after;
+    }
+    return sum;
+  };
+
+  /**
+   * How much faster the readings move a store than the run that stands does,
+   * for the run's own path and for the nearer end of its range, where the
+   * latest readings show one steady rate: per second, or with `by`, per
+   * second for each unit held of that store. There is none while the store is
+   * full or empty, which holds an amount still whatever moves it, nor from
+   * fewer than three readings since it last was, nor where
+   * the difference has not yet moved the store by `within`, the distance a
+   * reading may lie off the run.
+   */
+  const rateOff = (
+    name: string,
+    capacity: number,
+    within: number,
+    by?: string,
+  ): MeasuredRate | undefined => {
+    const run = current;
+    if (!run?.storeAt) return undefined;
+    const flownBy =
+      by === undefined ? undefined : (ut: number) => run.storeAt?.(ut, by);
+    /* The store a rate is in proportion to is taken as read where it has readings, and as the run had it where it has none. */
+    const readBy =
+      by === undefined
+        ? undefined
+        : (ut: number) => readingAt(by, ut) ?? flownBy?.(ut);
+    const steady = () => {
+      /* Where the rate changed in the time kept, the earlier half says nothing of the rate now, and it goes until what is left ran at one rate. */
+      for (;;) {
+        const all = storeReadings.get(name);
+        if (!all) return undefined;
+        /* A store resting full or empty is held still whatever moves it, so a reading taken there, and every one before it, says nothing of the rate the store moves at once it has left. */
+        let rested = -1;
+        all.forEach((r, i) => {
+          if (r.amount <= within || r.amount >= capacity - within) rested = i;
+        });
+        const kept = rested < 0 ? all : all.slice(rested + 1);
+        if (rested >= 0) storeReadings.set(name, kept);
+        if (kept.length < 3) return undefined;
+        const first = kept[0];
+        const last = kept[kept.length - 1];
+        const half = (first.at + last.at) / 2;
+        const mid = kept.reduce((a, b) =>
+          Math.abs(b.at - half) < Math.abs(a.at - half) ? b : a,
+        );
+        if (mid === first || mid === last) return undefined;
+        const nodes = kept.map((r) => r.at);
+        const before = weightOver(first.at, mid.at, nodes, readBy);
+        const after = weightOver(mid.at, last.at, nodes, readBy);
+        if (!before || !after) return undefined;
+        const early = (mid.amount - first.amount) / before;
+        const late = (last.amount - mid.amount) / after;
+        if (Math.abs(late - early) * (before + after) <= within)
+          return { first, mid, last, nodes, span: before + after };
+        storeReadings.set(name, kept.slice(kept.indexOf(mid)));
+      }
+    };
+    const kept = steady();
+    if (!kept) return undefined;
+    const { first, last, nodes, span } = kept;
+    const from = Math.max(first.at, run.startUt);
+    if (last.at - from <= 0) return undefined;
+    const read = (last.amount - first.amount) / span;
+    const rateOf = (at: (ut: number, store: string) => number | undefined) => {
+      const a = at(from, name);
+      const b = at(last.at, name);
+      const over = weightOver(
+        from,
+        last.at,
+        nodes,
+        by === undefined ? undefined : (ut) => at(ut, by),
+      );
+      return a === undefined || b === undefined || !over
+        ? undefined
+        : (b - a) / over;
+    };
+    const flown = rateOf((ut, store) => run.storeAt?.(ut, store));
+    if (flown === undefined || Math.abs(read - flown) * span < within)
+      return undefined;
+    /* What the models state has moved since the run was flown is in the next run already, and is not taken up a second time. */
+    const restated =
+      carried?.run === run && by === undefined
+        ? (flowsStated().get(name) ?? 0) - (carried.flows.get(name) ?? 0)
+        : 0;
+    const ends = carried?.run === run ? carried.ends : undefined;
+    const least =
+      ends &&
+      rateOf((ut, store) =>
+        storeAtColumns(ends.least, ut - run.startUt, store),
+      );
+    const most =
+      ends &&
+      rateOf((ut, store) => storeAtColumns(ends.most, ut - run.startUt, store));
+    const low = Math.min(flown, least ?? flown, most ?? flown);
+    const high = Math.max(flown, least ?? flown, most ?? flown);
+    const beyond = read - restated;
+    let outside = 0;
+    if (beyond < low) outside = beyond - low;
+    if (beyond > high) outside = beyond - high;
+    return {
+      middle: beyond - flown,
+      ends: outside,
+      ...(by === undefined ? {} : { by }),
+    };
+  };
+
+  /** The part a measured rate of `resource` is flown on: the part whose process the models move it by in proportion to another store, a part that holds it, or a part a model moves it on. None where nothing places the store, and a run is flown with no rate for it. */
+  const rateHome = (parts: VesselParts, resource: string) => {
+    const built = models.build();
+    return (
+      scalingOf(resource)?.partId ??
+      parts.parts.find(
+        (p) => (num(p.resources?.[resource]?.maxAmount) ?? 0) > 0,
+      )?.id ??
+      built
+        .flatMap((m) => m.resources ?? [])
+        .find((flow) => flow.resource === resource)?.partId ??
+      built
+        .flatMap((m) => m.processes ?? [])
+        .find((p) => resource in p.inputs || resource in p.outputs)?.partId
+    );
+  };
+
+  /** Sets what each store is measured to move by to what the run that stands was flown with and whatever the store's readings show beyond that run. */
+  const takeUpRates = () => {
+    if (!heard.parts) return;
+    noteStated();
+    /* A flight that gave the store no run leaves the same run standing, and what the readings show beyond it is not added a second time. */
+    const flownWith =
+      carried !== undefined && carried.run === current
+        ? carried.rates
+        : measured;
+    for (const [name, { capacity, held }] of storeRooms) {
+      const kept = storeReadings.get(name);
+      const last = kept?.[kept.length - 1];
+      if (!last) continue;
+      /* A rate no run can be flown with is not taken up, or each flight would add what the readings still show to it. */
+      if (rateHome(heard.parts, name) === undefined) continue;
+      const by = scalingOf(name)?.by;
+      const room = held
+        ? capacity
+        : statedRoom(name, last.amount, capacity, last.at);
+      const off = rateOff(name, capacity, room * STORE_WITHIN, by);
+      if (!off) continue;
+      /* A rate measured in proportion to another store, or to none, says nothing of one in proportion to this. */
+      const had = flownWith.get(name);
+      const same = had !== undefined && had.by === by;
+      measured.set(name, {
+        middle: (same ? had.middle : 0) + off.middle,
+        ends: (same ? had.ends : 0) + off.ends,
+        ...(by === undefined ? {} : { by }),
+      });
+    }
+  };
+
+  /**
+   * The measured rates as a model the run is flown with: the run's own path
+   * moves each store as the readings showed, and the ends of a range move
+   * only by what the readings lay outside it. A plain rate is a flow on a
+   * part that holds the store, or that a model moves it on, and a rate in
+   * proportion to another store is a process on the part whose process the
+   * models move it by.
+   */
+  const measuredModels = (parts: VesselParts): PredictionModel[] => {
+    const built = models.build();
+    const rates = [...measured].flatMap(([resource, rate]) => {
+      const scaling = scalingOf(resource);
+      /* A rate taken in proportion to a store the models no longer move this one by is in units that mean nothing now. */
+      if (scaling?.by !== rate.by) return [];
+      const partId = rateHome(parts, resource);
+      return partId === undefined ? [] : [{ partId, resource, rate }];
+    });
+    if (rates.length === 0) return [];
+    const moving = (pick: (rate: MeasuredRate) => number) => ({
+      id: MEASURED_MODEL,
+      resources: rates.flatMap(({ partId, resource, rate }) =>
+        rate.by === undefined
+          ? [{ partId, resource, perSecond: pick(rate) }]
+          : [],
+      ),
+      processes: rates.flatMap(({ partId, resource, rate }) => {
+        const each = pick(rate);
+        if (rate.by === undefined || each === 0) return [];
+        return [
+          {
+            partId,
+            inputs: each < 0 ? { [resource]: -each } : {},
+            outputs: each > 0 ? { [resource]: each } : {},
+            scaledBy: rate.by,
+          },
+        ];
+      }),
+    });
+    const ranged = built.some((m) => m.bounds !== undefined);
+    return [
+      {
+        ...moving((rate) => rate.middle),
+        ...(ranged
+          ? {
+              bounds: {
+                least: moving((rate) => rate.ends),
+                most: moving((rate) => rate.ends),
+              },
+            }
+          : {}),
+      },
+    ];
+  };
+
+  /** Where the craft pointed when the run that stands was flown, for a run whose burn holds that pointing. */
+  let held: { heading: number; pitch: number } | undefined;
+  /** Where the attitude reading before the last had the craft pointing. */
+  let pointedBefore: { heading: number; pitch: number } | undefined;
+
+  /** The pointing the craft's readings give now, where a burn under way holds it: Stability Assist keeps the craft where the player left it, so the run burns along the pointing it was flown from. */
+  const pointingHeld = () => {
+    const { control, attitude } = heard;
+    const heading = num(attitude?.heading);
+    const pitch = num(attitude?.pitch);
+    return control?.sas === true &&
+      control.sasMode === SasMode.StabilityAssist &&
+      (num(control.throttle) ?? 0) > 0 &&
+      heading !== undefined &&
+      pitch !== undefined
+      ? { heading, pitch }
+      : undefined;
+  };
+
+  /** The angle between two pointings, in degrees. */
+  const turned = (
+    a: { heading: number; pitch: number },
+    b: { heading: number; pitch: number },
+  ) => {
+    const rad = Math.PI / 180;
+    const along =
+      Math.sin(a.pitch * rad) * Math.sin(b.pitch * rad) +
+      Math.cos(a.pitch * rad) *
+        Math.cos(b.pitch * rad) *
+        Math.cos((a.heading - b.heading) * rad);
+    return Math.acos(Math.min(1, Math.max(-1, along))) / rad;
+  };
+
+  /**
+   * The pointing a burn under way holds, as what the run is flown against:
+   * the pointing the last run was flown from, until the craft has been
+   * turned more than {@link POINTING_WITHIN} degrees from it and has come to
+   * rest there. A run flown from a craft still turning would hold a pointing
+   * the craft has left by the next reading.
+   */
+  const pointingFlown = () => {
+    const now = pointingHeld();
+    if (!now || !held) return now;
+    const settled =
+      pointedBefore !== undefined &&
+      turned(now, pointedBefore) <= POINTING_WITHIN;
+    return turned(now, held) > POINTING_WITHIN && settled
+      ? now
+      : { heading: held.heading, pitch: held.pitch };
+  };
+
+  /**
+   * The stores a reading of the craft's parts has outside the run that
+   * stands, by name: `off` the run, outside every path it gives the store,
+   * and `astray`, inside its range but off its own path and running steadily
+   * at another rate than it. A store is judged as the craft's other figures
+   * are: its reading is outside where it lies further from the run than a run
+   * was known to lie at that lead, by more than {@link STORE_WITHIN} of its
+   * capacity, and a miss the run before had by that lead too is the run's
+   * own and is noted. A store the run gives a range, a least and a
+   * most that lie apart, is one the models say may lie anywhere between
+   * them, and is not looked for at another rate while it does.
+   */
   const storesMissed = (parts: VesselParts, validAt: number | undefined) => {
     const run = current;
-    if (!run || carried?.run !== run || validAt === undefined) return [];
-    if (validAt <= run.startUt) return [];
+    const none = { off: [], astray: [] };
+    if (!run || carried?.run !== run || validAt === undefined) return none;
+    if (validAt <= run.startUt) return none;
     const held = carriedBy(parts);
-    return carried.names.filter((name) => {
-      const read = held.get(name);
-      return (
-        read !== undefined && offRun(name, read.amount, read.capacity, validAt)
-      );
+    const read = carried.names.flatMap((name) => {
+      const store = held.get(name);
+      return store === undefined ? [] : [{ name, ...store }];
     });
+    if (read.length === 0) return none;
+    const missed = measure(
+      validAt,
+      (_, at) => {
+        const out: Record<string, number> = {};
+        for (const { name, amount } of read) {
+          const outside = outsideRun(name, amount, at);
+          if (outside !== undefined) out[storeFigure(name)] = outside;
+          const flown = run.storeAt?.(at, name);
+          if (flown !== undefined)
+            out[pathFigure(name)] = Math.abs(amount - flown);
+        }
+        return out as Residuals;
+      },
+      regimeOf(
+        num(heard.flight?.altitudeAsl) ?? 0,
+        num(heard.control?.throttle) ?? 0,
+        AT_REST.has(Number(heard.identity?.situation)),
+      ),
+      Object.fromEntries(
+        read.flatMap(({ name, capacity }) => [
+          [storeFigure(name), capacity * STORE_WITHIN],
+          [pathFigure(name), capacity * STORE_WITHIN],
+        ]),
+      ) as Residuals,
+      true,
+    );
+    const outside = new Set<string>(missed?.figures.map((o) => o.figure));
+    const off = read.flatMap(({ name }) =>
+      outside.has(storeFigure(name)) ? [name] : [],
+    );
+    /* None is looked for at another rate while one is off the run. */
+    if (off.length > 0) return { off, astray: [] };
+    return {
+      off,
+      astray: read.flatMap(({ name, capacity }) =>
+        outside.has(pathFigure(name)) &&
+        !rangedAt(name, validAt) &&
+        rateOff(name, capacity, capacity * STORE_WITHIN) !== undefined
+          ? [name]
+          : [],
+      ),
+    };
   };
 
   /** The last payload heard of each Topic a model publishes a field of. */
@@ -995,10 +1777,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
     );
     measure(
       validAt,
-      () => {
+      (_, at) => {
         const out: Record<string, number> = {};
         for (const { figure, store, read } of places) {
-          const modelled = current?.storeAt?.(validAt, store);
+          const modelled = current?.storeAt?.(at, store);
           if (modelled === undefined) continue;
           out[figure] = Math.max(out[figure] ?? 0, Math.abs(read - modelled));
         }
@@ -1021,22 +1803,31 @@ export function startLiveRun(context: LiveRunContext): () => void {
   };
 
   /**
-   * The run a retry was started for. A run that ends at its own start, because
-   * the provider refused the first ask after a game loaded or an input was not
-   * yet whole, has no figures to compare a reading with, so nothing else would
-   * fly it again until what it is flown against changed. Flown again from the
-   * next orbit reading, one retry at a time. A run that comes back empty for
-   * the same reason as the one before waits twice as many orbit readings as
-   * the last retry did, since a reason that lasts, such as a control mode the
-   * run does not model, would otherwise be flown at every reading.
+   * The run a retry was started for. A reading later than the time the run
+   * that stands ends at has no figures of the run to be compared with, so
+   * nothing else would fly the run again until what it is flown against
+   * changed. A run that ended for want of time is flown again from the first
+   * orbit reading after its end, one retry at a time.
+   *
+   * A run that something of the flight ended, or that could not be flown, is
+   * one a run from the next reading may end the same way: a craft held up by
+   * something the run does not fly is flown into the ground a second ahead
+   * at every reading, and a control mode the run does not model stays
+   * unmodelled. Such a run that comes back so for the same reason as the one
+   * before waits twice as many orbit readings past its end as the last retry
+   * did, and the wait starts over with a run that ends for another reason or
+   * for want of time.
    */
   let emptyWhy: string | undefined;
   let emptyWait = 1;
   let emptyHeard = 0;
-  const retryEmpty = () => {
+  const retryEnded = (at: number | undefined) => {
     if (inAir > 0) return;
-    if (!current || current.startUt !== current.endUt) {
-      emptyWhy = undefined;
+    const ended = current?.terminal === true;
+    if (!ended) emptyWhy = undefined;
+    if (!current || at === undefined || at <= current.endUt) return;
+    if (!ended) {
+      void fly("a reading after the run's end");
       return;
     }
     const why = current.notKnown ?? current.endReason;
@@ -1049,7 +1840,11 @@ export function startLiveRun(context: LiveRunContext): () => void {
     if (emptyHeard < emptyWait) return;
     emptyHeard = 0;
     emptyWait = Math.min(emptyWait * 2, EMPTY_RETRY_MOST);
-    void fly("empty run");
+    void fly(
+      current.startUt === current.endUt
+        ? "empty run"
+        : "a reading after the run's end",
+    );
   };
 
   /**
@@ -1065,10 +1860,22 @@ export function startLiveRun(context: LiveRunContext): () => void {
     changed?: readonly string[],
   ) => {
     if (inAir > 0) return;
-    if (
-      lastBase !== undefined &&
+    /*
+     * A run starts at the orbit's reading with everything else as last
+     * read, so an orbit reading the others have left behind by more than
+     * the time between two of its own would start the run in the past with
+     * the stores of now. The readings come back in no set order after the
+     * game has been away, and the orbit's is waited for.
+     */
+    const leftBehind =
       heard.orbitAt !== undefined &&
-      heard.orbitAt <= lastBase
+      orbitEvery !== undefined &&
+      newest - heard.orbitAt > orbitEvery;
+    if (
+      leftBehind ||
+      (lastBase !== undefined &&
+        heard.orbitAt !== undefined &&
+        heard.orbitAt <= lastBase)
     ) {
       waiting = true;
       waitingFor = outside;
@@ -1099,24 +1906,37 @@ export function startLiveRun(context: LiveRunContext): () => void {
     });
     flights++;
     lastBase = undefined;
+    newest = orbitAt ?? Number.NEGATIVE_INFINITY;
     waiting = false;
     waitingFor = undefined;
+    /* What the run taken away had missed by says nothing of the run flown from the earlier moment. */
+    known = undefined;
+    outsideNow.clear();
+    lastRead.clear();
     publish(undefined);
   };
 
-  /** Whether a change to what the run is flown against was heard while a flight was in the air, and is still to be flown. */
+  /** Whether readings heard while a flight was in the air are still to be looked at: a change to what the run is flown against, or the amounts of the stores. */
   let passedOver = false;
 
   const look = () => {
     const next = keyOf();
     if (next === undefined) return;
     const changed =
-      key === undefined ? undefined : changedSince(key, next, MEASURED);
+      key === undefined
+        ? undefined
+        : changedSince(key, next, MEASURED, clockStepMost);
     /* A reading the key does not hold, such as the bodies, can arrive after the rest, and nothing else would fly the run it was missing for. */
     if (changed?.length === 0) {
       passedOver = false;
       if (lastBase === undefined) {
         void fly("first readings");
+        return;
+      }
+      noteStated();
+      /* Nothing is flown while a flight is in the air, and a stated amount compared now would count as compared with nothing flown for it. One not yet compared is compared once that flight is down. */
+      if (inAir > 0) {
+        passedOver = levelsUnjudged();
         return;
       }
       const off = levelsMissed();
@@ -1145,7 +1965,31 @@ export function startLiveRun(context: LiveRunContext): () => void {
     }
     passedOver = false;
     if (key === undefined || key.craft !== next.craft) envelope.clear();
+    /* What the readings showed each store to move by holds across a change that leaves the craft as it was: where the change moves a store, the models state the move and the readings after it show the rest. */
+    if (another) {
+      measured.clear();
+      storeReadings.clear();
+      storeRooms.clear();
+    }
+    /*
+     * A rate the readings showed beyond the models is one of the craft as it
+     * was flying then: an engine burning charges and draws what a coast does
+     * not. Carried into another kind of flight it would move every store of
+     * the runs after by something that has stopped, so the rates and the
+     * readings they came from go where the kind of flight changes.
+     */
+    const regime = regimeOf(
+      num(heard.flight?.altitudeAsl) ?? 0,
+      num(heard.control?.throttle) ?? 0,
+      AT_REST.has(Number(heard.identity?.situation)),
+    );
+    if (!another && measuredIn !== undefined && regime !== measuredIn) {
+      measured.clear();
+      storeReadings.clear();
+    }
+    measuredIn = regime;
     key = next;
+    clockStepMost = clockStep();
     if (another) publish(undefined);
     void fly("what the run is flown against changed", undefined, changed);
   };
@@ -1153,18 +1997,38 @@ export function startLiveRun(context: LiveRunContext): () => void {
   const releases = TOPICS.map(([topic, field]) =>
     context.watch(topic, (payload, validAt, isCurrent) => {
       if (stopped || !isCurrent) return;
+      if (field === "attitude") {
+        const heading = num(heard.attitude?.heading);
+        const pitch = num(heard.attitude?.pitch);
+        pointedBefore =
+          heading !== undefined && pitch !== undefined
+            ? { heading, pitch }
+            : undefined;
+      }
       (heard as Record<string, unknown>)[field] =
         payload == null
           ? undefined
           : wrapTopicPayload(topic as never, payload as never);
-      models.heard(topic, (heard as Record<string, unknown>)[field]);
+      models.heard(topic, (heard as Record<string, unknown>)[field], validAt);
+      if (validAt !== undefined && validAt > newest) newest = validAt;
       if (field === "orbit") {
+        if (
+          validAt !== undefined &&
+          heard.orbitAt !== undefined &&
+          validAt > heard.orbitAt
+        )
+          orbitEvery = validAt - heard.orbitAt;
         heard.orbitAt = validAt;
         if (wentBack(validAt)) forgetRun(validAt);
       }
       if (field === "target") heard.targetAt = validAt;
       if (COMMS_FIELDS.has(field)) {
         void refreshDelay();
+        return;
+      }
+      /* The warp rate changes how readings are judged and nothing a run is flown against. */
+      if (field === "warp") {
+        clockStepMost = Math.max(clockStepMost, clockStep());
         return;
       }
 
@@ -1196,12 +2060,19 @@ export function startLiveRun(context: LiveRunContext): () => void {
         }
       }
       if (field === "parts" && heard.parts) {
-        const off = storesMissed(heard.parts, validAt);
+        if (validAt !== undefined) noteStores(heard.parts, validAt);
+        const { off, astray } = storesMissed(heard.parts, validAt);
         if (off.length > 0)
           want(
             "a stored amount off the run",
             undefined,
             off.map((name) => `stores.${name}`),
+          );
+        if (astray.length > 0)
+          want(
+            "a stored amount at another rate than the run",
+            undefined,
+            astray.map((name) => `stores.${name}`),
           );
       }
       if (field === "target" && heard.target) {
@@ -1225,11 +2096,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
         {
           const missed = measure(
             validAt,
-            () => {
-              const modelled =
-                validAt === undefined
-                  ? undefined
-                  : current?.targetAt?.(validAt);
+            (_, at) => {
+              const modelled = current?.targetAt?.(at);
               if (!modelled || modelled.id !== id) return {};
               return {
                 ...(position
@@ -1265,16 +2133,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
         {
           const missed = measure(
             validAt,
-            () => {
+            (_, at) => {
               /* Of the labs the run drains, the one the reading lies furthest from. */
               let furthest: number | undefined;
               for (const lab of labs) {
-                if (lab.partId == null || validAt === undefined) continue;
+                if (lab.partId == null) continue;
                 const held = num(lab.dataStored?.in("Mit"));
-                const modelled = current?.storeAt?.(
-                  validAt,
-                  labData(lab.partId),
-                );
+                const modelled = current?.storeAt?.(at, labData(lab.partId));
                 if (held === undefined || modelled === undefined) continue;
                 furthest = Math.max(furthest ?? 0, Math.abs(held - modelled));
               }
@@ -1317,26 +2182,26 @@ export function startLiveRun(context: LiveRunContext): () => void {
           inc !== undefined &&
           validAt !== undefined
         ) {
+          const rate = Math.sqrt(mu / Math.abs(sma) ** 3);
+          const readAt = placeOn(
+            {
+              sma,
+              ecc,
+              inc,
+              lan,
+              argPe,
+              meanAnomalyAtEpoch: m + rate * (validAt - epoch),
+              mu,
+            },
+            validAt,
+          );
+          /* The places are compared as the angle between them at the body's centre, which a distance along the path is over the craft's distance from that centre. */
+          const out = readAt ? Math.hypot(...readAt) : Math.abs(sma);
           const missed = measure(
             validAt,
-            (s) => {
-              const rate = Math.sqrt(mu / Math.abs(sma) ** 3);
+            (s, at) => {
               /* Each place is the one its own elements give at that instant, so two orbits that count the craft's anomaly from different low points, or give the same low point a different eccentricity, are apart only by how far apart they put the craft. */
-              const apart = placesApart(
-                placeOn(
-                  {
-                    sma,
-                    ecc,
-                    inc,
-                    lan,
-                    argPe,
-                    meanAnomalyAtEpoch: m + rate * (validAt - epoch),
-                    mu,
-                  },
-                  validAt,
-                ),
-                placeOn(s, validAt),
-              );
+              const apart = placesApart(readAt, placeOn(s, at));
               return (
                 apart === undefined ? {} : { meanAnomalyAtEpoch: apart }
               ) satisfies Partial<Record<Figure, number>>;
@@ -1344,14 +2209,21 @@ export function startLiveRun(context: LiveRunContext): () => void {
             regime,
             {
               ...LEAST_MISS,
-              meanAnomalyAtEpoch: LEAST_PLACE_MISS / Math.abs(sma),
+              meanAnomalyAtEpoch:
+                Math.max(
+                  LEAST_PLACE_MISS,
+                  regime === "rest"
+                    ? 0
+                    : Math.sqrt(Math.max(0, mu * (2 / out - 1 / sma))) *
+                        physicsStep(),
+                ) / out,
             },
           );
           if (missed) want("orbit reading outside the spread", missed);
         }
         if (waiting && inAir === 0)
           void fly("a newer orbit reading", waitingFor);
-        retryEmpty();
+        retryEnded(validAt);
       }
       look();
     }),
@@ -1364,7 +2236,11 @@ export function startLiveRun(context: LiveRunContext): () => void {
       client: spans,
       paths: context.paths,
       ...(context.terrain ? { terrain: context.terrain } : {}),
-      models: () => models.build(),
+      /* A span drains each store at the rate the run does, with what the readings showed beyond the models. */
+      models: (parts) => [
+        ...models.build(),
+        ...(parts ? measuredModels(parts) : []),
+      ],
       aeroOf,
       bodyPlaces: heldBodyPlaces(SPAN_PLACES_AT_LEAST),
       stopped: () => stopped,
