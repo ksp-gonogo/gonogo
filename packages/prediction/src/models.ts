@@ -2217,7 +2217,8 @@ export class ModelRun {
       : panel.distanceCurve
         ? interpolate(panel.distanceCurve, star.distance)
         : 1;
-    if (panel.tracking) return distance;
+    if (panel.tracking)
+      return this.trackingShare(rate.partId, panel, step, star) * distance;
     if (panel.shape === "spherical") return 0.25 * distance;
     const toCraft = rotate(conjugate(step.attitude), star.direction);
     const face = rotate(
@@ -2230,6 +2231,35 @@ export class ModelRun {
         ? (1 - Math.abs(cosine)) / Math.PI
         : clamp(cosine, 0, 1)) * distance
     );
+  }
+
+  /*
+   * The share of its rating a tracking panel makes for the angle of its face
+   * to the star. The game turns the panel about the one axis of its pivot
+   * until its face is as near the star as that axis allows, and pays the
+   * cosine of what is left, which is the sine of the angle between the axis
+   * and the star: all of the rating with the axis square to the star, nothing
+   * with the axis along it. The pivot is taken as settled; the game turns it
+   * at a set speed and pays less while it catches up. A panel that names no
+   * pivot gets all of its rating.
+   */
+  private trackingShare(
+    partId: string,
+    panel: PredictionPanel,
+    step: ModelStep,
+    star: StarSight,
+  ): number {
+    const pivot = panel.ray?.pivot;
+    if (!pivot) return 1;
+    const axis = rotate(
+      this.rotations.get(partId) ?? [0, 0, 0, 1],
+      flipped(pivot.axis as Vec3),
+    );
+    const length = Math.sqrt(dot(axis, axis));
+    if (!(length > 1e-9)) return 1;
+    const along =
+      dot(axis, rotate(conjugate(step.attitude), star.direction)) / length;
+    return Math.sqrt(Math.max(0, 1 - along * along));
   }
 
   /* Whether the craft's own parts hide the star from a panel that says where it looks from. A panel that does not, or a craft whose solids are not known, is not shaded. */

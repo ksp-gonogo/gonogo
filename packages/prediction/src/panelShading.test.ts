@@ -233,6 +233,62 @@ describe("a solar panel behind another part of its craft", () => {
   });
 });
 
+describe("a tracking solar panel and the angle of its pivot to the star", () => {
+  /* The pivot runs along the game's X, so the panel can face any star in the plane across X and none along it. */
+  const tracking: PredictionPanel = {
+    shape: "flat",
+    tracking: true,
+    normal: [0, 0, 1],
+    ray: {
+      origin: [0, 0, 0.5],
+      offset: 0.25,
+      pivot: { origin: [0, 0, 0], axis: [2, 0, 0] },
+    },
+  };
+  const root = part("root", [0, 0, 0], battery);
+  const madeAtAngle = (fromAxis: number, attitude?: Quat) =>
+    made(
+      [root],
+      { root: tracking },
+      {
+        ...sunAt(
+          mirrored([Math.cos(fromAxis * DEG), Math.sin(fromAxis * DEG), 0]),
+        ),
+        ...(attitude ? { attitude } : {}),
+      },
+    ).root;
+
+  it("makes its whole rating with the pivot square to the star, whichever way round the pivot the star stands", () => {
+    expect(madeAtAngle(90)).toBeCloseTo(RATING, 9);
+    expect(madeAtAngle(-90)).toBeCloseTo(RATING, 9);
+    expect(
+      made([root], { root: tracking }, sunAt(mirrored([0, 0, -1]))).root,
+    ).toBeCloseTo(RATING, 9);
+  });
+
+  it("makes the sine of the angle between the pivot and the star, down to nothing with the pivot along it", () => {
+    expect(madeAtAngle(30)).toBeCloseTo(RATING * 0.5, 9);
+    expect(madeAtAngle(150)).toBeCloseTo(RATING * 0.5, 9);
+    expect(madeAtAngle(5)).toBeCloseTo(RATING * Math.sin(5 * DEG), 9);
+    expect(madeAtAngle(0)).toBeCloseTo(0, 9);
+    expect(madeAtAngle(180)).toBeCloseTo(0, 9);
+  });
+
+  it("goes by the pivot as the part and the craft stand", () => {
+    /* A quarter turn of the craft about the run's Z carries the pivot from across the star to along it. */
+    const quarter: Quat = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
+    expect(madeAtAngle(90, quarter)).toBeCloseTo(0, 6);
+    expect(madeAtAngle(0, quarter)).toBeCloseTo(RATING, 6);
+  });
+
+  it("makes its whole rating at any angle when it names no pivot", () => {
+    const { ray: _, ...plain } = tracking;
+    expect(
+      made([root], { root: plain }, sunAt(mirrored([1, 0, 0]))).root,
+    ).toBeCloseTo(RATING, 9);
+  });
+});
+
 describe("the panels of a recorded craft, against the game's own readings", () => {
   const parts = recorded.parts.map((p, i) =>
     part(p.id, mirrored(p.position), {
