@@ -76,6 +76,13 @@ namespace Gonogo.KSP
                 SpineCritical = false,
                 Vanilla = _ => _source.Knowledge,
             });
+            // Shared, with no vanilla: a camera is whatever an installed camera Uplink says it is, and with none a craft's cameras are unknown.
+            kernel.RegisterCapability(new CapabilityDescriptor
+            {
+                Id = CraftCameraPartsCapability.Id,
+                Exclusive = false,
+                SpineCritical = false,
+            });
         }
 
         public void Register(IUplinkHost host)

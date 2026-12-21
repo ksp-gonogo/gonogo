@@ -322,6 +322,16 @@ namespace Sitrep.Host.Comms
         private static readonly PerfBudget CatalogFramesBudget = new PerfBudget(
             "ContactPlanUplink catalogs", threshold: 120, windowSec: 1.0, unit: "catalogs");
 
+        /// <summary>
+        /// Soft cap on camera part ids sent in catalogs per second of game time,
+        /// each about a dozen bytes on the wire. A fleet of fifty craft with four
+        /// cameras each is 200 ids a catalog, and a busy second sends a few
+        /// catalogs; sustained above this, a provider is naming parts that are
+        /// not cameras or the catalogs are going out unchanged.
+        /// </summary>
+        private static readonly PerfBudget CatalogCameraPartsBudget = new PerfBudget(
+            "ContactPlanUplink catalog camera part ids", threshold: 5000, windowSec: 1.0, unit: "ids");
+
         /// <summary>What one centre's current plan was made from.</summary>
         private sealed class Planned
         {
@@ -818,7 +828,7 @@ namespace Sitrep.Host.Comms
             }
             var active = VesselViewProvider.TryGetLinkedVesselId(snapshot);
             var readStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-            var batch = _craft.Capture(look, snapshot.Ut, _host.Kernel, RosterOf(snapshot));
+            var batch = _craft.Capture(look, snapshot.Ut, _host.Kernel, RosterOf(snapshot, _host.Kernel));
             Sitrep.Host.SampleTiming.Add("cp.craft", System.Diagnostics.Stopwatch.GetTimestamp() - readStarted);
             foreach (var state in batch.States)
             {
@@ -1729,7 +1739,7 @@ namespace Sitrep.Host.Comms
         }
 
         /// <summary>Main thread: each craft's <c>trackingStation.catalog</c> entry as the game shows it now, by node id, or null when the game lists no craft at all.</summary>
-        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>>? RosterOf(KspSnapshot snapshot)
+        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>>? RosterOf(KspSnapshot snapshot, Kernel? kernel)
         {
             if (!(SystemViewProvider.BuildTrackingStationCatalog(snapshot) is IDictionary<string, object?> built)
                 || !built.TryGetValue("entries", out var list)
@@ -1737,11 +1747,16 @@ namespace Sitrep.Host.Comms
             {
                 return null;
             }
+            var cameras = CraftCameraParts.Providers(kernel);
             var roster = new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal);
             foreach (var entry in entries)
             {
                 if (entry is Dictionary<string, object?> listed && listed.TryGetValue("vesselId", out var id) && id is string vesselId)
                 {
+                    if (cameras.Count > 0)
+                    {
+                        listed[CraftCameraParts.Fact] = CraftCameraParts.Said(cameras, vesselId);
+                    }
                     roster[CraftStateRecorder.VesselPrefix + vesselId] = listed;
                 }
             }
@@ -1768,6 +1783,7 @@ namespace Sitrep.Host.Comms
                 return;
             }
             var sent = 0;
+            var cameraParts = 0;
             List<string>? unserved = null;
             foreach (var centre in planning)
             {
@@ -1820,6 +1836,10 @@ namespace Sitrep.Host.Comms
                     var endCrew = end?.End == CraftEnd.Terminated ? _hearing.EndCrewAt(centre, state.Id) : null;
                     entry["crewDead"] = endCrew?.Dead;
                     entry["crewMissing"] = endCrew?.Missing;
+                    // An entry that does not name the fact says nothing of it, which goes out as null like any other unsaid fact.
+                    entry.TryGetValue(CraftCameraParts.Fact, out var cameras);
+                    entry[CraftCameraParts.Fact] = cameras;
+                    cameraParts += (cameras as System.Collections.ICollection)?.Count ?? 0;
                     if (contact.State == CatalogContact.Silent && contact.OverdueAfterUt is double overdueAt
                         && (!_catalogDueAt.TryGetValue(centre, out var soonest) || overdueAt < soonest))
                     {
@@ -1851,6 +1871,7 @@ namespace Sitrep.Host.Comms
                 }
             }
             CatalogFramesBudget.Record(sent, looked.Ut);
+            CatalogCameraPartsBudget.Record(cameraParts, looked.Ut);
         }
 
         /// <summary>What a centre with <paramref name="contact"/> knows of a craft's crew of <paramref name="crewCount"/>, and of a destroyed one's crew by how it learned of the end: see <see cref="CatalogEntry.Crew"/>.</summary>

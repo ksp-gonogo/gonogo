@@ -13103,6 +13103,21 @@ export interface CatalogEntry
 	* when the roster was not read.
 	*/
 	crewMissing?: Value<"count"> | null;
+	/**
+	* The parts of this craft that carry a camera, as the craft last reported them
+	* to this centre: each part's flight id in the form of `VesselPart.id`, in
+	* ascending numeric order. A part that leaves the craft, by a split or by
+	* being destroyed, leaves this list when the craft's report of it reaches this
+	* centre, and the craft a split makes lists its own parts from its first
+	* report. Useful for listing and labelling a craft's cameras as this centre
+	* knows the craft.
+	*
+	* Null when no report of the craft's cameras has reached this centre, which is
+	* always the case with no camera Uplink installed and for an object this
+	* centre has only seen. An empty list is a craft that reported carrying no
+	* camera. Seeing the craft never changes it.
+	*/
+	cameraPartIds?: string[] | null;
 }
 /**
 * Take a destroyed craft off the catalog of the command centre the command is

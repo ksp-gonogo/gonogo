@@ -304,6 +304,7 @@
     },
     "CatalogEntry": {
       "bodyIndex": "id",
+      "cameraPartIds": "id",
       "commsConnected": "flag",
       "commsControlSource": "enum",
       "contact": "enum",

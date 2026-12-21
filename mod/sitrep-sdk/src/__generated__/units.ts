@@ -344,6 +344,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "CatalogEntry": {
     bodyIndex: "id",
+    cameraPartIds: "id",
     commsConnected: "flag",
     commsControlSource: "enum",
     contact: "enum",

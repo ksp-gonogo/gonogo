@@ -146,6 +146,7 @@ namespace Sitrep.Host.Comms
                 ["crewCapacity"] = null,
                 ["commsConnected"] = null,
                 ["commsControlSource"] = null,
+                [CraftCameraParts.Fact] = null,
                 ["orbit"] = null,
             };
             foreach (var fact in seen)

@@ -952,6 +952,28 @@ public class CatalogEntry
     /// </summary>
     [SitrepUnit(Units.Count)]
     public int? CrewMissing { get; set; }
+
+    /// <summary>
+    /// The parts of this craft that carry a camera, as the craft last reported
+    /// them to this centre: each part's flight id in the form of
+    /// <see cref="VesselPart.Id"/>, in ascending numeric order. A part that
+    /// leaves the craft, by a split or by being destroyed, leaves this list
+    /// when the craft's report of it reaches this centre, and the craft a split
+    /// makes lists its own parts from its first report. Useful for listing and
+    /// labelling a craft's cameras as this centre knows the craft.
+    ///
+    /// <para>Null when no report of the craft's cameras has reached this
+    /// centre, which is always the case with no camera Uplink installed and
+    /// for an object this centre has only seen. An empty list is a craft that
+    /// reported carrying no camera. Seeing the craft never changes it.</para>
+    /// <internal>
+    /// Filled at capture from the ICraftCameraParts providers, carried in the
+    /// craft's CraftState roster and kept by CentreHearing where a later
+    /// report says nothing.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public IReadOnlyList<string>? CameraPartIds { get; set; }
 }
 
 /// <summary>

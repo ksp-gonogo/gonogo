@@ -563,6 +563,8 @@ namespace Sitrep.Host
                     ["endKind"] = null,
                     ["crewDead"] = null,
                     ["crewMissing"] = null,
+                    // Said by the camera providers where the craft is read, never here: see Comms.CraftCameraParts.
+                    ["cameraPartIds"] = null,
                 });
             }
 

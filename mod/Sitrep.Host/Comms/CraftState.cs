@@ -91,7 +91,7 @@ namespace Sitrep.Host.Comms
         /// read: its name and type, its situation, its crew, its orbit. Null
         /// for a state read with no roster to hand.
         /// </summary>
-        public IReadOnlyDictionary<string, object?>? Roster { get; }
+        public IReadOnlyDictionary<string, object?>? Roster { get; private set; }
 
         /// <summary>
         /// The craft's entry on <c>commandCentre.roster</c> as it stood when
@@ -273,14 +273,29 @@ namespace Sitrep.Host.Comms
         /// centre, the tracking station or the editor has no entry of its own;
         /// that is the game not saying, not the craft no longer being listed.
         /// A craft that is gone keeps the entry it last had.
+        ///
+        /// <para>A state that has an entry saying nothing of the craft's camera
+        /// parts keeps the parts it was listed with before: see
+        /// <see cref="CraftCameraParts"/>.</para>
         /// </summary>
         public CraftState ListedAsBefore(CraftState? before)
         {
-            if (Roster != null || before?.Roster == null)
+            if (before?.Roster == null)
             {
                 return this;
             }
-            return Exists ? Listed(before.Roster).AsCentre(Centre) : Gone(Id, CapturedUt, End ?? CraftEnd.Absorbed, before.Roster, EndCrew);
+            if (Roster == null)
+            {
+                return Exists ? Listed(before.Roster).AsCentre(Centre) : Gone(Id, CapturedUt, End ?? CraftEnd.Absorbed, before.Roster, EndCrew);
+            }
+            var kept = CraftCameraParts.KeptWhereUnsaid(Roster, before.Roster);
+            if (ReferenceEquals(kept, Roster))
+            {
+                return this;
+            }
+            var listed = (CraftState)MemberwiseClone();
+            listed.Roster = kept;
+            return listed;
         }
 
         /// <summary>Only where this craft is going, as a sighting carries it: no links, no name, no entry and nothing of whether it is a command centre.</summary>

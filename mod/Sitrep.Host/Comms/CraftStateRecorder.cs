@@ -555,7 +555,7 @@ namespace Sitrep.Host.Comms
         private const double CoordinateToleranceDegrees = 1e-4;
 
         /// <summary>The roster keys a craft is read again for. Its orbit is read when it moves, and its link is told by its own report.</summary>
-        private static readonly string[] ListedFacts = { "name", "vesselType", "situation", "bodyIndex", "landedAt", "latitude", "longitude", "crewCount", "crewCapacity", "commsControlSource" };
+        private static readonly string[] ListedFacts = { "name", "vesselType", "situation", "bodyIndex", "landedAt", "latitude", "longitude", "crewCount", "crewCapacity", "commsControlSource", CraftCameraParts.Fact };
 
         private static bool ListedDifferently(IReadOnlyDictionary<string, object?>? was, IReadOnlyDictionary<string, object?>? now)
         {
@@ -571,6 +571,15 @@ namespace Sitrep.Host.Comms
             {
                 was.TryGetValue(key, out var a);
                 now.TryGetValue(key, out var b);
+                if (key == CraftCameraParts.Fact)
+                {
+                    // Nobody saying which parts carry a camera is not the craft having changed.
+                    if (b != null && !CraftCameraParts.Same(a, b))
+                    {
+                        return true;
+                    }
+                    continue;
+                }
                 if (!SameListedFact(a, b))
                 {
                     return true;
