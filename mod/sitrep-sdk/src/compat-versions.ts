@@ -47,4 +47,4 @@ export const CONTRACT_MAJOR = 52;
  *
  * @category Host and runtime
  */
-export const CONTRACT_MINOR: number = 16;
+export const CONTRACT_MINOR: number = 15;

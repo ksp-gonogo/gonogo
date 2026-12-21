@@ -76,13 +76,6 @@ namespace Gonogo.KSP
                 SpineCritical = false,
                 Vanilla = _ => _source.Knowledge,
             });
-            kernel.RegisterCapability(new CapabilityDescriptor
-            {
-                Id = CraftEdgesCapability.Id,
-                Exclusive = true,
-                SpineCritical = false,
-                Vanilla = _ => _source.Edges,
-            });
             // Shared, with no vanilla: a camera is whatever an installed camera Uplink says it is, and with none a craft's cameras are unknown.
             kernel.RegisterCapability(new CapabilityDescriptor
             {

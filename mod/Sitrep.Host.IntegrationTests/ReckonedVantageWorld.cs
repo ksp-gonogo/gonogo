@@ -739,8 +739,6 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>What each centre knows of where each craft is, as the capability answers it.</summary>
         public ICraftKnowledge Knowledge => _source.Knowledge;
 
-        public CraftEdges Edges => _source.Edges;
-
         private readonly Dictionary<string, CraftForecast> _forecastsSaid = new Dictionary<string, CraftForecast>();
 
         public ScriptedContactUplink(ScriptedContactGame game, ChannelEngine engine)
@@ -1447,10 +1445,6 @@ namespace Sitrep.Host.IntegrationTests
                 }
             }
         }
-
-        /// <summary>The screen that sat down at the home station chooses <paramref name="centre"/> as the centre it views from.</summary>
-        public Task HomeScreenViewsFromAsync(string centre) =>
-            _home.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = centre }));
 
         /// <summary>A further session sitting down at <paramref name="centre"/> now, and what its screen comes to hold.</summary>
         public async Task<(TestClient Client, CentreView View)> SitDownAtAsync(string centre, params string[] alsoSubscribe)

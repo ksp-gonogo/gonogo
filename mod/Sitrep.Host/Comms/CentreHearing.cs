@@ -204,10 +204,6 @@ namespace Sitrep.Host.Comms
         public IReadOnlyCollection<CraftState> HeardAt(string centre) =>
             _ears.TryGetValue(centre, out var ear) ? ear.Known.Values : (IReadOnlyCollection<CraftState>)Array.Empty<CraftState>();
 
-        /// <summary>The newest state each craft itself sent that has reached <paramref name="centre"/>, gone ones included, with nothing of what was seen.</summary>
-        public IReadOnlyCollection<CraftState> SaidAt(string centre) =>
-            _ears.TryGetValue(centre, out var ear) ? ear.Heard.Values : (IReadOnlyCollection<CraftState>)Array.Empty<CraftState>();
-
         /// <summary>
         /// How <paramref name="centre"/> knows where the craft is: seen, when its
         /// newest sighting is newer than the newest state heard from it, otherwise

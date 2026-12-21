@@ -14,7 +14,7 @@ namespace Sitrep.Host
     /// node and heard at a command centre's vantage. Courier-thread state
     /// throughout.
     /// </summary>
-    public sealed partial class ChannelEngine : ICraftStateHost, IPlanAudienceHost, ICraftEdgeHost
+    public sealed partial class ChannelEngine : ICraftStateHost, IPlanAudienceHost
     {
         /// <summary>
         /// The prefix craft states are recorded under, one topic per craft. It is
@@ -166,14 +166,11 @@ namespace Sitrep.Host
         /// </summary>
         private void SayCraftReach()
         {
-            var ut = Math.Max(_tickUt, _clock.Now());
-            var active = _laneCraftThisTick;
-            AdvanceActiveCraftEdge(active, ut);
-            _craftEdges?.Tick(ut, ViewingCentres());
             if (_fleetVesselsThisTick.Count == 0)
             {
                 return;
             }
+            var ut = Math.Max(_tickUt, _clock.Now());
             var home = HomeCentre();
             var modelled = _deliveryInputs.NetworkModelled;
             foreach (var vesselId in _fleetVesselsThisTick)
@@ -186,14 +183,12 @@ namespace Sitrep.Host
                     reached = new Dictionary<string, (double, double)>(StringComparer.Ordinal);
                     _craftReached[vesselId] = reached;
                 }
-                var edges = vesselId == active ? null : _craftEdges;
                 var now = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var centre in _activeCentreIds)
                 {
                     var seconds = stamp.For(centre);
                     if (!_reach.Reaches(centre, node, FleetNodePrefix, modelled, connected, home, CommsDirection.Reverse))
                     {
-                        edges?.Advance(centre, vesselId, ut, null);
                         continue;
                     }
                     if (!IsFiniteNonNegative(seconds))
@@ -201,14 +196,12 @@ namespace Sitrep.Host
                         // A save with no comms network delivers at once whatever its routes say; otherwise no row means nothing is delivered there.
                         if (modelled)
                         {
-                            edges?.Advance(centre, vesselId, ut, null);
                             continue;
                         }
                         seconds = 0.0;
                     }
                     now.Add(centre);
                     reached[centre] = (ut, seconds);
-                    edges?.Advance(centre, vesselId, ut, seconds);
                 }
                 // No centre has ever had a route, so there is no one this could reach.
                 if (reached.Count == 0 || (_craftReachSaid.TryGetValue(vesselId, out var said) && said.SetEquals(now)))
@@ -229,60 +222,6 @@ namespace Sitrep.Host
                 _courier.Record(NodeFor(topic), topic, new CraftReach(CraftStateRecorder.VesselPrefix + vesselId, ut, lastReachedUt), ut, sentUnder: sent);
                 _craftReachStamps[vesselId] = sent;
             }
-        }
-
-        private CraftEdges? _craftEdges;
-
-        public void SetCraftEdges(CraftEdges edges) => _craftEdges = edges;
-
-        /// <summary>
-        /// The active craft's telemetry travels on the active-vessel node, under
-        /// that node's delays and its link, so its edge at each centre is advanced
-        /// by those and never by the rows of the craft's own node.
-        /// </summary>
-        private void AdvanceActiveCraftEdge(string? vesselId, double ut)
-        {
-            if (_craftEdges == null || vesselId == null)
-            {
-                return;
-            }
-            foreach (var centre in _activeCentreIds)
-            {
-                double? seconds = null;
-                if (CanHear(centre, NodeId))
-                {
-                    var measured = _network.DelayTo(centre, NodeId);
-                    // A save with no comms network delivers at once whatever its routes say.
-                    seconds = IsFiniteNonNegative(measured) ? measured : _deliveryInputs.NetworkModelled ? (double?)null : 0.0;
-                }
-                _craftEdges.Advance(centre, vesselId, ut, seconds);
-            }
-        }
-
-        private readonly List<string> _viewingCentres = new List<string>();
-
-        /// <summary>
-        /// The command centres the connected screens view from, in id order: the
-        /// vantage of each session that stands at a centre, or the home centre
-        /// alone while none does. Courier-thread-only, and the same list each call.
-        /// </summary>
-        private IReadOnlyCollection<string> ViewingCentres()
-        {
-            _viewingCentres.Clear();
-            foreach (var session in _sessions.Values)
-            {
-                var vantage = VantageOf(session);
-                if (vantage != CommandCentres.FreshConnectionVantage.None && vantage != MetaVantage && !_viewingCentres.Contains(vantage))
-                {
-                    _viewingCentres.Add(vantage);
-                }
-            }
-            if (_viewingCentres.Count == 0 && HomeCentre() is string home)
-            {
-                _viewingCentres.Add(home);
-            }
-            _viewingCentres.Sort(StringComparer.Ordinal);
-            return _viewingCentres;
         }
 
         public Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard)
@@ -719,7 +658,6 @@ namespace Sitrep.Host
             _craftReached.Clear();
             _craftReachSaid.Clear();
             _craftReachStamps.Clear();
-            _craftEdges?.Reset();
             /* The clock's schedule goes with the timeline, and with it the release a
                departed craft was waiting on. A craft that is back on the roster cancels
                its departure when it is next read, so every one still departed is timed
