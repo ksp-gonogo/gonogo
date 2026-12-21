@@ -1,6 +1,7 @@
 import {
   COAST_SAMPLE_LIMIT,
   carryStart,
+  levelStoreOf,
   loadEphemeris,
   type PathSource,
   type PredictionClient,
@@ -368,6 +369,12 @@ export async function flyFrom(
         flying.flatMap((m) => [
           ...(m.stores?.map((x) => x.resource) ?? []),
           ...(m.conditions?.map((c) => c.resource) ?? []),
+          ...(m.conditions?.flatMap((c) =>
+            c.followedBy?.startsAt === undefined ||
+            c.followedBy.store !== undefined
+              ? []
+              : [levelStoreOf(c.id)],
+          ) ?? []),
         ]),
       ),
     ];

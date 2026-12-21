@@ -1208,7 +1208,9 @@ describe("the live run's controller", () => {
       await new Promise((r) => setTimeout(r, 30));
       const flown = predictions;
       h.say("test.crew", 0.6);
-      await vi.waitFor(() => expect(predictions).toBeGreaterThan(flown));
+      /* The run that stands gave 0.1 for this moment, and the next reading of the orbit is what a run can be flown from. */
+      h.say("vessel.orbit", craft()["vessel.orbit"], UT + 1);
+      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
     });
   });
 
@@ -2759,81 +2761,87 @@ describe("the live run's controller", () => {
     }
   }, 30_000);
 
-  it("keeps the run while a level that builds is read as the run has it, and flies it once when the level is read elsewhere", async () => {
-    /*
-     * A condition that always holds, whose consequence arrives after 1000
-     * seconds and writes what has built to a store sized to the arrival. The
-     * level read climbs by a hundredth every ten seconds, as the run has it.
-     */
-    clearPredictionModels();
-    registerPredictionModel({
-      id: "test.level",
-      deps: ["test.level"],
-      build: (topics: Record<string, unknown>) => {
-        const level = topics["test.level"];
-        if (typeof level !== "number") return undefined;
-        return {
-          id: "test.level",
-          stores: [{ resource: "_built", capacity: 1000 }],
-          conditions: [
-            {
-              id: "stress",
-              resource: "_stress",
-              atOrBelow: 1e18,
-              effects: [],
-              followedBy: {
-                afterSeconds: 1000,
-                startsAt: level,
-                recoversPerSecond: 0,
-                store: "_built",
-                mark: "Stress",
-              },
-            },
-          ],
-        };
-      },
-    } as never);
-    try {
-      const orbit = craft()["vessel.orbit"] as Record<string, number>;
-      const rate = Math.sqrt(orbit.mu / orbit.sma ** 3);
-      const reading = (at: number, level: number) => {
-        h.say(
-          "vessel.orbit",
-          {
-            ...orbit,
-            epoch: at,
-            meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch + rate * (at - UT),
-          },
-          at,
-        );
-        h.say("test.level", level, at);
-      };
-      mount();
-      h.say("test.level", 0.1);
-      hear();
-      await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
-      await new Promise((r) => setTimeout(r, 30));
-      const flown = predictions;
-      for (let at = UT + 2; at <= UT + 120; at += 2) {
-        reading(at, 0.1 + (at - UT) / 1000);
-        await new Promise((r) => setTimeout(r, 2));
-      }
-      await new Promise((r) => setTimeout(r, 30));
-      expect(predictions).toBe(flown);
-
-      /* A level the run does not reach flies the run from it, once. */
-      reading(UT + 122, 0.6);
-      await vi.waitFor(() => expect(predictions).toBe(flown + 1));
-      await vi.waitFor(() =>
-        expect(liveRunNow()?.startUt).toBeGreaterThan(UT + 120),
-      );
-      reading(UT + 124, 0.602);
-      await new Promise((r) => setTimeout(r, 30));
-      expect(predictions).toBe(flown + 1);
-    } finally {
+  it.each([
+    ["a store of its own", {}],
+    ["a store its model names", { store: "_built" }],
+  ])(
+    "keeps the run while a level that builds, held in %s, is read as the run has it, and flies it once when the level is read elsewhere",
+    async (_held, named) => {
+      /*
+       * A condition that always holds, whose consequence arrives after 1000
+       * seconds and writes what has built to a store sized to the arrival. The
+       * level read climbs by a hundredth every ten seconds, as the run has it.
+       */
       clearPredictionModels();
-    }
-  }, 30_000);
+      registerPredictionModel({
+        id: "test.level",
+        deps: ["test.level"],
+        build: (topics: Record<string, unknown>) => {
+          const level = topics["test.level"];
+          if (typeof level !== "number") return undefined;
+          return {
+            id: "test.level",
+            stores: [{ resource: "_built", capacity: 1000 }],
+            conditions: [
+              {
+                id: "stress",
+                resource: "_stress",
+                atOrBelow: 1e18,
+                effects: [],
+                followedBy: {
+                  afterSeconds: 1000,
+                  startsAt: level,
+                  ...named,
+                  mark: "Stress",
+                },
+              },
+            ],
+          };
+        },
+      } as never);
+      try {
+        const orbit = craft()["vessel.orbit"] as Record<string, number>;
+        const rate = Math.sqrt(orbit.mu / orbit.sma ** 3);
+        const reading = (at: number, level: number) => {
+          h.say(
+            "vessel.orbit",
+            {
+              ...orbit,
+              epoch: at,
+              meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch + rate * (at - UT),
+            },
+            at,
+          );
+          h.say("test.level", level, at);
+        };
+        mount();
+        h.say("test.level", 0.1);
+        hear();
+        await vi.waitFor(() => expect(liveRunNow()?.startUt).toBe(UT));
+        await new Promise((r) => setTimeout(r, 30));
+        const flown = predictions;
+        for (let at = UT + 2; at <= UT + 120; at += 2) {
+          reading(at, 0.1 + (at - UT) / 1000);
+          await new Promise((r) => setTimeout(r, 2));
+        }
+        await new Promise((r) => setTimeout(r, 30));
+        expect(predictions).toBe(flown);
+
+        /* A level the run does not reach flies the run from it, once. */
+        reading(UT + 122, 0.6);
+        await vi.waitFor(() => expect(predictions).toBe(flown + 1));
+        await vi.waitFor(() =>
+          expect(liveRunNow()?.startUt).toBeGreaterThan(UT + 120),
+        );
+        reading(UT + 124, 0.602);
+        await new Promise((r) => setTimeout(r, 30));
+        expect(predictions).toBe(flown + 1);
+      } finally {
+        clearPredictionModels();
+      }
+    },
+    30_000,
+  );
 
   it("drains a crewed craft in shadow at the game's rate once its life-support model states the craft's thermal figures", async () => {
     /*

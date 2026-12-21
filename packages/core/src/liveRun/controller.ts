@@ -1,5 +1,6 @@
 import { logger } from "@ksp-gonogo/logger";
 import {
+  levelStoreOf,
   loadOrientations,
   loadVesselPaths,
   type PathSource,
@@ -262,17 +263,11 @@ const EMPTY_RETRY_MOST = 64;
 /** The most changed fields one flight's log entry names. */
 const CHANGES_LOGGED = 8;
 
-/** The steps of a consequence's level, as a share of its arrival, that fly the run again. */
-const LEVEL_STEPS = 100;
-
 /**
  * A model less what moves with every reading of a craft that is doing nothing
  * new: the amounts its stores start with, and how far each consequence has
- * built. A level the consequence writes to a store is left out, since the
- * run's own amount of that store says whether a later level is the one it
- * foretold. A level kept to the consequence alone has nothing to be compared
- * with, so it is held to whole steps, where a level a step further on is
- * another thing to fly against.
+ * built. The run holds each level in a store, and its own amount of that
+ * store says whether a later level is the one it foretold.
  */
 const flownAgainst = (model: PredictionModel): PredictionModel => ({
   ...model,
@@ -288,10 +283,7 @@ const flownAgainst = (model: PredictionModel): PredictionModel => ({
                 ...c,
                 followedBy: {
                   ...c.followedBy,
-                  startsAt:
-                    c.followedBy.store === undefined
-                      ? Math.round(c.followedBy.startsAt * LEVEL_STEPS)
-                      : undefined,
+                  startsAt: undefined,
                 },
               },
         ),
@@ -878,15 +870,24 @@ export function startLiveRun(context: LiveRunContext): () => void {
     return figures.length > 0 ? { lead, figures } : undefined;
   };
 
-  /** The stores a reading of the craft's parts has outside the run that stands, by name. */
-  /** Each store a consequence of `built` writes its level to and is sized by a store of the same model, with the amount the level read now puts in it. */
+  /** Each store the run holds the level of a consequence of `built` in, with its capacity and the amount the level read now puts in it. */
   const levelsOf = (built: readonly PredictionModel[]) =>
     built.flatMap((model) =>
       (model.conditions ?? []).flatMap((c) => {
         const { store, startsAt } = c.followedBy ?? {};
-        const room = model.stores?.find((s) => s.resource === store)?.capacity;
-        return store !== undefined && startsAt !== undefined && room
-          ? [{ store, amount: startsAt * room, room }]
+        if (startsAt === undefined) return [];
+        const room =
+          store === undefined
+            ? 1
+            : model.stores?.find((s) => s.resource === store)?.capacity;
+        return room
+          ? [
+              {
+                store: store ?? levelStoreOf(c.id),
+                amount: startsAt * room,
+                room,
+              },
+            ]
           : [];
       }),
     );
@@ -901,6 +902,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     );
   };
 
+  /** The stores a reading of the craft's parts has outside the run that stands, by name. */
   const storesMissed = (parts: VesselParts, validAt: number | undefined) => {
     const run = current;
     if (!run || carried?.run !== run || validAt === undefined) return [];
