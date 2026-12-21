@@ -13,12 +13,12 @@ export interface PassTime {
 }
 
 /**
- * The wall time, path asks and bytes of each pass of one prediction, for one
- * log line a Deck check reads the split from. `first` is the main run,
+ * The wall time, path asks and bytes of each pass of one prediction, for the
+ * log lines a Deck check reads the split from. `first` is the main run,
  * `spread` the drawn runs, `ground` and `link` the passes that fly runs again.
  */
 export function passTimer(now: () => number) {
-  const done: Partial<Record<PassName, PassTime>> = {};
+  let done: Partial<Record<PassName, PassTime>> = {};
   let open: { name: PassName; at: number } | undefined;
   const add = (name: PassName, more: Partial<PassTime>) => {
     const before = done[name] ?? { ms: 0, asks: 0, bytes: 0, runs: 0 };
@@ -29,7 +29,7 @@ export function passTimer(now: () => number) {
       runs: more.runs ?? before.runs,
     };
   };
-  const close = () => {
+  const end = () => {
     if (!open) return;
     add(open.name, { ms: Math.round(now() - open.at) });
     open = undefined;
@@ -37,7 +37,7 @@ export function passTimer(now: () => number) {
   return {
     /** Ends the pass running and starts `name`. */
     begin(name: PassName) {
-      close();
+      end();
       open = { name, at: now() };
       add(name, {});
     },
@@ -45,22 +45,34 @@ export function passTimer(now: () => number) {
     running: (): PassName | undefined => open?.name,
     /**
      * Counts `count` path asks to the pass running, and gives what counts the
-     * bytes of their answers to that same pass, however late they come.
+     * bytes of their answers to that same pass, however late they come. An
+     * answer that comes after its pass was taken is not counted.
      */
     asked(count: number): (bytes: number) => void {
       const name = open?.name;
       if (!name) return () => {};
       add(name, { asks: count });
-      return (bytes) => add(name, { bytes });
+      const held = done;
+      return (bytes) => {
+        if (done === held) add(name, { bytes });
+      };
     },
     /** Sets how many runs the pass running has flown so far. */
     flew(runs: number) {
       if (open) add(open.name, { runs });
     },
-    /** Ends the pass running and gives every pass timed, or undefined when none was. */
-    finish(): Partial<Record<PassName, PassTime>> | undefined {
-      close();
-      return Object.keys(done).length > 0 ? { ...done } : undefined;
+    /** Ends the pass running. */
+    end,
+    /**
+     * Ends the pass running and gives every pass timed since the last take,
+     * or undefined when none was. The passes given are timed afresh if they
+     * run again.
+     */
+    take(): Partial<Record<PassName, PassTime>> | undefined {
+      end();
+      const taken = done;
+      done = {};
+      return Object.keys(taken).length > 0 ? taken : undefined;
     },
   };
 }

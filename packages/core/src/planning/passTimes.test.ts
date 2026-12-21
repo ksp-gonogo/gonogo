@@ -14,7 +14,7 @@ describe("passTimer", () => {
     t += 200;
     timer.begin("ground");
     t += 60;
-    expect(timer.finish()).toEqual({
+    expect(timer.take()).toEqual({
       first: { ms: 40, asks: 3, bytes: 0, runs: 0 },
       spread: { ms: 200, asks: 15, bytes: 0, runs: 0 },
       ground: { ms: 60, asks: 0, bytes: 0, runs: 0 },
@@ -30,7 +30,7 @@ describe("passTimer", () => {
     const spreadAnswered = timer.asked(2);
     firstAnswered(560);
     spreadAnswered(1120);
-    expect(timer.finish()).toEqual({
+    expect(timer.take()).toEqual({
       first: { ms: 0, asks: 1, bytes: 560, runs: 0 },
       spread: { ms: 0, asks: 2, bytes: 1120, runs: 8 },
     });
@@ -39,7 +39,29 @@ describe("passTimer", () => {
   it("gives nothing when no pass ran, and drops asks made outside a pass", () => {
     const timer = passTimer(() => 0);
     timer.asked(4)(560);
-    expect(timer.finish()).toBeUndefined();
+    expect(timer.take()).toBeUndefined();
+  });
+});
+
+describe("passTimer, taken more than once", () => {
+  it("gives each pass once, and times a pass that runs after a take on its own", () => {
+    let t = 0;
+    const timer = passTimer(() => t);
+    timer.begin("first");
+    const lateAnswer = timer.asked(2);
+    t += 30;
+    expect(timer.take()).toEqual({
+      first: { ms: 30, asks: 2, bytes: 0, runs: 0 },
+    });
+    expect(timer.take()).toBeUndefined();
+    lateAnswer(900);
+    expect(timer.take()).toBeUndefined();
+    timer.begin("link");
+    timer.asked(1)(100);
+    t += 7;
+    expect(timer.take()).toEqual({
+      link: { ms: 7, asks: 1, bytes: 100, runs: 0 },
+    });
   });
 });
 

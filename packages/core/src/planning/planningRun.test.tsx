@@ -536,7 +536,7 @@ describe("the planning mode's source", () => {
     await sweptThrough();
   });
 
-  it("logs one line, tagged for Axiom, with the time, asks and bytes of each pass once the prediction is left", async () => {
+  it("logs one line, tagged for Axiom, with the time, asks and bytes of each pass as the passes end, and none on leaving", async () => {
     host = started();
     const client = inThread();
     setPredictionClient(client);
@@ -551,16 +551,18 @@ describe("the planning mode's source", () => {
     logger.setEnabled(true);
     logger.addTransport(transport);
     const { unmount } = render(<Screen />);
+    const said = () =>
+      entries.filter((e) => e.message.includes("prediction passes"));
     await flown(client, () => editorOpen(host as never));
+    /* The prediction still stands: a line that waited for the next one to replace it would read as the next one's. */
+    await waitFor(() => expect(said()).toHaveLength(1));
     await act(async () => {
       host?.stop();
       unmount();
     });
     logger.removeTransport(transport);
     logger.setEnabled(false);
-    const lines = entries.filter((e) =>
-      e.message.includes("prediction passes"),
-    );
+    const lines = said();
     expect(lines).toHaveLength(1);
     expect(lines[0].tag).toBe("planning:passes");
     expect(lines[0].message).toMatch(

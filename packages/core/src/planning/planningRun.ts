@@ -3137,12 +3137,10 @@ function newRound(of: RoundOf) {
     let wanted = 0;
     const paths = askedOnce(pathSource ?? NO_PATHS);
     const passes = passTimer(() => performance.now());
-    let passesSaid = false;
+    /* Said as the passes end, so the line stands in the log at the moment the prediction it measures is whole. */
     const sayPasses = () => {
-      const timed = passes.finish();
-      if (passesSaid || !timed) return;
-      passesSaid = true;
-      predictionLog.info(passLine(timed));
+      const timed = passes.take();
+      if (timed) predictionLog.info(passLine(timed));
     };
     const countAsks = (count: number) => passes.asked(count);
     askCounter = countAsks;
@@ -3356,7 +3354,7 @@ function newRound(of: RoundOf) {
           frames: of.frameAsk,
         })
         .catch(() => undefined);
-      passes.finish();
+      passes.end();
       if (stale) return;
       regrounding = false;
       if (!redone) return settled("assumed");
@@ -3482,7 +3480,7 @@ function newRound(of: RoundOf) {
         (prediction) => {
           if (prediction && passes.running() === "spread")
             passes.flew(prediction.runs.length - 1);
-          passes.finish();
+          passes.end();
           take(prediction);
           if (stale) return;
           if (forming) {
@@ -3494,6 +3492,7 @@ function newRound(of: RoundOf) {
           void reground(latest ?? prediction).then(() => {
             if (stale) return;
             settled = true;
+            sayPasses();
             if (lastSwept) relink(...lastSwept);
           });
         },
