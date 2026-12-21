@@ -1356,6 +1356,40 @@ export function startLiveRun(context: LiveRunContext): () => void {
   };
 
   /**
+   * The moment from which a run holds a store full or empty, between two
+   * moments, or the later of the two where it does not by then. A run that
+   * fills a store holds it full from there whatever rate it filled it at, so
+   * only its amounts up to that moment say what rate the run moves the
+   * store at.
+   */
+  const restsFrom = (
+    from: number,
+    to: number,
+    amountAt: (ut: number) => number | undefined,
+    capacity: number,
+  ) => {
+    const rests = (ut: number) => {
+      const amount = amountAt(ut);
+      /* The run's amounts are sums over parts, so full and empty are met to within rounding. */
+      const rounding = capacity * 1e-9;
+      return (
+        amount !== undefined &&
+        (amount <= rounding || amount >= capacity - rounding)
+      );
+    };
+    if (!rests(to) || rests(from)) return to;
+    let moving = from;
+    let resting = to;
+    /* Halved until the two moments are a thousandth of a second apart, which is well inside a reading's spacing. */
+    while (resting - moving > 1e-3) {
+      const half = (moving + resting) / 2;
+      if (rests(half)) resting = half;
+      else moving = half;
+    }
+    return moving;
+  };
+
+  /**
    * What a rate is counted against between two moments: the seconds between
    * them, or for a store moved in proportion to another, that other store's
    * amount summed over those seconds, taken at the moments in `nodes` that
@@ -1444,17 +1478,34 @@ export function startLiveRun(context: LiveRunContext): () => void {
     if (last.at - from <= 0) return undefined;
     const read = (last.amount - first.amount) / span;
     const rateOf = (at: (ut: number, store: string) => number | undefined) => {
-      const a = at(from, name);
-      const b = at(last.at, name);
-      const over = weightOver(
-        from,
-        last.at,
-        nodes,
-        by === undefined ? undefined : (ut) => at(ut, by),
-      );
-      return a === undefined || b === undefined || !over
-        ? undefined
-        : (b - a) / over;
+      const until = restsFrom(from, last.at, (ut) => at(ut, name), capacity);
+      const overOf = (a: number, b: number) =>
+        weightOver(
+          a,
+          b,
+          nodes,
+          by === undefined ? undefined : (ut) => at(ut, by),
+        );
+      const between = (a: number, b: number) => {
+        const began = at(a, name);
+        const ended = at(b, name);
+        const over = overOf(a, b);
+        return began === undefined || ended === undefined || !over
+          ? undefined
+          : (ended - began) / over;
+      };
+      /* Where the run changes the rate it moves the store at, as where its panels pass into shadow, the stretch before says nothing of the rate it moves it at now, and it goes by halves until what is left ran at one rate. */
+      let since = from;
+      while (until - since > 1e-3) {
+        const half = (since + until) / 2;
+        const early = between(since, half);
+        const late = between(half, until);
+        const over = overOf(since, until);
+        if (early === undefined || late === undefined || !over) break;
+        if (Math.abs(late - early) * over <= within) break;
+        since = half;
+      }
+      return between(since, until);
     };
     const flown = rateOf((ut, store) => run.storeAt?.(ut, store));
     if (flown === undefined || Math.abs(read - flown) * span < within)

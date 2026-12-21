@@ -3907,6 +3907,105 @@ describe("the live run's controller, where the game departs from the run", () =>
     ).toBeCloseTo(-0.9, 2);
   }, 60_000);
 
+  it("takes up the whole rate a draining store is off a run that fills it, though the run holds it full a moment after its start", async () => {
+    /* The run has the craft make 3 a second more than it draws, which fills the charge within two seconds of any start. The game holds the charge full for a minute, then draws 0.07 a second, read once a second. */
+    const rows = [
+      powerRow("light", -0.2, false),
+      powerRow("generator", 3.2, false),
+    ];
+    mount();
+    hear({ craft: poweredCraft(rows, 955, 955) });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const heardAt = async (at: number, charge: number) => {
+      h.say("vessel.orbit", orbitAtTime(at), at);
+      h.say(
+        "vessel.parts",
+        poweredCraft(rows, charge, 955)["vessel.parts"],
+        at,
+      );
+      await landed();
+    };
+    for (let at = UT + 1; at <= UT + 60; at++) await heardAt(at, 955);
+    const flown = predictions;
+    for (let at = UT + 61; at <= UT + 460; at++)
+      await heardAt(at, 955 - 0.07 * (at - UT - 60));
+    /* One flight for the charge read off the run, and one more once the run that followed has shown the rate it fills at. */
+    expect(predictions - flown).toBeLessThanOrEqual(2);
+    const run = liveRunNow();
+    const from = run?.startUt ?? 0;
+    expect(
+      ((run?.storeAt?.(from + 100, "ElectricCharge") ?? 0) -
+        (run?.storeAt?.(from, "ElectricCharge") ?? 0)) /
+        100,
+    ).toBeCloseTo(-0.07, 2);
+  }, 60_000);
+
+  it("flies once at the shadow for a craft whose panels the model has making charge the game does not", async () => {
+    /* When the fixture's orbit enters the body's shadow, from a craft that only falls there: ten units at four a second. */
+    mount();
+    hear({
+      craft: poweredCraft([
+        powerRow("light", -4, false),
+        powerRow("solarPanel", 5, true),
+      ]),
+    });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const dark = liveRunNow()?.events?.find(
+      (e) => e.condition === "out-of-power",
+    );
+    if (!dark) throw new Error("no shadow on the fixture's orbit");
+    const shadowAt = dark.ut - 2.5;
+    stop();
+    setLiveRun(undefined);
+    h = hub();
+
+    /* The model has the panels make 3.27 a second in sunlight against a draw of 0.07. The game drains the charge at 0.07 a second in sunlight and in shadow alike, read once a second from five minutes before the shadow. */
+    const rows = [
+      powerRow("light", -0.07, false),
+      powerRow("solarPanel", 3.27, true),
+    ];
+    const from = Math.ceil(shadowAt - 300);
+    const stored = (ut: number) => 900 - 0.07 * (ut - from);
+    const orbit = craft()["vessel.orbit"] as Record<string, number>;
+    const rate = Math.sqrt(orbit.mu / orbit.sma ** 3);
+    const orbitAt = (ut: number) => ({
+      ...orbit,
+      epoch: ut,
+      meanAnomalyAtEpoch: orbit.meanAnomalyAtEpoch + rate * (ut - UT),
+    });
+    mount();
+    hear(
+      { craft: poweredCraft(rows, stored(from), 955), orbit: orbitAt(from) },
+      from,
+    );
+    await until(() => expect(liveRunNow()?.startUt).toBe(from));
+    const heardAt = async (at: number) => {
+      h.say("vessel.orbit", orbitAt(at), at);
+      h.say(
+        "vessel.parts",
+        poweredCraft(rows, stored(at), 955)["vessel.parts"],
+        at,
+      );
+      await landed();
+    };
+    const begun = predictions;
+    for (let at = from + 1; at <= shadowAt - 20; at++) await heardAt(at);
+    /* One flight in sunlight, for the charge the run made and the game did not. */
+    expect(predictions - begun).toBe(1);
+    const sunlit = predictions;
+    for (let at = Math.ceil(shadowAt - 20) + 1; at <= shadowAt + 120; at++)
+      await heardAt(at);
+    /* One flight in the shadow, where the run stops making what was taken off it. */
+    expect(predictions - sunlit).toBe(1);
+    const run = liveRunNow();
+    const at = shadowAt + 120;
+    expect(
+      ((run?.storeAt?.(at, "ElectricCharge") ?? 0) -
+        (run?.storeAt?.(at - 60, "ElectricCharge") ?? 0)) /
+        60,
+    ).toBeCloseTo(-0.07, 2);
+  }, 60_000);
+
   it("flies no more than three times for the charge, and not at every reading, for a model that draws less than the game does under warp", async () => {
     const rows = [powerRow("light", -0.2, false)];
     mount();
