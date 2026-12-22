@@ -65,8 +65,12 @@ import {
 export interface StarSight {
   /** A unit vector from the craft toward the star. */
   direction: Vec3;
-  /** Metres from the star. */
+  /** Metres from the star's centre. */
   distance: number;
+  /** The star's radius in metres. */
+  radius: number;
+  /** True while the craft is about the star itself rather than one of its planets. */
+  circled?: boolean;
   /** True while the body the craft is about stands between it and the star. */
   shadowed: boolean;
   /** The light at the craft against the launch body's distance from the star, which is 1. */
@@ -201,6 +205,14 @@ const STORE_EDGE = 1e-12;
 
 /** Seconds between two entries of the resource series while the craft flies. */
 const SERIES_EVERY = 1;
+/* A store counts as full or empty in the series within this share of what it holds. */
+const EDGE_SHARE = 1e-9;
+
+/** Whether a store holds nothing, all it can, or something between. */
+const edgeOf = ({ current, max }: { current: number; max: number }) => {
+  if (current <= max * EDGE_SHARE) return "empty";
+  return max - current <= max * EDGE_SHARE ? "full" : undefined;
+};
 
 /** The value at `x` of points joined by straight lines, held flat past either end. */
 function interpolate(
@@ -406,6 +418,8 @@ export class ModelRun {
   private readonly runsMade = new Map<PredictionProcess, number>();
   /* What the processes that run once every so often make of each resource a second, less what they draw, taken as running all the time: worked by untilNextCondition. */
   private readonly ratesInRuns = new Map<string, number>();
+  /* The most those processes move of each resource when all of them run at once. */
+  private readonly unitsARun = new Map<string, number>();
   private readonly rotations: Map<string, Quat>;
   private readonly solids: CraftSolids;
   /* The resources the models change, and the conditions that hold now with whether a part keeps control under each. */
@@ -957,7 +971,18 @@ export class ModelRun {
     });
   }
 
-  advance(live: LiveCraft, stepIn: ModelStep, dt: number, force = false): void {
+  /*
+   * `force` puts the step in the resource series however soon it follows the
+   * entry before. `"change"` does so only when a store has filled or emptied
+   * since that entry, for a step that ends where the models' rates were due to
+   * change.
+   */
+  advance(
+    live: LiveCraft,
+    stepIn: ModelStep,
+    dt: number,
+    force: boolean | "change" = false,
+  ): void {
     /* A step is stamped with the run second it ends at, and `dt` is how long it ran. */
     this.noteDevices(stepIn.t - dt);
     this.advanceModels(live, stepIn, dt, force);
@@ -968,7 +993,7 @@ export class ModelRun {
     live: LiveCraft,
     stepIn: ModelStep,
     dt: number,
-    force = false,
+    force: boolean | "change" = false,
   ): void {
     for (const s of this.stores)
       live.addStore(s.resource, s.capacity, s.amount);
@@ -1009,11 +1034,12 @@ export class ModelRun {
       this.recording &&
       (!noted ||
         step.t - noted.t >= SERIES_EVERY ||
-        (force && noted.t < step.t));
-    /* What each part makes and draws is kept for the series alone, so it is gathered only on a tick the series records. */
-    const byPart: Record<string, Record<string, number>> | undefined = recordNow
-      ? {}
-      : undefined;
+        (force === true && noted.t < step.t));
+    const recordIfChanged =
+      this.recording && !recordNow && force === "change" && noted !== undefined;
+    /* What each part makes and draws is kept for the series alone, so it is gathered only on a tick the series may record. */
+    const byPart: Record<string, Record<string, number>> | undefined =
+      recordNow || recordIfChanged ? {} : undefined;
     for (const rate of this.rates) {
       if (!live.has(rate.partId)) continue;
       if (
@@ -1173,7 +1199,17 @@ export class ModelRun {
         amounts.set(c.resource, live.amountOf(c.resource));
       this.history.push({ t: step.t, amounts });
     }
-    if (recordNow && byPart)
+    const edged =
+      recordIfChanged &&
+      this.tracked.some((r) => {
+        const edge = edgeOf({
+          current: live.amountOf(r),
+          max: live.capacityOf(r),
+        });
+        const before = noted?.amounts[r];
+        return edge !== undefined && before && edgeOf(before) !== edge;
+      });
+    if ((recordNow || edged) && byPart)
       (this.recording === "whole" ? this.whole : this.turns).push({
         t: step.t,
         amounts: Object.fromEntries(
@@ -1645,7 +1681,7 @@ export class ModelRun {
    * runs once every so often makes the runs that fall in the step, spread
    * across it. Without it such a process is taken as running all the time, as
    * a rate worked out away from a step is its average, and what it draws and
-   * makes is noted in `ratesInRuns` as well.
+   * makes is noted in `ratesInRuns` and `unitsARun` as well.
    */
   private executeProcesses(
     live: LiveCraft,
@@ -1719,18 +1755,26 @@ export class ModelRun {
           part = byPart[p.partId] ?? {};
           byPart[p.partId] = part;
         }
-        const inRuns =
-          ticked === undefined && intervalOf(p) ? this.ratesInRuns : undefined;
+        const interval = ticked === undefined ? intervalOf(p) : undefined;
+        const noteRun = (resource: string, rate: number) => {
+          if (!interval) return;
+          this.ratesInRuns.set(
+            resource,
+            (this.ratesInRuns.get(resource) ?? 0) + rate,
+          );
+          this.unitsARun.set(
+            resource,
+            (this.unitsARun.get(resource) ?? 0) +
+              Math.abs(rate) * interval.seconds,
+          );
+        };
         for (const input of inputs) {
           const rate = input.rate * (input.perLink ? linked : 1);
           drawn.set(
             input.resource,
             (drawn.get(input.resource) ?? 0) + rate * share,
           );
-          inRuns?.set(
-            input.resource,
-            (inRuns.get(input.resource) ?? 0) - rate * share,
-          );
+          noteRun(input.resource, -rate * share);
           if (part)
             part[input.resource] = (part[input.resource] ?? 0) - rate * share;
         }
@@ -1739,10 +1783,7 @@ export class ModelRun {
             output.resource,
             (made.get(output.resource) ?? 0) + output.rate * share,
           );
-          inRuns?.set(
-            output.resource,
-            (inRuns.get(output.resource) ?? 0) + output.rate * share,
-          );
+          noteRun(output.resource, output.rate * share);
           if (part)
             part[output.resource] =
               (part[output.resource] ?? 0) + output.rate * share;
@@ -1911,7 +1952,13 @@ export class ModelRun {
     if (step.landed && !env.craft && body.surfaceTemperature !== undefined)
       return { ...step, temperature: body.surfaceTemperature };
     const star = step.star;
-    if (!star || step.up === undefined || step.bodyRadius === undefined)
+    /* The heat a body gives off is worked out for planets and moons, so about the star the temperature stays not known. */
+    if (
+      !star ||
+      star.circled ||
+      step.up === undefined ||
+      step.bodyRadius === undefined
+    )
       return step;
     const shaped = env.craft && this.shapedTemperature(step, env, env.craft);
     if (shaped !== undefined) return { ...step, temperature: shaped };
@@ -2190,9 +2237,9 @@ export class ModelRun {
 
   /*
    * A panel's output against the star: the shape's own rule for how the face
-   * meets the light, and the panel's curve at the star's distance, and nothing
-   * while another part of the craft stands between the panel and the star.
-   * With no star known a panel is taken to face the light.
+   * meets the light, and how its output falls off with the star's distance, and
+   * nothing while another part of the craft stands between the panel and the
+   * star. With no star known a panel is taken to face the light.
    *
    * The craft's attitude is the step's: the one the run flies while it is
    * flown, and past its end the one it ended in, held against the stars, since
@@ -2214,9 +2261,11 @@ export class ModelRun {
     if (this.selfShaded(rate.partId, panel, step, star, live)) return 0;
     const distance = this.panelFlux
       ? (this.panelFlux.referenceDistance / star.distance) ** 2
-      : panel.distanceCurve
-        ? interpolate(panel.distanceCurve, star.distance)
-        : 1;
+      : panel.ratedDistance !== undefined
+        ? (panel.ratedDistance / (star.distance - star.radius)) ** 2
+        : panel.distanceCurve
+          ? interpolate(panel.distanceCurve, star.distance)
+          : 1;
     if (panel.tracking)
       return this.trackingShare(rate.partId, panel, step, star) * distance;
     if (panel.shape === "spherical") return 0.25 * distance;
@@ -2315,6 +2364,7 @@ export class ModelRun {
     drawn.clear();
     const inRuns = this.ratesInRuns;
     inRuns.clear();
+    this.unitsARun.clear();
     for (const r of this.rates) {
       if (!live.has(r.partId)) continue;
       const units = this.units(r, step, live);
@@ -2328,13 +2378,19 @@ export class ModelRun {
      * A resource moves at its average rate toward a level in `toGo` seconds.
      * The part of that rate that comes in runs moves it only at a run, so
      * before the next run it gets there no sooner than the rest of the rate
-     * takes it, and otherwise at that run.
+     * takes it, and otherwise at that run. A later run can get it there before
+     * the average does, by no more than the time the average takes to move
+     * what one run moves, so the last stretch is gone through run by run.
      */
     const paced = (resource: string, toGo: number, rate: number): number => {
       const runs = inRuns.get(resource) ?? 0;
       if (toGo <= 0 || runs === 0 || runs > 0 !== rate > 0) return toGo;
       const next = this.untilNextRun(resource, step, live);
-      if (toGo >= next) return toGo;
+      if (toGo >= next)
+        return Math.max(
+          next,
+          toGo - (this.unitsARun.get(resource) ?? 0) / Math.abs(rate),
+        );
       const steady = rate - runs;
       return steady > 0 === rate > 0 && Math.abs(steady) > STORE_EDGE
         ? Math.min(next, (toGo * rate) / steady)

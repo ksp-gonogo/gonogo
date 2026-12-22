@@ -172,14 +172,18 @@ public class VesselLanding
     /// <summary>Terminal velocity in m/s at the current altitude and
     /// configuration, from the measured aggregate drag force against local
     /// gravity. An estimate that assumes the current configuration holds (same
-    /// attitude, no parachute yet to open). Null outside an atmosphere, or when
-    /// the vessel's parts could not be read.</summary>
+    /// attitude, no parachute yet to open). A craft making more lift than drag is
+    /// gliding, and lift counts with the drag, so this is the speed its glide
+    /// settles at. Null outside an atmosphere, or when the vessel's parts could
+    /// not be read.</summary>
     [SitrepUnit(Units.MetresPerSecond)]
     public double? TerminalVelocity { get; set; }
 
     /// <summary>Projected touchdown speed in m/s under a terminal descent to the
     /// ground (terminal velocity scaled to ground-level density), on the drag
-    /// measured now. It leaves out any parachute still to open fully;
+    /// measured now, or on the lift and drag together for a craft that is gliding.
+    /// It is the speed along the craft's path, so a glide's is mostly over the
+    /// ground. It leaves out any parachute still to open fully;
     /// <see cref="FullDeployTouchdownSpeed"/> counts them. In an atmosphere, use
     /// one of the two rather than a vacuum impact speed. Null outside an
     /// atmosphere.</summary>
@@ -188,7 +192,8 @@ public class VesselLanding
 
     /// <summary>Atmosphere-aware time to impact in seconds, integrating the
     /// terminal-velocity profile down the density column on the drag measured
-    /// now. <see cref="FullDeployTimeToImpact"/> is the same with the parachutes
+    /// now. A craft that is gliding is taken to go on down at its present angle.
+    /// <see cref="FullDeployTimeToImpact"/> is the same with the parachutes
     /// still to open counted. Null outside an atmosphere.</summary>
     [SitrepUnit(Units.Seconds)]
     public double? AtmosphericTimeToImpact { get; set; }
@@ -201,6 +206,8 @@ public class VesselLanding
 
     /// <summary>The aggregate aerodynamic drag force divided by the vessel's
     /// weight (local gravity): the numeric form of <see cref="DescentRegime"/>.
+    /// For a craft making more lift than drag it is the lift and drag together
+    /// that are divided by the weight.
     /// &gt;1 decelerating (drag beats gravity), 1 at terminal, &lt;1 still
     /// accelerating. A dimensionless ratio from 0 upward like TWR, not a 0..1
     /// fraction. Null outside an atmosphere, and for a weightless vessel.</summary>
@@ -271,6 +278,51 @@ public class VesselLanding
     /// Null whenever that speed is null.</summary>
     [SitrepUnit(Units.Seconds)]
     public double? FullDeployTimeToImpact { get; set; }
+
+    /// <summary>The speed over the ground, in m/s, that the craft survives
+    /// touching down at if it arrives pointing as it does now: the smallest
+    /// crash tolerance among the parts that would meet the ground first. A part
+    /// that meets the ground faster than its own tolerance is destroyed. It
+    /// follows the craft as it turns, extends its landing legs or drops a stage.
+    /// Null when the craft's geometry could not be read.
+    /// <internal>
+    /// Read off the same walk of the craft's colliders as the height of its
+    /// lowest point, so both name the same parts.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? TouchdownLimit { get; set; }
+
+    /// <summary>The upward part of the thrust the engines are giving now,
+    /// divided by the vessel's weight: above 1 the engines slow the descent, at 1
+    /// they hold its speed, below 1 it still gains speed until drag makes up the
+    /// rest. Negative when the thrust pushes the vessel down. While it is present
+    /// the descent is a powered one, and <see cref="PoweredTouchdownSpeed"/> and
+    /// <see cref="PoweredTimeToImpact"/> are the figures to show for it. Null with
+    /// no engine burning, for a vessel carried more by its wings than its engines,
+    /// outside an atmosphere, and when the vessel's parts could not be
+    /// read.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? UpwardThrustToWeight { get; set; }
+
+    /// <summary>The speed in m/s the vessel reaches the ground at if it keeps the
+    /// thrust it has now and goes on pointing the same way, from the speed it has
+    /// now, with drag and any parachute that opens on the way counted. Null when
+    /// <see cref="UpwardThrustToWeight"/> is null, and when that thrust would stop
+    /// the vessel before the ground.
+    /// <internal>
+    /// Beside ProjectedTouchdownSpeed rather than in place of it, so a client
+    /// reading that field keeps the meaning it was written against.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? PoweredTouchdownSpeed { get; set; }
+
+    /// <summary>Time to impact in seconds for the same descent as
+    /// <see cref="PoweredTouchdownSpeed"/>. Null whenever that speed is
+    /// null.</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double? PoweredTimeToImpact { get; set; }
 
     /// <summary>The payload's provenance (<c>"vessel:&lt;guid&gt;"</c>).</summary>
     public PayloadMeta Meta { get; set; } = new();

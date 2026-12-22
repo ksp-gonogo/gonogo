@@ -245,4 +245,51 @@ describe("LandingStatus atmospheric site gate", () => {
     expect(visibleText()).not.toContain("current config");
     expect(screen.queryByText("est")).toBeNull();
   });
+
+  it("gives a craft coming down on its engine its own speed and time, and does not call it a divert", async () => {
+    const powered = {
+      terminalVelocity: 255,
+      projectedTouchdownSpeed: 253,
+      atmosphericTimeToImpact: 0.4,
+      descentRegime: "accelerating",
+      parachuteState: "none",
+      touchdownLimit: 12,
+    };
+    renderWidget();
+    await flushResizeObservers();
+    act(() => emitDescent(100, 0, 120, powered));
+    await waitFor(() => expect(visibleText()).toContain("253"));
+    expect(screen.getByText("DIVERT")).toBeInTheDocument();
+
+    act(() =>
+      emitDescent(100, 0, 120, {
+        ...powered,
+        upwardThrustToWeight: 0.9985,
+        poweredTouchdownSpeed: 10,
+        poweredTimeToImpact: 9.5,
+      }),
+    );
+
+    await waitFor(() => expect(visibleText()).toContain("10.0"));
+    expect(visibleText()).not.toContain("253");
+    expect(visibleText()).not.toContain("accelerating");
+    expect(screen.queryByText("DIVERT")).toBeNull();
+  });
+
+  it("names no touchdown while the engine would stop the craft above the ground", async () => {
+    renderWidget();
+    await flushResizeObservers();
+    act(() =>
+      emitDescent(100, 0, 120, {
+        projectedTouchdownSpeed: 253,
+        atmosphericTimeToImpact: 0.4,
+        upwardThrustToWeight: 1.5,
+        poweredTouchdownSpeed: null,
+        poweredTimeToImpact: null,
+      }),
+    );
+    await waitFor(() => expect(visibleText()).toContain("Impact in"));
+    expect(visibleText()).not.toContain("253");
+    expect(screen.queryByText("DIVERT")).toBeNull();
+  });
 });

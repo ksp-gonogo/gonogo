@@ -1225,14 +1225,15 @@ namespace Gonogo.KSP
             PartsGroup("dock", () => BuildDock(vessel));
             // One walk of every part's geometry serves both groups that read it.
             double? lowestPoint;
+            double? touchdownLimit;
             using (SampleTiming.Part("lowestPoint"))
             {
-                lowestPoint = LowestPointHeightOrNull(focused);
+                (lowestPoint, touchdownLimit) = LowestPointOrNull(focused);
             }
             TryBuildGroup(entry, "surface", () => BuildSurface(focused, focusedOrbit, lowestPoint));
             if (Samples(SnapshotGroups.Landing))
             {
-                PartsGroup("landing", () => BuildLanding(focused, focusedOrbit, lowestPoint), focused);
+                PartsGroup("landing", () => BuildLanding(focused, focusedOrbit, lowestPoint, touchdownLimit), focused);
             }
             // The full part tree the vessel.parts channel
             // (VesselPartsViewProvider) maps. Per-part reads are individually
@@ -3487,43 +3488,50 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// <see cref="LowestPointHeightFromTerrain"/> off the measured root height, or
-        /// null when the geometry walk threw.
+        /// <see cref="LowestPointFromTerrain"/> off the measured root height, or
+        /// nulls when the geometry walk threw.
         /// </summary>
-        private static double? LowestPointHeightOrNull(Vessel vessel)
+        private static (double? height, double? touchdownLimit) LowestPointOrNull(Vessel vessel)
         {
             try
             {
-                return LowestPointHeightFromTerrain(vessel, MeasuredHeightFromTerrain(vessel));
+                return LowestPointFromTerrain(vessel, MeasuredHeightFromTerrain(vessel));
             }
             catch (Exception ex)
             {
                 GonogoLog.WarnLimited("lowest-point height read failed, omitting", ex);
-                return null;
+                return (null, null);
             }
         }
 
         /// <summary>
         /// The height of the vessel's lowest point above the terrain: the root
         /// origin's measured height, lowered by how far the vessel's geometry
-        /// reaches below that origin along the local up.
+        /// reaches below that origin along the local up. With it, the speed the
+        /// parts at that point survive meeting the ground at.
         /// </summary>
-        private static double? LowestPointHeightFromTerrain(Vessel vessel, double? rootHeight)
+        private static (double? height, double? touchdownLimit) LowestPointFromTerrain(Vessel vessel, double? rootHeight)
         {
             if (rootHeight == null || vessel.parts == null || vessel.vesselTransform == null)
             {
-                return null;
+                return (null, null);
             }
 
             var root = vessel.vesselTransform.position;
             Vector3 up = FlightGlobals.getUpAxis(vessel.mainBody, root);
             var offsets = new List<double>();
+            var reaches = new List<(double lowestOffset, double crashTolerance)>();
             for (int i = 0; i < vessel.parts.Count; i++)
             {
+                int before = offsets.Count;
                 AddLowestOffsets(vessel.parts[i], root, up, offsets);
+                for (int j = before; j < offsets.Count; j++)
+                {
+                    reaches.Add((offsets[j], vessel.parts[i].crashTolerance));
+                }
             }
 
-            return LandingModel.LowestPointHeight(rootHeight.Value, offsets);
+            return (LandingModel.LowestPointHeight(rootHeight.Value, offsets), LandingModel.TouchdownLimit(reaches));
         }
 
         private const int KerbalsLayer = 16;
@@ -3600,7 +3608,8 @@ namespace Gonogo.KSP
         /// PQS-backed surface within the closure horizon. Scalar results only,
         /// never an unverified 0.0.
         /// </summary>
-        private static Dictionary<string, object?>? BuildLanding(Vessel vessel, Orbit? orbit, double? lowestPointHeight)
+        private static Dictionary<string, object?>? BuildLanding(
+            Vessel vessel, Orbit? orbit, double? lowestPointHeight, double? touchdownLimit)
         {
             var body = orbit?.referenceBody;
             if (body == null)
@@ -3624,7 +3633,7 @@ namespace Gonogo.KSP
                 return null;
             }
 
-            var result = new Dictionary<string, object?>();
+            var result = new Dictionary<string, object?> { ["touchdownLimit"] = touchdownLimit };
 
             // This method READS; whether the reading is publishable is
             // LandingModel.AtmosphericFields' decision, on the pure side where it
@@ -3636,16 +3645,25 @@ namespace Gonogo.KSP
             {
                 // Aggregate current drag force (kN): a real measurement, no sim.
                 double? dragForce = null;
+                double liftForce = 0.0;
                 string? parachuteState = null;
                 List<ParachuteReading>? chutes = null;
+                var thrust = Vector3.zero;
                 if (parts != null)
                 {
                     double drag = 0.0;
+                    // The force of every lifting surface and lifting body, which `dragScalar` leaves out.
+                    var lifting = Vector3.zero;
                     for (int i = 0; i < parts.Count; i++)
                     {
                         drag += parts[i].dragScalar;
+                        lifting += LiftingForce(parts[i]);
+                        thrust += EngineForce(parts[i]);
                     }
-                    dragForce = drag;
+                    var along = (Vector3)vessel.srf_velocity.normalized;
+                    var forward = Vector3.Dot(lifting, along);
+                    dragForce = Math.Max(0.0, drag - forward);
+                    liftForce = (lifting - along * forward).magnitude;
                     parachuteState = BuildParachuteState(parts);
                     chutes = BuildParachuteReadings(parts);
                 }
@@ -3675,7 +3693,8 @@ namespace Gonogo.KSP
                 }
 
                 var atmospheric = LandingModel.AtmosphericFields(
-                    dragForce, parachuteState, weight, vNow, rhoNow, rhoGround, alts, rhos);
+                    dragForce, parachuteState, weight, vNow, rhoNow, rhoGround, alts, rhos,
+                    liftForce, vessel.verticalSpeed);
                 if (atmospheric != null)
                 {
                     foreach (var field in atmospheric)
@@ -3692,8 +3711,17 @@ namespace Gonogo.KSP
                     }
                     if (parts != null)
                     {
+                        var canopies = BuildOpeningCanopies(parts, vessel.totalMass);
                         foreach (var field in LandingModel.FullDeployFields(
-                            dragForce, vessel.totalMass, g, vNow, rhoNow, alts, rhos, BuildOpeningCanopies(parts, vessel.totalMass)))
+                            dragForce, vessel.totalMass, g, vNow, rhoNow, alts, rhos, canopies))
+                        {
+                            result[field.Key] = field.Value;
+                        }
+                        var up = (Vector3)vessel.upAxis;
+                        var overGround = Vector3.ProjectOnPlane((Vector3)vessel.srf_velocity, up);
+                        foreach (var field in LandingModel.PoweredFields(
+                            dragForce, liftForce, Vector3.Dot(thrust, up), Vector3.Dot(thrust, overGround.normalized),
+                            vessel.totalMass, g, vessel.verticalSpeed, overGround.magnitude, rhoNow, alts, rhos, canopies))
                         {
                             result[field.Key] = field.Value;
                         }
@@ -3730,6 +3758,58 @@ namespace Gonogo.KSP
                     : "vacuum-solved";
 
             return result;
+        }
+
+        /// <summary>
+        /// The force, in kN and world axes, that a part's engines push it with now,
+        /// shared among their nozzles as ModuleEngines applies it.
+        /// </summary>
+        private static Vector3 EngineForce(Part part)
+        {
+            var force = Vector3.zero;
+            for (int i = 0; i < part.Modules.Count; i++)
+            {
+                if (!(part.Modules[i] is ModuleEngines engine) || !(engine.finalThrust > 0f))
+                {
+                    continue;
+                }
+                for (int n = 0; n < engine.thrustTransforms.Count; n++)
+                {
+                    force -= engine.thrustTransforms[n].forward * (engine.finalThrust * engine.thrustTransformMultipliers[n]);
+                }
+            }
+            return force;
+        }
+
+        /// <summary>
+        /// The force, in kN and world axes, that a part's wings and its own body
+        /// make in the air beyond its drag: the lift and drag of each lifting
+        /// surface or control surface, and the lift of the body.
+        /// </summary>
+        private static Vector3 LiftingForce(Part part)
+        {
+            var force = Vector3.zero;
+            // The game leaves the last figures standing on a part inside a fairing or a bay.
+            if (part.ShieldedFromAirstream)
+            {
+                return force;
+            }
+            // As FlightIntegrator.ApplyAeroLift works it out, which gives way to the part's own lifting surface.
+            var wingInstead = part.bodyLiftOnlyUnattachedLiftActual
+                && part.bodyLiftOnlyProvider != null && part.bodyLiftOnlyProvider.IsLifting;
+            if (part.bodyLiftScalar != 0f && !wingInstead && !part.DragCubes.LiftForce.IsInvalid())
+            {
+                var lift = part.transform.rotation * (part.bodyLiftScalar * part.DragCubes.LiftForce);
+                force += Vector3.ProjectOnPlane(lift, -part.dragVectorDir);
+            }
+            for (int i = 0; i < part.Modules.Count; i++)
+            {
+                if (part.Modules[i] is ModuleLiftingSurface wing)
+                {
+                    force += wing.liftForce + wing.dragForce;
+                }
+            }
+            return force;
         }
 
         /// <summary>

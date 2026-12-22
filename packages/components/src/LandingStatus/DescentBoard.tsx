@@ -10,7 +10,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { useHeldRegime } from "./descentRegime";
-import { impactTimeField, touchdownSpeedOf } from "./fullDeployFall";
+import { impactTimeField, isPowered, touchdownSpeedOf } from "./fullDeployFall";
 import { GridCellPair, Mps } from "./readouts";
 import type { LandingModel } from "./useLandingModel";
 
@@ -62,7 +62,10 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
               <Countdown value={landingReading[impactField]} precise />
             )}
           </GridCellPair>
-          {regime && <GridCellPair label="Regime">{regime}</GridCellPair>}
+          {/* The regime weighs drag against weight, which says nothing of a descent the engines hold. */}
+          {regime && !isPowered(landing) && (
+            <GridCellPair label="Regime">{regime}</GridCellPair>
+          )}
         </Grid>
         {landing?.fullDeployTouchdownSpeed == null && (
           <Text level="muted" size="xs">

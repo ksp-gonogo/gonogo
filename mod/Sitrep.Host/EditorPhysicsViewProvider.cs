@@ -304,6 +304,7 @@ namespace Sitrep.Host
             Tracking = SnapshotDict.GetBool(raw, "tracking") ?? false,
             Normal = SnapshotDict.GetVec3(raw, "normal") ?? new Vec3(),
             SunCurve = Rows(raw, "sunCurve").Select(ReadCurveKey).ToList(),
+            RatedDistance = SnapshotDict.GetDouble(raw, "ratedDistance"),
             SunRay = Row(raw, "sunRay") is { } ray && SnapshotDict.GetVec3(ray, "origin") is { } origin
                 ? new EditorPanelSunRay
                 {
@@ -530,6 +531,7 @@ namespace Sitrep.Host
             ["tracking"] = panel.Tracking,
             ["normal"] = VesselPartsViewProvider.ToWire(panel.Normal),
             ["sunCurve"] = panel.SunCurve.Select(k => (object?)ToWire(k)).ToList(),
+            ["ratedDistance"] = panel.RatedDistance,
             ["sunRay"] = panel.SunRay != null ? ToWire(panel.SunRay) : null,
         };
 

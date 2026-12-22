@@ -218,7 +218,7 @@ namespace Gonogo.KSP
         {
             var row = Flow(panel, "solarPanel", panel.chargeRate, !panel.useAnimation || panel.deployState == ModuleDeployablePart.DeployState.EXTENDED, "constant");
             var curve = new List<object?>();
-            if (panel.powerCurve != null)
+            if (panel.useCurve && panel.powerCurve != null)
             {
                 foreach (var key in panel.powerCurve.Curve.keys)
                 {
@@ -238,6 +238,7 @@ namespace Gonogo.KSP
                 ["tracking"] = panel.isTracking && panel.trackingMode == ModuleDeployablePart.TrackingMode.SUN,
                 ["normal"] = Normal(part, panel),
                 ["sunCurve"] = curve,
+                ["ratedDistance"] = PanelLight.RatedDistance(panel.useCurve, PhysicsGlobals.SolarLuminosity, PhysicsGlobals.SolarLuminosityAtHome),
                 ["sunRay"] = SunRay(part, panel),
             };
             return row;

@@ -1326,6 +1326,10 @@ namespace Sitrep.Host
                 ParachuteFullDeployAltitude = GetDouble(landing, "parachuteFullDeployAltitude"),
                 FullDeployTouchdownSpeed = GetDouble(landing, "fullDeployTouchdownSpeed"),
                 FullDeployTimeToImpact = GetDouble(landing, "fullDeployTimeToImpact"),
+                TouchdownLimit = GetDouble(landing, "touchdownLimit"),
+                UpwardThrustToWeight = GetDouble(landing, "upwardThrustToWeight"),
+                PoweredTouchdownSpeed = GetDouble(landing, "poweredTouchdownSpeed"),
+                PoweredTimeToImpact = GetDouble(landing, "poweredTimeToImpact"),
                 Meta = BuildMeta(vesselId),
             };
         }
@@ -2283,6 +2287,10 @@ namespace Sitrep.Host
             ["parachuteFullDeployAltitude"] = landing.ParachuteFullDeployAltitude,
             ["fullDeployTouchdownSpeed"] = landing.FullDeployTouchdownSpeed,
             ["fullDeployTimeToImpact"] = landing.FullDeployTimeToImpact,
+            ["touchdownLimit"] = landing.TouchdownLimit,
+            ["upwardThrustToWeight"] = landing.UpwardThrustToWeight,
+            ["poweredTouchdownSpeed"] = landing.PoweredTouchdownSpeed,
+            ["poweredTimeToImpact"] = landing.PoweredTimeToImpact,
             ["meta"] = ToWire(landing.Meta),
         };
 

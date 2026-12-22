@@ -1008,9 +1008,24 @@ public class EditorSolarPanel
 
     /// <summary>
     /// The output multiplier against distance from the star in metres, as the keys of the game's
-    /// curve. Empty when the panel has no curve, which is read as 1 everywhere.
+    /// curve. Empty when the panel does not follow a curve of its own, and
+    /// <see cref="RatedDistance"/> then says how its output falls off.
     /// </summary>
     public List<EditorCurveKey> SunCurve { get; set; } = new();
+
+    /// <summary>
+    /// How far from the star's surface the panel makes its rate (metres). The
+    /// output multiplier elsewhere is the square of this over the distance from
+    /// the star's surface. <c>null</c> when the panel follows
+    /// <see cref="SunCurve"/> instead.
+    /// <internal>
+    /// ModuleDeployableSolarPanel scales by vessel.solarFlux over
+    /// PhysicsGlobals.SolarLuminosityAtHome unless its useCurve is set, and
+    /// FlightIntegrator measures that flux from the star's surface.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    public double? RatedDistance { get; set; }
 
     /// <summary>
     /// The line the game tests for anything between the panel and the star.

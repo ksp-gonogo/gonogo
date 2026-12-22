@@ -83,7 +83,8 @@ const DEVICE_ACTIONS: Readonly<
  * the craft.
  *
  * - A solar panel makes its rating in sunlight, by how its face meets the star
- *   in the craft's attitude and its output curve at the star's distance
+ *   in the craft's attitude and how far the star is, by the game's own light
+ *   or, for a panel that has one, its output curve
  * - A reaction wheel draws its rating times how hard the craft is steered
  * - An alternator makes its rating while its engine burns, or, on a robotic
  *   rotor, while the rotor turns, which it does from the start when its motor
@@ -200,6 +201,7 @@ export function stockPowerModel(
           x: num(k.time) ?? 0,
           y: num(k.value) ?? 0,
         }));
+        const ratedDistance = num(flow.panel.ratedDistance);
         add(part.id, rate, {
           when: { kind: "sunlit" },
           panel: {
@@ -214,7 +216,11 @@ export function stockPowerModel(
               num(flow.panel.normal.y) ?? 0,
               num(flow.panel.normal.z) ?? 0,
             ],
-            ...(curve.length > 0 ? { distanceCurve: curve } : {}),
+            ...(ratedDistance !== undefined
+              ? { ratedDistance }
+              : curve.length > 0
+                ? { distanceCurve: curve }
+                : {}),
             ...(flow.panel.sunRay ? { ray: sunRay(flow.panel.sunRay) } : {}),
           },
         });

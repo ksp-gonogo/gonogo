@@ -3,6 +3,7 @@ import { getWidget } from "../../scripts/widgets";
 import { snapshotWidgetMode } from "../test/widgetDomSnapshot";
 import highSpeed from "./__fixtures__/descending-too-fast-to-stop.json";
 import finalApproach from "./__fixtures__/final-approach-mun.json";
+import powered from "./__fixtures__/kerbin-powered-descent.json";
 import reentry from "./__fixtures__/kerbin-reentry-atmospheric.json";
 import landed from "./__fixtures__/landed-mun.json";
 import preBurn from "./__fixtures__/pre-burn-cruise.json";
@@ -17,6 +18,7 @@ const FIXTURES: Record<string, Record<string, unknown>> = {
   "final-approach-mun": finalApproach,
   "landed-mun": landed,
   "kerbin-reentry-atmospheric": reentry,
+  "kerbin-powered-descent": powered,
   "descending-too-fast-to-stop": highSpeed,
 };
 

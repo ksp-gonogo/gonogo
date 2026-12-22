@@ -342,6 +342,32 @@ describe("a plan for a craft whose parts shade its panel", () => {
     ).toBeUndefined();
   });
 
+  it("rates a panel at the distance the game does, and leaves one with a curve in use to its curve", () => {
+    const read = (over: object) => {
+      const { parts, physics } = craft({
+        core: [
+          flow("solarPanel", 1.64, "constant", {
+            panel: {
+              shape: "flat",
+              tracking: true,
+              normal: { x: 0, y: 0, z: 1 },
+              ...over,
+            },
+          }),
+        ],
+      });
+      return stockPowerModel(parts, physics, true)?.resources?.[0].panel;
+    };
+    const face = { shape: "flat", tracking: true, normal: [0, 0, 1] };
+    expect(read({ sunCurve: [], ratedDistance: 13_599_840_256 })).toEqual({
+      ...face,
+      ratedDistance: 13_599_840_256,
+    });
+    expect(
+      read({ sunCurve: [{ time: 1e10, value: 2 }], ratedDistance: null }),
+    ).toEqual({ ...face, distanceCurve: [{ x: 1e10, y: 2 }] });
+  });
+
   it("leaves a panel that names no line of sight as it was", () => {
     const { parts, physics } = craft({ core: [panel(true)] });
     expect(stockPowerModel(parts, physics, true)?.resources?.[0].panel).toEqual(

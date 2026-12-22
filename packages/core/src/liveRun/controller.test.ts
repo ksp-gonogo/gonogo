@@ -294,6 +294,7 @@ const powerRow = (kind: string, rate: number, panel: boolean) => ({
         tracking: true,
         normal: { x: 0, y: 0, z: 1 },
         sunCurve: [],
+        ratedDistance: 13_599_840_256,
       }
     : null,
 });
@@ -403,6 +404,51 @@ afterEach(() => {
 });
 
 describe("the live run's controller", () => {
+  it("makes less of a panel the further the craft is from the star, as the game does", async () => {
+    const DUNA = 20_726_155_264;
+    const SUN_MU = 1_172_332_794_832_490_500;
+    const listed = bodies();
+    const starRadius = listed.bodies[0].radius;
+    const altitude = DUNA - starRadius;
+    mount();
+    hear({
+      craft: poweredCraft(
+        [powerRow("light", -1, false), powerRow("solarPanel", 1.64, true)],
+        50,
+        100,
+      ),
+      orbit: {
+        ...craft()["vessel.orbit"],
+        referenceBodyIndex: 0,
+        sma: DUNA,
+        mu: SUN_MU,
+      },
+      bodies: {
+        ...listed,
+        bodies: listed.bodies.map((b, i) =>
+          i === 0 ? { ...b, highestTerrain: 0 } : b,
+        ),
+      },
+      identity: Object.assign({}, craft()["vessel.identity"], {
+        parentBodyIndex: 0,
+      }),
+      flight: {
+        ...FLIGHT,
+        altitudeAsl: altitude,
+        altitudeAslCentreOfMass: altitude,
+        orbitalSpeed: Math.sqrt(SUN_MU / DUNA),
+      },
+    });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const run = liveRunNow();
+    /* The game measures the star's light from the star's surface. */
+    const made = 1.64 * (13_599_840_256 / (DUNA - starRadius)) ** 2;
+    const held = run?.storeAt?.(UT + 10, "ElectricCharge");
+    expect(((held ?? Number.NaN) - 50) / 10).toBeCloseTo(made - 1, 3);
+    const out = run?.events?.find((e) => e.condition === "out-of-power");
+    expect(out?.ut).toBeCloseTo(UT + 50 / (1 - made), 0);
+  }, 60_000);
+
   it("flies a run from the readings and gives it to the store", async () => {
     mount();
     hear();
@@ -3503,8 +3549,8 @@ describe("the live run's controller", () => {
     expect(held(UT)).toBe(4);
     expect(held(full.ut)).toBe(10);
     expect(held(full.ut - 2)).toBeLessThan(10);
-    /* Six units short at no more than one unit a second, the panel's five less the light's four. */
-    expect(full.ut).toBeGreaterThanOrEqual(UT + 6);
+    /* Six units short at no more than 1.2 units a second: the 5.2 the panel makes this near the star, less the light's four. */
+    expect(full.ut).toBeGreaterThanOrEqual(UT + 5);
     expect(full.ut).toBeLessThan(UT + 30);
   });
 

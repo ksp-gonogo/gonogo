@@ -704,6 +704,43 @@ describe("LandingStatusComponent", () => {
     expect(screen.getByText("MARGINAL")).toBeInTheDocument();
   });
 
+  it("judges the touchdown by the speed the craft survives, once it is down as well as on the way", async () => {
+    renderWidget({ w: 12, h: 20 });
+    const landing = {
+      outcome: "terrain-assessed",
+      sampleSource: "predicted",
+      predictedLatitude: 0.5,
+      predictedLongitude: 0.5,
+      predictedSlopeAngle: 0,
+      predictedSlopeHeading: 80,
+      predictedRoughness: 0,
+      predictedBiome: "Lowlands",
+    };
+    act(() => {
+      emitVessel(stream, {
+        body: MUN,
+        quality: Quality.Loaded,
+        descent: { heightFromTerrain: 3, verticalSpeed: 4, surfaceSpeed: 5 },
+        availableThrust: 20,
+      });
+      stream.emit("vessel.landing", { ...landing, touchdownLimit: 14 });
+    });
+    await screen.findByText(/mun · vacuum/i);
+    act(() => {
+      emitVessel(stream, {
+        body: MUN,
+        quality: Quality.Loaded,
+        situation: 0,
+        descent: { heightFromTerrain: 0, verticalSpeed: 0, surfaceSpeed: 0 },
+        availableThrust: 20,
+      });
+      /* The channel no longer names the parts that would touch down first. */
+      stream.emit("vessel.landing", landing);
+    });
+    expect(await screen.findByText("LANDED")).toBeInTheDocument();
+    expect(screen.getByText("SAFE")).toBeInTheDocument();
+  });
+
   it("writes a sub-metre altitude above sea level as no metres, never in scientific notation", async () => {
     renderWidget();
     act(() => {

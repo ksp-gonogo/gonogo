@@ -2,6 +2,8 @@ import "./chargeRate";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { render, screen } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
+import { chargeRun } from "./__fixtures__/chargeRun";
+import { chargeOutlook } from "./chargeTrend";
 import { countUnratedProcesses, netToneOf } from "./flow";
 import { PowerTotals } from "./PowerTotals";
 
@@ -56,13 +58,32 @@ describe("countUnratedProcesses", () => {
 
 describe("netToneOf", () => {
   it("reads as fine only when a prediction says the store lasts and every process is rated", () => {
-    expect(netToneOf(false, 0)).toBe("go");
-    expect(netToneOf(false, 1)).toBe("neutral");
-    expect(netToneOf(undefined, 0)).toBe("neutral");
+    expect(netToneOf(false, 0, "charging")).toBe("go");
+    expect(netToneOf(false, 1, "charging")).toBe("neutral");
+    expect(netToneOf(undefined, 0, undefined)).toBe("neutral");
+  });
+
+  it("does not read a net loss as fine because the store outlasts the prediction", () => {
+    /* 1000 EC draining at 0.05 a second, with 910 left when the run ends. */
+    const outlook = chargeOutlook(
+      chargeRun([
+        [0, 1000],
+        [1800, 910],
+      ]),
+      0,
+      1000,
+      undefined,
+      1000,
+      -0.05,
+    );
+    expect(outlook?.runsOut).toBe(false);
+    expect(netToneOf(outlook?.runsOut, 0, outlook?.trend.direction)).toBe(
+      "neutral",
+    );
   });
 
   it("still warns of a predicted loss while a process is unrated", () => {
-    expect(netToneOf(true, 1)).toBe("warn");
+    expect(netToneOf(true, 1, "draining")).toBe("warn");
   });
 });
 

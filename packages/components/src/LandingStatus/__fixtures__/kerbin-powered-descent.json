@@ -1,0 +1,131 @@
+{
+  "_meta": {
+    "shows": "A craft 100 m above Kerbin coming down at a steady 10 m/s on its engine, so touchdown reads 10 m/s in 10 seconds, not the 253 m/s its drag alone would let it reach.",
+    "scenario": "kerbin-powered-descent",
+    "synthetic": true,
+    "notes": "SYNTHETIC (model-generated, NOT captured). A landing on engines in thick air: the thrust balances the weight less the drag, so the powered touchdown and time are the present speed and the height over it, beside the drag-only figures the board leaves aside."
+  },
+  "_stream": {
+    "pinnedUt": 10,
+    "emits": [
+      {
+        "channel": "trackingStation.bodies",
+        "value": {
+          "bodies": [
+            {
+              "name": "Kerbin",
+              "index": 1,
+              "parentIndex": 0,
+              "radius": 600000,
+              "orbit": null
+            }
+          ]
+        }
+      },
+      {
+        "channel": "vessel.identity",
+        "value": {
+          "vesselId": "powered-descent",
+          "name": "Kerbin Hopper",
+          "vesselType": 0,
+          "situation": 6,
+          "parentBodyIndex": 1,
+          "launchUt": null
+        }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 600100,
+          "ecc": 0.99,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 0,
+          "meanAnomalyAtEpoch": 0,
+          "epoch": 10,
+          "mu": 3531600000000,
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1
+          }
+        },
+        "meta": {
+          "quality": 1
+        }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -0.05,
+          "longitude": -74.6,
+          "altitudeAsl": 100,
+          "altitudeTerrain": 100,
+          "verticalSpeed": -10,
+          "surfaceSpeed": 10,
+          "orbitalSpeed": 175,
+          "atmDensity": 1.2,
+          "atmosphericTemperature": 287.15,
+          "externalTemperature": 287.15,
+          "mach": 0.029
+        }
+      },
+      {
+        "channel": "vessel.surface",
+        "value": {
+          "biome": "Grasslands",
+          "landedAt": null,
+          "heightFromTerrain": 100
+        }
+      },
+      {
+        "channel": "vessel.propulsion",
+        "value": {
+          "totalMass": 5,
+          "dryMass": 3,
+          "currentThrust": 0,
+          "availableThrust": 18
+        }
+      },
+      {
+        "channel": "vessel.control",
+        "value": {
+          "gear": true,
+          "brakes": false
+        }
+      },
+      {
+        "channel": "dv.summary",
+        "value": {
+          "totalDvActual": 400,
+          "totalDvVac": 450
+        }
+      },
+      {
+        "channel": "comms.delay",
+        "value": {
+          "source": 1,
+          "oneWaySeconds": 1.2
+        }
+      },
+      {
+        "channel": "vessel.landing",
+        "value": {
+          "outcome": "atmosphere-modelled",
+          "sampleSource": null,
+          "terminalVelocity": 255,
+          "projectedTouchdownSpeed": 253,
+          "atmosphericTimeToImpact": 0.4,
+          "descentRegime": "accelerating",
+          "parachuteState": "none",
+          "parachuteDeployment": "none",
+          "touchdownLimit": 12,
+          "dragToWeightRatio": 0.0015,
+          "upwardThrustToWeight": 0.9985,
+          "poweredTouchdownSpeed": 10,
+          "poweredTimeToImpact": 10
+        }
+      }
+    ]
+  }
+}

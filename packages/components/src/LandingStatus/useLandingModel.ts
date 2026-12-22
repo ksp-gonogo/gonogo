@@ -371,11 +371,13 @@ export function useLandingModel(): LandingModel {
   // One craft's descent is not another's: switching vessels starts the trend, the domain and the held touchdown speed over.
   const vesselId = identity?.vesselId;
   const [heldSpeed, setHeldSpeed] = useState<number | null>(null);
+  const [heldLimit, setHeldLimit] = useState<Value<"m/s"> | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the vessel changing is the whole trigger
   useEffect(() => {
     setDescentHistory([]);
     setDescentDomain(null);
     setHeldSpeed(null);
+    setHeldLimit(null);
   }, [vesselId]);
   useEffect(() => {
     if (currentVs == null || !Number.isFinite(currentVs)) return;
@@ -399,6 +401,12 @@ export function useLandingModel(): LandingModel {
     }
   }, [landed, speedNow]);
 
+  // Held with it, since `vessel.landing` ends at the touchdown: the speed the craft survived coming down at, as it was last read.
+  const limitNow = landing?.touchdownLimit ?? null;
+  useEffect(() => {
+    if (!landed && limitNow != null) setHeldLimit(limitNow);
+  }, [landed, limitNow]);
+
   // `no-path` is not live: with no comms telemetry at all the hero must not claim the loop is closed.
   const live = clocks.regime === "live";
   const hazardVerdict = deriveHazardVerdict({
@@ -410,6 +418,7 @@ export function useLandingModel(): LandingModel {
       : atmospheric
         ? touchdownSpeedOf(landing)?.magnitude
         : (solution.bestSpeedAtImpact ?? solution.speedAtImpact),
+    touchdownLimit: landed ? heldLimit : limitNow,
   });
   // Sub-vessel to predicted site: the bearing slices the cross-section, the distance is the downrange readout.
   const siteDrift =

@@ -72,6 +72,22 @@ describe("deriveHazardVerdict", () => {
     expect(deriveHazardVerdict({}).verdict).toBeNull();
   });
 
+  it("judges the touchdown by the speed the craft survives where that is known", () => {
+    const at = (touchdownSpeed: number, limit?: number) =>
+      deriveHazardVerdict({
+        touchdownSpeed,
+        touchdownLimit: limit === undefined ? null : value("m/s", limit),
+      }).verdict;
+    /* A Mk1 pod under its own parachute: 6.2 m/s against the 14 m/s it survives. */
+    expect(at(6.2, 14)).toBe("SAFE");
+    expect(at(10, 14)).toBe("MARGINAL");
+    expect(at(14, 14)).toBe("MARGINAL");
+    expect(at(14.1, 14)).toBe("DIVERT");
+    /* A craft that comes down on something more fragile is held to it. */
+    expect(at(5, 4)).toBe("DIVERT");
+    expect(at(6.2)).toBe("DIVERT");
+  });
+
   it("grades a reading landing exactly on a threshold as the safer band", () => {
     // The ladder is three comparisons, and only this case lands on a boundary, so flipping one to strict would otherwise pass unnoticed.
     expect(deriveHazardVerdict({ slopeDeg: 5 }).verdict).toBe("SAFE");

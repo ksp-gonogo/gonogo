@@ -2858,12 +2858,20 @@ namespace Sitrep.Host.Tests
                     ["parachuteFullDeployAltitude"] = 1000.0,
                     ["fullDeployTouchdownSpeed"] = 8.5,
                     ["fullDeployTimeToImpact"] = 130.0,
+                    ["touchdownLimit"] = 14.0,
+                    ["upwardThrustToWeight"] = 0.9,
+                    ["poweredTouchdownSpeed"] = 10.0,
+                    ["poweredTimeToImpact"] = 9.5,
                 });
 
             var landing = VesselViewProvider.BuildLanding(snapshot);
 
             Assert.NotNull(landing);
             Assert.Equal("atmospheric-aware", landing!.Outcome);
+            Assert.Equal(14.0, landing.TouchdownLimit);
+            Assert.Equal(0.9, landing.UpwardThrustToWeight);
+            Assert.Equal(10.0, landing.PoweredTouchdownSpeed);
+            Assert.Equal(9.5, landing.PoweredTimeToImpact);
             Assert.Equal(85.0, landing.TerminalVelocity);
             Assert.Equal(62.0, landing.ProjectedTouchdownSpeed);
             Assert.Equal(41.5, landing.AtmosphericTimeToImpact);

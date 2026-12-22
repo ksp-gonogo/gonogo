@@ -5176,10 +5176,18 @@ export interface EditorSolarPanel
 	normal: Vec3Of<"1">;
 	/**
 	* The output multiplier against distance from the star in metres, as the keys
-	* of the game's curve. Empty when the panel has no curve, which is read as 1
-	* everywhere.
+	* of the game's curve. Empty when the panel does not follow a curve of its
+	* own, and `EditorSolarPanel.ratedDistance` then says how its output falls
+	* off.
 	*/
 	sunCurve: EditorCurveKey[];
+	/**
+	* How far from the star's surface the panel makes its rate (metres). The
+	* output multiplier elsewhere is the square of this over the distance from the
+	* star's surface. `null` when the panel follows `EditorSolarPanel.sunCurve`
+	* instead.
+	*/
+	ratedDistance?: Value<"m"> | null;
 	/**
 	* The line the game tests for anything between the panel and the star. `null`
 	* when the panel names no point to test from, and the panel is then taken to
@@ -15422,14 +15430,17 @@ export interface VesselLanding
 	* Terminal velocity in m/s at the current altitude and configuration, from the
 	* measured aggregate drag force against local gravity. An estimate that
 	* assumes the current configuration holds (same attitude, no parachute yet to
-	* open). Null outside an atmosphere, or when the vessel's parts could not be
-	* read.
+	* open). A craft making more lift than drag is gliding, and lift counts with
+	* the drag, so this is the speed its glide settles at. Null outside an
+	* atmosphere, or when the vessel's parts could not be read.
 	*/
 	terminalVelocity?: Value<"m/s"> | null;
 	/**
 	* Projected touchdown speed in m/s under a terminal descent to the ground
 	* (terminal velocity scaled to ground-level density), on the drag measured
-	* now. It leaves out any parachute still to open fully;
+	* now, or on the lift and drag together for a craft that is gliding. It is the
+	* speed along the craft's path, so a glide's is mostly over the ground. It
+	* leaves out any parachute still to open fully;
 	* `VesselLanding.fullDeployTouchdownSpeed` counts them. In an atmosphere, use
 	* one of the two rather than a vacuum impact speed. Null outside an
 	* atmosphere.
@@ -15438,6 +15449,7 @@ export interface VesselLanding
 	/**
 	* Atmosphere-aware time to impact in seconds, integrating the
 	* terminal-velocity profile down the density column on the drag measured now.
+	* A craft that is gliding is taken to go on down at its present angle.
 	* `VesselLanding.fullDeployTimeToImpact` is the same with the parachutes still
 	* to open counted. Null outside an atmosphere.
 	*/
@@ -15449,10 +15461,11 @@ export interface VesselLanding
 	descentRegime?: string | null;
 	/**
 	* The aggregate aerodynamic drag force divided by the vessel's weight (local
-	* gravity): the numeric form of `VesselLanding.descentRegime`. >1 decelerating
-	* (drag beats gravity), 1 at terminal, <1 still accelerating. A dimensionless
-	* ratio from 0 upward like TWR, not a 0..1 fraction. Null outside an
-	* atmosphere, and for a weightless vessel.
+	* gravity): the numeric form of `VesselLanding.descentRegime`. For a craft
+	* making more lift than drag it is the lift and drag together that are divided
+	* by the weight. >1 decelerating (drag beats gravity), 1 at terminal, <1 still
+	* accelerating. A dimensionless ratio from 0 upward like TWR, not a 0..1
+	* fraction. Null outside an atmosphere, and for a weightless vessel.
 	*/
 	dragToWeightRatio?: Value<"1"> | null;
 	/**
@@ -15509,6 +15522,40 @@ export interface VesselLanding
 	* whenever that speed is null.
 	*/
 	fullDeployTimeToImpact?: Value<"s"> | null;
+	/**
+	* The speed over the ground, in m/s, that the craft survives touching down at
+	* if it arrives pointing as it does now: the smallest crash tolerance among
+	* the parts that would meet the ground first. A part that meets the ground
+	* faster than its own tolerance is destroyed. It follows the craft as it
+	* turns, extends its landing legs or drops a stage. Null when the craft's
+	* geometry could not be read.
+	*/
+	touchdownLimit?: Value<"m/s"> | null;
+	/**
+	* The upward part of the thrust the engines are giving now, divided by the
+	* vessel's weight: above 1 the engines slow the descent, at 1 they hold its
+	* speed, below 1 it still gains speed until drag makes up the rest. Negative
+	* when the thrust pushes the vessel down. While it is present the descent is a
+	* powered one, and `VesselLanding.poweredTouchdownSpeed` and
+	* `VesselLanding.poweredTimeToImpact` are the figures to show for it. Null
+	* with no engine burning, for a vessel carried more by its wings than its
+	* engines, outside an atmosphere, and when the vessel's parts could not be
+	* read.
+	*/
+	upwardThrustToWeight?: Value<"1"> | null;
+	/**
+	* The speed in m/s the vessel reaches the ground at if it keeps the thrust it
+	* has now and goes on pointing the same way, from the speed it has now, with
+	* drag and any parachute that opens on the way counted. Null when
+	* `VesselLanding.upwardThrustToWeight` is null, and when that thrust would
+	* stop the vessel before the ground.
+	*/
+	poweredTouchdownSpeed?: Value<"m/s"> | null;
+	/**
+	* Time to impact in seconds for the same descent as
+	* `VesselLanding.poweredTouchdownSpeed`. Null whenever that speed is null.
+	*/
+	poweredTimeToImpact?: Value<"s"> | null;
 	/** The payload's provenance (`"vessel:<guid>"`). */
 	meta: PayloadMeta;
 }

@@ -85,7 +85,7 @@ export function usePowerSystemsEssentials({
       // A 3-column tile has no room for a decimal beside the unit once the figure is a unit or more, held mark included. Under a tenth, a second decimal keeps a small draw from reading as zero.
       decimals:
         Math.abs(net) >= 1 ? 0 : net !== 0 && Math.abs(net) < 0.1 ? 2 : 1,
-      tone: netToneOf(runsOut, unratedCount),
+      tone: netToneOf(runsOut, unratedCount, trend?.direction),
     },
     ...emptyIn,
   ];

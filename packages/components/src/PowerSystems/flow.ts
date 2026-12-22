@@ -1,4 +1,5 @@
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
+import type { ChargeTrendDirection } from "./chargeTrend";
 
 export interface Contribution {
   flightId: number;
@@ -14,15 +15,19 @@ export type NetTone = "go" | "warn" | "neutral";
 
 /**
  * The tone of NET, from whether the prediction has the store running out
- * before it ends. Neutral with no prediction to say, and while a process with
- * no published rate runs, since its draw is missing from what was predicted.
+ * before it ends. Neutral with no prediction to say, while a process with no
+ * published rate runs, since its draw is missing from what was predicted, and
+ * while the store is draining, though it outlasts the prediction.
  */
 export function netToneOf(
   runsOut: boolean | undefined,
   unratedCount: number,
+  trend: ChargeTrendDirection | undefined,
 ): NetTone {
   if (runsOut) return "warn";
-  return runsOut === undefined || unratedCount > 0 ? "neutral" : "go";
+  return runsOut === undefined || unratedCount > 0 || trend === "draining"
+    ? "neutral"
+    : "go";
 }
 
 /** Spaces a camelCase resource id so its word breaks survive the uppercase transform. */

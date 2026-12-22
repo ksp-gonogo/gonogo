@@ -125,6 +125,7 @@
           "parachuteDeployment": "armed",
           "parachuteDeploySafety": "safe",
           "parachuteFullDeployAltitude": 1000,
+          "touchdownLimit": 14,
           "dragToWeightRatio": 1
         }
       }

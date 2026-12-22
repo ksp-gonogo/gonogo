@@ -68,6 +68,19 @@ describe("action urgency", () => {
     }
   });
 
+  it("follows the verdict for a craft whose touchdown limit is known", () => {
+    const pod = value("m/s", 14);
+    for (const speed of [6.2, 7, 7.01, 14, 14.01]) {
+      const band = touchdownBand(speed, pod);
+      expect(classifyUrgency(speed, 800, false, pod), `${speed} m/s`).toBe(
+        { SAFE: "safe", MARGINAL: "caution", DIVERT: "urgent" }[band],
+      );
+    }
+    /* A pod under its own open parachutes comes down at 6.2 m/s. */
+    expect(classifyUrgency(6.2, 800, false, pod)).toBe("safe");
+    expect(holdUrgency(undefined, 6.2, 800, true, pod)).toBe("safe");
+  });
+
   it("puts exactly the boundary speed in the lower band, in both places", () => {
     // 2 m/s is SAFE and 6 m/s is MARGINAL, the safer band on the boundary, here and in the verdict.
     expect(touchdownBand(2)).toBe("SAFE");
@@ -377,6 +390,38 @@ describe("a parachute still to open", () => {
     const bands = (inputs: DescentProfileInputs) =>
       byId(buildDescentLayers(inputs), "atmosphere-bands");
     expect(bands(STREAMER)).toEqual(bands({ ...STREAMER, fullDeploy: null }));
+  });
+});
+
+describe("a descent on the engines", () => {
+  const POWERED: DescentProfileInputs = {
+    currentSpeed: 10,
+    currentAltitude: 100,
+    terminalVelocity: 255,
+    projectedTouchdownSpeed: 253,
+    surfaceGravity: KERBIN_G,
+    touchdownLimit: value("m/s", 12),
+    powered: { touchdownSpeed: 10 },
+  };
+
+  it("states the speed the thrust brings it down at and draws no fall under drag alone", () => {
+    const layers = buildDescentLayers(POWERED);
+    expect(byId(layers, "touchdown")).toMatchObject({
+      text: expect.stringMatching(/^10\sm\/s$/),
+    });
+    expect(byId(layers, "urgency")).toMatchObject({ text: "CAUTION" });
+    expect(byId(layers, "trace-estimate")).toBeUndefined();
+    expect(byId(layers, "terminal-curve")).toBeDefined();
+  });
+
+  it("states no touchdown where the thrust stops the craft above the ground", () => {
+    const layers = buildDescentLayers({
+      ...POWERED,
+      powered: { touchdownSpeed: null },
+    });
+    expect(byId(layers, "touchdown")).toBeUndefined();
+    expect(byId(layers, "urgency")).toBeUndefined();
+    expect(byId(layers, "vessel")).toMatchObject({ tone: "go" });
   });
 });
 

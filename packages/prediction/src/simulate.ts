@@ -145,6 +145,13 @@ import { freeFallPerturbation } from "./ullage";
 /** The air pressure above which a crew can breathe it, in kPa. */
 const BREATHABLE_KPA = 25;
 
+/** Whether a crew can breathe `air` about `body` with no supplies: the air holds oxygen and is thick enough. */
+const breathableIn = (
+  body: PredictionInput["body"],
+  air: Pick<Air, "pressure">,
+): boolean =>
+  body.atmosphere?.hasOxygen === true && air.pressure > BREATHABLE_KPA;
+
 /** A flight source as a run is handed it: the loaded source, what its runs begin with and the way to the page for one whose registration has a relay. */
 export interface FlightSourceRule {
   provider: FlightSource;
@@ -707,7 +714,7 @@ async function flyOnce(
     models.heatFrom((step) => {
       const figures = system.body(step.body)?.thermal;
       const star = step.star;
-      if (!figures || !star || !step.up) return undefined;
+      if (!figures || !star || star.circled || !step.up) return undefined;
       /* GetAtmoThermalStats measures the star's light at the body's centre, not at the craft. */
       const toStar = add(
         scale(star.direction, star.distance),
@@ -860,7 +867,9 @@ async function flyOnce(
         );
       sun = { direction: flipped(rotate(toCraft, star.direction)), flux };
     }
-    const figures = system?.body(body.name)?.thermal;
+    const figures = star?.circled
+      ? undefined
+      : system?.body(body.name)?.thermal;
     const stats =
       star && figures
         ? bodyThermalStats(figures, {
@@ -1920,8 +1929,7 @@ async function flyOnce(
       onPad,
       landed: onPad,
       zeroG: !onPad && !(depth > here.altitude),
-      breathable:
-        body.atmosphere?.hasOxygen === true && air.pressure > BREATHABLE_KPA,
+      breathable: breathableIn(body, air),
       clamped: live.clamped,
       felt: lastFelt,
       onRails: coast !== undefined && !onPad,
@@ -1953,6 +1961,7 @@ async function flyOnce(
         live,
         sourcedOver(modelStep, t - modelledTo, true),
         t - modelledTo,
+        t - modelledTo >= untilCondition - 1e-9 ? "change" : false,
       );
       modelledTo = t;
       effects = models.effects();
@@ -3436,7 +3445,10 @@ async function flyOnce(
       clamped: false,
       landed: ground,
       zeroG: !ground && !(depth > length(state.pos) - body.radius),
-      breathable: false,
+      breathable: breathableIn(
+        body,
+        airAt(body, length(state.pos) - body.radius),
+      ),
       felt: 0,
       onRails: !ground,
       up: normalize(state.pos),

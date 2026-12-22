@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Sitrep.Host;
 using Xunit;
 
@@ -161,6 +163,26 @@ namespace Sitrep.Host.Tests
             Assert.Null(LandingModel.LowestPointHeight(40.0, new[] { -1.0, double.NaN }));
         }
 
+        [Fact]
+        public void TheTouchdownLimitIsThatOfThePartThatMeetsTheGroundFirst()
+        {
+            // A Mk1 pod standing on its heat shield, under a parachute that would break at 12 m/s.
+            Assert.Equal(9.0, LandingModel.TouchdownLimit(new[] { (-0.4, 14.0), (-0.9, 9.0), (0.8, 12.0) }));
+        }
+
+        [Fact]
+        public void PartsThatMeetTheGroundTogetherAreHeldToTheWeakest()
+        {
+            Assert.Equal(7.0, LandingModel.TouchdownLimit(new[] { (-2.0, 12.0), (-1.98, 7.0), (-1.0, 4.0) }));
+        }
+
+        [Fact]
+        public void NoGeometryIsNoTouchdownLimit()
+        {
+            Assert.Null(LandingModel.TouchdownLimit(System.Array.Empty<(double, double)>()));
+            Assert.Null(LandingModel.TouchdownLimit(new[] { (double.NaN, 12.0), (-1.0, 9.0) }));
+        }
+
         // ── Relevance gate ──────────────────────────────────────────────────
 
         [Fact]
@@ -306,6 +328,54 @@ namespace Sitrep.Host.Tests
 
             Assert.NotNull(fields);
             Assert.Null(fields!["dragToWeightRatio"]);
+        }
+
+        // ── A craft gliding on its wings ────────────────────────────────────
+
+        private const double KerbinMu = 3.5316e12;
+
+        private static double KerbinAir(double altitude) => 1.225 * Math.Exp(-altitude / 5600.0);
+
+        private static double KerbinGravity(double altitude) => KerbinMu / Math.Pow(600_000.0 + altitude, 2);
+
+        [Fact]
+        public void AGlidingPlaneReachesTheGroundAtItsGlideSpeedAndItsOwnSinkRate()
+        {
+            // A 5 t plane in a steady glide at 1000 m: 80 m/s along its path, sinking 10 m/s. Flown step by step with
+            // its lift square to the path, it reaches the ground after 109.8 s at 73 m/s.
+            const double altitude = 1000.0;
+            var weight = 5.0 * KerbinGravity(altitude);
+            var altitudes = new double[9];
+            var densities = new double[9];
+            for (var i = 0; i <= 8; i++)
+            {
+                altitudes[i] = altitude * (8 - i) / 8.0;
+                densities[i] = KerbinAir(altitudes[i]);
+            }
+
+            var fields = LandingModel.AtmosphericFields(
+                dragForce: weight * 10.0 / 80.0, parachuteState: "none",
+                weight: weight, vNow: 80, rhoNow: KerbinAir(altitude), rhoGround: KerbinAir(0),
+                altitudes: altitudes, densities: densities,
+                liftForce: weight * Math.Sqrt(1 - 1.0 / 64.0), verticalSpeed: -10);
+
+            Assert.InRange((double)fields!["projectedTouchdownSpeed"]!, 72.0, 74.5);
+            Assert.InRange((double)fields["atmosphericTimeToImpact"]!, 100.0, 112.0);
+            Assert.Equal(80.0, (double)fields["terminalVelocity"]!, 6);
+            Assert.Equal("at-terminal", fields["descentRegime"]);
+        }
+
+        [Fact]
+        public void ACapsuleThatMakesSomeLiftIsStillReadAsFalling()
+        {
+            Dictionary<string, object?> With(double lift) => LandingModel.AtmosphericFields(
+                dragForce: 10, parachuteState: "none",
+                weight: 12, vNow: 50, rhoNow: 0.4, rhoGround: 0.5,
+                altitudes: new[] { 200.0, 100.0, 0.0 },
+                densities: new[] { 0.4, 0.45, 0.5 },
+                liftForce: lift, verticalSpeed: -40)!;
+
+            Assert.Equal(With(0), With(3));
         }
     }
 }

@@ -1041,6 +1041,7 @@
       "normal.x": "1",
       "normal.y": "1",
       "normal.z": "1",
+      "ratedDistance": "m",
       "shape": "id",
       "tracking": "flag"
     },
@@ -2491,6 +2492,8 @@
       "parachuteDeployment": "text",
       "parachuteFullDeployAltitude": "m",
       "parachuteState": "text",
+      "poweredTimeToImpact": "s",
+      "poweredTouchdownSpeed": "m/s",
       "predictedBiome": "text",
       "predictedLatitude": "°",
       "predictedLongitude": "°",
@@ -2505,7 +2508,9 @@
       "siteHeightsExtentMeters": "m",
       "siteHeightsSize": "count",
       "slopeSampleRadiusMeters": "m",
-      "terminalVelocity": "m/s"
+      "terminalVelocity": "m/s",
+      "touchdownLimit": "m/s",
+      "upwardThrustToWeight": "1"
     },
     "VesselLight": {
       "basis": "enum",
@@ -3309,6 +3314,8 @@
       "parachuteDeployment": "text",
       "parachuteFullDeployAltitude": "m",
       "parachuteState": "text",
+      "poweredTimeToImpact": "s",
+      "poweredTouchdownSpeed": "m/s",
       "predictedBiome": "text",
       "predictedLatitude": "°",
       "predictedLongitude": "°",
@@ -3323,7 +3330,9 @@
       "siteHeightsExtentMeters": "m",
       "siteHeightsSize": "count",
       "slopeSampleRadiusMeters": "m",
-      "terminalVelocity": "m/s"
+      "terminalVelocity": "m/s",
+      "touchdownLimit": "m/s",
+      "upwardThrustToWeight": "1"
     },
     "vessel.light": {
       "basis": "enum",

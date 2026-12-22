@@ -10,6 +10,7 @@ import {
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { drawnFrom, lastValue } from "../shared/drawnFrom";
 import { parentBodyFromTopics } from "../shared/streamBody";
+import { isPowered, touchdownSpeedOf } from "./fullDeployFall";
 import { touchdownBand } from "./hazardVerdict";
 
 /**
@@ -30,13 +31,17 @@ export function classifyUrgency(
   touchdownSpeed: number,
   altitude: number,
   steadyUnderCanopy = false,
+  touchdownLimit?: Value<"m/s"> | null,
 ): ProfileUrgency {
-  const band = touchdownBand(touchdownSpeed);
+  const band = touchdownBand(touchdownSpeed, touchdownLimit);
   if (band === "SAFE") return "safe";
   // A craft settled at its terminal speed under open canopies has nothing left to act on, so only a speed clear of the divert edge by the release margin is urgent, not the scatter about it.
   const clearOfEdge =
     !steadyUnderCanopy ||
-    touchdownBand(touchdownSpeed / (1 + URGENCY_RELEASE_MARGIN)) === "DIVERT";
+    touchdownBand(
+      touchdownSpeed / (1 + URGENCY_RELEASE_MARGIN),
+      touchdownLimit,
+    ) === "DIVERT";
   if (band === "DIVERT" && altitude <= CRITICAL_ALTITUDE_M && clearOfEdge) {
     return "urgent";
   }
@@ -62,13 +67,20 @@ export function holdUrgency(
   touchdownSpeed: number,
   altitude: number,
   steadyUnderCanopy = false,
+  touchdownLimit?: Value<"m/s"> | null,
 ): ProfileUrgency {
-  const now = classifyUrgency(touchdownSpeed, altitude, steadyUnderCanopy);
+  const now = classifyUrgency(
+    touchdownSpeed,
+    altitude,
+    steadyUnderCanopy,
+    touchdownLimit,
+  );
   if (held === undefined || URGENCY_RANK[now] >= URGENCY_RANK[held]) return now;
   const credited = classifyUrgency(
     touchdownSpeed / (1 - URGENCY_RELEASE_MARGIN),
     altitude,
     steadyUnderCanopy,
+    touchdownLimit,
   );
   return URGENCY_RANK[credited] < URGENCY_RANK[held] ? credited : held;
 }
@@ -130,8 +142,12 @@ export interface DescentProfileInputs {
   projectedTouchdownSpeed: number | null;
   /** The parachutes still to open fully: the touchdown speed with them open, m/s, and the height they open at, m, or null where the opening has begun. Absent when none is still to open. */
   fullDeploy?: { touchdownSpeed: number; altitude: number | null } | null;
+  /** The descent on the engines' thrust while they burn: the speed it touches down at, m/s, or null where the thrust stops the craft above the ground. Absent with no engine burning. */
+  powered?: { touchdownSpeed: number | null } | null;
   /** This body's own sky, from `BodyDefinition.atmosphereColor`. */
   atmosphereColor?: string | null;
+  /** The speed the craft survives touching down at; the verdict's fixed bands are used when absent. */
+  touchdownLimit?: Value<"m/s"> | null;
   /** Aggregate drag force divided by vessel weight: >1 decelerating. */
   dragToWeight?: number | null;
   /** Surface gravity, m/s^2; without it there is no predicted trace at all rather than one against a guessed body. */
@@ -150,8 +166,8 @@ export function descentFrame(inputs: Readonly<DescentProfileInputs>): {
   speed: number | null;
   terminalVelocityAt: (altitudeM: number) => number;
   relativeDensity: (altitudeM: number) => number;
-  /** The speed the craft touches down at. */
-  touchdownSpeed: number;
+  /** The speed the craft touches down at, or null where its engines stop it above the ground. */
+  touchdownSpeed: number | null;
   /** The height the terminal curve steps at as the parachutes open, and the curve above it; null with none to open. */
   opening: {
     altitude: number;
@@ -204,7 +220,9 @@ export function descentFrame(inputs: Readonly<DescentProfileInputs>): {
       : measuredCurve,
     // The air is the same whatever the parachutes do, so it stays on the measured anchors.
     relativeDensity: relativeDensityCurve(anchors),
-    touchdownSpeed: deploy?.touchdownSpeed ?? projectedTouchdownSpeed,
+    touchdownSpeed: inputs.powered
+      ? inputs.powered.touchdownSpeed
+      : (deploy?.touchdownSpeed ?? projectedTouchdownSpeed),
     opening: deploy
       ? { altitude: opensAt, terminalVelocityAbove: measuredCurve }
       : null,
@@ -259,7 +277,9 @@ export function buildDescentLayers(
   const vtGround = frame.touchdownSpeed;
   const vtNow = inputs.terminalVelocity as number;
 
-  const urgency = inputs.urgency ?? classifyUrgency(vtGround, altitude);
+  const urgency =
+    inputs.urgency ??
+    classifyUrgency(vtGround ?? 0, altitude, false, inputs.touchdownLimit);
   const tone = URGENCY_TONE[urgency];
   const layers: PlotLayer[] = [];
 
@@ -331,9 +351,9 @@ export function buildDescentLayers(
     tone: "neutral",
     emphasis: "bright",
     weight: CURVE_WEIGHT,
-    description: `terminal velocity ${fmtSpeed(vtNow)} at ${fmtAlt(
-      altitude,
-    )}, projected touchdown ${fmtSpeed(vtGround)}`,
+    description: `terminal velocity ${fmtSpeed(vtNow)} at ${fmtAlt(altitude)}${
+      vtGround === null ? "" : `, projected touchdown ${fmtSpeed(vtGround)}`
+    }`,
   });
 
   // Without surface gravity there is no trace, rather than a trace against a substituted body.
@@ -345,7 +365,8 @@ export function buildDescentLayers(
       : null;
   type Projection = ReturnType<typeof projectDescent>;
   let projection = null as Projection | null;
-  if (gravity != null && speed != null) {
+  // The trace is a fall under weight and drag, which a craft on its engines is not making.
+  if (gravity != null && speed != null && !inputs.powered) {
     // Each fall starts at the speed the one above it ended with, and the height it settles at is the lowest leg's.
     for (const { top, bottom, terminalVelocityAt: curve } of fallLegs(frame)) {
       const above: Projection | null = projection;
@@ -460,6 +481,7 @@ export function buildDescentLayers(
 
   // The vessel mark's position against the labelled Y axis is the height, so no corner readout repeats it.
   // Both in the bottom-right, stacked: the plot's other corners are where the curve starts and ends.
+  if (vtGround === null) return layers;
   layers.push(
     {
       kind: "caption",
@@ -504,6 +526,7 @@ export function nextShownUrgency(
   touchdownSpeed: number,
   altitude: number,
   steadyUnderCanopy = false,
+  touchdownLimit?: Value<"m/s"> | null,
 ): ShownUrgency {
   const sameDescent =
     shown !== null &&
@@ -516,6 +539,7 @@ export function nextShownUrgency(
       touchdownSpeed,
       altitude,
       steadyUnderCanopy,
+      touchdownLimit,
     ),
   };
 }
@@ -561,7 +585,11 @@ CORE_UPLINK_CLIENT.registerContribution({
               touchdownSpeed: landing.fullDeployTouchdownSpeed.magnitude,
               altitude: plain(landing.parachuteFullDeployAltitude),
             },
+      powered: isPowered(landing)
+        ? { touchdownSpeed: plain(touchdownSpeedOf(landing)) }
+        : null,
       atmosphereColor: body?.atmosphereColor ?? null,
+      touchdownLimit: landing?.touchdownLimit,
       dragToWeight: plain(landing?.dragToWeightRatio),
       // The reported gravity first, then the one the elements imply, both off `trackingStation.bodies` so planet packs resolve.
       surfaceGravity:
@@ -579,10 +607,11 @@ CORE_UPLINK_CLIENT.registerContribution({
     shownUrgency = nextShownUrgency(
       shownUrgency,
       sample,
-      frame.touchdownSpeed,
+      frame.touchdownSpeed ?? 0,
       frame.altitude,
       landing?.descentRegime === "at-terminal" &&
         landing?.parachuteDeployment === "deployed",
+      inputs.touchdownLimit,
     );
     inputs.urgency = shownUrgency.tier;
     return [

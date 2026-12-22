@@ -207,7 +207,11 @@ export function PowerSystemsComponent({
     trend?.direction === "draining" && trend.atLimit && !trend.modelled;
   const netTone = drawUnknown
     ? "neutral"
-    : netToneOf(runsOut, measuredNet === undefined ? unratedCount : 0);
+    : netToneOf(
+        runsOut,
+        measuredNet === undefined ? unratedCount : 0,
+        trend?.direction,
+      );
   /* The words read out for NET name the rate's own sign, which the tone no longer follows. */
   const netWord: NetTone = drawUnknown
     ? "neutral"

@@ -495,31 +495,57 @@ export class SolarSystem {
    * time `t`: the way to it, how far, whether that body's shadow hides it,
    * and its light against the launch body's distance, falling with the square
    * of the distance. Only the body the craft is about casts a shadow.
-   * `undefined` about the star itself, or with no star listed.
+   * About the star itself nothing hides it. `undefined` with no star listed,
+   * and at the star's own centre.
    */
   star(
     current: string,
     pos: Vec3,
     t: number,
   ):
-    | { direction: Vec3; distance: number; shadowed: boolean; light: number }
+    | {
+        direction: Vec3;
+        distance: number;
+        radius: number;
+        shadowed: boolean;
+        light: number;
+        circled: boolean;
+      }
     | undefined {
-    const star = [...this.byName.values()].find((b) => !b.parent);
+    /* A body with an orbit is not the star, though the list may leave out what it orbits. */
+    const star = [...this.byName.values()].find((b) => !b.parent && !b.orbit);
     const body = this.byName.get(current);
-    if (!star || !body || star.name === current) return undefined;
+    if (!star || !body) return undefined;
     const toStar = sub(
       this.fromRoot(star.name, t),
       add(this.fromRoot(current, t), pos),
     );
     const distance = length(toStar);
+    if (!(distance > 0)) return undefined;
     const direction = scale(toStar, 1 / distance);
     const along = dot(pos, direction);
+    const circled = star.name === current;
     const shadowed =
-      along < 0 && length(sub(pos, scale(direction, along))) < body.radius;
-    const home = length(
-      sub(this.fromRoot(star.name, t), this.fromRoot(this.launchBody, t)),
-    );
-    return { direction, distance, shadowed, light: (home / distance) ** 2 };
+      !circled &&
+      along < 0 &&
+      length(sub(pos, scale(direction, along))) < body.radius;
+    const lightAt = () =>
+      (length(
+        sub(this.fromRoot(star.name, t), this.fromRoot(this.launchBody, t)),
+      ) /
+        distance) **
+      2;
+    return {
+      direction,
+      distance,
+      radius: star.radius,
+      shadowed,
+      /* Worked out when read: about the star it is the one figure that asks where the launch body is. */
+      get light() {
+        return lightAt();
+      },
+      circled,
+    };
   }
 
   /** The star's radius in metres, or `undefined` when the system has no star. */

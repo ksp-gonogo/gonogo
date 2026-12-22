@@ -25,7 +25,7 @@ export function lastMomentBeforeLightChanges(
     return state && system.star(body, state.pos, t)?.shadowed;
   };
   const start = shadowedAt(from);
-  if (start === undefined) return undefined;
+  if (start === undefined || !system.body(body)?.parent) return undefined;
   const times = [
     ...coast.states.map((s) => s.t).filter((t) => t > from && t < to),
     to,

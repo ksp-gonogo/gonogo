@@ -66,6 +66,7 @@ const sunAt = (direction: Vec3): Partial<ModelStep> => ({
   star: {
     direction,
     distance: 13_599_840_256,
+    radius: 261_600_000,
     shadowed: false,
     light: 1,
   },

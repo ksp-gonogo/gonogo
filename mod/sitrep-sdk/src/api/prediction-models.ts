@@ -92,6 +92,8 @@ export interface PredictionPanel {
   normal: readonly [x: number, y: number, z: number];
   /** The output against distance from the star in metres, as points joined by straight lines, in rising distance. Absent reads as 1 everywhere. */
   distanceCurve?: readonly { x: number; y: number }[];
+  /** Metres from the star's surface at which the panel makes its rate. The output elsewhere is the square of this over the distance from the star's surface, in place of `distanceCurve`. Absent leaves the panel to that curve. */
+  ratedDistance?: number;
   /**
    * The line of sight the panel needs to the star, in the part's frame: the
    * panel makes nothing while another part of the craft lies on the line from
@@ -1037,7 +1039,7 @@ export interface PredictionModel {
   /**
    * Every solar panel of the flight makes its rating times the square of
    * `referenceDistance` over its distance from the star, in place of its own
-   * `distanceCurve`, as a mod that takes over the game's panels has it.
+   * `distanceCurve` or `ratedDistance`, as a mod that takes over the game's panels has it.
    * Absent leaves each panel to its own curve.
    */
   panelFlux?: {

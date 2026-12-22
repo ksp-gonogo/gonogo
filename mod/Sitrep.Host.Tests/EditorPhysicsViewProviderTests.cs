@@ -121,6 +121,7 @@ namespace Sitrep.Host.Tests
                         ["tracking"] = false,
                         ["normal"] = new double[] { 0, 1, 0 },
                         ["sunCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 1.36e10, ["value"] = 1.0, ["inTangent"] = 0.0, ["outTangent"] = 0.0 } },
+                        ["ratedDistance"] = 1.36e10,
                         ["sunRay"] = new Dictionary<string, object?>
                         {
                             ["origin"] = new double[] { -0.7, 0, 0.1 },
@@ -488,6 +489,7 @@ namespace Sitrep.Host.Tests
             Assert.True(flows[0].OnByDefault);
             Assert.Equal("cylindrical", flows[0].Panel!.Shape);
             Assert.Equal(1.36e10, Assert.Single(flows[0].Panel!.SunCurve).Time);
+            Assert.Equal(1.36e10, flows[0].Panel!.RatedDistance);
             Assert.Equal(-0.5, flows[1].Rate);
             Assert.Null(flows[1].Panel);
         }

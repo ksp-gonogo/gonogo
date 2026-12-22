@@ -88,6 +88,39 @@ namespace Sitrep.Host
             return Math.Max(0.0, rootHeight + lowest);
         }
 
+        /// <summary>Metres within which two parts count as meeting the ground together.</summary>
+        private const double SameHeight = 0.05;
+
+        /// <summary>
+        /// The speed over the ground a vessel survives touching down at in the
+        /// attitude it has: KSP destroys a part that meets the ground faster than
+        /// its crash tolerance, so it is the smallest tolerance among the lowest
+        /// part and any part whose lowest point is at the same height. Null when
+        /// there is no geometry to tell which part that is.
+        /// </summary>
+        /// <param name="parts">Each part's lowest point along the local up, as in <see cref="LowestPointHeight"/>, and its crash tolerance in m/s.</param>
+        public static double? TouchdownLimit(IReadOnlyList<(double lowestOffset, double crashTolerance)> parts)
+        {
+            double floor = double.PositiveInfinity;
+            foreach (var part in parts)
+            {
+                floor = Math.Min(floor, part.lowestOffset);
+            }
+            if (double.IsNaN(floor) || double.IsInfinity(floor))
+            {
+                return null;
+            }
+            double limit = double.PositiveInfinity;
+            foreach (var part in parts)
+            {
+                if (part.lowestOffset <= floor + SameHeight)
+                {
+                    limit = Math.Min(limit, part.crashTolerance);
+                }
+            }
+            return double.IsNaN(limit) || double.IsInfinity(limit) ? (double?)null : limit;
+        }
+
         /// <summary>
         /// Source-side relevance gate: emit the channel only when descending
         /// toward a solid, PQS-backed surface within the closure horizon. When
@@ -160,8 +193,11 @@ namespace Sitrep.Host
         /// the density column from the current altitude to the ground, assuming
         /// a quasi-terminal descent. <paramref name="altitudes"/> descend
         /// (current first, ground last) with <paramref name="densities"/>
-        /// aligned. Null when the profile is too short or any step's terminal
-        /// velocity is invalid.
+        /// aligned. <paramref name="sinkShare"/> is the part of that speed
+        /// that is downward: 1 for a craft falling, the sine of the path's
+        /// angle below the level for one gliding. Null when the profile is too
+        /// short, any step's terminal velocity is invalid, or the craft is not
+        /// going down.
         /// </summary>
         public static double? AtmosphericTimeToImpact(
             double dragForce,
@@ -169,8 +205,11 @@ namespace Sitrep.Host
             double vNow,
             double rhoNow,
             double[] altitudes,
-            double[] densities)
+            double[] densities,
+            double sinkShare = 1.0)
         {
+            if (!(sinkShare > 0))
+                return null;
             if (altitudes == null || densities == null ||
                 altitudes.Length < 2 || altitudes.Length != densities.Length)
                 return null;
@@ -184,7 +223,7 @@ namespace Sitrep.Host
                 double? vt = TerminalVelocityAt(dragForce, weight, vNow, rhoNow, rhoMid);
                 if (vt == null || !(vt.Value > 0))
                     return null;
-                total += dh / vt.Value;
+                total += dh / (vt.Value * sinkShare);
             }
             return total > 0 ? total : (double?)null;
         }
@@ -203,6 +242,12 @@ namespace Sitrep.Host
         /// whether a landing survives. Null drag is not a craft that cannot slow
         /// down, it is a craft we could not look at.</para>
         ///
+        /// <para>A craft whose <paramref name="liftForce"/> is greater than its drag
+        /// is gliding. Its lift and drag together take the place of the drag in
+        /// every field, and it goes on down at the angle it has now, given by
+        /// <paramref name="verticalSpeed"/> (negative while descending). Any
+        /// other craft is read as falling on its drag alone.</para>
+        ///
         /// <para>This lives here, on the pure side, rather than as a guard in the
         /// KSP capture, because it is a decision rather than a read: the capture
         /// had every number crossing this seam already and kept only the
@@ -219,19 +264,26 @@ namespace Sitrep.Host
             double rhoNow,
             double rhoGround,
             double[] altitudes,
-            double[] densities)
+            double[] densities,
+            double liftForce = 0.0,
+            double verticalSpeed = 0.0)
         {
             if (!dragForce.HasValue)
             {
                 return null;
             }
-            var drag = dragForce.Value;
+            // A craft that makes more lift than drag is gliding: the two together hold it up, and it goes down only as fast as its path is steep.
+            var gliding = liftForce > dragForce.Value;
+            var drag = gliding
+                ? Math.Sqrt(dragForce.Value * dragForce.Value + liftForce * liftForce)
+                : dragForce.Value;
+            var sinkShare = gliding && vNow > 0 ? Math.Min(1.0, -verticalSpeed / vNow) : 1.0;
             return new Dictionary<string, object?>
             {
                 ["terminalVelocity"] = TerminalVelocityAt(drag, weight, vNow, rhoNow, rhoNow),
                 ["projectedTouchdownSpeed"] = TerminalVelocityAt(drag, weight, vNow, rhoNow, rhoGround),
                 ["atmosphericTimeToImpact"] =
-                    AtmosphericTimeToImpact(drag, weight, vNow, rhoNow, altitudes, densities),
+                    AtmosphericTimeToImpact(drag, weight, vNow, rhoNow, altitudes, densities, sinkShare),
                 ["descentRegime"] = ClassifyRegime(drag, weight),
                 // The numeric drag/weight balance behind descentRegime, from the
                 // same two forces. Null rather than zero for a weightless craft:
@@ -323,50 +375,27 @@ namespace Sitrep.Host
             {
                 var (legAltitudes, legDensities) = Column(altitudes, densities, top, opensAt);
                 var first = AtmosphericTimeToImpact(dragForce, weight, vNow, rhoNow, legAltitudes, legDensities);
-                var opening = TerminalVelocityAt(dragForce, weight, vNow, rhoNow, DensityIn(altitudes, densities, opensAt));
-                if (first == null || opening == null)
+                var openingSpeed = TerminalVelocityAt(dragForce, weight, vNow, rhoNow, DensityIn(altitudes, densities, opensAt));
+                if (first == null || openingSpeed == null)
                 {
                     return null;
                 }
                 seconds = first.Value;
-                speed = opening.Value;
+                speed = openingSpeed.Value;
             }
 
             // Everything below works in acceleration per unit of dynamic pressure, the unit the canopies are read in.
             double bare = dragForce / (mass * 0.5 * rhoNow * vNow * vNow);
-            var openedAt = new double?[canopies.Count];
+            var opening = new CanopyDrag(canopies, bare);
             double altitude = opensAt;
             while (true)
             {
-                double perPressure = bare;
-                bool anyOpen = false;
-                bool changing = false;
-                for (int i = 0; i < canopies.Count; i++)
-                {
-                    var canopy = canopies[i].Reading;
-                    if (openedAt[i] == null)
-                    {
-                        bool canOpen = altitude - ground <= canopy.DeployAltitudeM
-                            && seconds >= canopy.OpenAfterSeconds
-                            && !(speed > canopy.SafeSpeedMs);
-                        if (!canOpen)
-                        {
-                            changing = true;
-                            continue;
-                        }
-                        openedAt[i] = seconds;
-                    }
-                    anyOpen = true;
-                    double share = canopy.OpenShare(canopy.OpenAfterSeconds + seconds - openedAt[i]!.Value);
-                    changing |= share < 1.0;
-                    double given = canopy.SemiPerPressure + (canopy.FullPerPressure - canopy.SemiPerPressure) * share;
-                    perPressure += Math.Max(0.0, given - canopies[i].MeasuredPerPressure);
-                }
+                double perPressure = opening.PerPressure(altitude - ground, seconds, speed);
 
                 double density = DensityIn(altitudes, densities, altitude);
                 double drag = perPressure * 0.5 * density;
                 double terminal = Math.Sqrt(gravity / drag);
-                if (!changing && Math.Abs(speed - terminal) <= 0.01 * terminal)
+                if (!opening.Changing && Math.Abs(speed - terminal) <= 0.01 * terminal)
                 {
                     var (restAltitudes, restDensities) = Column(altitudes, densities, altitude, ground);
                     double openForce = drag * mass * speed * speed;
@@ -385,12 +414,174 @@ namespace Sitrep.Host
                 if (altitude - fallen <= ground)
                 {
                     double part = (altitude - ground) / fallen;
-                    return anyOpen ? (speed + (next - speed) * part, seconds + OpeningStepSeconds * part) : null;
+                    return opening.AnyOpen ? (speed + (next - speed) * part, seconds + OpeningStepSeconds * part) : null;
                 }
                 altitude -= fallen;
                 speed = next;
                 seconds += OpeningStepSeconds;
             }
+        }
+
+        /// <summary>
+        /// A craft's drag as its parachutes open on the way down, in acceleration
+        /// per unit of half the air density times the speed squared.
+        /// </summary>
+        private sealed class CanopyDrag
+        {
+            private readonly IReadOnlyList<OpeningCanopy> _canopies;
+            private readonly double _bare;
+            private readonly double?[] _openedAt;
+
+            public CanopyDrag(IReadOnlyList<OpeningCanopy> canopies, double bare)
+            {
+                _canopies = canopies;
+                _bare = bare;
+                _openedAt = new double?[canopies.Count];
+            }
+
+            /// <summary>Whether any canopy had begun to open when last asked.</summary>
+            public bool AnyOpen { get; private set; }
+
+            /// <summary>Whether any canopy had still to open fully when last asked.</summary>
+            public bool Changing { get; private set; }
+
+            /// <summary>The drag at a height above the ground, this long into the fall, at this speed. Asked in the order of the fall.</summary>
+            public double PerPressure(double height, double seconds, double speed)
+            {
+                double perPressure = _bare;
+                AnyOpen = false;
+                Changing = false;
+                for (int i = 0; i < _canopies.Count; i++)
+                {
+                    var canopy = _canopies[i].Reading;
+                    if (_openedAt[i] == null)
+                    {
+                        bool canOpen = height <= canopy.DeployAltitudeM
+                            && seconds >= canopy.OpenAfterSeconds
+                            && !(speed > canopy.SafeSpeedMs);
+                        if (!canOpen)
+                        {
+                            Changing = true;
+                            continue;
+                        }
+                        _openedAt[i] = seconds;
+                    }
+                    AnyOpen = true;
+                    double share = canopy.OpenShare(canopy.OpenAfterSeconds + seconds - _openedAt[i]!.Value);
+                    Changing |= share < 1.0;
+                    double given = canopy.SemiPerPressure + (canopy.FullPerPressure - canopy.SemiPerPressure) * share;
+                    perPressure += Math.Max(0.0, given - _canopies[i].MeasuredPerPressure);
+                }
+                return perPressure;
+            }
+        }
+
+        /// <summary>
+        /// The three <c>vessel.landing</c> fields for a craft coming down with its
+        /// engines burning: the upward thrust against the weight, and the speed and
+        /// time it reaches the ground at if it holds that thrust, pointing as it
+        /// does now. The fall is stepped from the speed the craft has now, under
+        /// its weight, its thrust and its drag, with any parachute opening on the
+        /// way.
+        ///
+        /// <para>All three are null with no thrust, when the parts could not be read,
+        /// and for a craft carried more by its wings than its engines, whose descent
+        /// is a glide (see <see cref="AtmosphericFields"/>). The speed and the time
+        /// are null together where the thrust stops the craft above the ground.</para>
+        /// </summary>
+        /// <param name="dragForce">The measured drag, in kN; null when the parts could not be read.</param>
+        /// <param name="liftForce">The measured lift, in kN.</param>
+        /// <param name="upThrust">The thrust along the local up, in kN; negative when it pushes the craft down.</param>
+        /// <param name="alongThrust">The thrust along the direction the craft moves over the ground, in kN.</param>
+        /// <param name="mass">The craft's mass, in tonnes.</param>
+        /// <param name="gravity">Local gravity, in m/s².</param>
+        /// <param name="verticalSpeed">m/s, negative while descending.</param>
+        /// <param name="horizontalSpeed">m/s over the ground.</param>
+        /// <param name="altitudes">The fall column, in metres above sea level: the craft first, the ground last.</param>
+        /// <param name="densities">Air density at each of <paramref name="altitudes"/>, in kg/m³.</param>
+        /// <param name="canopies">The parachutes armed, semi-deployed or opening.</param>
+        public static Dictionary<string, object?> PoweredFields(
+            double? dragForce,
+            double liftForce,
+            double upThrust,
+            double alongThrust,
+            double mass,
+            double gravity,
+            double verticalSpeed,
+            double horizontalSpeed,
+            double rhoNow,
+            double[] altitudes,
+            double[] densities,
+            IReadOnlyList<OpeningCanopy> canopies)
+        {
+            bool gliding = liftForce > dragForce && liftForce > Math.Abs(upThrust);
+            bool powered = dragForce.HasValue && !gliding && (upThrust != 0 || alongThrust != 0)
+                && mass > 0 && gravity > 0;
+            var fall = powered
+                ? PoweredFall(
+                    dragForce!.Value, upThrust / mass, alongThrust / mass, mass, gravity,
+                    -verticalSpeed, horizontalSpeed, rhoNow, altitudes, densities, canopies)
+                : null;
+            return new Dictionary<string, object?>
+            {
+                ["upwardThrustToWeight"] = powered ? upThrust / (mass * gravity) : (double?)null,
+                ["poweredTouchdownSpeed"] = fall?.speed,
+                ["poweredTimeToImpact"] = fall?.seconds,
+            };
+        }
+
+        /// <summary>A craft still in the air after this long under its present thrust is as good as hovering.</summary>
+        private const double HoverSeconds = 600.0;
+
+        private static (double speed, double seconds)? PoweredFall(
+            double dragForce,
+            double upThrust,
+            double alongThrust,
+            double mass,
+            double gravity,
+            double sink,
+            double along,
+            double rhoNow,
+            double[] altitudes,
+            double[] densities,
+            IReadOnlyList<OpeningCanopy> canopies)
+        {
+            if (!(sink > 0) || !(along >= 0) || altitudes.Length < 2 || altitudes.Length != densities.Length)
+            {
+                return null;
+            }
+            double altitude = altitudes[0];
+            double ground = altitudes[altitudes.Length - 1];
+            double pressureNow = 0.5 * rhoNow * (sink * sink + along * along);
+            var drag = new CanopyDrag(canopies, pressureNow > 0 ? dragForce / (mass * pressureNow) : 0.0);
+            double seconds = 0.0;
+            while (altitude > ground && seconds < HoverSeconds)
+            {
+                double speed = Math.Sqrt(sink * sink + along * along);
+                double slowing = drag.PerPressure(altitude - ground, seconds, speed)
+                    * 0.5 * DensityIn(altitudes, densities, altitude) * speed;
+                // A hundredth of the time left at this rate, kept fine enough to follow a canopy opening.
+                double step = Math.Max(0.02, Math.Min(drag.Changing ? OpeningStepSeconds : 0.5, (altitude - ground) / sink / 100.0));
+                double nextSink = (sink + (gravity - upThrust) * step) / (1.0 + slowing * step);
+                double nextAlong = (along + alongThrust * step) / (1.0 + slowing * step);
+                if (!(nextSink > 0) || double.IsInfinity(nextSink))
+                {
+                    return null;
+                }
+                double fallen = 0.5 * (sink + nextSink) * step;
+                if (altitude - fallen <= ground)
+                {
+                    double part = (altitude - ground) / fallen;
+                    double landingSink = sink + (nextSink - sink) * part;
+                    double landingAlong = along + (nextAlong - along) * part;
+                    return (Math.Sqrt(landingSink * landingSink + landingAlong * landingAlong), seconds + step * part);
+                }
+                altitude -= fallen;
+                seconds += step;
+                sink = nextSink;
+                along = nextAlong;
+            }
+            return null;
         }
 
         /// <summary>The part of a fall column between two of its altitudes, both ends included.</summary>

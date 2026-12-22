@@ -142,6 +142,7 @@ const carryOn = (
 const SUN_UP = {
   direction: [0, 0, 1] as [number, number, number],
   distance: 13_599_840_256,
+  radius: 261_600_000,
   shadowed: false,
   light: 1,
 };
@@ -899,6 +900,24 @@ describe("a solar panel's output and the supply a module needs", () => {
     expect(run.series[0].parts[PROBE]?.ElectricCharge ?? 0).toBeCloseTo(0, 9);
   });
 
+  it("falls off with the square of the distance from the star's surface for a panel rated at a distance", () => {
+    const rated = {
+      shape: "flat",
+      tracking: true,
+      normal: face,
+      ratedDistance: SUN_UP.distance,
+      distanceCurve: [
+        { x: 0, y: 5 },
+        { x: 1e12, y: 5 },
+      ],
+    } as const;
+    for (const distance of [9_832_684_544, 20_726_155_264, 68_773_560_320])
+      expect(madeAt(rated, { ...SUN_UP, distance })).toBeCloseTo(
+        2 * (SUN_UP.distance / (distance - SUN_UP.radius)) ** 2,
+        9,
+      );
+  });
+
   it("stops a module only once the craft makes less than its share of what is drawn, and runs a rate as hard as the craft steers", () => {
     const supply = (made: number, share: number) => {
       const run = new ModelRun(
@@ -1278,6 +1297,7 @@ describe("a model's processes and consequences", () => {
     const star = (shadowed: boolean) => ({
       direction: [1, 0, 0] as [number, number, number],
       distance: 1.36e10,
+      radius: 261_600_000,
       shadowed,
       light: 1,
     });

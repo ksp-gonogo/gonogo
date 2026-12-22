@@ -272,7 +272,8 @@ async function searchedFor(
       const litNow = litAt(system, s.body, s.position, s.t);
       if (litNow === wantLit) return s.t;
       /* About the star the light never changes, and with no star listed it is not known, so the wait does not end. */
-      if (!system.star(s.body, s.position, s.t)) return undefined;
+      const star = system.star(s.body, s.position, s.t);
+      if (!star || star.circled) return undefined;
       const lit = (state: State, t: number) =>
         litAt(system, s.body, state.pos, t) ? 1 : 0;
       return firstChange(lit);

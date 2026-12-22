@@ -150,4 +150,41 @@ describe("a recipe that runs once every so often", () => {
       9,
     );
   });
+
+  it("empties a store at the run that takes the last of it, not at some later one", () => {
+    /* A crew that drinks 0.03359375 every 5400 s has 0.7 for 20 drinks and part of a 21st. */
+    const every = 5_400;
+    const drink = 0.03359375;
+    const { run, live } = started({
+      id: "t",
+      stores: [{ resource: "Water", capacity: 1, amount: 0.7 }],
+      processes: [
+        {
+          partId: PROBE,
+          inputs: { Water: drink / every },
+          outputs: { WasteWater: drink / every },
+          dumps: ["WasteWater"],
+          every: { seconds: every },
+        },
+      ],
+      conditions: [
+        {
+          id: "out",
+          resource: "Water",
+          atOrBelow: 0,
+          effects: [],
+          mark: "Water out",
+        },
+      ],
+    });
+    let t = 0;
+    for (let hops = 0; hops < 100 && run.events.length === 0; hops++) {
+      const hop = Math.max(run.untilNextCondition(live, step(t)), 1e-3);
+      expect(Number.isFinite(hop)).toBe(true);
+      t += hop;
+      run.advance(live, step(t), hop, true);
+    }
+    expect(run.events.map((e) => e.text)).toEqual(["Water out"]);
+    expect(run.events[0].t).toBeCloseTo(21 * every, 1);
+  });
 });

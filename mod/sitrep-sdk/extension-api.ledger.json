@@ -44489,6 +44489,10 @@
         "note": "The panel's face, or a cylindrical panel's axis, in the part's frame"
       },
       {
+        "key": "sitrep-sdk . PredictionPanel#ratedDistance?",
+        "note": "The distance from the star's surface a solar panel is rated at, so a prediction has it make less further out, as the game does"
+      },
+      {
         "key": "sitrep-sdk . PredictionPanel#ray?",
         "note": "A solar panel's line of sight to the star, so a prediction makes nothing from it while the craft's own parts are in the way"
       },
@@ -48323,6 +48327,10 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionPanel#normal",
         "note": "Reached from getPredictionModels on /registry: the panel's face, or a cylindrical panel's axis, in the part's frame"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPanel#ratedDistance?",
+        "note": "Reached from getPredictionModels on /registry: the distance from the star's surface a solar panel is rated at, so a prediction has it make less further out"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionPanel#ray?",
