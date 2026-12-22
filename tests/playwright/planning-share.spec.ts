@@ -80,8 +80,31 @@ async function setHeading(page: Page, degrees: number): Promise<void> {
 /** Looks in a row at which a prediction and the commands the game was asked for it must be unchanged. */
 const STEADY_LOOKS = 10;
 
-/** Resolves once every screen shows one prediction that has stopped changing, along with the commands the game was asked for it. */
-async function settled(mc: MissionControl): Promise<void> {
+/**
+ * How many predictions the main screen has flown whole. Its log gains one
+ * line as a prediction's passes end, naming each pass flown. The runs of this
+ * recording come down on ground above sea level, so a whole prediction ends
+ * with a ground pass, flown after the ground has been asked for, and a
+ * prediction given up for a newer one names none.
+ */
+const whole = (mc: MissionControl): number =>
+  mc.mainSaid.filter((line) => /prediction passes .* ground=/.test(line))
+    .length;
+
+/**
+ * Resolves once the main screen has flown more than `past` predictions whole
+ * and every screen shows one prediction that has stopped changing, along with
+ * the commands the game was asked for it. The first figures show when the
+ * main run has flown, with the other runs still to fly and the ground still
+ * to ask for, so figures that hold still do not say a prediction is whole.
+ */
+async function settled(mc: MissionControl, past = 0): Promise<void> {
+  await expect
+    .poll(() => whole(mc), {
+      message: "the main screen has flown the prediction whole",
+      timeout: 180_000,
+    })
+    .toBeGreaterThan(past);
   let previous = "";
   let steady = 0;
   await expect
@@ -135,7 +158,7 @@ async function agree(pages: Page[], before?: string): Promise<string> {
 test("two screens in Planning share one prediction and see each other's edits", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const mc = await boot(browser);
   const { main } = mc;
   const [station] = mc.stations;
@@ -144,9 +167,10 @@ test("two screens in Planning share one prediction and see each other's edits", 
   await settled(mc);
   const first = await agree([main, station]);
 
+  const flown = whole(mc);
   await setHeading(station, 120);
   const fromStation = await agree([main, station], first);
-  await settled(mc);
+  await settled(mc, flown);
 
   await setHeading(main, 150);
   await agree([station, main], fromStation);
@@ -157,7 +181,7 @@ test("two screens in Planning share one prediction and see each other's edits", 
 test("a station that joins after the prediction ran shows it without a new run", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const mc = await boot(browser);
   await mainPrediction(mc.main);
   await settled(mc);

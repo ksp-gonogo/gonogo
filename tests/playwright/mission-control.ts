@@ -64,6 +64,8 @@ export interface MissionControl {
   /** The main screen first, then each station. */
   screens: Screen[];
   main: Page;
+  /** Every line the main screen has written to its console since it loaded, oldest first. */
+  mainSaid: readonly string[];
   stations: Page[];
   /** Joins one more station by the main screen's code, as one arriving after the others. */
   addStation(): Promise<Page>;
@@ -187,6 +189,8 @@ export async function bootMissionControl(
     }, opts.mainStorage);
   }
   const main = await mainContext.newPage();
+  const mainSaid: string[] = [];
+  main.on("console", (message) => mainSaid.push(message.text()));
   screens.push({ name: "main", context: mainContext, page: main });
   await main.goto("/?uplinkLoaderIds=");
   await waitForWidgets(main, opts.widgets);
@@ -209,6 +213,7 @@ export async function bootMissionControl(
     addStation,
     screens,
     main,
+    mainSaid,
     get stations() {
       return screens.slice(1).map((screen) => screen.page);
     },
