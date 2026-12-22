@@ -385,9 +385,9 @@ export class LiveCraft {
   }
 
   /**
-   * True while the next stage to fire separates only what is spent, lights no
-   * engine or parachute of its own, and an engine that stays on the craft
-   * still burns. What is spent is engines that have all flamed out, or, where
+   * True while the next stage to fire separates only what is spent and an
+   * engine that stays on the craft still burns, whatever else that stage
+   * lights or opens. What is spent is engines that have all flamed out, or, where
    * it separates no engine, tanks the burning engines draw on that are all
    * dry. An engine whose propellant is not a finite amount, one that was kept
    * from lighting, and one with no propellant named are never read as flamed
@@ -403,14 +403,6 @@ export class LiveCraft {
       engines++;
     }
     if (engines === 0 && !this.dropsDryTanks(next)) return false;
-    const lights = this.parts.some(
-      (l) =>
-        l.attached &&
-        l.dropStage !== next &&
-        l.part.stage === next &&
-        (!!l.part.engine || !!l.spec),
-    );
-    if (lights) return false;
     return this.parts.some((l) => l.dropStage !== next && this.canBurn(l));
   }
 

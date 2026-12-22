@@ -184,6 +184,32 @@ describe("the craft through a run", () => {
       });
     });
 
+    it("is spent though the same stage lights an engine of the core's or arms a parachute", () => {
+      const craft = withBooster();
+      const engine = craft.parts.find((p) => p.id === "booster-engine");
+      if (!engine) throw new Error("the fixture lost its booster");
+      const second: CraftPart = {
+        ...engine,
+        id: "second-engine",
+        parentId: "3889057004",
+        stage: 1,
+        stackAttachments: [{ partId: "3889057004", direction: [0, 1, 0] }],
+      };
+      const crafts = {
+        engine: [...craft.parts, second],
+        parachute: craft.parts.map((p) =>
+          p.parachute ? { ...p, stage: 1 } : p,
+        ),
+      };
+      for (const [lights, parts] of Object.entries(crafts)) {
+        const live = new LiveCraft({ ...craft, parts });
+        live.fireStage();
+        expect(live.spentAhead, lights).toBe(false);
+        live.drain("booster-tank", "LiquidFuel", 360);
+        expect(live.spentAhead, lights).toBe(true);
+      }
+    });
+
     it("is not spent while the booster still has propellant, or once the core is dry too", () => {
       const live = new LiveCraft(withBooster());
       live.fireStage();
@@ -302,6 +328,108 @@ describe("a stage that separates empty drop tanks", () => {
     empty(live, "tank-left");
     empty(live, "tank-right");
     expect(live.spentAhead).toBe(false);
+  });
+});
+
+describe("the Δv of a craft put together by hand, against the rocket equation", () => {
+  const G0 = 9.80665;
+  const tonnesOf = (name: string, density: number, tonnes: number) => ({
+    name,
+    density,
+    amount: tonnes / density,
+    maxAmount: tonnes / density,
+  });
+  const liquid = (tonnes: number) => [
+    tonnesOf("LiquidFuel", 0.005, tonnes * 0.45),
+    tonnesOf("Oxidizer", 0.005, tonnes * 0.55),
+  ];
+  const part = (
+    id: string,
+    parentId: string | null,
+    stage: number,
+    dryMass: number,
+    more: Partial<CraftPart> = {},
+  ): CraftPart => ({
+    id,
+    parentId,
+    name: id,
+    title: id,
+    position: [0, 0, 0],
+    rotation: [0, 0, 0, 1],
+    size: [1, 1, 1],
+    dryMass,
+    stage,
+    resources: [],
+    angularDrag: 2,
+    bodyLiftMultiplier: 0,
+    stackAttachments: [],
+    ...more,
+  });
+  const engine = (
+    maxThrust: number,
+    vacuumIsp: number,
+    solid = false,
+  ): Partial<CraftPart> => ({
+    engine: {
+      maxThrust,
+      thrustLimiter: 1,
+      throttleLocked: solid,
+      isp: [{ x: 0, y: vacuumIsp, in: 0, out: 0 }],
+      propellants: solid
+        ? [{ name: "SolidFuel", ratio: 1 }]
+        : [
+            { name: "LiquidFuel", ratio: 0.9 },
+            { name: "Oxidizer", ratio: 1.1 },
+          ],
+      gimbalRange: 0,
+      thrustPosition: [0, 0, 0],
+      thrustDirection: [0, 1, 0],
+    },
+  });
+  const craftOf = (...parts: CraftPart[]): PredictionInput["craft"] => ({
+    name: "by hand",
+    rootPartId: "pod",
+    aerodynamics: "stock",
+    parts,
+  });
+  const totalOf = (craft: PredictionInput["craft"]) =>
+    new LiveCraft(craft)
+      .remainingDv(0)
+      .reduce((sum, row) => sum + row.dvVac, 0);
+
+  it("drops spent solid boosters when their stage also lights an engine on the core", () => {
+    const booster = (id: string) => [
+      part(`decoupler-${id}`, "tank", 1, 0.05, {
+        decoupler: true,
+        crossfeed: false,
+      }),
+      part(`booster-${id}`, `decoupler-${id}`, 2, 0.75, {
+        ...engine(227, 165, true),
+        resources: [tonnesOf("SolidFuel", 0.0075, 3)],
+      }),
+    ];
+    const total = totalOf(
+      craftOf(
+        part("pod", null, -1, 1),
+        part("tank", "pod", -1, 1, { resources: liquid(16) }),
+        part("main", "tank", 2, 1.5, engine(215, 320)),
+        part("second", "tank", 1, 0.5, engine(60, 345)),
+        ...booster("a"),
+        ...booster("b"),
+      ),
+    );
+    const mainFlow = 215 / (320 * G0);
+    const solidFlow = (2 * 227) / (165 * G0);
+    const upperFlow = 60 / (345 * G0);
+    const ofCore = (6 / solidFlow) * mainFlow;
+    const withBoosters =
+      ((215 + 2 * 227) / (mainFlow + solidFlow)) *
+      Math.log(27.6 / (27.6 - 6 - ofCore));
+    const after =
+      ((215 + 60) / (mainFlow + upperFlow)) *
+      Math.log((20 - ofCore) / (20 - 16));
+    expect(withBoosters + after).toBeCloseTo(5493.5, 0);
+    expect(Math.abs(total - withBoosters - after)).toBeLessThan(10);
   });
 });
 
