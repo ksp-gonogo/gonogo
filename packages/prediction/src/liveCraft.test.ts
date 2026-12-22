@@ -397,6 +397,31 @@ describe("the Δv of a craft put together by hand, against the rocket equation",
       .remainingDv(0)
       .reduce((sum, row) => sum + row.dvVac, 0);
 
+  it("throws the fairing panels' mass off with the stage that opens the fairing, and keeps it where none does", () => {
+    const craft = (jettisonedByStage: boolean) =>
+      craftOf(
+        part("pod", null, -1, 0.6),
+        part("fairing", "pod", 1, 0.885, {
+          fairingPanels: { mass: 0.51, jettisonedByStage },
+        }),
+        part("tank", "fairing", -1, 0.5, { resources: liquid(4) }),
+        part("main", "tank", 1, 0.5, engine(60, 345)),
+      );
+    const burn = (dry: number) => 345 * G0 * Math.log((dry + 4) / dry);
+    expect(Math.abs(totalOf(craft(true)) - burn(1.975))).toBeLessThan(5);
+    expect(Math.abs(totalOf(craft(false)) - burn(2.485))).toBeLessThan(5);
+
+    const live = new LiveCraft(craft(true));
+    expect(live.massProperties().dryMass).toBeCloseTo(2.485, 6);
+    live.fireStage();
+    expect(live.massProperties().mass).toBeCloseTo(5.975, 6);
+    expect(live.massProperties().dryMass).toBeCloseTo(1.975, 6);
+    expect(live.wetMass()).toBeCloseTo(5.975, 6);
+    expect(
+      live.pilotParts(undefined, 0).find((p) => p.id === "fairing"),
+    ).toMatchObject({ mass: 0.375, dryMass: 0.375, wetMass: 0.375 });
+  });
+
   it("drops spent solid boosters when their stage also lights an engine on the core", () => {
     const booster = (id: string) => [
       part(`decoupler-${id}`, "tank", 1, 0.05, {

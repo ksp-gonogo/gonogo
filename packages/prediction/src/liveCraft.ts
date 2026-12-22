@@ -32,6 +32,8 @@ interface LivePart {
   lit: boolean;
   /** True once the part's stage has thrown its fairing panels off. */
   jettisoned: boolean;
+  /** The part's mass with no resources in it, less any fairing panels thrown off, in tonnes. */
+  dryMass: number;
   amounts: number[];
   chute: ChuteState;
   /** When the part's parachute opens: the part's own, or the one the aero model names for it. Absent for a part with no parachute. */
@@ -132,13 +134,13 @@ const partMass = (l: LivePart) => {
   let held = 0;
   for (let i = 0; i < resources.length; i++)
     held += l.amounts[i] * resources[i].density;
-  return l.part.dryMass + held;
+  return l.dryMass + held;
 };
 
-const wetMassOf = (part: CraftPart) => {
+const wetMassOf = (l: LivePart) => {
   let held = 0;
-  for (const r of part.resources) held += r.maxAmount * r.density;
-  return part.dryMass + held;
+  for (const r of l.part.resources) held += r.maxAmount * r.density;
+  return l.dryMass + held;
 };
 
 /** One tank: the part it is in, and where it is in the part's list. */
@@ -259,6 +261,7 @@ export class LiveCraft {
         attached: true,
         lit: false,
         jettisoned: false,
+        dryMass: part.dryMass,
         amounts: part.resources.map((r) => r.amount),
         chute: "stowed" as ChuteState,
         spec: part.parachute ?? chutes?.get(part.id),
@@ -541,7 +544,7 @@ export class LiveCraft {
       const c = l.body.centre;
       masses.push(m);
       mass += m;
-      dryMass += l.part.dryMass;
+      dryMass += l.dryMass;
       mx += c[0] * m;
       my += c[1] * m;
       mz += c[2] * m;
@@ -800,7 +803,7 @@ export class LiveCraft {
   /** The craft's mass with every tank on it full, in tonnes. */
   wetMass(): number {
     let mass = 0;
-    for (const l of this.parts) if (l.attached) mass += wetMassOf(l.part);
+    for (const l of this.parts) if (l.attached) mass += wetMassOf(l);
     return mass;
   }
 
@@ -843,8 +846,8 @@ export class LiveCraft {
         stage: part.stage,
         decoupledIn: l.dropStage,
         mass: partMass(l),
-        dryMass: part.dryMass,
-        wetMass: wetMassOf(part),
+        dryMass: l.dryMass,
+        wetMass: wetMassOf(l),
         resources,
       };
       const e = part.engine;
@@ -1038,6 +1041,8 @@ export class LiveCraft {
       if (!l.attached || l.part.stage !== this.stage) continue;
       if (l.part.fairingPanels?.jettisonedByStage && !l.jettisoned) {
         l.jettisoned = true;
+        l.dryMass = Math.max(0, l.dryMass - l.part.fairingPanels.mass);
+        this.massKept = undefined;
         opened = true;
       }
       if (l.part.engine) {
