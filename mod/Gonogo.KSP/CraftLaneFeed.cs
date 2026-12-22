@@ -111,6 +111,8 @@ namespace Gonogo.KSP
             };
         }
 
+        private IMeasuredAirForces? AirForces() => _host != null ? CraftAirForces.Measuring(_host.Kernel) : null;
+
         private static bool Reports(Vessel vessel) => CraftLanePolicy.Current.Reports(vessel.vesselType.ToString());
 
         /* A read UT ahead of the clock belongs to a timeline a load abandoned, so it counts as due. */
@@ -138,7 +140,7 @@ namespace Gonogo.KSP
                 reads.Add(new CraftRead
                 {
                     Id = vessel.id.ToString(),
-                    Entry = policy.Filter(band, KspHost.BuildLaneVesselEntry(vessel, thrust, ut)),
+                    Entry = policy.Filter(band, KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces)),
                     SavedTanks = savedTanks,
                     OneWaySeconds = oneWay,
                     Journey = FleetCommsReader.ReadVesselJourney(vessel, config),

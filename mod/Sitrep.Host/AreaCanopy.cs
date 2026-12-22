@@ -49,6 +49,9 @@ namespace Sitrep.Host
         /// <summary>The height above the ground, in metres, below which one that opens by height may open; null for one that opens by pressure.</summary>
         public double? OpensBelow { get; set; }
 
+        /// <summary>Whether it opens as a streamer first wherever it is, its diameter growing evenly through each stage. A canopy that does not follows RealChute's rules: straight to full below the height it opens fully at, growing slowly and then fast.</summary>
+        public bool GrowsByDiameter { get; set; }
+
         /// <summary>The drag it gives now, in kN: zero while packed or once cut, null when it is open and its size could not be read.</summary>
         public double? ForceKn(double density, double speed)
         {
@@ -125,8 +128,13 @@ namespace Sitrep.Host
 
             // A canopy that is a streamer by the time it reaches the height it opens fully at climbs from there; one packed until then climbs from nothing, once the streamer's own opening has played.
             bool streamerFirst = mayOpenBelow > fullyBelow && height > fullyBelow;
-            opening = OpeningCanopy.Armed(streamerFirst
-                ? Ramp(part, full, opensBelow, 0.0, fullSeconds, 0.0)
+            if (streamerFirst)
+            {
+                opening = OpeningCanopy.Armed(Ramp(part, full, opensBelow, 0.0, fullSeconds, 0.0));
+                return true;
+            }
+            opening = OpeningCanopy.Armed(GrowsByDiameter
+                ? Ramp(part, full, opensBelow, partSeconds, fullSeconds, 0.0)
                 : Ramp(0.0, full, opensBelow, partSeconds, partSeconds + fullSeconds, 0.0));
             return true;
         }
@@ -184,7 +192,19 @@ namespace Sitrep.Host
             Ramp(from, to, double.PositiveInfinity, Math.Max(0.0, -into), seconds, seconds > 0.0 ? Math.Max(0.0, into) / seconds : 0.0);
 
         private CanopyReading Ramp(double from, double to, double opensBelow, double after, double seconds, double start) =>
-            new CanopyReading(from, to, opensBelow, null, after, seconds, start, rampShape: progress => Math.Exp((progress - 1.0) * seconds) * progress, cutAltitudeM: CutsBelow);
+            new CanopyReading(from, to, opensBelow, null, after, seconds, start, rampShape: GrowsByDiameter ? DiameterRamp(from, to) : progress => Math.Exp((progress - 1.0) * seconds) * progress, cutAltitudeM: CutsBelow);
+
+        /// <summary>The share of the way between two areas a canopy has grown while its diameter grows evenly between theirs.</summary>
+        private static Func<double, double> DiameterRamp(double from, double to)
+        {
+            double start = Math.Sqrt(from);
+            double gained = Math.Sqrt(to) - start;
+            return progress =>
+            {
+                double width = start + gained * progress;
+                return to > from ? (width * width - from) / (to - from) : progress;
+            };
+        }
 
         private double? PerPressure(double? area, double mass) =>
             mass > 0.0 ? DragCoefficient * area / (1000.0 * mass) : null;
