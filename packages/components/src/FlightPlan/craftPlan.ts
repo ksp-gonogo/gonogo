@@ -1,5 +1,9 @@
 import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
-import { KSP_EDITOR_FACILITY_NAMES, stillTrue } from "@ksp-gonogo/sitrep-sdk";
+import {
+  KSP_EDITOR_FACILITY_NAMES,
+  Situation,
+  stillTrue,
+} from "@ksp-gonogo/sitrep-sdk";
 import { useRef } from "react";
 import {
   craftId,
@@ -42,6 +46,21 @@ export function useCraftKey(): PlanCraft | undefined {
   return lastHeard.current === undefined
     ? undefined
     : { save, craft: lastHeard.current };
+}
+
+/**
+ * Whether the craft may already have launched: it is in flight and not known to
+ * stand on the pad or runway. A plan is chosen for a craft only while this is
+ * false, since one sent to a craft already flying fires the steps whose
+ * condition already holds.
+ */
+export function useMayHaveLaunched(): boolean {
+  const { scene } = useGameContext();
+  const situation = stillTrue(
+    useTelemetry("vessel.identity"),
+    undefined,
+  )?.situation;
+  return scene === "Flight" && situation !== Situation.PreLaunch;
 }
 
 /** The id of the plan applied to the craft, or `undefined` where none is, or where the applied one is not among the saved plans. */

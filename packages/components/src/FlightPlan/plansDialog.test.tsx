@@ -403,6 +403,47 @@ describe("the widget head", () => {
     await act(async () => {});
   });
 
+  it("offers no chooser in flight while the craft's situation has not been heard", async () => {
+    savePlan(planNamed("orbit", "Orbit", 2));
+    applyHere(EDITOR_CRAFT, "orbit");
+    const fixture = setupStreamFixture({ pinnedUt: 600, suspendFrames: true });
+    mount(fixture, "widget");
+    act(() => {
+      loadSave(fixture.emit);
+      fixture.emit("spaceCenter.scene", { scene: "Flight" });
+    });
+    expect(await screen.findByText("No flight plan")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Plans" })).toBeNull();
+    await act(async () => {});
+  });
+
+  it("closes the open pick list when the craft launches", async () => {
+    savePlan(planNamed("orbit", "Orbit", 2));
+    savePlan(planNamed("lander", "Lander", 3));
+    applyHere("v1", "orbit");
+    const fixture = setupStreamFixture({ pinnedUt: 600, suspendFrames: true });
+    mount(fixture, "widget");
+    const craft = (situation: Situation) =>
+      act(() =>
+        fixture.emit("vessel.identity", {
+          vesselId: "v1",
+          name: "Kerbal X",
+          vesselType: 0,
+          situation,
+          parentBodyIndex: KERBIN.index,
+        }),
+      );
+    act(() => {
+      loadSave(fixture.emit);
+      fixture.emit("spaceCenter.scene", { scene: "Flight" });
+    });
+    craft(Situation.PreLaunch);
+    await openPlans();
+    craft(Situation.Flying);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => {});
+  });
+
   it("chooses a saved plan for the craft in one action, with no unsent state", async () => {
     savePlan(planNamed("orbit", "Orbit", 2));
     savePlan(planNamed("lander", "Lander", 3));

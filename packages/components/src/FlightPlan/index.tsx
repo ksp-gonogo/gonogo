@@ -12,7 +12,7 @@ import {
   usePlanningRunCut,
   useTelemetry,
 } from "@ksp-gonogo/core";
-import { Situation, stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
+import { stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetryOverlayRouting } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   Cluster,
@@ -43,7 +43,7 @@ import {
 import "./section";
 import "./commsSection";
 import "./plannerNodes";
-import { useCraftKey, useCraftPlanId } from "./craftPlan";
+import { useCraftKey, useCraftPlanId, useMayHaveLaunched } from "./craftPlan";
 import { quantityOf } from "./inputs";
 import { nodeOf } from "./maneuver";
 import {
@@ -155,13 +155,10 @@ function FlightPlanTile({
     identity?.launchUt == null ? undefined : Number(identity.launchUt);
   const soonest = useSoonestUt();
   const craft = useCraftKey();
-  /* A craft in flight has launched unless the game says it stands on the pad or runway. */
-  const situation = identity?.situation;
-  const launched =
-    flying && situation !== undefined && situation !== Situation.PreLaunch;
-  /* A plan is chosen before launch only: sending one to a craft already flying would fire the steps whose condition already holds. */
   const nameId = useId();
-  const chooser = launched ? null : <PlanChooser describedBy={nameId} />;
+  const chooser = useMayHaveLaunched() ? null : (
+    <PlanChooser describedBy={nameId} />
+  );
   /* The prediction is flown for the plan applied to the craft, so only that plan's Transfer step has a burn from it. */
   const transferStep =
     plan && plan.id === applied

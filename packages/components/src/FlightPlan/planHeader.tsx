@@ -19,7 +19,7 @@ import {
   useModal,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useRef, useState } from "react";
-import { useCraftKey, useCraftPlanId } from "./craftPlan";
+import { useCraftKey, useCraftPlanId, useMayHaveLaunched } from "./craftPlan";
 import type { FlightPlan, PlanStep } from "./plan";
 import {
   applyPlan,
@@ -138,9 +138,9 @@ function DeletePlan({
 
 /**
  * The saved plans of the loaded save with a Use button on each, which puts the
- * plan on the craft in one action: in flight it goes to the craft, in the
- * editor it becomes the craft's plan. The plan on the craft is marked. Used by
- * {@link PlanChooser}.
+ * plan on the craft in one action: on the pad or runway it goes to the craft,
+ * in the editor it becomes the craft's plan. The plan on the craft is marked.
+ * It closes once the craft may have launched. Used by {@link PlanChooser}.
  */
 function PlanPicker({
   craft,
@@ -152,6 +152,10 @@ function PlanPicker({
   const plans = useFlightPlans();
   const onCraft = useCraftPlanId();
   const block = useFlightPlanChangeBlock();
+  const launched = useMayHaveLaunched();
+  useEffect(() => {
+    if (launched) onChosen();
+  }, [launched, onChosen]);
   const [filter, setFilter] = useState("");
   const box = useRef<HTMLDivElement>(null);
   /* The dialog gives first focus to its Close button as it mounts, so the field takes it on the next tick. */
