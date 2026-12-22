@@ -846,9 +846,16 @@ async function flyOnce(
   if (typeof geometry === "string")
     error =
       "the craft has no wheels to roll on, fore and aft of its centre of mass";
-  const axisA = roll ? roll.lateral : perpendicular(forward);
-  const axisB = cross(forward, axisA);
   const elevators = config.pitchControl === true;
+  /*
+   * Elevators turn a craft about the line across it. A launch from a pad holds
+   * its nose about any line square to it, which gives a craft with elevators on
+   * one side only less pitch than it has.
+   */
+  const across =
+    flying && elevators ? cross(forward, top) : perpendicular(forward);
+  const axisA = roll ? roll.lateral : across;
+  const axisB = cross(forward, axisA);
 
   const frameAt = (p: Vec3) => {
     const up = normalize(p);
