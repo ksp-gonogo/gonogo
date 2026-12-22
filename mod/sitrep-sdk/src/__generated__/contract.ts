@@ -10601,7 +10601,7 @@ export interface PlanUploadStep
 * that was active keeps the instant it became active, and every alarm of the
 * earlier plan that the new one does not list is removed. An upload with no
 * steps takes the plan off the craft. An upload of a revision lower than the
-* one the craft holds for the same plan is ignored.
+* last one the craft took is ignored, whichever plan either was of.
 *
 * @category Command arguments
 */
@@ -10616,7 +10616,7 @@ export interface PlanUploadArgs
 	vessel: string;
 	/** The plan's id. */
 	plan: string;
-	/** Counts up with each upload of the plan to this craft. */
+	/** Counts up with each upload to this craft, across every plan sent to it. */
 	revision: number;
 	/** The steps, in the order the craft works through them. */
 	steps: PlanUploadStep[];

@@ -357,7 +357,7 @@ channels:
       that was active keeps the instant it became active, and every alarm of the
       earlier plan that the new one does not list is removed. An upload with no
       steps takes the plan off the craft. An upload of a revision lower than the
-      one the craft holds for the same plan is ignored.
+      last one the craft took is ignored, whichever plan either was of.
     servers:
       - $ref: "#/servers/mod"
     x-sitrep-delayed: true
@@ -25703,7 +25703,7 @@ components:
         that was active keeps the instant it became active, and every alarm of the
         earlier plan that the new one does not list is removed. An upload with no
         steps takes the plan off the craft. An upload of a revision lower than the
-        one the craft holds for the same plan is ignored.
+        last one the craft took is ignored, whichever plan either was of.
       required:
         - save
         - vessel
@@ -25728,7 +25728,7 @@ components:
         revision:
           type: number
           x-sitrep-unit: count
-          description: Counts up with each upload of the plan to this craft.
+          description: Counts up with each upload to this craft, across every plan sent to it.
         steps:
           type: array
           items:

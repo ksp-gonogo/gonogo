@@ -266,8 +266,9 @@ export class ScetAlarmBridge {
    * because what the mod holds is the condition that was replaced.
    */
   private owed = new Map<string, number>();
-  /** Plan uploads refused for the moment they were sent in, by craft and plan, each with the earliest time worth sending it again. */
+  /** The revision of the last plan upload sent to each craft of each save. A refused one is only worth sending again while it is still the last. */
   private readonly uploadRevisions = new Map<string, number>();
+  /** Plan uploads refused for the moment they were sent in, by save and craft, each with the earliest time worth sending it again. */
   private readonly owedUploads = new Map<
     string,
     { args: PlanUploadArgs; at: number }
@@ -645,11 +646,13 @@ export class ScetAlarmBridge {
   /**
    * Sends a plan to the craft. It rides the signal delay and replaces the plan
    * the craft holds whole when it arrives; a lost upload is not sent again
-   * here, since the next change to the plan sends the whole of it, and one refused
-   * as the game changes vessel is sent again.
+   * here, since the next change to the plan sends the whole of it. One refused
+   * as the game changes vessel is sent again, unless a newer upload has gone to
+   * the same craft since: the craft holds one plan, and the older one would
+   * take the newer one's place.
    */
   upload(args: PlanUploadArgs): void {
-    const key = `${args.save}/${args.vessel}/${args.plan}`;
+    const key = `${args.save}/${args.vessel}`;
     this.owedUploads.delete(key);
     this.uploadRevisions.set(key, args.revision);
     const outcome = this.dispatch(SCET_PLAN_UPLOAD_COMMAND, args);

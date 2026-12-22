@@ -198,6 +198,13 @@ namespace Sitrep.Host.Alarms
 
         private double? _lastEvaluatedUt;
 
+        /// <summary>
+        /// The revision of the last plan upload each craft took. Kept beside the
+        /// alarms because an upload with no steps leaves none to carry it, and
+        /// forgotten with them, since a timeline gone back on never took it.
+        /// </summary>
+        private readonly Dictionary<string, int> _programRevisions = new Dictionary<string, int>(StringComparer.Ordinal);
+
         private string? _game;
 
         private string? _save;
@@ -425,9 +432,9 @@ namespace Sitrep.Host.Alarms
         /// step's activation when its leader is unchanged, as
         /// <see cref="Arm"/> does.</para>
         ///
-        /// <para>Returns false, changing nothing, for an upload older than the
-        /// revision of the same plan the craft holds; otherwise whether the
-        /// roster changed.</para>
+        /// <para>Returns false, changing nothing, for an upload of a lower revision
+        /// than the last one the craft took, whichever plan either was of;
+        /// otherwise whether the roster changed.</para>
         /// </summary>
         public bool ApplyProgram(PlanUploadArgs? args, string armedBy)
         {
@@ -440,11 +447,12 @@ namespace Sitrep.Host.Alarms
                 .Where(e => !string.IsNullOrEmpty(e.Alarm.Program)
                     && string.Equals(e.Alarm.Subject, args.Vessel, StringComparison.Ordinal))
                 .ToList();
-            if (held.Any(e => string.Equals(e.Alarm.Program, args.Plan, StringComparison.Ordinal)
-                && e.Alarm.ProgramRevision > args.Revision))
+            if (held.Any(e => e.Alarm.ProgramRevision > args.Revision)
+                || (_programRevisions.TryGetValue(args.Vessel, out var taken) && taken > args.Revision))
             {
                 return false;
             }
+            _programRevisions[args.Vessel] = args.Revision;
 
             var steps = (args.Steps ?? new List<PlanUploadStep>())
                 .Where(st => st != null && !string.IsNullOrEmpty(st.Id))
@@ -652,6 +660,7 @@ namespace Sitrep.Host.Alarms
         /// </summary>
         public bool Clear()
         {
+            _programRevisions.Clear();
             if (_entries.Count == 0)
             {
                 return false;

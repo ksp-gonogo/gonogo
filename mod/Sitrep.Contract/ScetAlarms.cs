@@ -940,7 +940,8 @@ public class PlanUploadStep
 /// the step that was active keeps the instant it became active, and every
 /// alarm of the earlier plan that the new one does not list is removed. An
 /// upload with no steps takes the plan off the craft. An upload of a revision
-/// lower than the one the craft holds for the same plan is ignored.</para>
+/// lower than the last one the craft took is ignored, whichever plan either
+/// was of.</para>
 /// </summary>
 /// <category>Command arguments</category>
 [SitrepContract]
@@ -962,7 +963,7 @@ public class PlanUploadArgs
     [SitrepUnit(Units.Id)]
     public string Plan { get; set; } = "";
 
-    /// <summary>Counts up with each upload of the plan to this craft.</summary>
+    /// <summary>Counts up with each upload to this craft, across every plan sent to it.</summary>
     [SitrepUnit(Units.Count)]
     public int Revision { get; set; }
 

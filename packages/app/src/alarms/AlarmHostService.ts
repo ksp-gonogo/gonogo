@@ -675,11 +675,11 @@ export class AlarmHostService {
     this.uploadPlan(scope, wanted);
   }
 
-  /** The last upload sent for each craft's plan, by `save/vessel/plan/apply`, so an unchanged plan is not sent again. */
-  private readonly uploads = new Map<
-    string,
-    { revision: number; sent: string }
-  >();
+  /** What the last upload of each craft's plan said, by `save/vessel/plan/apply`, so an unchanged plan is not sent again. */
+  private readonly uploads = new Map<string, string>();
+
+  /** The revision of the last upload sent, whichever plan it was of. The craft drops an upload older than one it has taken. */
+  private uploadRevision = 0;
 
   /**
    * Sends the craft the plan as one upload: every step in `wanted`, in order,
@@ -713,15 +713,14 @@ export class AlarmHostService {
     });
     const key = `${scope.save}/${scope.vessel}/${scope.plan}/${scope.apply ?? 0}`;
     const sent = JSON.stringify(steps);
-    const last = this.uploads.get(key);
-    if (last?.sent === sent) return;
-    const revision = (last?.revision ?? 0) + 1;
-    this.uploads.set(key, { revision, sent });
+    if (this.uploads.get(key) === sent) return;
+    this.uploads.set(key, sent);
+    this.uploadRevision += 1;
     this.scetBridge.upload({
       save: scope.save,
       vessel: `vessel:${scope.vessel}`,
       plan: scope.plan,
-      revision,
+      revision: this.uploadRevision,
       steps,
     });
   }

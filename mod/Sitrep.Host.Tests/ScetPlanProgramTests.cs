@@ -148,6 +148,39 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void An_upload_older_than_another_plan_the_craft_holds_is_ignored()
+        {
+            var roster = new ScetAlarmRoster();
+            var newer = Upload(2, Above("orbit", 70_000, group: 2));
+            newer.Plan = "q";
+            roster.ApplyProgram(newer, "main");
+
+            Assert.False(roster.ApplyProgram(Upload(1, Above("launch", 1000, group: 1)), "main"));
+            Assert.Equal("orbit", Assert.Single(roster.Snapshot()).Id);
+        }
+
+        [Fact]
+        public void An_upload_older_than_the_one_that_took_the_plan_off_is_ignored()
+        {
+            var roster = new ScetAlarmRoster();
+            roster.ApplyProgram(Upload(2), "main");
+
+            Assert.False(roster.ApplyProgram(Upload(1, Above("launch", 1000, group: 1)), "main"));
+            Assert.Empty(roster.Snapshot());
+        }
+
+        [Fact]
+        public void A_game_loaded_since_takes_any_revision()
+        {
+            var roster = new ScetAlarmRoster();
+            roster.ObserveGame("a/1");
+            roster.ApplyProgram(Upload(5, Above("launch", 1000)), "main");
+            roster.ObserveGame("a/2");
+
+            Assert.True(roster.ApplyProgram(Upload(1, Above("launch", 1000)), "main"));
+        }
+
+        [Fact]
         public void A_step_the_client_saw_end_is_not_armed_and_the_next_is_active_from_its_end()
         {
             var roster = new ScetAlarmRoster();

@@ -2201,6 +2201,30 @@ describe("SCET alarms", () => {
       expect(session.uploads()[1]).toEqual(session.uploads()[0]);
     });
 
+    it.each([
+      { when: "before the refusal is heard", heardFirst: false },
+      { when: "after the refusal is heard", heardFirst: true },
+    ])("never sends a refused plan again once a newer one is sent $when", async ({
+      heardFirst,
+    }) => {
+      const session = startSession(OWLT);
+      session.emitAt(UT_START);
+      session.refuseUploads(1);
+      const svc = service();
+      const on = { save: "career-a", vessel: VESSEL_ID, flight: UT_START };
+      svc.syncPlanAlarms({ ...on, plan: "p1" }, []);
+      if (heardFirst) await vi.advanceTimersByTimeAsync(1);
+      svc.syncPlanAlarms({ ...on, plan: "p2" }, []);
+      await step(session, UT_START + DT, UT_START + 6 * DT);
+      svc.dispose();
+
+      const sent = session.uploads();
+      expect(sent.map((u) => u.plan)).toEqual(["p1", "p2"]);
+      expect(Number(sent[1].revision)).toBeGreaterThan(
+        Number(sent[0].revision),
+      );
+    });
+
     it("re-arms the mod when only the actions are edited", async () => {
       const session = startSession(OWLT);
       session.emitAt(UT_START);
