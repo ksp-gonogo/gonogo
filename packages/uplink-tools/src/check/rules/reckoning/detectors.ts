@@ -1147,11 +1147,92 @@ export function reckoningDetectors(ts: TypeScript) {
     return out;
   }
 
+  /**
+   * R3's rule for an orbit carried on by hand: a mean anomaly with a product
+   * added to it that holds a difference of two times or a duration, as in
+   * `m0 + n * (ut - epoch)`, whether the product is written there or named
+   * first.
+   */
+  function anomalyStepFindings(
+    checker: ts.TypeChecker,
+    sf: ts.SourceFile,
+    file: string,
+  ): Finding[] {
+    if (moduleIdOf(file, "") === KEPLER_IMPLEMENTATION) return [];
+    const out: Finding[] = [];
+
+    const nameOf = (e: ts.Expression): string | undefined =>
+      ts.isIdentifier(e)
+        ? e.text
+        : ts.isPropertyAccessExpression(e)
+          ? e.name.text
+          : undefined;
+
+    const isMeanAnomaly = (expr: ts.Expression): boolean =>
+      /meanAnomaly/i.test(nameOf(strip(expr)) ?? "");
+
+    /** What a name was declared as, so a step named on one line and added on the next is still seen. */
+    const resolved = (expr: ts.Expression): ts.Expression => {
+      const e = strip(expr);
+      if (!ts.isIdentifier(e)) return e;
+      const declared = checker.getSymbolAtLocation(e)?.valueDeclaration;
+      return declared &&
+        ts.isVariableDeclaration(declared) &&
+        declared.initializer
+        ? strip(declared.initializer)
+        : e;
+    };
+
+    const isSpan = (expr: ts.Expression): boolean => {
+      const e = resolved(expr);
+      if (DURATION_NAME.test(nameOf(strip(expr)) ?? "")) return true;
+      return (
+        ts.isBinaryExpression(e) &&
+        e.operatorToken.kind === ts.SyntaxKind.MinusToken
+      );
+    };
+
+    const isStep = (expr: ts.Expression): boolean => {
+      const e = resolved(expr);
+      if (
+        !ts.isBinaryExpression(e) ||
+        e.operatorToken.kind !== ts.SyntaxKind.AsteriskToken
+      ) {
+        return false;
+      }
+      return (
+        isSpan(e.left) || isSpan(e.right) || isStep(e.left) || isStep(e.right)
+      );
+    };
+
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isBinaryExpression(node) &&
+        (node.operatorToken.kind === ts.SyntaxKind.PlusToken ||
+          node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken) &&
+        ((isMeanAnomaly(node.left) && isStep(node.right)) ||
+          (isMeanAnomaly(node.right) && isStep(node.left)))
+      ) {
+        out.push({
+          detector: "R3",
+          file,
+          symbol: symbolOf(node),
+          line: lineOf(node),
+          what: "steps an orbit's mean anomaly to another time",
+        });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return out;
+  }
+
   return {
     callFindings,
     arithmeticFindings,
     unlistedForwardExports,
     keplerSolverFindings,
+    anomalyStepFindings,
     symbolOf,
   };
 }

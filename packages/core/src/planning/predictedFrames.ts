@@ -59,8 +59,17 @@ const PARTS_EVERY = 5;
 const COAST_PARTS_EVERY = 60;
 /** Most samples a flight is sent whole with; a longer one has its coasts in vacuum sent this many times at most. */
 const COAST_FRAMES = 4_000;
+/** The furthest a coast turns about its body between two sendings, in radians, through its first turn. Later turns follow the same ring, so they are sent as thinly as the run's length makes them. */
+const FIRST_TURN_STEP = Math.PI / 9;
 /** Most characters of `vessel.parts` frames a flight is sent with, whatever its length and however many parts the craft has. A stage firing, and an engine or a parachute changing state, are sent on top of it. */
 const PARTS_CHARS = 6_000_000;
+
+/** The angle at the body's centre between two places about it, in radians. */
+function angleBetween(a: readonly number[], b: readonly number[]): number {
+  const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cos = dot / (Math.hypot(...a) * Math.hypot(...b));
+  return Math.acos(Math.min(1, Math.max(-1, cos)));
+}
 
 /*
  * The model flies the craft around one body with no other pulling on it, so
@@ -574,7 +583,8 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
    * closer than its length over that count, so a run that waits for days is
    * not tens of thousands of frames, all of which the screen builds and
    * holds. Every other sample is still sent: a burn, the air, a stage, a
-   * change of situation or body, an event and the flight's last moment. The
+   * change of situation or body, an event and the flight's last moment. So is
+   * enough of each coast's first turn to draw the orbit it is on. The
    * Timeline's marks and the planning resources come from the run, not from
    * these frames.
    */
@@ -602,6 +612,9 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
   let eventsSeen = 0;
   let stagesSeen = 0;
   let framedAt = Number.NEGATIVE_INFINITY;
+  let previous: (typeof run.samples)[number] | undefined;
+  let coastTurned = 0;
+  let turnedSinceFramed = 0;
   let last: string | undefined;
   /* A flying craft that starts on the pad is still before launch until the run moves it, which a plan with no launch never does. */
   let waiting = flying?.situation === Situation.PreLaunch;
@@ -643,7 +656,18 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
       stages === stagesSeen &&
       !marked;
     stagesSeen = stages;
-    const thinned = coasting && s.t - framedAt < coastEvery;
+    const turned =
+      coasting && previous
+        ? angleBetween(previous.state.position, s.state.position)
+        : 0;
+    previous = s;
+    coastTurned = coasting ? coastTurned + turned : 0;
+    turnedSinceFramed += turned;
+    /* Counted from the last sending, so the one that completes the turn is sent too. */
+    const firstTurnDue =
+      coastTurned - turnedSinceFramed < 2 * Math.PI &&
+      turnedSinceFramed >= FIRST_TURN_STEP;
+    const thinned = coasting && !firstTurnDue && s.t - framedAt < coastEvery;
     if (s.t > 0 && !thinned)
       partsNow(
         s,
@@ -664,6 +688,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     }
     if (thinned) continue;
     framedAt = s.t;
+    turnedSinceFramed = 0;
     const flown = instantOfSample(s, {
       ut: baseUt + s.t,
       ...(bodyIndex === null ? {} : { bodyIndex }),

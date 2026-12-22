@@ -24,6 +24,7 @@ export { LEDGER_KINDS, type LedgerKind };
  */
 
 const {
+  anomalyStepFindings,
   arithmeticFindings,
   callFindings,
   keplerSolverFindings,
@@ -230,6 +231,7 @@ export function scanProgram(
       ...callFindings(checker, sf, file, repoRoot, LOCAL_PRIMITIVES),
       ...arithmeticFindings(checker, sf, file),
       ...keplerSolverFindings(sf, file),
+      ...anomalyStepFindings(checker, sf, file),
     );
   }
   return { ...scan, resolvedCalls };

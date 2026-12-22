@@ -230,6 +230,7 @@ export function reckoningFindings(
       ...detectors.callFindings(checker, sf, file, root),
       ...detectors.arithmeticFindings(checker, sf, file),
       ...detectors.keplerSolverFindings(sf, file),
+      ...detectors.anomalyStepFindings(checker, sf, file),
     );
   }
   return { findings, read: own.length, engine: engine.size };

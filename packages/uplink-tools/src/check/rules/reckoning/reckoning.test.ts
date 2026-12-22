@@ -38,6 +38,8 @@ export function useAhead() { return useOrbitSolveAt(null, undefined, null); }`,
   "src/tone.ts": `export function netTone(netRate: number): "caution" | "nominal" { return netRate < 0 ? "caution" : "nominal"; }`,
   "src/oxygen.ts": `export function oxygenTone(fraction: number): "caution" | "nominal" { return fraction < 0.15 ? "caution" : "nominal"; }`,
   "src/countdown.ts": `export function countdown(eventUt: number, nowUt: number) { return eventUt - nowUt; }`,
+  "src/phase.ts": `export function phaseAt(orbit: { meanAnomalyAtEpoch: number; epoch: number }, n: number, ut: number) { return orbit.meanAnomalyAtEpoch + n * (ut - orbit.epoch); }`,
+  "src/anomaly.ts": `export function untilAnomaly(target: number, meanAnomaly: number, n: number) { return (target - meanAnomaly) / n; }`,
   "src/model/register.ts": `import { registerPredictionModel } from "@ksp-gonogo/sitrep-sdk";
 import { step } from "./maths";
 import { Gauge } from "./Gauge";
@@ -90,6 +92,7 @@ describe("reckoning/prediction-only", () => {
         "R4 src/empty.ts timeLeft",
         "R1 src/reckoner.ts <module>",
         "R3 src/orbit.ts useAhead",
+        "R3 src/phase.ts phaseAt",
         "R5 src/tone.ts netTone",
         "R4 src/model/Gauge.tsx Gauge",
         "R4 src/model/panel.ts panel",

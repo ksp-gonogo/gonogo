@@ -1,3 +1,4 @@
+import { readBetween } from "@ksp-gonogo/prediction";
 import { backToMain, SLICE_MS } from "@ksp-gonogo/sitrep-client";
 import { isValue, value } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -75,30 +76,43 @@ interface OrbitElements {
 const STEPS_PER_PERIOD = 64;
 const MOST_BETWEEN = 256;
 
-/** The same conic, stated at `ut`, which the sdk then places there. */
-function advanced(e: OrbitElements, ut: number): OrbitElements {
-  const n = Math.sqrt(e.mu / Math.abs(e.sma) ** 3);
-  return {
-    ...e,
-    epoch: ut,
-    meanAnomalyAtEpoch: e.meanAnomalyAtEpoch + n * (ut - e.epoch),
-  };
+/** Two moments further apart than this, in radians about their body, are left with a gap between them: the run does not say what path lies there. */
+const FURTHEST_TURN = Math.PI / 3;
+
+interface Moment {
+  body: RunBody;
+  epoch: number;
+  elements: OrbitElements;
+  state: NonNullable<ReturnType<typeof stateAtEpoch>>;
 }
 
-/** The instants after a moment, up to and including `until`, at which its conic is drawn, spaced a fraction of its period apart. */
-function timesBetween(
-  moment: { elements: OrbitElements; epoch: number },
-  until: number,
-): number[] {
-  const { sma, mu } = moment.elements;
-  const n = Math.sqrt(mu / Math.abs(sma) ** 3);
-  if (!Number.isFinite(n) || n <= 0) return [];
-  const step = (2 * Math.PI) / n / STEPS_PER_PERIOD;
-  const span = until - moment.epoch;
-  const count = Math.min(MOST_BETWEEN, Math.ceil(span / step) - 1);
+/** The angle at the body's centre between two moments about it. */
+function turnBetween(from: Moment, to: Moment): number {
+  const [a, b] = [from.state.pos, to.state.pos];
+  const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cos = dot / (Math.hypot(...a) * Math.hypot(...b));
+  return Math.acos(Math.min(1, Math.max(-1, cos)));
+}
+
+/**
+ * The instants between two moments about one body at which the path is drawn,
+ * spaced a fraction of the orbit's period apart, or null where the moments are
+ * too far apart for a curve through them to be the path.
+ */
+function timesBetween(from: Moment, to: Moment): number[] | null {
+  const { sma, ecc, mu } = from.elements;
+  const period = 2 * Math.PI * Math.sqrt(Math.abs(sma) ** 3 / mu);
+  const span = to.epoch - from.epoch;
+  if (!(period > 0) || !(span > 0)) return [];
+  if (ecc < 1 && span > period / 2) return null;
+  if (turnBetween(from, to) > FURTHEST_TURN) return null;
+  const count = Math.min(
+    MOST_BETWEEN,
+    Math.ceil((span / period) * STEPS_PER_PERIOD) - 1,
+  );
   return Array.from(
-    { length: Math.max(0, count) + 1 },
-    (_, k) => moment.epoch + (span * (k + 1)) / (Math.max(0, count) + 1),
+    { length: Math.max(0, count) },
+    (_, k) => from.epoch + (span * (k + 1)) / (count + 1),
   );
 }
 
@@ -116,12 +130,14 @@ function crossingBetween(
 /**
  * The path a Planning run flies, as the arcs and sphere-of-influence crossings
  * System View draws about its frame body, in metres from that body's centre.
- * Each moment of the run is a conic about one body at its own epoch; the
- * craft's place at that epoch is placed against the frame body where the
- * catalogue has the conic's body at that instant, and a run of moments about
- * one body is one arc. Where the body changes, a crossing is marked at the
- * first place about the new one. A moment whose body has no place in the frame
- * is left out.
+ * Each moment of the run states the craft's place and speed about one body at
+ * its own epoch. The place is set against the frame body where the catalogue
+ * has the moment's body at that instant, and a run of moments about one body is
+ * one arc, curved through the places and speeds the run holds. Moments too far
+ * apart to say what path lies between them end one arc and start another, so a
+ * long wait is drawn as its first turn and not as lines across the orbit. Where the body
+ * changes, a crossing is marked at the first place about the new one. A moment
+ * whose body has no place in the frame is left out.
  */
 export function plannedRunChain(
   samples: readonly { payload: unknown }[],
@@ -147,11 +163,7 @@ export function* plannedRunSteps(
   bodyAt: (index: number) => RunBody | undefined,
   offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
 ): Generator<void, PatchChain | null> {
-  const moments: {
-    body: RunBody;
-    elements: OrbitElements;
-    epoch: number;
-  }[] = [];
+  const moments: Moment[] = [];
   for (const { payload } of samples) {
     const index = field(payload, "referenceBodyIndex", "1");
     const body = index === undefined ? undefined : bodyAt(index);
@@ -173,55 +185,82 @@ export function* plannedRunSteps(
       mu === undefined
     )
       continue;
-    moments.push({
-      body,
+    const elements = {
+      sma,
+      ecc,
+      inc,
+      lan,
+      argPe,
+      meanAnomalyAtEpoch,
       epoch,
-      elements: { sma, ecc, inc, lan, argPe, meanAnomalyAtEpoch, epoch, mu },
-    });
+      mu,
+    };
+    const state = stateAtEpoch(elements);
+    if (state !== null) moments.push({ body, epoch, elements, state });
   }
 
   const groups: { body: RunBody; points: PatchChainPoint[]; ut: number[] }[] =
     [];
   const place = (
     body: RunBody,
-    elements: OrbitElements,
+    position: readonly [number, number, number],
     ut: number,
   ): PatchChainPoint | null => {
-    const state = stateAtEpoch(elements);
-    if (state === null) return null;
     const origin = sameBody(body.name, frameBodyName)
       ? { x: 0, y: 0, z: 0 }
       : offsetAt(body.name, ut);
     if (origin === null) return null;
     return {
-      x: state.pos[0] + origin.x,
-      y: state.pos[1] + origin.y,
-      z: state.pos[2] + origin.z,
+      x: position[0] + origin.x,
+      y: position[1] + origin.y,
+      z: position[2] + origin.z,
     };
   };
+  let gap = false;
   for (let i = 0; i < moments.length; i++) {
     yield;
-    const moment = moments[i] as (typeof moments)[number];
-    const point = place(moment.body, moment.elements, moment.epoch);
+    const moment = moments[i] as Moment;
+    const point = place(moment.body, moment.state.pos, moment.epoch);
     if (point === null) continue;
     const last = groups[groups.length - 1];
     const group =
-      last && sameBody(last.body.name, moment.body.name)
+      last && !gap && sameBody(last.body.name, moment.body.name)
         ? last
         : groups[groups.push({ body: moment.body, points: [], ut: [] }) - 1];
+    gap = false;
     if (group === undefined) continue;
     group.points.push(point);
     group.ut.push(moment.epoch);
-    /* A coast is recorded thinly, so the moments are drawn joined along the conic the earlier one is on. */
     const next = moments[i + 1];
     if (next === undefined || next.epoch <= moment.epoch) continue;
-    const times = timesBetween(moment, next.epoch);
-    /* The next moment about the same body draws its own place at `next.epoch`. */
-    if (sameBody(next.body.name, moment.body.name)) times.pop();
+    if (!sameBody(next.body.name, moment.body.name)) {
+      /* The run enters the next body's sphere of influence at the next moment, so this leg ends there. */
+      const entry = place(next.body, next.state.pos, next.epoch);
+      if (entry !== null) {
+        group.points.push(entry);
+        group.ut.push(next.epoch);
+      }
+      continue;
+    }
+    /* A coast is recorded thinly, so the path between two moments is read from the places and speeds the run holds at both. */
+    const times = timesBetween(moment, next);
+    if (times === null) {
+      gap = true;
+      continue;
+    }
+    if (times.length === 0) continue;
+    const between = readBetween(
+      [moment, next].map(({ epoch, state }) => ({
+        ut: epoch,
+        position: state.pos,
+        velocity: state.vel,
+      })),
+    );
     for (const ut of times) {
-      const between = place(moment.body, advanced(moment.elements, ut), ut);
-      if (between === null) continue;
-      group.points.push(between);
+      const read = between(ut);
+      const drawn = read && place(moment.body, read.position, ut);
+      if (!drawn) continue;
+      group.points.push(drawn);
       group.ut.push(ut);
     }
   }
@@ -232,13 +271,20 @@ export function* plannedRunSteps(
   groups.forEach((group, patchIndex) => {
     const before = groups[patchIndex - 1];
     const crossing = before ? crossingBetween(before.body, group.body) : null;
-    arcs.push({
-      patchIndex,
-      referenceBody: group.body.name,
-      isCurrent: false,
-      points: thinned(group.points),
-      startCrossing: crossing?.kind ?? null,
-    });
+    /* One moment with a gap on either side draws nothing, unless it is where the craft enters or leaves a body's leg. */
+    const alone =
+      group.points.length === 1 &&
+      [before, groups[patchIndex + 1]].some(
+        (g) => g && sameBody(g.body.name, group.body.name),
+      );
+    if (!alone)
+      arcs.push({
+        patchIndex,
+        referenceBody: group.body.name,
+        isCurrent: false,
+        points: thinned(group.points),
+        startCrossing: crossing?.kind ?? null,
+      });
     const first = group.points[0];
     if (crossing && first)
       crossings.push({

@@ -698,6 +698,66 @@ describe("a long coast as Topic frames", () => {
     expect(at(partsAfter[0]) - staged.t).toBeLessThan(0.6);
   }, 120_000);
 
+  it("sends the first turn of a coast closely enough to draw it, however long the run", async () => {
+    const { craft, parts, physics, launch, body } =
+      editorReadings("editor-two-stage");
+    const plan: PlanStep[] = [
+      ...steps,
+      { id: "wait", kind: "wait", inputs: { duration: value("s", 86_400) } },
+    ];
+    const made = predictionInput(craft, parts, physics, launch, body, plan);
+    if (typeof made === "string") throw new Error(made);
+    const prediction = await predict(
+      { ...toTheMun(made), system: placedSystem() },
+      { paths: keplerSource, batches: 0 },
+    );
+    if (!prediction) throw new Error("cancelled");
+    const flown = prediction.runs[prediction.centre];
+    const last = flown.samples[flown.samples.length - 1];
+    /* The same flight ending 200 days on, so its coasts are sent an orbit and more apart. */
+    const run = {
+      ...flown,
+      samples: [...flown.samples, { ...last, t: 200 * 86_400 }],
+    };
+    const sentAt = planningFrames({
+      baseUt: 1_000,
+      craft,
+      parts,
+      body: { name: "Kerbin", index: 1, atmosphereDepth: 70_000 },
+      run,
+      steps: plan,
+    })
+      .frames.map((f): Frame => JSON.parse(f))
+      .filter((f) => f.topic === "vessel.orbit")
+      .map((f) => f.meta.validAt - 1_000);
+    const lit = run.samples.filter((s) => s.propulsion.currentThrust > 0);
+    const burnout = lit[lit.length - 1].t;
+    const period = 2 * Math.PI * Math.sqrt(last.orbit.sma ** 3 / 3.5316e12);
+    const turn = sentAt
+      .filter((t) => t >= burnout && t <= burnout + 1.2 * period)
+      .slice(0, 20);
+    const placeAt = (t: number) => {
+      const s = run.samples.find((x) => Math.abs(x.t - t) < 1e-6);
+      if (!s) throw new Error(`nothing flown at ${t}`);
+      return s.state.position;
+    };
+    const turned = turn.slice(1).map((t, i) => {
+      const [a, b] = [placeAt(turn[i]), placeAt(t)];
+      const cos =
+        (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) /
+        (Math.hypot(...a) * Math.hypot(...b));
+      return (Math.acos(Math.min(1, cos)) * 180) / Math.PI;
+    });
+    expect(turned.length).toBeGreaterThan(8);
+    expect(Math.max(...turned)).toBeLessThan(40);
+    /* The turn is sent whole, so the ring drawn from it closes. */
+    expect(turned.reduce((sum, t) => sum + t, 0)).toBeGreaterThanOrEqual(360);
+    /* Later turns are the same ring, and stay as thin as the length of the run makes them. */
+    const later = sentAt.filter((t) => t > burnout + 2 * period && t <= last.t);
+    const thinnest = (200 * 86_400) / 4_000;
+    expect(later.length).toBeLessThanOrEqual(last.t / thinnest);
+  }, 60_000);
+
   it("sends every sample of a flight that ends in orbit within minutes", async () => {
     const { craft, parts, physics, launch, body } =
       editorReadings("editor-two-stage");

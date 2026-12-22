@@ -258,6 +258,16 @@
     },
     {
       "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/soi-exit.ts",
+      "symbol": "soiExitAfter",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "When an orbit leaves its body, used to bound the window asked of the propagation provider",
+      "pending": "shows no figure of its own; whether a bound on a provider ask is allowed awaits a ruling"
+    },
+    {
+      "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/state-at-epoch.ts",
       "symbol": "seedAtEpoch",
       "kind": "same-instant",
@@ -282,6 +292,16 @@
       "row": "H18",
       "subtask": "none",
       "note": "Solves another orbit at a chosen instant through the provider"
+    },
+    {
+      "detector": "R3",
+      "file": "mod/sitrep-sdk/src/spine/use-orbit-trajectory.ts",
+      "symbol": "phaseAtBucketStart",
+      "kind": "reckoning",
+      "row": "H41",
+      "subtask": "none",
+      "note": "Tells whether two statements of one orbit are the same path, so the provider is not asked twice",
+      "pending": "shows no figure of its own; whether a cache key may step an anomaly awaits a ruling"
     },
     {
       "detector": "R3",
@@ -453,6 +473,15 @@
       "row": "W33",
       "subtask": "S8",
       "note": "Rendezvous places both craft on their patches with a private Kepler solver"
+    },
+    {
+      "detector": "R3",
+      "file": "packages/components/src/Rendezvous/geometry/encounter.ts",
+      "symbol": "timeToPeriapsis",
+      "kind": "reckoning",
+      "row": "W33",
+      "subtask": "S8",
+      "note": "Rendezvous steps a patch's mean anomaly to say when periapsis is"
     },
     {
       "detector": "R3",
