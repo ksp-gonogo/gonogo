@@ -18,7 +18,6 @@ import {
 } from "./path-source";
 import { orbitalPeriod } from "./propagation";
 import { arcKey } from "./provider-arc";
-import { soiExitAfter } from "./soi-exit";
 import { seedAtEpoch } from "./state-at-epoch";
 import { useProcessor } from "./use-processor";
 
@@ -127,7 +126,48 @@ function keyOf(orbit: OrbitStatesInput): string | null {
   return arcKey(buildElements(orbit), orbit.referenceBodyIndex);
 }
 
-function stateIn(answered: Answered, ut: number): HermiteState | null {
+/** The radius of the sphere of influence `orbit` is flown in, or null where its body states none. */
+function sphereOf(
+  orbit: OrbitStatesInput,
+  facts: CelestialFacts | undefined,
+): number | null {
+  return (
+    facts?.bodies.find((b) => b.index === orbit.referenceBodyIndex)?.soi ?? null
+  );
+}
+
+/** Whether a craft in `state` is past `soi` and moving away. One arriving can read just outside the edge, and is still coming in. */
+function isLeaving(state: HermiteState, soi: number | null): boolean {
+  if (soi === null) return false;
+  const [x, y, z] = state.position;
+  const [vx, vy, vz] = state.velocity;
+  return Math.hypot(x, y, z) > soi && x * vx + y * vy + z * vz > 0;
+}
+
+/** Whether the provider's path has taken the craft out of its body's sphere by `ut`. */
+function hasLeft(
+  answered: Answered | null,
+  ut: number,
+  soi: number | null,
+): boolean {
+  return (
+    answered !== null &&
+    answered.states.some((s, i) => answered.uts[i] <= ut && isLeaving(s, soi))
+  );
+}
+
+/** The craft at `ut` on the path answered, or null outside it and once the path has left the sphere. */
+function stateIn(
+  answered: Answered,
+  ut: number,
+  soi: number | null,
+): HermiteState | null {
+  if (hasLeft(answered, ut, soi)) return null;
+  const state = readAt(answered, ut);
+  return state === null || isLeaving(state, soi) ? null : state;
+}
+
+function readAt(answered: Answered, ut: number): HermiteState | null {
   const { uts, states } = answered;
   if (uts.length < 2 || ut < uts[0] || ut > uts[uts.length - 1]) return null;
   let hi = 1;
@@ -158,9 +198,9 @@ function heldBack(entry: Entry, ut: number): boolean {
 
 /**
  * How far past `from` to ask for: a quarter of a closed orbit's period, and
- * for an open one as far as its sphere of influence, each cut at the sphere's
- * edge and at the provider's stated horizon where those come first. Null where
- * nothing bounds it.
+ * for an open one the longest any open orbit can stay inside its body's
+ * sphere, each cut at the provider's stated horizon where that comes first.
+ * Null where nothing bounds it.
  */
 function askUntil(
   orbit: OrbitStatesInput,
@@ -169,22 +209,32 @@ function askUntil(
   soi: number | null,
 ): number | null {
   const period = orbitalPeriod(elements);
-  const exit = soi === null ? null : soiExitAfter(elements, soi, from);
   const horizon =
     orbit.horizon === undefined ? undefined : horizonUtOf(orbit.horizon);
   const until = Math.min(
-    period === null
-      ? Number.POSITIVE_INFINITY
-      : from + period * SHARE_OF_PERIOD,
-    exit ?? Number.POSITIVE_INFINITY,
+    from +
+      (period === null
+        ? longestOpenPassage(soi, elements.mu)
+        : period * SHARE_OF_PERIOD),
     horizon ?? Number.POSITIVE_INFINITY,
   );
   return Number.isFinite(until) && until > from ? until : null;
 }
 
 /**
+ * The longest an open orbit can take from one edge of a sphere of radius `soi`
+ * to the other. The slowest is the parabola whose low point is halfway out, and
+ * every faster orbit is through sooner.
+ */
+function longestOpenPassage(soi: number | null, mu: number): number {
+  return soi === null
+    ? Number.POSITIVE_INFINITY
+    : (4 / 3) * Math.sqrt((soi * soi * soi) / mu);
+}
+
+/**
  * Asks, in one call, for each orbit around `ut` that what is held does not
- * cover and no ask is out for. A batch holding a curve never asked before
+ * cover, whose craft has not left its body and no ask is out for. A batch holding a curve never asked before
  * waits out the least gap; a later stretch of a curve already asked does not.
  */
 function ensure(
@@ -193,13 +243,14 @@ function ensure(
   ut: number,
   facts: CelestialFacts | undefined,
 ): void {
-  const due = wanted.filter(({ key }) => {
+  const due = wanted.filter(({ orbit, key }) => {
     const entry = entries.get(key);
     return (
       entry === undefined ||
       (!entry.asking &&
         !covers(entry.answered, ut) &&
         !beforeEpoch(entry.answered, ut) &&
+        !hasLeft(entry.answered, ut, sphereOf(orbit, facts)) &&
         !heldBack(entry, ut))
     );
   });
@@ -225,10 +276,7 @@ function ensure(
     const seed = seedAtEpoch(elements);
     if (seed === null) continue;
     const from = Math.max(seed.ut, ut);
-    const soi =
-      facts?.bodies.find((b) => b.index === orbit.referenceBodyIndex)?.soi ??
-      null;
-    const until = askUntil(orbit, elements, from, soi);
+    const until = askUntil(orbit, elements, from, sphereOf(orbit, facts));
     if (until === null) continue;
     let entry = entries.get(key);
     if (entry === undefined) {
@@ -309,10 +357,10 @@ function ensure(
  * craft.
  *
  * Each orbit is asked from its elements' own epoch, a quarter of its period
- * ahead of `ut`, or for an open orbit as far as its body's sphere of
- * influence, cut where the sphere's edge or the provider's stated horizon
- * comes first; an open orbit about a body with no sphere and no horizon is not
- * asked. Asked again when `ut` leaves an answer or an orbit becomes another
+ * ahead of `ut`, or for an open orbit long enough to cross its body's sphere of
+ * influence, cut where the provider's stated horizon comes first; an open orbit
+ * about a body with no sphere and no horizon is not asked. A craft has no state
+ * from where the provider's path leaves the sphere. Asked again when `ut` leaves an answer or an orbit becomes another
  * curve. One table serves the page, so figures reading the same curve share
  * one ask. A craft the provider has not answered for has no state.
  *
@@ -349,10 +397,12 @@ export function useOrbitStates(
         const key = keyOf(orbit);
         const answered =
           key === null ? null : (entries.get(key)?.answered ?? null);
-        return answered === null ? null : stateIn(answered, at);
+        return answered === null
+          ? null
+          : stateIn(answered, at, sphereOf(orbit, catalogue));
       },
     }),
-    [seen],
+    [seen, catalogue],
   );
 }
 
@@ -370,7 +420,8 @@ export function orbitStateNow(
   const key = keyOf(orbit);
   if (key === null) return null;
   const answered = entries.get(key)?.answered ?? null;
-  const state = answered === null ? null : stateIn(answered, ut);
+  const state =
+    answered === null ? null : stateIn(answered, ut, sphereOf(orbit, facts));
   if (state !== null) return state;
   const source = getPathSource();
   if (source !== undefined) ensure(source, [{ orbit, key }], ut, facts);

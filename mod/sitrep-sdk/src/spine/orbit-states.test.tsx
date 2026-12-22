@@ -237,3 +237,121 @@ describe("useOrbitStates with a provider whose first state falls after the insta
     expect(seen[seen.length - 1].stateAt(craft, 100)).toBeNull();
   });
 });
+
+describe("useOrbitStates for a craft whose path leaves its body's sphere", () => {
+  /** Long enough for the bodies, and the sphere they state, to have arrived. */
+  const settled = () =>
+    act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    });
+
+  /** A provider that flies the craft straight out from 5000 km at `speed` from the instant asked. */
+  function straightOut(speed: number) {
+    const calls: CoastAsk[][] = [];
+    const source: PathSource = {
+      paths: (asks) => {
+        calls.push([...asks]);
+        return Promise.resolve(
+          asks.map((ask) => {
+            const from = ask.fromUt ?? ask.ut;
+            const step = (ask.toUt - from) / (ask.maxPoints - 1);
+            return {
+              kind: "analytic" as const,
+              centreBodyIndex: ask.bodyIndex,
+              states: Array.from({ length: ask.maxPoints }, (_, i) => ({
+                ut: from + step * i,
+                pos: [5_000_000 + speed * step * i, 0, 0] as const,
+                vel: [speed, 0, 0] as const,
+              })),
+            };
+          }),
+        );
+      },
+      bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+    };
+    return { calls, source, edgeUt: 100 + (KERBIN_SOI - 5_000_000) / speed };
+  }
+
+  /* The elements alone put this craft at the edge about 60 000 s on. */
+  it.each([
+    ["later", 1000, 311],
+    ["sooner", 2000, 312],
+  ])("has the craft up to the edge the provider flies it to, %s than its elements would", async (_when, speed, lan) => {
+    const { calls, source, edgeUt } = straightOut(speed);
+    const craft = orbit({ sma: -2_000_000, ecc: 1.5, lan });
+    const { seen } = mount([craft], source);
+    await settled();
+    expect(calls).toHaveLength(1);
+    const states = seen[seen.length - 1];
+    const before = states.stateAt(craft, edgeUt - 10);
+    expect(before?.position[0]).toBeCloseTo(KERBIN_SOI - 10 * speed, 0);
+    expect(states.stateAt(craft, edgeUt + 10)).toBeNull();
+    expect(states.stateAt(craft, edgeUt + 5000)).toBeNull();
+  });
+
+  it("has no state for a path that comes back inside the sphere it left", async () => {
+    const source: PathSource = {
+      paths: (asks) =>
+        Promise.resolve(
+          asks.map((ask) => ({
+            kind: "analytic" as const,
+            centreBodyIndex: ask.bodyIndex,
+            states: [
+              [0.5, 1000],
+              [0.9, 1000],
+              [1.1, 1000],
+              [0.9, -1000],
+              [0.5, -1000],
+            ].map(([share, speed], i) => ({
+              ut: 100 + i * 100,
+              pos: [KERBIN_SOI * share, 0, 0] as const,
+              vel: [speed, 0, 0] as const,
+            })),
+          })),
+        ),
+      bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+    };
+    const craft = orbit({ sma: 60_000_000, ecc: 0.8, lan: 313 });
+    const { seen } = mount([craft], source);
+    await settled();
+    const states = seen[seen.length - 1];
+    expect(states.stateAt(craft, 200)).not.toBeNull();
+    expect(states.stateAt(craft, 450)).toBeNull();
+  });
+
+  it("has the craft on its way in from the sphere's edge, where its first state rounds to just outside", async () => {
+    const source: PathSource = {
+      paths: (asks) =>
+        Promise.resolve(
+          asks.map((ask) => ({
+            kind: "analytic" as const,
+            centreBodyIndex: ask.bodyIndex,
+            states: [0, 100, 200].map((after) => ({
+              ut: 100 + after,
+              pos: [KERBIN_SOI + 1 - 1000 * after, 0, 0] as const,
+              vel: [-1000, 0, 0] as const,
+            })),
+          })),
+        ),
+      bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+    };
+    const craft = orbit({ sma: -2_000_000, ecc: 1.5, lan: 314 });
+    const { seen } = mount([craft], source);
+    await settled();
+    const states = seen[seen.length - 1];
+    expect(states.stateAt(craft, 100)).not.toBeNull();
+    expect(states.stateAt(craft, 150)).not.toBeNull();
+  });
+
+  it("does not ask again for a craft that has left", async () => {
+    const { calls, source, edgeUt } = straightOut(1000);
+    const craft = orbit({ sma: -2_000_000, ecc: 1.5, lan: 315 });
+    const first = mount([craft], source);
+    await settled();
+    expect(calls).toHaveLength(1);
+    first.unmount();
+    mount([craft], source, edgeUt * 100);
+    await settled();
+    expect(calls).toHaveLength(1);
+  });
+});
