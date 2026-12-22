@@ -821,33 +821,31 @@ jobs:
       label: ${{ fromJSON(needs.rc-plan.outputs.plan).version }}
     secrets: inherit
 
-  # Asks the Uplink docs to rebuild, so the site's root follows `latest` and
-  # its /rc/ follows `rc`. After move-tags, so the docs only ever see a complete
-  # set. The docs workflow resolves both dist-tags itself and its own nightly run
-  # is the safety net, so a refused dispatch warns and leaves the release green.
-  # A dry run moved no tag, so it dispatches nothing.
+  # Has the Uplink docs rebuild and waits for them, so the site's root follows
+  # `latest` and its /rc/ follows `rc`, and a release whose docs did not build or
+  # deploy is red. After move-tags, because the docs workflow resolves both
+  # dist-tags itself and must only ever see a complete set. A dry run moved no
+  # tag, so it starts nothing. Once the docs are fixed, re-running this job
+  # alone starts them again.
   docs-follow:
     needs: [move-tags]
     if: ${{ !cancelled() && !inputs.dry_run && needs.move-tags.result == 'success' }}
     runs-on: ubuntu-24.04
-    permissions: {}
+    # Longer than the script's own limit, which is the one that says which run was slow.
+    timeout-minutes: 150
+    permissions:
+      contents: read
     steps:
-      - name: Dispatch the Uplink docs build
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Rebuild the Uplink docs and wait for them
         env:
           GH_TOKEN: ${{ secrets.KSP_MANAGED_TOKEN }}
-        run: |
-          if error=$(gh workflow run pages.yml --repo ksp-gonogo/uplink-dev-docs --ref main 2>&1); then
-            echo "📚 Asked ksp-gonogo/uplink-dev-docs to rebuild." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::the Uplink docs dispatch was refused: $error"
-            {
-              echo "⚠️ The Uplink docs dispatch was refused:"
-              echo
-              echo '~~~'
-              echo "$error"
-              echo '~~~'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: node scripts/docs-follow.mjs --wait-minutes 120
 
   # The C# half of the Uplink surface, packed once and gated before anything
   # ships: the package gate, then the extraction probe building a real Uplink
