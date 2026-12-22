@@ -149,10 +149,9 @@ export interface AtmosphericFlightInput {
 /**
  * A descent fitted by {@link atmosphericAdmissibility}: the craft's height and
  * vertical speed at the latest observation, its vertical acceleration measured
- * over recent samples, and how far forward the fit may be used. Evaluate it
- * with {@link atmosphericAltitudeAt}. Useful for showing the operator a modelled
- * altitude between observations, as for a vessel in reentry. Returned by
- * {@link atmosphericAdmissibility}.
+ * over recent samples, and how far forward the fit may be used. Useful for
+ * showing the operator a modelled altitude between observations, as for a
+ * vessel in reentry. Returned by {@link atmosphericAdmissibility}.
  *
  * @category Reckoners
  */

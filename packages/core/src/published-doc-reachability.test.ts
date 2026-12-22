@@ -12,12 +12,14 @@ import { transformSync } from "esbuild";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
+  AUTHOR_SUBPATH_ENTRIES,
   CS_CAPABILITY_ELECTION_PATTERNS,
   CS_CAPABILITY_SEAM_DEBT,
   CS_PRIVATE_ASSEMBLIES,
   CS_QUALIFIER_PATTERNS,
   DOC_DEBT,
   GLOBAL_IDENTIFIERS,
+  HOST_ONLY_ENTRIES,
   PRIVATE_NPM_PACKAGES,
   PUBLISHED_PACKAGES,
   QUALIFY_WINDOW,
@@ -151,9 +153,15 @@ function statementName(st: ts.Statement): string | undefined {
  * both directions at once: under-collect and the gate manufactures findings,
  * over-collect and it masks the one it exists to catch.
  */
-function barrelExports(): Map<string, Set<string>> {
+function barrelExports(
+  packages: readonly {
+    name: string;
+    dir: string;
+    entries: readonly string[];
+  }[] = PUBLISHED_PACKAGES,
+): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
-  for (const pkg of PUBLISHED_PACKAGES) {
+  for (const pkg of packages) {
     const configPath = join(REPO_ROOT, pkg.dir, "tsconfig.json");
     const parsed = ts.getParsedCommandLineOfConfigFile(configPath, {}, {
       ...ts.sys,
@@ -525,6 +533,114 @@ function scanSource(
     }
   }
   return { publishedDocBlocks, referencesConsidered };
+}
+
+/** The symbol an import or re-export stands for. */
+function unalias(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol {
+  return symbol.flags & ts.SymbolFlags.Alias
+    ? checker.getAliasedSymbol(symbol)
+    : symbol;
+}
+
+/** Whether a declaration sits at the top of its file, which a member or a parameter does not. */
+function isTopLevel(node: ts.Declaration): boolean {
+  if (ts.isVariableDeclaration(node)) {
+    return ts.isSourceFile(node.parent.parent.parent);
+  }
+  return ts.isSourceFile(node.parent);
+}
+
+/** A member the reference site leaves out, so its doc links are never rendered. */
+function isPrivate(node: ts.Node): boolean {
+  if (!ts.isClassElement(node)) return false;
+  if (node.name && ts.isPrivateIdentifier(node.name)) return true;
+  return !!(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Private);
+}
+
+/**
+ * Every `{@link X}` in the doc of something exported from `entries` (or of one of
+ * its members) where X is a top-level symbol and no author-facing entry point
+ * exports that name. The reference site resolves a link by name, so a host
+ * shim answers for the implementation behind it.
+ *
+ * Only docs under `sources` are read.
+ */
+function unimportableLinks(
+  program: ts.Program,
+  entries: readonly string[],
+  sources: string,
+  importable: ReadonlySet<string>,
+): string[] {
+  const checker = program.getTypeChecker();
+  const found = new Set<string>();
+  const visit = (node: ts.Node) => {
+    if (isPrivate(node)) return;
+    for (const doc of ts.getJSDocCommentsAndTags(node).filter(ts.isJSDoc)) {
+      if (typeof doc.comment !== "object") continue;
+      for (const part of doc.comment) {
+        if (part.kind === ts.SyntaxKind.JSDocText || !part.name) continue;
+        let head: ts.EntityName | ts.JSDocMemberName = part.name;
+        while (!ts.isIdentifier(head)) head = head.left;
+        if (importable.has(head.text)) continue;
+        const symbol = checker.getSymbolAtLocation(head);
+        if (!symbol) continue;
+        const declared = unalias(checker, symbol).declarations?.find(
+          isTopLevel,
+        );
+        if (!declared) continue;
+        if (declared.getSourceFile().fileName.includes("/typescript/lib/")) {
+          continue;
+        }
+        const file = node.getSourceFile().fileName;
+        found.add(`${file.replace(`${REPO_ROOT}/`, "")}: {@link ${head.text}}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  for (const entry of entries) {
+    const sf = program.getSourceFile(entry);
+    const module_ = sf && checker.getSymbolAtLocation(sf);
+    if (!module_) continue;
+    for (const ex of checker.getExportsOfModule(module_)) {
+      for (const declaration of unalias(checker, ex).declarations ?? []) {
+        const from = declaration.getSourceFile().fileName;
+        if (!from.startsWith(sources) || from.includes("/dist/")) continue;
+        visit(
+          ts.isVariableDeclaration(declaration)
+            ? declaration.parent.parent
+            : declaration,
+        );
+      }
+    }
+  }
+  return [...found].sort();
+}
+
+/** The entry points of each published package that an Uplink writes against. */
+function authorPrograms() {
+  return PUBLISHED_PACKAGES.map((pkg) => {
+    const entries = [
+      ...pkg.entries.filter((e) => !HOST_ONLY_ENTRIES.includes(e)),
+      ...(AUTHOR_SUBPATH_ENTRIES[pkg.name] ?? []),
+    ]
+      .map((e) => join(REPO_ROOT, pkg.dir, e))
+      .filter((f) => existsSync(f));
+    const parsed = ts.getParsedCommandLineOfConfigFile(
+      join(REPO_ROOT, pkg.dir, "tsconfig.json"),
+      {},
+      {
+        ...ts.sys,
+        onUnRecoverableConfigFileDiagnostic: (d) => {
+          throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+        },
+      } as ts.ParseConfigFileHost,
+    );
+    const program = ts.createProgram(entries, {
+      ...parsed?.options,
+      noEmit: true,
+    });
+    return { program, entries, sources: join(REPO_ROOT, pkg.dir, "src/") };
+  });
 }
 
 /** T1a/T1b/T2 and unqualified: the gated set. */
@@ -979,6 +1095,60 @@ describe("published doc reachability", () => {
         "to zero this is.",
       ].join("\n"),
     ).toEqual([]);
+  });
+
+  describe("a {@link} on an author-facing export", () => {
+    it("is seen when it names something no entry exports", () => {
+      const planted: Record<string, string> = {
+        "/planted/index.ts": 'export { shown } from "./impl";',
+        "/planted/impl.ts": [
+          "/** Evaluate it with {@link hidden}, as {@link shown} does. */",
+          "export function shown() {}",
+          "export function hidden() {}",
+        ].join("\n"),
+      };
+      const options: ts.CompilerOptions = { noLib: true, noEmit: true };
+      const host = ts.createCompilerHost(options);
+      host.fileExists = (f) => f in planted;
+      host.directoryExists = () => true;
+      host.readFile = (f) => planted[f];
+      host.getSourceFile = (f, target) =>
+        f in planted
+          ? ts.createSourceFile(f, planted[f], target, true)
+          : undefined;
+      const program = ts.createProgram(["/planted/index.ts"], options, host);
+      expect(
+        unimportableLinks(
+          program,
+          ["/planted/index.ts"],
+          "/planted/",
+          new Set(["shown"]),
+        ),
+      ).toEqual(["/planted/impl.ts: {@link hidden}"]);
+    });
+
+    it("names something an Uplink can import", () => {
+      const programs = authorPrograms();
+      const importable = new Set<string>();
+      for (const { program, entries } of programs) {
+        const checker = program.getTypeChecker();
+        for (const entry of entries) {
+          const sf = program.getSourceFile(entry);
+          const module_ = sf && checker.getSymbolAtLocation(sf);
+          if (!module_) continue;
+          for (const ex of checker.getExportsOfModule(module_)) {
+            importable.add(ex.getName());
+          }
+        }
+      }
+      expect(importable.size).toBeGreaterThan(1000);
+      expect(
+        programs.flatMap(({ program, entries, sources }) =>
+          unimportableLinks(program, entries, sources, importable),
+        ),
+        "Name it without {@link}, or export it from an entry point an Uplink writes against.",
+      ).toEqual([]);
+    });
   });
 
   describe("the debt lists only ever shrink", () => {

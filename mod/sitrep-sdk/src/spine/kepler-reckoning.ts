@@ -120,7 +120,7 @@ export interface ConicBodiesInput {
 /**
  * The fields of `vessel.propulsion` that say whether the engines are firing.
  * Useful for deciding whether a vessel's path can be predicted without
- * following a burn. Taken by {@link isUnderThrust} and the powered-flight
+ * following a burn. Taken by the orbit reckoner and the powered-flight
  * reckoner.
  *
  * @category Reckoners

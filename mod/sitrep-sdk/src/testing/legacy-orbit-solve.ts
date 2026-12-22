@@ -17,10 +17,10 @@ const finiteOrNull = (x: number): number | null =>
   Number.isFinite(x) ? x : null;
 
 /**
- * Solves `orbit` for `viewUt`, giving an {@link OrbitalSolve}. Useful for showing
- * the operator the vessel's or a target's position on its orbit at the instant on
- * screen. Used by the orbit hook, the maneuver planner and the maneuver trigger
- * services.
+ * Solves `orbit` for `viewUt`, giving its period, the anomaly, and the apsides
+ * with the times to them. Useful for showing the operator the vessel's or a
+ * target's position on its orbit at the instant on screen. Used by the orbit
+ * hook, the maneuver planner and the maneuver trigger services.
  *
  * `referenceBodyRadius` is the mean radius of the body the orbit is about,
  * already resolved by the caller: `undefined` where it cannot be resolved yet,

@@ -144,6 +144,30 @@ export const PUBLISHED_PACKAGES = [
 ] as const;
 
 /**
+ * Entry points that resolve at runtime for the app and for a test host, and are
+ * not written against by an Uplink: the reference site documents none of them.
+ * A `{@link}` on an author-facing export to a name only these carry renders as a
+ * link with nowhere to go, so it is checked against the other entry points.
+ */
+export const HOST_ONLY_ENTRIES: readonly string[] = [
+  "src/spine/index.ts",
+  "src/registry/index.ts",
+];
+
+/** Author-facing entry points that only the `{@link}` check needs to read. */
+export const AUTHOR_SUBPATH_ENTRIES: Readonly<
+  Record<string, readonly string[]>
+> = {
+  "@ksp-gonogo/sitrep-sdk": [
+    "src/frames/index.ts",
+    "src/maths/index.ts",
+    "src/uplink-externals.ts",
+    "src/uplink-load.ts",
+    "src/uplink-manifest.ts",
+  ],
+};
+
+/**
  * `private: true` workspace packages. An outside author cannot install one, so
  * a doc on the published surface naming one of their symbols is tier T2.
  *
