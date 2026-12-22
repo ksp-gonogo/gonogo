@@ -50,6 +50,10 @@ export type CoastAt = ((at: number) => State) & {
   readTo?: (t: number) => Promise<void>;
   /** Asks ahead for what `use` will read, from the provider's analytic outline of the coast. */
   foresee?: (use: (along: (at: number) => State) => unknown) => Promise<void>;
+  /** True once the provider has answered with a path it integrated, on which every body pulls. */
+  integrated?: () => boolean;
+  /** The run time the coast stops at, once it has been read to there. */
+  end?: () => number | undefined;
 };
 
 /**
@@ -72,12 +76,48 @@ export async function readThrough<T>(
   }
 }
 
+/** Seconds a closest approach is found to within. */
+const CLOSEST_WITHIN = 0.05;
+/** The share of the time to cover the distance left at the present speed that each step towards a closest approach takes, and the shortest step, in seconds. */
+const APPROACH_SHARE = 0.05;
+const APPROACH_STEP = 5;
+
 /**
- * When a craft coasting about `from` from state `s` at run time `t` first
- * enters `target`'s sphere of influence, looking no further than `within`
- * seconds ahead. The target orbits `from`.
+ * The state about the target at the closest approach that follows encounter
+ * `e`, with `about` the craft's state about the target at a run time.
+ * `undefined` where the craft is still closing at `until` or where the path ends.
  */
-export async function findEncounter(
+function closestAfter(
+  e: Encounter,
+  about: (at: number) => State | undefined,
+  until: number,
+  end: () => number | undefined,
+): Encounter | undefined {
+  let closing = e;
+  let passed: Encounter | undefined;
+  while (!passed || passed.t - closing.t > CLOSEST_WITHIN) {
+    const { pos, vel } = closing.state;
+    const at = passed
+      ? (closing.t + passed.t) / 2
+      : closing.t +
+        Math.max(APPROACH_STEP, (APPROACH_SHARE * length(pos)) / length(vel));
+    const state = at <= until ? about(at) : undefined;
+    if (!state || at > (end() ?? Number.POSITIVE_INFINITY)) return undefined;
+    if (dot(state.pos, state.vel) < 0) closing = { t: at, state };
+    else passed = { t: at, state };
+  }
+  return passed;
+}
+
+/**
+ * How a craft coasting about `from` from state `s` at run time `t` arrives at
+ * `target`, which orbits `from`, looking no further than `within` seconds
+ * ahead: a state about the target whose conic has the arrival's periapsis. On
+ * an analytic coast that is where it enters the target's sphere of influence.
+ * On one the provider integrated, the conic there is not the path flown, so it
+ * is the closest approach itself, read off the same coast.
+ */
+async function findArrival(
   system: SolarSystem,
   from: string,
   s: State,
@@ -90,14 +130,30 @@ export async function findEncounter(
   const mu = system.body(from)?.mu;
   if (!soi || !mu) return undefined;
   const craftAt = await coast(from, s, t, t + within, true);
-  return readThrough(craftAt, (along) =>
-    encounterOn(
+  return readThrough(craftAt, (along) => {
+    const e = encounterOn(
       { soi, state: (at) => system.stateAbout(target, at) },
       along,
       t,
       within,
-    ),
-  );
+    );
+    if (!e || !along.integrated?.()) return e;
+    return closestAfter(
+      e,
+      (at) => {
+        const body = system.stateAbout(target, at);
+        const craft = along(at);
+        return (
+          body && {
+            pos: sub(craft.pos, body.pos),
+            vel: sub(craft.vel, body.vel),
+          }
+        );
+      },
+      t + within,
+      () => along.end?.(),
+    );
+  });
 }
 
 /** A burn along the craft's path that sends it from its orbit to a body that orbits the same parent. */
@@ -247,7 +303,7 @@ export async function arrivalMiss(
 ): Promise<number | undefined> {
   const goal = system.body(target);
   if (!goal) return undefined;
-  const e = await findEncounter(system, from, s, t, target, within, coast);
+  const e = await findArrival(system, from, s, t, target, within, coast);
   const aimed = (goal.radius + wanted) * (clockwise ? -1 : 1);
   return e ? signedPeriapsis(e, goal.mu) - aimed : undefined;
 }
@@ -397,7 +453,7 @@ export async function arrivalMisses(
 ): Promise<{ across: number; out: number } | undefined> {
   const goal = system.body(target);
   if (!goal) return undefined;
-  const e = await findEncounter(system, from, s, t, target, within, coast);
+  const e = await findArrival(system, from, s, t, target, within, coast);
   if (!e) return undefined;
   const aim = aimOf(e.state, goal.mu);
   if (!aim) return undefined;

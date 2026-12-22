@@ -9,10 +9,10 @@ import {
   type PathSource,
 } from "@ksp-gonogo/sitrep-sdk";
 import type { SolarSystem, State } from "./conic";
-import type { Vec3 } from "./math";
+import { length, type Vec3 } from "./math";
 import type { PilotState } from "./providers";
-import { stateOnCoast } from "./suppliedCoast";
-import type { BurnWindow, SuppliedCoast } from "./types";
+import { closestOnCoast, stateOnCoast } from "./suppliedCoast";
+import type { Arrival, BurnWindow, SuppliedCoast } from "./types";
 
 export type {
   BodyAnswer,
@@ -90,12 +90,22 @@ export type PathedState = PilotState & {
     until: number,
     count: number,
   ) => Promise<FlownPath>;
+  /**
+   * The periapsis the craft falls to about the body it has entered, where the
+   * provider integrates its path: `"unknown"` where that path ends before it.
+   * Absent on an analytic path, whose periapsis is that of its conic.
+   */
+  approach?: Arrival | "unknown";
 };
 
 /** Thrown out of a search along a path the provider refused, with its words. */
 export class PathRefused extends Error {
   override name = "PathRefused";
 }
+
+/** The shortest stretch of path asked for in looking for a closest approach, in seconds, and the most stretches one is looked for along. */
+const APPROACH_STRETCH = 3_600;
+const APPROACH_STRETCHES = 64;
 
 /** Seconds of path a {@link PathReader} asks for at a time. */
 const READ_AHEAD = 3_600;
@@ -196,6 +206,7 @@ export class SteppedPath {
   readonly read: number[] = [];
   private readonly until: number;
   private readonly points: number;
+  private feelsEveryBody = false;
 
   constructor(
     private readonly start: PathStart,
@@ -207,6 +218,16 @@ export class SteppedPath {
     /* The span and the points are those PathReader asks the whole coast with, so the points are the same. */
     this.until = Math.max(until, start.t + READ_AHEAD);
     this.points = spaced(this.until - start.t);
+  }
+
+  /** True once the provider has answered with a path it integrated, on which every body pulls. */
+  get integrated(): boolean {
+    return this.feelsEveryBody;
+  }
+
+  /** The run time the path stops at, once it has been read to there. */
+  get end(): number | undefined {
+    return this.ended ? (this.states.at(-1)?.t ?? this.start.t) : undefined;
   }
 
   /** The state at run time `t`. Throws {@link Unread} where it needs points not asked for yet. */
@@ -328,6 +349,7 @@ export class SteppedPath {
     );
     for (const [n, answer] of answers.entries()) {
       if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+      this.feelsEveryBody = answer.path.integrated === true;
       const { first, last } = windows[n];
       if (answer.path.states.length !== last - first + 1) {
         this.scattered.clear();
@@ -371,6 +393,7 @@ export class SteppedPath {
       let whole = windows.length > 0;
       for (const [n, answer] of answers.entries()) {
         if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+        this.feelsEveryBody = answer.path.integrated === true;
         const { first, last } = windows[n];
         if (answer.path.states.length !== last - first + 1) whole = false;
         else
@@ -388,6 +411,7 @@ export class SteppedPath {
       const last = Math.max(FIRST_STRETCH, first * STRETCH_GROWTH) - 1;
       const answer = await ask(this.start, this.until, { first, last });
       if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+      this.feelsEveryBody = answer.path.integrated === true;
       const given = answer.path.states;
       const held = this.states.at(-1)?.t ?? -Infinity;
       this.states.push(...given.filter((p) => p.t > held));
@@ -566,6 +590,39 @@ export class FlightPaths {
   /** The same coast read about `centre`, the body it falls towards. */
   about(from: PathStart, until: number, centre: string): Promise<FlownPath> {
     return this.ask(from, until, centre, spaced(until - from.t));
+  }
+
+  /**
+   * Where a craft falling towards the body it is about comes closest to it on
+   * the provider's accurate path: `held` where that reaches far enough, and on
+   * from its end a stretch at a time where it does not. `undefined` where the
+   * path ends, or the provider refuses it, first.
+   */
+  async closest(
+    from: PathStart,
+    held?: SuppliedCoast,
+  ): Promise<{ t: number; radius: number; speed: number } | undefined> {
+    let start = from;
+    let path = held;
+    for (let n = 0; n < APPROACH_STRETCHES; n++) {
+      if (!path) {
+        /* Long stretches while the body is far off, and short ones near it, where the points must be close together. */
+        const stretch = Math.max(
+          APPROACH_STRETCH,
+          length(start.pos) / length(start.vel) / 2,
+        );
+        const answer = await this.coast(start, start.t + stretch);
+        if (answer.kind === "refused") return undefined;
+        path = answer.path;
+      }
+      const found = closestOnCoast(path, start.t);
+      if (found) return found;
+      const last = path.states.at(-1);
+      if (!last || last.t <= start.t) return undefined;
+      start = { t: last.t, body: from.body, pos: last.pos, vel: last.vel };
+      path = undefined;
+    }
+    return undefined;
   }
 
   /** The path through one burn's `windows`, to run time `until`. */

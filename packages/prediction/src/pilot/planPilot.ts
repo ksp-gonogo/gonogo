@@ -1555,6 +1555,8 @@ class PlanRun implements PilotRun, HearsTouchdown {
         const path = new SteppedPath(start, until, s as PathedState, analytic);
         const read = Object.assign((at: number) => path.at(at), {
           readTo: (to: number) => path.readTo(to),
+          integrated: () => path.integrated,
+          end: () => path.end,
         });
         if (analytic)
           return Object.assign(read, {
@@ -1884,18 +1886,26 @@ class PlanRun implements PilotRun, HearsTouchdown {
         this.beyond = { kind: "passing" };
         return this.onward(s);
       }
+      const { approach } = s as PathedState;
+      /* With no periapsis to go by, the craft coasts to the end of the provider's path. */
+      if (approach === "unknown") return { throttle: 0, holdFor: FOLLOW_LIMIT };
+      const toPeriapsis = approach ? approach.t - s.t : s.timeToPeriapsis;
       if (!this.capture && !this.land) {
         /* With nothing more to do at the target, the run ends as the craft passes its periapsis. */
-        if (s.timeToPeriapsis !== undefined && s.timeToPeriapsis > 1e-3)
-          return { throttle: 0, holdFor: s.timeToPeriapsis };
+        if (toPeriapsis !== undefined && toPeriapsis > 1e-3)
+          return { throttle: 0, holdFor: toPeriapsis };
         this.finished = true;
         return { throttle: 0 };
       }
-      const closest = periapsisRadius({ pos: s.position, vel: s.velocity }, mu);
+      const closest = approach
+        ? s.bodyRadius + approach.periapsis
+        : periapsisRadius({ pos: s.position, vel: s.velocity }, mu);
       const energy = (speed * speed) / 2 - mu / r;
-      const atPeriapsis = Math.sqrt(2 * energy + (2 * mu) / closest);
+      const atPeriapsis = approach
+        ? approach.speed
+        : Math.sqrt(2 * energy + (2 * mu) / closest);
       const dv = atPeriapsis - Math.sqrt(mu / closest);
-      const start = s.t + (s.timeToPeriapsis ?? 0) - burnTime(dv) / 2;
+      const start = s.t + (toPeriapsis ?? 0) - burnTime(dv) / 2;
       this.beyond = { kind: "capturing", start, burning: false };
       return this.onward(s);
     }

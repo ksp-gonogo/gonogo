@@ -112,7 +112,7 @@ import {
   scriptHoldAttitude,
   scriptInertia,
 } from "./steering";
-import { closestOnCoast, stateOnCoast } from "./suppliedCoast";
+import { stateOnCoast } from "./suppliedCoast";
 import { bodyThermalStats } from "./thermal";
 import { touchdownLimit } from "./touchdown";
 import type {
@@ -1411,6 +1411,8 @@ async function flyOnce(
   };
   /* The run time of the periapsis the craft is falling to on arriving at a body, until it passes it. */
   let periapsisDue: number | undefined;
+  /* The same periapsis where the provider integrates the path, for the pilot to go by. */
+  let approach: PathedState["approach"];
   let hold = newHold();
   let scriptHold = newScriptHold();
   let control: Vec3 = ZERO;
@@ -1531,6 +1533,7 @@ async function flyOnce(
       config,
       shape,
       periapsisDue,
+      approach,
     },
     ...{ departedAt, maxAngleOfAttack, outcome, error, dvCache },
     ...{
@@ -1595,7 +1598,8 @@ async function flyOnce(
       modelledTo,
       untilCondition,
     } = saved);
-    ({ config, shape, periapsisDue, departedAt, maxAngleOfAttack } = saved);
+    ({ config, shape, periapsisDue, approach } = saved);
+    ({ departedAt, maxAngleOfAttack } = saved);
     ({ outcome, error, dvCache, effects, run, thrusting } = saved);
     aims.clear();
     for (const [id, aim] of saved.aims) aims.set(id, aim);
@@ -2087,6 +2091,7 @@ async function flyOnce(
         askPath,
         askAnalytic,
         askOutline,
+        approach,
         t,
         body: body.name,
         bodyMu: body.mu,
@@ -3184,26 +3189,30 @@ async function flyOnce(
         }
         enter(entered);
         periapsisDue = undefined;
+        approach = undefined;
         const inward = system.body(entered)?.parent === left;
         encounters.push({
           t,
           kind: "encounter",
           text: inward ? `Enter ${entered} SOI` : `Leave ${left} SOI`,
         });
-        /* Where the craft comes closest to the body entered: on the provider's path when it rode one in, else on the conic. */
-        const closestApproach = ():
-          | { t: number; periapsis: number; speed: number }
-          | undefined => {
-          const onPath =
-            crossedInto && intoCoast && into?.feelsBody
-              ? closestOnCoast(intoCoast, t)
-              : undefined;
-          if (onPath)
-            return {
-              t: onPath.t,
-              periapsis: onPath.radius - body.radius,
-              speed: onPath.speed,
-            };
+        /* Where the craft comes closest to the body entered: on the provider's path where it integrates one, however far that has to be read, and on the conic where its answer is one. */
+        const closestApproach = async (): Promise<
+          Omit<Arrival, "body"> | undefined
+        > => {
+          if (supplied.integrated) {
+            const onPath = await flightPaths.closest(
+              { t, body: entered, pos, vel },
+              crossedInto && into?.feelsBody ? intoCoast : undefined,
+            );
+            return (
+              onPath && {
+                t: onPath.t,
+                periapsis: onPath.radius - body.radius,
+                speed: onPath.speed,
+              }
+            );
+          }
           const toPe = timeToPeriapsis({ pos, vel }, body.mu);
           if (toPe === undefined) return undefined;
           const closest = periapsisRadius({ pos, vel }, body.mu);
@@ -3214,11 +3223,13 @@ async function flyOnce(
             speed: Math.sqrt(2 * energy + (2 * body.mu) / closest),
           };
         };
-        const approach = inward ? closestApproach() : undefined;
-        if (approach) {
-          periapsisDue = approach.t;
-          arrival ??= { body: entered, ...approach };
+        const closest = inward ? await closestApproach() : undefined;
+        if (closest) {
+          periapsisDue = closest.t;
+          arrival ??= { body: entered, ...closest };
         }
+        if (inward && supplied.integrated)
+          approach = closest ? { body: entered, ...closest } : "unknown";
         /* The pilot looks again on the far side, and the moment is sampled. */
         nextAsk = t;
         nextSample = t;
