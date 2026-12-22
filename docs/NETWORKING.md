@@ -9,7 +9,7 @@ The **host** is the screen that started the game. It does not have to be the KSP
 
 ## Connecting the main screen to KSP
 
-If KSP runs on the same computer as gonogo, start the container with the README's command for KSP on this computer. KSP stops simulating when its window is minimised, so either keep it visible, set `SIMULATE_IN_BACKGROUND = True` in `settings.cfg` in the KSP install folder (with KSP closed), or use two computers.
+If KSP runs on the same computer as gonogo, start the container with the README's command for KSP on this computer. If data stops when KSP is backgrounded, turn on **Simulate In Background** in KSP's settings.
 
 If KSP is on a second computer, the run command needs that computer's address on your network. Find it there:
 

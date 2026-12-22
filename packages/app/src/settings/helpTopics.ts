@@ -47,10 +47,10 @@ const list = (...items: string[]): HelpBlock => ({ kind: "list", items });
 export const HELP_TOPICS: readonly HelpTopic[] = [
   {
     id: "mods",
-    title: "Which mod you need",
+    title: "Which mods you need",
     blocks: [
       text(
-        "Gonogo is built for KSP 1.12. One mod is required: the Gonogo mod.",
+        "Gonogo is built for KSP 1.12. Two mods are required: the Gonogo mod and Harmony 2. CKAN installs Harmony 2 for you.",
       ),
     ],
   },
@@ -65,12 +65,17 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
         "The easiest way to install the Gonogo mod is CKAN, a mod manager for KSP: install CKAN by following its own guide, then search it for Gonogo and install it.",
       ),
       text(
-        "If CKAN does not list it, download the Gonogo zip from the releases page, unzip it and copy the folders inside its GameData into your own GameData, so that Squad and Gonogo sit side by side. You never replace your GameData folder. To reinstall or update a mod, delete its folder first and copy the new one in, rather than copying over the old one.",
+        "If CKAN does not list it, download the Gonogo zip from the releases page, unzip it and copy the folders inside its GameData into your own GameData. Do the same with Harmony 2, from its own releases page, so that Squad, Gonogo and 000_Harmony sit side by side. You never replace your GameData folder. To reinstall or update a mod, delete its folder first and copy the new one in, rather than copying over the old one.",
       ),
       {
         kind: "link",
         label: "Gonogo releases page",
         href: `${SETUP_LINKS.source}/releases`,
+      },
+      {
+        kind: "link",
+        label: "Harmony 2 releases page",
+        href: "https://github.com/KSPModdingLibs/HarmonyKSP/releases",
       },
       text(
         "The mod listens on port 8090 on every network interface, with no password, and that port accepts commands that act on your game. Keep it to a network you trust and do not forward it to the internet.",

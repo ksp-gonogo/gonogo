@@ -107,7 +107,7 @@ export const CKAN_CORE_IDENTIFIER = "Gonogo";
 /** Typed into CKAN's search box, this lists every mod that depends on Gonogo: the Uplinks. */
 export const CKAN_UPLINK_FILTER = `dep:${CKAN_CORE_IDENTIFIER}`;
 
-const DOCS = "https://github.com/ksp-gonogo/gonogo/blob/staging/docs";
+const DOCS = "https://github.com/ksp-gonogo/gonogo/blob/main/docs";
 
 export const SETUP_LINKS = {
   docker: "https://docs.docker.com/get-started/get-docker/",

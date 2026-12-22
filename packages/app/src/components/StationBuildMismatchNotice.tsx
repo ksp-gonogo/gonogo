@@ -3,12 +3,12 @@ import { BannerPill } from "@ksp-gonogo/ui";
 import { IconButton } from "@ksp-gonogo/ui-kit";
 import { useEffect, useState } from "react";
 import styled from "styled-components";
+import { SETUP_LINKS } from "../firstRun/setupGuide";
 import type { PeerHostService } from "../peer/PeerHostService";
 import { VERSION } from "../version";
 
 /** How to move the main app to a newer build. */
-export const UPGRADE_URL =
-  "https://github.com/ksp-gonogo/gonogo/blob/main/README.md#updating";
+export const UPGRADE_URL = SETUP_LINKS.upgrading;
 
 type Host = Pick<PeerHostService, "onStationInfo" | "onPeerDisconnect">;
 

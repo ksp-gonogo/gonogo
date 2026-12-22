@@ -1,12 +1,12 @@
 # Reporting a problem
 
-Open a [bug report](https://github.com/ksp-gonogo/gonogo/issues/new?template=bug_report.yml). The form asks for the things below, and most of them take a minute to find. In the app, **Settings, Logs, Open a GitHub issue** opens the form with the versions, your Uplinks and the app's recent log already filled in.
+Open a [bug report](https://github.com/ksp-gonogo/gonogo/issues/new?template=bug_report.yml). The form asks for the things below, and most of them take a minute to find. In the app, **Settings, Diagnostics, Open a GitHub issue** opens the form with the versions, your Uplinks and the app's recent log already filled in.
 
 ## Find the versions
 
 In the app, open **Settings** and scroll to **About** at the bottom of the General tab:
 
-- **Gonogo** is the app version (on a station it reads **This station**, with **Main screen** under it)
+- **Gonogo** is the app version (on a station it reads **This station**, with **Host** under it)
 - **Mod** is the version of the Gonogo mod running in KSP
 - **Contract** is the version the app and the mod agree on
 

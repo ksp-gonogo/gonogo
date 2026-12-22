@@ -28,7 +28,7 @@ export const WIZARD_COPY = {
   "container.heading": "Start the app",
   "container.advance": "Friends on other networks",
   "container.instruction":
-    "In a terminal, start the Gonogo container, with the KSP computer's IP address in place of `<ksp-ip>`. Find the IP on the KSP computer: `ipconfig` on Windows (IPv4 Address), `ip addr show` on Linux, or System Settings, Network on macOS. The container serves this app and the relay that lets other screens join yours. You can change `{tag}` to a specific version if you want.",
+    "In a terminal, start the Gonogo container, with the KSP computer's IP address in place of <ksp-ip>. Find the IP on the KSP computer: ipconfig on Windows (IPv4 Address), ip addr show on Linux, or System Settings, Network on macOS. The container serves this app and the relay that lets other screens join yours. You can change {tag} to a specific version if you want.",
   "container.runCommandLabel": "run command",
   "container.powershellNote":
     "Written for PowerShell. If you're using Command Prompt, type ^ in place of the ` that ends each line.",
@@ -70,7 +70,7 @@ export const WIZARD_COPY = {
   "connect.instruction":
     "Start KSP with the Gonogo mod installed and wait for the main menu. If KSP runs on another computer, press Host address below and enter its IP address.",
   "connect.twoComputers":
-    "By default, KSP will not run when minimised. If that's an issue for you, check that settings.cfg in the KSP install folder has the line SIMULATE_IN_BACKGROUND = True, or keep the dashboard on a second screen or device.",
+    "If data stops when KSP is backgrounded, turn on Simulate In Background in KSP's settings.",
   "connect.confirm":
     'To confirm the mod started, run this in your KSP install folder. It prints a line beginning "[Gonogo] Started".',
   "connect.logCommandLabel": "mod log command",
@@ -122,9 +122,9 @@ export const WIZARD_COPY = {
   "uplinks.find.searchLabel": "CKAN search",
   "uplinks.row.version": "v{version}",
   "uplinks.row.contractMismatchOlder":
-    "Built for contract {declared}; this Gonogo uses {core}. It was made for an older Gonogo and needs its own update: update it in CKAN, using the search under Find Uplinks. Gonogo works without it, but its widgets and commands stay off until then.",
+    "Built for contract {declared}; this Gonogo uses {core}. It was made for an older Gonogo and needs its own update: update it in CKAN, using the search under Find Uplinks. Gonogo will not start until you update it or remove it from GameData.",
   "uplinks.row.contractMismatchNewer":
-    "Built for contract {declared}; this Gonogo uses {core}. It was made for a newer Gonogo, so update Gonogo itself: the mod in CKAN, and the app by the steps under Upgrading in the README. Gonogo works without it, but its widgets and commands stay off until then.",
+    "Built for contract {declared}; this Gonogo uses {core}. It was made for a newer Gonogo, so update Gonogo itself: the mod in CKAN, and the app by the steps under Upgrading in the README. Gonogo will not start until you update it or remove the Uplink from GameData.",
   "uplinks.row.loaded": "Client loaded",
   "uplinks.row.loading": "Client loading",
   "uplinks.row.quarantined": "Client quarantined",
@@ -155,9 +155,9 @@ export const WIZARD_COPY = {
     "The app's own log usually says why something is not working:",
   "health.logCommandLabel": "app log command",
   "health.hint.guides":
-    "Settings, Help, has more checks for the KSP side. For KSP on another computer, see the [networking guide](networking).",
+    "For the KSP side, see the [KSP setup guide](kspSetup). For KSP on another computer, see the [networking guide](networking).",
   "health.hint.uplinks":
-    "Gonogo will still function but some Uplinks need attention before they can work. Each listing comes from an Uplink.",
+    "Some Uplinks need attention. Gonogo will not start while an installed Uplink cannot load: update it or remove it from GameData. Each listing comes from an Uplink.",
 
   "done.heading": "Done",
   "done.startMain": "Start as mission control",

@@ -26,7 +26,7 @@ The mod listens on port 8090 with no password, and anything that reaches it can 
 
 ## Checking it works
 
-The setup wizard checks the connection to the mod for you. To run it again, open **Settings, Connection, Run setup again**. For KSP on a second computer, firewalls and stations, see [NETWORKING.md](NETWORKING.md).
+The setup wizard checks the connection to the mod for you. If the app stays on **Waiting for the game**, correct the address on that screen and press **Try this address**. To see the wizard again before the app connects, open the app in a private window. Once it connects, use **Settings, Connection, Run setup again**. For KSP on a second computer, firewalls and stations, see [NETWORKING.md](NETWORKING.md).
 
 ## Signal delay
 

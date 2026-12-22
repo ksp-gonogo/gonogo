@@ -104,12 +104,25 @@ export function HostedLanding() {
                   you&apos;re using the same computer, ensure KSP&apos;s
                   background simulation setting is on.
                 </StepText>
-                <StepText>In a terminal, run:</StepText>
+                <StepText>
+                  In a terminal, run this with the KSP computer&apos;s IP
+                  address in place of <code>&lt;ksp-ip&gt;</code>:
+                </StepText>
                 <CommandBlock
                   command={runCommandFor(shell, imageTagOf(VERSION))}
                   label="run command"
                 />
+                <StepText>
+                  Find the IP on the KSP computer: <code>ipconfig</code> on
+                  Windows (IPv4 Address), <code>ip addr show</code> on Linux, or
+                  System Settings, Network on macOS.
+                </StepText>
                 <Notes>
+                  <li>
+                    KSP on this computer? Use <code>host.docker.internal</code>{" "}
+                    as the address and add{" "}
+                    <code>--add-host=host.docker.internal:host-gateway</code>.
+                  </li>
                   <li>
                     Name <code>{CONTAINER_NAME}</code> already in use? Run{" "}
                     <code>{UPDATE_REMOVE_COMMAND}</code>, then the command

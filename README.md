@@ -33,7 +33,7 @@ Every screen has a seat. A **station** is a screen at mission control, so it see
 
 <img src="docs/assets/planning.png" alt="Planning mode for a craft in the VAB: a Flight Plan of five steps, Ground Track with the predicted paths and landing zone, Atmosphere Profile, Vessel Schematic, a Graph of altitude with its predicted spread, and the Timeline partway through the flight" />
 
-Planning mode is an optional extra that lets you test your craft against your mission plan. Build a craft in the VAB or SPH and give it a Flight Plan, made of steps such as launch, wait, stage, fire an action group, burn at a maneuver node, or with Uplinks eg run a kOS script or MechJeb Autopilot. Gonogo simulates that flight many times with small differences, and your widgets show the predicted flight in place of live data: its path and likely landing on Ground Track, the Δv left at each step, when the craft can reach home, and where it comes down. Drag the Timeline to look at any moment of it.
+Planning mode is an optional extra that lets you test your craft against your mission plan. Build a craft in the VAB or SPH, or take one already in flight, and give it a Flight Plan, made of steps such as launch, wait, stage, fire an action group, burn at a maneuver node, or with Uplinks eg run a kOS script or MechJeb Autopilot. Gonogo simulates that flight many times with small differences, and your widgets show the predicted flight in place of live data: its path and likely landing on Ground Track, the Δv left at each step, when the craft can reach home, and where it comes down. Drag the Timeline to look at any moment of it.
 
 The Planning mode's pane comes in widget form as well. The Flight Plan widget lets you follow your progress through the steps in the real launch. A plan doesn't fly the craft for you but acts as a smart checklist with some helpers for triggering action groups and placing maneuver nodes at the right moments.
 
@@ -148,13 +148,13 @@ Go to [ksp-gonogo.github.io](https://ksp-gonogo.github.io/) and enter the code u
 
 - **Mod:** replace the `Gonogo` folder in `GameData`, or update it through CKAN
 - **App:** run `docker rm -f gonogo` to remove the existing container (the run command refuses to start while one has the name), then the `docker run` command above again ([`--pull always`](https://docs.docker.com/reference/cli/docker/container/run/) fetches the newest image)
-- **Uplinks:** update each one through CKAN, or replace its folder in `GameData`. An Uplink built for another Gonogo version will refuse to run
+- **Uplinks:** update each one through CKAN, or replace its folder in `GameData`. Gonogo will not start while an installed Uplink was built for another Gonogo version: update it or remove it from `GameData`
 
 ## If something is not working
 
-Use **Settings > Connection > Run setup again**.
+If Gonogo stays on **Waiting for the game**, correct the address on that screen and press **Try this address**. To see the setup again before Gonogo connects, open [localhost:8080](http://localhost:8080) in a private window. Once it connects, use **Settings > Connection > Run setup again**.
 
-- KSP stops sending data when its window loses focus. With KSP and Gonogo on one computer, close KSP, set `SIMULATE_IN_BACKGROUND = True` in `settings.cfg` in the KSP folder, and save
+- If data stops when KSP is backgrounded, turn on **Simulate In Background** in KSP's settings
 - `docker ps` should list `gonogo`
 - `docker logs --tail 50 gonogo` says why it stopped
 - Another program on port 8080: `docker rm -f gonogo`, then change the left number in `-p 8080:8080` and run it again
@@ -162,7 +162,7 @@ Use **Settings > Connection > Run setup again**.
 ## More
 
 - [Uplink developer docs](https://ksp-gonogo.github.io/uplink-dev-docs/)
-- [API reference](https://ksp-gonogo.github.io/gonogo/api/)
+- [API reference](https://ksp-gonogo.github.io/uplink-dev-docs/reference/client/)
 - [KSP setup](docs/KSP-SETUP.md) and [networking](docs/NETWORKING.md)
 - [Contributing](CONTRIBUTING.md)
 - [Licence](LICENSE)
