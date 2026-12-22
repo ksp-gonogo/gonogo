@@ -21,6 +21,7 @@ import type {
   PredictionRun,
   TrackPoint,
 } from "./types";
+import { placesSent, type SentPlaces } from "./writtenPlaces";
 
 /**
  * A provider the worker loads for itself: the address of a module and the
@@ -138,7 +139,7 @@ export type WorkerRequest =
       /** The provider's places of the bodies, for the worker to keep until the next ones and fly every input that names them among. */
       type: "places";
       key: number;
-    } & Pick<PredictionEphemeris, "bodies" | "analyticBodies">)
+    } & Record<"bodies" | "analyticBodies", SentPlaces>)
   | { type: "cancel"; id: number }
   | {
       /** Asks for the craft's balance under an aero model, which only the worker can load. */
@@ -533,8 +534,11 @@ export function createRequestHandler(
 
   return (request) => {
     if (request.type === "places") {
-      const { type: _type, ...given } = request;
-      places = given;
+      places = {
+        key: request.key,
+        bodies: placesSent(request.bodies),
+        analyticBodies: placesSent(request.analyticBodies),
+      };
       return;
     }
     if (request.type === "hold") {

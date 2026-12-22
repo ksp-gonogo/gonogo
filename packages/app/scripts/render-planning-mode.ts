@@ -126,10 +126,16 @@ async function page(): Promise<string> {
     jsx: "automatic",
     write: false,
     define: {
-      "process.env.NODE_ENV": '"production"',
+      "process.env.NODE_ENV": process.env.RENDER_DEV_REACT
+        ? '"development"'
+        : '"production"',
       "import.meta.env.DEV": "false",
       "import.meta.env.PROD": "true",
       "import.meta.env.MODE": '"production"',
+      /* A measured page adds its style rules as the built app does, through the browser's rule list. */
+      ...(process.env.RENDER_HOLDS && !process.env.RENDER_DEV_REACT
+        ? { SC_DISABLE_SPEEDY: "false" }
+        : {}),
     },
     /*
      * RENDER_EXTRA_MODULES: comma-separated modules loaded before the probe,
@@ -1740,6 +1746,32 @@ if (process.env.RENDER_SCENES_FILE) {
   }
 }
 
+/* Records each frame of 50 ms or more with the scripts that ran in it, as the app's stall log reads them. */
+const HOLD_OBSERVER = `
+  globalThis.__holds = [];
+  new PerformanceObserver((list) => {
+    for (const frame of list.getEntries()) {
+      globalThis.__holds.push({
+        at: frame.startTime,
+        ms: frame.duration,
+        blockingMs: frame.blockingDuration,
+        scripts: frame.scripts.map((s) => ({
+          at: s.startTime,
+          ms: s.duration,
+          from: s.sourceFunctionName || s.invoker,
+          layoutMs: s.forcedStyleAndLayoutDuration,
+        })),
+      });
+    }
+  }).observe({ type: "long-animation-frame", buffered: true });
+  globalThis.__rules = [];
+  const insertRule = CSSStyleSheet.prototype.insertRule;
+  CSSStyleSheet.prototype.insertRule = function (rule, index) {
+    globalThis.__rules.push({ at: performance.now(), rule });
+    return insertRule.call(this, rule, index);
+  };
+`;
+
 const only = process.argv.slice(2);
 mkdirSync(OUT, { recursive: true });
 const file = await page();
@@ -1866,6 +1898,16 @@ try {
     }
     if (workerFile)
       await tab.addInitScript("globalThis.__realPredictionWorker = true;");
+    /* RENDER_HOLDS: the scene's long frames, with the scripts that held each, and a processor profile of the page thread are written beside the pictures as `<scene>.holds.json` and `<scene>.cpuprofile`. */
+    const profiler = process.env.RENDER_HOLDS
+      ? await tab.context().newCDPSession(tab)
+      : undefined;
+    if (profiler) {
+      await tab.addInitScript(HOLD_OBSERVER);
+      await profiler.send("Profiler.enable");
+      await profiler.send("Profiler.setSamplingInterval", { interval: 200 });
+      await profiler.send("Profiler.start");
+    }
     await tab.goto(`${origin}/`);
     /* Loaded up front, so text drawn into a canvas has its face too. */
     await tab.evaluate(async () => {
@@ -2306,6 +2348,20 @@ try {
           process.env.RENDER_DUMP,
         ),
       );
+    }
+    if (profiler) {
+      /* The runs still flying when the scene has drawn are given the time to arrive. */
+      await tab.waitForTimeout(Number(process.env.RENDER_HOLDS_WAIT ?? 4000));
+      const { profile } = await profiler.send("Profiler.stop");
+      await writeFile(join(OUT, `${name}.cpuprofile`), JSON.stringify(profile));
+      const holds = await tab.evaluate(
+        () => (window as unknown as { __holds: unknown[] }).__holds,
+      );
+      await writeFile(join(OUT, `${name}.holds.json`), JSON.stringify(holds));
+      const rules = await tab.evaluate(
+        () => (window as unknown as { __rules: unknown[] }).__rules,
+      );
+      await writeFile(join(OUT, `${name}.rules.json`), JSON.stringify(rules));
     }
     console.log(
       name,

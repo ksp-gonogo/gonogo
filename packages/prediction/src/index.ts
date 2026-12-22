@@ -213,3 +213,8 @@ export type {
   WorkerRequest,
   WorkerResponse,
 } from "./worker";
+export {
+  placesSent,
+  placesToSend,
+  type SentPlaces,
+} from "./writtenPlaces";

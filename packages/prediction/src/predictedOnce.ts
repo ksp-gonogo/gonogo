@@ -6,6 +6,11 @@ import type {
   PredictionRequest,
 } from "./client";
 import type { FramedRun, Prediction, PredictionRun } from "./types";
+import {
+  samePlacesWritten,
+  type WrittenPlaces,
+  writtenPlaces,
+} from "./writtenPlaces";
 
 /**
  * The most finished predictions kept, the oldest let go first: three plan
@@ -82,11 +87,11 @@ function sourceId(source: object | undefined): number {
  */
 export function keyOf(
   request: AnyRequest,
-): { key: string; bytes: Uint8Array[]; places: string[] } | undefined {
+): { key: string; bytes: Uint8Array[]; places: WrittenPlaces[] } | undefined {
   if (request.relay && request.relayKey === undefined) return undefined;
   const { onPartial, onProgress, onFlown, relay, paths, ...asked } = request;
   const bytes: Uint8Array[] = [];
-  const places: string[] = [];
+  const places: WrittenPlaces[] = [];
   const ephemeris = asked.input.system?.ephemeris;
   const key = JSON.stringify(
     [sourceId(paths), orbitsBy(), asked],
@@ -97,8 +102,9 @@ export function keyOf(
         value !== null &&
         (value === ephemeris.bodies || value === ephemeris.analyticBodies)
       ) {
+        /* The same answer is flown among by every prediction made while it holds, and stands in the key as its digest. A kept prediction is taken only once the places are found equal too. */
         const written = writtenPlaces(value);
-        places.push(written.text);
+        places.push(written);
         return written.digest;
       }
       return bytesAsDigest(value);
@@ -107,35 +113,8 @@ export function keyOf(
   return { key, bytes, places };
 }
 
-/*
- * The provider's places of the bodies are megabytes written out, and the same
- * answer is flown among by every prediction made while it holds, so each
- * answer is written once and stands in the key as its length and a digest. A
- * kept prediction is taken only once the places are found equal too.
- */
-const placesWritten = new WeakMap<object, { text: string; digest: string }>();
-
-function writtenPlaces(places: object): { text: string; digest: string } {
-  const had = placesWritten.get(places);
-  if (had) return had;
-  const text = JSON.stringify(places);
-  let a = 0x811c9dc5;
-  let b = 0x01000193;
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    a = Math.imul(a ^ code, 0x01000193);
-    b = Math.imul(b ^ code, 0x85ebca6b) ^ (b >>> 13);
-  }
-  const written = {
-    text,
-    digest: `places:${text.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`,
-  };
-  placesWritten.set(places, written);
-  return written;
-}
-
-function samePlaces(a: readonly string[], b: readonly string[]) {
-  return a.length === b.length && a.every((text, i) => text === b[i]);
+function samePlaces(a: readonly WrittenPlaces[], b: readonly WrittenPlaces[]) {
+  return a.length === b.length && a.every((x, i) => samePlacesWritten(x, b[i]));
 }
 
 /* The digest stands in for the bytes in the key, so a kept prediction is taken only once its byte arrays are found equal too. */
@@ -170,7 +149,7 @@ export function predictedOnce(client: PredictionClient): PredictionClient {
     {
       request: AnyRequest;
       bytes: Uint8Array[];
-      places: string[];
+      places: WrittenPlaces[];
       prediction: AnyPrediction;
       weight: number;
     }

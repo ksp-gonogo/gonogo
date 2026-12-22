@@ -1,5 +1,9 @@
 import {
+  type BodyPlaces,
   type PredictionInput,
+  placesSent,
+  placesToSend,
+  type SentPlaces,
   SolarSystem,
   stockCommsModel,
   type TrackPoint,
@@ -99,10 +103,17 @@ export interface LiveDelayWorked {
 
 /** What a page asks the contact worker. Rounds and worlds are named by numbers the page chooses. */
 export type ContactSweepRequest =
+  | ({
+      /** The provider's places of the bodies, for the worker to keep until the next ones and read into every `placed` that names them. */
+      type: "places";
+      key: number;
+    } & Record<keyof BodyPlaces, SentPlaces>)
   | {
       type: "placed";
       round: number;
       placed: Pick<PredictionInput, "body" | "system">;
+      /** Names the `"places"` whose bodies `placed` is among, where it was sent with none of its own. */
+      places?: number;
     }
   | {
       type: "orientations";
@@ -120,7 +131,12 @@ export type ContactSweepRequest =
   /** Sweeps no longer wanted: those still waiting are answered as dropped. */
   | { type: "drop"; ids: readonly number[] }
   | { type: "end"; round: number }
-  | ({ type: "delay"; id: number } & LiveDelayAsk);
+  | ({
+      type: "delay";
+      id: number;
+      /** As on `"placed"`. */
+      places?: number;
+    } & LiveDelayAsk);
 
 /** What the contact worker answers: one answer to each sweep and each delay pass. */
 export type ContactSweepResponse =
@@ -295,9 +311,47 @@ export function createContactSweepHandler(
     sweeping = false;
   };
 
-  return (request) => {
+  /* What the newest `"places"` gave. */
+  let places: ({ key: number } & BodyPlaces) | undefined;
+  /* `placed` among the places it names. Where the worker does not hold them it is left with none, and its bodies are not placed. */
+  const among = (
+    placed: Pick<PredictionInput, "body" | "system">,
+    key: number | undefined,
+  ): Pick<PredictionInput, "body" | "system"> => {
+    const ephemeris = placed.system?.ephemeris;
+    if (key === undefined || !placed.system || !ephemeris) return placed;
+    if (places?.key !== key) return { ...placed, system: undefined };
+    return {
+      ...placed,
+      system: {
+        ...placed.system,
+        ephemeris: {
+          ...ephemeris,
+          bodies: places.bodies,
+          analyticBodies: places.analyticBodies,
+        },
+      },
+    };
+  };
+
+  return (asked) => {
+    if (asked.type === "places") {
+      places = {
+        key: asked.key,
+        bodies: placesSent(asked.bodies),
+        analyticBodies: placesSent(asked.analyticBodies),
+      };
+      return;
+    }
+    /* A delay pass waits its turn, so it is given its places as it arrives, before newer ones replace them. */
+    const request =
+      asked.type === "delay"
+        ? { ...asked, placed: among(asked.placed, asked.places) }
+        : asked;
     if (request.type === "placed") {
-      roundOf(request.round).system = SolarSystem.of(request.placed);
+      roundOf(request.round).system = SolarSystem.of(
+        among(request.placed, request.places),
+      );
       return;
     }
     if (request.type === "orientations") {
@@ -423,13 +477,56 @@ export function createContactSweeper(
     const { type: _type, id: _id, ...found } = data;
     answer?.(found);
   });
+  /*
+   * The provider's places of the bodies the worker holds. Each message to a
+   * worker is copied on the page's own thread, the places are nearly all of
+   * what `placed` holds, and one answer of the provider is swept among by
+   * every round and every delay pass made while it holds, so the worker is
+   * sent each answer once.
+   */
+  let placesHeld: ({ key: number } & BodyPlaces) | undefined;
+  let nextPlaces = 1;
+  const withPlacesHeld = (
+    placed: Pick<PredictionInput, "body" | "system">,
+  ): { placed: Pick<PredictionInput, "body" | "system">; places?: number } => {
+    const ephemeris = placed.system?.ephemeris;
+    if (!placed.system || !ephemeris) return { placed };
+    const { bodies, analyticBodies } = ephemeris;
+    if (
+      placesHeld?.bodies !== bodies ||
+      placesHeld.analyticBodies !== analyticBodies
+    ) {
+      placesHeld = { key: nextPlaces++, bodies, analyticBodies };
+      worker.postMessage({
+        type: "places",
+        key: placesHeld.key,
+        bodies: placesToSend(bodies),
+        analyticBodies: placesToSend(analyticBodies),
+      });
+    }
+    return {
+      placed: {
+        ...placed,
+        system: {
+          ...placed.system,
+          ephemeris: { ...ephemeris, bodies: {}, analyticBodies: {} },
+        },
+      },
+      places: placesHeld.key,
+    };
+  };
   return {
     round: () => {
       const round = nextRound++;
       let ended = false;
       return {
         placed: (placed) => {
-          if (!ended) worker.postMessage({ type: "placed", round, placed });
+          if (!ended)
+            worker.postMessage({
+              type: "placed",
+              round,
+              ...withPlacesHeld(placed),
+            });
         },
         orientations: (added) => {
           if (!ended)
@@ -467,7 +564,12 @@ export function createContactSweeper(
       const id = nextSweep++;
       return new Promise((answer) => {
         delays.set(id, answer);
-        worker.postMessage({ type: "delay", id, ...ask });
+        worker.postMessage({
+          type: "delay",
+          id,
+          ...ask,
+          ...withPlacesHeld(ask.placed),
+        });
       });
     },
     dispose: () => {

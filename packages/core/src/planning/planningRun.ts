@@ -167,6 +167,7 @@ import {
   thin,
 } from "./predictionSnapshot";
 import { relayGround } from "./relayGround";
+import { roundedTo } from "./roundedTo";
 import { stockCommsBuiltin, stockEditorBuiltin } from "./stockComms";
 import { stockPowerModel } from "./stockPower";
 
@@ -2453,7 +2454,6 @@ function newRound(of: RoundOf) {
   };
   const tracks = new WeakMap<FramedRun, ModeRun["samples"]>();
   /* To the centimetre and the millisecond: a batch of runs goes to every station as text, and a path drawn on a map shows nothing finer. */
-  const rounded = (n: number, places: number) => Number(n.toFixed(places));
   const trackOf = (run: FramedRun) => {
     const had = tracks.get(run);
     if (had) return had;
@@ -2464,11 +2464,11 @@ function newRound(of: RoundOf) {
         : [
             {
               topic: "vessel.flight",
-              validAt: rounded(of.baseUt + p.t, 3),
+              validAt: roundedTo(of.baseUt + p.t, 3),
               payload: {
-                latitude: rounded(p.latitude, 7),
-                longitude: rounded(p.longitude, 7),
-                altitudeAsl: rounded(p.altitude, 2),
+                latitude: roundedTo(p.latitude, 7),
+                longitude: roundedTo(p.longitude, 7),
+                altitudeAsl: roundedTo(p.altitude, 2),
               },
             },
           ],

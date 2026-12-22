@@ -17,6 +17,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from "./worker";
+import { placesToSend } from "./writtenPlaces";
 
 /** The part of a web worker the client uses. */
 export interface WorkerLike {
@@ -313,8 +314,8 @@ export function createPredictionClient(
       worker.postMessage({
         type: "places",
         key: placesHeld.key,
-        bodies,
-        analyticBodies,
+        bodies: placesToSend(bodies),
+        analyticBodies: placesToSend(analyticBodies),
       });
     }
     return {

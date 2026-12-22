@@ -390,6 +390,7 @@ describe("a contact sweeper over a worker", () => {
     ).toBeUndefined();
     round.orientations(added);
     expect(posted).toEqual([
+      "places",
       "placed",
       "orientations",
       "world",
@@ -465,6 +466,135 @@ describe("the live run's delay pass in the contact worker", () => {
       },
     ],
   };
+
+  /*
+   * The Mun as the provider places it, a quarter of a turn on from where its
+   * own orbit puts it, so a pass made without the provider's places answers
+   * other delays. The relay is about the Mun.
+   */
+  const MUN_SMA = 1.2e7;
+  const munTable = (turned: number) =>
+    Array.from({ length: 121 }, (_, i) => {
+      const angle = turned + (Math.sqrt(MU / MUN_SMA) / MUN_SMA) * i * 60;
+      return {
+        ut: i * 60,
+        pos: [MUN_SMA * Math.cos(angle), MUN_SMA * Math.sin(angle), 0] as const,
+        vel: [0, 0, 0] as const,
+      };
+    });
+  const withMun = (
+    tables?: Record<string, ReturnType<typeof munTable>>,
+  ): Pick<PredictionInput, "body" | "system"> => {
+    if (!placed.system?.ephemeris) throw new Error("no places");
+    return {
+      body: placed.body,
+      system: {
+        ...placed.system,
+        bodies: [
+          ...placed.system.bodies,
+          {
+            name: "Mun",
+            index: 2,
+            parent: "Kerbin",
+            radius: 2e5,
+            mu: 6.5e10,
+            soi: 2.4e6,
+            orbit: {
+              sma: MUN_SMA,
+              ecc: 0,
+              inc: 0,
+              lan: 0,
+              argPe: 0,
+              meanAnomalyAtEpoch: 0,
+              epoch: 0,
+            },
+          },
+        ],
+        ephemeris: {
+          ...placed.system.ephemeris,
+          bodies: tables ?? {},
+          analyticBodies: tables ?? {},
+        },
+      },
+    };
+  };
+  const aboutMun = {
+    vessels: [{ ...relays.vessels[0], about: "Mun" }],
+  };
+
+  it("is sent the provider's places once for as many rounds and passes as are among them, and answers as a worker sent them every time", async () => {
+    const times = delayTimes(samples, 7200);
+    const askAmong = (among: Pick<PredictionInput, "body" | "system">) => ({
+      world: heard,
+      samples,
+      times,
+      placed: among,
+      turns: added,
+      baseUt: 0,
+      relays: aboutMun,
+    });
+
+    /* A worker sent every `placed` whole, as one that holds no places is. */
+    const whole = served();
+    const tables = { Mun: munTable(Math.PI / 2) };
+    const later = { Mun: munTable(Math.PI) };
+    whole.send({ type: "delay", id: 1, ...askAmong(withMun(tables)) });
+    whole.send({ type: "delay", id: 2, ...askAmong(withMun(later)) });
+    whole.send({ type: "delay", id: 3, ...askAmong(withMun()) });
+    await whole.until(3);
+    const [first, second, none] = whole.answers.map((a) =>
+      a.type === "delayed" ? a.delay : undefined,
+    );
+    expect(first && "t" in first && first.seconds.some((s) => s > 0)).toBe(
+      true,
+    );
+    expect(second).not.toEqual(first);
+    expect(none).not.toEqual(first);
+
+    const listeners: ((event: { data: ContactSweepResponse }) => void)[] = [];
+    const handle = createContactSweepHandler((response) => {
+      const data = structuredClone(response);
+      for (const listener of listeners) listener({ data });
+    });
+    const posted: ContactSweepRequest[] = [];
+    const sweeper = createContactSweeper({
+      postMessage: (message) => {
+        const copy = structuredClone(message);
+        posted.push(copy);
+        handle(copy);
+      },
+      addEventListener: (_type, listener) => {
+        listeners.push(listener);
+      },
+      terminate: () => {},
+    });
+    const among = withMun(tables);
+    sweeper.round().placed(among);
+    sweeper.round().placed({ ...among });
+    /* The second pass is asked for, among newer places, while the first still waits its turn. */
+    const answers = await Promise.all([
+      sweeper.delay(askAmong(among)),
+      sweeper.delay(askAmong(withMun(later))),
+      sweeper.delay(askAmong(among)),
+    ]);
+    expect(answers.map((a) => a.delay)).toEqual([first, second, first]);
+
+    expect(posted.map((m) => m.type)).toEqual([
+      "places",
+      "placed",
+      "placed",
+      "delay",
+      "places",
+      "delay",
+      "places",
+      "delay",
+    ]);
+    for (const message of posted) {
+      if (message.type !== "placed" && message.type !== "delay") continue;
+      expect(message.placed.system?.ephemeris?.bodies).toEqual({});
+      expect(message.placed.system?.ephemeris?.analyticBodies).toEqual({});
+    }
+  });
 
   it("answers what the page's own thread works out for the same inputs, and nothing where the bodies are not placed", async () => {
     const { answers, send, until } = served();
