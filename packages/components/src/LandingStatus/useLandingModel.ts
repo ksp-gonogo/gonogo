@@ -39,6 +39,7 @@ import {
   deriveDelayClocks,
   readOneWaySeconds,
 } from "./clocks";
+import { impactTimeOf, touchdownSpeedOf } from "./fullDeployFall";
 import { greatCircle } from "./geo";
 import { isGroundedSituation } from "./grounded";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
@@ -320,7 +321,7 @@ export function useLandingModel(): LandingModel {
   // The provider's coast has no drag, so once the craft is falling through the air only the game's atmospheric figure stands.
   const impactSeconds =
     inAtmosphere && solution.state !== "not-descending"
-      ? (landing?.atmosphericTimeToImpact?.in("s").valueOf() ?? null)
+      ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
       : orbitImpact;
 
   const oneWaySeconds = readOneWaySeconds(commsDelay);
@@ -407,7 +408,7 @@ export function useLandingModel(): LandingModel {
     touchdownSpeed: landed
       ? (heldSpeed ?? undefined)
       : atmospheric
-        ? landing?.projectedTouchdownSpeed?.magnitude
+        ? touchdownSpeedOf(landing)?.magnitude
         : (solution.bestSpeedAtImpact ?? solution.speedAtImpact),
   });
   // Sub-vessel to predicted site: the bearing slices the cross-section, the distance is the downrange readout.

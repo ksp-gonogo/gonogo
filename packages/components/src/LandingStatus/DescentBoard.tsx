@@ -10,6 +10,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { useHeldRegime } from "./descentRegime";
+import { impactTimeField, touchdownSpeedOf } from "./fullDeployFall";
 import { GridCellPair, Mps } from "./readouts";
 import type { LandingModel } from "./useLandingModel";
 
@@ -43,6 +44,7 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
   );
 
   if (board === "atmospheric-aware") {
+    const impactField = impactTimeField(landing);
     return (
       <Section>
         <SectionTitle>Atmospheric descent (estimate)</SectionTitle>
@@ -51,29 +53,23 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
             {<Mps v={landing?.terminalVelocity} from={landingCurrency} />}
           </GridCellPair>
           <GridCellPair label="Touchdown">
-            {
-              <Mps
-                v={landing?.projectedTouchdownSpeed}
-                from={landingCurrency}
-              />
-            }
+            {<Mps v={touchdownSpeedOf(landing)} from={landingCurrency} />}
           </GridCellPair>
           <GridCellPair label="Impact in">
-            {landing?.atmosphericTimeToImpact == null ? (
+            {landing?.[impactField] == null ? (
               NULL_DISPLAY
             ) : (
-              <Countdown
-                value={landingReading.atmosphericTimeToImpact}
-                precise
-              />
+              <Countdown value={landingReading[impactField]} precise />
             )}
           </GridCellPair>
           {regime && <GridCellPair label="Regime">{regime}</GridCellPair>}
         </Grid>
-        <Text level="muted" size="xs">
-          est · current config
-          {landing?.parachuteState === "armed" ? " · excludes chute" : ""}
-        </Text>
+        {landing?.fullDeployTouchdownSpeed == null && (
+          <Text level="muted" size="xs">
+            est · current config
+            {landing?.parachuteState === "armed" ? " · excludes chute" : ""}
+          </Text>
+        )}
       </Section>
     );
   }

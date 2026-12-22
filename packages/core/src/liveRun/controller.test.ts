@@ -50,6 +50,7 @@ import { type LiveRunContext, startLiveRun } from "./controller";
 import { ResidualEnvelope } from "./envelope";
 import { type FlyWith, flyFrom, type HeardState } from "./flyFrom";
 import { registerLabModel } from "./labModel";
+import { reasons } from "./reasons";
 import { kerbolBodies } from "./recording";
 import { runFromRelay } from "./relay";
 import { type LiveRunFlown, liveRunOf } from "./runOf";
@@ -2851,6 +2852,45 @@ describe("the live run's controller", () => {
       expect(liveRunNow()?.delayAt?.(UT + 600)).toEqual({
         notKnown: "",
       });
+    });
+
+    it.each([
+      ["on the page's own thread", () => undefined],
+      [
+        "where the page gives somewhere to work it out",
+        (): LiveRunContext["delays"] => {
+          const sweeper = inThreadContactSweeper();
+          return { delay: (ask) => sweeper.delay(ask) };
+        },
+      ],
+    ])("writes why it is not known to the log once a run, however often the plan changes, %s", async (_, delays) => {
+      const noted: string[] = [];
+      const heardLog = {
+        send(entries: readonly { message: string }[]) {
+          for (const { message } of entries)
+            if (message.includes("[liveRun delay]")) noted.push(message);
+        },
+      };
+      logger.setEnabled(true);
+      logger.addTransport(heardLog as never);
+      try {
+        mount(undefined, undefined, delays());
+        hearComms();
+        hear();
+        await until(() => expect(liveRunNow()?.delayAt).toBeDefined());
+        const flights = predictions;
+        for (const openUt of [100_000, 90_000, 80_000]) {
+          const before = liveRunNow();
+          h.say("comms.contacts", plan([{ openUt: UT + openUt }]));
+          await until(() => expect(liveRunNow()).not.toBe(before));
+        }
+        expect(predictions).toBe(flights);
+        expect(noted).toHaveLength(1);
+        expect(noted[0]).toContain(reasons.delaySpeedUnread);
+      } finally {
+        logger.removeTransport(heardLog as never);
+        logger.setEnabled(false);
+      }
     });
 
     it("is zero seconds, stated, when signals are not delayed", async () => {

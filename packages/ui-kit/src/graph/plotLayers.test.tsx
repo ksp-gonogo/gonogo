@@ -618,3 +618,58 @@ describe("the label of a vertical rule", () => {
     );
   });
 });
+
+describe("the label of an annotation beside a corner readout", () => {
+  const readouts: PlotLayer[] = [
+    {
+      kind: "caption",
+      id: "word",
+      anchor: "bottom-right",
+      text: "CAUTION",
+    },
+    {
+      kind: "caption",
+      id: "speed",
+      anchor: "bottom-right",
+      caption: "TOUCHDOWN SPEED",
+      text: "8 m/s",
+    },
+  ];
+  const mark = (x: number, y: number): PlotLayer => ({
+    kind: "annotation",
+    id: "settle",
+    at: { x, y },
+    label: "SETTLES 958 m",
+  });
+  const labelY = (container: HTMLElement) =>
+    Number(
+      Array.from(container.querySelectorAll("text"))
+        .find((el) => el.textContent === "SETTLES 958 m")
+        ?.getAttribute("y"),
+    );
+  const top = (container: HTMLElement, id: string) =>
+    Number(drawn(container, id)?.querySelector("rect")?.getAttribute("y"));
+
+  it.each([
+    0, 20, 60, 100,
+  ])("stands clear above the readouts for a mark at height %d of 1000", (height) => {
+    const { container } = chart([mark(70, height), ...readouts]);
+    const y = labelY(container);
+    expect(y).toBeGreaterThan(0);
+    expect(y).toBeLessThanOrEqual(top(container, "speed"));
+  });
+
+  it("cuts the plot's own lines away behind its words", () => {
+    const { container } = chart([mark(5, 60)]);
+    const label = Array.from(container.querySelectorAll("text")).find(
+      (el) => el.textContent === "SETTLES 958 m",
+    );
+    expect(label).toHaveAttribute("paint-order", "stroke");
+  });
+
+  it("stays beside its mark where the readouts are not in the way", () => {
+    const { container: alone } = chart([mark(5, 60)]);
+    const { container: beside } = chart([mark(5, 60), ...readouts]);
+    expect(labelY(beside)).toBe(labelY(alone));
+  });
+});

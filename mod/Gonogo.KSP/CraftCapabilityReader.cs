@@ -170,7 +170,7 @@ namespace Gonogo.KSP
         /// then the full opening animation, whose progress sets its drag. Null for a
         /// parachute that is stowed, cut or fully open.
         /// </summary>
-        private static CanopyReading? Canopy(ModuleParachute chute, Part part, float mass)
+        internal static CanopyReading? Canopy(ModuleParachute chute, Part part, float mass)
         {
             var state = chute.deploymentState;
             if (state == ModuleParachute.deploymentStates.DEPLOYED && !(chute.animTime < 1f))
