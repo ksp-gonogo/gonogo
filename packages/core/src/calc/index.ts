@@ -35,8 +35,6 @@ export {
 } from "./slopeFit";
 export {
   eccentricToTrueAnomaly,
-  MAX_TRACK_SAMPLES,
-  predictGroundTrack,
   solveKepler,
   wrap180,
 } from "./trajectory";

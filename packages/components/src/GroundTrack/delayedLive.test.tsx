@@ -4,6 +4,7 @@ import { CommsDelaySource, value } from "@ksp-gonogo/sitrep-sdk";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installGroundRun } from "../test/groundRun";
 import { startRigReplay } from "../test/replayRig";
 import { GroundTrackComponent } from "./index";
 
@@ -70,6 +71,15 @@ function ack(topic: string): string {
     },
     keyframeIntervalUt: 30,
   });
+}
+
+/** Degrees east at `ut`, for a craft over the prime meridian at the start. */
+function longitudeAt(ut: number): number {
+  const sinceStart = ut - START_UT;
+  const degrees =
+    (MEAN_MOTION * sinceStart * 180) / Math.PI -
+    (360 * sinceStart) / ROTATION_PERIOD;
+  return ((((degrees + 180) % 360) + 360) % 360) - 180;
 }
 
 /** The elements as KSP publishes them for the active craft: one patch, restarted at the sample's own instant. */
@@ -174,16 +184,13 @@ function frames(): string[] {
   for (let i = 0; i < SECONDS * SAMPLES_PER_SECOND; i++) {
     const ut = START_UT + 3 + i / SAMPLES_PER_SECOND;
     const inertial = (MEAN_MOTION * (ut - START_UT)) % (2 * Math.PI);
-    const longitude =
-      ((inertial * 180) / Math.PI - (360 * (ut - START_UT)) / ROTATION_PERIOD) %
-      360;
     const seq = 100 + 2 * i;
     out.push(
       frame(
         "vessel.flight",
         {
           latitude: 0,
-          longitude: longitude > 180 ? longitude - 360 : longitude,
+          longitude: longitudeAt(ut),
           altitudeAsl: 100000,
           altitudeTerrain: 100000,
           verticalSpeed: 0,
@@ -213,13 +220,21 @@ function frames(): string[] {
 
 describe("GroundTrack with live data at a one-way delay of 2.4 s", () => {
   let restoreResizeObserver: () => void;
+  let removeRun: () => void;
   beforeEach(() => {
+    removeRun = installGroundRun({
+      orbit: orbitAt(START_UT, 0),
+      placeAt: (ut) => ({ latitude: 0, longitude: longitudeAt(ut) }),
+    });
     restoreResizeObserver = installFixedSizeResizeObserver({
       width: 800,
       height: 400,
     });
   });
-  afterEach(() => restoreResizeObserver());
+  afterEach(() => {
+    restoreResizeObserver();
+    removeRun();
+  });
 
   it("keeps the modelled position on every frame, never dropping back to a lone marker between samples", () => {
     const authority = new DelayAuthority();

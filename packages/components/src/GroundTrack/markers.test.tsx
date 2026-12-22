@@ -12,6 +12,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installGroundRun } from "../test/groundRun";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { GroundTrackComponent } from "./index";
 
@@ -211,7 +212,14 @@ describe("GroundTrack's vessel marker under signal delay", () => {
     };
   }
 
+  let removeRun = () => {};
+  afterEach(() => removeRun());
+
   function mountDelayed(owlt: number) {
+    removeRun = installGroundRun({
+      orbit: lkoOrbit(UT - owlt),
+      placeAt: (ut) => ({ latitude: 0, longitude: 0.17 * (ut - UT + owlt) }),
+    });
     const fixture = setupStreamFixture({
       delaySeconds: owlt,
       suspendFrames: true,
@@ -256,7 +264,7 @@ describe("GroundTrack's vessel marker under signal delay", () => {
   const marker = (container: HTMLElement) =>
     container.querySelector("[data-vessel-marker]");
 
-  it("draws the received position as current, with the conic's position for the craft's present beside it", async () => {
+  it("draws the received position as current, with the prediction's position for the craft's present beside it", async () => {
     const { container } = mountDelayed(240);
     await waitFor(() =>
       expect(marker(container)?.getAttribute("data-vessel-position")).toBe(

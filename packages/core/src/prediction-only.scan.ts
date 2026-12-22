@@ -53,7 +53,6 @@ const C = "packages/components/src";
  * caller of one is a finding. Each goes when the model it belongs to does.
  */
 export const LOCAL_PRIMITIVES: readonly ForwardPrimitive[] = [
-  { name: "predictGroundTrack", module: "packages/core/src/calc/trajectory" },
   { name: "solveKepler", module: "packages/core/src/calc/trajectory" },
   {
     name: "useLastKnownTrajectory",
@@ -69,11 +68,6 @@ export const LOCAL_PRIMITIVES: readonly ForwardPrimitive[] = [
   { name: "useBodyRotation", module: `${C}/TrackingStation/useBodyRotation` },
   { name: "carriedAltitude", module: `${C}/LandingStatus/CarriedAltitude` },
   { name: "predictionOnRail", module: `${C}/LandingStatus/CarriedAltitude` },
-  { name: "groundSpread", module: `${C}/GroundTrack/modelledSpread` },
-  {
-    name: "useModelledPosition",
-    module: `${C}/GroundTrack/useModelledPosition`,
-  },
   {
     name: "interpolateCaptureUt",
     module: "mod/sitrep-sdk/src/media/capture-clock",

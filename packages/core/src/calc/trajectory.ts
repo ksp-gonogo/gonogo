@@ -1,17 +1,7 @@
-/**
- * Forward ground-track prediction over the wire's orbit-patch chain, within a
- * single SOI. No N-body integration; under an n-body physics mod the consumer
- * guards on the trajectory's shape.
- */
 import {
-  groundTrackSamples,
-  type PatchSpan,
-  type PredictionRef,
   solveEccentricAnomaly,
-  type TrackSample,
   trueAnomalyFromEccentric,
 } from "@ksp-gonogo/sitrep-client";
-import { PerfBudget } from "../perf/PerfBudget";
 
 /**
  * Solve Kepler's equation `E - e·sin E = M` for the eccentric anomaly E.
@@ -37,73 +27,3 @@ export { wrap180 } from "@ksp-gonogo/sitrep-client";
 
 /** Eccentric to true anomaly, radians. A re-export so the half-angle form exists once, in the SDK's Kepler module. */
 export const eccentricToTrueAnomaly = trueAnomalyFromEccentric;
-
-/** Upper bound on sample count per `predictGroundTrack` call. */
-export const MAX_TRACK_SAMPLES = 500;
-
-/**
- * Soft cap on `predictGroundTrack` invocations. GroundTrack re-runs the
- * prediction whenever its inputs change, orbit patches change rarely
- * (SOI changes, maneuvers), but `universalTime` ticks 4×/sec and used
- * to invalidate the memo on every tick. After the throttle that
- * quantises the ut bucket to 1 Hz, normal use should be ~1/sec across
- * one GroundTrack, plus per-maneuver-node samples on top. Budget at 30/sec
- * gives plenty of headroom for several GroundTrack instances + multiple
- * maneuver nodes without hiding a real regression.
- */
-const PREDICT_GROUND_TRACK_BUDGET = new PerfBudget({
-  name: "predictGroundTrack calls/sec",
-  threshold: 30,
-  windowMs: 1000,
-  unit: "calls",
-});
-
-/** Minimum altitude above surface to keep sampling; below this we terminate. */
-const MIN_RENDER_ALT_M = -100;
-
-/**
- * Sample a predicted ground track across the patches around `bodyId`, up to the
- * first SOI transition, stopping where the track dips below the surface.
- *
- * @param patches The chain, as `vessel.orbit.patches` or a node's `patches` carries it.
- * @param bodyId  The body to render prediction for.
- * @param bodyRadius Body mean radius in metres (for altitude calculation).
- * @param rotationPeriod Body sidereal rotation period in seconds.
- * @param ref Current vessel state (ut / lat / lon), calibrates body rotation.
- * @param horizonSec Maximum prediction horizon from `ref.ut`.
- * @param stepSec Sample interval in seconds.
- * @param calibrationPatches Patches that calibrate body rotation against `ref`: a future chain that does not contain `ref.ut` (a node's post-burn patches) passes the current orbit's chain.
- */
-export function predictGroundTrack(
-  patches: readonly PatchSpan[],
-  bodyId: string,
-  bodyRadius: number,
-  rotationPeriod: number,
-  ref: PredictionRef,
-  horizonSec: number,
-  stepSec: number,
-  calibrationPatches: readonly PatchSpan[] = patches,
-): TrackSample[] {
-  PREDICT_GROUND_TRACK_BUDGET.record();
-  if (patches.length === 0 || stepSec <= 0 || horizonSec <= 0) return [];
-
-  // Flooring the step at horizon / MAX keeps long-period orbits cheap without starving short ones.
-  const effectiveStep = Math.max(stepSec, horizonSec / MAX_TRACK_SAMPLES);
-
-  const samples: TrackSample[] = [];
-  for (const sample of groundTrackSamples(
-    patches,
-    bodyId,
-    bodyRadius,
-    rotationPeriod,
-    ref,
-    horizonSec,
-    effectiveStep,
-    calibrationPatches,
-  )) {
-    // Below the surface is an impact; its marker is drawn separately.
-    if (sample.alt < MIN_RENDER_ALT_M) break;
-    samples.push(sample);
-  }
-  return samples;
-}

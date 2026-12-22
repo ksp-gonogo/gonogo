@@ -1,4 +1,5 @@
-import { latLonToMap, predictGroundTrack } from "@ksp-gonogo/core";
+import { latLonToMap } from "@ksp-gonogo/core";
+import { groundTrackSamples } from "@ksp-gonogo/sitrep-client";
 import {
   type OrbitPatch,
   TransitionType,
@@ -112,15 +113,17 @@ function munPolarSamples(
     lon: FIXTURE["v.long"],
   };
   // The horizon GroundTrack asks for: 1.5 periods, sampled every 10 s.
-  return predictGroundTrack(
-    patches,
-    "Mun",
-    MUN.radius,
-    MUN.rotationPeriod,
-    ref,
-    1.5 * wire[0].period,
-    10,
-  );
+  return [
+    ...groundTrackSamples(
+      patches,
+      "Mun",
+      MUN.radius,
+      MUN.rotationPeriod,
+      ref,
+      1.5 * wire[0].period,
+      10,
+    ),
+  ];
 }
 
 /** The consecutive pair whose great-circle path runs over the south pole. */

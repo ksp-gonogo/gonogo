@@ -1,6 +1,15 @@
-import { predictGroundTrack } from "@ksp-gonogo/core";
+import { PerfBudget } from "@ksp-gonogo/core";
 import { type Value, type VesselOrbit, value } from "@ksp-gonogo/sitrep-sdk";
+import type { LiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { SPREAD_SAMPLES } from "../shared/orbitSpread";
+
+/** One Ground Track takes its spread at most four times a second at any warp, so this leaves room for several of them. */
+export const GROUND_SPREAD_READS = new PerfBudget({
+  name: "Ground Track modelled spreads/sec",
+  threshold: 30,
+  windowMs: 1000,
+  unit: "spreads",
+});
 
 /** A place on the ground, in degrees. */
 export interface GroundPoint {
@@ -9,33 +18,42 @@ export interface GroundPoint {
 }
 
 interface SpreadInputs {
-  orbit: Pick<VesselOrbit, "sma" | "mu" | "ecc" | "patches">;
+  /** The prediction the places are read from. */
+  run: Pick<LiveRun, "startUt" | "endUt" | "figuresAt">;
+  orbit: Pick<VesselOrbit, "sma" | "mu" | "ecc">;
   /** The model's band on the mean anomaly at the reckoned instant. */
   band: { lo: Value<string>; hi: Value<string> };
-  bodyId: string;
-  bodyRadius: number;
-  rotationPeriod: number;
-  /** The last place the craft was observed at, which the track is stepped from. */
-  ref: { ut: number; lat: Value<"°">; lon: Value<"°"> };
+  /** The instant the craft was last observed at. */
+  receivedUt: number;
   /** The instant the modelled position is for. */
-  reckonedUt: Value<"ut">;
+  reckonedUt: number;
+}
+
+/** Where the prediction puts the craft at `ut`, or `null` where it does not say. */
+function placeAt(
+  run: Pick<LiveRun, "figuresAt">,
+  ut: number,
+): GroundPoint | null {
+  const figures = run.figuresAt?.(ut);
+  const lat = figures?.latitude;
+  const lon = figures?.longitude;
+  if (lat === undefined || lon === undefined) return null;
+  return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
 }
 
 /**
  * The ground points the craft may be at, from the earliest instant the band
- * allows to the latest, or `null` where the model cannot carry the craft
- * across that stretch. The band is in mean anomaly, which is time along the
- * orbit, so its half-width is divided by the mean motion to give seconds
+ * allows to the latest, or `null` where the prediction does not place the
+ * craft across that stretch. The band is in mean anomaly, which is time along
+ * the orbit, so its half-width is divided by the mean motion to give seconds
  * either side of the reckoned instant. The stretch starts no earlier than the
  * last observation, which is where the craft is known to have been.
  */
 export function groundSpread({
+  run,
   orbit,
   band,
-  bodyId,
-  bodyRadius,
-  rotationPeriod,
-  ref,
+  receivedUt,
   reckonedUt,
 }: Readonly<SpreadInputs>): readonly GroundPoint[] | null {
   if (
@@ -53,41 +71,19 @@ export function groundSpread({
   );
   if (!Number.isFinite(meanMotion) || meanMotion <= 0) return null;
   const seconds = half.in("rad").magnitude / meanMotion;
-  const patches = orbit.patches ?? [];
-  const centre = reckonedUt.magnitude;
-  const start = Math.max(ref.ut, centre - seconds);
-  const end = centre + seconds;
+  const start = Math.max(receivedUt, run.startUt, reckonedUt - seconds);
+  const end = Math.min(run.endUt, reckonedUt + seconds);
   if (!(end > start)) return null;
+  GROUND_SPREAD_READS.record();
 
-  const observed = {
-    ut: ref.ut,
-    lat: ref.lat.magnitude,
-    lon: ref.lon.magnitude,
-  };
-  let from = observed;
-  if (start > ref.ut) {
-    const lead = predictGroundTrack(
-      patches,
-      bodyId,
-      bodyRadius,
-      rotationPeriod,
-      observed,
-      start - ref.ut,
-      start - ref.ut,
-    ).at(-1);
-    if (lead === undefined) return null;
-    from = lead;
+  const points: GroundPoint[] = [];
+  for (let i = 0; i < SPREAD_SAMPLES; i++) {
+    const place = placeAt(
+      run,
+      start + ((end - start) * i) / (SPREAD_SAMPLES - 1),
+    );
+    if (place === null) return null;
+    points.push(place);
   }
-  const step = (end - from.ut) / (SPREAD_SAMPLES - 1);
-  const samples = predictGroundTrack(
-    patches,
-    bodyId,
-    bodyRadius,
-    rotationPeriod,
-    from,
-    end - from.ut,
-    step,
-  );
-  if (samples.length < 2) return null;
-  return samples.map((s) => ({ lat: s.lat, lon: s.lon }));
+  return points;
 }

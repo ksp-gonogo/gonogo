@@ -112,13 +112,31 @@ export function useMapTelemetry(
     flightReading.state === "observed" || flightReading.state === "held"
       ? flightReading.value
       : undefined;
-  /* The marker is a claim about where the craft is now, so it comes from a current reading or a model, never a held one. The conic does not move lat/lon (the body-fixed mapping is not on the wire), so the dot still draws from the last observed pair under a model. */
-  const positioned =
+  /* On the ground the craft turns with the body, so it stays where it was seen and one mark stands for it. */
+  const identityReading = useTelemetry("vessel.identity");
+  const identity =
+    identityReading.state === "observed" || identityReading.state === "held"
+      ? identityReading.value
+      : undefined;
+  const predictable = !isGroundedSituation(identity?.situation);
+  const universalTime = useViewUt()?.magnitude;
+  const modelledPosition = useModelledPosition({
+    enabled: predictable,
+    flight: flightReading,
+    receivedUt: universalTime,
+  });
+  /*
+   * With a modelled mark of its own the observed position is drawn as it was
+   * observed. Otherwise one marker claims where the craft is now, so it comes
+   * from a current reading or a model, never a held one.
+   */
+  const markedAt =
     flight && flightReading.reckoning.status === "available"
       ? { ...flight, ...flightReading.reckoning.value }
       : flightReading.state === "observed"
         ? flightReading.value
         : undefined;
+  const positioned = modelledPosition === null ? markedAt : flight;
   // True exactly when no marker is drawn: a held reading with a model still draws.
   const markerWithheld =
     flightReading.state === "held" &&
@@ -129,7 +147,8 @@ export function useMapTelemetry(
   const lon = positioned?.longitude;
   const positionHeld =
     positioned !== undefined &&
-    flightReading.latitude.reckoning.status !== "available" &&
+    (modelledPosition !== null ||
+      flightReading.latitude.reckoning.status !== "available") &&
     flightReading.state === "held";
   /* `altitudeReading` feeds the readout, which marks its own currency. `altSea` is the last observed magnitude and feeds the flown trail, where a modelled altitude does not belong. */
   const altitudeReading = flightReading.altitudeAsl;
@@ -190,7 +209,6 @@ export function useMapTelemetry(
     planReading.state === "observed" || planReading.state === "held"
       ? (unlessLocked(planReading.value.nodes) ?? [])
       : undefined;
-  const universalTime = useViewUt()?.magnitude;
 
   /* Radius and rotation period come off `trackingStation.bodies`, matched by name, so a planet-pack rename still gets a ground track. */
   const bodiesReading = useTelemetry("trackingStation.bodies");
@@ -212,13 +230,6 @@ export function useMapTelemetry(
     () => bodyNamed(bodies, targetBodyId),
     [bodies, targetBodyId],
   );
-  /* On the ground the craft turns with the body. Its elements still describe a conic, one that falls through the surface, so a track laid from them is a single point and a position carried along them is wrong. */
-  const identityReading = useTelemetry("vessel.identity");
-  const identity =
-    identityReading.state === "observed" || identityReading.state === "held"
-      ? identityReading.value
-      : undefined;
-  const predictable = !isGroundedSituation(identity?.situation);
   /*
    * A reading whose source states how far its latitude and longitude may be
    * from the figure given, as a prediction flown several times over does. The
@@ -256,14 +267,6 @@ export function useMapTelemetry(
     }
     return points.length > 0 ? points : null;
   }, [runsHeld, latAt, lonAt, latLo, latHi, lonLo, lonHi]);
-  const modelledPosition = useModelledPosition({
-    enabled: predictable,
-    targetBodyId,
-    body,
-    lat,
-    lon,
-    receivedUt: universalTime,
-  });
   // One-second buckets, solved at most five times a second at any warp.
   const impactBucket = useThrottledBucket(universalTime, 1);
   const impactReady =

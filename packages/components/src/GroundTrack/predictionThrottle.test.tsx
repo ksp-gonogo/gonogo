@@ -1,7 +1,7 @@
-import { PerfBudget } from "@ksp-gonogo/core";
 import { renderHook } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 
+import { GROUND_SPREAD_READS } from "./modelledSpread";
 import { quantiseUt, useThrottledBucket } from "./predictionThrottle";
 
 describe("GroundTrack prediction throttle", () => {
@@ -22,12 +22,8 @@ describe("GroundTrack prediction throttle", () => {
     expect(new Set(buckets).size).toBe(2);
   });
 
-  it("the perf budget for predictGroundTrack stays below threshold under quantised input", () => {
-    const budget = PerfBudget.getAll().find((b) =>
-      b.name.startsWith("predictGroundTrack"),
-    );
-    expect(budget).toBeDefined();
-    if (!budget) return;
+  it("the spread budget stays below threshold under quantised input", () => {
+    const budget = GROUND_SPREAD_READS;
     budget.reset();
 
     // 5 seconds at the producer's 4 Hz, recording once per bucket transition as useMemo's identity check would.
@@ -47,10 +43,7 @@ describe("GroundTrack prediction throttle", () => {
 
   it("baseline (no throttle) would record one call per tick, the regression we're avoiding", () => {
     // Positive control: the budget is instrumented, and unthrottled 4 Hz reads visibly higher.
-    const budget = PerfBudget.getAll().find((b) =>
-      b.name.startsWith("predictGroundTrack"),
-    );
-    if (!budget) return;
+    const budget = GROUND_SPREAD_READS;
     budget.reset();
     const t0 = 2_000_000;
     for (let i = 0; i < 4; i++) budget.record(1, t0 + i * 250); // 1 sec of 4 Hz

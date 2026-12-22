@@ -316,6 +316,42 @@ describe("groundTrackSamples", () => {
     expect(samples.at(-1)?.ut).toBe(50);
     expect(samples.every((s) => s.patchIndex === 0)).toBe(true);
   });
+
+  it("yields nothing where no patch around the body can be propagated", () => {
+    const walk = (patches: Parameters<typeof groundTrackSamples>[0]) => [
+      ...groundTrackSamples(
+        patches,
+        "Kerbin",
+        600_000,
+        1_000_000,
+        ref,
+        100,
+        10,
+      ),
+    ];
+    expect(walk([])).toEqual([]);
+    expect(walk([circular({ referenceBody: "Mun" })])).toEqual([]);
+    expect(
+      walk([circular({ ecc: 1.5, period: Number.POSITIVE_INFINITY })]),
+    ).toEqual([]);
+  });
+
+  it("calibrates a chain that starts later against the patches it is given", () => {
+    const samples = [
+      ...groundTrackSamples(
+        [circular({ startUt: 100, endUt: 400 })],
+        "Kerbin",
+        600_000,
+        1_000_000,
+        ref,
+        200,
+        10,
+        [circular({ endUt: 200 })],
+      ),
+    ];
+    expect(samples[0]?.ut).toBe(100);
+    expect(samples.at(-1)?.ut).toBe(200);
+  });
 });
 
 describe("findImpactPoint", () => {

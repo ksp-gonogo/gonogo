@@ -1,12 +1,8 @@
-import {
-  getBody,
-  predictGroundTrack,
-  registerStockBodies,
-  wrap180,
-} from "@ksp-gonogo/core";
+import { getBody, registerStockBodies, wrap180 } from "@ksp-gonogo/core";
 import {
   canPropagatePatch,
   geoFromInertial,
+  groundTrackSamples,
   patchStateAt,
 } from "@ksp-gonogo/sitrep-client";
 import {
@@ -20,7 +16,7 @@ import { beforeAll, describe, expect, it } from "vitest";
  * Whether each GroundTrack fixture describes a scene that can exist. The map
  * draws on a canvas, so a DOM snapshot carries only a segment count, which is
  * the same for an equatorial track and a polar one. This re-propagates each
- * fixture's own elements with the widget's `patchStateAt`/`predictGroundTrack`
+ * fixture's own elements with the widget's `patchStateAt`/`groundTrackSamples`
  * and checks the answer is the position the fixture claims.
  */
 
@@ -296,15 +292,17 @@ describe("GroundTrack fixtures describe scenes that can exist", () => {
       if (s.patches.length > 0) {
         it("draws a predicted track that starts at the vessel marker", () => {
           const b = bodyOf(s.bodyName);
-          const samples = predictGroundTrack(
-            s.patches.map(decoded),
-            s.bodyName,
-            b.radius,
-            b.rotationPeriod ?? 0,
-            { ut: s.ut, lat: s.flight.latitude, lon: s.flight.longitude },
-            Math.min(1.5 * s.patches[0].period, 21600),
-            10,
-          );
+          const samples = [
+            ...groundTrackSamples(
+              s.patches.map(decoded),
+              s.bodyName,
+              b.radius,
+              b.rotationPeriod ?? 0,
+              { ut: s.ut, lat: s.flight.latitude, lon: s.flight.longitude },
+              Math.min(1.5 * s.patches[0].period, 21600),
+              10,
+            ),
+          ];
           expect(samples.length).toBeGreaterThan(0);
           expect(samples[0].lat).toBeCloseTo(s.flight.latitude, 1);
           expect(wrap180(samples[0].lon - s.flight.longitude)).toBeCloseTo(
@@ -323,15 +321,17 @@ describe("GroundTrack fixtures describe scenes that can exist", () => {
     expect(inc).toBeGreaterThan(80);
     expect(inc).toBeLessThan(100);
     const b = bodyOf("Mun");
-    const samples = predictGroundTrack(
-      mun.patches.map(decoded),
-      "Mun",
-      b.radius,
-      b.rotationPeriod ?? 0,
-      { ut: mun.ut, lat: mun.flight.latitude, lon: mun.flight.longitude },
-      1.5 * mun.patches[0].period,
-      10,
-    );
+    const samples = [
+      ...groundTrackSamples(
+        mun.patches.map(decoded),
+        "Mun",
+        b.radius,
+        b.rotationPeriod ?? 0,
+        { ut: mun.ut, lat: mun.flight.latitude, lon: mun.flight.longitude },
+        1.5 * mun.patches[0].period,
+        10,
+      ),
+    ];
     expect(Math.max(...samples.map((x) => Math.abs(x.lat)))).toBeGreaterThan(
       80,
     );

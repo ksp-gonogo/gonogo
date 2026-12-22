@@ -1,4 +1,3 @@
-import { PerfBudget } from "@ksp-gonogo/core";
 import {
   DYNAMIC_WHOLE_TOPIC_PREFIXES,
   TelemetryClient,
@@ -18,13 +17,15 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installGroundRun } from "../test/groundRun";
 import launchpad from "./__fixtures__/kerbin-launchpad.json";
 import orbiting from "./__fixtures__/kerbin-lko-equator.json";
 import { GROUND_TRACK_PATH_ASKS } from "./groundTrackPaths";
+import { GROUND_SPREAD_READS } from "./modelledSpread";
 import { useGroundTrackPrediction } from "./useGroundTrackPrediction";
 import { useMapTelemetry } from "./useMapTelemetry";
 
-/** The rig's light-time, so the modelled position is asked for as well as the track. */
+/** The rig's light-time, so the modelled position is drawn as well as the track. */
 const DELAY = 40;
 
 interface Scene {
@@ -148,31 +149,6 @@ function withFiveNodes(scene: Scene): Scene {
   };
 }
 
-/** The scene with the provider stating how far its conic can drift, so the modelled position carries a spread. */
-function withDeparture(scene: Scene): Scene {
-  const emits = scene._stream.emits.map((emit) => {
-    if (emit.channel !== "vessel.orbit") return emit;
-    const orbit = asRecord(emit.value);
-    return {
-      ...emit,
-      value: {
-        ...orbit,
-        horizon: {
-          ...asRecord(orbit.horizon),
-          departure: [
-            {
-              untilUt: 1e9,
-              metres: 10,
-              metresPerSecond: 0.01,
-            },
-          ],
-        },
-      },
-    };
-  });
-  return { _stream: { ...scene._stream, emits } };
-}
-
 let segments = 0;
 let maneuverTracks = 0;
 
@@ -200,7 +176,7 @@ function scheduledFrame(): Promise<void> {
 /**
  * Mounts the map's reads over a scene delivered once, then renders `frames`
  * more frames a sixtieth of a second apart with nothing new arriving, and
- * answers how many times the modelled position was solved and the track was
+ * answers how many times the modelled spread was taken and the track was
  * asked of the provider across those frames.
  */
 async function predictionsOverIdleFrames(
@@ -208,12 +184,7 @@ async function predictionsOverIdleFrames(
   frames: number,
   warp = 1,
   settle = true,
-): Promise<{ solves: number; asks: number }> {
-  const budget = PerfBudget.getAll().find((b) =>
-    b.name.startsWith("predictGroundTrack"),
-  );
-  if (!budget)
-    throw new Error("the predictGroundTrack budget is not registered");
+): Promise<{ spreads: number; asks: number }> {
   const wall = createFakeWallClock();
   const transport = new StubTransport();
   const client = new TelemetryClient(transport);
@@ -252,7 +223,7 @@ async function predictionsOverIdleFrames(
     await frame();
   });
   if (settle) {
-    budget.reset();
+    GROUND_SPREAD_READS.reset();
     GROUND_TRACK_PATH_ASKS.reset();
   }
   for (let i = 0; i < frames; i++) {
@@ -273,48 +244,67 @@ async function predictionsOverIdleFrames(
     });
   }
   return {
-    solves: budget.windowTotal(),
+    spreads: GROUND_SPREAD_READS.windowTotal(),
     asks: GROUND_TRACK_PATH_ASKS.windowTotal(),
   };
 }
 
 describe("GroundTrack's ground track prediction", () => {
-  beforeEach(() => setPathSource(pathSourceStandIn));
+  let removeRun: () => void;
+  beforeEach(() => {
+    setPathSource(pathSourceStandIn);
+    const orbit = orbiting._stream.emits.find(
+      (e) => e.channel === "vessel.orbit",
+    )?.value;
+    removeRun = installGroundRun({
+      orbit: {
+        ...(orbit as Parameters<typeof installGroundRun>[0]["orbit"]),
+        epoch: 0,
+      },
+      placeAt: (ut) => ({ latitude: 0, longitude: (ut * 0.17) % 360 }),
+      meanAnomalySpread: 0.1,
+    });
+  });
   afterEach(() => {
+    removeRun();
     act(() => setPathSource(undefined));
   });
 
   it("is not asked for again on a frame whose inputs have not changed", async () => {
     // Thirty frames is half a second: the one-second bucket can turn over once, and nothing else has moved.
-    const { solves, asks } = await predictionsOverIdleFrames(orbiting, 30);
+    const { spreads, asks } = await predictionsOverIdleFrames(orbiting, 30);
     expect(segments).toBeGreaterThan(0);
     expect(asks).toBe(0);
-    expect(solves).toBeLessThanOrEqual(2);
+    expect(spreads).toBeLessThanOrEqual(2);
   });
 
   it("is asked for well inside its budget at 100x warp, the track cut to the view time from what was answered", async () => {
     // One second of frames with universal time running a hundred times faster: a one-second bucket would turn over every frame or two.
-    const { solves, asks } = await predictionsOverIdleFrames(orbiting, 60, 100);
+    const { spreads, asks } = await predictionsOverIdleFrames(
+      orbiting,
+      60,
+      100,
+    );
     expect(segments).toBeGreaterThan(0);
-    expect(solves).toBeGreaterThan(0);
+    expect(spreads).toBeGreaterThan(0);
     expect(asks).toBeLessThanOrEqual(1);
-    // The modelled position solves on a held bucket, and again on each of the four samples a second.
-    expect(solves).toBeLessThanOrEqual(15);
+    // The modelled position spreads on a held bucket, and again on each of the four samples a second.
+    expect(spreads).toBeLessThanOrEqual(15);
   });
 
   it("asks for five planned burns' tracks in the same round as the track ahead, at 100x warp", async () => {
-    const { solves, asks } = await predictionsOverIdleFrames(
+    const { spreads, asks } = await predictionsOverIdleFrames(
       withFiveNodes(orbiting),
       60,
       100,
     );
     expect(maneuverTracks).toBe(5);
     expect(asks).toBeLessThanOrEqual(1);
-    expect(solves).toBeLessThanOrEqual(15);
+    expect(spreads).toBeLessThanOrEqual(15);
   });
 
   it("stays under its budget at 100x warp from the first frame after mount, with five maneuver nodes", async () => {
-    const { solves, asks } = await predictionsOverIdleFrames(
+    const { spreads, asks } = await predictionsOverIdleFrames(
       withFiveNodes(orbiting),
       60,
       100,
@@ -322,25 +312,25 @@ describe("GroundTrack's ground track prediction", () => {
     );
     expect(maneuverTracks).toBe(5);
     expect(asks).toBeLessThanOrEqual(GROUND_TRACK_PATH_ASKS.threshold);
-    expect(solves).toBeLessThanOrEqual(15);
+    expect(spreads).toBeLessThanOrEqual(15);
   });
 
-  it("with a stated departure, one tile with five nodes stays near twenty a second, with the track held on the marker's clock at 100x warp", async () => {
-    const { solves } = await predictionsOverIdleFrames(
-      withDeparture(withFiveNodes(orbiting)),
+  it("one tile with five nodes stays near twenty a second, with the track held on the marker's clock at 100x warp", async () => {
+    const { spreads } = await predictionsOverIdleFrames(
+      withFiveNodes(orbiting),
       60,
       100,
     );
-    expect(solves).toBeLessThanOrEqual(20);
+    expect(spreads).toBeLessThanOrEqual(20);
   });
 
   it("is not asked for at all while the craft is on the ground, where there is no track to lay", async () => {
-    const { solves, asks } = await predictionsOverIdleFrames(
+    const { spreads, asks } = await predictionsOverIdleFrames(
       onTheGroundWithItsPatch(),
       30,
     );
     expect(segments).toBe(0);
-    expect(solves).toBe(0);
+    expect(spreads).toBe(0);
     expect(asks).toBe(0);
   });
 

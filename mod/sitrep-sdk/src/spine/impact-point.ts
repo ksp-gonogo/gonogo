@@ -64,7 +64,7 @@ function calibratedLongitude(
     wrap180(inertialLon - rotationOffsetAtRef - omega * (ut - ref.ut));
 }
 
-/** Altitude below which a point counts as at or below the surface, the same threshold `predictGroundTrack` uses. */
+/** Altitude below which a point counts as at or below the surface, the same threshold the ground track uses. */
 const MIN_IMPACT_ALT_M = -100;
 
 export interface ImpactPoint {

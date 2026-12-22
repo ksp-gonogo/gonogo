@@ -12,9 +12,8 @@ import {
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
-import { useMemo } from "react";
-import { describe, expect, it } from "vitest";
-import { bodyNamed } from "../shared/streamBody";
+import { afterEach, describe, expect, it } from "vitest";
+import { installGroundRun } from "../test/groundRun";
 import fixture from "./__fixtures__/kerbin-lko-equator.json";
 import { useModelledPosition } from "./useModelledPosition";
 
@@ -46,6 +45,23 @@ function orbitSampledAt(validAt: number) {
   };
 }
 
+/** The craft the run flies: eastward along the equator at the ground rate, from 75 degrees at `U0`. */
+function groundRun(meanAnomalySpread?: number) {
+  return installGroundRun({
+    orbit: {
+      ...(payloadOf("vessel.orbit") as Parameters<
+        typeof installGroundRun
+      >[0]["orbit"]),
+      epoch: U0,
+    },
+    placeAt: (ut) => ({
+      latitude: 0,
+      longitude: 75 + GROUND_RATE * (ut - U0),
+    }),
+    meanAnomalySpread,
+  });
+}
+
 interface Drawn {
   held: number | undefined;
   modelled: number | undefined;
@@ -60,17 +76,11 @@ let drawn: Drawn = {
 /** Reads what GroundTrack reads to place the two marks, and nothing else. */
 function Probe() {
   const flight = useTelemetry("vessel.flight");
-  const bodies = useTelemetry("trackingStation.bodies");
   const view = useViewUt();
   const position = flight.state === "observed" ? flight.value : undefined;
-  const roster = bodies.state === "observed" ? bodies.value : undefined;
-  const body = useMemo(() => bodyNamed(roster, "Kerbin"), [roster]);
   const modelled = useModelledPosition({
     enabled: true,
-    targetBodyId: "Kerbin",
-    body,
-    lat: position?.latitude,
-    lon: position?.longitude,
+    flight,
     receivedUt: view?.magnitude,
   });
   drawn = {
@@ -93,7 +103,11 @@ function scheduledFrame(): Promise<void> {
 }
 
 describe("useModelledPosition", () => {
+  let removeRun = () => {};
+  afterEach(() => removeRun());
+
   it("keeps the modelled place a light-time ahead of the held one on every frame, for an orbit whose patch starts at each sample's own instant", async () => {
+    removeRun = groundRun();
     const wall = createFakeWallClock();
     const transport = new StubTransport();
     const client = new TelemetryClient(transport);
@@ -163,7 +177,8 @@ describe("useModelledPosition", () => {
     }
   });
 
-  it("hands over the ground the craft may be on when the orbit's departure envelope states a spread, centred on the modelled place", async () => {
+  it("hands over the ground the craft may be on when the prediction states a spread, centred on the modelled place", async () => {
+    removeRun = groundRun(0.1);
     const wall = createFakeWallClock();
     const transport = new StubTransport();
     const client = new TelemetryClient(transport);
@@ -185,18 +200,6 @@ describe("useModelledPosition", () => {
       clock.emitFrame();
       store.beginFrame();
     };
-    const orbit = orbitSampledAt(U0) as Record<string, unknown>;
-    const withEnvelope = {
-      ...orbit,
-      horizon: {
-        kind: 2,
-        trajectoryKind: 2,
-        untilUt: U0 + 1800,
-        departure: [
-          { untilUt: U0 + 1800, metres: 60_000, metresPerSecond: 40 },
-        ],
-      },
-    };
     await act(async () => {
       const at = { validAt: U0, deliveredAt: U0 };
       transport.emit(
@@ -205,7 +208,7 @@ describe("useModelledPosition", () => {
         at,
       );
       transport.emit("vessel.identity", payloadOf("vessel.identity"), at);
-      transport.emit("vessel.orbit", withEnvelope, at);
+      transport.emit("vessel.orbit", orbitSampledAt(U0), at);
       transport.emit("vessel.flight", payloadOf("vessel.flight"), at);
       frame();
       await scheduledFrame();
