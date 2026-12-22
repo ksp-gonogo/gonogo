@@ -96,7 +96,7 @@ async function predicted(
   maxTime?: number,
 ) {
   const client = pooled
-    ? createPredictionPool(workers)
+    ? createPredictionPool(workers, { batches: BATCHES })
     : createPredictionClient(workers[0]);
   const partials: Prediction[] = [];
   const done = await client.predict({
@@ -112,7 +112,7 @@ async function predicted(
 describe("a prediction shared among workers", () => {
   it("sends a worker the provider's places of the bodies once while predictions fly among the same answer", async () => {
     const worker = fakeWorker();
-    const client = createPredictionPool([worker]);
+    const client = createPredictionPool([worker], { batches: BATCHES });
     const first = input();
     const places = JSON.stringify(first.system?.ephemeris?.bodies).length;
     expect(places).toBeGreaterThan(1_000_000);
@@ -179,7 +179,7 @@ describe("a prediction shared among workers", () => {
   it("flies only the runs it is asked for, the main run first when it is one of them, and hands back those runs in order", async () => {
     const workers = [fakeWorker(), fakeWorker(), fakeWorker(5)];
     const whole = await predicted([fakeWorker()], false, SECONDS);
-    const pool = createPredictionPool(workers);
+    const pool = createPredictionPool(workers, { batches: BATCHES });
     const some = await pool.predict({
       input: input(),
       paths: keplerSource,
@@ -197,7 +197,7 @@ describe("a prediction shared among workers", () => {
 
   it("starts a prediction of drawn runs alone with the first of them", async () => {
     const workers = [fakeWorker(), fakeWorker()];
-    const pool = createPredictionPool(workers);
+    const pool = createPredictionPool(workers, { batches: BATCHES });
     const some = await pool.predict({
       input: input(),
       paths: keplerSource,
@@ -210,7 +210,9 @@ describe("a prediction shared among workers", () => {
   });
 
   it("answers an older prediction with nothing once a newer one is made, and a cancelled one with nothing", async () => {
-    const pool = createPredictionPool([fakeWorker(), fakeWorker()]);
+    const pool = createPredictionPool([fakeWorker(), fakeWorker()], {
+      batches: BATCHES,
+    });
     const older = pool.predict({
       input: input(),
       paths: keplerSource,
@@ -234,7 +236,9 @@ describe("a prediction shared among workers", () => {
   });
 
   it("flies a run again in full, answering the same object when asked again", async () => {
-    const pool = createPredictionPool([fakeWorker(), fakeWorker()]);
+    const pool = createPredictionPool([fakeWorker(), fakeWorker()], {
+      batches: BATCHES,
+    });
     const prediction = await pool.predict({
       input: input(),
       paths: keplerSource,
@@ -251,7 +255,7 @@ describe("a prediction shared among workers", () => {
 describe("a prediction handed on as it forms", () => {
   /* Each run flies only its first seconds, long enough to report itself part way. */
   async function formed(workers: WorkerLike[]) {
-    const client = createPredictionPool(workers);
+    const client = createPredictionPool(workers, { batches: BATCHES });
     const partials: Prediction[] = [];
     const tracks: [number, number, number][] = [];
     const done = await client.predict({
@@ -296,16 +300,55 @@ describe("a prediction handed on as it forms", () => {
     expect(alone.done).toEqual(plain.done);
     const two = [fakeWorker(), fakeWorker()];
     const shared = await formed(two);
-    expect(two.map((w) => w.asked.filter((runs) => runs[0] !== 0))).toEqual([
+    /* The second worker begins the first share while the first one flies the main run. */
+    expect(two.map((w) => w.asked)).toEqual([
+      [[0], [9, 10, 11, 12, 13, 14, 15, 16]],
       [[1, 2, 3, 4, 5, 6, 7, 8]],
-      [[9, 10, 11, 12, 13, 14, 15, 16]],
     ]);
     expect(shared.done).toEqual(plain.done);
   });
 
+  it("begins the other workers' shares while the main run flies, and gives the same prediction", async () => {
+    const plain = await formed([fakeWorker()]);
+    const two = [fakeWorker(), fakeWorker()];
+    const client = createPredictionPool(two, { batches: BATCHES });
+    /* The jobs the second worker had been sent when the main run was handed on. */
+    let begun: number[][] | undefined;
+    const done = await client.predict({
+      input: input(),
+      paths: keplerSource,
+      maxTime: SECONDS,
+      asRunsEnd: true,
+      onPartial: () => {
+        begun ??= two[1].asked.map((runs) => [...runs]);
+      },
+    });
+    client.dispose();
+    expect(begun).toEqual([[1, 2, 3, 4, 5, 6, 7, 8]]);
+    expect(done).toEqual(plain.done);
+  });
+
+  it("flies no drawn run where the main run never leaves the pad", async () => {
+    const two = [fakeWorker(), fakeWorker()];
+    const client = createPredictionPool(two, { batches: BATCHES });
+    const grounded = { ...input(), plan: { steps: [] } };
+    const partials: number[] = [];
+    const done = await client.predict({
+      input: grounded,
+      paths: keplerSource,
+      maxTime: SECONDS,
+      asRunsEnd: true,
+      onPartial: (p) => partials.push(p.runs.length),
+    });
+    client.dispose();
+    expect(done?.runs.map((r) => r.run ?? 0)).toEqual([0]);
+    expect(done?.planned).toBe(1);
+    expect(partials).toEqual([1]);
+  });
+
   it("tells a worker to begin two runs of its share before their first asks are sent", async () => {
     const worker = fakeWorker();
-    const client = createPredictionPool([worker]);
+    const client = createPredictionPool([worker], { batches: BATCHES });
     await client.predict({
       input: input(),
       paths: keplerSource,
@@ -356,7 +399,7 @@ describe("a prediction handed on as it forms", () => {
   });
 
   it("hands on no run early unless it is asked to", async () => {
-    const client = createPredictionPool([fakeWorker()]);
+    const client = createPredictionPool([fakeWorker()], { batches: BATCHES });
     const grown: number[] = [];
     await client.predict({
       input: input(),

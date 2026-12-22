@@ -6,7 +6,7 @@ import {
   type WorkerLike,
 } from "./client";
 import type { CoastSource } from "./flightPaths";
-import { feasibilityOf, RUNS_PER_BATCH } from "./predict";
+import { BATCHES, feasibilityOf, RUNS_PER_BATCH } from "./predict";
 import type { FramedRun, Prediction, PredictionRun } from "./types";
 
 /** The most prediction workers a page runs at once. */
@@ -89,15 +89,21 @@ type AnyRun = PredictionRun | FramedRun;
  * order whichever worker flew them, so every partial prediction and the
  * finished one are the ones a single worker gives for the same request.
  * A prediction handed on as each run ends is shared out once instead, each
- * worker flying its whole share of the drawn runs together.
+ * worker flying its whole share of the drawn runs together. Where its runs
+ * ask a provider for paths, the other workers begin their shares while the
+ * main run flies, and what they ask is sent in the main run's requests.
  *
  * A worker keeps the provider modules it has loaded from one prediction to
  * the next. A run asked for in full, and the craft's balance, are answered by
  * the first worker. With one worker this flies the runs in the order a lone
  * {@link createPredictionClient} does.
+ *
+ * `defaults` is how many batches the workers fly for a request that names no
+ * number, for a test whose workers fly fewer than {@link BATCHES}.
  */
 export function createPredictionPool(
   workers: readonly WorkerLike[],
+  defaults: { batches?: number } = {},
 ): PredictionClient {
   if (workers.length === 0) throw new Error("a prediction pool needs a worker");
   const clients = workers.map(createPredictionClient);
@@ -179,36 +185,34 @@ export function createPredictionPool(
       } as FramedRequest) as Promise<Prediction<AnyRun> | undefined>;
 
     try {
-      /* The main run flies alone first, as the one that places the rest; a prediction of drawn runs only starts with the first of them. */
+      /* The main run flies first, as the one that places the rest; a prediction of drawn runs only starts with the first of them. */
       const headRuns =
         some === undefined || some[0] === 0
           ? [0]
           : some.slice(0, RUNS_PER_BATCH);
-      const flying = fly(first, headRuns);
-      /*
-       * The other workers are sent the request while the main run flies, one
-       * in each turn of the page: sent together once it has flown, their
-       * copies are made in one turn, which holds the screen for all of them.
-       */
+      /* The provider answers one request at a time, so the shares ask it in the same requests, at the pace of the lowest share still flying. The first runs are share 0, so the main run sets the pace while it flies. */
+      const turns =
+        request.asRunsEnd && rest.paths ? sharesInTurn(rest.paths) : undefined;
+      const flying = fly(
+        first,
+        headRuns,
+        undefined,
+        undefined,
+        undefined,
+        turns?.of(0),
+      ).finally(() => turns?.ended(0));
       const drawnRunsFollow =
         rest.batches !== 0 &&
         (some === undefined || some.length > headRuns.length);
-      if (drawnRunsFollow)
-        void (async () => {
-          for (const client of clients.slice(1)) {
-            await new Promise((turn) => setTimeout(turn, 0));
-            if (mine.cancelled || round !== mine) return;
-            client.hold(shared);
-          }
-        })();
-      const main = await flying;
-      if (!main || mine.cancelled) return undefined;
-      let latest = main;
-      handOn?.(latest);
-      const drawn =
+      /* The drawn runs to fly, as far as they are known before the main run has said how many it plans. */
+      const expected =
         some === undefined
           ? Array.from(
-              { length: Math.max(0, main.planned - 1) },
+              {
+                length:
+                  (rest.batches ?? defaults.batches ?? BATCHES) *
+                  RUNS_PER_BATCH,
+              },
               (_, i) => i + 1,
             )
           : some.slice(headRuns.length);
@@ -224,17 +228,23 @@ export function createPredictionPool(
       const askAfter = request.asRunsEnd ? FIRST_RUNS : undefined;
       const jobSize = request.asRunsEnd
         ? RUNS_PER_BATCH *
-          Math.max(1, Math.ceil(drawn.length / RUNS_PER_BATCH / clients.length))
+          Math.max(
+            1,
+            Math.ceil(expected.length / RUNS_PER_BATCH / clients.length),
+          )
         : RUNS_PER_BATCH;
       /* The runs after the first job, in groups that fly in one worker. */
-      const jobs = Array.from(
-        { length: Math.ceil(drawn.length / jobSize) },
-        (_, i) => drawn.slice(i * jobSize, (i + 1) * jobSize),
-      );
-      const batches = jobs.length;
-      const flown: (readonly AnyRun[] | undefined)[] = [];
-      let merged: AnyRun[] = [...main.runs];
+      const jobsOf = (runs: readonly number[]) =>
+        Array.from({ length: Math.ceil(runs.length / jobSize) }, (_, i) =>
+          runs.slice(i * jobSize, (i + 1) * jobSize),
+        );
+      const jobs = jobsOf(expected);
+      let main: Prediction<AnyRun> | undefined;
+      let latest: Prediction<AnyRun> | undefined;
+      /* The runs to hand on: the drawn runs that have ended and, once it has flown, the main run before them. */
+      let merged: AnyRun[] = [];
       const handOnMerged = () => {
+        if (!main) return;
         latest = {
           ...main,
           runs: [...merged],
@@ -254,11 +264,11 @@ export function createPredictionPool(
             handOnMerged();
           }
         : undefined;
-      /* The provider answers one request at a time, so the shares ask it in the same requests, at the pace of one share flown alone. */
-      const turns =
-        request.asRunsEnd && rest.paths ? sharesInTurn(rest.paths) : undefined;
+      const flown: (readonly AnyRun[] | undefined)[] = [];
       let next = 1;
       let handed = 1;
+      /* Set where the main run showed that no drawn run is to be flown. */
+      let noneDrawn = false;
       /* Hands the page each batch that follows the last one handed on, so the runs keep the order of a lone worker. */
       const handOnInOrder = () => {
         for (let runs = flown[handed]; runs; runs = flown[handed]) {
@@ -268,26 +278,71 @@ export function createPredictionPool(
           handOnMerged();
         }
       };
-      await Promise.all(
-        clients.map(async (client) => {
-          while (!mine.cancelled && next <= batches) {
-            const batch = next++;
-            const numbers = jobs[batch - 1];
-            const got = await fly(
-              client,
-              numbers,
-              ended,
-              jobSize,
-              askAfter,
-              turns?.of(batch),
-            ).finally(() => turns?.ended(batch));
-            if (!got || mine.cancelled) return;
-            if (ended) continue;
-            flown[batch] = got.runs;
-            handOnInOrder();
-          }
-        }),
-      );
+      /* Flies in `client` one job after another until none is left. */
+      const share = async (client: PredictionClient) => {
+        while (!mine.cancelled && !noneDrawn && next <= jobs.length) {
+          const batch = next++;
+          const got = await fly(
+            client,
+            jobs[batch - 1],
+            ended,
+            jobSize,
+            askAfter,
+            turns?.of(batch),
+          ).finally(() => turns?.ended(batch));
+          if (!got || mine.cancelled || noneDrawn) return;
+          if (ended) continue;
+          flown[batch] = got.runs;
+          handOnInOrder();
+        }
+      };
+      /*
+       * Where the shares ask in the main run's requests, the other workers
+       * begin their shares while the main run flies, so the drawn runs cost
+       * the provider few requests of their own. Otherwise they are sent the
+       * request and wait. Either way one worker is reached in each turn of
+       * the page: reached together, their copies are made in one turn, which
+       * holds the screen for all of them.
+       */
+      const early: Promise<void>[] = [];
+      if (drawnRunsFollow)
+        for (const [n, client] of clients.slice(1).entries())
+          early.push(
+            (async () => {
+              for (let turn = 0; turn <= n; turn++)
+                await new Promise((r) => setTimeout(r, 0));
+              if (mine.cancelled || round !== mine) return;
+              if (!turns || headRuns[0] !== 0) return client.hold(shared);
+              await share(client);
+            })(),
+          );
+      /* A share that throws is heard of when the shares are waited for, after the main run. */
+      for (const begun of early) begun.catch(() => {});
+      main = await flying;
+      if (!main || mine.cancelled) return undefined;
+      latest = main;
+      handOn?.(main);
+      if (some === undefined && main.planned <= 1) {
+        /* The main run plans no drawn run, so the shares begun are given up. */
+        noneDrawn = true;
+        for (const client of clients.slice(1)) client.cancel();
+        await Promise.allSettled(early);
+        return mine.cancelled ? undefined : main;
+      }
+      /* Drawn runs the main run plans beyond the ones expected are flown after them. */
+      if (some === undefined)
+        jobs.push(
+          ...jobsOf(
+            Array.from(
+              { length: Math.max(0, main.planned - 1 - expected.length) },
+              (_, i) => expected.length + i + 1,
+            ),
+          ),
+        );
+      const begun = merged;
+      merged = [...main.runs, ...begun];
+      if (begun.length > 0) handOnMerged();
+      await Promise.all([...early, ...clients.map(share)]);
       return mine.cancelled ? undefined : latest;
     } catch (e) {
       if (mine.cancelled) return undefined;
