@@ -6,7 +6,7 @@
  * - Commit Clock, `countdown - 2N`: the last instant a human `GO` can still reach the vessel before ignition. At or below 0 the burn happens autonomously or not at all
  * - Blind Clock, `impact - 3N`: the last instant a command's result could still be seen before impact. At or below 0 the outcome is fixed and merely unseen
  *
- * The regime turns the round trip into the operator's role (pilot, flight director, mission planner).
+ * The regime turns the delay into the operator's role (pilot, flight director, mission planner): staged while a command sent now can still be answered before impact, the blind clock's own instant.
  */
 
 import type { Value } from "@ksp-gonogo/sitrep-sdk";
@@ -20,7 +20,9 @@ const LIVE_ROUND_TRIP_SEC = 1;
 /** The staged/autonomous cut when the descent window is unknown. */
 const AUTONOMOUS_ROUND_TRIP_SEC = 120;
 
-/** The operator's role from one-way delay and descent window: `null` or non-finite is `no-path`, never live; `0` is `live`; a round trip shorter than the descent is `staged`, otherwise `autonomous`. */
+/**
+ * The operator's role from one-way delay and descent window, the seconds to impact read from the view instant: `null` or non-finite is `no-path`, never live; a round trip of a second or less is `live`; a command whose result can still be seen before impact, which is 3N on the view clock, is `staged`, otherwise `autonomous`.
+ */
 export function classifyRegime(
   oneWaySeconds: number | null | undefined,
   descentSeconds: number | null | undefined,
@@ -34,7 +36,9 @@ export function classifyRegime(
     Number.isFinite(descentSeconds) &&
     descentSeconds > 0
   ) {
-    return roundTrip < descentSeconds ? "staged" : "autonomous";
+    return roundTrip + Math.max(0, oneWaySeconds) < descentSeconds
+      ? "staged"
+      : "autonomous";
   }
   return roundTrip < AUTONOMOUS_ROUND_TRIP_SEC ? "staged" : "autonomous";
 }

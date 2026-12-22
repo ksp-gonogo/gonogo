@@ -18,6 +18,17 @@ describe("classifyRegime", () => {
     expect(classifyRegime(4, 40)).toBe("staged");
   });
 
+  it("turns autonomous one delay before the round trip alone would say: a result is seen at 3N on the view clock, so 4 s each way needs more than 12 s of descent", () => {
+    expect(classifyRegime(4, 13)).toBe("staged");
+    expect(classifyRegime(4, 12)).toBe("autonomous");
+    expect(classifyRegime(4, 10)).toBe("autonomous"); // 8 s round trip alone fits 10 s
+  });
+
+  it("is unchanged at N = 0 whatever the descent", () => {
+    expect(classifyRegime(0, 5)).toBe("live");
+    expect(classifyRegime(0, null)).toBe("live");
+  });
+
   it("autonomous when the round-trip swamps the descent", () => {
     // A 30s round-trip against a 20s descent: no decision fits.
     expect(classifyRegime(15, 20)).toBe("autonomous");
