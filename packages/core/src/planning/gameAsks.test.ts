@@ -1,10 +1,14 @@
 import type { CoastAnswer, CoastAsk, PathSource } from "@ksp-gonogo/prediction";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  ANSWERS_WRITTEN_MOST,
   askedOnce,
   heightsOnce,
   MOST_ANSWERS_KEPT,
+  MOST_PATHS_KEPT,
+  PATHS_HELD_MOST,
+  PATHS_LET_GO_BUDGET,
+  pathsHeld,
+  setPathsHeldMost,
   setSharedAskLimitMs,
 } from "./gameAsks";
 import { heldSize } from "./heldSize";
@@ -99,21 +103,26 @@ describe("a path asked of the game only once", () => {
 });
 
 describe("the paths kept for a source", () => {
+  /* The bytes one state is kept as: seven packed numbers. */
+  const STATE_BYTES = 56;
+  /* A small most for these tests, so a few paths fill it. */
+  const MOST = 64_000;
+  beforeEach(() => setPathsHeldMost(MOST));
+  afterEach(() => setPathsHeldMost(undefined));
+
   /* A path of many states: a quarter of what is kept in all, times `quarters`. */
-  const long = (n: number, quarters = 1): CoastAnswer => {
-    const state = { ut: n, pos: [700_000, 0, 0], vel: [0, 2_246, 0] };
-    const each = heldSize(state, ANSWERS_WRITTEN_MOST);
-    const states = Math.ceil((ANSWERS_WRITTEN_MOST / 4 / each) * quarters);
-    return {
-      kind: "analytic",
-      centreBodyIndex: 1,
-      states: Array.from({ length: states }, () => ({
-        ut: n,
-        pos: [700_000, 0, 0] as const,
-        vel: [0, 2_246, 0] as const,
-      })),
-    };
-  };
+  const long = (n: number, quarters = 1): CoastAnswer => ({
+    kind: "analytic",
+    centreBodyIndex: 1,
+    states: Array.from(
+      { length: Math.ceil((MOST / 4 / STATE_BYTES) * quarters) },
+      (_, i) => ({
+        ut: n + i,
+        pos: [700_000 + i, -0, 1e-300] as const,
+        vel: [0, 2_246.123456789, Number.MAX_VALUE] as const,
+      }),
+    ),
+  });
 
   it("come to no more than the most kept, the oldest asked of the game again", async () => {
     const game = heldGame();
@@ -123,7 +132,14 @@ describe("the paths kept for a source", () => {
       await game.sent(n + 1);
       game.requests[n].answer([long(n)]);
       await asked;
+      expect(pathsHeld(once).size).toBeLessThanOrEqual(MOST);
     }
+    expect(pathsHeld(game.source)).toEqual(pathsHeld(once));
+    expect(pathsHeld(once).answers).toBe(3);
+    /* The three let go are counted, each a quarter of the most with the characters it was asked by. */
+    expect(PATHS_LET_GO_BUDGET.windowTotal()).toBeGreaterThanOrEqual(
+      (3 * MOST) / 4,
+    );
 
     /* The newest three fit and are answered from what was kept. */
     await once.paths([ask(3), ask(4), ask(5)]);
@@ -147,6 +163,29 @@ describe("the paths kept for a source", () => {
 
     expect(await once.paths([ask(0)])).toEqual([huge]);
     expect(game.requests).toHaveLength(1);
+  });
+
+  it("are given back with the very numbers they were answered with", async () => {
+    const game = heldGame();
+    const once = askedOnce(game.source);
+    const answered = long(7);
+    const first = once.paths([ask(7)]);
+    await game.sent(1);
+    game.requests[0].answer([answered]);
+    await first;
+
+    const [again] = (await once.paths([ask(7)])) ?? [];
+    expect(game.requests).toHaveLength(1);
+    expect(again).not.toBe(answered);
+    expect(JSON.stringify(again)).toBe(JSON.stringify(answered));
+    if (again?.kind !== "analytic") throw new Error("no path");
+    expect(Object.is(again.states[0].pos[1], -0)).toBe(true);
+  });
+
+  it("have room for every path of two predictions with all their drawn runs", () => {
+    /* A flight to the Mun with 96 drawn runs asks for about 40,000 paths of 80 MB between them. */
+    expect(MOST_PATHS_KEPT).toBeGreaterThanOrEqual(2 * 40_000);
+    expect(PATHS_HELD_MOST).toBeGreaterThanOrEqual(2 * 80 * 1024 * 1024);
   });
 });
 

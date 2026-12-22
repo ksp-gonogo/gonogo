@@ -19,7 +19,7 @@ import {
 import { planningFrameAsk, runFrames } from "../planning/predictedFrames";
 
 export { memoryStorage } from "@ksp-gonogo/sitrep-sdk/testing";
-export { askedOnce } from "../planning/gameAsks";
+export { askedOnce, pathsHeld } from "../planning/gameAsks";
 
 /**
  * Hands an in-thread prediction on as the worker does for a request that asks

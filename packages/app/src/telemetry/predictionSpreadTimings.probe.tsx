@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
-import { askedOnce } from "@ksp-gonogo/core/test";
+import { Worker as Thread } from "node:worker_threads";
+import { askedOnce, pathsHeld } from "@ksp-gonogo/core/test";
 import {
   createPredictionPool,
   type PredictionInput,
@@ -97,12 +98,16 @@ const WORKERS = Number(process.env.SPREAD_WORKERS ?? 2);
 const BATCHES = Number(process.env.SPREAD_BATCHES ?? 6);
 const DELAY_MS = Number(process.env.SPREAD_DELAY_MS ?? 0);
 const OUT = process.env.SPREAD_OUT ?? "";
+/* A bundled script that answers the worker's messages on a thread of its own; absent, the workers share this thread. */
+const THREAD = process.env.SPREAD_THREAD ?? "";
+/* "serial" answers one request at a time, each taking the delay; "any" answers each request the delay after it arrives, however many are waiting. */
+const GAME = process.env.SPREAD_GAME ?? "serial";
 const PATHS = "system.trajectory.fromState";
 
 const seedsOf = (args: unknown): WireSeed[] =>
   JSON.parse(JSON.stringify(args)).seeds;
 
-/** A game that runs its commands one at a time, each taking `DELAY_MS`. */
+/** A game that takes `DELAY_MS` to answer a command, one at a time or any number at once as `GAME` says. */
 class SlowGame extends StubTransport {
   readonly sent: number[] = [];
   seeds = 0;
@@ -114,7 +119,9 @@ class SlowGame extends StubTransport {
       if (command !== PATHS) throw new Error(`not answered here: ${command}`);
       const seeds = seedsOf(args);
       this.seeds += seeds.length;
-      this.free = Math.max(Date.now(), this.free) + DELAY_MS;
+      this.free =
+        (GAME === "any" ? Date.now() : Math.max(Date.now(), this.free)) +
+        DELAY_MS;
       await new Promise((r) => setTimeout(r, this.free - Date.now()));
       return this.paths(seeds);
     });
@@ -201,6 +208,18 @@ function worker(): WorkerLike {
   };
 }
 
+/** The prediction's worker on a thread of its own. */
+function thread(): WorkerLike {
+  const made = new Thread(THREAD);
+  return {
+    postMessage: (message) => made.postMessage(message),
+    addEventListener: (_type, listener) => {
+      made.on("message", (data: WorkerResponse) => listener({ data }));
+    },
+    terminate: () => void made.terminate(),
+  };
+}
+
 const munInput = (): PredictionInput => {
   const {
     ut,
@@ -248,7 +267,9 @@ async function flown(secondAfterMs?: number) {
   const source = getPathSource();
   if (!source) throw new Error("nothing to ask");
   const paths = askedOnce(source);
-  const pool = createPredictionPool(Array.from({ length: WORKERS }, worker));
+  const pool = createPredictionPool(
+    Array.from({ length: WORKERS }, THREAD ? thread : worker),
+  );
   const t0 = Date.now();
   let mainAt: number | undefined;
   let requestsAtMain = 0;
@@ -312,6 +333,7 @@ async function flown(secondAfterMs?: number) {
     wholeMs: ended - t0,
     requests: game.sent.length,
     seeds: game.seeds,
+    held: pathsHeld(paths),
     secondFirstPassMs:
       secondAsked === undefined
         ? undefined
