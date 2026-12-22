@@ -158,21 +158,17 @@ function placeLabel(
     placed.some(
       (p) => x0 < p.x1 && x1 > p.x0 && y - LABEL_LINE_PX < p.y1 && y + 2 > p.y0,
     );
-
-  let y = opts.anchorY + 3;
-  for (let i = 0; i < LABEL_NUDGES && overlaps(y); i++) {
-    y += LABEL_LINE_PX;
-  }
-  if (overlaps(y)) {
-    y = opts.anchorY + 3;
-    for (let i = 0; i < LABEL_NUDGES && overlaps(y); i++) {
-      y -= LABEL_LINE_PX;
-    }
-  }
-  y = Math.min(
-    Math.max(y, frame.plotY0 + LABEL_LINE_PX),
-    frame.plotY1 - LABEL_LINE_PX,
-  );
+  // Held inside the plot before it is tested, so a spot past the edge is never taken for a free one.
+  const inside = (at: number) =>
+    Math.min(
+      Math.max(at, frame.plotY0 + LABEL_LINE_PX),
+      frame.plotY1 - LABEL_LINE_PX,
+    );
+  const beside = inside(opts.anchorY + 3);
+  const spot = (lines: number) => inside(beside + lines * LABEL_LINE_PX);
+  const down = Array.from({ length: LABEL_NUDGES + 1 }, (_, i) => spot(i));
+  const up = Array.from({ length: LABEL_NUDGES }, (_, i) => spot(-i - 1));
+  const y = [...down, ...up].find((at) => !overlaps(at)) ?? spot(-LABEL_NUDGES);
   placed.push({ x0, x1, y0: y - LABEL_LINE_PX, y1: y + 2 });
   return { x, y, anchor };
 }
@@ -810,6 +806,8 @@ function AnnotationLayer({
           letterSpacing="0.05em"
           fill={toneText(layer)}
           fillOpacity={toneOpacity(layer)}
+          stroke="var(--color-surface-raised)"
+          {...TEXT_HALO}
         >
           {layer.label}
         </text>
@@ -951,7 +949,7 @@ function wrapCaption(text: string, maxChars: number): string[] {
 function captionWords(
   text: string,
   frame: PlotLayerFrame,
-  edges: { left: boolean; right: boolean },
+  edges: EdgeStrips,
 ): string[] {
   const room =
     frame.plotX1 -
@@ -963,6 +961,78 @@ function captionWords(
   return wrapCaption(text, Math.floor(room / CAPTION_CHAR_PX));
 }
 
+/** The edges of a plot whose rotated text takes a strip a corner readout must step inboard of. */
+interface EdgeStrips {
+  left: boolean;
+  right: boolean;
+}
+
+type CaptionPlotLayer = Extract<PlotLayer, { kind: "caption" }>;
+
+/** Where a corner readout's words and their backing sit, given the height of the readouts already stacked in its corner. */
+function cornerCaption(
+  layer: CaptionPlotLayer,
+  frame: PlotLayerFrame,
+  taken: number,
+  edges: EdgeStrips,
+) {
+  const top = layer.anchor.startsWith("top");
+  const right = layer.anchor.endsWith("right");
+  const inset = (side: boolean) => CAPTION_PAD + (side ? EDGE_STRIP_PX : 0);
+  const x = right
+    ? frame.plotX1 - inset(edges.right)
+    : frame.plotX0 + inset(edges.left);
+  const words = captionWords(layer.text, frame, edges);
+  const lines = words.length + (layer.caption ? 1 : 0);
+  /* A bottom corner stacks upward, so the last of the words sits on the corner's baseline. */
+  const baseY = top
+    ? frame.plotY0 + CAPTION_PAD + CAPTION_SIZE + taken
+    : frame.plotY1 - CAPTION_PAD - taken - (words.length - 1) * CAPTION_LINE;
+  const width =
+    Math.max(
+      Math.max(...words.map((w) => w.length)) * CAPTION_CHAR_PX,
+      (layer.caption?.length ?? 0) * LABEL_CHAR_PX,
+    ) +
+    2 * CAPTION_BACK_PAD;
+  const height = lines * CAPTION_LINE + 1;
+  const left = right ? x - width + CAPTION_BACK_PAD : x - CAPTION_BACK_PAD;
+  const upper =
+    (top ? baseY : baseY - (layer.caption ? CAPTION_LINE : 0)) -
+    CAPTION_SIZE -
+    1;
+  const backing = { x: left, y: upper, width, height };
+  return { top, right, x, words, lines, baseY, backing };
+}
+
+/** Each caption's place in the stack at its anchor, in draw order, and the backing of those in a corner. */
+function stackCaptions(
+  ordered: readonly PlotLayer[],
+  frame: PlotLayerFrame,
+  edges: EdgeStrips,
+) {
+  const stacks = new Map<string, { row: number; taken: number }>();
+  const slots = new Map<PlotLayer, { row: number; taken: number }>();
+  const backings: PlacedLabel[] = [];
+  for (const layer of ordered) {
+    if (layer.kind !== "caption") continue;
+    const slot = stacks.get(layer.anchor) ?? { row: 0, taken: 0 };
+    const { lines, backing } = cornerCaption(layer, frame, slot.taken, edges);
+    slots.set(layer, slot);
+    stacks.set(layer.anchor, {
+      row: slot.row + 1,
+      taken: slot.taken + lines * CAPTION_LINE + 2,
+    });
+    if (layer.anchor.endsWith("-edge")) continue;
+    backings.push({
+      x0: backing.x,
+      x1: backing.x + backing.width,
+      y0: backing.y,
+      y1: backing.y + backing.height,
+    });
+  }
+  return { slots, backings };
+}
+
 function CaptionLayer({
   layer,
   frame,
@@ -970,13 +1040,12 @@ function CaptionLayer({
   taken,
   edges,
 }: {
-  layer: Extract<PlotLayer, { kind: "caption" }>;
+  layer: CaptionPlotLayer;
   frame: PlotLayerFrame;
   row: number;
   /** Height in px of the readouts already stacked in this corner. */
   taken: number;
-  /** Edge strips already taken by rotated text, which a corner readout must step inboard of. */
-  edges: { left: boolean; right: boolean };
+  edges: EdgeStrips;
 }) {
   if (layer.anchor === "left-edge" || layer.anchor === "right-edge") {
     const x =
@@ -1002,41 +1071,22 @@ function CaptionLayer({
       </text>
     );
   }
-  const top = layer.anchor.startsWith("top");
-  const right = layer.anchor.endsWith("right");
-  const inset = (side: boolean) => CAPTION_PAD + (side ? EDGE_STRIP_PX : 0);
-  const x = right
-    ? frame.plotX1 - inset(edges.right)
-    : frame.plotX0 + inset(edges.left);
-  const words = captionWords(layer.text, frame, edges);
-  const lines = words.length + (layer.caption ? 1 : 0);
-  /* A bottom corner stacks upward, so the last of the words sits on the corner's baseline. */
-  const baseY = top
-    ? frame.plotY0 + CAPTION_PAD + CAPTION_SIZE + taken
-    : frame.plotY1 - CAPTION_PAD - taken - (words.length - 1) * CAPTION_LINE;
+  const { top, right, x, words, baseY, backing } = cornerCaption(
+    layer,
+    frame,
+    taken,
+    edges,
+  );
   const captionY = baseY - CAPTION_LINE;
-  // A backing under the words, so a ring or an edge passing a corner does not run between the letters.
-  const backWidth =
-    Math.max(
-      Math.max(...words.map((w) => w.length)) * CAPTION_CHAR_PX,
-      (layer.caption?.length ?? 0) * LABEL_CHAR_PX,
-    ) +
-    2 * CAPTION_BACK_PAD;
-  const backTop =
-    (top ? baseY : baseY - (layer.caption ? CAPTION_LINE : 0)) -
-    CAPTION_SIZE -
-    1;
   return (
     <g
       data-plot-layer={layer.id}
       data-plot-layer-kind="caption"
       textAnchor={right ? "end" : "start"}
     >
+      {/* So a ring or an edge passing a corner does not run between the letters. */}
       <rect
-        x={right ? x - backWidth + CAPTION_BACK_PAD : x - CAPTION_BACK_PAD}
-        y={backTop}
-        width={backWidth}
-        height={lines * CAPTION_LINE + 1}
+        {...backing}
         rx={3}
         fill="var(--color-surface-raised)"
         fillOpacity={0.8}
@@ -1118,18 +1168,18 @@ export function PlotLayers({
   frame: PlotLayerFrame;
   pass: PlotLayerPass;
 }) {
-  const ordered = layers
+  const drawOrder = layers
     .map((layer, index) => ({ layer, index }))
-    .filter(({ layer }) => KIND_PASS[layer.kind] === pass)
     .sort(
       (a, b) =>
         KIND_ORDER[a.layer.kind] - KIND_ORDER[b.layer.kind] ||
         (a.layer.z ?? 0) - (b.layer.z ?? 0) ||
         a.index - b.index,
     );
+  const ordered = drawOrder.filter(
+    ({ layer }) => KIND_PASS[layer.kind] === pass,
+  );
 
-  const captionRows = new Map<string, { row: number; taken: number }>();
-  const placedLabels: PlacedLabel[] = [];
   const edges = {
     left: layers.some(
       (l) =>
@@ -1142,6 +1192,13 @@ export function PlotLayers({
         (l.kind === "region" && l.side === "right" && !!l.label),
     ),
   };
+  const captions = stackCaptions(
+    drawOrder.map(({ layer }) => layer),
+    frame,
+    edges,
+  );
+  // The corner readouts are drawn in a later pass over the same plot, so a label placed now has to leave their room.
+  const placedLabels: PlacedLabel[] = [...captions.backings];
 
   return (
     <>
@@ -1172,17 +1229,10 @@ export function PlotLayers({
           case "marker":
             return <MarkerLayer key={key} layer={layer} frame={frame} />;
           case "caption": {
-            const { row, taken } = captionRows.get(layer.anchor) ?? {
+            const { row, taken } = captions.slots.get(layer) ?? {
               row: 0,
               taken: 0,
             };
-            const lines =
-              captionWords(layer.text, frame, edges).length +
-              (layer.caption ? 1 : 0);
-            captionRows.set(layer.anchor, {
-              row: row + 1,
-              taken: taken + lines * CAPTION_LINE + 2,
-            });
             return (
               <CaptionLayer
                 key={key}
