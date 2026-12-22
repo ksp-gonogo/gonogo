@@ -367,6 +367,12 @@ namespace Gonogo.KSP
                 _host.SetPropagationSource(
                     () => PropagationElection.Elected(engine.Kernel));
 
+                // Same late-bound install for the craft's drag and lift: where the elected
+                // aerodynamics model measures them, vessel.landing takes its descent
+                // speeds from those and not from the figures the game keeps per part.
+                _host.SetAirForcesSource(
+                    () => CraftAirForces.Measuring(engine.Kernel));
+
                 // Same late-bound install for the crew standing: whatever crew
                 // model won the election decides each kerbal's standing, and the
                 // capture stamps that answer onto the roster entries rather than

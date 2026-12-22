@@ -205,6 +205,22 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
+        /// The elected aerodynamics model where it can measure a craft's drag and lift, for
+        /// <c>vessel.landing</c>. Null until installed, and whenever the elected
+        /// model has no measurement of its own.
+        /// </summary>
+        private Func<IMeasuredAirForces?>? _airForces;
+
+        /// <summary>
+        /// Installs the resolver of <see cref="_airForces"/>. Called by
+        /// <see cref="GonogoAddon"/> once the capability Kernel has resolved.
+        /// </summary>
+        public void SetAirForcesSource(Func<IMeasuredAirForces?> resolver)
+        {
+            _airForces = resolver;
+        }
+
+        /// <summary>
         /// Resolves the elected <see cref="ICommsBackend"/>'s signal quantity: which
         /// quantity <c>vessel.connection.SignalStrength</c> is under the comms model
         /// this install elected. Same late-bound install shape as
@@ -418,7 +434,7 @@ namespace Gonogo.KSP
                         {
                             closestApproach = SolveClosestApproach(ut);
                         }
-                        var vesselEntry = BuildVesselEntry(activeVessel, ActiveVesselScope.Focused ?? activeVessel, _actionGroupsBackend?.Invoke(), _maneuverPlanSource?.Invoke(), closestApproach, _thrustObserver, _signalQuantity?.Invoke(), ut);
+                        var vesselEntry = BuildVesselEntry(activeVessel, ActiveVesselScope.Focused ?? activeVessel, _actionGroupsBackend?.Invoke(), _maneuverPlanSource?.Invoke(), closestApproach, _thrustObserver, _signalQuantity?.Invoke(), ut, _airForces);
                         TryBuildGroup(vesselEntry, "light", () => SolveLight(activeVessel, ut));
                         values["vessel"] = vesselEntry;
 
@@ -785,9 +801,9 @@ namespace Gonogo.KSP
         /// active craft alone (its action groups, its maneuver plan, its target,
         /// the signal quantity its own radio reports).
         /// </summary>
-        internal static Dictionary<string, object?> BuildLaneVesselEntry(Vessel vessel, ThrustObserver thrustObserver, double ut)
+        internal static Dictionary<string, object?> BuildLaneVesselEntry(Vessel vessel, ThrustObserver thrustObserver, double ut, Func<IMeasuredAirForces?>? airForces)
         {
-            var entry = BuildVesselEntry(vessel, vessel, null, null, null, thrustObserver, null, ut);
+            var entry = BuildVesselEntry(vessel, vessel, null, null, null, thrustObserver, null, ut, airForces);
             if (!vessel.loaded)
             {
                 // What the game holds of a craft it has not loaded is its saved snapshot, so each parts-read group is read from that instead.
@@ -1168,7 +1184,7 @@ namespace Gonogo.KSP
             return VesselResourceTotals.Sum(counted, new List<VesselResourceTotals.Reading>());
         }
 
-        private static Dictionary<string, object?> BuildVesselEntry(Vessel vessel, Vessel focused, IActionGroupsBackend? actionGroupsBackend, IManeuverPlanSource? maneuverPlanSource, ClosestApproach? closestApproach, ThrustObserver thrustObserver, SignalQuantity? signalQuantity, double ut)
+        private static Dictionary<string, object?> BuildVesselEntry(Vessel vessel, Vessel focused, IActionGroupsBackend? actionGroupsBackend, IManeuverPlanSource? maneuverPlanSource, ClosestApproach? closestApproach, ThrustObserver thrustObserver, SignalQuantity? signalQuantity, double ut, Func<IMeasuredAirForces?>? airForces)
         {
             // vessel.orbit is a computed property (orbitDriver.orbit) that
             // NREs if orbitDriver is null (e.g. a just-spawned/EVA vessel
@@ -1234,7 +1250,7 @@ namespace Gonogo.KSP
             TryBuildGroup(entry, "surface", () => BuildSurface(focused, focusedOrbit, lowestPoint));
             if (Samples(SnapshotGroups.Landing))
             {
-                PartsGroup("landing", () => BuildLanding(focused, focusedOrbit, lowestPoint, touchdownLimit, touchdownSinkLimit), focused);
+                PartsGroup("landing", () => BuildLanding(focused, focusedOrbit, lowestPoint, touchdownLimit, touchdownSinkLimit, airForces?.Invoke()), focused);
             }
             // The full part tree the vessel.parts channel
             // (VesselPartsViewProvider) maps. Per-part reads are individually
@@ -3641,7 +3657,7 @@ namespace Gonogo.KSP
         /// never an unverified 0.0.
         /// </summary>
         private static Dictionary<string, object?>? BuildLanding(
-            Vessel vessel, Orbit? orbit, double? lowestPointHeight, double? touchdownLimit, double? touchdownSinkLimit)
+            Vessel vessel, Orbit? orbit, double? lowestPointHeight, double? touchdownLimit, double? touchdownSinkLimit, IMeasuredAirForces? airModel)
         {
             var body = orbit?.referenceBody;
             if (body == null)
@@ -3674,13 +3690,14 @@ namespace Gonogo.KSP
             // This method READS; whether the reading is publishable is
             // LandingModel.AtmosphericFields' decision, on the pure side where it
             // can carry a test. Null drag is "the parts, or a canopy that pulls
-            // on them, could not be read", and every speed derives from it. The
+            // on them, could not be read, or a mod flies the craft and does not
+            // say what its drag is", and every speed derives from it. The
             // parachutes' own states are read apart from their drag, so those
             // are published whether or not it is known.
             var parts = vessel.parts;
             if (body.atmosphere)
             {
-                // Aggregate current drag force (kN): a real measurement, no sim.
+                // The craft's drag now (kN): a real measurement, no sim.
                 double? dragForce = null;
                 double liftForce = 0.0;
                 string? parachuteState = null;
@@ -3701,10 +3718,15 @@ namespace Gonogo.KSP
                     }
                     var along = (Vector3)vessel.srf_velocity.normalized;
                     var forward = Vector3.Dot(lifting, along);
-                    liftForce = (lifting - along * forward).magnitude;
+                    var air = CraftAirForces.Read(
+                        Math.Max(0.0, drag - forward), (lifting - along * forward).magnitude,
+                        EditorUplink.StockDragApplies(), airModel, vessel);
+                    liftForce = air.LiftKn ?? 0.0;
                     areaCanopies = BuildAreaCanopies(parts);
-                    dragForce = LandingModel.DragWithCanopies(Math.Max(0.0, drag - forward), areaCanopies, rhoNow, vNow);
+                    dragForce = air.WholeDragKn(areaCanopies, rhoNow, vNow);
                     var chutes = BuildParachuteReadings(parts, areaCanopies);
+                    chutes.AddRange(air.Readings());
+                    areaCanopies.AddRange(air.Canopies ?? Array.Empty<AreaCanopy>());
                     parachuteState = ParachuteSummary.State(chutes);
                     foreach (var field in ParachuteSummary.Fields(chutes))
                     {
