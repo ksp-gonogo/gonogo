@@ -3,7 +3,13 @@ import {
   PerfBudget,
   registerStockBodies,
 } from "@ksp-gonogo/core";
-import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
+import {
+  dehydrateArgs,
+  type EngineThrustBuildUp,
+  Quality,
+  Situation,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import { act, render, renderHook, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -47,6 +53,21 @@ const STAGES = (
   thrustVac: thrust,
 }));
 
+/** One engine giving `share` of the thrust, opening over a second or two, as the wire states it. */
+const building = (share: number): EngineThrustBuildUp => ({
+  thrustShare: value("ratio", share),
+  response: {
+    responseRate: value("1", 0.7),
+    igniteLevelMultiplier: value("1", 1),
+    startupMultiplier: value("1", 1),
+    startedMultiplier: value("1", 1),
+    clamp: value("1", 0.005),
+    pressureFedStartupMultiplier: value("1", 5),
+    pressureFed: false,
+    instant: false,
+  },
+});
+
 interface Craft {
   /** Height above the terrain, then above sea level, metres. */
   agl: number;
@@ -54,6 +75,8 @@ interface Craft {
   currentStage: number;
   availableThrust: number;
   stages?: typeof STAGES;
+  /** How the lit engines' thrust builds. */
+  thrustBuildUp?: EngineThrustBuildUp[] | null;
 }
 
 const LIT = { currentStage: 7, availableThrust: 2790 };
@@ -80,6 +103,7 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
     currentStage,
     availableThrust,
     stages = STAGES,
+    thrustBuildUp,
   }: Craft) {
     const r = RADIUS + asl;
     const speed = Math.sqrt(MU * (2 / r - 1 / SMA));
@@ -144,6 +168,7 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
       currentThrust: 0,
       totalMass: 128.36,
       dryMass: 35.83,
+      thrustBuildUp: dehydrateArgs(thrustBuildUp),
     });
     stream.emit("vessel.structure", { currentStage });
     stream.emit("dv.stages", stages);
@@ -201,6 +226,16 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
       lit.solution.suicideBurnCountdown as number,
       6,
     );
+  });
+
+  it("counts down to an earlier light when the lit engines' thrust takes time to build, and the same as before when that is not known", async () => {
+    const craft = { agl: 10_600, asl: 12_000, ...LIT };
+    const countdown = async (thrustBuildUp?: EngineThrustBuildUp[] | null) =>
+      (await modelOf({ ...craft, thrustBuildUp })).solution
+        .suicideBurnCountdown as number;
+    const unstated = await countdown();
+    expect(await countdown(null)).toBe(unstated);
+    expect(await countdown([building(1)])).toBeLessThan(unstated - 0.1);
   });
 
   it("still has no engine to speak of when no stage makes thrust", async () => {
@@ -314,5 +349,80 @@ describe("deriveBurnInputs", () => {
     expect(burn.laterStages).toEqual([]);
     expect(burn.ignitionDelay).toBeUndefined();
     expect(burn.totalMass).toBe(14);
+  });
+
+  const single = (
+    more: Partial<Parameters<typeof deriveBurnInputs>[0]> = {},
+  ) => {
+    const [only] = rows.filter((r) => r.stage === 2);
+    return deriveBurnInputs({
+      stages: [only],
+      activeStage: only,
+      currentStage: 2,
+      availableThrust: 250,
+      totalMass: 14,
+      propulsion: { totalMass: 14, dryMass: 6.95 },
+      totalDvActual: 2630,
+      totalDvVac: 2630,
+      ...more,
+    });
+  };
+
+  it("carries how the lit engines' thrust builds, and how far open they are now", () => {
+    const burn = single({
+      throttleOpen: value("ratio", 0.4),
+      thrustBuildUp: [building(0.75)],
+    });
+    expect(burn.thrustBuildUp).toEqual([
+      {
+        thrustShare: 0.75,
+        response: {
+          responseRate: 0.7,
+          igniteLevelMultiplier: 1,
+          startupMultiplier: 1,
+          startedMultiplier: 1,
+          clamp: 0.005,
+          pressureFedStartupMultiplier: 5,
+          pressureFed: false,
+          instant: false,
+        },
+      },
+    ]);
+    expect(burn.openNow).toBe(0.4);
+  });
+
+  it("states no build-up when the wire's is null, rather than one of zero", () => {
+    const { thrustBuildUp: _absent, ...stated } = single();
+    for (const thrustBuildUp of [null, undefined, []]) {
+      const burn = single({
+        throttleOpen: value("ratio", 0.4),
+        thrustBuildUp,
+      });
+      expect(burn).not.toHaveProperty("thrustBuildUp");
+      expect(burn).not.toHaveProperty("openNow");
+      expect(burn).toEqual(stated);
+    }
+  });
+
+  it("carries each unlit stage's own build-up", () => {
+    const stages = rows.map((r) =>
+      r.stage === 7 || r.stage === 2
+        ? { ...r, thrustBuildUp: [building(1)] }
+        : r,
+    );
+    const burn = deriveBurnInputs({
+      stages,
+      activeStage: null,
+      currentStage: 8,
+      availableThrust: 0,
+      totalMass: 128.36,
+      propulsion: { totalMass: 128.36, dryMass: 35.83 },
+      totalDvActual: 6762,
+      totalDvVac: 6762,
+    });
+    expect(burn.thrustBuildUp).toHaveLength(1);
+    expect(
+      burn.laterStages?.map((s) => s.thrustBuildUp?.length ?? null),
+    ).toEqual([null, null, null, 1]);
   });
 });

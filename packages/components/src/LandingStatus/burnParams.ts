@@ -1,5 +1,9 @@
-import type { LaterStage } from "@ksp-gonogo/core";
-import type { Value as Quantity } from "@ksp-gonogo/sitrep-sdk";
+import type { LaterStage, ThrustBuildUp } from "@ksp-gonogo/core";
+import {
+  dehydrateArgs,
+  type EngineThrustBuildUp,
+  type Value as Quantity,
+} from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOf } from "@ksp-gonogo/ui-kit";
 
 type Quantityish<Unit extends string> =
@@ -16,6 +20,22 @@ interface BurnableStage extends StageLike {
   stage: number;
   thrustActual: number;
   thrustVac: number;
+  thrustBuildUp?: readonly EngineThrustBuildUp[];
+}
+
+/**
+ * The wire's thrust build-up as the solve takes it, as a field to spread. An entry missing a figure is left out, and with none left the field is absent: how the thrust builds is then unknown, which the solve takes as full at once.
+ */
+function buildUpOf(
+  entries: readonly EngineThrustBuildUp[] | null | undefined,
+): { thrustBuildUp?: readonly ThrustBuildUp[] } {
+  const known = dehydrateArgs(entries ?? []).filter(
+    ({ thrustShare, response }) =>
+      [thrustShare, ...Object.values(response ?? { missing: null })].every(
+        (figure) => figure != null,
+      ),
+  );
+  return known.length > 0 ? { thrustBuildUp: known } : {};
 }
 
 /** The four stage fields the rocket-equation solve needs, structural so tests can pass a literal; `NaN` for a field the wire did not carry. */
@@ -100,6 +120,7 @@ function burnOf(
         startMass: row.startMass,
         burnoutMass,
         exhaustVelocity,
+        ...buildUpOf(row.thrustBuildUp),
       }
     : null;
 }
@@ -112,6 +133,8 @@ interface BurnInputs {
   burnoutMass?: number;
   laterStages?: LaterStage[];
   ignitionDelay?: number;
+  thrustBuildUp?: readonly ThrustBuildUp[];
+  openNow?: number;
 }
 
 /**
@@ -124,6 +147,8 @@ export function deriveBurnInputs({
   activeStage,
   currentStage,
   availableThrust,
+  throttleOpen,
+  thrustBuildUp,
   totalMass,
   propulsion,
   totalDvActual,
@@ -135,6 +160,9 @@ export function deriveBurnInputs({
   /** Thrust the lit engines can give, kN, and the craft's mass, tonnes, as reported now. */
   availableThrust: number | undefined;
   totalMass: number | undefined;
+  /** The share of that thrust the lit engines give now, and how theirs builds, null or left out when that is not known. */
+  throttleOpen?: Quantity<"ratio"> | undefined;
+  thrustBuildUp?: readonly EngineThrustBuildUp[] | null | undefined;
   propulsion:
     | { totalMass?: Quantityish<"t">; dryMass?: Quantityish<"t"> }
     | undefined;
@@ -168,11 +196,17 @@ export function deriveBurnInputs({
       burnoutMass: first.burnoutMass,
       laterStages: after(first.stage),
       ignitionDelay: Math.max(0, stagings - 1) * STAGING_PAUSE_SECONDS,
+      ...(first.thrustBuildUp ? { thrustBuildUp: first.thrustBuildUp } : {}),
     };
   }
+  const litBuildUp = buildUpOf(thrustBuildUp);
   return {
     availableThrust,
     totalMass,
+    ...litBuildUp,
+    ...(litBuildUp.thrustBuildUp && throttleOpen
+      ? dehydrateArgs({ openNow: throttleOpen })
+      : {}),
     ...deriveActiveBurnParams(
       activeStage,
       propulsion,

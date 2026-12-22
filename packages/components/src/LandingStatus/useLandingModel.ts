@@ -259,6 +259,11 @@ export function useLandingModel(): LandingModel {
     activeStage: budget?.activeStage,
     currentStage: structure?.currentStage ?? undefined,
     availableThrust: propulsion?.availableThrust?.magnitude,
+    throttleOpen: propulsion?.availableThrust?.isPositive()
+      ? propulsion.currentThrust?.per(propulsion.availableThrust).in("ratio")
+      : undefined,
+    // How an engine responds does not age, and the prediction does not restate it.
+    thrustBuildUp: stillTrue(propulsionReading, undefined)?.thrustBuildUp,
     totalMass: propulsion?.totalMass?.magnitude,
     propulsion,
     totalDvActual: budget?.totalActual?.magnitude,

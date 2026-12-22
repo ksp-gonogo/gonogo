@@ -83,7 +83,22 @@
           "totalMass": 5,
           "dryMass": 3,
           "currentThrust": 0,
-          "availableThrust": 18
+          "availableThrust": 18,
+          "thrustBuildUp": [
+            {
+              "thrustShare": 1,
+              "response": {
+                "responseRate": 1,
+                "igniteLevelMultiplier": 1,
+                "startupMultiplier": 1,
+                "startedMultiplier": 1,
+                "clamp": 0.005,
+                "pressureFedStartupMultiplier": 5,
+                "pressureFed": true,
+                "instant": false
+              }
+            }
+          ]
         }
       },
       {

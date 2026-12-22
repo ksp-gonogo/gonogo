@@ -126,11 +126,30 @@ const MUN_FIGURES = {
   rotationPeriod: 138984.376574476,
 };
 
+/** A pressure-fed engine whose thrust takes about a second to build, as the only engine lit. */
+const SLOW_THRUST = [
+  {
+    thrustShare: 1,
+    response: {
+      responseRate: 1,
+      igniteLevelMultiplier: 1,
+      startupMultiplier: 1,
+      startedMultiplier: 1,
+      clamp: 0.005,
+      pressureFedStartupMultiplier: 5,
+      pressureFed: true,
+      instant: false,
+    },
+  },
+];
+
 const MUN: Array<{
   scenario: string;
   oneWay: number;
   notes: string;
   frame: Frame;
+  /** How the lit engines' thrust builds, left out for engines that give it all at once. */
+  thrustBuildUp?: Json[];
 }> = [
   {
     scenario: "pre-burn-cruise",
@@ -149,6 +168,7 @@ const MUN: Array<{
       vDown: 42.5,
       vHoriz: 50,
     }),
+    thrustBuildUp: SLOW_THRUST,
   },
   {
     scenario: "final-approach-mun",
@@ -180,13 +200,17 @@ const MUN: Array<{
 ];
 
 function munScenes(): GeneratedScene[] {
-  return MUN.map(({ scenario, oneWay, notes, frame }) => ({
-    path: `__fixtures__/${scenario}.json`,
-    fixture: withBodyFigures(
+  return MUN.map(({ scenario, oneWay, notes, frame, thrustBuildUp }) => {
+    const fixture = withBodyFigures(
       streamFixture(frame, oneWay, scenario, notes),
       MUN_FIGURES,
-    ),
-  }));
+    );
+    if (thrustBuildUp) {
+      recordAt(emitOf(fixture, "vessel.propulsion"), "value").thrustBuildUp =
+        structuredClone(thrustBuildUp);
+    }
+    return { path: `__fixtures__/${scenario}.json`, fixture };
+  });
 }
 
 /** The approaching descent with its stream gone quiet: the same readings, flagged as no longer arriving. */
