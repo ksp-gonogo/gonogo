@@ -871,6 +871,24 @@ namespace Gonogo.KSP
                 ["deployAltitude"] = (double)chute.deployAltitude,
                 ["semiDeployed"] = NamedCube(part, "SEMIDEPLOYED"),
                 ["deployed"] = NamedCube(part, "DEPLOYED"),
+                ["opening"] = CanopyOpening(chute),
+            };
+        }
+
+        private static Dictionary<string, object?>? CanopyOpening(ModuleParachute chute)
+        {
+            var semi = CraftCapabilityReader.AnimationSeconds(chute, chute.semiDeployedAnimation, chute.semiDeploymentSpeed);
+            var full = CraftCapabilityReader.AnimationSeconds(chute, chute.fullyDeployedAnimation, chute.deploymentSpeed);
+            if (!(semi > 0.0 || full > 0.0))
+            {
+                return null;
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["semiDeploySeconds"] = semi,
+                ["deploySeconds"] = full,
+                ["curve"] = (double)chute.deploymentCurve,
             };
         }
 

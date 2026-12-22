@@ -107,6 +107,7 @@ namespace Sitrep.Host.Tests
                 ["deployAltitude"] = 500.0,
                 ["semiDeployed"] = Cube(),
                 ["deployed"] = Cube(),
+                ["opening"] = new Dictionary<string, object?> { ["semiDeploySeconds"] = 1.97, ["deploySeconds"] = 8.47, ["curve"] = 2.5 },
             },
             ["power"] = new List<object?>
             {
@@ -262,6 +263,11 @@ namespace Sitrep.Host.Tests
             var chute = Dict(part["parachute"]);
             AssertKeys(typeof(EditorParachute), chute);
             AssertKeys(typeof(EditorDragCube), Dict(chute["deployed"]));
+            var opening = Dict(chute["opening"]);
+            AssertKeys(typeof(EditorCanopyOpening), opening);
+            Assert.Equal(1.97, opening["semiDeploySeconds"]);
+            Assert.Equal(8.47, opening["deploySeconds"]);
+            Assert.Equal(2.5, opening["curve"]);
         }
 
         [Fact]

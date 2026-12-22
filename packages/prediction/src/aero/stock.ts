@@ -61,11 +61,33 @@ export const FACES: readonly Vec3[] = [
 
 const clamp01 = (x: number) => clamp(x, 0, 1);
 
+/** The cube a share of the way from one to the other. The game weighs area, drag and depth each on its own. */
+function between(
+  from: DragCube | undefined,
+  to: DragCube,
+  share: number,
+): DragCube {
+  if (!from || share >= 1) return to;
+  const mix = (a: DragCube["area"], b: DragCube["area"]) => {
+    const at = (i: number) => a[i] + (b[i] - a[i]) * share;
+    return [at(0), at(1), at(2), at(3), at(4), at(5)] as DragCube["area"];
+  };
+  return {
+    ...to,
+    area: mix(from.area, to.area),
+    drag: mix(from.drag, to.drag),
+    depth: mix(from.depth, to.depth),
+  };
+}
+
 export function cubeOf(state: AeroPartState): DragCube | undefined {
-  const chute = state.part.parachute;
-  if (chute && state.parachute === "semi-deployed") return chute.semiDeployed;
-  if (chute && state.parachute === "deployed") return chute.deployed;
-  return state.part.dragCube;
+  const { dragCube, parachute: chute } = state.part;
+  const share = state.canopyOpen ?? 1;
+  if (chute && state.parachute === "semi-deployed")
+    return between(dragCube, chute.semiDeployed, share);
+  if (chute && state.parachute === "deployed")
+    return between(chute.semiDeployed, chute.deployed, share);
+  return dragCube;
 }
 
 /** The box a part's drag cube spans in the part's own frame, or `undefined` for a part with no cube or a cube the game gave no box for. */

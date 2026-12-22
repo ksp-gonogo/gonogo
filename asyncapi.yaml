@@ -19322,6 +19322,32 @@ components:
           description: |-
             The save's re-entry heating setting as a multiplier (1 at 100%), which
             scales the heat the air carries in. `null` when the capture carried none.
+    EditorCanopyOpening:
+      type: object
+      description: |-
+        How a canopy opens, in `EditorParachute.opening`: first part way, then, once
+        that has finished and the craft is low enough, fully. At a share `s` of
+        either time the part's drag cube is `s` to the power of `Curve` of the way
+        from the cube before to the cube after.
+      required:
+        - semiDeploySeconds
+        - deploySeconds
+        - curve
+      properties:
+        semiDeploySeconds:
+          type: number
+          x-sitrep-unit: s
+          description: How long the canopy takes to go from stowed to semi-deployed (seconds).
+        deploySeconds:
+          type: number
+          x-sitrep-unit: s
+          description: |-
+            How long the canopy takes to go from semi-deployed to fully deployed
+            (seconds).
+        curve:
+          type: number
+          x-sitrep-unit: ratio
+          description: The power of the share of the time gone that the drag cube follows.
     EditorCraft:
       type: object
       description: |-
@@ -19952,6 +19978,13 @@ components:
             has none.
           anyOf:
             - $ref: "#/components/schemas/EditorDragCube"
+            - type: "null"
+        opening:
+          description: |-
+            How the canopy's drag grows as it opens. `null` when the game could not say
+            how long it takes.
+          anyOf:
+            - $ref: "#/components/schemas/EditorCanopyOpening"
             - type: "null"
     EditorPartPhysics:
       type: object

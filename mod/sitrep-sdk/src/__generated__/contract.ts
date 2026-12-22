@@ -5104,6 +5104,26 @@ export interface EditorRcs
 	thrusterDirections: Vec3[];
 }
 /**
+* How a canopy opens, in `EditorParachute.opening`: first part way, then, once
+* that has finished and the craft is low enough, fully. At a share `s` of
+* either time the part's drag cube is `s` to the power of `Curve` of the way
+* from the cube before to the cube after.
+*
+* @category Editor
+*/
+export interface EditorCanopyOpening
+{
+	/** How long the canopy takes to go from stowed to semi-deployed (seconds). */
+	semiDeploySeconds: Value<"s">;
+	/**
+	* How long the canopy takes to go from semi-deployed to fully deployed
+	* (seconds).
+	*/
+	deploySeconds: Value<"s">;
+	/** The power of the share of the time gone that the drag cube follows. */
+	curve: Value<"ratio">;
+}
+/**
 * A part's parachute.
 *
 * @category Editor
@@ -5124,6 +5144,11 @@ export interface EditorParachute
 	* has none.
 	*/
 	deployed?: EditorDragCube | null;
+	/**
+	* How the canopy's drag grows as it opens. `null` when the game could not say
+	* how long it takes.
+	*/
+	opening?: EditorCanopyOpening | null;
 }
 /**
 * One module of a part that draws or makes electric charge, at its rated

@@ -203,7 +203,7 @@ namespace Gonogo.KSP
          * Unity's animation module, which the build's set of game assemblies does not carry.
          */
         /// <summary>How long a parachute's animation takes at its deployment speed, in seconds; zero where the game has no such clip, which counts as at once.</summary>
-        private static double AnimationSeconds(ModuleParachute chute, string clip, float speed)
+        internal static double AnimationSeconds(ModuleParachute chute, string clip, float speed)
         {
             if (!(speed > 0f) || string.IsNullOrEmpty(clip) || ChuteAnimation?.GetValue(chute) is not object animation)
             {

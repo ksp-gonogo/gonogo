@@ -880,6 +880,11 @@
       "shockTemperatureMultiplier": "1",
       "temperature": "K"
     },
+    "EditorCanopyOpening": {
+      "curve": "ratio",
+      "deploySeconds": "s",
+      "semiDeploySeconds": "s"
+    },
     "EditorCraft": {
       "centreOfMass.x": "m",
       "centreOfMass.y": "m",
@@ -3699,6 +3704,7 @@
     },
     "EditorParachute": {
       "deployed": "EditorDragCube",
+      "opening": "EditorCanopyOpening",
       "semiDeployed": "EditorDragCube"
     },
     "EditorPartPhysics": {

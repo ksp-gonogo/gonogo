@@ -244,6 +244,8 @@ export const FLIGHT_COAST_LIMIT = 72 * 3_600;
 const LIGHT_STEP_LEAST = 0.05;
 /** The most of its speed through the air a craft loses to drag in one step, as a share of that speed. */
 const STIFF_DRAG = 0.1;
+/** The most seconds a step takes while a canopy is opening, over which its drag changes by a small share of itself. */
+const CANOPY_STEP = 0.05;
 /** The shortest a step is cut to for drag, as a share of the step it would have been. */
 const SHORTEST_STEP = 1e-3;
 /** Seconds within which a moment of the run and the end of a provider's path are the same moment. */
@@ -2306,6 +2308,7 @@ async function flyOnce(
       pressureAtm,
       here.altitude - floor(),
       verticalSpeed <= 0,
+      t,
     ))
       parachutes.push({
         t,
@@ -3186,6 +3189,7 @@ async function flyOnce(
     /* A step flown here, burning, in air or with the pilot looking, ends the coast under way. */
     coast = undefined;
     let dt = coasting ? Math.max(dtFlight, 0.5) : dtFlight;
+    if (live.canopyOpening) dt = Math.min(dt, Math.max(dtFlight, CANOPY_STEP));
     /*
      * Drag goes with the square of the speed and is worked out at the speed the
      * step starts with. Held there through a step in which it takes off more

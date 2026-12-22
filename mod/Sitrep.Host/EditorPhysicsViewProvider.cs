@@ -335,7 +335,15 @@ namespace Sitrep.Host
             DeployAltitude = SnapshotDict.GetDouble(raw, "deployAltitude") ?? 0.0,
             SemiDeployed = Row(raw, "semiDeployed") is { } semi ? ReadCube(semi) : null,
             Deployed = Row(raw, "deployed") is { } full ? ReadCube(full) : null,
+            Opening = Row(raw, "opening") is { } opening ? ReadOpening(opening) : null,
         };
+
+        private static EditorCanopyOpening? ReadOpening(IDictionary<string, object?> raw) =>
+            SnapshotDict.GetDouble(raw, "semiDeploySeconds") is { } semi
+            && SnapshotDict.GetDouble(raw, "deploySeconds") is { } full
+            && SnapshotDict.GetDouble(raw, "curve") is { } curve
+                ? new EditorCanopyOpening { SemiDeploySeconds = semi, DeploySeconds = full, Curve = curve }
+                : null;
 
         /// <summary>
         /// The altitude, pressure and temperature rows travel as three lists of one
@@ -592,6 +600,14 @@ namespace Sitrep.Host
             ["deployAltitude"] = chute.DeployAltitude,
             ["semiDeployed"] = chute.SemiDeployed != null ? ToWire(chute.SemiDeployed) : null,
             ["deployed"] = chute.Deployed != null ? ToWire(chute.Deployed) : null,
+            ["opening"] = chute.Opening != null ? ToWire(chute.Opening) : null,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorCanopyOpening opening) => new Dictionary<string, object?>
+        {
+            ["semiDeploySeconds"] = opening.SemiDeploySeconds,
+            ["deploySeconds"] = opening.DeploySeconds,
+            ["curve"] = opening.Curve,
         };
 
         private static Dictionary<string, object?> ToWire(EditorLaunch launch) => new Dictionary<string, object?>

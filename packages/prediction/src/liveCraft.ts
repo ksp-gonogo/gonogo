@@ -36,6 +36,12 @@ interface LivePart {
   dryMass: number;
   amounts: number[];
   chute: ChuteState;
+  /** True for a parachute a craft taken up in flight had armed already, until it is first asked whether it is open. */
+  armedBefore: boolean;
+  /** When the canopy began to open to the state it is in, in seconds into the run. */
+  chuteSince: number;
+  /** How far the canopy's drag has got from the state before to the one it is in, 0 to 1. */
+  canopyOpen: number;
   /** When the part's parachute opens: the part's own, or the one the aero model names for it. Absent for a part with no parachute. */
   spec?: { minPressure: number; deployAltitude: number };
   /** The stage this part leaves the craft at, or -1. */
@@ -269,6 +275,9 @@ export class LiveCraft {
         dryMass: part.dryMass,
         amounts: part.resources.map((r) => r.amount),
         chute: "stowed" as ChuteState,
+        armedBefore: false,
+        chuteSince: 0,
+        canopyOpen: 1,
         spec: part.parachute ?? chutes?.get(part.id),
         dropStage: -1,
         isp,
@@ -499,6 +508,9 @@ export class LiveCraft {
             ? "stowed"
             : l.chute
           : undefined,
+        ...(l.canopyOpen < 1 || l.part.parachute?.opening
+          ? { canopyOpen: l.canopyOpen }
+          : {}),
       }));
   }
 
@@ -1084,8 +1096,16 @@ export class LiveCraft {
     for (const l of this.parts) {
       if (!l.attached || l.part.stage < this.stage) continue;
       if (l.part.engine) l.lit = true;
-      if (l.spec && l.chute === "stowed") l.chute = "armed";
+      if (l.spec && l.chute === "stowed") {
+        l.chute = "armed";
+        l.armedBefore = true;
+      }
     }
+  }
+
+  /** True while a canopy is part way through opening. */
+  get canopyOpening(): boolean {
+    return this.parts.some((l) => l.attached && l.canopyOpen < 1);
   }
 
   armParachutes(): void {
@@ -1095,33 +1115,54 @@ export class LiveCraft {
 
   /**
    * Opens each armed parachute as the air and the height allow, and answers
-   * with each opening this made, in the order it happened. An armed parachute
-   * stays shut while `descending` is false, which stands in for the game's
-   * safe-deploy check holding a canopy closed at climbing speed.
+   * with each opening this made, in the order it happened. An armed parachute stays shut while `descending` is false, which stands in for the game's
+   * safe-deploy check holding a canopy closed at climbing speed. `t` is
+   * seconds into the run, by which a canopy that takes its time to open is
+   * part way there. On a craft taken up in flight, a canopy the air and the
+   * height already allow is taken as open, since when it began is not known.
    */
   updateParachutes(
     pressureAtm: number,
     altitude: number,
     descending = true,
+    t = 0,
   ): { partId: string; state: ParachuteMark["state"] }[] {
     const opened: { partId: string; state: ParachuteMark["state"] }[] = [];
     for (const l of this.parts) {
       const chute = l.spec;
       if (!chute || !l.attached || l.chute === "stowed") continue;
       const before = l.chute;
+      const share = l.canopyOpen;
+      const opening = l.armedBefore ? undefined : l.part.parachute?.opening;
+      l.armedBefore = false;
+      const open = (state: ParachuteMark["state"]) => {
+        l.chute = state;
+        l.chuteSince = t;
+        l.canopyOpen = opening ? 0 : 1;
+        opened.push({ partId: l.part.id, state });
+      };
+      const progress = (seconds: number) =>
+        seconds > 0 ? Math.min(1, (t - l.chuteSince) / seconds) : 1;
       if (
         l.chute === "armed" &&
         descending &&
         pressureAtm >= chute.minPressure
       ) {
-        l.chute = "semi-deployed";
-        opened.push({ partId: l.part.id, state: "semi-deployed" });
+        open("semi-deployed");
       }
-      if (l.chute === "semi-deployed" && altitude <= chute.deployAltitude) {
-        l.chute = "deployed";
-        opened.push({ partId: l.part.id, state: "deployed" });
-      }
-      if (l.chute !== before) this.shapeVersion += 1;
+      const partOpen = opening ? progress(opening.semiSeconds) >= 1 : true;
+      if (
+        l.chute === "semi-deployed" &&
+        partOpen &&
+        altitude <= chute.deployAltitude
+      )
+        open("deployed");
+      if (opening && l.chute !== "armed" && l.canopyOpen < 1)
+        l.canopyOpen =
+          progress(
+            l.chute === "deployed" ? opening.fullSeconds : opening.semiSeconds,
+          ) ** opening.curve;
+      if (l.chute !== before || l.canopyOpen !== share) this.shapeVersion += 1;
     }
     return opened;
   }

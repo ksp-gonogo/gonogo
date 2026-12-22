@@ -920,6 +920,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     shockTemperatureMultiplier: "1",
     temperature: "K",
   },
+  "EditorCanopyOpening": {
+    curve: "ratio",
+    deploySeconds: "s",
+    semiDeploySeconds: "s",
+  },
   "EditorCraft": {
     "centreOfMass.x": "m",
     "centreOfMass.y": "m",
@@ -3773,6 +3778,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "EditorParachute": {
     deployed: "EditorDragCube",
+    opening: "EditorCanopyOpening",
     semiDeployed: "EditorDragCube",
   },
   "EditorPartPhysics": {

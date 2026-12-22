@@ -922,6 +922,32 @@ public class EditorRcs
     public List<Vec3> ThrusterDirections { get; set; } = new();
 }
 
+/// <summary>
+/// How a canopy opens, in <see cref="EditorParachute.Opening"/>: first part way,
+/// then, once that has finished and the craft is low enough, fully. At a share
+/// <c>s</c> of either time the part's drag cube is <c>s</c> to the power of
+/// <c>Curve</c> of the way from the cube before to the cube after.
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorCanopyOpening
+{
+    /// <summary>How long the canopy takes to go from stowed to semi-deployed (seconds).</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double SemiDeploySeconds { get; set; }
+
+    /// <summary>How long the canopy takes to go from semi-deployed to fully deployed (seconds).</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double DeploySeconds { get; set; }
+
+    /// <summary>The power of the share of the time gone that the drag cube follows.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double Curve { get; set; }
+}
+
 /// <summary>A part's parachute.</summary>
 /// <category>Editor</category>
 [SitrepContract]
@@ -943,6 +969,9 @@ public class EditorParachute
 
     /// <summary>The part's drag cube with the canopy fully deployed. <c>null</c> when the part has none.</summary>
     public EditorDragCube? Deployed { get; set; }
+
+    /// <summary>How the canopy's drag grows as it opens. <c>null</c> when the game could not say how long it takes.</summary>
+    public EditorCanopyOpening? Opening { get; set; }
 }
 
 /// <summary>

@@ -749,11 +749,24 @@ export function craftParts(
               deployAltitude: num(chute.deployAltitude) ?? 0,
               semiDeployed: cube(chute.semiDeployed),
               deployed: cube(chute.deployed),
+              ...openingOf(chute.opening),
             }
           : undefined,
     });
   }
   return out;
+}
+
+/** How a canopy opens, or nothing where the game gave no times, which the flight model reads as opening at once. */
+function openingOf(
+  opening: NonNullable<EditorPartPhysics["parachute"]>["opening"],
+): Pick<NonNullable<CraftPart["parachute"]>, "opening"> {
+  const figures = {
+    semiSeconds: num(opening?.semiDeploySeconds),
+    fullSeconds: num(opening?.deploySeconds),
+    curve: num(opening?.curve),
+  };
+  return known(figures) ? { opening: figures } : {};
 }
 
 /**

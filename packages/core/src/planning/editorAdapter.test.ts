@@ -361,6 +361,36 @@ describe("the editor Topics as the flight model's input", () => {
     expect(out[2].shieldedBy).toBeUndefined();
   });
 
+  it("carries how a parachute's canopy opens, and nothing where the game gave no times", () => {
+    const { parts, physics } = editorReadings();
+    const [first, second, ...rest] = physics.parts;
+    const canopy = {
+      minAirPressureToOpen: 0.04,
+      deployAltitude: 1000,
+      semiDeployed: first.dragCube,
+      deployed: first.dragCube,
+    };
+    const out = craftParts(parts.parts, [
+      {
+        ...first,
+        parachute: {
+          ...canopy,
+          opening: { semiDeploySeconds: 1.97, deploySeconds: 8.47, curve: 2.5 },
+        },
+      },
+      { ...second, parachute: { ...canopy, opening: null } },
+      ...rest,
+    ] as never);
+    if (out === "part-missing") throw new Error(out);
+    expect(out[0].parachute?.opening).toEqual({
+      semiSeconds: 1.97,
+      fullSeconds: 8.47,
+      curve: 2.5,
+    });
+    expect(out[1].parachute).toBeDefined();
+    expect(out[1].parachute?.opening).toBeUndefined();
+  });
+
   it("carries a part's heating figures, and none for a part missing any of them", () => {
     const { parts, physics } = editorReadings();
     const [first, second, ...rest] = physics.parts;

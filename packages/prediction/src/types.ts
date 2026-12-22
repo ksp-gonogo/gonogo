@@ -162,6 +162,12 @@ export interface PartParachute {
   deployAltitude: number;
   semiDeployed: DragCube;
   deployed: DragCube;
+  /**
+   * How long the canopy takes to open part way and then fully, in seconds,
+   * and the power of the animation's progress its drag grows with. Absent for
+   * a canopy taken to open at once.
+   */
+  opening?: { semiSeconds: number; fullSeconds: number; curve: number };
 }
 
 /**
