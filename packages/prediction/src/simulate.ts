@@ -31,6 +31,7 @@ import {
 import { craftControl } from "./controlFigures";
 import { deepCopy, sharedWith } from "./copy";
 import {
+  type ApsisTimes,
   type CoastSource,
   FlightPaths,
   type FlownPath,
@@ -112,7 +113,7 @@ import {
   scriptHoldAttitude,
   scriptInertia,
 } from "./steering";
-import { stateOnCoast } from "./suppliedCoast";
+import { type Apsis, stateOnCoast } from "./suppliedCoast";
 import { bodyThermalStats } from "./thermal";
 import { touchdownLimit } from "./touchdown";
 import type {
@@ -327,6 +328,10 @@ function craftResourcesOf(live: LiveCraft): Record<string, number> {
 }
 
 const wrapDegrees = (radians: number) => (((radians / DEG) % 360) + 360) % 360;
+
+const APSIDES: readonly Apsis[] = ["apoapsis", "periapsis"];
+/** The reading an Action group waits on for the time to apoapsis. */
+const TIME_TO_AP = "vessel.orbit.timeToAp";
 
 /** The craft's orbit as a pilot reads it, from the same elements `orbitOf` gives at `t`. */
 function pilotOrbitOf(
@@ -1306,6 +1311,28 @@ async function flyOnce(
   const flightPaths = system
     ? new FlightPaths(options.paths, system, undefined, options.cancelled)
     : undefined;
+  /*
+   * When the craft, falling free, next turns at each apsis on a path the
+   * provider integrates, kept until it gets there or stops falling free.
+   * `undefined` while the orbit's own times are to be read: on a conic they
+   * are exact, and under thrust or in air the orbit changes at every step.
+   */
+  let turns: ApsisTimes | undefined;
+  /* A run that keeps no samples reads the times only for a plan that waits on one, or while it has an orbit still to reach. */
+  const timesRead =
+    full || plan.steps.some((s) => actionGroupOf(s)?.reading === TIME_TO_AP);
+  const readTurns = async (from: PathStart): Promise<void> => {
+    if (!flightPaths) return;
+    const known = turns;
+    const stale = APSIDES.filter((apsis) => {
+      if (!full && apsis === "periapsis") return false;
+      const at = known?.[apsis];
+      return at === undefined || (at !== null && at <= from.t);
+    });
+    if (stale.length === 0) return;
+    const found = await flightPaths.turns(from, stale);
+    turns = found === "conic" ? undefined : { ...known, ...found };
+  };
   /* Ends the run where it is, in the provider's own words. */
   let refusal: string | undefined;
   const refused = (words: string) => {
@@ -1556,7 +1583,7 @@ async function flyOnce(
     dvLeft: new Map(dvLeftAt),
     dvAboard: new Map(dvAboardAt),
     dvUsed: new Map(dvUsedAt),
-    thrusting,
+    ...{ thrusting, turns },
     lengths: [
       track.length,
       samples.length,
@@ -1600,7 +1627,7 @@ async function flyOnce(
     } = saved);
     ({ config, shape, periapsisDue, approach } = saved);
     ({ departedAt, maxAngleOfAttack } = saved);
-    ({ outcome, error, dvCache, effects, run, thrusting } = saved);
+    ({ outcome, error, dvCache, effects, run, thrusting, turns } = saved);
     aims.clear();
     for (const [id, aim] of saved.aims) aims.set(id, aim);
     dvLeftAt.clear();
@@ -1926,6 +1953,21 @@ async function flyOnce(
     const mach = air.soundSpeed > 0 ? airSpeed / air.soundSpeed : 0;
     const mass = live.massProperties();
     const orbit = orbitOf(pos, vel, body.mu, body.radius, t);
+    const fallingFree =
+      !onPad && !thrusting && lastFelt === 0 && air.density === 0;
+    if (!fallingFree) turns = undefined;
+    if (
+      fallingFree &&
+      orbit.timeToApoapsis !== undefined &&
+      (timesRead || orbitSteps.some((id) => !run.reached.has(id)))
+    )
+      await readTurns({ t, body: body.name, pos, vel });
+    /* The time to an apsis on the path the craft flies, where that is not its conic. */
+    const timeTo = (apsis: Apsis, onOrbit: number | undefined) => {
+      const at = turns?.[apsis];
+      if (at === undefined) return onOrbit;
+      return at === null ? undefined : at - t;
+    };
     /*
      * A craft held on the ground has no speed up or down for as long as it is
      * held, so it stands at an apsis of the path its velocity gives: the
@@ -1936,11 +1978,13 @@ async function flyOnce(
     const heldLow = onPad && dot(vel, vel) < body.mu / length(pos);
     const heldHigh = onPad && !heldLow;
     const toApoapsis =
-      heldLow && orbit.timeToApoapsis !== undefined ? 0 : orbit.timeToApoapsis;
+      heldLow && orbit.timeToApoapsis !== undefined
+        ? 0
+        : timeTo("apoapsis", orbit.timeToApoapsis);
     const toPeriapsis =
       heldHigh && orbit.timeToPeriapsis !== undefined
         ? 0
-        : orbit.timeToPeriapsis;
+        : timeTo("periapsis", orbit.timeToPeriapsis);
     const nose = rotate(attitude, forward);
     const pitchNow = Math.asin(clamp(dot(nose, up), -1, 1)) / DEG;
     /*
@@ -2103,7 +2147,9 @@ async function flyOnce(
         position: pos,
         velocity: vel,
         surfaceVelocity: airVel,
-        timeToPeriapsis: toPeriapsis ?? timeToPeriapsis({ pos, vel }, body.mu),
+        timeToPeriapsis: turns
+          ? toPeriapsis
+          : (toPeriapsis ?? timeToPeriapsis({ pos, vel }, body.mu)),
         altitude: here.altitude,
         apoapsis: orbit.apoapsis,
         periapsis: orbit.periapsis,
@@ -3190,6 +3236,7 @@ async function flyOnce(
         enter(entered);
         periapsisDue = undefined;
         approach = undefined;
+        turns = undefined;
         const inward = system.body(entered)?.parent === left;
         encounters.push({
           t,
@@ -3757,31 +3804,43 @@ async function flyOnce(
   }
 
   noteReached(true);
-  const orbitBeforeOf = (id: string): { orbitBefore?: StepOrbit } => {
+  const orbitBeforeOf = async (
+    id: string,
+  ): Promise<{ orbitBefore?: StepOrbit }> => {
     const start = (run as ReportsBurnStarts).burnStarts?.get(id);
     const about = start && system?.body(start.body);
     if (!start || !about) return {};
     const { t: at, body: name, pos: place, vel: velocity } = start;
-    const { timeToApoapsis, timeToPeriapsis, ...elements } = orbitOf(
-      place,
-      velocity,
-      about.mu,
-      about.radius,
-      at,
-    );
+    const orbit = orbitOf(place, velocity, about.mu, about.radius, at);
+    const { timeToApoapsis, timeToPeriapsis, ...elements } = orbit;
+    const from = { t: at, body: name, pos: place, vel: velocity };
+    const path =
+      timeToApoapsis === undefined
+        ? "conic"
+        : await flightPaths?.turns(from, APSIDES);
+    const after = (apsis: Apsis, onOrbit: number | undefined) => {
+      const turn = path === "conic" ? undefined : path?.[apsis];
+      if (turn === undefined) return onOrbit;
+      return turn === null ? undefined : turn - at;
+    };
     return {
       orbitBefore: {
         t: at,
         body: name,
         orbit: {
           ...elements,
-          timeToAp: timeToApoapsis,
-          timeToPe: timeToPeriapsis,
+          timeToAp: after("apoapsis", timeToApoapsis),
+          timeToPe: after("periapsis", timeToPeriapsis),
           mu: about.mu,
         },
       },
     };
   };
+  const orbitsBefore = new Map(
+    await Promise.all(
+      plan.steps.map(async ({ id }) => [id, await orbitBeforeOf(id)] as const),
+    ),
+  );
   const declined = declinedCorrectionOf(run);
   const transferBurn = transferBurnOf(run);
   return {
@@ -3838,7 +3897,7 @@ async function flyOnce(
         ...(unsure ? { unknown: true } : {}),
         ...(restsOn.length > 0 ? { restsOn } : {}),
         reachedAt: lost ? undefined : ended,
-        ...orbitBeforeOf(step.id),
+        ...orbitsBefore.get(step.id),
         ...(dvLeftAt.has(step.id)
           ? { dvLeft: dvLeftAt.get(step.id), dvUsed: dvUsedAt.get(step.id) }
           : {}),

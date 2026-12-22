@@ -124,14 +124,21 @@ export interface TurnAbout {
  * Where a craft next turns at `apsis` on the paths `ask` gives from `from`:
  * along `held` where that reaches far enough, and on from its end a stretch at
  * a time where it does not. `undefined` where the path ends or leaves the
- * body's sphere of influence first. Throws {@link PathRefused} on a refusal.
+ * body's sphere of influence first. With `ground`, the radius of the body's
+ * ground, it is also `undefined` where the path is under it first, and no
+ * stretch is long enough to take the craft on through the middle of the body.
+ * Throws {@link PathRefused} on a refusal.
  */
 export async function turnAlong(
   ask: (from: PathStart, until: number) => Promise<FlownPath>,
   from: PathStart,
   apsis: Apsis,
   about: TurnAbout,
-  { held, heading }: { held?: SuppliedCoast; heading?: boolean } = {},
+  {
+    held,
+    heading,
+    ground,
+  }: { held?: SuppliedCoast; heading?: boolean; ground?: number } = {},
 ): Promise<Turn | undefined> {
   let start = from;
   let path = held;
@@ -140,7 +147,7 @@ export async function turnAlong(
       /* Long stretches while the body is far off, and short ones near it, where the points must be close together. */
       const r = length(start.pos);
       const stretch = Math.max(
-        TURN_STRETCH,
+        ground === undefined ? TURN_STRETCH : 1,
         Math.min(
           r / length(start.vel),
           orbitPeriod(r, about.mu) / (2 * Math.PI),
@@ -156,6 +163,7 @@ export async function turnAlong(
     if (!last || last.t <= start.t) return undefined;
     if (about.soi !== undefined && length(last.pos) > about.soi)
       return undefined;
+    if (ground !== undefined && length(last.pos) < ground) return undefined;
     start = { t: last.t, body: from.body, pos: last.pos, vel: last.vel };
     path = undefined;
   }
@@ -587,8 +595,14 @@ export function rememberedPaths(source: CoastSource): CoastSource {
   };
 }
 
+/** The run times of the next apsides looked for, null for one the path does not come to. */
+export type ApsisTimes = Partial<Record<Apsis, number | null>>;
+
 /** The flight's questions to the provider, on the run's axes and clock. */
 export class FlightPaths {
+  /** Whether the provider integrates the coasts it is asked for: from where it puts the bodies until it has answered for a path. */
+  private integrates: boolean;
+
   constructor(
     private readonly source: CoastSource | undefined,
     private readonly system: SolarSystem,
@@ -596,7 +610,46 @@ export class FlightPaths {
       new Promise((done) => setTimeout(done, ms)),
     /** True once the flight asking is no longer wanted: a path still being worked out is then not asked for again. */
     private readonly stopped: () => boolean = () => false,
-  ) {}
+  ) {
+    this.integrates = system.integrated();
+  }
+
+  /**
+   * The run times a craft left to fall from `from` next turns at each of
+   * `apsides`, on the provider's path. An apsis the path ends or meets the
+   * ground before, or that the provider refuses to look for, is null.
+   * `"conic"` where the path is the conic of `from` itself, whose own times
+   * are then exact.
+   */
+  async turns(
+    from: PathStart,
+    apsides: readonly Apsis[],
+  ): Promise<ApsisTimes | "conic"> {
+    const body = this.system.body(from.body);
+    if (!body || !this.integrates) return "conic";
+    /* Both apsides are looked for along the same stretches, each asked once. */
+    const asked = new Map<string, Promise<FlownPath>>();
+    const ask = (start: PathStart, until: number) => {
+      const key = `${start.t}:${until}`;
+      const answer = asked.get(key) ?? this.coast(start, until);
+      asked.set(key, answer);
+      return answer;
+    };
+    const found: ApsisTimes = {};
+    for (const apsis of apsides) {
+      try {
+        const turn = await turnAlong(ask, from, apsis, body, {
+          ground: body.radius,
+        });
+        found[apsis] = turn?.t ?? null;
+      } catch (e) {
+        if (!(e instanceof PathRefused)) throw e;
+        found[apsis] = null;
+      }
+    }
+    if (!this.integrates) return "conic";
+    return found;
+  }
 
   /** The path from `from` to run time `until`, about `from.body`. `analytic` accepts the provider's analytic answer, and `points` names which of the path's points to ask for. */
   coast(
@@ -765,6 +818,8 @@ export class FlightPaths {
       if (answer.kind !== "refused") {
         if (answer.centreBodyIndex !== about.index)
           return { kind: "refused", refusal: noAnswer() };
+        /* A burn is integrated whatever the coasts are, so only a coast says. */
+        if (!analytic && !burn) this.integrates = answer.kind === "integrated";
         return {
           kind: "path",
           path: {

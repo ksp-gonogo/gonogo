@@ -372,6 +372,24 @@ export class SolarSystem {
   }
 
   /**
+   * Whether the provider puts any body off its analytic answer by the end of
+   * the tables, which it does where it integrates the bodies' paths. False
+   * where the system carries no tables.
+   */
+  integrated(): boolean {
+    const { bodies = {}, analyticBodies = {} } = this.ephemeris ?? {};
+    return Object.entries(bodies).some(([name, places]) => {
+      const placed = places.at(-1)?.pos;
+      const analytic = analyticBodies[name]?.at(-1)?.pos;
+      return (
+        placed !== undefined &&
+        analytic !== undefined &&
+        placed.some((x, axis) => x !== analytic[axis])
+      );
+    });
+  }
+
+  /**
    * The run second the provider's tables of where the bodies are reach to, which
    * is as far ahead as anything placed by them can be read. Infinity where the
    * system carries no tables, which place nothing.
