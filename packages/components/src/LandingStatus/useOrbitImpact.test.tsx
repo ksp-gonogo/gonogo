@@ -66,7 +66,7 @@ function mount(answers: (asks: number) => unknown = () => COMES_DOWN) {
   const drawn: (number | null)[] = [];
   const hook = renderHook(
     (elements: Elements) => {
-      const seconds = useOrbitImpactSeconds({
+      const { seconds } = useOrbitImpactSeconds({
         elements,
         referenceBodyIndex: 1,
         bodyRadius: RADIUS,

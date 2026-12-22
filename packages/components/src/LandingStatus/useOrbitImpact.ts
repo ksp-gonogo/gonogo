@@ -1,10 +1,19 @@
 import { PerfBudget } from "@ksp-gonogo/core";
 import {
+  type ProvidedFall,
+  type SuppliedCoast,
+  stateOnCoast,
+} from "@ksp-gonogo/prediction";
+import {
   type buildElements,
   orbitalPeriod,
   useLastKnownPath,
 } from "@ksp-gonogo/sitrep-client";
-import { PropagationCertification, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  PropagationCertification,
+  TrajectoryKind,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type PathPoint, surfaceCrossingUt } from "./orbitImpact";
 
@@ -47,6 +56,19 @@ const OPEN_ORBIT_SPAN_SECONDS = 3600;
 
 /** Fine enough that a straight line between two points follows the path closely where it meets the surface. */
 const PATH_POINTS = 256;
+
+/** How many times as long as a fall is taken to last its path is asked for, and the seconds more, so it goes on past the ground. */
+const PAST_THE_GROUND = 1.1;
+const PAST_THE_GROUND_SECONDS = 30;
+
+/**
+ * How far the craft's kinetic energy may be from the path's at the same instant,
+ * as a share of the energy it takes to leave the body from there, and how far
+ * its vertical speed, for it still to be on that path. The other bodies' pull
+ * between two readings of the orbit moves the first by far less.
+ */
+const SAME_ENERGY_SHARE = 3e-4;
+const SAME_VERTICAL_SPEED = 2;
 
 type Elements = ReturnType<typeof buildElements>;
 
@@ -106,6 +128,35 @@ function sameApsides(asked: Coast, now: Coast): boolean {
   );
 }
 
+/** Where a craft is coming down, from the propagation provider. */
+export interface OrbitImpact {
+  /** Seconds until the path reaches the surface at sea level, or `null` where that is not known. */
+  seconds: number | null;
+  /** The path the craft is on, where the provider integrates it: what the burn solve reads the fall from. `undefined` for a conic, which is the fall the solve flies itself. */
+  fall: ProvidedFall | undefined;
+}
+
+/* Whether the craft, as its orbit and its vertical speed read now, moves as the path does at this instant. */
+function onThePath(
+  fall: ProvidedFall,
+  { mu, sma }: Elements,
+  verticalSpeed: number | undefined,
+): boolean {
+  const state = stateOnCoast(fall.path, fall.at);
+  if (!state || verticalSpeed === undefined) return false;
+  const [x, y, z] = state.pos;
+  const [vx, vy, vz] = state.vel;
+  const radius = Math.hypot(x, y, z);
+  const leaving = mu / radius;
+  const kinetic = (vx * vx + vy * vy + vz * vz) / 2;
+  const climbing = (x * vx + y * vy + z * vz) / radius;
+  return (
+    Math.abs(kinetic - (leaving - mu / (2 * sma))) <=
+      SAME_ENERGY_SHARE * leaving &&
+    Math.abs(climbing - verticalSpeed) <= SAME_VERTICAL_SPEED
+  );
+}
+
 /**
  * Seconds from `viewUt` until the craft's coast, as the game's elected
  * propagation provider integrates it from the state this command centre last
@@ -116,6 +167,11 @@ function sameApsides(asked: Coast, now: Coast): boolean {
  * `enabled` should hold whenever the widget needs an impact time: the provider
  * is asked for every such coast, since its path can reach the surface where the
  * craft's conic clears it.
+ *
+ * `fallSeconds` is about how long the craft has left to fall, where it is
+ * falling to the ground, and ends the path soon after it. `verticalSpeed`, in
+ * m/s, tells whether the craft is still on the path last answered, which is
+ * given as `fall` while it is.
  */
 export function useOrbitImpactSeconds({
   elements,
@@ -123,13 +179,17 @@ export function useOrbitImpactSeconds({
   bodyRadius,
   viewUt,
   enabled,
+  fallSeconds,
+  verticalSpeed,
 }: {
   elements: Elements | undefined;
   referenceBodyIndex: number | undefined;
   bodyRadius: number | undefined;
   viewUt: number;
   enabled: boolean;
-}): number | null {
+  fallSeconds?: number | null;
+  verticalSpeed?: number | undefined;
+}): OrbitImpact {
   const { solve, reply, pending } = useLastKnownPath();
   const wanted =
     enabled &&
@@ -138,7 +198,12 @@ export function useOrbitImpactSeconds({
     Number.isFinite(viewUt);
   const bucket = wanted ? Math.floor(viewUt / ASK_EVERY_UT_SECONDS) : null;
   const period = elements === undefined ? null : orbitalPeriod(elements);
-  const span = period ?? OPEN_ORBIT_SPAN_SECONDS;
+  const span =
+    fallSeconds == null
+      ? (period ?? OPEN_ORBIT_SPAN_SECONDS)
+      : fallSeconds * PAST_THE_GROUND +
+        PAST_THE_GROUND_SECONDS +
+        ASK_EVERY_UT_SECONDS;
   const coast =
     elements === undefined ? null : { elements, body: referenceBodyIndex };
 
@@ -225,6 +290,40 @@ export function useOrbitImpactSeconds({
     return surfaceCrossingUt(points, bodyRadius);
   }, [answered, bodyRadius, referenceBodyIndex]);
 
+  const path = useMemo((): SuppliedCoast | undefined => {
+    const given = answered?.solved ? answered.path : null;
+    if (
+      given?.kind !== TrajectoryKind.Integrated ||
+      given.states.length < 2 ||
+      given.centreBodyIndex.valueOf() !== referenceBodyIndex
+    )
+      return undefined;
+    return {
+      t: given.states[0].ut.valueOf(),
+      body: "",
+      integrated: true,
+      states: given.states.map((s) => ({
+        t: s.ut.valueOf(),
+        pos: [
+          s.x.in("m").valueOf(),
+          s.y.in("m").valueOf(),
+          s.z.in("m").valueOf(),
+        ],
+        vel: [
+          s.vx.in("m/s").valueOf(),
+          s.vy.in("m/s").valueOf(),
+          s.vz.in("m/s").valueOf(),
+        ],
+      })),
+    };
+  }, [answered, referenceBodyIndex]);
+  const fall =
+    wanted &&
+    path !== undefined &&
+    onThePath({ path, at: viewUt }, elements, verticalSpeed)
+      ? { path, at: viewUt }
+      : undefined;
+
   // A reply to a coast the craft has since left says nothing about the one it is on. One that has only been read differently, its apsides unmoved, is still on it.
   const gone =
     left &&
@@ -232,8 +331,8 @@ export function useOrbitImpactSeconds({
       coast === null ||
       !sameApsides(asked.current, coast));
   if (!wanted || impactUt === null || gone) {
-    return null;
+    return { seconds: null, fall };
   }
   const seconds = impactUt - viewUt;
-  return seconds >= 0 ? seconds : null;
+  return { seconds: seconds >= 0 ? seconds : null, fall };
 }

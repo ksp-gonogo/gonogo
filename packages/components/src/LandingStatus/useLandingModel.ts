@@ -1,5 +1,6 @@
 import {
   type LandingSolution,
+  type SuicideBurnInputs,
   solveSuicideBurn,
   useCrashEnding,
   useTelemetry,
@@ -19,6 +20,7 @@ import {
   readingOf,
   stillTrue,
   type TopicPayload,
+  TrajectoryKind,
   type Value,
   type Vec3Of,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -49,6 +51,16 @@ import { widenTrendDomain } from "./trendDomain";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
 
 const DESCENT_HISTORY_MAX = 60;
+
+const NOTHING_ABOUT_THE_GROUND = {
+  timeToImpact: null,
+  speedAtImpact: null,
+  bestSpeedAtImpact: null,
+  burnDeltaV: null,
+  burnDuration: null,
+  ignitionAltitude: null,
+  suicideBurnCountdown: null,
+} as const;
 
 /*
  * A mode's craft, such as a design in the vehicle editor before anything is
@@ -257,7 +269,7 @@ export function useLandingModel(): LandingModel {
   const orbitElements = orbit === undefined ? undefined : buildElements(orbit);
   // An orbit that clears the surface and the atmosphere has no descent to estimate, whatever a few centimetres a second of vertical speed say.
   const inOrbit = useTrajectoryKind() === "orbit";
-  const solved = solveSuicideBurn({
+  const burnSolve: SuicideBurnInputs = {
     heightFromTerrain: heightFromTerrain?.magnitude,
     altitudeAsl,
     verticalSpeed: verticalSpeedMps,
@@ -284,19 +296,55 @@ export function useLandingModel(): LandingModel {
           ? flightReading.atUt.minus(landingReading.atUt).in("s").valueOf()
           : undefined,
     }),
+  };
+  const alone = solveSuicideBurn(burnSolve);
+
+  // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
+  const landed =
+    surface?.landedAt != null || isGroundedSituation(identity?.situation);
+  const burning = isBurning(propulsionReading);
+  /*
+   * Where the game integrates the craft's path, its fall is read from the
+   * provider's answer. A burn leaves its coast at every moment and air bends
+   * it, so in either the solve flies what is left itself.
+   */
+  const fallIsProviders =
+    orbit?.horizon?.trajectoryKind === TrajectoryKind.Integrated &&
+    !landed &&
+    !inOrbit &&
+    !burning &&
+    !inAtmosphere &&
+    alone.state !== "not-descending";
+
+  const viewUt = mag(useViewUt());
+  const radius = body?.radius;
+  const { seconds: orbitImpact, fall } = useOrbitImpactSeconds({
+    elements: orbitElements,
+    referenceBodyIndex: orbit?.referenceBodyIndex,
+    bodyRadius: radius,
+    viewUt,
+    enabled:
+      !landed &&
+      (atmospheric ||
+        fallIsProviders ||
+        inOrbit ||
+        alone.timeToImpact == null) &&
+      orbitElements !== undefined &&
+      radius !== undefined,
+    fallSeconds: fallIsProviders ? alone.timeToImpact : null,
+    verticalSpeed: verticalSpeedMps,
   });
+  /* Nothing about reaching the ground is stated until the provider has given the fall. */
+  const onProvidersFall = fall
+    ? solveSuicideBurn({ ...burnSolve, fall })
+    : { ...alone, ...NOTHING_ABOUT_THE_GROUND };
+  const solved = fallIsProviders ? onProvidersFall : alone;
   // The craft's speeds still stand in orbit; every figure about reaching the surface does not.
   const solution: LandingSolution = inOrbit
     ? {
         ...solved,
+        ...NOTHING_ABOUT_THE_GROUND,
         state: "not-descending",
-        timeToImpact: null,
-        speedAtImpact: null,
-        bestSpeedAtImpact: null,
-        burnDeltaV: null,
-        burnDuration: null,
-        ignitionAltitude: null,
-        suicideBurnCountdown: null,
       }
     : atmospheric
       ? {
@@ -309,24 +357,6 @@ export function useLandingModel(): LandingModel {
           suicideBurnCountdown: null,
         }
       : solved;
-
-  // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
-  const landed =
-    surface?.landedAt != null || isGroundedSituation(identity?.situation);
-
-  const viewUt = mag(useViewUt());
-  const radius = body?.radius;
-  const orbitImpact = useOrbitImpactSeconds({
-    elements: orbitElements,
-    referenceBodyIndex: orbit?.referenceBodyIndex,
-    bodyRadius: radius,
-    viewUt,
-    enabled:
-      !landed &&
-      (atmospheric || solution.timeToImpact == null) &&
-      orbitElements !== undefined &&
-      radius !== undefined,
-  });
 
   // The provider's coast has no drag, so once the craft is falling through the air only the game's atmospheric figure stands.
   const impactSeconds =
@@ -478,7 +508,7 @@ export function useLandingModel(): LandingModel {
     siteDrift,
     hazardVerdict,
     crash,
-    burning: isBurning(propulsionReading),
+    burning,
     // Nothing has arrived yet is not a craft without an engine: only a flight with no thrust to give, or no propulsion reported beside it, is.
     engine:
       propulsion === undefined
