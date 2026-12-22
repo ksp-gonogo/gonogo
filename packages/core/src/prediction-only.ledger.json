@@ -42,8 +42,9 @@
       "symbol": "firstHopMetresAt",
       "kind": "reckoning",
       "row": "H12",
-      "subtask": "S11",
-      "note": "The first hop's length at a time"
+      "subtask": "none",
+      "note": "The first hop's length at a time, for the deprecated commsDelaySecondsAt; the signal delay on screen is read from the live run",
+      "pending": "kept only for deprecated published exports, and removed with them"
     },
     {
       "detector": "R3",
