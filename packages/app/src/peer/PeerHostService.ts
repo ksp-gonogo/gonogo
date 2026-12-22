@@ -1625,6 +1625,7 @@ export class PeerHostService {
     if (this.droppedConnections.has(conn)) return;
     this.droppedConnections.add(conn);
     const wasServed = this.connections.delete(conn);
+    this.awaitingLayer.delete(conn);
     this.waiting.delete(conn);
     this.heldReads.delete(conn);
     for (const id of this.windowPresses.get(conn) ?? NO_PRESSES) {
@@ -2522,8 +2523,10 @@ export class PeerHostService {
     return sent;
   }
 
-  /* The layer every station holds, which the next one sent is a change to. */
+  /* The layer every station not in `awaitingLayer` holds, which the next one sent is a change to. */
   private sentLayer: ModeLayer | null = null;
+  /* The stations that have joined and not been sent a whole layer yet. They are left out of the layers going to all, since they hold nothing for a change to be made to and have not had the pieces already gone. */
+  private readonly awaitingLayer = new Set<StationLink>();
   private layerDue = false;
 
   /**
@@ -2556,24 +2559,35 @@ export class PeerHostService {
           }
         : { type: "mode-layer", layer: null },
       layer,
-      (msg) => this.broadcast(msg),
-      () => this.connections.size,
+      (msg) => this.broadcast(msg, this.holdingLayer()),
+      () => this.holdingLayer().size,
       true,
     );
     if (sent) this.sentLayer = layer;
   }
 
+  private holdingLayer(): ReadonlySet<StationLink> {
+    return new Set(
+      [...this.connections].filter((conn) => !this.awaitingLayer.has(conn)),
+    );
+  }
+
   /** The whole layer, to a station that has just joined, in its turn among the layers going out. */
   private sendHeldLayer(conn: StationLink): void {
+    this.awaitingLayer.add(conn);
     this.layerQueue = this.layerQueue.then(async () => {
+      if (!this.connections.has(conn)) return;
       const layer = this.sentLayer;
-      await this.sendLayer(
+      const sent = await this.sendLayer(
         { type: "mode-layer", layer },
         layer,
         (msg) => conn.send(msg),
         () => 1,
         false,
       );
+      /* A layer dropped part way is followed by the one that overtook it, which this goes again after. */
+      if (!sent) this.sendHeldLayer(conn);
+      else this.awaitingLayer.delete(conn);
     });
   }
 
@@ -3084,8 +3098,12 @@ export class PeerHostService {
     this.paceTimer = null;
   }
 
-  broadcast(msg: PeerMessage) {
-    if (this.connections.size > 0) {
+  broadcast(
+    msg: PeerMessage,
+    /** The stations it goes to, a `data` message aside, which goes by what each subscribed to. */
+    to: ReadonlySet<StationLink> = this.connections,
+  ) {
+    if (to.size > 0) {
       const channel = deliveryChannel(msg);
       if (channel) this.deliveryMeter.record(channel);
     }
@@ -3106,7 +3124,7 @@ export class PeerHostService {
       return;
     }
 
-    if (this.connections.size > 0) {
+    if (to.size > 0) {
       let bytes = 0;
       try {
         // A packed layer is counted by the bytes it is sent as.
@@ -3119,11 +3137,11 @@ export class PeerHostService {
       } catch {
         // Pathological non-serialisable payload: skip the budget hit.
       }
-      PEER_BROADCAST_COUNT_BUDGET.record(this.connections.size);
-      PEER_BROADCAST_BYTES_BUDGET.record(bytes * this.connections.size);
-      this.noteSent(bytes * this.connections.size);
+      PEER_BROADCAST_COUNT_BUDGET.record(to.size);
+      PEER_BROADCAST_BYTES_BUDGET.record(bytes * to.size);
+      this.noteSent(bytes * to.size);
     }
-    for (const conn of this.connections) {
+    for (const conn of to) {
       this.transmit(conn, msg);
     }
   }
@@ -4632,6 +4650,7 @@ export class PeerHostService {
     this.setReclaiming(false);
     this.peerId = null;
     this.connections.clear();
+    this.awaitingLayer.clear();
     this.waiting.clear();
     this.stationRelays.clear();
     this.stationRelayAnswers = 0;
