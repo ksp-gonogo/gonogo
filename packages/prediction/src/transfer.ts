@@ -262,7 +262,7 @@ const CORRECTION_MOST = 40;
  * with how far the periapsis moves per m/s of it. It
  * walks from no burn along the slope of the miss, no further than
  * {@link CORRECTION_MOST}, then closes on the burn where the miss changes
- * sign. `undefined` for none.
+ * sign, halving the span it lies in. `undefined` for none.
  */
 export async function planCorrection(
   system: SolarSystem,
@@ -335,9 +335,31 @@ export async function planCorrection(
   }
   if (hi === undefined) return undefined;
   let far: number = hi;
+  /*
+   * Each miss is a path asked of the game, and each halving waits on the one
+   * before it. So the misses of the next few halvings are asked together,
+   * whichever way each halving falls: seven misses for three halvings, read
+   * in the order they would have been asked one at a time.
+   */
+  const HALVINGS_AHEAD = 3;
+  const ahead = new Map<number, Promise<number | undefined>>();
+  const askAhead = (from: number, to: number, halvings: number) => {
+    if (halvings === 0 || !(Math.abs(to - from) > finest)) return;
+    const mid = (from + to) / 2;
+    const asked = miss(mid);
+    /* A miss that is never read must not throw unheard. */
+    asked.catch(() => {});
+    ahead.set(mid, asked);
+    askAhead(from, mid, halvings - 1);
+    askAhead(mid, to, halvings - 1);
+  };
   while (Math.abs(far - lo) > finest) {
     const mid = (lo + far) / 2;
-    const m = await miss(mid);
+    if (!ahead.has(mid)) {
+      ahead.clear();
+      askAhead(lo, far, HALVINGS_AHEAD);
+    }
+    const m = await ahead.get(mid);
     if (m === undefined) break;
     if (loMiss * m <= 0) far = mid;
     else {

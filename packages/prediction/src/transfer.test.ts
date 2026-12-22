@@ -19,6 +19,8 @@ import {
 import {
   arrivalMiss,
   arrivalMisses,
+  type CoastReader,
+  planCorrection,
   planPlaneCorrection,
   planTransfer,
 } from "./transfer";
@@ -130,6 +132,65 @@ describe("a transfer from an 80 km circle about Kerbin to the Mun", async () => 
     100,
     searchCoast,
   );
+
+  it("closes on a correction by asking the tries of three halvings together, and finds the burn it finds a try at a time", async () => {
+    if (!plan) throw new Error("no plan");
+    const angle = (V1 / R1) * plan.at;
+    /* The craft just after the plan's burn, flown 2 m/s long, which the search steps past and then closes on. */
+    const short = {
+      pos: [R1 * Math.cos(angle), R1 * Math.sin(angle), 0] as Vec3,
+      vel: add(
+        scale([-Math.sin(angle), Math.cos(angle), 0], V1 + 2),
+        plan.burn,
+      ),
+    };
+    const within = 2 * (plan.arrivalAt - plan.at);
+    /* How many coasts were asked for between two waits, wait by wait. */
+    const corrected = async (coastOf: CoastReader) => {
+      const together: number[] = [];
+      let open = false;
+      const counted: CoastReader = (...ask) => {
+        if (!open) {
+          open = true;
+          together.push(0);
+          queueMicrotask(() => {
+            open = false;
+          });
+        }
+        together[together.length - 1] += 1;
+        return coastOf(...ask);
+      };
+      const found = await planCorrection(
+        system,
+        "Kerbin",
+        short,
+        plan.at,
+        "Mun",
+        15_000,
+        within,
+        counted,
+        1e-6,
+      );
+      return { found, together };
+    };
+    /* A reader that answers one coast at a time, in the order asked, and only a turn after the one before. */
+    let last: Promise<unknown> = Promise.resolve();
+    const tryAtATime: CoastReader = (...ask) => {
+      const mine = last
+        .then(() => new Promise((turn) => setTimeout(turn, 0)))
+        .then(() => searchCoast(...ask));
+      last = mine;
+      return mine;
+    };
+    const quick = await corrected(searchCoast);
+    const slow = await corrected(tryAtATime);
+    expect(quick.found).toBeDefined();
+    expect(Math.abs(quick.found?.dv ?? 0)).toBeGreaterThan(0.01);
+    expect(quick.found).toEqual(slow.found);
+    expect(Math.max(...quick.together)).toBe(7);
+    /* Twenty halvings reach a millionth of the first miss, so the search waits far fewer times than that. */
+    expect(quick.together.filter((n) => n === 7).length).toBeGreaterThan(3);
+  });
 
   /* The craft on its circle at the burn, with the plan's burn added. */
   const afterBurn = (at: number, burn: Vec3): { pos: Vec3; vel: Vec3 } => {
