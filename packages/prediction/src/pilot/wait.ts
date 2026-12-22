@@ -1,12 +1,5 @@
 import type { SolarSystem, State } from "../conic";
-import {
-  NO_PROVIDER,
-  type PathedState,
-  PathReader,
-  PathRefused,
-  type PathStart,
-  turnAlong,
-} from "../flightPaths";
+import { nextTurn, type PathedState, PathReader } from "../flightPaths";
 import { cross, DEG, dot, length, normalize } from "../math";
 import type { PilotState } from "../providers";
 import type { Apsis } from "../suppliedCoast";
@@ -157,9 +150,6 @@ export function waitEnd(
   return searched(step, s, ctx);
 }
 
-/** Seconds of path asked for to see whether the provider integrates it. */
-const FIRST_STRETCH = 3_600;
-
 /**
  * The run time the craft next reaches `apsis`: where it turns on the
  * provider's path when the provider integrates it, and the conic's own figure
@@ -182,25 +172,12 @@ async function apsisOnPath(
   ctx: WaitContext,
   onConic: number | undefined,
 ): Promise<number | undefined> {
-  const ask = s.askPath;
-  if (!ask) throw new PathRefused(NO_PROVIDER);
-  const from: PathStart = {
-    t: s.t,
-    body: s.body,
-    pos: s.position,
-    vel: s.velocity,
-  };
-  const first = await ask(from, s.t + FIRST_STRETCH);
-  if (first.kind === "refused") throw new PathRefused(first.refusal);
-  if (!first.path.integrated)
+  const turn = await nextTurn(s, apsis, {
+    mu: ctx.mu,
+    soi: ctx.system?.body(s.body)?.soi,
+  });
+  if (turn === "conic")
     return onConic === undefined ? undefined : s.t + onConic;
-  const turn = await turnAlong(
-    ask,
-    from,
-    apsis,
-    { mu: ctx.mu, soi: ctx.system?.body(s.body)?.soi },
-    { held: first.path },
-  );
   return turn?.t;
 }
 

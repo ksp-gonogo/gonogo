@@ -162,6 +162,32 @@ export async function turnAlong(
   return undefined;
 }
 
+/** Seconds of path asked for to see whether the provider integrates it. */
+const FIRST_LOOK = 3_600;
+
+/**
+ * Where the craft of `s` next turns at `apsis`, left to coast from the
+ * velocity `vel`: on the provider's path where it integrates that path, and
+ * `"conic"` where the path is the conic of the state itself, whose own figures
+ * are then exact. `undefined` where an integrated path ends, or leaves the
+ * body's sphere of influence, before a turn. Throws {@link PathRefused} on a
+ * refusal.
+ */
+export async function nextTurn(
+  s: PathedState,
+  apsis: Apsis,
+  about: TurnAbout,
+  vel: Vec3 = s.velocity,
+): Promise<Turn | "conic" | undefined> {
+  const ask = s.askPath;
+  if (!ask) throw new PathRefused(NO_PROVIDER);
+  const from: PathStart = { t: s.t, body: s.body, pos: s.position, vel };
+  const first = await ask(from, s.t + FIRST_LOOK);
+  if (first.kind === "refused") throw new PathRefused(first.refusal);
+  if (!first.path.integrated) return "conic";
+  return turnAlong(ask, from, apsis, about, { held: first.path });
+}
+
 /** Seconds of path a {@link PathReader} asks for at a time. */
 const READ_AHEAD = 3_600;
 

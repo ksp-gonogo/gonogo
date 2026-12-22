@@ -202,18 +202,32 @@ export class PullingBodies implements PathSource {
 
   /** Where a craft falling towards the body at `index`, from `s` about it at `ut`, comes closest to it. */
   closest(index: number, s: State, ut: number): { ut: number; radius: number } {
+    return this.turn(index, s, ut, -1);
+  }
+
+  /** Where a craft climbing from the body at `index`, from `s` about it at `ut`, is furthest from it. */
+  furthest(
+    index: number,
+    s: State,
+    ut: number,
+  ): { ut: number; radius: number } {
+    return this.turn(index, s, ut, 1);
+  }
+
+  /* Where a craft's climb from a body stops having the sign `going`. */
+  private turn(index: number, s: State, ut: number, going: 1 | -1) {
     const about = (state: State, t: number) =>
       less(state, this.place(index, t));
-    const closing = (state: State, t: number) => {
+    const still = (state: State, t: number) => {
       const near = about(state, t);
-      return dot(near.pos, near.vel) < 0;
+      return dot(near.pos, near.vel) * going > 0;
     };
     let at = ut;
     let state = plus(s, this.place(index, ut));
     for (let h = LONGEST; h > 1e-4; h /= 2) {
       for (;;) {
         const next = this.carry(state, at, at + h);
-        if (!closing(next, at + h)) break;
+        if (!still(next, at + h)) break;
         state = next;
         at += h;
       }

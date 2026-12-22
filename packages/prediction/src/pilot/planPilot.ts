@@ -8,10 +8,12 @@ import { circularSpeed, orbitSpeedAt } from "@ksp-gonogo/sitrep-sdk/maths";
 import { periapsisRadius, SolarSystem, type State } from "../conic";
 import {
   NO_PROVIDER,
+  nextTurn,
   type PathedState,
   PathReader,
   PathRefused,
   SteppedPath,
+  type TurnAbout,
 } from "../flightPaths";
 import {
   add,
@@ -32,6 +34,7 @@ import type {
   PilotState,
 } from "../providers";
 import { groundRotationOf, solveSuicideBurn } from "../solveLanding";
+import type { Apsis, Turn } from "../suppliedCoast";
 import {
   arrivalMisses,
   type CoastReader,
@@ -49,6 +52,7 @@ import type {
   PredictionSystem,
   TransferBurn,
 } from "../types";
+import { aimAtTurn, energyAt, speedAtEnergy } from "./aimBurn";
 import { amount } from "./inputs";
 import {
   BURN_STEP,
@@ -199,6 +203,14 @@ const STEADY: HandSlack = {
   headingError: 0,
 };
 
+/** What a burn that moves the far side of an orbit is cut at. */
+interface BurnAim {
+  /** The energy per kilogram the craft's path needs, or `"conic"` where the orbit's own figures say. */
+  energy: number | "conic";
+  /** True once it has been worked out again from near the end of the burn. */
+  close: boolean;
+}
+
 /** Where a run is past its parking orbit. */
 type Beyond =
   | { kind: "planning" }
@@ -238,6 +250,9 @@ type Beyond =
       outward: boolean;
       /* The burn that puts the far side at the height, the coast to it, then the burn that rounds the orbit there. */
       phase: "first" | "coast" | "second";
+      aim?: BurnAim;
+      /* Where the craft turns at the far side, on a path the provider integrates. */
+      turn?: Turn | "conic";
       cutDueAt?: number;
       throttle?: number;
     }
@@ -1533,6 +1548,41 @@ class PlanRun implements PilotRun, HearsTouchdown {
     return [s.t - at >= this.hand.throttleDelay, at];
   }
 
+  /**
+   * The speed at which a burn along the craft's motion or against it leaves it
+   * on a path that turns at `apsis` `wanted` metres from the body's centre, or
+   * `"conic"` where the orbit's own figures say when to cut. Worked out as the
+   * burn starts, from the speed `guess`, and again near its end. The craft's
+   * own speed, which cuts the burn, where no path turns there.
+   */
+  private async speedToAim(
+    s: PilotState,
+    b: { aim?: BurnAim },
+    apsis: Apsis,
+    wanted: number,
+    guess: number,
+    about: TurnAbout,
+  ): Promise<number | "conic"> {
+    if (b.aim?.energy === "conic") return "conic";
+    const speed = length(s.velocity);
+    const at = (energy: number) =>
+      speedAtEnergy(energy, length(s.position), about.mu);
+    const aim = async (from: number, close: boolean) => {
+      const energy =
+        (await aimAtTurn(s as PathedState, apsis, wanted, from, about)) ??
+        energyAt(speed, length(s.position), about.mu);
+      b.aim = { energy, close };
+      return energy;
+    };
+    const energy = b.aim?.energy ?? (await aim(guess, false));
+    if (energy === "conic") return "conic";
+    const goal = at(energy);
+    const accel = s.availableThrust / Math.max(s.mass, 1e-9);
+    if (b.aim?.close || Math.abs(goal - speed) > accel * EASE) return goal;
+    const again = await aim(goal, true);
+    return again === "conic" ? "conic" : at(again);
+  }
+
   /** The transfer and whatever the plan does at the target, from a parking orbit about the launch body. */
   /** How the transfer's searches read a candidate coast: the provider's analytic answer, which they opt into. */
   private searchCoast(s: PilotState): CoastReader {
@@ -1614,6 +1664,8 @@ class PlanRun implements PilotRun, HearsTouchdown {
     const speed = length(s.velocity);
     const burnTime = (dv: number) =>
       s.availableThrust > 0 ? (dv * s.mass) / s.availableThrust : 0;
+
+    const about = { mu, soi: system.body(s.body)?.soi };
 
     const b = this.beyond;
     /* A craft with no engine left to light can do no more of the plan. */
@@ -1962,9 +2014,23 @@ class PlanRun implements PilotRun, HearsTouchdown {
       const along = b.outward ? prograde : retrograde;
       const circular = Math.sqrt(mu / r);
       if (b.phase === "first") {
-        const reaching = b.outward
-          ? s.apoapsis >= wanted
-          : s.periapsis <= wanted;
+        const needed = Math.sqrt(Math.max(0, mu * (2 / r - 2 / (r + far))));
+        const goal = await this.speedToAim(
+          s,
+          b,
+          b.outward ? "apoapsis" : "periapsis",
+          far,
+          needed,
+          about,
+        );
+        const reaching =
+          goal === "conic"
+            ? b.outward
+              ? s.apoapsis >= wanted
+              : s.periapsis <= wanted
+            : b.outward
+              ? speed >= goal
+              : speed <= goal;
         const [cut, since] = this.cutDue(s, reaching, b.cutDueAt);
         b.cutDueAt = since;
         if (cut || s.availableThrust <= 0) {
@@ -1975,9 +2041,11 @@ class PlanRun implements PilotRun, HearsTouchdown {
           };
           return this.onward(s);
         }
-        const needed = Math.sqrt(Math.max(0, mu * (2 / r - 2 / (r + far))));
         if (since === undefined || b.throttle === undefined)
-          b.throttle = this.eased(s, Math.abs(needed - speed));
+          b.throttle = this.eased(
+            s,
+            Math.abs((goal === "conic" ? needed : goal) - speed),
+          );
         return {
           throttle: b.throttle,
           attitude: along,
@@ -1985,8 +2053,22 @@ class PlanRun implements PilotRun, HearsTouchdown {
         };
       }
       if (b.phase === "coast") {
-        const rounding = Math.abs(Math.sqrt(mu / far) - speed * (r / far));
-        const until = (b.outward ? s.timeToApoapsis : s.timeToPeriapsis) ?? 0;
+        b.turn ??= await nextTurn(
+          s as PathedState,
+          b.outward ? "apoapsis" : "periapsis",
+          about,
+        );
+        const { turn } = b;
+        /* With no far side to go by, the craft coasts to the end of the provider's path. */
+        if (!turn) return { throttle: 0, holdFor: FOLLOW_LIMIT };
+        const rounding =
+          turn === "conic"
+            ? Math.abs(Math.sqrt(mu / far) - speed * (r / far))
+            : Math.abs(Math.sqrt(mu / turn.radius) - turn.speed);
+        const until =
+          turn === "conic"
+            ? ((b.outward ? s.timeToApoapsis : s.timeToPeriapsis) ?? 0)
+            : turn.t - s.t;
         const lead = burnTime(rounding) / 2;
         if (until > lead + 1e-3)
           return awaitBurn(s.t, s.t + until - lead, along);
