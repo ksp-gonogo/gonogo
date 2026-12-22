@@ -401,15 +401,9 @@ const pointsAsked = (ask: CoastAsk): number =>
  * the paths spread ahead of at most one coast, since each of those is answered
  * with every point it asks for; the next run's paths ahead start a new request.
  * So do asks that would take a request past {@link REQUEST_POINTS}. Asks made
- * together stay together, whatever they come to. `gathered` is called as a
- * request takes its first ask and resolves when the request is to be sent; in
- * its absence that is the end of the tick.
+ * together stay together, whatever they come to.
  */
-export function batchedPaths(
-  source: CoastSource,
-  gathered: () => Promise<void> = () =>
-    new Promise<void>((tick) => setTimeout(tick, 0)),
-): CoastSource {
+export function batchedPaths(source: CoastSource): CoastSource {
   let pending:
     | {
         asks: CoastAsk[];
@@ -427,10 +421,12 @@ export function batchedPaths(
         pending = undefined;
       if (!pending) {
         const gathering: CoastAsk[] = [];
-        const done = gathered().then(() => {
-          if (pending?.asks === gathering) pending = undefined;
-          return source.paths(gathering);
-        });
+        const done = new Promise<void>((tick) => setTimeout(tick, 0)).then(
+          () => {
+            if (pending?.asks === gathering) pending = undefined;
+            return source.paths(gathering);
+          },
+        );
         pending = { asks: gathering, ahead: false, points: 0, done };
       }
       pending.points += points;

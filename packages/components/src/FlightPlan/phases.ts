@@ -155,26 +155,16 @@ export function stepWindow(
   };
 }
 
-/**
- * The run the planning tiles read, which `centre` names by its number, or the
- * prediction's first run where it holds no run of that number. A prediction
- * still gaining its runs holds them with numbers missing, so a run's number is
- * not its place in the list.
- */
-export function centreRun<Run extends { run?: number }>(
-  runs: readonly Run[],
-  centre: number,
-): Run | undefined {
-  return runs.find((r) => r.run === centre) ?? runs[0];
-}
-
 /** The game time the prediction's centre run ends at. `undefined` without a ready prediction, and where its run holds no sample and no track point. */
 export function usePredictionEndUt(): number | undefined {
   const run = usePlanningRun();
   const centre = usePlanningCentre();
   const startUt = usePlanningStartUt();
   if (run.status !== "ready") return undefined;
-  return runEndUt(centreRun(run.prediction.runs, centre), startUt);
+  return runEndUt(
+    run.prediction.runs[centre] ?? run.prediction.runs[0],
+    startUt,
+  );
 }
 
 /**
@@ -192,7 +182,7 @@ export function usePlanPhases(
   const startUt = usePlanningStartUt();
   return useMemo(() => {
     if (run.status !== "ready") return [];
-    const main = centreRun(run.prediction.runs, centre);
+    const main = run.prediction.runs[centre] ?? run.prediction.runs[0];
     if (!main) return [];
     return planPhases(
       steps,

@@ -93,10 +93,9 @@ import { usePlanScore } from "./usePlanScore";
  * is placed, so the prediction flies the step and its node once.
  */
 export function asFlown(planned: PlanStep): PlanStep {
-  /* The measured Δv and its mark are written from the run, so a run is not asked for again because of them. */
-  const { needsDv, flown, ...bare } = planned;
-  const step: PlanStep =
-    needsDv === undefined && flown === undefined ? planned : bare;
+  /* The measured Δv is written from the run, so a run is not asked for again because of it. */
+  const { needsDv, ...bare } = planned;
+  const step: PlanStep = needsDv === undefined ? planned : bare;
   if (stepKind(step.kind)?.setsDevice)
     return { ...step, kind: CORE_STEPS.switchDevice.id };
   const { node } = step.inputs;

@@ -204,10 +204,4 @@ describe("burnSteps", () => {
       ).map((s) => s.inputs.node),
     ).toEqual(["n2", "n3"]);
   });
-
-  it("makes the same burns of a step once a run's figures are written to it", () => {
-    expect(
-      burnSteps({ ...step, needsDv: value("m/s", 900), flown: true }, burns),
-    ).toEqual(burnSteps(step, burns));
-  });
 });

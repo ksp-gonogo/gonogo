@@ -94,8 +94,6 @@ interface PredictRequest {
   asRunsEnd?: boolean;
   /** How many drawn runs to fly together. Absent flies a batch of them. */
   atOnce?: number;
-  /** How many of the runs flown together to start before their first asks are sent. Absent starts every one first. */
-  askAfter?: number;
   /** True answers `"track"` messages while the runs fly. */
   tracked?: boolean;
   /** Names the `"places"` whose bodies the input flies among, for an input sent with none of its own. */
@@ -467,9 +465,6 @@ export function createRequestHandler(
         ...(request.runs ? { runs: request.runs } : {}),
         ...(request.asRunsEnd ? { asRunsEnd: true } : {}),
         ...(request.atOnce === undefined ? {} : { atOnce: request.atOnce }),
-        ...(request.askAfter === undefined
-          ? {}
-          : { askAfter: request.askAfter }),
         cancelled: () => cancelled.has(id),
         onProgress: (done, of) => post({ type: "progress", id, done, of }),
         onFlown: (run, seconds, ended, track) => {

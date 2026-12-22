@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centreRun, runEndUt } from "./phases";
+import { runEndUt } from "./phases";
 
 describe("runEndUt", () => {
   it("reaches the run's last moment when no step of the plan was met", () => {
@@ -20,14 +20,5 @@ describe("runEndUt", () => {
   it("has no end for a run holding nothing, or no run", () => {
     expect(runEndUt({ track: [], samples: [] }, 5)).toBeUndefined();
     expect(runEndUt(undefined, 5)).toBeUndefined();
-  });
-});
-
-describe("centreRun", () => {
-  it("reads the run of the centre's number where runs are missing before it", () => {
-    const runs = [{ run: 0 }, { run: 1 }, { run: 25 }, { run: 26 }];
-    expect(centreRun(runs, 25)).toBe(runs[2]);
-    expect(centreRun(runs, 2)).toBe(runs[0]);
-    expect(centreRun([], 0)).toBeUndefined();
   });
 });
