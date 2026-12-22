@@ -10,14 +10,24 @@
  * With the active engine's exhaust velocity and burnout mass the craft lightens through the burn, which runs on through `laterStages` as each one empties, so "NO LANDING VECTOR" means no burn the whole craft can make lands safely. Without them the burn holds the deceleration the craft has now.
  */
 
+import type { PredictionThrottleResponse } from "@ksp-gonogo/sitrep-sdk";
 import { cross, DEG, dot, length, scale, sub, type Vec3 } from "./math";
 import { stateOnCoast } from "./suppliedCoast";
 import type { SuppliedCoast } from "./types";
+import { nextThrottle, PHYSICS_STEP_SECONDS } from "./ullage";
 
 export type LandingSolutionState =
   | "not-descending"
   | "vacuum-solved"
   | "no-solution";
+
+/** How part of a stage's thrust builds after its engines light. */
+export interface ThrustBuildUp {
+  /** The share of the stage's full thrust that builds this way, 0 to 1. */
+  thrustShare: number;
+  /** How the throttle of the engines giving it opens. */
+  response: PredictionThrottleResponse;
+}
 
 /** A stage that takes over the burn once the one before it is empty. */
 export interface LaterStage {
@@ -31,6 +41,8 @@ export interface LaterStage {
   exhaustVelocity: number;
   /** Seconds without thrust between the stage before running dry and this one lighting. */
   pause: number;
+  /** How the stage's thrust builds once it lights. Thrust no entry covers, all of it when left out, is taken as full at once. */
+  thrustBuildUp?: readonly ThrustBuildUp[] | undefined;
 }
 
 /** The terrain under the path the craft is flying, as samples along the ground. */
@@ -102,6 +114,10 @@ export interface SuicideBurnInputs {
   laterStages?: readonly LaterStage[] | undefined;
   /** Seconds from the operator's first staging to thrust, for an engine still behind more than one staging; 0 when omitted. */
   ignitionDelay?: number | undefined;
+  /** How the thrust of the engines that start the burn builds once they light. Thrust no entry covers, all of it when left out, is taken as full at once. */
+  thrustBuildUp?: readonly ThrustBuildUp[] | undefined;
+  /** The share of `availableThrust` the engines give now, 0 to 1, from which a burn begun now builds; 0 when omitted. */
+  openNow?: number | undefined;
   /** The terrain the descent passes over. Past its last sample the ground holds that sample's height; without it the ground is level with the terrain beneath the craft. */
   terrainAhead?: TerrainAhead | undefined;
   /** The turning of the ground beneath the craft; without it the body is taken not to turn. */
@@ -556,6 +572,69 @@ function pauseOf(mass: number, seconds: number): Leg {
   return { engine: { thrust: 0, mass, massFlow: 0 }, seconds };
 }
 
+/** Seconds of thrust building taken as one leg at its mean thrust, which keeps the impulse exact. */
+const BUILD_UP_LEG_SECONDS = 0.1;
+const MOST_BUILD_UP_FRAMES = 3000;
+
+/** The share of full thrust in each physics frame after the engines light at `open`, up to the last frame short of full. */
+function openingOf(
+  buildUp: readonly ThrustBuildUp[],
+  open: number,
+): readonly number[] {
+  const parts = buildUp
+    .filter((b) => b.thrustShare > 0)
+    .map((b) => ({ ...b, open }));
+  const covered = parts.reduce((sum, b) => sum + b.thrustShare, 0);
+  // Shares that round to a little over the whole are scaled back to it.
+  const whole = Math.max(1, covered);
+  const frames: number[] = [];
+  while (frames.length < MOST_BUILD_UP_FRAMES) {
+    for (const b of parts)
+      b.open = nextThrottle(b.open, b.response, PHYSICS_STEP_SECONDS);
+    if (parts.every((b) => b.open >= 1)) break;
+    const building = parts.reduce((sum, b) => sum + b.thrustShare * b.open, 0);
+    frames.push(Math.max(0, 1 - covered) + building / whole);
+  }
+  return frames;
+}
+
+/** An engine run until `fuelSeconds` of full thrust are spent, its thrust building first when `buildUp` says how. */
+function runOf(
+  engine: Engine,
+  fuelSeconds: number,
+  buildUp: readonly ThrustBuildUp[] | undefined,
+  open = 0,
+): Leg[] {
+  const legs: Leg[] = [];
+  let spent = 0;
+  const frames = openingOf(buildUp ?? [], open);
+  const perLeg = Math.round(BUILD_UP_LEG_SECONDS / PHYSICS_STEP_SECONDS);
+  for (let i = 0; i < frames.length && spent < fuelSeconds; i += perLeg) {
+    const group = frames.slice(i, i + perLeg);
+    const mean = group.reduce((sum, f) => sum + f, 0) / group.length;
+    const seconds = Math.min(
+      group.length * PHYSICS_STEP_SECONDS,
+      mean > 0 ? (fuelSeconds - spent) / mean : Number.POSITIVE_INFINITY,
+    );
+    legs.push({
+      engine: {
+        thrust: engine.thrust * mean,
+        mass: engine.mass - engine.massFlow * spent,
+        massFlow: engine.massFlow * mean,
+      },
+      seconds,
+    });
+    spent += mean * seconds;
+  }
+  return [
+    ...legs,
+    {
+      engine: { ...engine, mass: engine.mass - engine.massFlow * spent },
+      seconds: Math.max(0, fuelSeconds - spent),
+    },
+  ];
+}
+
 /** The legs flown in order from `start` until the craft stops, meets the ground or runs out of them, with the seconds of thrust and the delta-v they took. */
 function burnThrough(
   start: CraftState,
@@ -705,40 +784,45 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   const massFlow = lightens ? thrust / exhaustVelocity : 0;
   const firstEngine: Engine = { thrust, mass, massFlow };
   const ignitionDelay = inp.ignitionDelay ?? 0;
-  const withinFuel: Leg[] = [
+  const laterLegs = laterStages.flatMap((stage) => {
+    const flow = stage.thrust / stage.exhaustVelocity;
+    return [
+      pauseOf(stage.startMass, stage.pause),
+      ...runOf(
+        { thrust: stage.thrust, mass: stage.startMass, massFlow: flow },
+        (stage.startMass - stage.burnoutMass) / flow,
+        stage.thrustBuildUp,
+      ),
+    ];
+  });
+  const legsFrom = (open: number): Leg[] => [
     ...(ignitionDelay > 0 ? [pauseOf(mass, ignitionDelay)] : []),
-    {
-      engine: firstEngine,
-      seconds: lightens
-        ? (mass - burnoutMass) / massFlow
-        : Number.POSITIVE_INFINITY,
-    },
-    ...laterStages.flatMap((stage) => {
-      const flow = stage.thrust / stage.exhaustVelocity;
-      return [
-        pauseOf(stage.startMass, stage.pause),
-        {
-          engine: {
-            thrust: stage.thrust,
-            mass: stage.startMass,
-            massFlow: flow,
-          },
-          seconds: (stage.startMass - stage.burnoutMass) / flow,
-        },
-      ];
-    }),
+    ...runOf(
+      firstEngine,
+      lightens ? (mass - burnoutMass) / massFlow : Number.POSITIVE_INFINITY,
+      inp.thrustBuildUp,
+      open,
+    ),
+    ...laterLegs,
   ];
   // The burn that prices a stop is not held to the fuel aboard, so a stop the craft cannot afford still has a price to compare; its last stage ends short of burning the whole craft.
-  const beyondFuel = withinFuel.map((leg, i) =>
-    i === withinFuel.length - 1 && leg.engine.massFlow > 0
-      ? {
-          ...leg,
-          seconds: (leg.engine.mass / leg.engine.massFlow) * (1 - 1e-9),
-        }
-      : leg,
-  );
+  const beyondFuelOf = (legs: readonly Leg[]): Leg[] =>
+    legs.map((leg, i) =>
+      i === legs.length - 1 && leg.engine.massFlow > 0
+        ? {
+            ...leg,
+            seconds: (leg.engine.mass / leg.engine.massFlow) * (1 - 1e-9),
+          }
+        : leg,
+    );
+  // A burn begun now carries on from the thrust the engines already give; one begun later follows a coast, so its engines light from closed.
+  const legsNow = legsFrom(Math.min(1, Math.max(0, inp.openNow ?? 0)));
+  const pricedNow = beyondFuelOf(legsNow);
+  const pricedLater = beyondFuelOf(legsFrom(0));
+  const pricedFrom = (seconds: number) =>
+    seconds > 0 ? pricedLater : pricedNow;
 
-  const now = burnThrough(start, mu, withinFuel, ground);
+  const now = burnThrough(start, mu, legsNow, ground);
   const bestSpeedAtImpact = ((): number | null => {
     if (now.end === "stopped") return 0;
     if (now.end === "ground") return speedOf(now.state);
@@ -751,7 +835,7 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   })();
 
   const stopsFrom = (seconds: number) =>
-    burnThrough(coast.after(seconds), mu, beyondFuel, ground);
+    burnThrough(coast.after(seconds), mu, pricedFrom(seconds), ground);
   /*
    * The ignition up to which every burn stops above the ground. Over uneven
    * ground a later burn can stop where an earlier one meets a ridge, so with
@@ -786,7 +870,7 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   const priced = burnThrough(
     coast.after(ignition?.in ?? 0),
     mu,
-    beyondFuel,
+    pricedFrom(ignition?.in ?? 0),
     null,
   );
   const stopped = priced.end === "stopped";

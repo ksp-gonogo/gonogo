@@ -143,6 +143,7 @@ export {
   type SuicideBurnInputs,
   solveSuicideBurn,
   type TerrainAhead,
+  type ThrustBuildUp,
 } from "./solveLanding";
 export * from "./stateTable";
 export {

@@ -29,6 +29,7 @@ export {
   type SuicideBurnInputs,
   solveSuicideBurn,
   stringInput,
+  type ThrustBuildUp,
   timedHold,
   WAIT_INPUTS,
   WAIT_UNTIL,
