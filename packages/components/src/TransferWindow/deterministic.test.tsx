@@ -11,7 +11,8 @@ import { TransferWindowComponent } from "./index";
  * is exact however long ago the catalogue arrived and takes no mark. Under an
  * n-body install a body's horizon is bounded, its elements drift, and the same
  * angle is only as current as the poses it rests on: it is marked held with
- * the catalogue, and held as of a body's horizon once the instant passes it.
+ * the catalogue. Past a body's horizon the provider places it, so the angle is
+ * unmarked there and still claims no exactness.
  */
 
 const DEG = Math.PI / 180;
@@ -193,10 +194,11 @@ describe("TransferWindow's planet-to-planet phase angle", () => {
     );
   });
 
-  it("is marked held, link up, once the instant is past a body's horizon", async () => {
+  it("is unmarked past the instant a body's elements hold to, where the provider places it, and claims no exactness", async () => {
     setup(ANALYTIC, INTEGRATED, 200_000);
     const figure = await currentPhase();
-    expect(isMarked(figure)).toBe(true);
+    expect(isMarked(figure)).toBe(false);
+    expect(figure).toHaveAttribute("data-figure", "");
   });
 
   it("stays exact past the same instant under stock, which has no horizon to pass", async () => {

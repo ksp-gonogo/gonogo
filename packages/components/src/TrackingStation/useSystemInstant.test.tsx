@@ -78,7 +78,7 @@ describe("useSystemInstant", () => {
     expect(poseAtIndex(result.current, 1)).toBeNull();
   });
 
-  it("holds a body past its horizon at the instant its provider last vouched for", async () => {
+  it("models a body its provider integrates at the instant on screen, past the instant its elements hold to", async () => {
     const { fixture, result } = renderInstant();
     act(() => {
       fixture.emit(
@@ -94,18 +94,11 @@ describe("useSystemInstant", () => {
       expect(poseAtIndex(result.current, 1)?.currency).not.toBe("withdrawn"),
     );
     const pose = poseAtIndex(result.current, 1);
-    expect(pose?.currency).toBe("held");
-    expect(pose?.asOfUt).toBe(HORIZON_UT);
-    expect(pose?.atUt).toBe(HORIZON_UT);
+    expect(pose?.currency).toBe("modelled");
+    expect(pose?.asOfUt).toBeNull();
+    expect(pose?.atUt).toBe(VIEW_UT);
     expect(pose?.untilUt).toBe(HORIZON_UT);
-    expect(pose?.trueAnomaly).toBeCloseTo(
-      anomalyAt(HORIZON_UT) ?? Number.NaN,
-      6,
-    );
-    expect(pose?.trueAnomaly).not.toBeCloseTo(
-      anomalyAt(VIEW_UT) ?? Number.NaN,
-      1,
-    );
+    expect(pose?.trueAnomaly).toBeCloseTo(anomalyAt(VIEW_UT) ?? Number.NaN, 6);
     await act(async () => {});
   });
 

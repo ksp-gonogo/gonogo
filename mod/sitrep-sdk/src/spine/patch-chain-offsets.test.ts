@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
-import type { BodyEntry } from "../__generated__/contract";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  type BodyEntry,
+  PropagationHorizonKind,
+  TrajectoryKind,
+} from "../__generated__/contract";
 import { value } from "../unit-system/value";
+import { BODY_EPHEMERIS, ephemerisGrid } from "./body-ephemeris";
+import { systemPosesFrom } from "./body-pose";
 import { deriveCelestialFacts } from "./celestial-facts";
 import { bodyOffsetAt } from "./patch-chain";
 
@@ -57,5 +63,80 @@ describe("bodyOffsetAt", () => {
   it("is null for a body the catalogue does not carry", () => {
     expect(bodyOffsetAt(FACTS, "Kerbin", "Duna", 0, null)).toBeNull();
     expect(bodyOffsetAt(FACTS, "Nowhere", "Mun", 0, null)).toBeNull();
+  });
+});
+
+describe("bodyOffsetAt with a provider that integrates the bodies", () => {
+  const UNTIL = 600;
+  /** The Mun where the provider's own path has it: round Kerbin a little faster than its published elements say. */
+  const RATE = 5e-5;
+  const placed = (ut: number) => ({
+    x: MUN_SMA * Math.cos(RATE * ut),
+    y: MUN_SMA * Math.sin(RATE * ut),
+  });
+  const facts = {
+    ...FACTS,
+    bodies: FACTS.bodies.map((b) =>
+      b.name === "Mun"
+        ? {
+            ...b,
+            deterministic: false,
+            horizon: {
+              ...b.horizon,
+              kind: PropagationHorizonKind.Until,
+              trajectoryKind: TrajectoryKind.Integrated,
+              untilUt: UNTIL,
+            },
+          }
+        : b,
+    ),
+  };
+
+  let release = () => {};
+  beforeEach(() => {
+    BODY_EPHEMERIS.clear();
+    release = BODY_EPHEMERIS.setSource({
+      answersInline: true,
+      ask(demands) {
+        for (const demand of demands) {
+          const uts = ephemerisGrid(demand.body, demand.parent, demand.ut);
+          BODY_EPHEMERIS.answer(
+            demand,
+            uts,
+            uts.map((ut) => {
+              const { x, y } = placed(ut);
+              return {
+                position: [x, y, 0],
+                velocity: [-RATE * y, RATE * x, 0],
+              };
+            }),
+          );
+        }
+      },
+    });
+  });
+  afterEach(() => {
+    release();
+    BODY_EPHEMERIS.clear();
+  });
+
+  it.each([
+    600, 1_200, 4_200, 87_000,
+  ])("puts the body where the provider has it at %i s, however long its published elements hold", (ut) => {
+    const at = bodyOffsetAt(facts, "Kerbin", "Mun", ut, null);
+    const { x, y } = placed(ut);
+    expect(
+      Math.hypot((at?.x ?? 0) - x, (at?.y ?? 0) - y),
+      "metres from the provider's place",
+    ).toBeLessThan(100);
+  });
+
+  it("draws the body itself at the same place, so a craft beside it stays beside it", () => {
+    const pose = systemPosesFrom(facts, BODY_EPHEMERIS, 4_200, null)
+      .poseByIndex[1];
+    const at = bodyOffsetAt(facts, "Kerbin", "Mun", 4_200, null);
+    expect(pose.currency).toBe("modelled");
+    expect(pose.atUt).toBe(4_200);
+    expect(pose.position).toEqual([at?.x, at?.y, at?.z]);
   });
 });

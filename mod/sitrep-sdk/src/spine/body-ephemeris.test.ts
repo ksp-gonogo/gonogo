@@ -229,14 +229,14 @@ describe("BodyEphemeris", () => {
     expect(before[1] - before[0]).toBeLessThanOrEqual(289.75472996991857);
   });
 
-  it("holds a body at its horizon without asking again and again", () => {
+  it("holds a body on a fixed orbit at its horizon without asking again and again", () => {
     const capped: CelestialFacts = {
       ...facts,
       bodies: facts.bodies.map((b) =>
         b.name === "Kerbin"
           ? {
               ...b,
-              deterministic: false,
+              deterministic: true,
               horizon: { ...b.horizon, kind: 2, untilUt: UT + 10 },
             }
           : b,
@@ -333,7 +333,11 @@ describe("poses and frames from the ephemeris", () => {
       ...facts,
       bodies: facts.bodies.map((b) =>
         b.name === "Kerbin"
-          ? { ...b, horizon: { ...b.horizon, kind: 2, untilUt: UT } }
+          ? {
+              ...b,
+              deterministic: true,
+              horizon: { ...b.horizon, kind: 2, untilUt: UT },
+            }
           : b,
       ),
     };

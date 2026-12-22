@@ -9,6 +9,7 @@ import {
   horizonUt,
   MAX_PARENT_DEPTH,
   parentOf,
+  placedUntil,
 } from "./catalogue-elements";
 import {
   CELESTIAL_FACTS,
@@ -111,6 +112,7 @@ function posesWith(
   ut: number,
   catalogueAsOfUt: number | null,
   relativeStateOf: RelativeStateOf,
+  holdsUntil: (body: CelestialBody) => number | null,
 ): SystemPoses {
   const poseByIndex: Record<number, BodyPose> = {};
   if (!Number.isFinite(ut)) {
@@ -152,8 +154,8 @@ function posesWith(
       }
       atUt = parentPose.atUt;
     }
-    const until = horizonUt(body);
-    if (until !== null && until < atUt) atUt = until;
+    const holds = holdsUntil(body);
+    if (holds !== null && holds < atUt) atUt = holds;
     if (
       !body.deterministic &&
       catalogueAsOfUt !== null &&
@@ -172,7 +174,7 @@ function posesWith(
       currency,
       atUt,
       asOfUt: held ? atUt : null,
-      untilUt: until,
+      untilUt: horizonUt(body),
     };
 
     if (parent === null || parentPose === null) {
@@ -231,34 +233,41 @@ export function systemPosesAt(
   ut: number,
   catalogueAsOfUt: number | null,
 ): SystemPoses {
-  return posesWith(facts, ut, catalogueAsOfUt, (body, parent, atUt) => {
-    const elements = elementsOf(body, parent);
-    if (elements === null || !(elements.ecc >= 0 && elements.ecc < 1)) {
-      return null;
-    }
-    const state = solve(elements, atUt);
-    return {
-      position: state.position,
-      velocity: state.velocity,
-      trueAnomaly: deriveTrueAnomalyDeg({
-        semiMajorAxis: body.semiMajorAxis,
-        eccentricity: body.eccentricity,
-        meanAnomalyAtEpoch: body.meanAnomalyAtEpoch,
-        epoch: body.epoch,
-        parentGravParameter: orbitGravParameterOf(body, parent),
-        ut: atUt,
-      }),
-    };
-  });
+  return posesWith(
+    facts,
+    ut,
+    catalogueAsOfUt,
+    (body, parent, atUt) => {
+      const elements = elementsOf(body, parent);
+      if (elements === null || !(elements.ecc >= 0 && elements.ecc < 1)) {
+        return null;
+      }
+      const state = solve(elements, atUt);
+      return {
+        position: state.position,
+        velocity: state.velocity,
+        trueAnomaly: deriveTrueAnomalyDeg({
+          semiMajorAxis: body.semiMajorAxis,
+          eccentricity: body.eccentricity,
+          meanAnomalyAtEpoch: body.meanAnomalyAtEpoch,
+          epoch: body.epoch,
+          parentGravParameter: orbitGravParameterOf(body, parent),
+          ut: atUt,
+        }),
+      };
+    },
+    horizonUt,
+  );
 }
 
 /**
  * Places every body at `ut`, from where the propagation provider placed it.
  *
  * A body is never placed past what vouches for it. Its instant is the view
- * instant, cut back to the end of its own horizon, to its parent's instant (a
- * moon hangs off wherever its planet is placed), and, for a body whose position
- * is not a fixed fact, to the instant the catalogue was last current:
+ * instant, cut back to its parent's instant (a moon hangs off wherever its
+ * planet is placed), for a body on a fixed orbit to the end of its own horizon,
+ * and, for a body whose position is not a fixed fact, to the instant the
+ * catalogue was last current:
  * `catalogueAsOfUt`, which is null while the catalogue is arriving. A body the
  * provider has not answered for at its instant, or has refused, is withdrawn,
  * and so is everything orbiting it; reading it asks the provider, so a later
@@ -273,23 +282,33 @@ export function systemPosesFrom(
   ut: number,
   catalogueAsOfUt: number | null,
 ): SystemPoses {
-  return posesWith(facts, ut, catalogueAsOfUt, (body, parent, atUt) => {
-    const { inclination, lan, argumentOfPeriapsis } = body;
-    if (!finite(inclination) || !finite(lan) || !finite(argumentOfPeriapsis)) {
-      return null;
-    }
-    const state = ephemeris.read(body, parent, atUt);
-    if (state === null) return null;
-    return {
-      position: state.position,
-      velocity: state.velocity,
-      trueAnomaly: trueAnomalyOfStateDeg(state.position, {
-        inc: inclination,
-        lan,
-        argPe: argumentOfPeriapsis,
-      }),
-    };
-  });
+  return posesWith(
+    facts,
+    ut,
+    catalogueAsOfUt,
+    (body, parent, atUt) => {
+      const { inclination, lan, argumentOfPeriapsis } = body;
+      if (
+        !finite(inclination) ||
+        !finite(lan) ||
+        !finite(argumentOfPeriapsis)
+      ) {
+        return null;
+      }
+      const state = ephemeris.read(body, parent, atUt);
+      if (state === null) return null;
+      return {
+        position: state.position,
+        velocity: state.velocity,
+        trueAnomaly: trueAnomalyOfStateDeg(state.position, {
+          inc: inclination,
+          lan,
+          argPe: argumentOfPeriapsis,
+        }),
+      };
+    },
+    placedUntil,
+  );
 }
 
 /**

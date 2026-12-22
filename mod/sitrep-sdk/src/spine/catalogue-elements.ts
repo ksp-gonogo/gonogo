@@ -87,3 +87,14 @@ export function horizonUt(body: CelestialBody): number | null {
   if (horizon.kind !== PropagationHorizonKind.Until) return null;
   return finite(horizon.untilUt) ? horizon.untilUt : null;
 }
+
+/**
+ * The last instant the provider's own answer for `body` holds, or `null` when
+ * it has no such end. A body on a fixed orbit is placed by the analytic answer,
+ * which holds as long as the catalogue entry says. Any other is placed by the
+ * accurate one, which does not rest on the entry's elements and so outlasts
+ * them. Used by the body poses and the instants the ephemeris asks for.
+ */
+export function placedUntil(body: CelestialBody): number | null {
+  return body.deterministic ? horizonUt(body) : null;
+}

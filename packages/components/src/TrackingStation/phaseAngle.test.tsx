@@ -242,7 +242,7 @@ describe("usePhaseAngle", () => {
     const HORIZON = 500;
     const VIEW = 2_000;
 
-    it("is left off the live map once past its horizon, and shown held with its age in the reading", async () => {
+    it("is measured where its provider places it, past the instant its published elements hold to", async () => {
       const fixture = setupStreamFixture({
         pinnedUt: VIEW,
         suspendFrames: true,
@@ -266,9 +266,12 @@ describe("usePhaseAngle", () => {
         fixture.emit("vessel.orbit", vesselAtLongitude(0), { validAt: VIEW });
       });
       await waitFor(() => expect(result.current.reading).toBeDefined());
-      expect(result.current.map.has(1)).toBe(false);
-      expect(result.current.reading?.state).toBe("held");
-      expect(result.current.reading?.asOfUt?.magnitude).toBe(HORIZON);
+      expect(result.current.map.has(1)).toBe(true);
+      expect(result.current.reading?.state).toBe("observed");
+      expect(result.current.reading?.value?.magnitude).toBeCloseTo(
+        normalizePhaseAngle(result.current.map.get(1) ?? Number.NaN),
+        6,
+      );
       await act(async () => {});
     });
   });

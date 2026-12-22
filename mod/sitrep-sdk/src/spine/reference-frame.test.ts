@@ -5,6 +5,7 @@ import {
   TrajectoryKind,
 } from "../__generated__/contract";
 import { BODY_EPHEMERIS, ephemerisGrid } from "./body-ephemeris";
+import { systemPosesFrom } from "./body-pose";
 import { type CelestialFacts, deriveCelestialFacts } from "./celestial-facts";
 import type { Vec3Tuple } from "./kepler";
 import {
@@ -12,6 +13,7 @@ import {
   frameSides,
   pointMassAccelerationAt,
   systemInstantAt,
+  systemInstantOf,
   TRAJECTORY_SCALE_CONVENTIONS,
   toFrame,
 } from "./reference-frame";
@@ -189,46 +191,65 @@ describe("systemInstantAt: the horizon a body's provider stated", () => {
     spec.index === 4 ? { ...spec, horizon: boundedUntil(BOUND_UT) } : spec,
   );
 
-  it("places a bounded body up to the last instant its provider vouched for", () => {
-    const system = systemInstantAt(catalogue(BOUNDED_MOON), BOUND_UT);
-    expect(system.positionByIndex.has(4)).toBe(true);
-    expect(system.withdrawnByIndex.size).toBe(0);
-  });
-
-  it("withdraws a body past its horizon rather than extrapolating it", () => {
-    const system = systemInstantAt(catalogue(BOUNDED_MOON), BOUND_UT + 1);
-    expect(system.positionByIndex.has(4)).toBe(false);
-    expect(system.velocityByIndex.has(4)).toBe(false);
-    expect(system.withdrawnByIndex.get(4)).toEqual({
-      bodyIndex: 4,
-      untilUt: BOUND_UT,
-    });
-  });
-
-  it("leaves every body whose own provider still vouches for it in place", () => {
-    const system = systemInstantAt(catalogue(BOUNDED_MOON), BOUND_UT + 1);
-    for (const index of [0, 1, 2, 3, 5]) {
-      expect(system.positionByIndex.has(index)).toBe(true);
+  it("places a body at and past the end of its elements, where its provider puts it", () => {
+    for (const ut of [BOUND_UT, BOUND_UT + 1]) {
+      const system = systemInstantAt(catalogue(BOUNDED_MOON), ut);
+      expect(system.positionByIndex.has(4)).toBe(true);
+      expect(system.withdrawnByIndex.size).toBe(0);
     }
-  });
-
-  it("withdraws what hangs off a withdrawn body, naming the body that ran out", () => {
-    const bounded = SOLAR.map((spec) =>
-      spec.index === 3 ? { ...spec, horizon: boundedUntil(BOUND_UT) } : spec,
-    );
-    const system = systemInstantAt(catalogue(bounded), BOUND_UT + 1);
-    // The moon's own elements are unbounded, and are still no use: they are measured against a planet nobody will say where to put.
-    expect(system.positionByIndex.has(4)).toBe(false);
-    expect(system.withdrawnByIndex.get(4)).toEqual({
-      bodyIndex: 3,
-      untilUt: BOUND_UT,
-    });
   });
 
   it("extrapolates a body whose provider claimed no limit, as far as asked", () => {
     const system = systemInstantAt(catalogue(SOLAR), 1e9);
     expect(system.positionByIndex.has(4)).toBe(true);
     expect(system.withdrawnByIndex.size).toBe(0);
+  });
+});
+
+describe("systemInstantOf: a body held where the catalogue last had it", () => {
+  const CURRENT_UT = 1_000;
+
+  /** Every body on a fixed orbit but `heldIndex`, one second after the catalogue stopped arriving. */
+  function heldSystem(heldIndex: number) {
+    const facts = catalogue(SOLAR);
+    const oneMoves: CelestialFacts = {
+      ...facts,
+      bodies: facts.bodies.map((body) => ({
+        ...body,
+        deterministic: body.index !== heldIndex,
+      })),
+    };
+    return systemInstantOf(
+      oneMoves,
+      systemPosesFrom(oneMoves, BODY_EPHEMERIS, CURRENT_UT + 1, CURRENT_UT),
+    );
+  }
+
+  it("withdraws the held body rather than extrapolating it", () => {
+    const system = heldSystem(4);
+    expect(system.positionByIndex.has(4)).toBe(false);
+    expect(system.velocityByIndex.has(4)).toBe(false);
+    expect(system.withdrawnByIndex.get(4)).toEqual({
+      bodyIndex: 4,
+      untilUt: CURRENT_UT,
+    });
+  });
+
+  it("leaves every body on a fixed orbit in place", () => {
+    const system = heldSystem(4);
+    for (const index of [0, 1, 2, 3, 5]) {
+      expect(system.positionByIndex.has(index)).toBe(true);
+    }
+  });
+
+  it("withdraws what hangs off a held body, naming the body that is held", () => {
+    const system = heldSystem(3);
+    // The moon's own orbit is fixed, and is still no use: it is measured against a planet nobody will say where to put.
+    expect(system.positionByIndex.has(4)).toBe(false);
+    expect(system.withdrawnByIndex.get(4)).toEqual({
+      bodyIndex: 3,
+      untilUt: CURRENT_UT,
+    });
   });
 });
 

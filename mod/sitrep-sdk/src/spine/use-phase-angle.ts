@@ -169,11 +169,10 @@ function wrap180(deg: number): number {
  * conic reckons past it, both objects are placed at the instant the reckoning is
  * for.
  *
- * The figure takes the weakest currency of what it rests on. A body held at its
- * horizon, or on a catalogue that stopped arriving, makes it held as of that
- * instant; a body on a fixed orbit does not, however old the catalogue is. A
- * reckoning is kept where every pose at its instant is live, and dropped where one
- * is not: a body past its horizon has no place to reckon to.
+ * The figure takes the weakest currency of what it rests on. A body held on a
+ * catalogue that stopped arriving makes it held as of that instant; a body on a
+ * fixed orbit does not, however old the catalogue is. A reckoning is kept where
+ * every pose at its instant is live, and dropped where one is not.
  *
  * `undefined` when `body` is `null`, there is no catalogue or vessel orbit yet, the
  * orbit is not an ellipse, or the body has no place.

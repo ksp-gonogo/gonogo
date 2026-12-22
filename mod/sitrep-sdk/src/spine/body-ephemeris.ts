@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { PerfBudget } from "../perf/PerfBudget";
-import { finite, horizonUt } from "./catalogue-elements";
+import { finite, placedUntil } from "./catalogue-elements";
 import { type CelestialBody, orbitGravParameterOf } from "./celestial-facts";
 import { hermiteBetween as between } from "./hermite";
 import type { Vec3Tuple } from "./kepler";
@@ -163,8 +163,9 @@ function gridStep(body: CelestialBody, parent: CelestialBody): number | null {
 /**
  * The instants the provider is asked for when a reader needs `body` at `ut`:
  * whole multiples of the body's step, from a little behind `ut` to a stretch
- * ahead, cut at the last instant the body's catalogue entry answers for, which
- * is then asked for itself. Empty when the body has no orbit to space a grid by.
+ * ahead. For a body on a fixed orbit they are cut at the last instant its
+ * catalogue entry answers for, which is then asked for itself. Empty when the
+ * body has no orbit to space a grid by.
  *
  * With `knownFromUt`, the earliest instant the provider holds for the body, no
  * instant before it is asked: the grid starts at that instant itself and goes
@@ -180,7 +181,7 @@ export function ephemerisGrid(
 ): number[] {
   const step = gridStep(body, parent);
   if (step === null || !Number.isFinite(ut)) return [];
-  const until = horizonUt(body);
+  const until = placedUntil(body);
   const centre = until === null ? ut : Math.min(ut, until);
   const first = Math.floor(centre / step) - BEHIND;
   const last = Math.ceil(centre / step) + AHEAD;
@@ -400,7 +401,7 @@ class EphemerisTable implements BodyEphemeris {
         : stateIn(entry, ut, step, now);
     if (
       step !== null &&
-      this.needsAsking(entry, ut, step, found !== null, horizonUt(body), now)
+      this.needsAsking(entry, ut, step, found !== null, placedUntil(body), now)
     ) {
       const knownFromUt = entry?.knownFrom ?? undefined;
       const again =
