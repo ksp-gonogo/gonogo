@@ -1973,6 +1973,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     percent: "%",
   },
   "RotorSetDirectionArgs": {
+    counterClockwise: "flag",
     partId: "id",
   },
   "RotorSetRpmLimitArgs": {

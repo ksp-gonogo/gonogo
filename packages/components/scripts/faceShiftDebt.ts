@@ -14,10 +14,11 @@ export const FACE_DEBT: Readonly<Record<string, string>> = {
     'face "sent": div "Bob Kerman" resized -10.0, 0.0px (+1 more)',
   'experiments|button "Deploy"':
     'face "no reply": span.fMSYLu moved 12.8, 0.0px',
-  'navball|button "Arm FBW"':
-    'face "answered": span "Stick inputs live" moved 14.0, 0.0px and resized 7.0, 0.0px',
-  'navball|button "FBW ARMED"':
-    'face "answered": span "Stick inputs off" moved -14.0, 0.0px and resized -7.0, 0.0px',
+  // The header shift comes from the delay badge arriving in the aside, not from the switch, and moves only boxes that draw nothing.
+  'navball|button "ARMED"':
+    'face "sent": div "NAVBALL" resized -133.2, 0.0px (+2 more)',
+  'navball|button "OFF"':
+    'face "answered": div "NAVBALL" resized 133.2, 0.0px (+2 more)',
   'robotics-console|button "Decrease target"':
     'face "answered": span "55° degrees" moved -47.0, 23.5px (+3 more)',
   'robotics-console|button "Deploy Pistonpiston · 0.85 m metres, OFF"':

@@ -27108,6 +27108,7 @@ components:
             carries.
         counterClockwise:
           type: boolean
+          x-sitrep-unit: flag
           description: True to spin the rotor counter-clockwise, false to spin it clockwise.
     RotorSetRpmLimitArgs:
       type: object

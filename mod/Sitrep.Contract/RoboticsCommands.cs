@@ -184,5 +184,6 @@ public class RotorSetDirectionArgs
     public string PartId { get; set; } = "";
 
     /// <summary>True to spin the rotor counter-clockwise, false to spin it clockwise.</summary>
+    [SitrepUnit(Units.Flag)]
     public bool CounterClockwise { get; set; }
 }
