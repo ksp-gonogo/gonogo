@@ -78,6 +78,19 @@ describe("scopeWidgets", () => {
     expect(scopeWidgets(CONFIGS, undefined, "g", 4).refusal).toBeNull();
   });
 
+  it("finds an Uplink widget, whose fixtures sit outside the components source, by its id", async () => {
+    const scope = scopeWidgets(
+      await listUplinkWidgets(),
+      ["robotics-console"],
+      "g",
+      30,
+    );
+    expect(scope.refusal).toBeNull();
+    expect(new Set(scope.widgets.map((w) => w.widgetId))).toEqual(
+      new Set(["robotics-console"]),
+    );
+  });
+
   it("finds the real Landing Status and Navball configs by their directory", () => {
     const all = listWidgets();
     expect(

@@ -170,6 +170,33 @@ describe("stressScenes", () => {
     );
   });
 
+  it("passes over a richest scene that no kind changes", () => {
+    const empty = {
+      name: "absent",
+      file: "absent.json",
+      data: { _stream: { emits: [{ channel: "robotics.servos", value: [] }] } },
+    };
+    const fed = {
+      name: "servos",
+      file: "servos.json",
+      data: {
+        _stream: {
+          emits: [
+            { channel: "robotics.servos", value: [{ partName: "Hinge" }] },
+          ],
+        },
+      },
+    };
+    const scenes = stressScenes("robotics-console", [empty, fed], "Long");
+    expect(scenes.map((s) => s.name)).toEqual([
+      "stress-long-labels",
+      "stress-modded-label",
+    ]);
+    expect(new Set(scenes.map((s) => s.file))).toEqual(
+      new Set(["servos.json"]),
+    );
+  });
+
   it("uses a gated scene when the widget has no other", () => {
     const scenes = stressScenes("ground-track", [noVessel], "Long");
     expect(new Set(scenes.map((s) => s.file))).toEqual(

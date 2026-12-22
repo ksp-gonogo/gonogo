@@ -210,25 +210,39 @@ function manySeries(
 }
 
 /**
- * The scene richest in wire emits, or the first one when no scene has a wire.
+ * The scenes a stress scene may be derived from, richest in wire emits first.
  * A scene mounted behind the dashboard's gate is there to show a missing craft
- * or host, so it is the source only when the widget has no other.
+ * or host, so it is a source only when the widget has no other.
  */
-function richestScene(scenes: readonly SceneFixture[]): SceneFixture {
+function sourceScenes(scenes: readonly SceneFixture[]): SceneFixture[] {
   const open = scenes.filter((s) => s.data._guarded !== true);
   return [...(open.length > 0 ? open : scenes)].sort(
     (a, b) => (emitsOf(b.data)?.length ?? 0) - (emitsOf(a.data)?.length ?? 0),
-  )[0];
+  );
 }
 
-/** Every stress scene `base` supports, one per kind that changes it. */
+/**
+ * Every stress scene derived from the richest source scene that any kind
+ * changes, one per such kind. A scene with nothing to transform, such as an
+ * empty state, gives way to the next.
+ */
 export function stressScenes(
   widgetId: string,
   base: readonly SceneFixture[],
   longLabel: string = longestContractLabel(),
 ): SceneFixture[] {
-  if (base.length === 0) return [];
-  const source = richestScene(base);
+  for (const source of sourceScenes(base)) {
+    const scenes = scenesFrom(widgetId, source, longLabel);
+    if (scenes.length > 0) return scenes;
+  }
+  return [];
+}
+
+function scenesFrom(
+  widgetId: string,
+  source: SceneFixture,
+  longLabel: string,
+): SceneFixture[] {
   const make = (
     kind: (typeof STRESS_KINDS)[number],
     data: Json | undefined,

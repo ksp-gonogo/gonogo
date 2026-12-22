@@ -29,6 +29,7 @@
 import { scopeWidgets, shardFlag, widgetFlag } from "./gateScope";
 import { NARROW_TILE_CONFIGS } from "./narrowTileGate";
 import { stressConfigs } from "./renderGateStress";
+import { listUplinkWidgets } from "./uplinkWidgets";
 import { renderWidgets } from "./widgetRenderHarness";
 import { listWidgets } from "./widgets";
 
@@ -41,7 +42,7 @@ const MIN_WIDGETS = 30;
 
 async function main(): Promise<void> {
   const { widgets, refusal } = scopeWidgets(
-    listWidgets(),
+    [...listWidgets(), ...(await listUplinkWidgets())],
     widgetFlag(process.argv.slice(2)),
     "render-gate",
     MIN_WIDGETS,

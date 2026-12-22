@@ -12,8 +12,9 @@
 import type { WidgetRenderConfig } from "./widgetRenderHarness";
 
 /**
- * The directories named by `--widget <dir>[,<dir>]` or `--widget=<dir>[,<dir>]`,
- * each a folder under `packages/components/src`; `undefined` when the flag is absent.
+ * The names given by `--widget <name>[,<name>]` or `--widget=<name>[,<name>]`,
+ * each a folder under `packages/components/src` or a widget id; `undefined`
+ * when the flag is absent. A widget outside that folder is named by its id.
  */
 export function widgetFlag(argv: readonly string[]): string[] | undefined {
   const at = argv.findIndex(
@@ -123,15 +124,17 @@ export function scopeWidgets(
     };
   }
   const widgets = sliceShard(
-    all.filter((w) => dirs.some((d) => w.fixturesPath.startsWith(`${d}/`))),
+    all.filter((w) =>
+      dirs.some((d) => w.widgetId === d || w.fixturesPath.startsWith(`${d}/`)),
+    ),
     shard,
   );
   return {
     widgets,
     refusal:
       widgets.length === 0
-        ? `\n${gate}: no render config has fixtures under ${dirs.length === 0 ? "(no directory given)" : dirs.map((d) => `"${d}/"`).join(" or ")}. ` +
-          "Refusing to report a clean run over nothing; --widget takes a directory under packages/components/src."
+        ? `\n${gate}: no render config has fixtures under, or a widget id of, ${dirs.length === 0 ? "(no directory given)" : dirs.map((d) => `"${d}/"`).join(" or ")}. ` +
+          "Refusing to report a clean run over nothing; --widget takes a directory under packages/components/src or a widget id."
         : null,
   };
 }
