@@ -263,11 +263,14 @@ type Beyond =
       /** The run time the craft has turned to the burn by. */
       start: number;
       burning: boolean;
+      aim?: BurnAim;
+      /** Where the path the craft is already on comes lowest, `null` for nowhere. */
+      low?: Turn | "conic" | null;
       cutDueAt?: number;
       throttle?: number;
     }
   | { kind: "entering" }
-  | { kind: "deorbiting"; cutDueAt?: number }
+  | { kind: "deorbiting"; aim?: BurnAim; cutDueAt?: number }
   | { kind: "descending" };
 
 /** Degrees the nose is held below the horizon for each m/s the craft still climbs at, while circularising. */
@@ -2136,7 +2139,31 @@ class PlanRun implements PilotRun, HearsTouchdown {
         return this.onward(s);
       }
       const entry = (this.body.atmosphere?.depth ?? 0) * ENTRY_DEPTH;
-      const [cut, since] = this.cutDue(s, s.periapsis <= entry, b.cutDueAt);
+      const slowing = () =>
+        retrogradeFor(s.position, s.velocity, mu, radius + entry);
+      b.low ??= (await nextTurn(s as PathedState, "periapsis", about)) ?? null;
+      const goal =
+        b.low === "conic"
+          ? "conic"
+          : b.burning
+            ? await this.speedToAim(
+                s,
+                b,
+                "periapsis",
+                radius + entry,
+                speed - slowing(),
+                about,
+              )
+            : undefined;
+      const low =
+        goal === "conic"
+          ? s.periapsis <= entry
+          : goal === undefined
+            ? typeof b.low === "object" &&
+              b.low !== null &&
+              b.low.radius <= radius + entry
+            : speed <= goal;
+      const [cut, since] = this.cutDue(s, low, b.cutDueAt);
       b.cutDueAt = since;
       if (cut) {
         if (b.burning) {
@@ -2168,7 +2195,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
       if (since === undefined || b.throttle === undefined)
         b.throttle = this.eased(
           s,
-          retrogradeFor(s.position, s.velocity, mu, radius + entry),
+          typeof goal === "number" ? speed - goal : slowing(),
         );
       return {
         throttle: b.throttle,
@@ -2212,9 +2239,18 @@ class PlanRun implements PilotRun, HearsTouchdown {
     }
     if (b.kind === "deorbiting") {
       /* The periapsis is put a quarter of the body's radius under the ground, steep enough to come down near where the burn ends. */
+      const under = -radius / 4;
+      const goal = await this.speedToAim(
+        s,
+        b,
+        "periapsis",
+        radius + under,
+        speed - retrogradeFor(s.position, s.velocity, mu, radius + under),
+        about,
+      );
       const [cut, since] = this.cutDue(
         s,
-        s.periapsis <= -radius / 4,
+        goal === "conic" ? s.periapsis <= under : speed <= goal,
         b.cutDueAt,
       );
       b.cutDueAt = since;
