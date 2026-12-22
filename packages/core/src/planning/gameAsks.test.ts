@@ -277,3 +277,69 @@ describe("a body's places asked of the game only once", () => {
     }
   });
 });
+
+/* A game whose asks can be withdrawn, answering each request only when the test says so or once it is withdrawn. */
+function withdrawableGame() {
+  const requests: {
+    asks: readonly CoastAsk[];
+    withdrawn: AbortSignal | undefined;
+    answer: (answers: Answers) => void;
+  }[] = [];
+  const source = {
+    paths: (asks: readonly CoastAsk[], withdrawn?: AbortSignal) =>
+      new Promise<Answers>((answer) => {
+        requests.push({ asks, withdrawn, answer });
+        withdrawn?.addEventListener("abort", () => answer(undefined));
+      }),
+    bodies: () => Promise.reject(new Error("not asked in these tests")),
+  };
+  const sent = async (count: number) => {
+    for (let turns = 0; requests.length < count && turns < 20; turns++)
+      await Promise.resolve();
+    expect(requests).toHaveLength(count);
+  };
+  return { source, requests, sent };
+}
+
+describe("an ask two predictions share", () => {
+  it("is withdrawn only once both have withdrawn", async () => {
+    const game = withdrawableGame();
+    const once = askedOnce(game.source);
+    const first = new AbortController();
+    const second = new AbortController();
+    void once.paths([ask(0)], first.signal);
+    await game.sent(1);
+    const shared = once.paths([ask(0)], second.signal);
+
+    first.abort();
+    expect(game.requests[0].withdrawn?.aborted).toBe(false);
+    game.requests[0].answer([path(0)]);
+    expect(await shared).toEqual([path(0)]);
+  });
+
+  it("is never withdrawn once a caller that cannot withdraw shares it", async () => {
+    const game = withdrawableGame();
+    const once = askedOnce(game.source);
+    const first = new AbortController();
+    void once.paths([ask(0)], first.signal);
+    await game.sent(1);
+    void once.paths([ask(0)]);
+
+    first.abort();
+    expect(game.requests[0].withdrawn?.aborted).toBe(false);
+  });
+
+  it("is asked again for a caller that takes hold of it as it is withdrawn", async () => {
+    const game = withdrawableGame();
+    const once = askedOnce(game.source);
+    const first = new AbortController();
+    void once.paths([ask(0)], first.signal);
+    await game.sent(1);
+
+    first.abort();
+    const later = once.paths([ask(0)], new AbortController().signal);
+    await game.sent(2);
+    game.requests[1].answer([path(0)]);
+    expect(await later).toEqual([path(0)]);
+  });
+});

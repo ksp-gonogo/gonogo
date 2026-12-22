@@ -58,6 +58,7 @@ export {
   NO_PROVIDER,
   type PathSource,
   type PathStart,
+  type WithdrawablePathSource,
 } from "./flightPaths";
 export { framedRun } from "./framedRun";
 export {

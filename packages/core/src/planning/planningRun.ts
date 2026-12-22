@@ -35,6 +35,7 @@ import {
   settlesPropellant,
   type TrackPoint,
   type WaitEndRef,
+  type WithdrawablePathSource,
 } from "@ksp-gonogo/prediction";
 import {
   type LayerSummary,
@@ -868,12 +869,12 @@ export function setTerrainSource(next: TerrainSource | undefined): void {
  * paths and body places of the propagation provider elected on the install.
  * Without one, a planned flight is refused and a widget draws no path.
  */
-export function setPathSource(next: PathSource | undefined): void {
+export function setPathSource(next: WithdrawablePathSource | undefined): void {
   pathSource = next && {
     ...next,
-    paths: (list) => {
+    paths: (list, withdrawn?: AbortSignal) => {
       const counted = askCounter?.(list.length);
-      const answered = next.paths(list);
+      const answered = next.paths(list, withdrawn);
       if (counted)
         answered.then(
           (answers) => counted(answerBytes(answers)),

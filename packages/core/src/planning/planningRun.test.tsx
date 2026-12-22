@@ -1,5 +1,6 @@
 import { logger } from "@ksp-gonogo/logger";
 import {
+  type CoastSource,
   createPredictionClient,
   type FramedRequest,
   type FramedRun,
@@ -482,6 +483,55 @@ describe("the planning mode's source", () => {
       ["up", "orbit"],
       ["orbit", "up"],
     ]);
+  });
+
+  it("passes a superseded prediction's withdrawal on to the source of the paths", async () => {
+    host = started();
+    const client = inThread();
+    const given: (AbortSignal | undefined)[] = [];
+    let flown_: PredictionRequest | undefined;
+    setPredictionClient({
+      ...client,
+      predict: ((request: PredictionRequest) => {
+        flown_ = request;
+        return new Promise(() => {});
+      }) as PredictionClient["predict"],
+    });
+    setPathSource({
+      ...keplerSource,
+      paths: (asks, withdrawn?: AbortSignal) => {
+        given.push(withdrawn);
+        return keplerSource.paths(asks);
+      },
+    });
+    setPlanningSteps(plan);
+    act(() => editorOpen(host as never));
+    await act(async () => {
+      while (!flown_) await new Promise((done) => setTimeout(done, 0));
+    });
+    const withdrawn = new AbortController();
+    const asked: CoastSource | undefined = flown_?.paths;
+    expect(asked).toBeDefined();
+    given.length = 0;
+    await act(async () => {
+      await asked?.paths(
+        [
+          {
+            bodyIndex: 1,
+            mu: 3.5316e12,
+            ut: 0,
+            toUt: 60,
+            pos: [700_000, 0, 0],
+            vel: [0, 2_246, 0],
+            maxPoints: 2,
+          },
+        ],
+        withdrawn.signal,
+      );
+    });
+    expect(given.at(-1)?.aborted).toBe(false);
+    withdrawn.abort();
+    expect(given.at(-1)?.aborted).toBe(true);
   });
 
   it("predicts once the craft, its figures, the body and a plan are all there, and publishes the flight and then its runs", async () => {

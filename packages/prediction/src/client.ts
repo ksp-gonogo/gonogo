@@ -156,6 +156,8 @@ export function createPredictionClient(
         onTrack?: (run: number, track: readonly TrackPoint[]) => void;
         relay?: (message: unknown) => Promise<unknown>;
         paths?: CoastSource;
+        /** Aborted once the prediction is forgotten, for the asks of its paths still waiting to be sent. */
+        withdrawn: AbortController;
         latest: Prediction<AnyRun> | undefined;
         fulls: Map<
           number,
@@ -174,6 +176,7 @@ export function createPredictionClient(
     current?.settle?.resolve(undefined);
     for (const waiting of current?.fulls.values() ?? [])
       waiting.resolve(undefined);
+    current?.withdrawn.abort();
     current = undefined;
   };
 
@@ -233,7 +236,7 @@ export function createPredictionClient(
     if (data.type === "paths-ask") {
       const { id, ask } = data;
       const asked = current.paths
-        ? current.paths.paths(data.asks)
+        ? current.paths.paths(data.asks, current.withdrawn.signal)
         : Promise.resolve(undefined);
       asked.then(
         (answers) =>
@@ -406,6 +409,7 @@ export function createPredictionClient(
         onTrack,
         relay,
         paths,
+        withdrawn: new AbortController(),
         latest: undefined,
         fulls: new Map(),
       };

@@ -25,7 +25,16 @@ export type {
 };
 
 /** The part of a {@link PathSource} a flight asks while it flies. */
-export type CoastSource = Pick<PathSource, "paths">;
+export interface CoastSource {
+  /** As {@link PathSource.paths}. Once `withdrawn` is aborted nobody wants the answers, so an ask not yet sent need not be. */
+  paths(
+    asks: Parameters<PathSource["paths"]>[0],
+    withdrawn?: AbortSignal,
+  ): ReturnType<PathSource["paths"]>;
+}
+
+/** A {@link PathSource} whose asks can be withdrawn. A plain one is accepted, and sends every ask. */
+export type WithdrawablePathSource = Omit<PathSource, "paths"> & CoastSource;
 
 /** What a flight is told when there is nothing to ask where the craft goes. */
 export const NO_PROVIDER = "Nothing is set to work out where the craft goes.";

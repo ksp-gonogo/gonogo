@@ -16,19 +16,26 @@ export const MOST_ASKS_PER_REQUEST = 128;
  * turn and for one out to be answered, or given up on by `send` calling the
  * `release` it is passed, so a game that answers slowly is not sent more than
  * it can work through.
+ *
+ * A caller that aborts its `withdrawn` before its asks have gone is answered
+ * `undefined` and they are not sent. `send` is given a signal that aborts once
+ * every caller in its request has withdrawn.
  */
 export function mergedAsks<Ask, Answer>(
   wait: () => Promise<void>,
   send: (
     asks: readonly Ask[],
     release: () => void,
+    withdrawn: AbortSignal,
   ) => Promise<readonly (Answer | undefined)[] | undefined>,
   most = Number.POSITIVE_INFINITY,
 ): (
   asks: readonly Ask[],
+  withdrawn?: AbortSignal,
 ) => Promise<readonly (Answer | undefined)[] | undefined> {
   interface Waiting {
     asks: readonly Ask[];
+    withdrawn?: AbortSignal;
     resolve: (answers: readonly (Answer | undefined)[] | undefined) => void;
     reject: (reason: unknown) => void;
   }
@@ -64,10 +71,17 @@ export function mergedAsks<Ask, Answer>(
       waiting.shift();
     }
     if (waiting.length > 0) schedule();
+    const request = new AbortController();
+    const withdrawIfAll = () => {
+      if (taken.every((w) => w.withdrawn?.aborted)) request.abort();
+    };
+    for (const w of taken)
+      w.withdrawn?.addEventListener("abort", withdrawIfAll, { once: true });
     try {
       const answers = await send(
         taken.flatMap((w) => w.asks),
         free,
+        request.signal,
       );
       let from = 0;
       for (const w of taken) {
@@ -92,9 +106,24 @@ export function mergedAsks<Ask, Answer>(
     });
   };
 
-  return (asks) =>
+  return (asks, withdrawn) =>
     new Promise((resolve, reject) => {
-      waiting.push({ asks, resolve, reject });
+      if (withdrawn?.aborted) {
+        resolve(undefined);
+        return;
+      }
+      const entry = { asks, withdrawn, resolve, reject };
+      withdrawn?.addEventListener(
+        "abort",
+        () => {
+          const at = waiting.indexOf(entry);
+          if (at < 0) return;
+          waiting.splice(at, 1);
+          resolve(undefined);
+        },
+        { once: true },
+      );
+      waiting.push(entry);
       schedule();
     });
 }

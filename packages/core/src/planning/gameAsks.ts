@@ -3,6 +3,7 @@ import type {
   CoastAnswer,
   CoastAsk,
   PathSource,
+  WithdrawablePathSource,
 } from "@ksp-gonogo/prediction";
 import { orbitsBy, PerfBudget } from "@ksp-gonogo/sitrep-sdk";
 import { heldSize } from "./heldSize";
@@ -129,6 +130,36 @@ const asPackedPaths: Keeping<CoastAnswer, HeldPath | CoastAnswer> = {
 };
 
 /**
+ * One request to the game, and who is waiting on it. It is withdrawn once
+ * every one of them has withdrawn, and never if one cannot.
+ */
+class Shared {
+  private readonly controller = new AbortController();
+  private holders = 0;
+  private held = false;
+
+  get signal(): AbortSignal {
+    return this.controller.signal;
+  }
+
+  join(withdrawn: AbortSignal | undefined) {
+    if (!withdrawn) {
+      this.held = true;
+      return;
+    }
+    this.holders += 1;
+    withdrawn.addEventListener(
+      "abort",
+      () => {
+        this.holders -= 1;
+        if (this.holders === 0 && !this.held) this.controller.abort();
+      },
+      { once: true },
+    );
+  }
+}
+
+/**
  * Answers kept by what was asked, with an ask still on its way shared by
  * whoever asks the same again meanwhile.
  */
@@ -191,7 +222,7 @@ class Answers<T, Held = T> {
  * by the provider. A refusal is not kept: one that is still working wants
  * asking again, and the others are cheap to ask again.
  */
-const pathAnswers = new WeakMap<PathSource, PathSource>();
+const pathAnswers = new WeakMap<PathSource, WithdrawablePathSource>();
 const pathsKept = new WeakMap<
   PathSource,
   Answers<CoastAnswer, HeldPath | CoastAnswer>
@@ -216,13 +247,16 @@ export function pathsHeld(source: PathSource): {
  * are sent, together, in the order asked. Gives the same object for the same
  * source, so every prediction and every worker shares what it has kept.
  */
-export function askedOnce(source: PathSource): PathSource {
+export function askedOnce(source: PathSource): WithdrawablePathSource {
   const had = pathAnswers.get(source);
   if (had) return had;
   const paths = new Answers(asPackedPaths);
   const bodies = new Answers(asAnswered<BodyAnswer>());
-  const made: PathSource = {
-    paths: async (asks) => {
+  const coasting: Pick<WithdrawablePathSource, "paths"> = source;
+  const sharedBy = new WeakMap<Pending<CoastAnswer>, Shared>();
+  const made: WithdrawablePathSource = {
+    paths: async (asks, withdrawn) => {
+      if (withdrawn?.aborted) return undefined;
       const by = orbitsBy();
       const keys = asks.map((ask) => JSON.stringify([by, ask]));
       const fresh: CoastAsk[] = [];
@@ -244,19 +278,42 @@ export function askedOnce(source: PathSource): PathSource {
         fresh.push(asks[i]);
         freshKeys.add(key);
       }
+      for (const answer of held.values())
+        if (answer instanceof Promise) sharedBy.get(answer)?.join(withdrawn);
       if (fresh.length > 0) {
+        const request = new Shared();
+        request.join(withdrawn);
         const sent = Promise.resolve()
-          .then(() => source.paths(fresh))
+          .then(() => coasting.paths(fresh, request.signal))
           .catch(() => undefined);
         for (const [i, key] of [...freshKeys].entries()) {
           const answer = sent.then((answers) => answers?.[i]);
+          sharedBy.set(answer, request);
           held.set(key, answer);
           paths.sending(key, answer, (a) => a.kind !== "refused");
         }
         /* A send that failed as a whole fails every ask it carried. */
         if ((await sent) === undefined) return undefined;
       }
-      return Promise.all(keys.map((key) => held.get(key)));
+      const answers = await Promise.all(keys.map((key) => held.get(key)));
+      /* A shared request can be withdrawn by those who sent it just as this call takes hold of it, so what that left unanswered is asked again. */
+      const again = keys.flatMap((key, i) => {
+        const had = held.get(key);
+        return answers[i] === undefined &&
+          had instanceof Promise &&
+          sharedBy.get(had)?.signal.aborted &&
+          !withdrawn?.aborted
+          ? [i]
+          : [];
+      });
+      if (again.length === 0) return answers;
+      const more = await made.paths(
+        again.map((i) => asks[i]),
+        withdrawn,
+      );
+      if (!more) return undefined;
+      for (const [n, i] of again.entries()) answers[i] = more[n];
+      return answers;
     },
     bodies: (ask, listed) => {
       const key = JSON.stringify([orbitsBy(), ask, listed ?? null]);

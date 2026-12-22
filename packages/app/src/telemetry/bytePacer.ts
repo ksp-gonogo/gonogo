@@ -7,8 +7,14 @@ const WINDOW_MS = 1_100;
  * than `most` starts alone, and holds back what follows it for as many
  * seconds as it is times `most`, so the bytes over any longer while keep to
  * the same rate.
+ *
+ * Aborting `withdrawn` takes a send still waiting out of the line, and it then
+ * holds nothing back. Resolves true for a send to make and false for one
+ * withdrawn.
  */
-export function bytePacer(most: number): (bytes: number) => Promise<void> {
+export function bytePacer(
+  most: number,
+): (bytes: number, withdrawn?: AbortSignal) => Promise<boolean> {
   const started: { until: number; bytes: number }[] = [];
   const waiting: { bytes: number; start: () => void }[] = [];
   let draining = false;
@@ -17,10 +23,12 @@ export function bytePacer(most: number): (bytes: number) => Promise<void> {
     if (draining) return;
     draining = true;
     for (let next = waiting[0]; next; next = waiting[0]) {
-      while (started.length > 0 && held() + next.bytes > most) {
+      if (started.length > 0 && held() + next.bytes > most) {
         const wait = started[0].until - Date.now();
         if (wait <= 0) started.shift();
         else await new Promise((resolve) => setTimeout(resolve, wait));
+        /* The send at the head may have been withdrawn during the wait. */
+        continue;
       }
       started.push({
         until: Date.now() + WINDOW_MS * Math.max(1, next.bytes / most),
@@ -31,9 +39,26 @@ export function bytePacer(most: number): (bytes: number) => Promise<void> {
     }
     draining = false;
   };
-  return (bytes) =>
-    new Promise<void>((start) => {
-      waiting.push({ bytes, start });
+  return (bytes, withdrawn) =>
+    new Promise<boolean>((resolve) => {
+      if (withdrawn?.aborted) {
+        resolve(false);
+        return;
+      }
+      const withdraw = () => {
+        const at = waiting.indexOf(entry);
+        if (at >= 0) waiting.splice(at, 1);
+        resolve(false);
+      };
+      const entry = {
+        bytes,
+        start: () => {
+          withdrawn?.removeEventListener("abort", withdraw);
+          resolve(true);
+        },
+      };
+      withdrawn?.addEventListener("abort", withdraw, { once: true });
+      waiting.push(entry);
       void drain();
     });
 }

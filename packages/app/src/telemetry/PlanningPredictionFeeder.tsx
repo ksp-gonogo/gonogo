@@ -264,16 +264,20 @@ function useGamePaths(): void {
       asks: readonly CoastAsk[],
       certification: PropagationCertification,
       /* Called once the client has given up on its reply, which may still come late. */
-      lost: () => void = () => {},
+      lost: () => void,
+      withdrawn: AbortSignal,
     ): Promise<readonly (CoastAnswer | undefined)[] | undefined> => {
       const read = (sent: readonly StretchedAsk[]) =>
         answeredRead(
           async (args) => {
             /* A seed on the wire is its ask's figures written out, so the asks' own length stands for the request's. */
-            await pathBytesTurn(
-              REQUEST_ENVELOPE_BYTES + JSON.stringify(sent).length,
-            );
-            await pathReplyTurn(replyBytesAsked(sent));
+            const wanted =
+              (await pathBytesTurn(
+                REQUEST_ENVELOPE_BYTES + JSON.stringify(sent).length,
+                withdrawn,
+              )) && (await pathReplyTurn(replyBytesAsked(sent), withdrawn));
+            /* Read by `answeredRead` as a read with no answer, which it does not send again. */
+            if (!wanted) throw new Error("the ask was withdrawn");
             return pathsNow.current
               .dangerouslySendWithoutInput(args)
               .catch((error: unknown) => {
@@ -386,24 +390,29 @@ function useGamePaths(): void {
     /* The runs of every worker ask together, so the asks waiting for a turn travel in one request. */
     const askAnalytic = mergedAsks(
       turn,
-      (asks: readonly CoastAsk[], release) =>
-        sendGroup(asks, PropagationCertification.Unbounded, release),
+      (asks: readonly CoastAsk[], release, withdrawn) =>
+        sendGroup(asks, PropagationCertification.Unbounded, release, withdrawn),
       PATH_REQUESTS_OUT,
     );
     const askAccurate = mergedAsks(
       turn,
-      (asks: readonly CoastAsk[], release) =>
-        sendGroup(asks, PropagationCertification.Unspecified, release),
+      (asks: readonly CoastAsk[], release, withdrawn) =>
+        sendGroup(
+          asks,
+          PropagationCertification.Unspecified,
+          release,
+          withdrawn,
+        ),
       PATH_REQUESTS_OUT,
     );
     const pairedBodies = pairBodyAsks(readBodies);
     setPathSource({
-      paths: async (asks) => {
+      paths: async (asks: readonly CoastAsk[], withdrawn?: AbortSignal) => {
         const analytic = asks.filter((ask) => ask.analytic);
         const accurate = asks.filter((ask) => !ask.analytic);
         const [fromAnalytic, fromAccurate] = await Promise.all([
-          analytic.length > 0 ? askAnalytic(analytic) : [],
-          accurate.length > 0 ? askAccurate(accurate) : [],
+          analytic.length > 0 ? askAnalytic(analytic, withdrawn) : [],
+          accurate.length > 0 ? askAccurate(accurate, withdrawn) : [],
         ]);
         if (!fromAnalytic || !fromAccurate) return undefined;
         let a = 0;
