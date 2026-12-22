@@ -9,7 +9,7 @@ namespace Sitrep.Host
     /// </summary>
     public readonly struct ParachuteReading
     {
-        /// <summary><c>stowed</c> / <c>armed</c> / <c>semi-deployed</c> / <c>deployed</c> / <c>cut</c>, or <see cref="ParachuteSummary.Unknown"/> for a stowed canopy whose arming could not be read.</summary>
+        /// <summary><c>stowed</c> / <c>armed</c> / <c>semi-deployed</c> / <c>deployed</c> / <c>cut</c>, or <see cref="ParachuteSummary.Unknown"/> for one whose state or arming could not be read.</summary>
         public string Deployment { get; }
 
         /// <summary><c>safe</c> / <c>risky</c> / <c>unsafe</c>, or null where the game gives no rating.</summary>
@@ -33,8 +33,30 @@ namespace Sitrep.Host
     /// </summary>
     public static class ParachuteSummary
     {
-        /// <summary>A stowed parachute that may or may not be armed: its mod's arming flag could not be read.</summary>
+        /// <summary>A parachute whose state could not be read, or a stowed one that may or may not be armed.</summary>
         public const string Unknown = "unknown";
+
+        /// <summary>
+        /// The craft's parachutes in one word: <c>"deployed"</c> with any canopy out,
+        /// part open included, <c>"armed"</c> with one waiting to open, and
+        /// <c>"none"</c> otherwise. Null when nothing is out and a parachute that
+        /// could not be read might be.
+        /// </summary>
+        public static string? State(IReadOnlyList<ParachuteReading> chutes)
+        {
+            bool armed = false;
+            bool unknown = false;
+            foreach (var chute in chutes)
+            {
+                if (Stage(chute.Deployment) >= Stage("semi-deployed"))
+                {
+                    return "deployed";
+                }
+                armed |= chute.Deployment == "armed";
+                unknown |= chute.Deployment == Unknown;
+            }
+            return armed ? "armed" : unknown ? null : "none";
+        }
 
         /// <summary>How far along each deployment is: the furthest along speaks for the craft.</summary>
         private static int Stage(string deployment)

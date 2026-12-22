@@ -212,6 +212,22 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// The craft's whole drag, in kN: what the game measured for its parts
+        /// and what each canopy that pulls on it outside those parts' drag gives.
+        /// Null when either is not known, since the rest would read as a craft
+        /// falling with no canopy.
+        /// </summary>
+        public static double? DragWithCanopies(double? dragForce, IReadOnlyList<AreaCanopy> canopies, double density, double speed)
+        {
+            var whole = dragForce;
+            foreach (var canopy in canopies)
+            {
+                whole += canopy.ForceKn(density, speed);
+            }
+            return whole;
+        }
+
+        /// <summary>
         /// The instantaneous descent regime from the drag/weight balance:
         /// within <paramref name="tolerance"/> of unity is at-terminal, drag
         /// beyond weight is decelerating, below is accelerating.
@@ -444,7 +460,7 @@ namespace Sitrep.Host
                 double density = DensityIn(altitudes, densities, altitude);
                 double drag = perPressure * 0.5 * density;
                 double terminal = Math.Sqrt(gravity / drag);
-                if (!opening.Changing && Math.Abs(speed - terminal) <= 0.01 * terminal)
+                if (!opening.Changing && drag > 0.0 && Math.Abs(speed - terminal) <= 0.01 * terminal)
                 {
                     var (restAltitudes, restDensities) = Column(altitudes, densities, altitude, ground);
                     double openForce = drag * mass * speed * speed;
@@ -503,6 +519,13 @@ namespace Sitrep.Host
                 for (int i = 0; i < _canopies.Count; i++)
                 {
                     var canopy = _canopies[i].Reading;
+                    if (height <= canopy.CutAltitudeM)
+                    {
+                        AnyOpen = true;
+                        perPressure -= _canopies[i].MeasuredPerPressure;
+                        continue;
+                    }
+                    Changing |= canopy.CutAltitudeM > 0.0;
                     if (_openedAt[i] == null)
                     {
                         bool canOpen = height <= canopy.DeployAltitudeM
@@ -521,7 +544,7 @@ namespace Sitrep.Host
                     double given = canopy.SemiPerPressure + (canopy.FullPerPressure - canopy.SemiPerPressure) * share;
                     perPressure += Math.Max(0.0, given - _canopies[i].MeasuredPerPressure);
                 }
-                return perPressure;
+                return Math.Max(0.0, perPressure);
             }
         }
 
