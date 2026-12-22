@@ -151,7 +151,8 @@ public class RotorSetBrakeArgs
 /// Args for <c>robotics.rotor.reverse</c>: flips the rotor's spin direction.
 /// It is the one robotics command that is a toggle, reversing whichever way
 /// the rotor spins now, so it carries no state field, only the
-/// <see cref="PartId"/> to act on.
+/// <see cref="PartId"/> to act on. <c>robotics.rotor.setDirection</c> sets a
+/// direction whichever way the rotor spins now.
 /// </summary>
 /// <category>Command arguments</category>
 [SitrepContract]
@@ -164,4 +165,24 @@ public class RotorReverseArgs
     /// <summary>The part's flight id, as a string: the id each <c>parts.robotics</c> entry carries.</summary>
     [SitrepUnit(Units.Id)]
     public string PartId { get; set; } = "";
+}
+
+/// <summary>
+/// Set which way a rotor spins. Args for <c>robotics.rotor.setDirection</c>: the absolute direction to
+/// apply, keyed by <see cref="PartId"/>. A rotor already spinning that way is left as it is.
+/// </summary>
+/// <category>Command arguments</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepCommand("robotics.rotor.setDirection")]
+public class RotorSetDirectionArgs
+{
+    /// <summary>The part's flight id, as a string: the id each <c>parts.robotics</c> entry carries.</summary>
+    [SitrepUnit(Units.Id)]
+    public string PartId { get; set; } = "";
+
+    /// <summary>True to spin the rotor counter-clockwise, false to spin it clockwise.</summary>
+    public bool CounterClockwise { get; set; }
 }

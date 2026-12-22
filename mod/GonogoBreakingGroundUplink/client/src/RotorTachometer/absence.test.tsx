@@ -15,7 +15,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import "./index";
-import { findPaddle, litSide, sideOf } from "../test/paddle";
+import { findPaddle, litSide, litText, sideOf } from "../test/paddle";
 
 /** Proves a withheld rotor figure reaches the operator as an absence and never reaches the rotor as a commanded value. */
 
@@ -232,18 +232,38 @@ describe("RotorTachometer: an unread cap commands nothing", () => {
 });
 
 describe("RotorTachometer: an unread flag is not a false one", () => {
-  it("prints no heading for a rotor whose direction was never read", async () => {
-    const { container } = mount(rotor({ counterClockwise: null }));
+  it("lights neither side of the direction for a rotor whose direction was never read, and sends nothing", async () => {
+    const user = userEvent.setup();
+    const { fixture } = mount(rotor({ counterClockwise: null }));
 
-    await waitFor(() => expect(visibleText(container)).toContain("Reverse"));
-    expect(visibleText(container)).not.toContain("CW");
-    expect(visibleText(container)).not.toContain("CCW");
+    const paddle = await screen.findByRole("group", { name: "Direction" });
+    expect(litSide(paddle)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Forward" }));
+    await user.click(screen.getByRole("button", { name: "Reverse" }));
+    await act(async () => {});
+    expect(fixture.transport.sentCommands).toEqual([]);
+  });
+
+  it("lights the way the rotor spins and sends the direction pressed, not a flip", async () => {
+    const user = userEvent.setup();
+    const { fixture } = mount(rotor({ counterClockwise: false }));
+
+    const paddle = await screen.findByRole("group", { name: "Direction" });
+    expect(litText(paddle)).toBe("Forward");
+
+    await user.click(screen.getByRole("button", { name: "Reverse" }));
+    expect(fixture.transport.sentCommands).toEqual([
+      expect.objectContaining({
+        command: "robotics.rotor.setDirection",
+        args: { partId: "101", counterClockwise: true },
+      }),
+    ]);
   });
 
   it("omits Direction from the reverse action rather than guessing it", async () => {
     // Reverse carries no value, so the command still goes; only the reported heading is withheld.
     const { fixture } = mount(rotor({ counterClockwise: null }));
-    await screen.findByRole("button", { name: /Reverse/i });
+    await screen.findByRole("group", { name: "Direction" });
 
     let returned: unknown;
     act(() => {
@@ -264,7 +284,7 @@ describe("RotorTachometer: an unread flag is not a false one", () => {
 
   it("still reports the heading when the flag is a real reading", async () => {
     mount(rotor({ counterClockwise: true }));
-    await screen.findByRole("button", { name: /CCW/i });
+    await screen.findByRole("group", { name: "Direction" });
 
     let returned: unknown;
     act(() => {
@@ -275,7 +295,7 @@ describe("RotorTachometer: an unread flag is not a false one", () => {
     });
     await act(async () => {});
 
-    expect(returned).toEqual({ Direction: "CW" });
+    expect(returned).toEqual({ Direction: "Forward" });
   });
 
   it("dispatches no setLock when the lock state was never read", async () => {

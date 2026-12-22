@@ -1962,6 +1962,9 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     partId: "id",
     percent: "%",
   },
+  "RotorSetDirectionArgs": {
+    partId: "id",
+  },
   "RotorSetRpmLimitArgs": {
     partId: "id",
     rpm: "rpm",

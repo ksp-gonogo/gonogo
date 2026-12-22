@@ -9,6 +9,7 @@ import {
 import { renderWidget, visibleText } from "@ksp-gonogo/ui-kit/testing";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { litText } from "../test/paddle";
 // Side-effect import: the widget self-registers on module load.
 import "./index";
 
@@ -134,6 +135,10 @@ describe("RotorTachometer: genuinely runs off the stream", () => {
     await act(async () => {
       targetRow.click();
     });
-    await waitFor(() => expect(visibleText(container)).toContain("CCW"));
+    await waitFor(() =>
+      expect(litText(screen.getByRole("group", { name: "Direction" }))).toBe(
+        "Reverse",
+      ),
+    );
   });
 });

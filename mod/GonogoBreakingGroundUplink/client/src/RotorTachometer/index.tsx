@@ -63,6 +63,7 @@ function RotorTachometerComponent({
   const motorCmd = useCommand("robotics.rotor.setMotor");
   const lockCmd = useCommand("robotics.rotor.setLock");
   const reverseCmd = useCommand("robotics.rotor.reverse");
+  const directionCmd = useCommand("robotics.rotor.setDirection");
 
   const rotors = parseRotors(roboticsRaw);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -164,7 +165,10 @@ function RotorTachometerComponent({
     (locked: boolean) => ({ partId, enabled: locked }),
     { label: "Lock" },
   );
-  const reverseCommand = reverseCmd.with({ partId }, { label: "Reverse" });
+  const directionCommand = directionCmd.toArgs(
+    (forward: boolean) => ({ partId, counterClockwise: !forward }),
+    { label: "Direction" },
+  );
 
   useActionInput<RotorTachometerActions>({
     // The steppers are relative, so they dispatch nothing while the cap is unread.
@@ -202,7 +206,7 @@ function RotorTachometerComponent({
       reverse(selected.partId);
       return selected.counterClockwise === null
         ? undefined
-        : { Direction: selected.counterClockwise ? "CW" : "CCW" };
+        : { Direction: selected.counterClockwise ? "Forward" : "Reverse" };
     },
   });
 
@@ -268,7 +272,7 @@ function RotorTachometerComponent({
           brakeCommand={brakeCommand}
           motorCommand={motorCommand}
           lockCommand={lockCommand}
-          reverseCommand={reverseCommand}
+          directionCommand={directionCommand}
           flagsMarked={flagsMarked}
         />,
         rotors.length > 1 && (

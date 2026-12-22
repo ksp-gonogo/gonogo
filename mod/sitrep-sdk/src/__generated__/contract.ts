@@ -9850,7 +9850,8 @@ export interface RotorSetBrakeArgs
 * Args for `robotics.rotor.reverse`: flips the rotor's spin direction. It is
 * the one robotics command that is a toggle, reversing whichever way the rotor
 * spins now, so it carries no state field, only the `RotorReverseArgs.partId`
-* to act on.
+* to act on. `robotics.rotor.setDirection` sets a direction whichever way the
+* rotor spins now.
 *
 * @category Command arguments
 */
@@ -9861,6 +9862,23 @@ export interface RotorReverseArgs
 	* carries.
 	*/
 	partId: string;
+}
+/**
+* Set which way a rotor spins. Args for `robotics.rotor.setDirection`: the
+* absolute direction to apply, keyed by `RotorSetDirectionArgs.partId`. A
+* rotor already spinning that way is left as it is.
+*
+* @category Command arguments
+*/
+export interface RotorSetDirectionArgs
+{
+	/**
+	* The part's flight id, as a string: the id each `parts.robotics` entry
+	* carries.
+	*/
+	partId: string;
+	/** True to spin the rotor counter-clockwise, false to spin it clockwise. */
+	counterClockwise: boolean;
 }
 /**
 * What a quicksave wrote: the save it made and the universal time it holds.

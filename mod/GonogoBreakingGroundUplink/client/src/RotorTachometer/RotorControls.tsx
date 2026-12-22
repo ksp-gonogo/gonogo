@@ -1,10 +1,5 @@
+import { type ValueCommand, value } from "@ksp-gonogo/sitrep-sdk";
 import {
-  type AnyBoundCommand,
-  type ValueCommand,
-  value,
-} from "@ksp-gonogo/sitrep-sdk";
-import {
-  Button,
   CommandedPaddle,
   ControlLine,
   ControlLineGroup,
@@ -14,18 +9,6 @@ import {
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { ROTOR_MAX_RPM, type RotorInfo, RPM_STEP, TORQUE_STEP } from "./rotors";
-
-/** The reverse button's text: the heading it spins, or the bare verb when the heading is unread. */
-function directionText(counterClockwise: boolean | null): string {
-  if (counterClockwise === null) return "Reverse";
-  return counterClockwise ? "CCW" : "CW";
-}
-
-/** The reverse button's accessible name: the printed heading is the current one, not the one the press sets. */
-function reverseLabel(counterClockwise: boolean | null): string | undefined {
-  if (counterClockwise === null) return undefined;
-  return `Reverse (now ${counterClockwise ? "CCW" : "CW"})`;
-}
 
 export interface RotorControlsProps {
   selected: RotorInfo;
@@ -53,9 +36,9 @@ export interface RotorControlsProps {
   motorCommand: ValueCommand<boolean, unknown, unknown>;
   /** The command the lock control sends, given true to lock the rotor. */
   lockCommand: ValueCommand<boolean, unknown, unknown>;
-  /** The command the reverse button sends. */
-  reverseCommand: AnyBoundCommand;
-  /** The held marking of the read behind the toggles' flags and the heading, while it is held. */
+  /** The command the direction control sends, given true to spin forward. */
+  directionCommand: ValueCommand<boolean, unknown, unknown>;
+  /** The held marking of the read behind the toggles, while it is held. */
   flagsMarked?: ReckoningMarking | null;
 }
 
@@ -69,7 +52,7 @@ export function RotorControls({
   brakeCommand,
   motorCommand,
   lockCommand,
-  reverseCommand,
+  directionCommand,
   flagsMarked = null,
 }: RotorControlsProps) {
   return (
@@ -164,14 +147,26 @@ export function RotorControls({
             aria-label="Toggle Brake"
           />
         </ControlLine>
-        {/* Reverse stays available on an unread heading; only the heading it prints is withheld. */}
-        <Button
-          size="sm"
-          aria-label={reverseLabel(selected.counterClockwise)}
-          command={reverseCommand}
-        >
-          {directionText(selected.counterClockwise)}
-        </Button>
+        <ControlLine label="Direction">
+          <CommandedPaddle
+            command={directionCommand}
+            state={
+              selected.counterClockwise === null
+                ? null
+                : !selected.counterClockwise
+            }
+            name="Direction"
+            onWord="Forward"
+            offWord="Reverse"
+            unavailable={
+              selected.counterClockwise === null
+                ? "The direction is not reported"
+                : null
+            }
+            marking={flagsMarked}
+            aria-label="Direction"
+          />
+        </ControlLine>
       </ControlLineGroup>
     </Section>
   );

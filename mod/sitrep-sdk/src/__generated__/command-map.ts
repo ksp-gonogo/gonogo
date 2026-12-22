@@ -101,6 +101,7 @@ import type {
   RevertToEditorArgs,
   RotorReverseArgs,
   RotorSetBrakeArgs,
+  RotorSetDirectionArgs,
   RotorSetRpmLimitArgs,
   RotorSetTorqueLimitArgs,
   RunStateChange,
@@ -236,6 +237,8 @@ export interface GeneratedCommandArgsMap {
   "robotics.rotor.reverse": RotorReverseArgs;
   /** Set a rotor's brake strength. */
   "robotics.rotor.setBrake": RotorSetBrakeArgs;
+  /** Set which way a rotor spins. */
+  "robotics.rotor.setDirection": RotorSetDirectionArgs;
   /** Lock or unlock a rotor. */
   "robotics.rotor.setLock": ServoSetEnabledArgs;
   /** Switch a rotor's motor on or off. */
@@ -445,6 +448,8 @@ export interface GeneratedCommandReplyMap {
   "robotics.rotor.reverse": CommandResult;
   /** Set a rotor's brake strength. */
   "robotics.rotor.setBrake": CommandResult;
+  /** Set which way a rotor spins. */
+  "robotics.rotor.setDirection": CommandResult;
   /** Lock or unlock a rotor. */
   "robotics.rotor.setLock": CommandResult;
   /** Switch a rotor's motor on or off. */
@@ -616,6 +621,7 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "mode.timeline.setRange": "CommandResult",
   "robotics.rotor.reverse": "CommandResult",
   "robotics.rotor.setBrake": "CommandResult",
+  "robotics.rotor.setDirection": "CommandResult",
   "robotics.rotor.setLock": "CommandResult",
   "robotics.rotor.setMotor": "CommandResult",
   "robotics.rotor.setRpmLimit": "CommandResult",
@@ -767,6 +773,7 @@ export const GENERATED_COMMAND_RAIL = {
   "mode.timeline.setRange": { replies: true, delayed: false, meta: true },
   "robotics.rotor.reverse": { replies: true, delayed: true },
   "robotics.rotor.setBrake": { replies: true, delayed: true },
+  "robotics.rotor.setDirection": { replies: true, delayed: true },
   "robotics.rotor.setLock": { replies: true, delayed: true },
   "robotics.rotor.setMotor": { replies: true, delayed: true },
   "robotics.rotor.setRpmLimit": { replies: true, delayed: true },
@@ -873,6 +880,7 @@ export const GENERATED_COMMAND_IDS = [
   "mode.timeline.setRange",
   "robotics.rotor.reverse",
   "robotics.rotor.setBrake",
+  "robotics.rotor.setDirection",
   "robotics.rotor.setLock",
   "robotics.rotor.setMotor",
   "robotics.rotor.setRpmLimit",

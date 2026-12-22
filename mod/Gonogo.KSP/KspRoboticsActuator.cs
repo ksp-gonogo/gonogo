@@ -202,6 +202,17 @@ namespace Gonogo.KSP
             return CommandResult.Ok();
         });
 
+        // Written through the field, as in ReverseRotor, so ModifyDirection re-drives a running rotor.
+        public CommandResult SetRotorDirection(string partId, bool counterClockwise) => WithRotor(partId, rotor =>
+        {
+            var field = rotor.Fields["rotateCounterClockwise"];
+            if (field.GetValue<bool>(rotor) != counterClockwise)
+            {
+                field.SetValue(counterClockwise, rotor);
+            }
+            return CommandResult.Ok();
+        });
+
         /// <summary>
         /// Resolves <paramref name="partId"/> to a part on the active vessel and
         /// hands its first <see cref="BaseServo"/> module to

@@ -138,6 +138,7 @@ namespace Gonogo.KSP
                 Command(RoboticsCommandProvider.RotorSetMotorCommand, BreakingGroundViewProvider.RoboticsTopic),
                 Command(RoboticsCommandProvider.RotorSetLockCommand, BreakingGroundViewProvider.RoboticsTopic),
                 Command(RoboticsCommandProvider.RotorReverseCommand, BreakingGroundViewProvider.RoboticsTopic),
+                Command(RoboticsCommandProvider.RotorSetDirectionCommand, BreakingGroundViewProvider.RoboticsTopic),
             },
         };
 
@@ -175,6 +176,7 @@ namespace Gonogo.KSP
             host.AddCommandHandler<ServoSetEnabledArgs, CommandResult>(RoboticsCommandProvider.RotorSetMotorCommand, args => RoboticsCommandProvider.HandleRotorSetMotor(_actuator, args));
             host.AddCommandHandler<ServoSetEnabledArgs, CommandResult>(RoboticsCommandProvider.RotorSetLockCommand, args => RoboticsCommandProvider.HandleRotorSetLock(_actuator, args));
             host.AddCommandHandler<RotorReverseArgs, CommandResult>(RoboticsCommandProvider.RotorReverseCommand, args => RoboticsCommandProvider.HandleRotorReverse(_actuator, args));
+            host.AddCommandHandler<RotorSetDirectionArgs, CommandResult>(RoboticsCommandProvider.RotorSetDirectionCommand, args => RoboticsCommandProvider.HandleRotorSetDirection(_actuator, args));
         }
 
         /// <summary>

@@ -23,3 +23,9 @@ export function litSide(paddle: HTMLElement): "ON" | "OFF" | null {
     return "OFF";
   return null;
 }
+
+/** The word written on the side a paddle lights, or null when neither is lit. */
+export function litText(paddle: HTMLElement): string | null {
+  const side = litSide(paddle);
+  return side === null ? null : sideOf(paddle, side).textContent;
+}

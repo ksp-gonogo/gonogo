@@ -32,6 +32,8 @@ namespace Sitrep.Host.Tests
         public string? LastSetRotorLockPartId;
         public bool? LastSetRotorLockLocked;
         public string? LastReverseRotorPartId;
+        public string? LastSetRotorDirectionPartId;
+        public bool? LastSetRotorDirectionCounterClockwise;
 
         public CommandResult SetServoAngleResult = CommandResult.Ok();
         public CommandResult SetServoExtensionResult = CommandResult.Ok();
@@ -43,6 +45,7 @@ namespace Sitrep.Host.Tests
         public CommandResult SetRotorMotorResult = CommandResult.Ok();
         public CommandResult SetRotorLockResult = CommandResult.Ok();
         public CommandResult ReverseRotorResult = CommandResult.Ok();
+        public CommandResult SetRotorDirectionResult = CommandResult.Ok();
 
         public CommandResult SetServoAngle(string partId, double degrees)
         {
@@ -111,6 +114,13 @@ namespace Sitrep.Host.Tests
         {
             LastReverseRotorPartId = partId;
             return ReverseRotorResult;
+        }
+
+        public CommandResult SetRotorDirection(string partId, bool counterClockwise)
+        {
+            LastSetRotorDirectionPartId = partId;
+            LastSetRotorDirectionCounterClockwise = counterClockwise;
+            return SetRotorDirectionResult;
         }
     }
 }

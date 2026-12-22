@@ -25,8 +25,9 @@ namespace Sitrep.Host
     ///
     /// <para><b>Absolute set, never toggle</b> for every value/boolean command
     /// (see <see cref="ServoSetEnabledArgs"/>'s doc comment); the lone
-    /// exception is <c>robotics.rotor.reverse</c>, which is a direction flip by
-    /// nature and so carries no state.</para>
+    /// exception is <c>robotics.rotor.reverse</c>, which flips whatever
+    /// direction the rotor turns; <c>robotics.rotor.setDirection</c> is its
+    /// absolute form.</para>
     /// </summary>
     public static class RoboticsCommandProvider
     {
@@ -42,6 +43,7 @@ namespace Sitrep.Host
         public const string RotorSetMotorCommand = "robotics.rotor.setMotor";
         public const string RotorSetLockCommand = "robotics.rotor.setLock";
         public const string RotorReverseCommand = "robotics.rotor.reverse";
+        public const string RotorSetDirectionCommand = "robotics.rotor.setDirection";
 
         /// <summary>Torque-limit percentage upper bound (<c>servoMotorLimit</c> is a 0–100 percent).</summary>
         private const double TorqueLimitMax = 100.0;
@@ -145,6 +147,15 @@ namespace Sitrep.Host
                 return CommandResult.Fail(CommandErrorCode.NotFound);
             }
             return actuator.ReverseRotor(args.PartId);
+        }
+
+        public static CommandResult HandleRotorSetDirection(IRoboticsActuator actuator, RotorSetDirectionArgs args)
+        {
+            if (string.IsNullOrEmpty(args.PartId))
+            {
+                return CommandResult.Fail(CommandErrorCode.NotFound);
+            }
+            return actuator.SetRotorDirection(args.PartId, args.CounterClockwise);
         }
     }
 }

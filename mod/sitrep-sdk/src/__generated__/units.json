@@ -1922,6 +1922,9 @@
       "partId": "id",
       "percent": "%"
     },
+    "RotorSetDirectionArgs": {
+      "partId": "id"
+    },
     "RotorSetRpmLimitArgs": {
       "partId": "id",
       "rpm": "rpm"

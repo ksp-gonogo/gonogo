@@ -4,7 +4,7 @@ info:
   version: 52.19.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
-    subscribes to and 103 commands it sends, each with its payload and what it
+    subscribes to and 104 commands it sends, each with its payload and what it
     means, all over one socket.
 
     ## Frames the mod sends
@@ -2577,7 +2577,8 @@ channels:
       Args for `robotics.rotor.reverse`: flips the rotor's spin direction. It is
       the one robotics command that is a toggle, reversing whichever way the rotor
       spins now, so it carries no state field, only the `RotorReverseArgs.partId`
-      to act on.
+      to act on. `robotics.rotor.setDirection` sets a direction whichever way the
+      rotor spins now.
     servers:
       - $ref: "#/servers/mod"
     x-sitrep-delayed: true
@@ -2602,6 +2603,22 @@ channels:
         $ref: "#/components/messages/commandRequest.robotics.rotor.setBrake"
       commandResponse:
         $ref: "#/components/messages/commandResponse.robotics.rotor.setBrake"
+      commandAccepted:
+        $ref: "#/components/messages/commandAccepted"
+  robotics.rotor.setDirection:
+    address: robotics.rotor.setDirection
+    description: |-
+      Set which way a rotor spins. Args for `robotics.rotor.setDirection`: the
+      absolute direction to apply, keyed by `RotorSetDirectionArgs.partId`. A
+      rotor already spinning that way is left as it is.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delayed: true
+    messages:
+      commandRequest:
+        $ref: "#/components/messages/commandRequest.robotics.rotor.setDirection"
+      commandResponse:
+        $ref: "#/components/messages/commandResponse.robotics.rotor.setDirection"
       commandAccepted:
         $ref: "#/components/messages/commandAccepted"
   robotics.rotor.setLock:
@@ -5571,6 +5588,21 @@ operations:
       messages:
         - $ref: "#/channels/robotics.rotor.setBrake/messages/commandResponse"
         - $ref: "#/channels/robotics.rotor.setBrake/messages/commandAccepted"
+  dispatch:robotics.rotor.setDirection:
+    action: send
+    channel:
+      $ref: "#/channels/robotics.rotor.setDirection"
+    title: Dispatch robotics.rotor.setDirection
+    tags:
+      - name: robotics
+    messages:
+      - $ref: "#/channels/robotics.rotor.setDirection/messages/commandRequest"
+    reply:
+      channel:
+        $ref: "#/channels/robotics.rotor.setDirection"
+      messages:
+        - $ref: "#/channels/robotics.rotor.setDirection/messages/commandResponse"
+        - $ref: "#/channels/robotics.rotor.setDirection/messages/commandAccepted"
   dispatch:robotics.rotor.setLock:
     action: send
     channel:
@@ -8347,6 +8379,21 @@ components:
                 const: robotics.rotor.setBrake
               args:
                 $ref: "#/components/schemas/RotorSetBrakeArgs"
+    commandRequest.robotics.rotor.setDirection:
+      name: command-request
+      title: Dispatch robotics.rotor.setDirection
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-request` envelope for `robotics.rotor.setDirection`, with its typed `args`.
+        allOf:
+          - $ref: "#/components/schemas/CommandRequest"
+          - properties:
+              command:
+                const: robotics.rotor.setDirection
+              args:
+                $ref: "#/components/schemas/RotorSetDirectionArgs"
     commandRequest.robotics.rotor.setLock:
       name: command-request
       title: Dispatch robotics.rotor.setLock
@@ -9817,6 +9864,19 @@ components:
         $ref: "#/components/correlationIds/requestId"
       payload:
         description: The `command-response` envelope for `robotics.rotor.setBrake`, with its typed `result`.
+        allOf:
+          - $ref: "#/components/schemas/CommandResponse"
+          - properties:
+              result:
+                $ref: "#/components/schemas/CommandResult"
+    commandResponse.robotics.rotor.setDirection:
+      name: command-response
+      title: Reply to robotics.rotor.setDirection
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-response` envelope for `robotics.rotor.setDirection`, with its typed `result`.
         allOf:
           - $ref: "#/components/schemas/CommandResponse"
           - properties:
@@ -26928,7 +26988,8 @@ components:
         Args for `robotics.rotor.reverse`: flips the rotor's spin direction. It is
         the one robotics command that is a toggle, reversing whichever way the rotor
         spins now, so it carries no state field, only the `RotorReverseArgs.partId`
-        to act on.
+        to act on. `robotics.rotor.setDirection` sets a direction whichever way the
+        rotor spins now.
       required:
         - partId
       properties:
@@ -26958,6 +27019,25 @@ components:
           type: number
           x-sitrep-unit: "%"
           description: The brake strength as KSP's brake percentage, 0 to 200.
+    RotorSetDirectionArgs:
+      type: object
+      description: |-
+        Set which way a rotor spins. Args for `robotics.rotor.setDirection`: the
+        absolute direction to apply, keyed by `RotorSetDirectionArgs.partId`. A
+        rotor already spinning that way is left as it is.
+      required:
+        - partId
+        - counterClockwise
+      properties:
+        partId:
+          type: string
+          x-sitrep-unit: id
+          description: |-
+            The part's flight id, as a string: the id each `parts.robotics` entry
+            carries.
+        counterClockwise:
+          type: boolean
+          description: True to spin the rotor counter-clockwise, false to spin it clockwise.
     RotorSetRpmLimitArgs:
       type: object
       description: |-

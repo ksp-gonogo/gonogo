@@ -293,6 +293,7 @@ public static class RtConfig
                 typeof(RotorSetTorqueLimitArgs),
                 typeof(RotorSetBrakeArgs),
                 typeof(RotorReverseArgs),
+                typeof(RotorSetDirectionArgs),
                 typeof(ExperimentActionArgs),
                 typeof(ConverterSwitchArgs),
                 // vessel.invokePartAction args (fire one PAW button)

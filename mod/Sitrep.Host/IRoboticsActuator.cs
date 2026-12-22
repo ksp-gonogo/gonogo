@@ -49,5 +49,7 @@ namespace Sitrep.Host
         CommandResult SetRotorLock(string partId, bool locked);
 
         CommandResult ReverseRotor(string partId);
+
+        CommandResult SetRotorDirection(string partId, bool counterClockwise);
     }
 }

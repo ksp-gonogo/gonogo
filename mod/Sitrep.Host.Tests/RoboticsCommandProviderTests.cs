@@ -254,5 +254,45 @@ namespace Sitrep.Host.Tests
             Assert.False(result.Success);
             Assert.Equal(CommandErrorCode.NotFound, result.ErrorCode);
         }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void HandleRotorSetDirectionPassesThePartAndTheDirectionThrough(bool counterClockwise)
+        {
+            var actuator = new FakeRoboticsActuator();
+
+            var result = RoboticsCommandProvider.HandleRotorSetDirection(
+                actuator, new RotorSetDirectionArgs { PartId = "8", CounterClockwise = counterClockwise });
+
+            Assert.True(result.Success);
+            Assert.Equal("8", actuator.LastSetRotorDirectionPartId);
+            Assert.Equal(counterClockwise, actuator.LastSetRotorDirectionCounterClockwise);
+        }
+
+        [Fact]
+        public void HandleRotorSetDirectionRejectsEmptyPartIdBeforeEverCallingTheActuator()
+        {
+            var actuator = new FakeRoboticsActuator();
+
+            var result = RoboticsCommandProvider.HandleRotorSetDirection(
+                actuator, new RotorSetDirectionArgs { PartId = "", CounterClockwise = true });
+
+            Assert.False(result.Success);
+            Assert.Equal(CommandErrorCode.NotFound, result.ErrorCode);
+            Assert.Null(actuator.LastSetRotorDirectionPartId);
+        }
+
+        [Fact]
+        public void HandleRotorSetDirectionSurfacesTheActuatorsNotFoundError()
+        {
+            var actuator = new FakeRoboticsActuator { SetRotorDirectionResult = CommandResult.Fail(CommandErrorCode.NotFound) };
+
+            var result = RoboticsCommandProvider.HandleRotorSetDirection(
+                actuator, new RotorSetDirectionArgs { PartId = "does-not-exist" });
+
+            Assert.False(result.Success);
+            Assert.Equal(CommandErrorCode.NotFound, result.ErrorCode);
+        }
     }
 }

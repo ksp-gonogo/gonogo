@@ -70,6 +70,7 @@ namespace Gonogo.KSP.Gates
             RoboticsCommandProvider.RotorSetMotorCommand,
             RoboticsCommandProvider.RotorSetLockCommand,
             RoboticsCommandProvider.RotorReverseCommand,
+            RoboticsCommandProvider.RotorSetDirectionCommand,
             FlightOpsCommandProvider.RecoverCommand,
         };
 
@@ -313,6 +314,7 @@ namespace Gonogo.KSP.Gates
                 RoboticsCommandProvider.RotorSetMotorCommand,
                 RoboticsCommandProvider.RotorSetLockCommand,
                 RoboticsCommandProvider.RotorReverseCommand,
+                RoboticsCommandProvider.RotorSetDirectionCommand,
             })
             {
                 table[command] = new[] { CareerGates.PartModuleResearched(CareerGates.Modules.ServoRotor) };
