@@ -308,7 +308,7 @@ registerComponent<RotorTachometerConfig>({
   name: "Rotor Tachometer",
   description: "RPM and controls for Breaking Ground rotors.",
   tags: ["telemetry", "robotics"],
-  defaultSize: { w: 6, h: 10 },
+  defaultSize: { w: 6, h: 15 },
   minSize: { w: 4, h: 4 },
   component: RotorTachometerComponent,
   dataRequirements: [

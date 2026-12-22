@@ -253,8 +253,8 @@ registerComponent<RoboticsConsoleConfig>({
   name: "Robotics Console",
   description: "Drive Breaking Ground hinges, rotation servos and pistons.",
   tags: ["telemetry", "robotics"],
-  defaultSize: { w: 5, h: 8 },
-  minSize: { w: 4, h: 4 },
+  defaultSize: { w: 5, h: 12 },
+  minSize: { w: 4, h: 5 },
   component: RoboticsConsoleComponent,
   dataRequirements: [
     "robotics.servos",

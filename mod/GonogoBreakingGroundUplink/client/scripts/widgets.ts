@@ -85,14 +85,10 @@ const WIDGETS: WidgetRenderConfig[] = [
     fixturesPath: "RoboticsConsole/__fixtures__",
     outPath: "renders/robotics-console-widget",
     modes: [
-      /*
-       * Minimum size: readout + Target stepper only; the motor/lock toggles and
-       * the joint list both hide below h=6 so neither clips the stepper (see the
-       * showToggles/showServoList gates in RoboticsConsole/index.tsx).
-       */
-      { name: "min-4x4", w: 4, h: 4 },
-      // Default registered size: readout + controls + joint list.
-      { name: "default-5x8", w: 5, h: 8 },
+      // Minimum size: readout and Target stepper; the toggles and the joint list are hidden below h=6.
+      { name: "min-4x5", w: 4, h: 5 },
+      // Default registered size: readout, controls and a two-joint list.
+      { name: "default-5x12", w: 5, h: 12 },
       // Wide: controls and list get horizontal room.
       { name: "wide-9x6", w: 9, h: 6 },
       // DLC-absent empty state.
@@ -109,10 +105,10 @@ const WIDGETS: WidgetRenderConfig[] = [
     fixturesPath: "RotorTachometer/__fixtures__",
     outPath: "renders/rotor-tachometer-widget",
     modes: [
-      // Minimum registered size (h<6): gauge suppressed, controls + list.
+      // Minimum registered size: no dial below h=6; the RPM cap stepper shows and the rest scrolls.
       { name: "min-4x4", w: 4, h: 4 },
-      // Default registered size: dial + controls + 2-rotor list.
-      { name: "default-6x10", w: 6, h: 10 },
+      // Default registered size: dial, controls and a two-rotor list.
+      { name: "default-6x15", w: 6, h: 15 },
       // Wide: controls and list get horizontal room.
       { name: "wide-9x7", w: 9, h: 7 },
       // DLC-absent empty state.

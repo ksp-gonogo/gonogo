@@ -103,11 +103,11 @@
       "pushable": true,
       "defaultSize": {
         "w": 5,
-        "h": 8
+        "h": 12
       },
       "minSize": {
         "w": 4,
-        "h": 4
+        "h": 5
       },
       "tiny": false
     },
@@ -167,7 +167,7 @@
       "pushable": true,
       "defaultSize": {
         "w": 6,
-        "h": 10
+        "h": 15
       },
       "minSize": {
         "w": 4,

@@ -48,8 +48,8 @@ Drive Breaking Ground hinges, rotation servos and pistons.
 | Reads, as dotted paths (a Topic id or a field of its payload) | `robotics.servos`, `robotics.available.available`, `game.dlc.breakingGround` |
 | Actions an input can be bound to | Target + (`target-up`): Increase the selected joint's target; Target − (`target-down`): Decrease the selected joint's target; Toggle motor (`toggle-motor`): Engage / disengage the selected joint's motor; Toggle lock (`toggle-lock`): Lock / unlock the selected joint |
 | Needs | a vessel in flight |
-| Default size, in grid units | 5 × 8 |
-| Smallest size, in grid units | 4 × 4 |
+| Default size, in grid units | 5 × 12 |
+| Smallest size, in grid units | 4 × 5 |
 
 </details>
 
@@ -68,7 +68,7 @@ RPM and controls for Breaking Ground rotors.
 | Reads, as dotted paths (a Topic id or a field of its payload) | `robotics.servos`, `robotics.available.available`, `game.dlc.breakingGround` |
 | Actions an input can be bound to | RPM up (`rpm-up`): Raise the selected rotor's RPM cap; RPM down (`rpm-down`): Lower the selected rotor's RPM cap; Toggle motor (`toggle-motor`): Engage / disengage the selected rotor's motor; Toggle lock (`toggle-lock`): Lock / unlock the selected rotor; Reverse (`reverse`): Flip the selected rotor's spin direction |
 | Needs | a vessel in flight |
-| Default size, in grid units | 6 × 10 |
+| Default size, in grid units | 6 × 15 |
 | Smallest size, in grid units | 4 × 4 |
 
 </details>
