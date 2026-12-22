@@ -1,4 +1,6 @@
 import {
+  type BodyTransferPlan,
+  burnFrom,
   type EncounterAsk,
   type MoonTransferInput,
   orbitPeriod,
@@ -76,6 +78,12 @@ export async function readThrough<T>(
   }
 }
 
+/** What an arrival is read against: each body's own figures, and where it is about its parent at a run time. */
+export type Placed = {
+  body(name: string): { mu: number; radius: number; soi?: number } | undefined;
+  stateAbout(name: string, t: number): State | undefined;
+};
+
 /** Seconds a closest approach is found to within. */
 const CLOSEST_WITHIN = 0.05;
 /** The share of the time to cover the distance left at the present speed that each step towards a closest approach takes, and the shortest step, in seconds. */
@@ -118,7 +126,7 @@ function closestAfter(
  * is the closest approach itself, read off the same coast.
  */
 async function findArrival(
-  system: SolarSystem,
+  system: Placed,
   from: string,
   s: State,
   t: number,
@@ -202,11 +210,14 @@ export async function planTransfer(
    * round the side away from `from`.
    */
   returnAltitude?: number,
+  /** How the path really flown is read, and the bodies where they are on it. The burn found by the search is then aimed again on that path. */
+  flown?: { system: Placed; coast: CoastReader },
 ): Promise<TransferPlan | undefined> {
   const parentRadius = system.body(from)?.radius ?? 0;
   const mu = system.body(from)?.mu;
   const goal = system.body(target);
   const targetAt = system.stateAbout(target, t);
+  const clockwise = returnAltitude !== undefined;
   if (!mu || !goal?.soi || !goal.orbit || goal.parent !== from || !targetAt)
     return undefined;
   const orbit = conicOf(s, mu, t);
@@ -231,12 +242,12 @@ export async function planTransfer(
     nowUt: t,
     leadSeconds: earliest - t,
     periapsisAltitude: arrivalAltitude,
-    ...(returnAltitude === undefined
-      ? {}
-      : {
-          clockwise: true,
+    ...(clockwise
+      ? {
+          clockwise,
           returnPeriapsisRadius: parentRadius + returnAltitude,
-        }),
+        }
+      : {}),
     moon: {
       mu: goal.mu,
       radius: goal.radius,
@@ -251,20 +262,250 @@ export async function planTransfer(
     encounter,
   );
   if (!plan) return undefined;
-  const at = craft(plan.burnUt);
-  const velocity = velocityAfterBurn(at, plan);
+  const onPath = flown
+    ? await aimedOnPath(
+        flown.system,
+        from,
+        await stateOnPath(flown.coast, from, s, t, plan.burnUt),
+        plan,
+        target,
+        arrivalAltitude,
+        flown.coast,
+        returnAltitude,
+      )
+    : undefined;
+  const at = onPath?.craft ?? craft(plan.burnUt);
+  const chosen = onPath?.plan ?? plan;
+  const velocity = velocityAfterBurn(at, chosen);
   const after = conicOf({ pos: at.position, vel: velocity }, mu, plan.burnUt);
   return {
     at: plan.burnUt,
     apoapsis: after.sma * (1 + after.ecc),
-    dv: plan.deltaV,
+    dv: chosen.deltaV,
     burn: sub(velocity, at.velocity),
-    prograde: plan.prograde,
-    normal: plan.normal,
-    radial: plan.radial,
-    arrivalAt: plan.arrivalUt,
-    arrivalPeriapsis: plan.periapsisAltitude,
+    prograde: chosen.prograde,
+    normal: chosen.normal,
+    radial: chosen.radial,
+    arrivalAt: chosen.arrivalUt,
+    arrivalPeriapsis: chosen.periapsisAltitude,
   };
+}
+
+/** The craft's state at `at` on the path really flown, or `undefined` where every body does not pull on it, since a search's own path is then the one flown. */
+export async function stateOnPath(
+  coast: CoastReader,
+  from: string,
+  s: State,
+  t: number,
+  at: number,
+): Promise<State | undefined> {
+  const path = await coast(from, s, t, at, true);
+  const state = await readThrough(path, (along) => along(at));
+  return path.integrated?.() ? state : undefined;
+}
+
+/** The share of its own size a burn aimed again on the flown path is found to within. */
+const AIMED_AGAIN_WITHIN = 1e-6;
+
+/**
+ * The burn a search on analytic paths found, aimed again from `s`, where the
+ * craft will be when it lights, on the path really flown, with the arrival that
+ * path has. `undefined` with no such state, or where that path does not meet
+ * the target.
+ */
+export async function aimedOnPath(
+  system: Placed,
+  from: string,
+  s: State | undefined,
+  plan: BodyTransferPlan,
+  target: string,
+  arrivalAltitude: number,
+  coast: CoastReader,
+  returnAltitude?: number,
+): Promise<{ craft: StateLike; plan: BodyTransferPlan } | undefined> {
+  const goal = system.body(target);
+  if (!s || !goal) return undefined;
+  const craft: StateLike = { position: s.pos, velocity: s.vel };
+  const lit = { pos: s.pos, vel: velocityAfterBurn(craft, plan) };
+  const within = 2 * (plan.arrivalUt - plan.burnUt);
+  const along = normalize(lit.vel);
+  const change =
+    returnAltitude === undefined
+      ? await planCorrection(
+          system,
+          from,
+          lit,
+          plan.burnUt,
+          target,
+          arrivalAltitude,
+          within,
+          coast,
+          AIMED_AGAIN_WITHIN,
+        ).then((c) => c && scale(along, c.dv))
+      : await planReturn(
+          system,
+          from,
+          lit,
+          plan.burnUt,
+          target,
+          arrivalAltitude,
+          returnAltitude,
+          within,
+          coast,
+        ).then((c) => c?.burn);
+  const vel = change ? add(lit.vel, change) : lit.vel;
+  const met = await findArrival(
+    system,
+    from,
+    { pos: lit.pos, vel },
+    plan.burnUt,
+    target,
+    within,
+    coast,
+  );
+  if (!met) return undefined;
+  return {
+    craft,
+    plan: {
+      ...burnFrom(plan.burnUt, craft, sub(vel, craft.velocity)),
+      transferTime: met.t - plan.burnUt,
+      arrivalUt: met.t,
+      periapsisAltitude: length(met.state.pos) - goal.radius,
+    },
+  };
+}
+
+/** The spans of the way out a pass and the way back are looked for within. */
+const THERE_AND_BACK = 2;
+const RETURN_STEPS = 12;
+/** Metres the pass and the return are each brought to within. */
+const PASS_WITHIN = 5;
+const RETURN_WITHIN = 50;
+/** The burn, in m/s, each way is tried to see how the two move, and the most one step changes it by. */
+const RETURN_NUDGE = 0.02;
+const RETURN_STEP_MOST = 5;
+
+/**
+ * The burn, in m/s and as if instant, that has a craft coasting about `from`
+ * pass `target` clockwise at `wanted` metres above its datum and then come back
+ * to `back` metres above the datum of `from`, on a path every body pulls on.
+ * Both are read off the one path, and a burn along the craft's path and out
+ * from the body is stepped towards both by Newton's method. `miss` is how far
+ * the pass is from `wanted` with no burn, and `missPerDv` how far it moves for
+ * each m/s along the path. `undefined` where the path is analytic, does not
+ * pass and return, or the steps do not settle.
+ */
+export async function planReturn(
+  system: Placed,
+  from: string,
+  s: State,
+  t: number,
+  target: string,
+  wanted: number,
+  back: number,
+  within: number,
+  coast: CoastReader,
+): Promise<{ burn: Vec3; miss: number; missPerDv: number } | undefined> {
+  const goal = system.body(target);
+  const home = system.body(from);
+  const soi = goal?.soi;
+  if (!goal || !home || !soi) return undefined;
+  const until = t + within * THERE_AND_BACK;
+  const ahead = normalize(s.vel);
+  const outward = normalize(cross(ahead, normalize(cross(s.pos, s.vel))));
+  const burnOf = (a: number, o: number) =>
+    add(scale(ahead, a), scale(outward, o));
+  const misses = async (a: number, o: number) => {
+    const path = await coast(
+      from,
+      { pos: s.pos, vel: add(s.vel, burnOf(a, o)) },
+      t,
+      until,
+      true,
+    );
+    return readThrough(path, (along) => {
+      const end = () => along.end?.();
+      const entry = encounterOn(
+        { soi, state: (at) => system.stateAbout(target, at) },
+        along,
+        t,
+        within,
+      );
+      if (!entry || !along.integrated?.()) return undefined;
+      const passed = closestAfter(
+        entry,
+        (at) => {
+          const body = system.stateAbout(target, at);
+          const craft = along(at);
+          return (
+            body && {
+              pos: sub(craft.pos, body.pos),
+              vel: sub(craft.vel, body.vel),
+            }
+          );
+        },
+        until,
+        end,
+      );
+      if (!passed) return undefined;
+      let falling = { t: passed.t, state: along(passed.t) };
+      while (dot(falling.state.pos, falling.state.vel) >= 0) {
+        const at =
+          falling.t +
+          (APPROACH_SHARE * length(falling.state.pos)) /
+            length(falling.state.vel);
+        if (at > until || at > (end() ?? Number.POSITIVE_INFINITY))
+          return undefined;
+        falling = { t: at, state: along(at) };
+      }
+      const low = closestAfter(falling, along, until, end);
+      if (!low) return undefined;
+      const side = cross(low.state.pos, low.state.vel)[2] < 0 ? -1 : 1;
+      return {
+        pass: signedPeriapsis(passed, goal.mu) + goal.radius + wanted,
+        low: side * length(low.state.pos),
+        side,
+      };
+    });
+  };
+  let a = 0;
+  let o = 0;
+  let now = await misses(a, o);
+  if (!now) return undefined;
+  const miss = now.pass;
+  /* The path comes back round the way it already does, so a step through the centre is not taken for one that has arrived. */
+  const aim = now.side * (home.radius + back);
+  let missPerDv = 0;
+  for (let i = 0; i < RETURN_STEPS; i++) {
+    const short = now.low - aim;
+    if (Math.abs(now.pass) < PASS_WITHIN && Math.abs(short) < RETURN_WITHIN)
+      return { burn: burnOf(a, o), miss, missPerDv };
+    const [byA, byO] = await Promise.all([
+      misses(a + RETURN_NUDGE, o),
+      misses(a, o + RETURN_NUDGE),
+    ]);
+    if (!byA || !byO) return undefined;
+    const j11 = (byA.pass - now.pass) / RETURN_NUDGE;
+    const j21 = (byA.low - now.low) / RETURN_NUDGE;
+    const j12 = (byO.pass - now.pass) / RETURN_NUDGE;
+    const j22 = (byO.low - now.low) / RETURN_NUDGE;
+    const det = j11 * j22 - j12 * j21;
+    if (det === 0) return undefined;
+    if (i === 0) missPerDv = Math.abs(j11);
+    const da = (-now.pass * j22 + short * j12) / det;
+    const dOut = (-short * j11 + now.pass * j21) / det;
+    let share = Math.min(1, RETURN_STEP_MOST / Math.hypot(da, dOut));
+    let next = await misses(a + da * share, o + dOut * share);
+    while (!next && share > 1 / 64) {
+      share /= 2;
+      next = await misses(a + da * share, o + dOut * share);
+    }
+    if (!next) return undefined;
+    a += da * share;
+    o += dOut * share;
+    now = next;
+  }
+  return undefined;
 }
 
 /**
@@ -291,7 +532,7 @@ function inPlanePeriapsis(e: Encounter, mu: number): number {
  * target within `within` seconds.
  */
 export async function arrivalMiss(
-  system: SolarSystem,
+  system: Placed,
   from: string,
   s: State,
   t: number,
@@ -321,7 +562,7 @@ const CORRECTION_MOST = 40;
  * sign, halving the span it lies in. `undefined` for none.
  */
 export async function planCorrection(
-  system: SolarSystem,
+  system: Placed,
   from: string,
   s: State,
   t: number,
@@ -441,7 +682,7 @@ export async function planCorrection(
  * seconds.
  */
 export async function arrivalMisses(
-  system: SolarSystem,
+  system: Placed,
   from: string,
   s: State,
   t: number,
@@ -481,7 +722,7 @@ const STEP_MOST = 20;
  * and a kilometre out of the plane.
  */
 export async function planPlaneCorrection(
-  system: SolarSystem,
+  system: Placed,
   from: string,
   s: State,
   t: number,

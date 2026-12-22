@@ -40,6 +40,7 @@ import {
   type CoastReader,
   planCorrection,
   planPlaneCorrection,
+  planReturn,
   planTransfer,
   type TransferPlan,
 } from "../transfer";
@@ -114,6 +115,8 @@ const CORRECTION_LENGTH = 4;
 const TOUCHDOWN = 6;
 /** Height above the ground, m, under which a landing comes down slowly and upright. */
 const FINAL_STRETCH = 100;
+/** Metres above its aim a path home may already come down to with no burn made to lower it. */
+const HIGH_ENOUGH = 500;
 /** The share of an atmosphere's depth a craft coming back from a flyby has its periapsis put at, deep enough to come down on the first pass. */
 const ENTRY_DEPTH = 0.5;
 /** Seconds before the air at which a returning craft drops everything but its parachute stage. */
@@ -1669,6 +1672,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
       s.availableThrust > 0 ? (dv * s.mass) / s.availableThrust : 0;
 
     const about = { mu, soi: system.body(s.body)?.soi };
+    const returnDepth = (this.body.atmosphere?.depth ?? 0) * ENTRY_DEPTH;
 
     const b = this.beyond;
     /* A craft with no engine left to light can do no more of the plan. */
@@ -1713,9 +1717,8 @@ class PlanRun implements PilotRun, HearsTouchdown {
           defaultQuantity(TRANSFER, "arrivalPeriapsis", "m"),
         s.t + SETUP + burnTime(guess) / 2,
         this.searchCoast(s),
-        this.passesFarSide
-          ? (this.body.atmosphere?.depth ?? 0) * ENTRY_DEPTH
-          : undefined,
+        this.passesFarSide ? returnDepth : undefined,
+        { system, coast: this.flownCoast(s) },
       );
       if (!plan) {
         this.halt(s.t, `No transfer to ${target} found`, transfer.id);
@@ -1851,21 +1854,43 @@ class PlanRun implements PilotRun, HearsTouchdown {
        */
       const precision =
         (PHYSICS_STEP + this.hand.throttleDelay) / CORRECTION_LENGTH;
-      const found =
-        s.availableThrust > 0
-          ? await planCorrection(
+      const both =
+        s.availableThrust > 0 && this.passesFarSide
+          ? await planReturn(
               system,
               s.body,
               here,
               s.t,
               target,
               wanted,
+              returnDepth,
               lookAhead(b.plan),
               this.flownCoast(s),
-              precision,
-              this.passesFarSide,
             )
           : undefined;
+      const bothSize = both && length(both.burn);
+      const found =
+        bothSize !== undefined
+          ? {
+              missPerDv: both?.missPerDv ?? 0,
+              miss: both?.miss ?? 0,
+              dv: bothSize,
+              resolution: precision * bothSize,
+            }
+          : s.availableThrust > 0
+            ? await planCorrection(
+                system,
+                s.body,
+                here,
+                s.t,
+                target,
+                wanted,
+                lookAhead(b.plan),
+                this.flownCoast(s),
+                precision,
+                this.passesFarSide,
+              )
+            : undefined;
       const dv = found?.dv;
       if (
         found !== undefined &&
@@ -1878,7 +1903,11 @@ class PlanRun implements PilotRun, HearsTouchdown {
           miss: found.miss,
           resolution: found.resolution,
         };
-      if (dv === undefined || this.declinedCorrection !== undefined) {
+      if (
+        dv === undefined ||
+        bothSize === 0 ||
+        this.declinedCorrection !== undefined
+      ) {
         this.beyond = { kind: "coasting", plan: b.plan };
         return this.onward(s);
       }
@@ -1887,7 +1916,9 @@ class PlanRun implements PilotRun, HearsTouchdown {
       this.beyond = {
         kind: "aligning",
         plan: b.plan,
-        direction: scale(normalize(s.velocity), Math.sign(dv)),
+        direction: both
+          ? normalize(both.burn)
+          : scale(normalize(s.velocity), Math.sign(dv)),
         size: Math.abs(dv),
         start: s.t + TURN,
         throttle: correctionThrottle(s, Math.abs(dv)),
@@ -2161,7 +2192,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
           : goal === undefined
             ? typeof b.low === "object" &&
               b.low !== null &&
-              b.low.radius <= radius + entry
+              b.low.radius <= radius + entry + HIGH_ENOUGH
             : speed <= goal;
       const [cut, since] = this.cutDue(s, low, b.cutDueAt);
       b.cutDueAt = since;

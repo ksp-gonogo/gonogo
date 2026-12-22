@@ -15,6 +15,7 @@ import type {
   PathSource,
 } from "./flightPaths";
 import { type AnsweredState, gridUts, readBetween } from "./stateTable";
+import type { CoastReader } from "./transfer";
 
 /** Thrown where what works out orbits said no, carrying its words and whether asking again shortly may find an answer. */
 export class ProviderRefused extends Error {
@@ -71,13 +72,16 @@ export interface BodyTableAsk {
   to: number;
   /** The body's orbital period about the centre, seconds. */
   period: number;
+  /** Which of the provider's answers to ask for. Absent is the analytic one. */
+  answer?: BodyAsk["answer"];
 }
 
 /**
  * Where a body is across `from` to `to` about `centreBodyIndex`, as the
- * propagation provider's analytic answer at {@link BODY_ANSWERS_PER_ORBIT}
- * instants an orbit, read between them. The analytic answer is the one asked
- * for because a transfer search looks at instants nobody has reached. Throws
+ * propagation provider's answer at {@link BODY_ANSWERS_PER_ORBIT} instants an
+ * orbit, read between them. A search over many candidate burns asks for the
+ * analytic answer, and a path really flown is read against the accurate one.
+ * Throws
  * {@link ProviderRefused} with the provider's own words on a refusal, and
  * {@link Unanswered} where nothing answers or the answers do not line up with
  * the instants asked.
@@ -99,7 +103,7 @@ export async function askBodyTable(
     bodyIndex: ask.bodyIndex,
     centreBodyIndex: ask.centreBodyIndex,
     uts,
-    answer: "analytic",
+    answer: ask.answer ?? "analytic",
   };
   onAsk?.();
   const reply = await source.bodies(asked, listed);
@@ -244,6 +248,51 @@ export function encounterThrough(
       },
       ask.t,
       ask.within,
+    );
+  };
+}
+
+/** Answers asked for along a path really flown, the most a provider gives one. */
+const FLOWN_ANSWERS = 1_024;
+
+/**
+ * How a path really flown about `body` is read: the provider's own answer from
+ * a state at a game time, integrated where every body pulls on the craft and
+ * analytic where the game flies conics. Throws {@link ProviderRefused} with
+ * the provider's words on a refusal.
+ */
+export function flownThrough(
+  source: PathSource,
+  body: { index: number; mu: number },
+  onAsk?: () => void,
+): CoastReader {
+  return async (_, s, t, until) => {
+    if (!(until > t)) return () => s;
+    onAsk?.();
+    const replies = await source.paths([
+      {
+        bodyIndex: body.index,
+        mu: body.mu,
+        ut: t,
+        toUt: until,
+        pos: s.pos,
+        vel: s.vel,
+        maxPoints: FLOWN_ANSWERS,
+      },
+    ]);
+    const reply = replies?.[0];
+    const states = answered(reply);
+    const read = reading(states, "The craft's path");
+    const last = states[states.length - 1].ut;
+    return Object.assign(
+      (at: number) => {
+        const state = read(Math.min(at, last));
+        return { pos: state.position, vel: state.velocity };
+      },
+      {
+        integrated: () => reply?.kind === "integrated",
+        end: () => last,
+      },
     );
   };
 }

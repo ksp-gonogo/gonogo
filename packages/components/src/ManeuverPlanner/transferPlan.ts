@@ -1,4 +1,4 @@
-// Analytic accepted: a transfer plan is a two-body question about instants nobody has reached.
+// Analytic accepted: a search over many candidate burns is a two-body question about instants nobody has reached. A moon transfer it finds is then aimed again on the path really flown.
 /**
  * The Maneuver Planner's transfer to another body, from the game's body catalogue and the craft's own orbit.
  *
@@ -16,14 +16,17 @@ import {
 } from "@ksp-gonogo/core";
 import {
   type AnsweredState,
+  aimedOnPath,
   askBodyTable,
   CraftPath,
   DEFAULT_LEAD_SECONDS,
   encounterThrough,
+  flownThrough,
   type ListedBody,
   type PathSource,
   ProviderRefused,
   stateAtEpoch,
+  stateOnPath,
   Unanswered,
 } from "@ksp-gonogo/prediction";
 import type { CelestialBody, OrbitElements } from "@ksp-gonogo/sitrep-client";
@@ -154,7 +157,7 @@ export type TransferResult =
   | { kind: "refused"; refusal: string; stillWorking: boolean };
 
 /** The craft's state at its elements' own epoch, the state the provider is asked from. */
-function seedOf(craft: OrbitElements): AnsweredState {
+export function stateOfCraft(craft: OrbitElements): AnsweredState {
   const deg = 180 / Math.PI;
   const s = stateAtEpoch({
     sma: craft.sma,
@@ -238,7 +241,7 @@ export async function planBodyTransferOn(
   const path = new CraftPath(
     source,
     { index: craftBody.index, mu: craft.mu },
-    seedOf(craft),
+    stateOfCraft(craft),
     onAsk,
   );
   const craftOver = (span: CraftSpan): Promise<StateReader> => path.over(span);
@@ -247,6 +250,7 @@ export async function planBodyTransferOn(
     centre: CelestialBody,
     period: number,
     until: number,
+    over?: { from: number; answer: "accurate" },
   ): Promise<StateReader> => {
     const listed = listedOf(body, bodies);
     if (!listed) throw new Unanswered("A body figure has not arrived");
@@ -258,10 +262,68 @@ export async function planBodyTransferOn(
         from: start,
         to: until,
         period,
+        ...over,
       },
       listed,
       onAsk,
     );
+  };
+
+  /* The burn to a moon aimed again on the path the craft will fly, which is the search's own where the game flies conics. */
+  const flownArrival = async (
+    plan: BodyTransferPlan,
+    moonPeriod: number,
+  ): Promise<BodyTransferPlan | "missed"> => {
+    const moon = target.name ?? "";
+    const home = craftBody.name ?? "";
+    const coast = flownThrough(
+      source,
+      { index: craftBody.index, mu: craft.mu },
+      onAsk,
+    );
+    const seed = stateOfCraft(craft);
+    const lit = await stateOnPath(
+      coast,
+      home,
+      { pos: seed.position, vel: seed.velocity },
+      seed.ut,
+      plan.burnUt,
+    );
+    if (!lit) return plan;
+    const moonAt = await table(
+      target,
+      craftBody,
+      moonPeriod,
+      plan.arrivalUt + (plan.arrivalUt - plan.burnUt),
+      { from: plan.burnUt, answer: "accurate" },
+    );
+    const figures = new Map([
+      [
+        moon,
+        {
+          mu: target.gravParameter ?? 0,
+          radius: target.radius ?? 0,
+          soi: target.soi ?? undefined,
+        },
+      ],
+      [home, { mu: craft.mu, radius: craftBody.radius ?? 0, soi: undefined }],
+    ]);
+    const aimed = await aimedOnPath(
+      {
+        body: (name) => figures.get(name),
+        stateAbout: (_, at) => {
+          const s = moonAt(at);
+          return { pos: s.position, vel: s.velocity };
+        },
+      },
+      home,
+      lit,
+      plan,
+      moon,
+      ctx.periapsisAltitude,
+      coast,
+    );
+    return aimed?.plan ?? "missed";
   };
 
   try {
@@ -297,6 +359,10 @@ export async function planBodyTransferOn(
           onAsk,
         ),
       );
+      if (!plan) return { kind: "none" };
+      const flown = await flownArrival(plan, moonPeriod);
+      if (flown === "missed") return { kind: "none" };
+      plan = flown;
     }
     if (kind === "parent") {
       const originElements = bodyElements(craftBody, bodies);

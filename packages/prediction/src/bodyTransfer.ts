@@ -307,7 +307,8 @@ export function nodeComponents(
   };
 }
 
-function burnFrom(
+/** A burn at `burnUt` of `deltaVector`, in the prograde, normal and radial basis of `craft`. */
+export function burnFrom(
   burnUt: number,
   craft: StateLike,
   deltaVector: Vec3,

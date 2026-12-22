@@ -151,8 +151,10 @@ export {
 } from "./stockCommsModel";
 export { coastFor, stateOnCoast } from "./suppliedCoast";
 export {
+  aimedOnPath,
   type CoastReader,
   planTransfer,
+  stateOnPath,
   type TransferPlan,
 } from "./transfer";
 export type {
