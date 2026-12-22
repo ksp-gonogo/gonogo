@@ -1,9 +1,11 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { createPredictionClient, type WorkerLike } from "./client";
+import type { CoastAsk } from "./flightPaths";
 import {
   createPredictionPool,
   MOST_PREDICTION_WORKERS,
   predictionPoolSize,
+  sharesInTurn,
 } from "./pool";
 import { munCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
@@ -376,5 +378,52 @@ describe("how many prediction workers a page runs", () => {
     expect(predictionPoolSize(1)).toBe(1);
     expect(predictionPoolSize(undefined)).toBe(1);
     expect(predictionPoolSize(Number.NaN)).toBe(1);
+  });
+});
+
+describe("sharesInTurn", () => {
+  const refused = (ut: number) => ({
+    kind: "refused" as const,
+    refusal: String(ut),
+    stillWorking: false,
+  });
+
+  it("sends what the other shares wait to ask with the first share's request", async () => {
+    const sent: number[][] = [];
+    const turns = sharesInTurn({
+      paths: async (asks) => {
+        sent.push(asks.map((ask) => ask.ut));
+        return asks.map((ask) => refused(ask.ut));
+      },
+    });
+    const ask = (ut: number): CoastAsk => ({
+      bodyIndex: 1,
+      mu: 1,
+      ut,
+      toUt: ut + 1,
+      pos: [1, 0, 0],
+      vel: [0, 1, 0],
+      maxPoints: 2,
+    });
+    const [first, second, third] = [1, 2, 3].map((n) => turns.of(n));
+    const settle = () => new Promise((tick) => setTimeout(tick, 0));
+    const c = third.paths([ask(3)]);
+    const b = second.paths([ask(21), ask(22)]);
+    await settle();
+    expect(sent).toEqual([]);
+    const a = await first.paths([ask(1)]);
+    expect(sent).toEqual([[1, 3, 21, 22]]);
+    expect(a).toEqual([refused(1)]);
+    expect(await b).toEqual([refused(21), refused(22)]);
+    expect(await c).toEqual([refused(3)]);
+    /* Once the first share has ended, the next one's waiting ask is sent with the last one's. */
+    const later = third.paths([ask(32)]);
+    const next = second.paths([ask(23)]);
+    await settle();
+    expect(sent).toHaveLength(1);
+    turns.ended(1);
+    expect(await next).toEqual([refused(23)]);
+    expect(await later).toEqual([refused(32)]);
+    expect(sent[1]).toEqual([23, 32]);
   });
 });
