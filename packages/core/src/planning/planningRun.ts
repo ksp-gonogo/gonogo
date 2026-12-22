@@ -650,6 +650,8 @@ export function hostPlanning(): () => void {
 
 /* The latest change of each kind this page asked, so a page that follows another again asks them again. */
 const asked = new Map<PlanningInput["kind"], PlanningInput>();
+/* The latest change of each kind sent to the screen this page follows. */
+const sentLast = new Map<PlanningInput["kind"], string>();
 /* The state the page held when it last asked a change of each kind. */
 const askedWith = new Map<PlanningInput["kind"], State>();
 
@@ -666,7 +668,11 @@ export function followPlanning(
 ): () => void {
   const mine: Role = { kind: "follow", send };
   setRole(mine);
-  for (const input of asked.values()) send(input);
+  sentLast.clear();
+  for (const input of asked.values()) {
+    sentLast.set(input.kind, JSON.stringify(input));
+    send(input);
+  }
   return () => {
     if (role !== mine) return;
     setRole({ kind: "alone" });
@@ -676,7 +682,8 @@ export function followPlanning(
 
 function ask(input: PlanningInput): boolean {
   if (role.kind !== "follow") return false;
-  const same = JSON.stringify(asked.get(input.kind)) === JSON.stringify(input);
+  const said = JSON.stringify(input);
+  const same = JSON.stringify(asked.get(input.kind)) === said;
   /*
    * A start or a run is a press, so it is asked again once something has come
    * back. Steps are restated on every draw, so they are asked only when this
@@ -688,7 +695,13 @@ function ask(input: PlanningInput): boolean {
   asked.set(input.kind, input);
   askedWith.set(input.kind, state);
   if (again) return true;
-  /* What the flier has now is held here, so a change it already has is not asked again. */
+  /*
+   * What the flier has now is held here, so a change it already has is not
+   * asked again. One sent since for something else may still be on its way to
+   * it, or its answer on the way back, and then what is held here is out of date.
+   */
+  const last = sentLast.get(input.kind);
+  const superseding = last !== undefined && last !== said;
   const held =
     input.kind === "steps"
       ? JSON.stringify(input.steps ?? undefined) ===
@@ -697,7 +710,9 @@ function ask(input: PlanningInput): boolean {
       : input.kind === "from"
         ? (input.ut ?? undefined) === state.from
         : input.run === state.centre;
-  if (!held) role.send(input);
+  if (held && !superseding) return true;
+  sentLast.set(input.kind, said);
+  role.send(input);
   return true;
 }
 
@@ -4957,6 +4972,7 @@ export function resetPlanningRun(): void {
   setRole({ kind: "alone" });
   ownSteps = 0;
   asked.clear();
+  sentLast.clear();
   askedWith.clear();
   showOutput(undefined);
   set(START);

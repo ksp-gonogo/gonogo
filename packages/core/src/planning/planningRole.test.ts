@@ -91,6 +91,41 @@ describe("which screen flies the planning prediction", () => {
     unfollow();
   });
 
+  it("asks for the steps it goes back to before the screen flying the plan has answered the change", () => {
+    const sent: PlanningInput[] = [];
+    takePlanningShared({
+      state: { ...getPlanningShared().state, steps: MINE },
+      output: SHOWN,
+      resources: undefined,
+      pilotEvents: undefined,
+    });
+    const unfollow = followPlanning((input) => sent.push(input));
+    setPlanningSteps(MINE);
+    expect(sent).toEqual([]);
+    setPlanningSteps(THEIRS);
+    setPlanningSteps(MINE);
+    expect(sent).toEqual([
+      { kind: "steps", steps: THEIRS, firstStep: 1 },
+      { kind: "steps", steps: MINE, firstStep: 1 },
+    ]);
+    unfollow();
+  });
+
+  it("asks for the start it goes back to before the screen flying the plan has answered the change", () => {
+    const sent: PlanningInput[] = [];
+    takePlanningShared({
+      state: { ...getPlanningShared().state, from: 300 },
+      output: SHOWN,
+      resources: undefined,
+      pilotEvents: undefined,
+    });
+    const unfollow = followPlanning((input) => sent.push(input));
+    setPlanningFrom(400);
+    setPlanningFrom(300);
+    expect(sent.at(-1)).toEqual({ kind: "from", ut: 300 });
+    unfollow();
+  });
+
   it("asks again what it last asked when it follows again", () => {
     const first: PlanningInput[] = [];
     followPlanning((input) => first.push(input));
