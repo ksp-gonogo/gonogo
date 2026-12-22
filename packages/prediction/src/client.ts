@@ -63,6 +63,8 @@ export interface PredictionRequest {
   asRunsEnd?: boolean;
   /** How many drawn runs fly together. Absent flies a batch of them. The finished prediction is the same either way. */
   atOnce?: number;
+  /** How many of the runs that fly together are started before their first asks are sent to the provider, the rest starting one at a time while a request is with it. Absent starts every one first. The finished prediction is the same either way. */
+  askAfter?: number;
   /** Called while a run flies, with its track so far cut to what a screen draws of it, at most twice a second for each run. */
   onTrack?: (run: number, track: readonly TrackPoint[]) => void;
   /**
@@ -385,6 +387,7 @@ export function createPredictionClient(
       onPartial,
       asRunsEnd,
       atOnce,
+      askAfter,
       onTrack,
       sharedAs: _sharedAs,
       ...rest
@@ -416,6 +419,7 @@ export function createPredictionClient(
         ...(runs === undefined ? {} : { runs }),
         ...(asRunsEnd ? { asRunsEnd } : {}),
         ...(atOnce === undefined ? {} : { atOnce }),
+        ...(askAfter === undefined ? {} : { askAfter }),
         ...(onTrack ? { tracked: true } : {}),
       };
       if (heldAs !== undefined) {

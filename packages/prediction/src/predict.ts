@@ -108,6 +108,14 @@ export interface PredictOptions {
    * however many fly beside it.
    */
   atOnce?: number;
+  /**
+   * How many of the runs that fly together are started before their first
+   * asks are sent to the provider. The rest are then started one at a time
+   * while a request is with the provider, so the first runs end early and the
+   * thread is never left waiting. Absent starts every one of them first, which
+   * costs the fewest requests.
+   */
+  askAfter?: number;
   /** Seconds of flight after which a run that has not ended otherwise stops as still flying. Absent leaves it to the plan. */
   maxTime?: number;
   /** Radians of true anomaly between two samples of a coast that keeps to its conic, in place of the spacing by height. Absent spaces every coast by height. */
@@ -145,6 +153,163 @@ export interface PredictOptions {
 
 /* Lets a waiting message in between two runs, which is how a cancel reaches a prediction that is flying. */
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/* The longest the runs flying together compute, in milliseconds, before a waiting message is let in. */
+const TURN_MS = 16;
+
+/*
+ * A way to let a waiting message in that costs no timer's least wait, which a
+ * browser adds to every timer set from a timer. Made on first use, and closed
+ * so the port holds no thread open.
+ */
+function messageTurns(): { turn: () => Promise<void>; close: () => void } {
+  let channel: MessageChannel | undefined;
+  const waiting: Array<() => void> = [];
+  return {
+    turn: () => {
+      if (typeof MessageChannel === "undefined") return breathe();
+      if (!channel) {
+        channel = new MessageChannel();
+        channel.port1.onmessage = () => waiting.shift()?.();
+      }
+      const { port2 } = channel;
+      return new Promise<void>((resolve) => {
+        waiting.push(resolve);
+        port2.postMessage(0);
+      });
+    },
+    close: () => {
+      channel?.port1.close();
+      channel?.port2.close();
+      channel = undefined;
+    },
+  };
+}
+
+/**
+ * What flies several runs on one thread: each run computes alone until it asks
+ * the provider or ends, then the next one waiting goes on, with a waiting
+ * message let in every {@link TURN_MS}. The asks the runs make are held and
+ * sent as one request when `idle` says so, which is called each time every run
+ * is waiting.
+ */
+function runsTogether() {
+  const turns: Array<() => void> = [];
+  const held: Array<() => void> = [];
+  const messages = messageTurns();
+  let out = 0;
+  let computing = false;
+  let stops = 0;
+  let letting = false;
+  let last = performance.now();
+  let looking = false;
+  let closed = false;
+  let idle: (() => void) | undefined;
+
+  /* Looks again once the thread is free, which is when every run is waiting on something. */
+  const look = () => {
+    if (looking || closed) return;
+    looking = true;
+    void messages.turn().then(() => {
+      looking = false;
+      if (letting || closed) return;
+      /* A run that is neither computing nor asking is waiting on something else, and no longer holds the others. */
+      computing = false;
+      if (turns.length > 0) next();
+      else idle?.();
+    });
+  };
+  /* Sends every request held, and looks again once they are out, since the thread is then free for another run. */
+  const send = () => {
+    if (held.length === 0) return;
+    for (const sent of held.splice(0)) sent();
+    look();
+  };
+  const go = () => {
+    computing = true;
+    turns.shift()?.();
+    /* A run given its turn may be waiting on something else still, so the others are looked at again once the thread is free. */
+    look();
+  };
+  const next = () => {
+    if (computing || letting) return;
+    if (turns.length === 0) return look();
+    if (performance.now() - last < TURN_MS) return go();
+    letting = true;
+    void messages.turn().then(() => {
+      letting = false;
+      last = performance.now();
+      if (turns.length > 0) go();
+      else look();
+    });
+  };
+  /* Told as a run stops computing. */
+  const stopped = () => {
+    stops += 1;
+    computing = false;
+    next();
+  };
+  /* Resolves when it is the caller's turn to compute. */
+  const turn = () =>
+    new Promise<void>((resolve) => {
+      turns.push(resolve);
+      next();
+    });
+
+  return {
+    turn,
+    stopped,
+    /** Runs `begin`, which computes until its run first waits on anything, and lets the next run go on then. */
+    begun: <T>(begin: () => T): T => {
+      const before = stops;
+      const begun = begin();
+      if (stops === before) stopped();
+      return begun;
+    },
+    /** How many requests are with the provider. */
+    out: () => out,
+    /** How many requests hold asks not yet sent. */
+    held: () => held.length,
+    /** Sends every request held. */
+    send,
+    whenIdle: (then: (() => void) | undefined) => {
+      idle = then;
+      if (then) look();
+    },
+    paths: (source: CoastSource): CoastSource => {
+      const joined = batchedPaths(
+        {
+          paths: async (asks) => {
+            out += 1;
+            try {
+              return await source.paths(asks);
+            } finally {
+              out -= 1;
+              look();
+            }
+          },
+        },
+        () =>
+          new Promise<void>((sent) => {
+            held.push(sent);
+            look();
+          }),
+      );
+      return {
+        paths: async (asks) => {
+          stopped();
+          const answers = await joined.paths(asks);
+          await turn();
+          return answers;
+        },
+      };
+    },
+    close: () => {
+      closed = true;
+      messages.close();
+    },
+  };
+}
 
 const draw = (draws: Readonly<Record<string, number>>, id: string) =>
   draws[id] ?? 0;
@@ -204,7 +369,11 @@ function neverLeftThePad(input: PredictionInput, run: PredictionRun): boolean {
 const PAD_RISE = 1;
 
 /** The aero model, the pilot and the draws of a prediction, with the way to fly any one of its runs. */
-function flights(input: PredictionInput, options: PredictOptions) {
+function flights(
+  input: PredictionInput,
+  options: PredictOptions,
+  joinPaths: (source: CoastSource) => CoastSource = batchedPaths,
+) {
   const aero = resolveAero(input.craft.aerodynamics, options.aero);
   if (!aero)
     throw new Error(
@@ -236,7 +405,7 @@ function flights(input: PredictionInput, options: PredictOptions) {
       ? options.pilot
       : handOver(options.pilot, core);
   const { pilotSettings, link, flightSources } = options;
-  const paths = options.paths && batchedPaths(options.paths);
+  const paths = options.paths && joinPaths(options.paths);
   const sources = ERROR_SOURCES.filter(
     (s) => s.applies === "every-run" || pilot.flownByHand,
   );
@@ -360,7 +529,20 @@ export async function predict(
   input: PredictionInput,
   options: PredictOptions = {},
 ): Promise<Prediction | undefined> {
-  const flight = flights(input, options);
+  const together = runsTogether();
+  try {
+    return await predicted(input, options, together);
+  } finally {
+    together.close();
+  }
+}
+
+async function predicted(
+  input: PredictionInput,
+  options: PredictOptions,
+  sharing: ReturnType<typeof runsTogether>,
+): Promise<Prediction | undefined> {
+  const flight = flights(input, options, sharing.paths);
   const { aero, aeroData, pilot, fly } = flight;
   let { planned } = flight;
 
@@ -422,29 +604,80 @@ export async function predict(
     const count = order[at] === 0 ? 1 : Math.min(together, order.length - at);
     const numbers = order.slice(at, at + count);
     let done = runs.length;
-    /* Every run of the batch is waited for, the ones that threw too, so none is still closing when the batch is given up. */
-    const settled = await Promise.allSettled(
-      numbers.map((n) => {
-        let seconds = 0;
-        const flown =
-          options.onFlown &&
-          ((s: number, track?: readonly TrackPoint[]) => {
-            seconds = Math.max(seconds, s);
-            options.onFlown?.(n, seconds, false, track);
-          });
-        return fly(n, n === 0 ? "full" : "track", flown).then((r) => {
-          options.onFlown?.(n, seconds, true);
-          options.onProgress?.(++done, planned);
-          if (options.asRunsEnd) {
-            const after = runs.findIndex((x) => (x.run ?? 0) > n);
-            runs.splice(after < 0 ? runs.length : after, 0, r);
-            latest = soFar();
-            options.onPartial?.(latest);
-          }
-          return r;
+    const flying: Promise<PredictionRun>[] = [];
+    let ended = 0;
+    let allEnded: (() => void) | undefined;
+    const start = () => {
+      const n = numbers[flying.length];
+      let seconds = 0;
+      const flown =
+        options.onFlown &&
+        ((s: number, track?: readonly TrackPoint[]) => {
+          seconds = Math.max(seconds, s);
+          options.onFlown?.(n, seconds, false, track);
         });
-      }),
+      flying.push(
+        sharing
+          .turn()
+          .then(() =>
+            sharing.begun(() => fly(n, n === 0 ? "full" : "track", flown)),
+          )
+          .then((r) => {
+            options.onFlown?.(n, seconds, true);
+            options.onProgress?.(++done, planned);
+            if (options.asRunsEnd) {
+              const after = runs.findIndex((x) => (x.run ?? 0) > n);
+              runs.splice(after < 0 ? runs.length : after, 0, r);
+              latest = soFar();
+              options.onPartial?.(latest);
+            }
+            return r;
+          })
+          .finally(() => {
+            ended += 1;
+            sharing.stopped();
+            if (ended === flying.length) allEnded?.();
+          }),
+      );
+    };
+    const first = Math.min(
+      count,
+      Math.max(1, Math.floor(options.askAfter ?? count)),
     );
+    while (flying.length < first) start();
+    /*
+     * Every run is waiting. With a request at the provider the thread would
+     * wait too, so another run starts. With none there, what the runs ask is
+     * sent as one request, so the provider is sent a request for each time
+     * the runs wait and not one for each run, and a run starts only where no
+     * run asks anything.
+     */
+    sharing.whenIdle(() => {
+      if (options.cancelled?.()) {
+        sharing.send();
+        if (ended === flying.length) allEnded?.();
+        return;
+      }
+      if (
+        flying.length < count &&
+        (sharing.out() > 0 || sharing.held() === 0)
+      ) {
+        start();
+        return;
+      }
+      if (sharing.out() === 0) sharing.send();
+    });
+    /* Every run started is waited for, the ones that threw too, so none is still closing when the batch is given up. */
+    await new Promise<void>((resolve) => {
+      allEnded = () => {
+        if (flying.length === count || options.cancelled?.()) resolve();
+      };
+      if (ended === flying.length) allEnded();
+    });
+    sharing.whenIdle(undefined);
+    const settled = await Promise.allSettled(flying);
+    /* Given up, it has no answer, whether its runs ended or threw at the cancel, and whether or not the last of them had started. */
+    if (flying.length < count || options.cancelled?.()) return undefined;
     const flown: PredictionRun[] = [];
     for (const run of settled) {
       if (run.status === "rejected") throw run.reason;

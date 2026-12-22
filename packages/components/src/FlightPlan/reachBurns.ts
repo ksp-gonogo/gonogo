@@ -185,8 +185,8 @@ export function burnSteps(
   burns: readonly ReachBurn[],
 ): PlanStep[] {
   const nodes = nodesOf(step);
-  /* The measured Δv is written from the run, so a run is not asked for again because of it. */
-  const { needsDv: _, ...bare } = step;
+  /* The measured Δv and its mark are written from the run, so a run is not asked for again because of them. */
+  const { needsDv: _, flown: _mark, ...bare } = step;
   return burns.map((burn, i) => {
     const node = nodes[nodes.length - burns.length + i];
     return {

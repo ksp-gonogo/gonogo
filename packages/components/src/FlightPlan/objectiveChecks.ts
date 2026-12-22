@@ -17,6 +17,7 @@ import type { ObjectiveGlyphState } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
 import { useHeardChanges } from "../Objectives/ContractsObjectiveSource";
 import { type PlanObjective, planObjectives } from "./objectives";
+import { centreRun } from "./phases";
 import type { FlightPlan, PlanStep } from "./plan";
 
 /** One objective as a step's card shows it: what it is and what the prediction made of it. */
@@ -155,7 +156,7 @@ export function useObjectiveChecks(plan: FlightPlan): ObjectiveChecks {
   const centre = usePlanningCentre();
   return useMemo(() => {
     if (run.status !== "ready") return NONE;
-    const main = run.prediction.runs[centre] ?? run.prediction.runs[0];
+    const main = centreRun(run.prediction.runs, centre);
     return checkObjectives(objectives, plan.steps, main);
   }, [objectives, plan.steps, run, centre]);
 }

@@ -101,6 +101,15 @@ describe("asFlown", () => {
   it("leaves the measured Δv off, so writing it back does not ask for another run", () => {
     expect(asFlown({ ...orbit, needsDv: value("m/s", 2_300) })).toEqual(orbit);
   });
+
+  it("hands the prediction the same step before and after a run's figures are written to it", () => {
+    const measured = withFlownCosts(
+      [orbit],
+      new Map([[orbit.id, runs(3, 2_300)]]),
+    );
+    expect(measured?.[0].flown).toBe(true);
+    expect(measured?.map(asFlown)).toEqual([asFlown(orbit)]);
+  });
 });
 
 describe("a stored plan", () => {

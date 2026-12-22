@@ -11,6 +11,9 @@ import type { FramedRun, Prediction, PredictionRun } from "./types";
 /** The most prediction workers a page runs at once. */
 export const MOST_PREDICTION_WORKERS = 4;
 
+/* How many runs of its share a worker starts before their first asks are sent. */
+const FIRST_RUNS = 2;
+
 /**
  * How many prediction workers to run on a machine with `processors` logical
  * processors: one fewer than it has, so the page keeps one for itself, and at
@@ -96,11 +99,13 @@ export function createPredictionPool(
       runs: readonly number[],
       ended?: (runs: readonly AnyRun[]) => void,
       atOnce?: number,
+      askAfter?: number,
     ) =>
       client.predict({
         ...shared,
         runs,
         ...(atOnce === undefined ? {} : { atOnce }),
+        ...(askAfter === undefined ? {} : { askAfter }),
         ...(onTrack
           ? {
               onTrack: (run, track) => {
@@ -152,12 +157,15 @@ export function createPredictionPool(
             )
           : some.slice(headRuns.length);
       /*
-       * A run waits on the provider far longer than it computes, and a worker
-       * flies the runs of one job together. Handed on as each run ends, the
-       * runs are shared out once, a worker's whole share in one job, so every
-       * run is waiting on the provider at the same time. Handed on a batch at
-       * a time, a job is one batch.
+       * A worker flies the runs of one job together. Handed on as each run
+       * ends, the runs are shared out once, a worker's whole share in one job.
+       * It begins a few of them, and another each time it would otherwise wait
+       * on the provider, and sends what its runs ask as one request once the
+       * last is answered. So the first runs end early where runs mostly
+       * compute, and the provider is sent few requests where they mostly
+       * wait. Handed on a batch at a time, a job is one batch.
        */
+      const askAfter = request.asRunsEnd ? FIRST_RUNS : undefined;
       const jobSize = request.asRunsEnd
         ? RUNS_PER_BATCH *
           Math.max(1, Math.ceil(drawn.length / RUNS_PER_BATCH / clients.length))
@@ -206,7 +214,7 @@ export function createPredictionPool(
           while (!mine.cancelled && next <= batches) {
             const batch = next++;
             const numbers = jobs[batch - 1];
-            const got = await fly(client, numbers, ended, jobSize);
+            const got = await fly(client, numbers, ended, jobSize, askAfter);
             if (!got || mine.cancelled) return;
             if (ended) continue;
             flown[batch] = got.runs;

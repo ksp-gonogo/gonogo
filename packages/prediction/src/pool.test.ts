@@ -41,9 +41,12 @@ const input = (): PredictionInput => ({
 });
 
 /** A worker in this thread, each message crossing a structured clone on a later tick as a real worker's does, after `lag` milliseconds. */
-function fakeWorker(
-  lag = 0,
-): WorkerLike & { asked: number[][]; bodies: number; written: number } {
+function fakeWorker(lag = 0): WorkerLike & {
+  asked: number[][];
+  begun: (number | undefined)[];
+  bodies: number;
+  written: number;
+} {
   const listeners: Array<(event: { data: WorkerResponse }) => void> = [];
   const handle = createRequestHandler(
     (data) =>
@@ -55,12 +58,17 @@ function fakeWorker(
   const asked: number[][] = [];
   const worker = {
     asked,
+    /* How many runs each job was told to begin before its first asks are sent. */
+    begun: [] as (number | undefined)[],
     /* How many messages carried the craft, the plan and the system. */
     bodies: 0,
     /* How many characters of JSON every message together would be. */
     written: 0,
     postMessage: (message: WorkerRequest) => {
-      if ("runs" in message) asked.push([...(message.runs ?? [])]);
+      if ("runs" in message) {
+        asked.push([...(message.runs ?? [])]);
+        worker.begun.push(message.askAfter);
+      }
       if ("input" in message) worker.bodies += 1;
       worker.written += JSON.stringify(message).length;
       const copy = structuredClone(message);
@@ -72,6 +80,7 @@ function fakeWorker(
     terminate() {},
   } satisfies WorkerLike & {
     asked: number[][];
+    begun: (number | undefined)[];
     bodies: number;
     written: number;
   };
@@ -290,6 +299,19 @@ describe("a prediction handed on as it forms", () => {
       [[9, 10, 11, 12, 13, 14, 15, 16]],
     ]);
     expect(shared.done).toEqual(plain.done);
+  });
+
+  it("tells a worker to begin two runs of its share before their first asks are sent", async () => {
+    const worker = fakeWorker();
+    const client = createPredictionPool([worker]);
+    await client.predict({
+      input: input(),
+      paths: keplerSource,
+      maxTime: SECONDS,
+      asRunsEnd: true,
+    });
+    client.dispose();
+    expect(worker.begun).toEqual([undefined, 2]);
   });
 
   it("hands on the track of a run still in the air", async () => {
