@@ -6,7 +6,9 @@ import {
   Button,
   Card,
   type CommandButtonHandle,
+  CommandedPaddle,
   HeldFigure,
+  heldMarking,
   heldWord,
   Inline,
   Stack,
@@ -30,6 +32,14 @@ const BADGE_MEANING = {
   waiting: "Switched on, but not generating science right now",
   stopped: "Switched off",
 } as const;
+
+function runMeaning(instrument: TitledInstrument): string | undefined {
+  if (instrument.running === undefined) return undefined;
+  if (!instrument.running) return BADGE_MEANING.stopped;
+  return instrument.producing === false
+    ? BADGE_MEANING.waiting
+    : BADGE_MEANING.running;
+}
 
 export interface ScienceExperimentRowProps {
   /** The instrument this row renders. */
@@ -126,6 +136,8 @@ export function ScienceExperimentRow({
           whileRunning: started,
         });
     };
+  const showsSwitch =
+    continuous && !instrument.inoperable && startCmd && stopCmd;
   const showsDeploy =
     !continuous &&
     !instrument.inoperable &&
@@ -140,42 +152,32 @@ export function ScienceExperimentRow({
   const pairStyle = showsDeploy && showsTransmit ? PAIRED_ACTION : undefined;
   const actions = (
     <Inline wrap style={ACTION_SLOT}>
-      {continuous &&
-        !instrument.inoperable &&
-        instrument.running === false &&
-        startCmd && (
-          <Button
-            command={startCmd.with(
-              { partId: instrument.partId, experimentId: instrument.expId },
-              {
-                label: `Start ${experimentName(instrument)}`,
-                onConfirmed: noteIfUnchanged(true),
-              },
-            )}
-            variant="ghost"
-            size="sm"
-          >
-            Start
-          </Button>
-        )}
-      {continuous &&
-        !instrument.inoperable &&
-        instrument.running === true &&
-        stopCmd && (
-          <Button
-            command={stopCmd.with(
-              { partId: instrument.partId, experimentId: instrument.expId },
-              {
-                label: `Stop ${experimentName(instrument)}`,
-                onConfirmed: noteIfUnchanged(false),
-              },
-            )}
-            variant="ghost"
-            size="sm"
-          >
-            Stop
-          </Button>
-        )}
+      {showsSwitch && (
+        <CommandedPaddle
+          on={startCmd.with(
+            { partId: instrument.partId, experimentId: instrument.expId },
+            {
+              label: `Start ${experimentName(instrument)}`,
+              onConfirmed: noteIfUnchanged(true),
+            },
+          )}
+          off={stopCmd.with(
+            { partId: instrument.partId, experimentId: instrument.expId },
+            {
+              label: `Stop ${experimentName(instrument)}`,
+              onConfirmed: noteIfUnchanged(false),
+            },
+          )}
+          state={instrument.running}
+          name={experimentOnPart(instrument)}
+          onWord="Running"
+          offWord="Stopped"
+          marking={heldMarking(heldGrade)}
+          tone={instrument.producing === false ? "warn" : "go"}
+          tip={runMeaning(instrument)}
+          aria-label={`Run ${experimentOnPart(instrument)}`}
+        />
+      )}
       {!continuous &&
         !instrument.inoperable &&
         (!instrument.deployed || instrument.rerunnable) &&
@@ -223,10 +225,15 @@ export function ScienceExperimentRow({
   // A held badge's hover names the grade, beside what the badge means.
   const said = (meaning: string): string =>
     heldGrade === undefined ? meaning : `${meaning}. ${heldWord(heldGrade)}`;
+  // Running or stopped is the switch's own lit side; waiting is more than the switch says.
+  const showsRunBadge =
+    continuous &&
+    typeof instrument.running === "boolean" &&
+    (!showsSwitch || (instrument.running && instrument.producing === false));
   // The row's badges carry its held state; a row that draws none carries it on its data line instead.
   const hasBadge =
     instrument.hasData ||
-    (continuous && typeof instrument.running === "boolean") ||
+    showsRunBadge ||
     (!continuous && instrument.deployed) ||
     instrument.inoperable;
   const badges = hasBadge ? (
@@ -238,14 +245,8 @@ export function ScienceExperimentRow({
           </Badge>
         </Tooltip>
       )}
-      {continuous && instrument.running === true && (
-        <Tooltip
-          text={said(
-            instrument.producing === false
-              ? BADGE_MEANING.waiting
-              : BADGE_MEANING.running,
-          )}
-        >
+      {showsRunBadge && instrument.running === true && (
+        <Tooltip text={said(runMeaning(instrument) ?? BADGE_MEANING.running)}>
           <Badge
             held={heldGrade}
             tone={instrument.producing === false ? "caution" : "go"}
@@ -254,7 +255,7 @@ export function ScienceExperimentRow({
           </Badge>
         </Tooltip>
       )}
-      {continuous && instrument.running === false && (
+      {showsRunBadge && instrument.running === false && (
         <Tooltip text={said(BADGE_MEANING.stopped)}>
           <Badge held={heldGrade}>STOPPED</Badge>
         </Tooltip>

@@ -7,7 +7,7 @@ import {
   type UseCommandResult,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { render, screen } from "@ksp-gonogo/sitrep-sdk/testing";
+import { render, screen, within } from "@ksp-gonogo/sitrep-sdk/testing";
 import type { CommandButtonHandle, CommandReplyLike } from "@ksp-gonogo/ui-kit";
 import {
   expectNoA11yViolations,
@@ -547,7 +547,16 @@ describe("ScienceExperimentRow: a continuous instrument", () => {
     });
   }
 
-  it("offers Start and not Deploy while stopped", () => {
+  /** The row's running or stopped switch, by its two sides. */
+  function runSwitch() {
+    const group = screen.getByRole("group", { name: /^Run / });
+    return {
+      running: within(group).getByRole("button", { name: "Running" }),
+      stopped: within(group).getByRole("button", { name: "Stopped" }),
+    };
+  }
+
+  it("lights Stopped, with no Deploy, while stopped", () => {
     renderRow(
       <ScienceExperimentRow
         instrument={continuous()}
@@ -556,13 +565,13 @@ describe("ScienceExperimentRow: a continuous instrument", () => {
         stopCmd={handle<RunReply>(() => Promise.resolve(CHANGED))}
       />,
     );
-    expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(runSwitch().stopped).toHaveAttribute("aria-pressed", "true");
+    expect(runSwitch().running).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("button", { name: "Deploy" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    expect(screen.getByText("STOPPED")).toBeInTheDocument();
+    expect(screen.queryByText("STOPPED")).toBeNull();
   });
 
-  it("offers Stop while running, with a RUNNING badge and no Deploy, Transmit or DEPLOYED", () => {
+  it("lights Running while running, with no Deploy, Transmit or DEPLOYED", () => {
     renderRow(
       <ScienceExperimentRow
         instrument={continuous({
@@ -576,9 +585,8 @@ describe("ScienceExperimentRow: a continuous instrument", () => {
         stopCmd={handle<RunReply>(() => Promise.resolve(CHANGED))}
       />,
     );
-    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
-    expect(screen.getByText("RUNNING")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    expect(runSwitch().running).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("RUNNING")).toBeNull();
     expect(screen.queryByRole("button", { name: "Deploy" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Transmit" })).toBeNull();
     expect(screen.queryByText("DEPLOYED")).toBeNull();
@@ -609,15 +617,21 @@ describe("ScienceExperimentRow: a continuous instrument", () => {
     expect(screen.queryByText("No electric charge")).toBeNull();
   });
 
-  it("offers neither Start nor Stop when the provider did not say whether it runs", () => {
+  it("lights neither side when the provider did not say whether it runs, and sends nothing", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn(() => Promise.resolve(CHANGED));
     renderRow(
       <ScienceExperimentRow
         instrument={continuous({ running: undefined, producing: undefined })}
-        startCmd={handle<RunReply>(() => Promise.resolve(CHANGED))}
-        stopCmd={handle<RunReply>(() => Promise.resolve(CHANGED))}
+        startCmd={handle<RunReply>(send)}
+        stopCmd={handle<RunReply>(send)}
       />,
     );
-    expect(screen.queryByRole("button")).toBeNull();
+    for (const side of Object.values(runSwitch())) {
+      expect(side).not.toHaveAttribute("aria-pressed");
+      await user.click(side);
+    }
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("dispatches start naming the part and the experiment, since a part can hold several", async () => {
@@ -627,9 +641,10 @@ describe("ScienceExperimentRow: a continuous instrument", () => {
       <ScienceExperimentRow
         instrument={continuous({ partId: "42" })}
         startCmd={handle<RunReply>(send)}
+        stopCmd={handle<RunReply>(send)}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Start" }));
+    await user.click(runSwitch().running);
     expect(send).toHaveBeenCalledWith(
       { partId: "42", experimentId: "seismicScan" },
       { label: "Start Seismic Scan" },
@@ -642,15 +657,17 @@ describe("ScienceExperimentRow: a continuous instrument", () => {
       <ScienceExperimentRow
         instrument={continuous()}
         startCmd={handle<RunReply>(() => Promise.resolve(UNCHANGED))}
+        stopCmd={handle<RunReply>(() => Promise.resolve(UNCHANGED))}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Start" }));
+    await user.click(runSwitch().running);
     // The reading catches up with the instrument, as the next sample would.
     rerender(
       <ul>
         <ScienceExperimentRow
           instrument={continuous({ running: true, producing: true })}
           startCmd={handle<RunReply>(() => Promise.resolve(UNCHANGED))}
+          stopCmd={handle<RunReply>(() => Promise.resolve(UNCHANGED))}
         />
       </ul>,
     );
@@ -685,6 +702,7 @@ describe("ScienceExperimentRow: a continuous instrument", () => {
           producing: false,
           runIssue: "No electric charge",
         })}
+        startCmd={handle<RunReply>(() => Promise.resolve(CHANGED))}
         stopCmd={handle<RunReply>(() => Promise.resolve(CHANGED))}
       />,
     );

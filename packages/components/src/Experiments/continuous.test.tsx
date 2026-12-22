@@ -1,5 +1,5 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
@@ -7,8 +7,8 @@ import { ExperimentsComponent } from "./index";
 
 /**
  * Continuous instruments and the lab's run state, off the real stream: a row
- * that runs over time offers Start or Stop in the card's control slot where a
- * one-shot one offers Deploy, and the lab card carries the same switch.
+ * that runs over time has a running or stopped switch in the card's control slot
+ * where a one-shot one offers Deploy, and the lab card carries the same switch.
  */
 const renderedTrees: Array<() => void> = [];
 
@@ -44,8 +44,16 @@ function mount() {
   return fixture;
 }
 
+/** Which side of a switch is lit: its word, or null when neither is. */
+function litSide(group: HTMLElement): string | null {
+  const lit = within(group)
+    .getAllByRole("button")
+    .find((side) => side.getAttribute("aria-pressed") === "true");
+  return lit?.getAttribute("aria-label") ?? null;
+}
+
 describe("Experiments: continuous instruments", () => {
-  it("offers Start, not Deploy, on a stopped continuous row and counts none as running", async () => {
+  it("lights Stopped, with no Deploy, on a stopped continuous row and counts none as running", async () => {
     const fixture = mount();
     act(() => {
       fixture.emit("science.experiments", []);
@@ -54,16 +62,15 @@ describe("Experiments: continuous instruments", () => {
       ]);
     });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument(),
+    expect(litSide(await screen.findByRole("group", { name: /^Run / }))).toBe(
+      "Stopped",
     );
     expect(screen.queryByRole("button", { name: "Deploy" })).toBeNull();
-    expect(screen.getByText("STOPPED")).toBeInTheDocument();
     expect(visibleText()).toContain("0 running");
     expect(visibleText()).not.toContain("deployed");
   });
 
-  it("offers Stop on a running row, shows the issue, and counts it as running", async () => {
+  it("lights Running on a running row, shows the issue, and counts it as running", async () => {
     const fixture = mount();
     act(() => {
       fixture.emit("science.experiments", []);
@@ -86,9 +93,8 @@ describe("Experiments: continuous instruments", () => {
       ]);
     });
 
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(2),
-    );
+    const switches = await screen.findAllByRole("group", { name: /^Run / });
+    expect(switches.map(litSide)).toEqual(["Running", "Running"]);
     expect(screen.getByText("No electric charge")).toBeInTheDocument();
     expect(visibleText()).toContain("2 running");
   });
@@ -117,7 +123,7 @@ describe("Experiments: continuous instruments", () => {
         screen.getByRole("button", { name: "Deploy" }),
       ).toBeInTheDocument(),
     );
-    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Run / })).toBeNull();
   });
 });
 
@@ -137,7 +143,7 @@ describe("Experiments: the lab's run state", () => {
     valueModel: "stock",
   };
 
-  it("offers Start research on a stopped lab, with a STOPPED badge", async () => {
+  it("lights Stopped on a lab whose research is off", async () => {
     const fixture = mount();
     act(() => {
       fixture.emit("science.experiments", []);
@@ -147,15 +153,12 @@ describe("Experiments: the lab's run state", () => {
       ]);
     });
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Start research" }),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.getAllByText("STOPPED").length).toBeGreaterThan(0);
+    expect(
+      litSide(await screen.findByRole("group", { name: /^Research on / })),
+    ).toBe("Stopped");
   });
 
-  it("offers Stop research on a running lab and says why it is idle", async () => {
+  it("lights Running on a running lab and says why it is idle", async () => {
     const fixture = mount();
     act(() => {
       fixture.emit("science.experiments", []);
@@ -170,15 +173,13 @@ describe("Experiments: the lab's run state", () => {
       ]);
     });
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Stop research" }),
-      ).toBeInTheDocument(),
-    );
+    expect(
+      litSide(await screen.findByRole("group", { name: /^Research on / })),
+    ).toBe("Running");
     expect(screen.getByText("Not enough power")).toBeInTheDocument();
   });
 
-  it("offers no switch when the provider could not read whether research is on", async () => {
+  it("lights neither side when the provider could not read whether research is on", async () => {
     const fixture = mount();
     act(() => {
       fixture.emit("science.experiments", []);
@@ -189,6 +190,9 @@ describe("Experiments: the lab's run state", () => {
     await waitFor(() =>
       expect(screen.getByText(LAB.partName)).toBeInTheDocument(),
     );
-    expect(screen.queryByRole("button", { name: /research/i })).toBeNull();
+    const research = screen.getByRole("group", { name: /^Research on / });
+    expect(litSide(research)).toBeNull();
+    for (const side of within(research).getAllByRole("button")) side.click();
+    expect(fixture.transport.sentCommands).toEqual([]);
   });
 });
