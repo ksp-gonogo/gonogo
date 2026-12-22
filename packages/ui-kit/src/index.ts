@@ -157,6 +157,7 @@ export {
   type CommandedPaddleFaceProps,
   type CommandedPaddleProps,
   type ControlCommandedPaddleProps,
+  type PairCommandedPaddleProps,
   type ValueCommandedPaddleProps,
 } from "./CommandButton/CommandedPaddle";
 export {

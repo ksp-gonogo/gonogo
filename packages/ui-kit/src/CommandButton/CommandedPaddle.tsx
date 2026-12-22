@@ -1,4 +1,4 @@
-import type { ValueCommand } from "@ksp-gonogo/sitrep-sdk";
+import { argsOf, type ValueCommand } from "@ksp-gonogo/sitrep-sdk";
 import { useRef, useState } from "react";
 import styled from "styled-components";
 import { commandEdgeLook } from "../ButtonBody";
@@ -21,15 +21,16 @@ type Side = "on" | "off";
 
 /**
  * Props for {@link CommandedPaddle}: the command each side sends, either as a
- * control and its two commands or as one command given `true` for on and
- * `false` for off, and what the switch is called. Useful for naming what a
+ * control and its two commands, as one command given `true` for on and `false`
+ * for off, or as a command for each side, and what the switch is called. Useful for naming what a
  * two-sided switch sends and what it is called. Taken by {@link CommandedPaddle}.
  *
  * @category CommandButton
  */
 export type CommandedPaddleProps =
   | ControlCommandedPaddleProps
-  | ValueCommandedPaddleProps;
+  | ValueCommandedPaddleProps
+  | PairCommandedPaddleProps;
 
 /**
  * The look and name of a {@link CommandedPaddle}, whichever way its commands
@@ -44,6 +45,13 @@ export interface CommandedPaddleFaceProps {
   offWord?: string;
   /** The fill while the "ON" side is lit. Defaults to `go`. */
   tone?: "go" | "nogo" | "warn";
+  /**
+   * Keeps both sides pressable while neither is lit. For a state that can be
+   * neither side, such as a script that does not set a device, or a switch
+   * whose "OFF" side must always be reachable. Defaults to false: while the
+   * state is unread, neither side can be pressed.
+   */
+  pressableUnlit?: boolean;
   /** What the control says on hover and keyboard focus. An outcome's own sentence replaces it while one stands. */
   tip?: string;
   /** The accessible name of the pair, such as "Toggle Lights". */
@@ -101,6 +109,33 @@ export interface ValueCommandedPaddleProps extends CommandedPaddleFaceProps {
   control?: undefined;
 }
 
+/**
+ * Props for a {@link CommandedPaddle} given a command for each side and the
+ * state they set between them, for a pair the game takes as two commands, such
+ * as starting and stopping a converter. Part of {@link CommandedPaddleProps}.
+ *
+ * @category CommandButton
+ */
+export interface PairCommandedPaddleProps
+  extends CommandedPaddleFaceProps,
+    Pick<
+      ValueCommandedPaddleProps,
+      "state" | "name" | "unavailable" | "advise" | "marking"
+    > {
+  /** The command the "ON" side sends, made with `with` on its own `useCommand` handle. */
+  // biome-ignore lint/suspicious/noExplicitAny: a command of any argument and reply types
+  on: BoundControlCommand<any, any>;
+  /** The command the "OFF" side sends, made with `with` on its own `useCommand` handle. */
+  // biome-ignore lint/suspicious/noExplicitAny: a command of any argument and reply types
+  off: BoundControlCommand<any, any>;
+  /** Which in-flight rows are this switch's. Defaults to those carrying either side's arguments, so one pair of handles can serve many switches. */
+  rows?: CommandToggle["rows"];
+  /** Not taken: this form is given `on` and `off`, never a `command`. */
+  command?: undefined;
+  /** Not taken: this form is given `on` and `off`, never a `control`. */
+  control?: undefined;
+}
+
 /** Why neither side can be pressed while the state has not been read. */
 const STATE_NOT_READ = "Its state has not been read yet";
 
@@ -112,7 +147,8 @@ const STATE_NOT_READ = "Its state has not been read yet";
  * the lit side carries the held or modelled mark, and the edge shows a refusal,
  * a missing reply, the game's refusal in advance, a risk, or a stream that is
  * down, as {@link ToggleButton} draws them. When the state has not been read,
- * neither side is lit and neither can be pressed. A press is never stopped by
+ * neither side is lit and neither can be pressed, unless `pressableUnlit` is
+ * set. A press is never stopped by
  * another one still in flight. Useful for a switch such as an action group,
  * where the operator should see both settings and the one not chosen. Used by
  * the Action Group widget, the Navball's SAS, RCS and precision switches, and
@@ -122,12 +158,36 @@ const STATE_NOT_READ = "Its state has not been read yet";
  */
 export function CommandedPaddle(props: CommandedPaddleProps) {
   if (props.command !== undefined) return <ValueCommandedPaddle {...props} />;
+  if (props.control === undefined) return <PairCommandedPaddle {...props} />;
   return <CommandedPaddleFace {...props} />;
 }
 
-/** A paddle given one command: it makes the control the face reads, and the "ON" and "OFF" commands from the command given `true` and `false`. */
-function ValueCommandedPaddle({
-  command,
+/** A paddle given one command: the "ON" and "OFF" commands are that command given `true` and `false`. */
+function ValueCommandedPaddle({ command, ...rest }: ValueCommandedPaddleProps) {
+  const bound = (value: boolean): BoundControlCommand => ({
+    kind: "bound",
+    handle: command.handle,
+    args: command.toArgs(value),
+    options: command.options,
+  });
+  return (
+    <PairCommandedPaddle
+      {...rest}
+      command={undefined}
+      rows={rest.rows ?? (() => true)}
+      on={bound(true)}
+      off={bound(false)}
+    />
+  );
+}
+
+const sameArgs = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** A paddle given a command for each side: it makes the control the face reads. */
+function PairCommandedPaddle({
+  on,
+  off,
   state,
   name,
   unavailable,
@@ -135,46 +195,62 @@ function ValueCommandedPaddle({
   marking,
   rows,
   ...face
-}: ValueCommandedPaddleProps) {
+}: PairCommandedPaddleProps) {
   const onWord = face.onWord ?? "ON";
   const offWord = face.offWord ?? "OFF";
-  const bound = (value: boolean): BoundControlCommand => ({
-    kind: "bound",
-    handle: command.handle,
-    args: command.toArgs(value),
-    options: command.options,
-  });
+  const isOn = (shown: ToggleState) =>
+    typeof shown === "number" ? shown > 0 : shown === true;
+  const isRead = state !== null && state !== undefined;
+  /*
+   * The control follows the command that would change the state: its gate is the
+   * one that can stop the switch, and a press in flight stays followed until
+   * the reading shows it landed. An unread state follows "OFF", so what gates
+   * turning on never stops turning off.
+   */
+  const next = isRead && !isOn(state) ? on : off;
+  const onArgs = argsOf(on);
+  const offArgs = argsOf(off);
   const control = useCommandControl({
-    command: bound(true),
+    command: next,
     toggle: {
       state,
       name,
       word: (shown) =>
         shown === null || shown === undefined
           ? ""
-          : (typeof shown === "number" ? shown > 0 : shown)
+          : isOn(shown)
             ? onWord
             : offWord,
       words: [onWord, offWord],
-      rows,
+      rows:
+        rows ??
+        ((row) =>
+          row.args !== undefined &&
+          (sameArgs(row.args, onArgs) || sameArgs(row.args, offArgs))),
       marking,
       unavailable,
-      // Nothing is sent while the state is unread: there is no opposite of it.
+      // Two commands may carry the same arguments, and then only the handle says which side a row on it is for.
+      modelled: (_shown, args) =>
+        sameArgs(onArgs, offArgs)
+          ? next === on
+          : sameArgs(args, onArgs)
+            ? true
+            : sameArgs(args, offArgs)
+              ? false
+              : undefined,
+      // Undefined says there is nothing to send, which is what dims an unread switch.
       args: (base) =>
         base === null || base === undefined
-          ? undefined
-          : command.toArgs(!(typeof base === "number" ? base > 0 : base)),
+          ? face.pressableUnlit
+            ? offArgs
+            : undefined
+          : isOn(base)
+            ? offArgs
+            : onArgs,
     },
     advise,
   });
-  return (
-    <CommandedPaddleFace
-      {...face}
-      control={control}
-      on={bound(true)}
-      off={bound(false)}
-    />
-  );
+  return <CommandedPaddleFace {...face} control={control} on={on} off={off} />;
 }
 
 function CommandedPaddleFace({
@@ -185,6 +261,7 @@ function CommandedPaddleFace({
   offWord = "OFF",
   tone = "go",
   tip,
+  pressableUnlit = false,
   "aria-label": ariaLabel,
 }: ControlCommandedPaddleProps) {
   const { toggleView, pressWith } = control;
@@ -207,7 +284,7 @@ function CommandedPaddleFace({
   if (!toggleView) return null;
   const face = toggleFaceState(control, tip);
   const unread = !known;
-  const cannotPress = face.cannotPress || unread;
+  const cannotPress = face.cannotPress || (unread && !pressableUnlit);
   const reason = face.cannotPressReason ?? (unread ? STATE_NOT_READ : null);
   const sent = toggleView.confirmation === "sent";
   const asked: Side | null =

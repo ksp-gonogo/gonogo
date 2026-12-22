@@ -1041,7 +1041,14 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
         : null,
     pressWith: (bound) => {
       if (streamDown) return;
-      askedRef.current = askedToggleValue(argsOf(bound));
+      const sendArgs = argsOf(bound);
+      const applied =
+        bound.handle === handle
+          ? toggle?.modelled?.(toggle.state, sendArgs)
+          : undefined;
+      askedRef.current =
+        askedToggleValue(sendArgs) ??
+        (typeof applied === "boolean" ? applied : undefined);
       askedFromRef.current = toggle?.state;
       dispatch(bound);
     },

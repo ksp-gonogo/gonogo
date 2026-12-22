@@ -11,7 +11,6 @@ import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import styled, { css } from "styled-components";
 import { Button } from "./Button";
 import { CommandedPaddle } from "./CommandButton/CommandedPaddle";
-import { useCommandControl } from "./CommandButton/commandControl";
 import { Dial } from "./Dial";
 import { fillFraction } from "./fillQuantity";
 import { HeldFigure } from "./HeldMark";
@@ -701,9 +700,7 @@ const TinyEssentials__RowFigure = styled.dd<{ $tone: Tone }>`
   color: ${({ $tone }) => TONE_TEXT[$tone]};
 `;
 
-const PADDLE_WORDS = ["ON", "OFF"] as const;
-
-/** A tiny control's paddle, with its own control over the paddle's commands, reading as its own the rows sent under the same `label`. */
+/** A tiny control's paddle, reading as its own the rows sent under the `label` of either side. */
 function EssentialPaddle({
   control,
   paddle,
@@ -711,29 +708,23 @@ function EssentialPaddle({
   control: TinyControl;
   paddle: TinyPaddle;
 }) {
-  const { label } = paddle.on.options;
-  const commandControl = useCommandControl({
-    command: paddle.on,
-    toggle: {
-      state: paddle.state,
-      name: control.title,
-      word: (shown) => (shown === true ? "ON" : "OFF"),
-      words: PADDLE_WORDS,
-      rows: (row) => label === undefined || row.label === label,
-      args: () => undefined,
-      unavailable: control.disabled ? (control.hint ?? control.title) : null,
-      marking:
-        control.held === undefined
-          ? null
-          : { kind: "held", caption: control.held },
-    },
-  });
+  const { on, off, state, pressableUnlit } = paddle;
+  const labels = [on.options.label, off.options.label];
   return (
     <TinyEssentials__Paddle>
       <CommandedPaddle
-        control={commandControl}
-        on={paddle.on}
-        off={paddle.off}
+        on={on}
+        off={off}
+        state={state}
+        name={control.title}
+        pressableUnlit={pressableUnlit}
+        rows={(row) => labels.includes(undefined) || labels.includes(row.label)}
+        unavailable={control.disabled ? (control.hint ?? control.title) : null}
+        marking={
+          control.held === undefined
+            ? null
+            : { kind: "held", caption: control.held }
+        }
         tip={control.hint ?? control.title}
         aria-label={control.title}
       />

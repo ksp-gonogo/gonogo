@@ -45493,6 +45493,10 @@
         "note": "TinyPaddle.on: the command the ON side sends"
       },
       {
+        "key": "sitrep-sdk . TinyPaddle#pressableUnlit?",
+        "note": "New: keeps both sides of a tiny paddle pressable while neither is lit"
+      },
+      {
         "key": "sitrep-sdk . TinyPaddle#state",
         "note": "TinyPaddle.state: the state the paddle lights, null until it is read"
       },
@@ -49259,6 +49263,10 @@
       {
         "key": "sitrep-sdk ./registry ~TinyPaddle#on",
         "note": "TinyPaddle.on: the command the ON side sends"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~TinyPaddle#pressableUnlit?",
+        "note": "New: keeps both sides of a tiny paddle pressable while neither is lit"
       },
       {
         "key": "sitrep-sdk ./registry ~TinyPaddle#state",
@@ -53673,6 +53681,10 @@
         "note": "the words, tone, tip and name a commanded paddle takes whichever way its commands are given"
       },
       {
+        "key": "ui-kit . CommandedPaddleFaceProps#pressableUnlit?",
+        "note": "New: keeps both sides of a commanded paddle pressable while neither is lit"
+      },
+      {
         "key": "ui-kit . CommandedPaddleFaceProps#tip?",
         "note": "the words, tone, tip and name a commanded paddle takes whichever way its commands are given"
       },
@@ -54079,6 +54091,30 @@
       {
         "key": "ui-kit . PaddleProps#value",
         "note": "the props a Paddle takes"
+      },
+      {
+        "key": "ui-kit . PairCommandedPaddleProps",
+        "note": "New: a commanded paddle whose two sides are two commands"
+      },
+      {
+        "key": "ui-kit . PairCommandedPaddleProps#command?",
+        "note": "Refuses the single-command form alongside the pair"
+      },
+      {
+        "key": "ui-kit . PairCommandedPaddleProps#control?",
+        "note": "Refuses the shared-control form alongside the pair"
+      },
+      {
+        "key": "ui-kit . PairCommandedPaddleProps#off",
+        "note": "The command the off side sends"
+      },
+      {
+        "key": "ui-kit . PairCommandedPaddleProps#on",
+        "note": "The command the on side sends"
+      },
+      {
+        "key": "ui-kit . PairCommandedPaddleProps#rows?",
+        "note": "Which of the commands' rows in flight belong to this paddle"
       },
       {
         "key": "ui-kit . PlanIcon",

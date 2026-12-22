@@ -352,8 +352,9 @@ export interface TinyControl {
  * on or off from the smallest tile, seeing both settings. The `paddle` of a
  * {@link TinyControl}.
  *
- * Give both commands the same `label`: where one command serves several
- * controls, the paddle reads only the presses sent under its own label.
+ * Where one command serves several controls, the paddle reads only the presses
+ * sent under the `label` of either of its commands, so no other control's
+ * command may carry that label.
  *
  * @category Registering
  */
@@ -362,8 +363,10 @@ export interface TinyPaddle {
   on: AnyBoundCommand;
   /** The command the "OFF" side sends, made with `with` on the same handle. */
   off: AnyBoundCommand;
-  /** The state as the vessel last reported it; null until it is read, which lights neither side and lets neither be pressed. */
+  /** The state as the vessel last reported it; null until it is read, which lights neither side and lets neither be pressed unless `pressableUnlit` is set. */
   state: boolean | null;
+  /** Keeps both sides pressable while neither is lit, for a switch whose "OFF" side must always be reachable. Defaults to false. */
+  pressableUnlit?: boolean;
 }
 
 /**

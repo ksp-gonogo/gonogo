@@ -23,6 +23,22 @@ import {
 
 const OK: CommandReplyLike = { success: true };
 
+/** A command that has reached the craft, with its reply on the way back. */
+function delivered(args: unknown): CommandButtonHandle["inFlight"][number] {
+  return {
+    id: "r1",
+    label: "Drill",
+    command: "drill.start",
+    direction: "command",
+    dispatchedAt: 0,
+    oneWaySeconds: 4,
+    reachEtaSeconds: 0,
+    replyEtaSeconds: 4,
+    predictedPhase: "awaiting-reply",
+    args,
+  };
+}
+
 /** The refusal shape `classifyCommandRejection` reads, structurally. */
 function refusalError(errorCode: number) {
   return Object.assign(new Error("refused"), { code: "E_REFUSED", errorCode });
@@ -323,5 +339,116 @@ describe("CommandedPaddle given one command and the state it sets", () => {
     expect(sideOn()).toHaveTextContent("SENT");
     expect(sideOff()).toHaveTextContent("OFF");
     await act(async () => {});
+  });
+});
+
+describe("CommandedPaddle given a command for each side", () => {
+  function Pair({
+    start,
+    stop,
+    running,
+    pressableUnlit,
+  }: {
+    start: CommandButtonHandle;
+    stop: CommandButtonHandle;
+    running: boolean | null;
+    pressableUnlit?: boolean;
+  }) {
+    return (
+      <CommandedPaddle
+        on={start.with({ partId: "7" }, { label: "Start drill" })}
+        off={stop.with({ partId: "7" }, { label: "Stop drill" })}
+        state={running}
+        name="Drill"
+        onWord="Running"
+        offWord="Stopped"
+        pressableUnlit={pressableUnlit}
+        aria-label="Drill"
+      />
+    );
+  }
+  const side = (name: string) => screen.getByRole("button", { name });
+
+  it("sends each side's own command", async () => {
+    const start = vi.fn(() => Promise.resolve(OK));
+    const stop = vi.fn(() => Promise.resolve(OK));
+    render(<Pair start={handle(start)} stop={handle(stop)} running={true} />);
+    expect(side("Running")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(side("Stopped"));
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    await userEvent.click(side("Running"));
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts SENT on the side pressed, lit or not", async () => {
+    const waiting = () => handle(() => new Promise(() => {}));
+    render(<Pair start={waiting()} stop={waiting()} running={true} />);
+    await userEvent.click(side("Running"));
+    expect(side("Running")).toHaveTextContent("SENT");
+    expect(side("Stopped")).not.toHaveTextContent("SENT");
+  });
+
+  it("shows the state a delivered command sets, though both carry the same arguments", () => {
+    const start = handle(() => Promise.resolve(OK), {
+      inFlight: [delivered({ partId: "7" })],
+    });
+    const stop = handle(() => Promise.resolve(OK));
+    render(<Pair start={start} stop={stop} running={false} />);
+    expect(
+      screen.getByRole("button", { name: /^Running, .*predicted/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("ignores another switch's command on the same handle", () => {
+    const start = handle(() => Promise.resolve(OK), {
+      inFlight: [delivered({ partId: "8" })],
+    });
+    render(
+      <Pair
+        start={start}
+        stop={handle(() => Promise.resolve(OK))}
+        running={false}
+      />,
+    );
+    expect(side("Stopped")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("edges the pair in warning after either command is refused", async () => {
+    const start = handle(() => Promise.reject(refusalError(2)));
+    render(
+      <Pair
+        start={start}
+        stop={handle(() => Promise.resolve(OK))}
+        running={false}
+      />,
+    );
+    await userEvent.click(side("Running"));
+    expect(screen.getByRole("group", { name: "Drill" })).toHaveAttribute(
+      "data-command-edge",
+      "warn",
+    );
+  });
+
+  it("stays unlit and unpressable while unread, unless told both sides stay pressable", async () => {
+    const start = vi.fn(() => Promise.resolve(OK));
+    const stop = vi.fn(() => Promise.resolve(OK));
+    const { rerender } = render(
+      <Pair start={handle(start)} stop={handle(stop)} running={null} />,
+    );
+    await userEvent.click(side("Stopped"));
+    expect(stop).not.toHaveBeenCalled();
+    rerender(
+      <Pair
+        start={handle(start)}
+        stop={handle(stop)}
+        running={null}
+        pressableUnlit
+      />,
+    );
+    expect(side("Running")).not.toHaveAttribute("aria-pressed");
+    expect(side("Stopped")).not.toHaveAttribute("aria-pressed");
+    await userEvent.click(side("Stopped"));
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 });
