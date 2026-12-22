@@ -162,27 +162,29 @@ function sameCurve(
   );
 }
 
+/** Whether this curve has nothing to ask, was refused by the provider, or is asked for. */
+type AskStanding = "nothing" | "refused" | "asked";
+
 /**
- * The mean anomaly the elements put the craft at when the bucket opens, to nine
- * figures. A coast re-anchored to a later epoch carries a different pair of
- * `meanAnomalyAtEpoch` and `epoch` for the same curve; this is the one number both
- * agree on.
+ * How the curve wanted stands against what was answered. A refusal is only for
+ * the curve it was given for, so this is the one thing the answer takes from
+ * where the orbit puts the craft.
  */
-function phaseAtBucketStart(
-  e: ReturnType<typeof buildElements>,
-  bucketUt: number,
-): string {
-  const sma = e.ecc > 1 ? Math.abs(e.sma) : e.sma;
-  const meanMotion = Math.sqrt(e.mu / (sma * sma * sma));
-  const advanced = e.meanAnomalyAtEpoch + meanMotion * (bucketUt - e.epoch);
-  const phase =
-    e.ecc > 1
-      ? advanced
-      : ((advanced % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-  return phase.toPrecision(9);
+function standingOf(
+  wanted: ArcAsk | null,
+  answered: AnsweredArc | null,
+): AskStanding {
+  if (wanted === null) return "nothing";
+  return answered?.kind === "declined" && answered.key === wanted.key
+    ? "refused"
+    : "asked";
 }
 
-/** Everything `orbitTrajectory` reads from the orbit, as one string, so an orbit rebuilt with the same content keys the same. */
+/**
+ * Everything the answer reads from the orbit, as one string, so an orbit rebuilt
+ * with the same content keys the same. Where the craft stands on the curve is
+ * not among it: the provider's points say that.
+ */
 function orbitKey(
   orbit: OrbitTrajectoryInput["orbit"],
   options: Pick<OrbitTrajectoryInput, "samples" | "readFrame"> | undefined,
@@ -199,7 +201,6 @@ function orbitKey(
     e.inc,
     e.lan,
     e.argPe,
-    phaseAtBucketStart(e, bucket * BUCKET_SEC),
     e.mu,
     h?.kind,
     until,
@@ -267,6 +268,7 @@ export function useOrbitTrajectory(
     key: string;
     facts: unknown;
     held: HeldAnswers;
+    standing: AskStanding;
     hasSource: boolean;
     ephemerisRevision: number;
     answer: OrbitTrajectory;
@@ -279,11 +281,13 @@ export function useOrbitTrajectory(
   if (ready) {
     const key = orbitKey(orbit, options, Math.floor(viewUt / BUCKET_SEC));
     const facts = options?.readFrame?.facts;
+    const standing = standingOf(wanted, answered);
     const cached = held.current;
     if (
       cached?.key === key &&
       cached.facts === facts &&
       cached.held === answers_ &&
+      cached.standing === standing &&
       cached.hasSource === (source !== undefined) &&
       cached.ephemerisRevision === ephemerisRevision
     ) {
@@ -302,7 +306,7 @@ export function useOrbitTrajectory(
           if (source === undefined) return noPathSource();
           if (answered === null) return waitingForPath();
           if (answered.kind === "declined") {
-            if (answered.key !== wanted.key) return waitingForPath();
+            if (standing !== "refused") return waitingForPath();
             const stillDrawn =
               prior !== null && answered.declined.resolvesByWaiting
                 ? arcHeldTo(prior, at, span)
@@ -322,6 +326,7 @@ export function useOrbitTrajectory(
         key,
         facts,
         held: answers_,
+        standing,
         hasSource: source !== undefined,
         ephemerisRevision,
         answer,

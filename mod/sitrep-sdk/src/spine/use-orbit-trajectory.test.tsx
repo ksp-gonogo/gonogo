@@ -107,6 +107,63 @@ describe("useOrbitTrajectory holding", () => {
     for (const a of held) expect(a).toBe(held[0]);
   });
 
+  it("holds across readings that keep the craft where the provider flies it, though the elements' own timing puts it elsewhere", async () => {
+    const meanMotion = Math.sqrt(KERBIN_MU / 850_000 ** 3);
+    /* A provider that has the craft round the same curve twice as fast as the elements alone would. */
+    const source: PathSource = {
+      paths: async (asks) =>
+        (
+          await pathSourceStandIn.paths(
+            asks.map((ask) => ({
+              ...ask,
+              fromUt: undefined,
+              toUt: ask.ut + 2 * (ask.toUt - ask.ut),
+            })),
+          )
+        )?.map((answer, i) =>
+          answer === undefined || answer.kind === "refused"
+            ? answer
+            : {
+                ...answer,
+                states: answer.states.map((s) => ({
+                  ...s,
+                  ut: asks[i].ut + (s.ut - asks[i].ut) / 2,
+                })),
+              },
+        ),
+      bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+    };
+    const answers: (OrbitTrajectory | null)[] = [];
+    const stream = setupStreamFixture({ pinnedUt: 100.1, paths: source });
+    function Probe({ readAt }: Readonly<{ readAt: number }>) {
+      answers.push(
+        useOrbitTrajectory({
+          ...orbit(),
+          epoch: readAt,
+          meanAnomalyAtEpoch: meanMotion * (100.1 + 2 * (readAt - 100.1)),
+        }),
+      );
+      return null;
+    }
+    const view = render(
+      <stream.Provider>
+        <Probe readAt={100.1} />
+      </stream.Provider>,
+    );
+    await act(async () => {});
+    const answered = answers.length - 1;
+    for (const at of [100.3, 100.5, 100.9]) {
+      view.rerender(
+        <stream.Provider>
+          <Probe readAt={at} />
+        </stream.Provider>,
+      );
+    }
+    const held = answers.slice(answered);
+    expect(held[0]?.shape).toBe("arc");
+    for (const a of held) expect(a).toBe(held[0]);
+  });
+
   it("answers afresh when the second turns over", async () => {
     const { answers, stream, rerender } = mount(100.1);
     await act(async () => {});

@@ -287,16 +287,6 @@
     {
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/use-orbit-trajectory.ts",
-      "symbol": "phaseAtBucketStart",
-      "kind": "reckoning",
-      "row": "H41",
-      "subtask": "none",
-      "note": "Tells whether two statements of one orbit are the same path, so the provider is not asked twice",
-      "pending": "shows no figure of its own; whether a cache key may step an anomaly awaits a ruling"
-    },
-    {
-      "detector": "R3",
-      "file": "mod/sitrep-sdk/src/spine/use-orbit-trajectory.ts",
       "symbol": "useOrbitTrajectory",
       "kind": "provider",
       "row": "H41",
