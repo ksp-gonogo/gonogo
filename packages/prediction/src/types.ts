@@ -195,6 +195,35 @@ export interface PartParachute {
 }
 
 /**
+ * A canopy whose drag is its own area's, whichever way the craft faces, where a
+ * stock parachute's is the drag cube its part has open. It opens part way first
+ * where the air lets it above `opensFullyBelow`, and straight to open below it.
+ */
+export interface PartCanopy {
+  dragCoefficient: number;
+  /** Its area part open, in m². */
+  partOpenArea: number;
+  /** Its area fully open, in m². */
+  openArea: number;
+  /** How long it takes to open part way, in seconds. */
+  partOpenSeconds: number;
+  /** How long it takes from part open to fully open, in seconds. */
+  openSeconds: number;
+  /** The lowest air pressure it opens in, in atmospheres. Absent for one that opens at a height instead. */
+  minPressure?: number;
+  /** The height above the ground it may open below, in metres, for one with no `minPressure`. */
+  opensBelow?: number;
+  /** The height above the ground it opens fully at, in metres. */
+  opensFullyBelow: number;
+  /** The height above the ground it is cut away at, in metres. Absent for one that is never cut. */
+  cutsBelow?: number;
+  /** How long it stays packed after it is armed, in seconds. */
+  delaySeconds?: number;
+  /** True for one that stays packed while the craft climbs. */
+  descendingOnly?: boolean;
+}
+
+/**
  * One part of the craft in the vehicle editor, with what the flight model
  * needs of it. Positions are in metres and masses in tonnes. `position` and
  * `rotation` place the part's frame in the craft's frame.
@@ -280,6 +309,8 @@ export interface CraftPart {
   /** True for a part that holds the craft on the pad until its stage fires. */
   launchClamp?: boolean;
   parachute?: PartParachute;
+  /** The part's canopies that drag by their own area, in place of `parachute`. */
+  canopies?: readonly PartCanopy[];
   wheel?: PartWheel;
   /**
    * The ids of the parts whose closed fairing or cargo bay keeps the air off

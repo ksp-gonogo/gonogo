@@ -56,6 +56,8 @@ export const atRest = (situation: unknown): boolean =>
 export type NoFlightPrediction =
   /** `vessel.parts` and `vessel.flightModel` list different parts, around a staging or a docking, so the next reading is awaited. */
   | "part-missing"
+  /** A parachute on the craft gave no figures to fly it by. */
+  | "part-unread"
   /** The body the craft is about is not among the bodies the game listed, or lacks a figure. */
   | "no-body"
   | "no-parts";
@@ -135,7 +137,7 @@ export function flightPredictionInput(
   const { orbit, parts, model, bodies } = readings;
   if (parts.parts.length === 0) return "no-parts";
   const craft = craftParts(parts.parts, model.parts);
-  if (craft === "part-missing") return craft;
+  if (typeof craft === "string") return craft;
 
   const system = systemOf(bodies, ut);
   const about = bodies.bodies.find((b) => b.index === orbit.referenceBodyIndex);

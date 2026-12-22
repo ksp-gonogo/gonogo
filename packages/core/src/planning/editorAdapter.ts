@@ -1,6 +1,7 @@
 import {
   type CraftPart,
   type DragCube,
+  type PartCanopy,
   type PartGimbal,
   type PartSolid,
   type PlanStep,
@@ -17,6 +18,7 @@ import {
 } from "@ksp-gonogo/prediction";
 import {
   type EditorAtmosphere,
+  type EditorCanopy,
   type EditorCraft,
   type EditorCurveKey,
   type EditorDragCube,
@@ -391,6 +393,8 @@ export type NoPrediction =
   | "gear-layout"
   /** A part on the craft has no flight-model figures. */
   | "part-missing"
+  /** A parachute on the craft gave no figures to fly it by. */
+  | "part-unread"
   /** The plan launches or takes off, and no part of the craft has an engine, so there is no thrust the model can fly it with. */
   | "no-thrust"
   | "no-parts"
@@ -421,7 +425,7 @@ export function predictionInput(
   if (hangar && length === undefined) return "runway";
   if (parts.parts.length === 0) return "no-parts";
   const out = craftParts(parts.parts, physics.parts, false);
-  if (out === "part-missing") return out;
+  if (typeof out === "string") return out;
   const inCraft = new Set(parts.parts.map((p) => p.id));
   const thrust = physics.parts.some(
     (p) => inCraft.has(p.id) && p.engines.length > 0,
@@ -625,7 +629,7 @@ export function craftParts(
   physics: readonly EditorPartPhysics[],
   /* False in the editor, where a part's temperature is not the one it leaves the pad with. */
   temperatures = true,
-): CraftPart[] | "part-missing" {
+): CraftPart[] | "part-missing" | "part-unread" {
   const byId = new Map(physics.map((p) => [p.id, p]));
   const out: CraftPart[] = [];
   for (const row of rows) {
@@ -642,6 +646,8 @@ export function craftParts(
     const wing = p.liftingSurface;
     const wheel = p.reactionWheel;
     const chute = p.parachute;
+    const canopies = p.canopies?.map(canopyOf);
+    if (!allRead(canopies)) return "part-unread";
     out.push({
       id: row.id,
       parentId: row.parentId ?? null,
@@ -801,6 +807,7 @@ export function craftParts(
               ...openingOf(chute.opening),
             }
           : undefined,
+      ...(canopies ? { canopies } : {}),
     });
   }
   return out;
@@ -816,6 +823,48 @@ function openingOf(
     curve: num(opening?.curve),
   };
   return known(figures) ? { opening: figures } : {};
+}
+
+const allRead = (
+  canopies: readonly (PartCanopy | undefined)[] | undefined,
+): canopies is readonly PartCanopy[] | undefined =>
+  !canopies?.includes(undefined);
+
+/** A canopy as the flight model reads it, or nothing when the game could not give its figures. */
+function canopyOf(c: EditorCanopy): PartCanopy | undefined {
+  const dragCoefficient = num(c.dragCoefficient);
+  const partOpenArea = num(c.partOpenArea);
+  const openArea = num(c.openArea);
+  const partOpenSeconds = num(c.partOpenSeconds);
+  const openSeconds = num(c.openSeconds);
+  const opensFullyBelow = num(c.deployAltitude);
+  const minPressure = num(c.minAirPressureToOpen);
+  const opensBelow = num(c.opensBelow);
+  const cutsBelow = num(c.cutAltitude);
+  const delaySeconds = num(c.delaySeconds);
+  if (
+    dragCoefficient === undefined ||
+    partOpenArea === undefined ||
+    openArea === undefined ||
+    partOpenSeconds === undefined ||
+    openSeconds === undefined ||
+    opensFullyBelow === undefined ||
+    delaySeconds === undefined ||
+    (minPressure === undefined && opensBelow === undefined)
+  )
+    return undefined;
+  return {
+    dragCoefficient,
+    partOpenArea,
+    openArea,
+    partOpenSeconds,
+    openSeconds,
+    ...(minPressure !== undefined ? { minPressure } : { opensBelow }),
+    opensFullyBelow,
+    ...(cutsBelow !== undefined ? { cutsBelow } : {}),
+    delaySeconds,
+    ...(c.descendingOnly ? { descendingOnly: true } : {}),
+  };
 }
 
 /**

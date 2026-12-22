@@ -153,6 +153,7 @@ import { passLine, passTimer } from "./passTimes";
 import {
   type LandingGround,
   type PlanningLanding,
+  parachuteCount,
   summariseLanding,
 } from "./planningLanding";
 import { type PlanningShare, planningFromWire } from "./planningShare";
@@ -3130,7 +3131,7 @@ function newRound(of: RoundOf) {
   ): (() => void) | undefined => {
     const flying = client;
     if (!flying) return undefined;
-    chuteCount = input.craft.parts.filter((p) => p.parachute).length;
+    chuteCount = parachuteCount(input.craft.parts);
     /* No body is placed until the provider has said where, so the sun and the contacts wait for its table. */
     system = undefined;
     orientationAsk?.stop.abort();

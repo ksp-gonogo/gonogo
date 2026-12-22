@@ -45,6 +45,79 @@ namespace Gonogo.KSP
             return canopies;
         }
 
+        /// <summary>
+        /// How each canopy the module carries is set up to open, keyed as
+        /// <c>EditorCanopy</c> is, or null when it is not a RealChute module. A
+        /// canopy with any figure that could not be read is listed with none, so
+        /// that no figure standing null for "never" can be one that was not read.
+        /// </summary>
+        /// <param name="module">The part module.</param>
+        /// <param name="onFailure">Told the name of each member that could not be read.</param>
+        public static List<object?>? Design(object? module, Action<string>? onFailure = null)
+        {
+            if (module?.GetType().Name != "RealChuteModule")
+            {
+                return null;
+            }
+            var canopies = new List<object?>();
+            var delay = Number(module, "timer", onFailure);
+            var descendingOnly = Flag(module, "mustGoDown", onFailure);
+            if (Member(module, "parachutes", onFailure) is IEnumerable parachutes)
+            {
+                foreach (var parachute in parachutes)
+                {
+                    canopies.Add(parachute == null ? Unread() : Design(parachute, delay, descendingOnly, onFailure));
+                }
+            }
+            if (canopies.Count == 0)
+            {
+                canopies.Add(Unread());
+            }
+            return canopies;
+        }
+
+        private static Dictionary<string, object?> Design(object parachute, double? delay, bool? descendingOnly, Action<string>? onFailure)
+        {
+            var material = Member(parachute, "mat", onFailure);
+            var byPressure = Flag(parachute, "minIsPressure", onFailure);
+            var opensAt = byPressure == null ? null : Number(parachute, byPressure.Value ? "minPressure" : "minDeployment", onFailure);
+            var cutsBelow = Number(parachute, "cutAlt", onFailure);
+            var canopy = new Dictionary<string, object?>
+            {
+                ["dragCoefficient"] = material == null ? null : Number(material, "DragCoefficient", onFailure),
+                ["partOpenArea"] = AreaOf(Number(parachute, "preDeployedDiameter", onFailure)),
+                ["openArea"] = AreaOf(Number(parachute, "deployedDiameter", onFailure)),
+                ["partOpenSeconds"] = Number(parachute, "preDeploymentSpeed", onFailure),
+                ["openSeconds"] = Number(parachute, "deploymentSpeed", onFailure),
+                ["deployAltitude"] = Number(parachute, "deploymentAlt", onFailure),
+                ["delaySeconds"] = delay,
+                ["descendingOnly"] = descendingOnly,
+            };
+            if (canopy.ContainsValue(null) || opensAt == null || cutsBelow == null)
+            {
+                return Unread();
+            }
+            canopy["minAirPressureToOpen"] = byPressure == true ? opensAt : null;
+            canopy["opensBelow"] = byPressure == false ? opensAt : null;
+            canopy["cutAltitude"] = cutsBelow > 0.0 ? cutsBelow : null;
+            return canopy;
+        }
+
+        private static Dictionary<string, object?> Unread() => new Dictionary<string, object?>
+        {
+            ["dragCoefficient"] = null,
+            ["partOpenArea"] = null,
+            ["openArea"] = null,
+            ["partOpenSeconds"] = null,
+            ["openSeconds"] = null,
+            ["minAirPressureToOpen"] = null,
+            ["opensBelow"] = null,
+            ["deployAltitude"] = null,
+            ["cutAltitude"] = null,
+            ["delaySeconds"] = null,
+            ["descendingOnly"] = null,
+        };
+
         /// <summary>The module drops <c>armed</c> as soon as any of its canopies may open, and stays <c>staged</c> while the others wait.</summary>
         private static bool? Waiting(bool? armed, bool? staged)
         {

@@ -920,6 +920,19 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     shockTemperatureMultiplier: "1",
     temperature: "K",
   },
+  "EditorCanopy": {
+    cutAltitude: "m",
+    delaySeconds: "s",
+    deployAltitude: "m",
+    descendingOnly: "flag",
+    dragCoefficient: "1",
+    minAirPressureToOpen: "ratio",
+    openArea: "m²",
+    openSeconds: "s",
+    opensBelow: "m",
+    partOpenArea: "m²",
+    partOpenSeconds: "s",
+  },
   "EditorCanopyOpening": {
     curve: "ratio",
     deploySeconds: "s",
@@ -3810,6 +3823,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     semiDeployed: "EditorDragCube",
   },
   "EditorPartPhysics": {
+    canopies: "EditorCanopy[]",
     colliders: "PartShapeMesh[]",
     dragCube: "EditorDragCube",
     engines: "EditorEngine[]",
