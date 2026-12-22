@@ -2,6 +2,7 @@ import { DashboardItemContext } from "@ksp-gonogo/core";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { fbwSide } from "../test/fbwSwitch";
 import { isDisabled } from "../test/isDisabled";
 import { openSections } from "../test/openSections";
 import { setupStreamFixture } from "../test/setupStreamFixture";
@@ -87,8 +88,13 @@ describe("Navball controls and how long the verdict is held", () => {
   it("stops ZERO, FULL, the fly-by-wire toggle and the throttle slider while the verdict is fresh", async () => {
     const user = userEvent.setup();
     const fixture = mountUncontrollable(1);
-    for (const name of [/^ZERO$/, /^FULL$/, /Arm FBW/]) {
-      const button = await screen.findByRole("button", { name });
+    const buttons = [
+      await screen.findByRole("button", { name: /^ZERO$/ }),
+      await screen.findByRole("button", { name: /^FULL$/ }),
+      await fbwSide("ARMED"),
+      await fbwSide("OFF"),
+    ];
+    for (const button of buttons) {
       await waitFor(() => expect(isDisabled(button)).toBe(true));
       await user.click(button);
     }

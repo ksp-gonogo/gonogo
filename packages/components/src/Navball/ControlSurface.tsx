@@ -18,6 +18,7 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { FBW_VIEW, FbwSwitch } from "./FbwSwitch";
 import { clamp } from "./input";
 import {
   modeShort,
@@ -56,26 +57,6 @@ interface ControlSurfaceProps {
   /** Called with whether any section is open, each time that changes. */
   onSectionsOpenChange?: (anyOpen: boolean) => void;
 }
-
-/** A press disarms whenever the craft may be holding the stick, so the one safe action is always a click away. */
-export const FBW_VIEW: Record<
-  FbwState,
-  { label: string; hint: string; press: "arm" | "disarm" }
-> = {
-  off: { label: "Arm FBW", hint: "Stick inputs off", press: "arm" },
-  arming: { label: "Arming FBW", hint: "Stick inputs off", press: "disarm" },
-  armed: { label: "FBW ARMED", hint: "Stick inputs live", press: "disarm" },
-  disarming: {
-    label: "Disarming FBW",
-    hint: "Stick inputs live",
-    press: "disarm",
-  },
-  unconfirmed: {
-    label: "FBW unconfirmed",
-    hint: "Stick inputs may be live",
-    press: "disarm",
-  },
-};
 
 /** Why a control of the surface may be refused while the vessel cannot be flown. */
 const NOT_CONTROLLABLE = "the vessel is not controllable";
@@ -266,18 +247,15 @@ export function ControlSurface({
       <div style={GROUP}>
         <div style={GROUP_LABEL}>Fly-by-wire</div>
         <div style={FBW_ROW}>
-          <Button
-            pressed={fbwState === "armed"}
-            command={
-              FBW_VIEW[fbwState].press === "arm"
-                ? armFbwCommand
-                : disarmFbwCommand
-            }
+          <FbwSwitch
+            fbwState={fbwState}
+            arm={armFbwCommand}
+            disarm={disarmFbwCommand}
             advise={disabled ? NOT_CONTROLLABLE : null}
-          >
-            {FBW_VIEW[fbwState].label}
-          </Button>
-          <span style={FBW_HINT}>{FBW_VIEW[fbwState].hint}</span>
+          />
+          {fbwState === "unconfirmed" && (
+            <span style={FBW_HINT}>{FBW_VIEW[fbwState].hint}</span>
+          )}
         </div>
         {showFbwDelayWarning && delaySeconds !== null && (
           <StatusIndicator tone="warn">

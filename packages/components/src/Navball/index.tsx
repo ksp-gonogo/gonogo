@@ -29,11 +29,12 @@ import { magnitudeOf } from "../shared/magnitude";
 import { AppliedInput } from "./AppliedInput";
 import { AttitudeIndicator } from "./AttitudeIndicator";
 import { AttitudeReadout } from "./AttitudeReadout";
-import { ControlSurface, FBW_VIEW } from "./ControlSurface";
+import { ControlSurface } from "./ControlSurface";
 import { ControlToggles } from "./ControlToggles";
 import { type NavballConfig, navballActions } from "./config";
 import { useAxisStreams, useThrottleCommand } from "./controlStreams";
 import { FbwBanner } from "./FbwBanner";
+import { FBW_VIEW, fbwMayBeLive } from "./FbwSwitch";
 import { NavballConfigForm } from "./NavballConfigForm";
 import read from "./navball.declarations.g";
 import { lastObserved, numericOrNull } from "./readings";
@@ -183,14 +184,8 @@ function useNavball({
     isControllable,
   );
   const identity = stillTrue(topics.useTelemetry("vessel.identity"), undefined);
-  const {
-    fbwState,
-    armFbw,
-    disarmFbw,
-    armFbwCommand,
-    disarmFbwCommand,
-    disarmFbwToggle,
-  } = useFlyByWire(identity?.vesselId, control?.flyByWire ?? undefined);
+  const { fbwState, armFbw, disarmFbw, armFbwCommand, disarmFbwCommand } =
+    useFlyByWire(identity?.vesselId, control?.flyByWire ?? undefined);
 
   // Trim has no readback to anchor a control stream, so it sends `setAxes` one field at a time, never clobbering a live axis.
   const trimCmd = useCommand("vessel.control.setAxes");
@@ -213,7 +208,7 @@ function useNavball({
   );
   const delayHigh =
     delaySeconds !== null && delaySeconds > FBW_DELAY_WARN_SECONDS;
-  const showFbwDelayWarning = fbwState !== "off" && delayHigh;
+  const showFbwDelayWarning = fbwMayBeLive(fbwState) && delayHigh;
 
   useNavballInputs({
     toggleControlMode: () =>
@@ -275,7 +270,6 @@ function useNavball({
     fbwState,
     armFbwCommand,
     disarmFbwCommand,
-    disarmFbwToggle,
     showFbwDelayWarning,
     delaySeconds,
     oneWayDelay,
@@ -295,7 +289,8 @@ function navballEssentials({
   roll,
   attitudeReading,
   fbwState,
-  disarmFbwToggle,
+  armFbwCommand,
+  disarmFbwCommand,
 }: Pick<
   ReturnType<typeof useNavball>,
   | "heading"
@@ -303,26 +298,32 @@ function navballEssentials({
   | "roll"
   | "attitudeReading"
   | "fbwState"
-  | "disarmFbwToggle"
+  | "armFbwCommand"
+  | "disarmFbwCommand"
 >): readonly TinyEssential[] {
   const degrees = (angle: number | null) =>
     angle === null ? null : readingOf(attitudeReading, () => value("°", angle));
   const fbw = FBW_VIEW[fbwState];
   return [
-    ...(fbwState === "off"
-      ? []
-      : [
+    ...(fbwMayBeLive(fbwState)
+      ? [
           {
             label: "FBW",
             control: {
-              label: fbw.label,
+              label: "FBW",
               active: fbwState === "armed",
-              title: "Disarm fly-by-wire",
-              hint: `${fbw.hint}. Press to disarm`,
-              command: disarmFbwToggle,
+              title: "Fly-by-wire",
+              hint: fbw.hint,
+              paddle: {
+                on: armFbwCommand,
+                off: disarmFbwCommand,
+                state: fbw.armed,
+                pressableUnlit: true,
+              },
             },
           },
-        ]),
+        ]
+      : []),
     { label: "HDG", value: degrees(heading), decimals: 0 },
     { label: "PCH", value: degrees(pitch), decimals: 0, signed: true },
     { label: "RLL", value: degrees(roll), decimals: 0, signed: true },
@@ -373,7 +374,6 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
     fbwState,
     armFbwCommand,
     disarmFbwCommand,
-    disarmFbwToggle,
     showFbwDelayWarning,
     delaySeconds,
     oneWayDelay,
@@ -451,7 +451,7 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
   const showDial = dialWanted && attitudeObserved;
   const showThrottleColumn = showDial && cols >= 5;
   // Armed with the control surface out of sight (control mode off, or a small tile), the override still says so and can be dropped.
-  const fbwOutsideSurface = fbwState !== "off" && !showControlSurface;
+  const fbwOutsideSurface = fbwMayBeLive(fbwState) && !showControlSurface;
   // Under the stacked readout's own floor the figures take one fixed-width line each. A column too narrow for three across stacks them, and five rows cannot hold that stack under the title.
   const compactReadout = rows < 5 || (rows < 6 && !readoutAcross);
 
@@ -526,6 +526,7 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
                 {fbwOutsideSurface && compactReadout && (
                   <FbwBanner
                     fbwState={fbwState}
+                    arm={armFbwCommand}
                     disarm={disarmFbwCommand}
                     compact
                   />
@@ -537,7 +538,11 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
         showControlRow || (fbwOutsideSurface && !compactReadout) ? (
           <Section key="controls" full>
             {fbwOutsideSurface && !compactReadout && (
-              <FbwBanner fbwState={fbwState} disarm={disarmFbwCommand} />
+              <FbwBanner
+                fbwState={fbwState}
+                arm={armFbwCommand}
+                disarm={disarmFbwCommand}
+              />
             )}
             {showControlRow && (
               <div ref={attachControlRow} style={CONTROL_ROW}>

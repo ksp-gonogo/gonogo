@@ -4,6 +4,7 @@ import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { litSide, paddleOf, pressSide } from "../test/actionGroupPaddle";
+import { fbwLit, fbwSide } from "../test/fbwSwitch";
 import { isDisabled } from "../test/isDisabled";
 import { openSections } from "../test/openSections";
 import {
@@ -259,15 +260,10 @@ describe("Navball control surface: what undefined means today", () => {
     mount("nb-undef-fbw-delay", { w: 10, h: 21, controlMode: true });
     openSections();
 
-    act(() => {
-      screen.getByRole("button", { name: "Arm FBW" }).click();
-    });
+    const arm = await fbwSide("ARMED");
+    act(() => arm.click());
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "FBW ARMED" }),
-      ).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(fbwLit()).toBe("ARMED"));
     // An unknown light-time renders as a negligible one.
     expect(visibleText()).not.toMatch(/high signal delay/i);
     expect(visibleText()).not.toContain("DELAY");
@@ -277,14 +273,9 @@ describe("Navball control surface: what undefined means today", () => {
     mount("nb-undef-fbw-delay-real", { w: 10, h: 21, controlMode: true });
     openSections();
 
-    act(() => {
-      screen.getByRole("button", { name: "Arm FBW" }).click();
-    });
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "FBW ARMED" }),
-      ).toBeInTheDocument(),
-    );
+    const arm = await fbwSide("ARMED");
+    act(() => arm.click());
+    await waitFor(() => expect(fbwLit()).toBe("ARMED"));
 
     act(() => {
       fixture.emit("comms.delay", { oneWaySeconds: 4 });

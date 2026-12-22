@@ -1,11 +1,13 @@
 import { clearActionHandlers, dispatchAction } from "@ksp-gonogo/core";
-import { act, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, waitFor } from "@ksp-gonogo/test-utils";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
+
 import {
   expectNoA11yViolations,
   renderWidget,
 } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { fbwLit, fbwSide } from "../test/fbwSwitch";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "./index";
 
@@ -83,22 +85,18 @@ describe("Navball tiny mode", () => {
     await waitFor(() => expect(handler).toHaveBeenCalled());
   });
 
-  it("draws an armed fly-by-wire with a disarm control, which the tiny form would otherwise hide", async () => {
+  it("draws an armed fly-by-wire with its switch, which the tiny form would otherwise hide", async () => {
     const { fixture } = mountTiny();
     fixture.transport.setCommandHandler(() => ({ success: true }));
     act(() => {
       fixture.emit("vessel.comms", { controlState: 4 });
     });
     await waitFor(() => expect(essentialTexts()).toHaveLength(3));
-    expect(
-      screen.queryByRole("button", { name: "Disarm fly-by-wire" }),
-    ).toBeNull();
+    expect(fbwLit()).toBeUndefined();
     act(() => {
       dispatchAction("nb-tiny", "arm-fbw", { kind: "button", value: true });
     });
-    const disarm = await screen.findByRole("button", {
-      name: "Disarm fly-by-wire",
-    });
-    expect(disarm).toHaveTextContent("FBW ARMED");
+    await waitFor(() => expect(fbwLit()).toBe("ARMED"));
+    expect(await fbwSide("OFF")).toHaveTextContent("OFF");
   });
 });

@@ -22,6 +22,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { litSide } from "../test/actionGroupPaddle";
+import { fbwSide } from "../test/fbwSwitch";
 import { isDisabled } from "../test/isDisabled";
 import { openSections } from "../test/openSections";
 import {
@@ -256,15 +257,18 @@ describe("NavballComponent", () => {
       "data-tooltip",
       "SAS mode: Prograde likely to be refused: the vessel is not controllable.",
     );
-    for (const name of [/^ZERO$/, /^FULL$/, /Arm FBW/]) {
+    for (const name of [/^ZERO$/, /^FULL$/]) {
       const button = screen.getByRole("button", { name });
       expect(isDisabled(button)).toBe(false);
       expect(button).toHaveAttribute("data-predicted", "at-risk");
     }
-    expect(screen.getByRole("slider", { name: "Throttle" })).toHaveAttribute(
-      "data-predicted",
-      "at-risk",
-    );
+    expect(isDisabled(await fbwSide("ARMED"))).toBe(false);
+    for (const group of [
+      screen.getByRole("slider", { name: "Throttle" }),
+      screen.getByRole("group", { name: "Fly-by-wire" }),
+    ]) {
+      expect(group).toHaveAttribute("data-predicted", "at-risk");
+    }
     await user.click(proButton);
     await waitFor(() =>
       expect(
@@ -282,7 +286,7 @@ describe("NavballComponent", () => {
       CONTROL_SIZE,
     );
     emitReads(fixture, { comms: { controlState: 4 } });
-    const armButton = await screen.findByRole("button", { name: /Arm FBW/ });
+    const armButton = await fbwSide("ARMED");
     await user.click(armButton);
     await waitFor(() => {
       const sent = fixture.transport.sentCommands.find(
@@ -364,7 +368,7 @@ describe("NavballComponent", () => {
       user: ReturnType<typeof userEvent.setup>,
       fixture: StreamFixture,
     ) {
-      const armButton = await screen.findByRole("button", { name: /Arm FBW/ });
+      const armButton = await fbwSide("ARMED");
       await user.click(armButton);
       await waitFor(() => {
         expect(
@@ -394,7 +398,7 @@ describe("NavballComponent", () => {
       const { fixture } = renderNavball({ controlMode: true }, CONTROL_SIZE);
       openSections();
       emitReads(fixture, { comms: { controlState: 4 }, delaySeconds: 2.5 });
-      await screen.findByRole("button", { name: /Arm FBW/ });
+      await fbwSide("ARMED");
       expect(screen.queryByText(/FBW.*DELAY/)).not.toBeInTheDocument();
       expect(findDelayStatus()).toBeUndefined();
     });

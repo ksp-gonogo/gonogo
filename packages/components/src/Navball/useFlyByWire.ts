@@ -2,21 +2,26 @@ import { useCommand } from "@ksp-gonogo/sitrep-client";
 import {
   type AnyBoundCommand,
   classifyCommandRejection,
-  type ValueCommand,
 } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useRef, useState } from "react";
 
 /**
  * Fly-by-wire as the craft last answered it, or the command still travelling.
  * `unconfirmed` is an arm or disarm that got no answer: the craft may be
- * holding the stick or may not.
+ * holding the stick or may not. `unread` is before the mod has said anything.
  */
-export type FbwState = "off" | "arming" | "armed" | "disarming" | "unconfirmed";
+export type FbwState =
+  | "unread"
+  | "off"
+  | "arming"
+  | "armed"
+  | "disarming"
+  | "unconfirmed";
 
 /** The mod drops an override it has not heard of for 5 s, so this is well inside it. */
 const FBW_LEASE_RENEWAL_MS = 1500;
 
-type Settled = "off" | "armed" | "unconfirmed";
+type Settled = "unread" | "off" | "armed" | "unconfirmed";
 
 /**
  * FBW's state is the outcome of the latest arm or disarm command until the mod
@@ -39,17 +44,15 @@ export function useFlyByWire(
   armFbwCommand: AnyBoundCommand;
   /** Disarms the override, for the control that shows what became of the press. */
   disarmFbwCommand: AnyBoundCommand;
-  /** Disarms the override from a toggle that is pressed while it is armed. */
-  disarmFbwToggle: ValueCommand<boolean, unknown, unknown>;
 } {
   const fbwCmd = useCommand("vessel.control.setFlyByWire");
   const holdCmd = useCommand("vessel.control.holdFlyByWire");
-  const [fbwState, setFbwState] = useState<FbwState>("off");
+  const [fbwState, setFbwState] = useState<FbwState>("unread");
   /** Only the page that armed the override renews it, never one that merely reads it back. */
   const [armedHere, setArmedHere] = useState(false);
-  const settled = useRef<Settled>("off");
+  const settled = useRef<Settled>("unread");
   const latest = useRef(0);
-  const stateRef = useRef<FbwState>("off");
+  const stateRef = useRef<FbwState>("unread");
   const travelling = useRef(false);
   useEffect(() => {
     stateRef.current = fbwState;
@@ -85,7 +88,7 @@ export function useFlyByWire(
 
   useEffect(() => {
     return () => {
-      if (stateRef.current === "off") return;
+      if (stateRef.current === "off" || stateRef.current === "unread") return;
       void fbwCmd.dangerouslySendWithoutInput(
         { enabled: false },
         { label: "Disarm FBW" },
@@ -138,10 +141,6 @@ export function useFlyByWire(
   });
   const armFbwCommand = fbwCmd.with({ enabled: true }, options(true));
   const disarmFbwCommand = fbwCmd.with({ enabled: false }, options(false));
-  const disarmFbwToggle = fbwCmd.toArgs(
-    (_pressed: boolean) => ({ enabled: false }),
-    options(false),
-  );
 
   return {
     fbwState,
@@ -149,6 +148,5 @@ export function useFlyByWire(
     disarmFbw: () => dispatch(false),
     armFbwCommand,
     disarmFbwCommand,
-    disarmFbwToggle,
   };
 }

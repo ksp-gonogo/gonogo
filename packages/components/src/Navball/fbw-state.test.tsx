@@ -6,6 +6,8 @@ import {
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { fbwLit, fbwSide } from "../test/fbwSwitch";
+import { isDisabled } from "../test/isDisabled";
 import {
   type StreamFixture,
   setupStreamFixture,
@@ -13,7 +15,7 @@ import {
 import { NavballComponent } from "./index";
 
 /**
- * The button reads the outcome of the latest arm or disarm: armed only once the
+ * The switch reads the outcome of the latest arm or disarm: armed only once the
  * craft has said yes, and never across a vessel switch, which the mod answers
  * by dropping the override. The mod's own `vessel.control.flyByWire` settles it
  * whenever no command is travelling, so a reload cannot show off while armed.
@@ -77,73 +79,115 @@ function press(instanceId: string, action: "arm-fbw" | "disarm-fbw") {
   });
 }
 
-const fbwButton = (name: string) => screen.findByRole("button", { name });
+/** Waits for the switch to light a side, or neither for null. */
+const fbwReads = (side: "ARMED" | "OFF" | null) =>
+  waitFor(() => expect(fbwLit()).toBe(side));
+
+const click = async (side: "ARMED" | "OFF") => {
+  const pressed = await fbwSide(side);
+  act(() => pressed.click());
+};
+
+/** Waits for the arm or disarm to be on its way, marked on the side it was sent for. */
+const fbwSending = async (side: "ARMED" | "OFF") => {
+  const pressed = await fbwSide(side);
+  await waitFor(() => expect(pressed).toHaveTextContent("SENT"));
+};
 
 describe("Navball's FBW state follows the command outcome", () => {
-  it("reads Arming while the arm travels and ARMED only once the craft confirms", async () => {
+  it("stays on OFF while the arm travels and reads ARMED only once the craft confirms", async () => {
     const fixture = mount("fbw-travel");
+    act(() => {
+      fixture.emit("vessel.control", { flyByWire: false });
+    });
     fixture.transport.holdCommands();
-    press("fbw-travel", "arm-fbw");
-    await fbwButton("Arming FBW");
-    expect(screen.queryByRole("button", { name: "FBW ARMED" })).toBeNull();
+    await click("ARMED");
+    await fbwSending("ARMED");
+    expect(fbwLit()).toBe("OFF");
 
     act(() => fixture.transport.answerHeldCommands());
-    await fbwButton("FBW ARMED");
+    await fbwReads("ARMED");
   });
 
-  it("returns to Arm FBW when the craft refuses the arm", async () => {
-    mount("fbw-refused", {
+  it("returns to OFF when the craft refuses the arm", async () => {
+    const fixture = mount("fbw-refused", {
       success: false,
       errorCode: 9,
       detail: "the vessel is not controllable",
+    });
+    act(() => {
+      fixture.emit("vessel.control", { flyByWire: false });
     });
     press("fbw-refused", "arm-fbw");
     await waitFor(() =>
       expect(document.body.textContent).toContain("Arm FBW refused"),
     );
-    await fbwButton("Arm FBW");
-    expect(screen.queryByRole("button", { name: "FBW ARMED" })).toBeNull();
+    await fbwReads("OFF");
   });
 
   it("ends disarmed when a disarm is pressed while the arm travels", async () => {
     const fixture = mount("fbw-latest");
     fixture.transport.holdCommands();
     press("fbw-latest", "arm-fbw");
-    press("fbw-latest", "disarm-fbw");
-    await fbwButton("Disarming FBW");
+    await click("OFF");
+    await fbwSending("OFF");
 
     act(() => fixture.transport.answerHeldCommands());
-    await fbwButton("Arm FBW");
+    await fbwReads("OFF");
   });
 
-  it("clears FBW ARMED on a vessel switch", async () => {
+  it("clears ARMED on a vessel switch", async () => {
     const fixture = mount("fbw-switch");
     identity(fixture, "craft-a");
     press("fbw-switch", "arm-fbw");
-    await fbwButton("FBW ARMED");
+    await fbwReads("ARMED");
 
     identity(fixture, "craft-b");
-    await fbwButton("Arm FBW");
+    await fbwReads("OFF");
   });
 
   it("stays armed when the same vessel's identity arrives again", async () => {
     const fixture = mount("fbw-same");
     identity(fixture, "craft-a");
     press("fbw-same", "arm-fbw");
-    await fbwButton("FBW ARMED");
+    await fbwReads("ARMED");
 
     identity(fixture, "craft-a");
     await act(async () => {});
-    expect(
-      screen.getByRole("button", { name: "FBW ARMED" }),
-    ).toBeInTheDocument();
+    expect(fbwLit()).toBe("ARMED");
   });
 
-  it("reads unconfirmed when the arm gets no answer", async () => {
+  it("lights neither side when the arm gets no answer, and can still be turned off", async () => {
     navball("fbw-lost");
     press("fbw-lost", "arm-fbw");
-    await fbwButton("FBW unconfirmed");
-    expect(screen.getByText("Stick inputs may be live")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Stick inputs may be live"),
+    ).toBeInTheDocument();
+    expect(fbwLit()).toBeNull();
+    expect(isDisabled(await fbwSide("OFF"))).toBe(false);
+  });
+
+  it("lights neither side before the mod has said anything, and turning it off still sends the disarm", async () => {
+    const fixture = mount("fbw-unread");
+    expect(fbwLit()).toBeNull();
+    expect(await fbwSide("OFF")).toBeEnabled();
+
+    const off = await fbwSide("OFF");
+    act(() => off.click());
+    await fbwReads("OFF");
+    expect(fixture.transport.sentCommands).toEqual([
+      expect.objectContaining({
+        command: "vessel.control.setFlyByWire",
+        args: { enabled: false },
+      }),
+    ]);
+  });
+
+  it("sends no disarm on unmount when nothing was ever read", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    navball("fbw-unread-unmount", fixture.Provider).unmount();
+    await act(async () => {});
+    expect(fixture.transport.sentCommands).toEqual([]);
   });
 
   it("reads ARMED on a fresh mount when the mod reports the override armed", async () => {
@@ -153,33 +197,34 @@ describe("Navball's FBW state follows the command outcome", () => {
       fixture.emit("vessel.comms", { controlState: 4 });
       fixture.emit("vessel.control", { flyByWire: true });
     });
-    await fbwButton("FBW ARMED");
+    await fbwReads("ARMED");
   });
 
   it("follows the mod when it drops an override the page armed", async () => {
     const fixture = mount("fbw-dropped");
     press("fbw-dropped", "arm-fbw");
-    await fbwButton("FBW ARMED");
+    await fbwReads("ARMED");
 
     act(() => {
       fixture.emit("vessel.control", { flyByWire: false });
     });
-    await fbwButton("Arm FBW");
+    await fbwReads("OFF");
   });
 
-  it("holds Arming while the arm travels, whatever the mod last reported", async () => {
+  it("holds OFF while the arm travels, whatever the mod last reported", async () => {
     const fixture = mount("fbw-travel-readback");
     act(() => {
       fixture.emit("vessel.control", { flyByWire: false });
     });
     fixture.transport.holdCommands();
-    press("fbw-travel-readback", "arm-fbw");
-    await fbwButton("Arming FBW");
+    await click("ARMED");
+    await fbwSending("ARMED");
 
     act(() => {
       fixture.emit("vessel.control", { flyByWire: true });
     });
-    await fbwButton("Arming FBW");
+    await act(async () => {});
+    expect(fbwLit()).toBe("OFF");
   });
 });
 
@@ -201,18 +246,14 @@ describe("Navball says fly-by-wire is armed when the control surface is out of s
     act(() => {
       fixture.emit("vessel.comms", { controlState: 4 });
     });
-    expect(screen.queryByRole("button", { name: "Disarm FBW" })).toBeNull();
+    expect(fbwLit()).toBeUndefined();
 
     press("fbw-banner", "arm-fbw");
-    const disarm = await screen.findByRole("button", { name: "Disarm FBW" });
-    await waitFor(() =>
-      expect(document.body.textContent).toContain("FBW ARMED"),
-    );
+    await fbwReads("ARMED");
 
-    act(() => disarm.click());
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Disarm FBW" })).toBeNull(),
-    );
+    const off = await fbwSide("OFF");
+    act(() => off.click());
+    await waitFor(() => expect(fbwLit()).toBeUndefined());
   });
 
   it("keeps the armed state and a disarm press on the smallest tile, beside the three figures", async () => {
@@ -230,17 +271,12 @@ describe("Navball says fly-by-wire is armed when the control surface is out of s
     });
 
     press("fbw-micro", "arm-fbw");
-    const armed = await screen.findByRole("button", {
-      name: /Disarm fly-by-wire/,
-    });
+    await fbwReads("ARMED");
     expect(screen.getByText("HDG")).toBeInTheDocument();
 
-    act(() => armed.click());
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: /Disarm fly-by-wire/ }),
-      ).toBeNull(),
-    );
+    const off = await fbwSide("OFF");
+    act(() => off.click());
+    await waitFor(() => expect(fbwLit()).toBeUndefined());
   });
 });
 
@@ -257,7 +293,7 @@ describe("Navball renews the mod's lease on the override it armed", () => {
       fixture.emit("vessel.comms", { controlState: 4 });
     });
     press("fbw-hold", "arm-fbw");
-    await fbwButton("FBW ARMED");
+    await fbwReads("ARMED");
 
     await waitFor(
       () => expect(seen).toContain("vessel.control.holdFlyByWire"),
@@ -265,7 +301,7 @@ describe("Navball renews the mod's lease on the override it armed", () => {
     );
 
     press("fbw-hold", "disarm-fbw");
-    await fbwButton("Arm FBW");
+    await fbwReads("OFF");
     const holds = seen.filter((c) => c === "vessel.control.holdFlyByWire");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 2000));

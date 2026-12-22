@@ -1,6 +1,7 @@
 import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
+import { fbwSide } from "../test/fbwSwitch";
 import { openSections } from "../test/openSections";
 import {
   type StreamFixture,
@@ -106,9 +107,8 @@ describe("Navball fly-by-wire delay warning", () => {
       fixture.emit("comms.delay", { oneWaySeconds: 1.6 });
       fixture.emit("vessel.control", { throttle: 0.4 });
     });
-    act(() => {
-      screen.getByRole("button", { name: "Arm FBW" }).click();
-    });
+    const arm = await fbwSide("ARMED");
+    act(() => arm.click());
     await waitFor(() =>
       expect(screen.getByText(/High signal delay/)).toBeInTheDocument(),
     );
