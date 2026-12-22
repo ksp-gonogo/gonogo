@@ -31,7 +31,7 @@ import type {
   PilotRun,
   PilotState,
 } from "../providers";
-import { groundRotationOf, solveSuicideBurn } from "../solveLanding";
+import { solveSuicideBurn } from "../solveLanding";
 import {
   arrivalMisses,
   type CoastReader,
@@ -2165,15 +2165,6 @@ class PlanRun implements PilotRun, HearsTouchdown {
       totalMass: s.mass,
       exhaustVelocity: s.exhaustVelocity,
       burnoutMass: s.burnoutMass,
-      ...(s.rotationPeriod === undefined
-        ? {}
-        : {
-            rotation: groundRotationOf(
-              s.rotationPeriod,
-              s.position,
-              s.surfaceVelocity,
-            ),
-          }),
     }).suicideBurnCountdown;
     const low = s.altitude < FINAL_STRETCH;
     const sinkRate = Math.max(1.5, s.altitude / 20);

@@ -21,7 +21,6 @@ import { useLandingModel } from "./useLandingModel";
 
 const MU = 6.5138398e10;
 const RADIUS = 200_000;
-const ROTATION_PERIOD = 138_984.376574476;
 const SMA = RADIUS + 6_000;
 const ECC = 9_000 / SMA;
 
@@ -84,8 +83,6 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
     const r = RADIUS + asl;
     const speed = Math.sqrt(MU * (2 / r - 1 / SMA));
     const across = Math.sqrt(MU * SMA * (1 - ECC * ECC)) / r;
-    const down = Math.sqrt(speed * speed - across * across);
-    const overGround = across - (2 * Math.PI * r) / ROTATION_PERIOD;
     const total = stages.reduce((sum, s) => sum + s.dvActual, 0);
     const eccentric = -Math.acos((1 - r / SMA) / ECC);
     stream.emit("trackingStation.bodies", {
@@ -95,7 +92,6 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
           index: 3,
           parentIndex: 0,
           radius: RADIUS,
-          rotationPeriod: ROTATION_PERIOD,
           atmosphere: null,
           orbit: null,
         },
@@ -129,8 +125,8 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
       longitude: 0,
       altitudeAsl: asl,
       altitudeTerrain: agl,
-      verticalSpeed: -down,
-      surfaceSpeed: Math.hypot(down, overGround),
+      verticalSpeed: -Math.sqrt(speed * speed - across * across),
+      surfaceSpeed: speed,
       orbitalSpeed: speed,
       atmDensity: 0,
     });
