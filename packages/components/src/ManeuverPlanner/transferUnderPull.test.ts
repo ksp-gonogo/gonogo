@@ -3,15 +3,16 @@ import type { CelestialBody, OrbitElements } from "@ksp-gonogo/sitrep-client";
 import { beforeAll, describe, expect, it } from "vitest";
 import { sub } from "../../../prediction/src/math";
 import { PullingBodies } from "../../../prediction/src/test/pullingBodies";
-import { stockSystem } from "../../../prediction/src/test/system";
+import { MINMUS, stockSystem } from "../../../prediction/src/test/system";
 import { planBodyTransferOn, stateOfCraft } from "./transferPlan";
 
 const NOW = 77_560;
-const MUN = 2;
-const MUN_RADIUS = 200_000;
+/* Each moon's index and radius, and the seconds before arriving that a craft is well on its way down to it. */
+const MUN = { index: 2, radius: 200_000, falling: 8_000 };
+const MINMUS_AIM = { index: 3, radius: MINMUS.radius, falling: 8_000 };
 const KERBIN_MU = 3.5316e12;
 
-const { bodies: stock } = stockSystem(NOW);
+const stock = [...stockSystem(NOW).bodies, MINMUS];
 const catalogue = stock.map(
   (b, index) =>
     ({
@@ -42,20 +43,23 @@ const PARKED: OrbitElements = {
   mu: KERBIN_MU,
 };
 
-describe("a planned transfer to the Mun where every body pulls on the craft", () => {
+describe("a planned transfer to a moon where every body pulls on the craft", () => {
   let bodies: PullingBodies;
   beforeAll(async () => {
-    bodies = await PullingBodies.from(NOW);
+    bodies = await PullingBodies.from(NOW, [MINMUS]);
   });
 
   it.each([
-    15_000, 100_000,
-  ])("is a burn that passes the Mun at the %d m asked for, and says when", async (asked) => {
+    ["the Mun", MUN, 15_000],
+    ["the Mun", MUN, 100_000],
+    ["Minmus", MINMUS_AIM, 10_000],
+    ["Minmus", MINMUS_AIM, 100_000],
+  ] as const)("is a burn that passes %s, %o, at the %d m asked for, and says when", async (_, moon, asked) => {
     const result = await planBodyTransferOn(
       {
         craft: PARKED,
         craftBody: catalogue[1],
-        target: catalogue[MUN],
+        target: catalogue[moon.index],
         bodies: catalogue,
         periapsisAltitude: asked,
         nowUt: NOW,
@@ -75,16 +79,15 @@ describe("a planned transfer to the Mun where every body pulls on the craft", ()
       { position: lit.pos, velocity: lit.vel },
       plan,
     );
-    /* Halfway there the craft is climbing from Kerbin and falling towards the Mun. */
-    const middle = burnUt + 12_000;
+    const middle = (plan.transfer?.arrivalUt ?? 0) - moon.falling;
     const there = bodies.carry({ pos: lit.pos, vel }, burnUt, middle);
-    const mun = bodies.place(MUN, middle);
+    const mun = bodies.place(moon.index, middle);
     const low = bodies.closest(
-      MUN,
+      moon.index,
       { pos: sub(there.pos, mun.pos), vel: sub(there.vel, mun.vel) },
       middle,
     );
-    expect(Math.abs(low.radius - MUN_RADIUS - asked)).toBeLessThan(500);
+    expect(Math.abs(low.radius - moon.radius - asked)).toBeLessThan(500);
     expect(
       Math.abs((plan.transfer?.periapsisAltitude ?? 0) - asked),
     ).toBeLessThan(500);

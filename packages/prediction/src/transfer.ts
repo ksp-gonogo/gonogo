@@ -313,7 +313,7 @@ const AIMED_AGAIN_WITHIN = 1e-6;
  * path has. `undefined` with no such state, or where that path does not meet
  * the target.
  */
-export async function aimedOnPath(
+async function aimedOnPath(
   system: Placed,
   from: string,
   s: State | undefined,

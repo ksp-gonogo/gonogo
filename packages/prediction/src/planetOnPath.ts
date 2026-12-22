@@ -39,8 +39,12 @@ export interface PlanetAim {
   mu: number;
   radius: number;
   soi: number;
-  /** The target about the body both planets orbit, at the arrival. The craft passes on the side facing that body. */
-  place: Vec3;
+  /**
+   * Where the target is about the body it orbits, at the arrival, for a craft
+   * that passes on the side facing that body. Absent for one that passes
+   * clockwise seen from the pole.
+   */
+  place?: Vec3;
   periapsisAltitude: number;
 }
 
@@ -73,8 +77,8 @@ type Arrival =
   | { kind: "wide"; miss: Vec3 };
 
 /**
- * The burn a search on analytic paths found to leave one planet for another,
- * aimed again on the path really flown, with the arrival that path has.
+ * The burn a search on analytic paths found to reach a planet or a moon, aimed
+ * again on the path really flown, with the arrival that path has.
  * `searched` is the craft where the search lit the burn and `lit` where it
  * really is at `burnUt`. `coast` reads the path from the body it leaves about
  * the target, and `near` one from the target about it. `undefined` where no
@@ -131,7 +135,11 @@ export async function aimedAcross(
         length(a.low.state.pos),
     );
     const wanted = scale(
-      normalize(across(scale(target.place, -1))),
+      normalize(
+        across(
+          target.place ? scale(target.place, -1) : cross([0, 0, 1], along),
+        ),
+      ),
       (goal * speedAtEnergy(energy, goal, target.mu)) / speed,
     );
     return { off: sub(across(pos), wanted), along };

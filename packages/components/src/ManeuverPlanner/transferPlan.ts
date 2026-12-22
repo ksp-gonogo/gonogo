@@ -19,7 +19,6 @@ import {
   type AnsweredState,
   aimedAcross,
   aimedHome,
-  aimedOnPath,
   askBodyTable,
   CraftPath,
   DEFAULT_LEAD_SECONDS,
@@ -254,7 +253,6 @@ export async function planBodyTransferOn(
     centre: CelestialBody,
     period: number,
     until: number,
-    over?: { from: number; answer: "accurate" },
   ): Promise<StateReader> => {
     const listed = listedOf(body, bodies);
     if (!listed) throw new Unanswered("A body figure has not arrived");
@@ -266,7 +264,6 @@ export async function planBodyTransferOn(
         from: start,
         to: until,
         period,
-        ...over,
       },
       listed,
       onAsk,
@@ -285,51 +282,46 @@ export async function planBodyTransferOn(
       at,
     );
   };
+  /* What a burn to the target is aimed at, and the readers of the paths to it and past it. */
+  const aimAt = (place?: StateLike["position"]) => {
+    const { gravParameter, radius, soi } = target;
+    if (gravParameter == null || radius == null || soi == null)
+      return undefined;
+    const across = { index: target.index, mu: gravParameter };
+    return {
+      aim: {
+        name: target.name ?? "",
+        mu: gravParameter,
+        radius,
+        soi,
+        place,
+        periapsisAltitude: ctx.periapsisAltitude,
+      },
+      coast: flownThrough(source, leaving, onAsk, across),
+      near: flownThrough(source, across, onAsk),
+    };
+  };
   /* The burn to a moon aimed again on the path the craft will fly, which is the search's own where the game flies conics. */
   const flownArrival = async (
     plan: BodyTransferPlan,
-    moonPeriod: number,
   ): Promise<BodyTransferPlan | "missed"> => {
-    const moon = target.name ?? "";
-    const home = craftBody.name ?? "";
     const lit = await flownTo(plan.burnUt);
     if (!lit) return plan;
-    const moonAt = await table(
-      target,
-      craftBody,
-      moonPeriod,
-      plan.arrivalUt + (plan.arrivalUt - plan.burnUt),
-      { from: plan.burnUt, answer: "accurate" },
-    );
-    const figures = new Map([
-      [
-        moon,
-        {
-          mu: target.gravParameter ?? 0,
-          radius: target.radius ?? 0,
-          soi: target.soi ?? undefined,
-        },
-      ],
-      [home, { mu: craft.mu, radius: craftBody.radius ?? 0, soi: undefined }],
-    ]);
-    const aimed = await aimedOnPath(
-      {
-        body: (name) => figures.get(name),
-        stateAbout: (_, at) => {
-          const s = moonAt(at);
-          return { pos: s.position, vel: s.velocity };
-        },
-      },
-      home,
-      lit,
-      plan,
-      moon,
-      ctx.periapsisAltitude,
-      flownThrough(source, leaving, onAsk),
-    );
-    return aimed?.plan ?? "missed";
+    const at = aimAt();
+    const aimed =
+      at &&
+      (await aimedAcross(
+        craftBody.name ?? "",
+        { position: lit.pos, velocity: lit.vel },
+        lit,
+        plan.burnUt,
+        plan,
+        at.aim,
+        at.coast,
+        at.near,
+      ));
+    return aimed ?? "missed";
   };
-
   /*
    * The burn to another planet aimed again the same way. Weeks parked put the
    * craft somewhere else on its orbit than the search had it, so the burn is
@@ -341,11 +333,11 @@ export async function planBodyTransferOn(
     place: StateLike["position"],
   ): Promise<BodyTransferPlan | "missed"> => {
     const home = craftBody.name ?? "";
-    const { gravParameter, radius, soi } = target;
+    const at = aimAt(place);
     const early = Math.max(start, plan.burnUt - period);
     const waiting = await flownTo(early);
     if (!waiting) return plan;
-    if (gravParameter == null || radius == null || soi == null) return "missed";
+    if (!at) return "missed";
     const parked = await flownThrough(source, leaving, onAsk)(
       home,
       waiting,
@@ -361,23 +353,15 @@ export async function planBodyTransferOn(
     )(plan.burnUt);
     const facing = whenFacing(searched.position, parked, plan.burnUt);
     const burnUt = facing < early ? facing + period : facing;
-    const across = { index: target.index, mu: gravParameter };
     const aimed = await aimedAcross(
       home,
       searched,
       parked(burnUt),
       burnUt,
       plan,
-      {
-        name: target.name ?? "",
-        mu: gravParameter,
-        radius,
-        soi,
-        place,
-        periapsisAltitude: ctx.periapsisAltitude,
-      },
-      flownThrough(source, leaving, onAsk, across),
-      flownThrough(source, across, onAsk),
+      at.aim,
+      at.coast,
+      at.near,
     );
     return aimed ?? "missed";
   };
@@ -416,7 +400,7 @@ export async function planBodyTransferOn(
         ),
       );
       if (!plan) return { kind: "none" };
-      const flown = await flownArrival(plan, moonPeriod);
+      const flown = await flownArrival(plan);
       if (flown === "missed") return { kind: "none" };
       plan = flown;
     }
