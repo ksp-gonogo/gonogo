@@ -111,6 +111,7 @@ export type {
   TrackingStationProjection,
   TrackingStationVesselStatusEntry,
   VesselSchematicPartActionEntry,
+  VesselSchematicPartActionSwitch,
   VesselSchematicPartMetaEntry,
   VesselSchematicPartMeterEntry,
 } from "./contribution-slots";

@@ -75,6 +75,7 @@ export function vesselSchematicSections({
   contributedActionCommand: (
     entry: VesselSchematicPartActionEntry,
     partTitle: string,
+    side?: "on" | "off",
   ) => AnyBoundCommand | null;
   partActionCommand: PartActionCommand;
   /** The handle `vessel.setPartField` is sent on. */

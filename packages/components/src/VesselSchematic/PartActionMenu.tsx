@@ -19,6 +19,13 @@ export interface TransferResourceOption {
 
 export const GAME_GREYS_THIS = "the game greys this action";
 
+/** The words on the two sides of a contributed switch. */
+export function switchWords(
+  sides: NonNullable<VesselSchematicPartActionEntry["switch"]>,
+): { on: string; off: string } {
+  return { on: sides.onWord ?? "ON", off: sides.offWord ?? "OFF" };
+}
+
 /** The mod command that fires one PAW button. Must match `PartActionCommandProvider.InvokePartActionCommand`, which `partActions.cs-sync.test.ts` reads out of the C# source. */
 export const INVOKE_PART_ACTION_COMMAND = "vessel.invokePartAction";
 
@@ -33,7 +40,7 @@ export function PartActionCount({
   contributed = NO_CONTRIBUTED,
 }: Readonly<{
   flightId: number;
-  /** Buttons contributed to `vessel-schematic.part-actions`, counted with the game's own. */
+  /** Buttons and switches contributed to `vessel-schematic.part-actions`, counted with the game's own. */
   contributed?: readonly VesselSchematicPartActionEntry[];
 }>) {
   const { actions, pending, unowned } = usePartActions(flightId);

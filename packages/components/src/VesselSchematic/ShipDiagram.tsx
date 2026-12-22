@@ -58,6 +58,7 @@ interface Props {
   contributedActionCommand?: (
     entry: VesselSchematicPartActionEntry,
     partTitle: string,
+    side?: "on" | "off",
   ) => AnyBoundCommand | null;
   /**
    * The command one PAW action on one part sends. The widget owns the
@@ -401,10 +402,11 @@ function ShipDiagramBody({
             contributed={
               partActions?.get(String(openPart.part.flightId)) ?? NO_ACTIONS
             }
-            contributedCommandFor={(entry) =>
+            contributedCommandFor={(entry, side) =>
               contributedActionCommand?.(
                 entry,
                 openPart.part.title || openPart.part.name,
+                side,
               ) ?? null
             }
             transferResources={transferResourcesOf?.(openPart.part)}

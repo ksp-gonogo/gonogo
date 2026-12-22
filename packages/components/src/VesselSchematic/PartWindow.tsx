@@ -12,6 +12,7 @@ import {
 import {
   Button,
   Cluster,
+  CommandedPaddle,
   DataLine,
   Disclosure,
   LiveRegion,
@@ -32,6 +33,7 @@ import {
   NEEDS_THE_GAME_SCREEN,
   OPENS_ON_GAME_SCREEN,
   sendsPress,
+  switchWords,
   type TransferResourceOption,
   withPanelMark,
 } from "./PartActionMenu";
@@ -76,6 +78,7 @@ export interface PartWindowProps {
   contributed?: readonly VesselSchematicPartActionEntry[];
   contributedCommandFor?: (
     entry: VesselSchematicPartActionEntry,
+    side?: "on" | "off",
   ) => AnyBoundCommand | null;
   transferResources?: readonly TransferResourceOption[];
   onPickTransfer?: (resource: string) => void;
@@ -297,16 +300,26 @@ export function PartWindow({
                 <Stack gap="related">
                   {shownButtons(actions ?? []).map(renderAction)}
                   {shownButtons(gameWindows).map(renderGameWindow)}
-                  {contributed.map((entry) => (
-                    <Button
-                      key={`contributed:${entry.name}`}
-                      command={contributedCommandFor?.(entry) ?? undefined}
-                      advise={entry.active ? undefined : GAME_GREYS_THIS}
-                      aria-label={`${entry.label} on ${partTitle}`}
-                    >
-                      {entry.label}
-                    </Button>
-                  ))}
+                  {contributed.map((entry) =>
+                    entry.switch ? (
+                      <ContributedSwitch
+                        key={`contributed:${entry.name}`}
+                        entry={entry}
+                        sides={entry.switch}
+                        partTitle={partTitle}
+                        commandFor={contributedCommandFor}
+                      />
+                    ) : (
+                      <Button
+                        key={`contributed:${entry.name}`}
+                        command={contributedCommandFor?.(entry) ?? undefined}
+                        advise={entry.active ? undefined : GAME_GREYS_THIS}
+                        aria-label={`${entry.label} on ${partTitle}`}
+                      >
+                        {entry.label}
+                      </Button>
+                    ),
+                  )}
                   {transferResources.map(({ resource, label }) => (
                     <Button
                       key={`transfer:${resource}`}
@@ -326,6 +339,39 @@ export function PartWindow({
         </div>
       </ScrollArea>
     </section>
+  );
+}
+
+/** A contributed control that sets a lasting state: its name, and the state's two sides. */
+function ContributedSwitch({
+  entry,
+  sides,
+  partTitle,
+  commandFor,
+}: Readonly<{
+  entry: VesselSchematicPartActionEntry;
+  sides: NonNullable<VesselSchematicPartActionEntry["switch"]>;
+  partTitle: string;
+  commandFor: PartWindowProps["contributedCommandFor"];
+}>) {
+  const on = commandFor?.(entry, "on");
+  const off = commandFor?.(entry, "off");
+  if (!on || !off) return null;
+  const words = switchWords(sides);
+  return (
+    <Cluster justify="between" align="center">
+      <Text size="sm">{entry.label}</Text>
+      <CommandedPaddle
+        on={on}
+        off={off}
+        state={sides.state}
+        name={entry.label}
+        onWord={words.on}
+        offWord={words.off}
+        advise={entry.active ? undefined : GAME_GREYS_THIS}
+        aria-label={`${entry.label} on ${partTitle}`}
+      />
+    </Cluster>
   );
 }
 

@@ -46,6 +46,42 @@ function contribute(active = true) {
   });
 }
 
+function contributeSwitch(state: boolean | null) {
+  registerContribution({
+    id: "part-action-contribution-test",
+    contributes: "vessel-schematic.part-actions",
+    compute: () => [
+      {
+        partId: PART_ID,
+        name: "experiment",
+        label: "Mystery Goo Observation",
+        active: true,
+        command: "science.experiment.start" as const,
+        args: { partId: PART_ID, experimentId: "mysteryGoo" },
+        switch: {
+          state,
+          off: {
+            command: "science.experiment.stop" as const,
+            args: { partId: PART_ID, experimentId: "mysteryGoo" },
+          },
+          onWord: "Running",
+          offWord: "Stopped",
+        },
+      },
+    ],
+  });
+}
+
+async function openSwitch() {
+  const group = await screen.findByRole("group", {
+    name: /^Mystery Goo Observation on /,
+  });
+  return {
+    running: within(group).getByRole("button", { name: "Running" }),
+    stopped: within(group).getByRole("button", { name: "Stopped" }),
+  };
+}
+
 async function renderDiagram() {
   const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
   render(
@@ -150,6 +186,51 @@ describe("VesselSchematic: contributed part actions", () => {
     });
     expect(item.getAttribute("aria-disabled")).toBeNull();
     expect(item.getAttribute("data-predicted")).toBe("at-risk");
+  });
+
+  it("draws a contributed switch lit on the side the part is in, each side sending its own command", async () => {
+    contributeSwitch(true);
+    const user = userEvent.setup();
+    const fixture = await renderDiagram();
+    await user.click(partElement());
+
+    const { running, stopped } = await openSwitch();
+    expect(running).toHaveAttribute("aria-pressed", "true");
+    expect(stopped).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(stopped);
+    expect(fixture.transport.sentCommands).toEqual([
+      expect.objectContaining({
+        command: "science.experiment.stop",
+        args: { partId: PART_ID, experimentId: "mysteryGoo" },
+      }),
+    ]);
+  });
+
+  it("turns a stopped contributed switch on with the entry's own command", async () => {
+    contributeSwitch(false);
+    const user = userEvent.setup();
+    const fixture = await renderDiagram();
+    await user.click(partElement());
+
+    await user.click((await openSwitch()).running);
+    expect(fixture.transport.sentCommands.map((c) => c.command)).toEqual([
+      "science.experiment.start",
+    ]);
+  });
+
+  it("lights neither side of a contributed switch whose state is unread, and sends nothing", async () => {
+    contributeSwitch(null);
+    const user = userEvent.setup();
+    const fixture = await renderDiagram();
+    await user.click(partElement());
+
+    const { running, stopped } = await openSwitch();
+    for (const side of [running, stopped]) {
+      expect(side).not.toHaveAttribute("aria-pressed");
+      await user.click(side);
+    }
+    expect(fixture.transport.sentCommands).toEqual([]);
   });
 
   it("counts a contributed button in the hover tooltip", async () => {

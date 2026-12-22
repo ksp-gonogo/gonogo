@@ -21,7 +21,7 @@ import "./balanceOverlay";
 import { magnitudeOf, magnitudeOr } from "../shared/magnitude";
 import { externalTempTint } from "./ambientTint";
 import { groupByPart } from "./groupByPart";
-import { INVOKE_PART_ACTION_COMMAND } from "./PartActionMenu";
+import { INVOKE_PART_ACTION_COMMAND, switchWords } from "./PartActionMenu";
 import { SET_PART_FIELD_COMMAND } from "./PartWindow";
 import { seatRadialParts } from "./radialSeat";
 import { StageColumn, showsStagesOnly } from "./StageColumn";
@@ -203,7 +203,14 @@ function VesselSchematicComponent({
     [actionContributions],
   );
   const contributedCommands = useMemo(
-    () => [...new Set(actionContributions.map((e) => e.command))].sort(),
+    () =>
+      [
+        ...new Set(
+          actionContributions.flatMap((e) =>
+            e.switch ? [e.command, e.switch.off.command] : [e.command],
+          ),
+        ),
+      ].sort(),
     [actionContributions],
   );
   // The latest handle for each command a contributed button can send, registered by its host below.
@@ -221,13 +228,25 @@ function VesselSchematicComponent({
     [],
   );
   const contributedActionCommand = useCallback(
-    (entry: VesselSchematicPartActionEntry, partTitle: string) =>
-      contributedHandles.current
-        .get(entry.command)
-        ?.with(
-          { ...entry.args },
-          { label: `${entry.label} on ${partTitle}` },
-        ) ?? null,
+    (
+      entry: VesselSchematicPartActionEntry,
+      partTitle: string,
+      side: "on" | "off" = "on",
+    ) => {
+      const { command, args } =
+        side === "off" && entry.switch ? entry.switch.off : entry;
+      const what = `${entry.label} on ${partTitle}`;
+      return (
+        contributedHandles.current.get(command)?.with(
+          { ...args },
+          {
+            label: entry.switch
+              ? `${what}: ${switchWords(entry.switch)[side]}`
+              : what,
+          },
+        ) ?? null
+      );
+    },
     [],
   );
 

@@ -88,7 +88,27 @@ export interface VesselSchematicPartMeterEntry {
 }
 
 /**
- * One button in a part's menu on the Vessel Schematic, contributed to
+ * The two sides of a contributed part action that sets a state rather than
+ * doing one thing, set as a {@link VesselSchematicPartActionEntry}'s `switch`.
+ * The entry's own `command` and `args` are the side that turns it on. Useful
+ * for showing the operator which state an experiment or a device on the part is
+ * in beside the control that changes it. Used by the Vessel Schematic.
+ *
+ * @category Widget slots
+ */
+export interface VesselSchematicPartActionSwitch {
+  /** The state as the vessel last reported it, true for on. Null until it is read, which lights neither side and lets neither be pressed. */
+  state: boolean | null;
+  /** The command that turns it off, and the arguments it is sent with. */
+  off: { command: CommandId; args: Readonly<Record<string, unknown>> };
+  /** The word on the on side, such as `"Running"`. Defaults to "ON". */
+  onWord?: string;
+  /** The word on the off side, such as `"Stopped"`. Defaults to "OFF". */
+  offWord?: string;
+}
+
+/**
+ * One button or switch in a part's menu on the Vessel Schematic, contributed to
  * `vessel-schematic.part-actions`.
  *
  * The Vessel Schematic lists each entry after the buttons the game's own part window
@@ -118,6 +138,8 @@ export interface VesselSchematicPartActionEntry {
   command: CommandId;
   /** The arguments `command` is sent with. */
   args: Readonly<Record<string, unknown>>;
+  /** Draws the entry as a two-sided switch in place of a button, for a control that sets a lasting state. `label` then names what is switched, such as `"Mystery Goo Observation"`, and `command` turns it on. */
+  switch?: VesselSchematicPartActionSwitch;
 }
 
 /**

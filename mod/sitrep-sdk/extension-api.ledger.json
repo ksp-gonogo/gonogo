@@ -45549,6 +45549,30 @@
         "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
       },
       {
+        "key": "sitrep-sdk . VesselSchematicPartActionEntry#switch?",
+        "note": "New: draws a contributed part action as a two-sided switch in place of a button"
+      },
+      {
+        "key": "sitrep-sdk . VesselSchematicPartActionSwitch",
+        "note": "New: the state, the off command and the words of a contributed part action drawn as a switch"
+      },
+      {
+        "key": "sitrep-sdk . VesselSchematicPartActionSwitch#off",
+        "note": "The command that turns it off, and its arguments"
+      },
+      {
+        "key": "sitrep-sdk . VesselSchematicPartActionSwitch#offWord?",
+        "note": "The word on the off side, \"OFF\" when absent"
+      },
+      {
+        "key": "sitrep-sdk . VesselSchematicPartActionSwitch#onWord?",
+        "note": "The word on the on side, \"ON\" when absent"
+      },
+      {
+        "key": "sitrep-sdk . VesselSchematicPartActionSwitch#state",
+        "note": "The state the switch lights, null until it is read"
+      },
+      {
         "key": "sitrep-sdk . WaitEnd",
         "note": "New: the end rule a mod registers for a Flight Plan step that holds the craft on its path"
       },
@@ -49333,6 +49357,30 @@
         "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
       },
       {
+        "key": "sitrep-sdk ./registry ~VesselSchematicPartActionEntry#switch?",
+        "note": "New: draws a contributed part action as a two-sided switch in place of a button"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~VesselSchematicPartActionSwitch",
+        "note": "New: the state, the off command and the words of a contributed part action drawn as a switch"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~VesselSchematicPartActionSwitch#off",
+        "note": "The command that turns it off, and its arguments"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~VesselSchematicPartActionSwitch#offWord?",
+        "note": "The word on the off side, \"OFF\" when absent"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~VesselSchematicPartActionSwitch#onWord?",
+        "note": "The word on the on side, \"ON\" when absent"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~VesselSchematicPartActionSwitch#state",
+        "note": "The state the switch lights, null until it is read"
+      },
+      {
         "key": "sitrep-sdk ./registry ~WaitEndDefinition",
         "note": "New: the registry copy of WaitEndDefinition"
       },
@@ -51873,6 +51921,30 @@
         "note": "New: three figures of a run's instant"
       },
       {
+        "key": "sitrep-sdk ./spine ~VesselSchematicPartActionEntry#switch?",
+        "note": "New: draws a contributed part action as a two-sided switch in place of a button"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~VesselSchematicPartActionSwitch",
+        "note": "New: the state, the off command and the words of a contributed part action drawn as a switch"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~VesselSchematicPartActionSwitch#off",
+        "note": "The command that turns it off, and its arguments"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~VesselSchematicPartActionSwitch#offWord?",
+        "note": "The word on the off side, \"OFF\" when absent"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~VesselSchematicPartActionSwitch#onWord?",
+        "note": "The word on the on side, \"ON\" when absent"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~VesselSchematicPartActionSwitch#state",
+        "note": "The state the switch lights, null until it is read"
+      },
+      {
         "key": "sitrep-sdk ./testing RelayedRun",
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
       },
@@ -53511,6 +53583,30 @@
       {
         "key": "sitrep-sdk ./testing ~VesselSchematicOverlayContext#project?",
         "note": "New: the overlay is given a function that places a point in the vessel's frame on the diagram, so a mark that is not a part can be drawn"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~VesselSchematicPartActionEntry#switch?",
+        "note": "New: draws a contributed part action as a two-sided switch in place of a button"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~VesselSchematicPartActionSwitch",
+        "note": "New: the state, the off command and the words of a contributed part action drawn as a switch"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~VesselSchematicPartActionSwitch#off",
+        "note": "The command that turns it off, and its arguments"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~VesselSchematicPartActionSwitch#offWord?",
+        "note": "The word on the off side, \"OFF\" when absent"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~VesselSchematicPartActionSwitch#onWord?",
+        "note": "The word on the on side, \"ON\" when absent"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~VesselSchematicPartActionSwitch#state",
+        "note": "The state the switch lights, null until it is read"
       },
       {
         "key": "sitrep-sdk ./testing ~WaitEndDefinition",
