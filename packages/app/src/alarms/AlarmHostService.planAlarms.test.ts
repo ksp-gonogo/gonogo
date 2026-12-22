@@ -148,15 +148,57 @@ describe("the alarms a plan's Action group steps arm", () => {
       save: "Apollo",
       vessel: "vessel:craft-1",
       plan: "p1",
-      revision: 1,
     });
     const ids = s.plannedAlarms().map((x) => x.id);
     expect(first.steps.map((x: { id: string }) => x.id)).toEqual(ids);
     expect(first.steps[0].endedAtUt).toBeNull();
     s.syncPlanAlarms(scope("craft-1"), [want("a", 60_000)]);
     expect(upload).toHaveBeenCalledTimes(2);
-    expect(upload.mock.calls[1][0]).toMatchObject({ revision: 2 });
+    expect(upload.mock.calls[1][0].revision).toBeGreaterThan(first.revision);
     expect(upload.mock.calls[1][0].steps).toHaveLength(1);
+  });
+
+  it("counts an upload above every one sent before the page was reloaded, so the craft takes it", () => {
+    const upload = vi.fn();
+    vi.spyOn(ScetAlarmBridge.prototype, "upload").mockImplementation(upload);
+    const storage = memoryStorage();
+    const load = () => {
+      service?.dispose();
+      service = new AlarmHostService(noPeers, {
+        storage,
+        tickIntervalMs: 3_600_000,
+      });
+      return service;
+    };
+    const before = load();
+    for (const limit of [50_000, 55_000, 60_000])
+      before.syncPlanAlarms(scope("craft-1"), [want("a", limit)]);
+    load().syncPlanAlarms(scope("craft-1"), [want("a", 70_000)]);
+    const revisions = upload.mock.calls.map(([args]) => args.revision);
+    expect(revisions).toHaveLength(4);
+    expect(revisions[3]).toBeGreaterThan(revisions[2]);
+  });
+
+  it("counts an upload above those another host sent earlier", () => {
+    const upload = vi.fn();
+    vi.spyOn(ScetAlarmBridge.prototype, "upload").mockImplementation(upload);
+    const host = (nowMs: number) => {
+      service?.dispose();
+      service = new AlarmHostService(noPeers, {
+        storage: memoryStorage(),
+        tickIntervalMs: 3_600_000,
+        nowMs: () => nowMs,
+      });
+      return service;
+    };
+    const first = host(Date.UTC(2027, 0, 1, 12, 0));
+    for (const limit of [50_000, 55_000, 60_000])
+      first.syncPlanAlarms(scope("craft-1"), [want("a", limit)]);
+    host(Date.UTC(2027, 0, 1, 12, 5)).syncPlanAlarms(scope("craft-1"), [
+      want("a", 70_000),
+    ]);
+    const revisions = upload.mock.calls.map(([args]) => args.revision);
+    expect(revisions[3]).toBeGreaterThan(revisions[2]);
   });
 
   it("sends a step that has fired with the instant it fired at, so the craft does not arm it again", () => {

@@ -89,6 +89,10 @@ const WARP_MARGIN_STORAGE_KEY = "gonogo.alarms.warpSafetyMargin";
 const SCET_ARMED_STORAGE_KEY = "gonogo.alarms.scetArmed";
 const ACKNOWLEDGED_STORAGE_KEY = "gonogo.alarms.acknowledged";
 const REMOVED_STORAGE_KEY = "gonogo.alarms.removed";
+const PLAN_REVISION_STORAGE_KEY = "gonogo.alarms.planRevision";
+
+/** The start of 2025 in Unix time, which plan revisions count seconds from so that they fit the contract's 32-bit count. */
+const REVISION_EPOCH_MS = Date.UTC(2025, 0, 1);
 
 type SnapshotListener = (snapshot: AlarmSnapshot) => void;
 type FireListener = (alarm: Alarm) => void;
@@ -308,6 +312,12 @@ export class AlarmHostService {
     this.removedStore = new LocalStorageStore<Alarm[]>({
       key: REMOVED_STORAGE_KEY,
       defaults: [],
+      storage: this.storage,
+    });
+
+    this.uploadRevision = new LocalStorageStore<number>({
+      key: PLAN_REVISION_STORAGE_KEY,
+      defaults: 0,
       storage: this.storage,
     });
 
@@ -678,8 +688,24 @@ export class AlarmHostService {
   /** What the last upload of each craft's plan said, by `save/vessel/plan/apply`, so an unchanged plan is not sent again. */
   private readonly uploads = new Map<string, string>();
 
-  /** The revision of the last upload sent, whichever plan it was of. The craft drops an upload older than one it has taken. */
-  private uploadRevision = 0;
+  /** The revision of the last upload sent, whichever plan it was of, kept across a reload. */
+  private readonly uploadRevision: LocalStorageStore<number>;
+
+  /**
+   * A revision above every one the craft can have taken, since it drops an
+   * upload older than the last. The count kept here passes this page's own
+   * uploads, however quickly they follow each other, and the clock passes those
+   * of another browser that hosted before.
+   */
+  private nextRevision(): number {
+    const kept = this.uploadRevision.get();
+    const next = Math.max(
+      (Number.isSafeInteger(kept) ? kept : 0) + 1,
+      Math.floor((this.opts.nowMs() - REVISION_EPOCH_MS) / 1000),
+    );
+    this.uploadRevision.set(next);
+    return next;
+  }
 
   /**
    * Sends the craft the plan as one upload: every step in `wanted`, in order,
@@ -715,12 +741,11 @@ export class AlarmHostService {
     const sent = JSON.stringify(steps);
     if (this.uploads.get(key) === sent) return;
     this.uploads.set(key, sent);
-    this.uploadRevision += 1;
     this.scetBridge.upload({
       save: scope.save,
       vessel: `vessel:${scope.vessel}`,
       plan: scope.plan,
-      revision: this.uploadRevision,
+      revision: this.nextRevision(),
       steps,
     });
   }
