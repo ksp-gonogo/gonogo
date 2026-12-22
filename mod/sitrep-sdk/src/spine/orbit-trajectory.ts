@@ -333,13 +333,15 @@ const FRAME_UNAVAILABLE: ReckoningDecline = {
 /**
  * The trajectory the propagation provider vouches for, in a form that can be
  * drawn. Useful for choosing between drawing a conic, drawing a sampled arc and
- * telling the operator nothing can be drawn. Called by {@link useOrbitTrajectory}.
+ * telling the operator nothing can be drawn.
  *
  * The window put to `canPropagate` is the view instant on both ends, matching
  * the gate's other callers. The horizon is an absolute UT bound, so the check is
  * whether these elements can answer for the view instant. `elements.epoch` is the
  * mean-anomaly reference and is never when the sample was taken, so it is not
  * used to build the window.
+ *
+ * @hidden
  *
  * @deprecated Samples the arc by moving the orbit in the browser rather than
  * asking the propagation provider. Use {@link useOrbitTrajectory}, whose arc is
@@ -373,10 +375,10 @@ export type SystemInstantLookup = (
 ) => SystemInstant;
 
 /**
- * {@link orbitTrajectory} with the arc and the bodies' places supplied by the
- * caller, so neither is worked out here. Useful for deciding how a trajectory
- * may be drawn from the propagation provider's answers. Used by
- * {@link useOrbitTrajectory}.
+ * How an orbit may be drawn at `input.viewUt`: a conic, a sampled arc or a
+ * refusal, with the arc and the bodies' places supplied by the caller. Useful
+ * for deciding how a trajectory may be drawn from the propagation provider's
+ * answers. Used by {@link useOrbitTrajectory}.
  *
  * @category Frames of reference
  */
@@ -890,7 +892,7 @@ export function openOrbitArc(
  * A catalogue body's orbit about `parent` as an `OrbitTrajectoryInput` `orbit`,
  * carrying the horizon its own provider stated. Useful for drawing a moon or
  * planet's path with the same trajectory code as the vessel's. Used by
- * {@link bodyOrbitCurve}. The result is null for a body with no orbit about
+ * {@link bodyOrbitCurveFrom}. The result is null for a body with no orbit about
  * anything: the root star, or one for which the catalogue has not filled the
  * size, shape or any of the three orientation angles.
  *
@@ -941,6 +943,8 @@ export function bodyOrbitInput(
  * @deprecated Samples an arc by moving the body's orbit in the browser rather
  * than asking the propagation provider. Use `bodyOrbitCurveFrom` with
  * `BODY_EPHEMERIS`.
+ *
+ * @hidden
  *
  * @category Frames of reference
  */

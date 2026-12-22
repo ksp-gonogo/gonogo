@@ -95,7 +95,7 @@ export function soiCrossingKind(
  * A patch as the chain samples it: its conic, its window, the body it is around
  * and how the craft enters it. An `OrbitPatch` off the wire is one. Useful for
  * passing the patches of a vessel's orbit, as read from its orbit Topic, to be
- * sampled for drawing. Used by {@link patchChain} and {@link usePatchChain}.
+ * sampled for drawing. Used by {@link usePatchChain}.
  *
  * @category Orbits and trajectories
  */
@@ -156,9 +156,11 @@ export interface PatchChain {
 }
 
 /**
- * What {@link patchChain} samples. Useful for handing a vessel's published
- * patches to {@link patchChain} to be sampled for drawing. Used by {@link
- * usePatchChain}.
+ * A vessel's published patches, the body they are drawn about and the instant
+ * asked about. Useful for having those patches sampled for drawing with no
+ * React tree.
+ *
+ * @hidden
  *
  * @category Orbits and trajectories
  */
@@ -263,6 +265,8 @@ function frameOffset(
  *
  * @category Orbits and trajectories
  *
+ * @hidden
+ *
  * @deprecated Samples each patch by moving its orbit in the browser rather
  * than asking the propagation provider. Use {@link usePatchChain}, whose arcs
  * are the provider's.
@@ -291,9 +295,10 @@ export type PatchArcLookup = (
 ) => readonly { ut: number; state: { x: number; y: number; z: number } }[];
 
 /**
- * {@link patchChain} with each patch's states supplied by the caller, so none
- * is worked out here. Useful for drawing a chain from the propagation
- * provider's paths. Used by {@link usePatchChain}.
+ * A chain of patches as arcs about one body, with the instants the craft crosses
+ * between bodies, from states the caller supplies for each patch. Useful for
+ * drawing a chain from the propagation provider's paths. Used by
+ * {@link usePatchChain}.
  *
  * @category Orbits and trajectories
  */
