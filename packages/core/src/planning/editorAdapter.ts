@@ -633,6 +633,15 @@ export function craftParts(
         : {}),
       dragCube: p.dragCube ? cube(p.dragCube) : undefined,
       ...(p.colliders ? { colliders: partSolids(p.colliders) } : {}),
+      ...(p.shieldedBy ? { shieldedBy: p.shieldedBy } : {}),
+      ...(num(p.fairingPanels?.mass) !== undefined
+        ? {
+            fairingPanels: {
+              mass: num(p.fairingPanels?.mass) ?? 0,
+              jettisonedByStage: p.fairingPanels?.jettisonedByStage ?? false,
+            },
+          }
+        : {}),
       ...thermalOf(row, p, temperatures),
       ...(num(p.crashTolerance) !== undefined
         ? { crashTolerance: num(p.crashTolerance) }

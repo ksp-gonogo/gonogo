@@ -19669,6 +19669,25 @@ components:
             How fast the engine's thrust follows a falling throttle, the counterpart of
             `EditorEngine.accelerationSpeed`. `null` for an engine that answers the
             throttle at once.
+    EditorFairingPanels:
+      type: object
+      description: The panels a fairing base carries, in `EditorPartPhysics.fairingPanels`.
+      required:
+        - mass
+        - jettisonedByStage
+      properties:
+        mass:
+          type: number
+          x-sitrep-unit: t
+          description: |-
+            The panels' mass (tonnes), which the part's `dryMass` on `editor.parts`
+            includes.
+        jettisonedByStage:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the panels come off when the part's own stage fires. `false` when
+            its staging is switched off, and only the part's own action opens it.
     EditorGroupAction:
       type: object
       description: One part action bound to an `EditorActionGroup`.
@@ -20010,6 +20029,25 @@ components:
             could not read them, never a block of zeros.
           anyOf:
             - $ref: "#/components/schemas/EditorPartThermal"
+            - type: "null"
+        shieldedBy:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+            x-sitrep-unit: id
+          description: |-
+            The `Id` of each part whose closed fairing or cargo bay this part is inside,
+            out of the air and the light. The game gives the part no drag and no lift
+            while any of them stays closed and on the craft. Empty for a part in the
+            open, `null` when the game could not say.
+        fairingPanels:
+          description: |-
+            The panels of the part's fairing. `null` for a part with no fairing, or one
+            whose panels are gone.
+          anyOf:
+            - $ref: "#/components/schemas/EditorFairingPanels"
             - type: "null"
         centreOfMassOffset:
           type: object

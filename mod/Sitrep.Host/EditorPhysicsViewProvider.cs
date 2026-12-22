@@ -91,6 +91,8 @@ namespace Sitrep.Host
             BodyLiftMultiplier = SnapshotDict.GetDouble(raw, "bodyLiftMultiplier") ?? 0.0,
             BodyLiftProviderPartId = SnapshotDict.GetString(raw, "bodyLiftProviderPartId"),
             Thermal = Row(raw, "thermal") is { } thermal ? ReadThermal(thermal) : null,
+            ShieldedBy = raw.TryGetValue("shieldedBy", out var shields) && shields is IEnumerable<object?> ids ? ids.OfType<string>().ToList() : null,
+            FairingPanels = Row(raw, "fairingPanels") is { } panels ? ReadPanels(panels) : null,
             CentreOfMassOffset = SnapshotDict.GetVec3(raw, "centreOfMassOffset") ?? new Vec3(),
             Inertia = SnapshotDict.GetDoubleArray(raw, "inertia") is { Length: 6 } inertia ? inertia.ToList() : null,
             CentreOfPressureOffset = SnapshotDict.GetVec3(raw, "centreOfPressureOffset") ?? new Vec3(),
@@ -120,6 +122,11 @@ namespace Sitrep.Host
             Decoupler = SnapshotDict.GetBool(raw, "decoupler") ?? false,
             LaunchClamp = SnapshotDict.GetBool(raw, "launchClamp") ?? false,
         };
+
+        private static EditorFairingPanels? ReadPanels(IDictionary<string, object?> raw) =>
+            SnapshotDict.GetDouble(raw, "mass") is { } mass
+                ? new EditorFairingPanels { Mass = mass, JettisonedByStage = SnapshotDict.GetBool(raw, "jettisonedByStage") ?? false }
+                : null;
 
         /// <summary>A block missing any figure is no block: a zero in its place would read as a part that neither warms nor cools.</summary>
         private static EditorPartThermal? ReadThermal(IDictionary<string, object?> raw)
@@ -399,6 +406,8 @@ namespace Sitrep.Host
             ["bodyLiftMultiplier"] = part.BodyLiftMultiplier,
             ["bodyLiftProviderPartId"] = part.BodyLiftProviderPartId,
             ["thermal"] = part.Thermal != null ? ToWire(part.Thermal) : null,
+            ["shieldedBy"] = part.ShieldedBy?.Select(id => (object?)id).ToList(),
+            ["fairingPanels"] = part.FairingPanels != null ? ToWire(part.FairingPanels) : null,
             ["centreOfMassOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfMassOffset),
             ["inertia"] = part.Inertia != null ? new List<double>(part.Inertia) : null,
             ["centreOfPressureOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfPressureOffset),
@@ -569,6 +578,12 @@ namespace Sitrep.Host
             ["pitchTorque"] = wheel.PitchTorque,
             ["yawTorque"] = wheel.YawTorque,
             ["rollTorque"] = wheel.RollTorque,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorFairingPanels panels) => new Dictionary<string, object?>
+        {
+            ["mass"] = panels.Mass,
+            ["jettisonedByStage"] = panels.JettisonedByStage,
         };
 
         private static Dictionary<string, object?> ToWire(EditorParachute chute) => new Dictionary<string, object?>

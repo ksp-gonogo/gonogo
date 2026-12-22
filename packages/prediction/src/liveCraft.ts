@@ -30,6 +30,8 @@ interface LivePart {
   part: CraftPart;
   attached: boolean;
   lit: boolean;
+  /** True once the part's stage has thrown its fairing panels off. */
+  jettisoned: boolean;
   amounts: number[];
   chute: ChuteState;
   /** When the part's parachute opens: the part's own, or the one the aero model names for it. Absent for a part with no parachute. */
@@ -178,9 +180,11 @@ function tanksOf(pool: LivePart[], resource: string): Tank[] {
 export class LiveCraft {
   private readonly parts: LivePart[];
   private readonly density: Map<string, number>;
+  /** True for a craft that starts with a part inside a fairing or cargo bay. */
+  private readonly anyShielded: boolean;
   /** The next stage to fire is this minus one, as in the game's staging list. */
   stage: number;
-  /** Counts every change to what the air meets: a part leaving, a parachute opening. */
+  /** Counts every change to what the air meets: a part leaving, a fairing or a parachute opening. */
   shapeVersion = 0;
   /** Counts every change to the amount of a resource a part holds, one without mass included. */
   amountsVersion = 0;
@@ -241,6 +245,7 @@ export class LiveCraft {
       for (const [from, to] of copies)
         to.pool = from.pool.flatMap((p) => copies.get(p) ?? []);
       this.density = source.density;
+      this.anyShielded = source.anyShielded;
       this.stage = source.stage;
       this.shapeVersion = source.shapeVersion;
       this.amountsVersion = source.amountsVersion;
@@ -253,6 +258,7 @@ export class LiveCraft {
         part,
         attached: true,
         lit: false,
+        jettisoned: false,
         amounts: part.resources.map((r) => r.amount),
         chute: "stowed" as ChuteState,
         spec: part.parachute ?? chutes?.get(part.id),
@@ -270,6 +276,7 @@ export class LiveCraft {
         pool: [],
       };
     });
+    this.anyShielded = craft.parts.some((p) => p.shieldedBy !== undefined);
     this.density = new Map();
     for (const p of craft.parts)
       for (const r of p.resources)
@@ -448,12 +455,24 @@ export class LiveCraft {
     );
   }
 
-  /** The attached parts in a fixed order, with each parachute's state, for the aero model. */
+  /** The parts whose fairing or cargo bay is still on the craft and closed. */
+  private shields(): ReadonlySet<string> {
+    const shut = new Set<string>();
+    for (const l of this.parts)
+      if (l.attached && !l.jettisoned) shut.add(l.part.id);
+    return shut;
+  }
+
+  /** The attached parts in a fixed order, with each parachute's state and whether the air reaches the part, for the aero model. */
   aeroParts(): AeroPartState[] {
+    const shut = this.anyShielded ? this.shields() : undefined;
     return this.parts
       .filter((l) => l.attached)
       .map((l) => ({
         part: l.part,
+        ...(shut && l.part.shieldedBy
+          ? { shielded: l.part.shieldedBy.some((id) => shut.has(id)) }
+          : {}),
         parachute: l.spec
           ? l.chute === "armed"
             ? "stowed"
@@ -989,7 +1008,7 @@ export class LiveCraft {
     }
   }
 
-  /** Fires the next stage: drops what it separates, lights its engines and arms its parachutes. */
+  /** Fires the next stage: drops what it separates, throws off its fairing panels, lights its engines and arms its parachutes. */
   fireStage(): { activated: string[]; dropped: string[] } | undefined {
     if (this.stage <= 0) return undefined;
     this.stage -= 1;
@@ -1002,8 +1021,13 @@ export class LiveCraft {
         dropped.push(l.part.id);
       }
     }
+    let opened = false;
     for (const l of this.parts) {
       if (!l.attached || l.part.stage !== this.stage) continue;
+      if (l.part.fairingPanels?.jettisonedByStage && !l.jettisoned) {
+        l.jettisoned = true;
+        opened = true;
+      }
       if (l.part.engine) {
         l.lit = true;
         activated.push(l.part.id);
@@ -1016,8 +1040,8 @@ export class LiveCraft {
     if (dropped.length > 0) {
       this.massKept = undefined;
       this.poolParts();
-      this.shapeVersion += 1;
     }
+    if (dropped.length > 0 || opened) this.shapeVersion += 1;
     return { activated, dropped };
   }
 

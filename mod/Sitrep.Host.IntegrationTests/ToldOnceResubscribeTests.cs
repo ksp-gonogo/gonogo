@@ -181,6 +181,7 @@ namespace Sitrep.Host.IntegrationTests
                 public bool PartHeld => false;
                 public bool DvReady => true;
                 public string ShipName => "";
+                public ulong Shielding => 0;
                 public string LaunchSite => "LaunchPad";
                 public bool TakeCraftReplaced() => false;
                 public EditorRead Read(int revision, bool dvReady) => new EditorRead();

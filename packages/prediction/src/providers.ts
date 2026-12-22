@@ -19,7 +19,14 @@ import type {
 import type { CraftPart } from "./types";
 
 /** A part still on the craft, with the state that changes how the air meets it. */
-export type AeroPartState = SdkAeroPartState<CraftPart>;
+export interface AeroPartState extends SdkAeroPartState<CraftPart> {
+  /** True while a closed fairing or cargo bay keeps the air off the part. Absent reads the part's own `thermal.shieldedFromAirstream`. */
+  shielded?: boolean;
+}
+
+/** True for a part the air does not reach, which the game gives no drag, no lift and no heat from the air. */
+export const isShielded = ({ part, shielded }: AeroPartState): boolean =>
+  shielded ?? part.thermal?.shieldedFromAirstream ?? false;
 
 /**
  * The air meeting the craft at one instant. Vectors are in the craft's frame.

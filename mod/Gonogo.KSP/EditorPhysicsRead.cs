@@ -229,6 +229,71 @@ namespace Gonogo.KSP
             return difficulty != null ? (double)difficulty.ReentryHeatScale : (double?)null;
         }
 
+        /* The game keeps an open bay on the list and shields a part while any bay or fairing on it is closed. */
+        private static List<object?>? ShieldedBy(Part part, Func<Part, string> id)
+        {
+            if (part.airstreamShields == null)
+            {
+                return null;
+            }
+
+            var closed = new List<object?>();
+            foreach (var shield in part.airstreamShields)
+            {
+                if (ClosedShield(shield) is { } by)
+                {
+                    closed.Add(id(by));
+                }
+            }
+
+            return closed;
+        }
+
+        private static Part? ClosedShield(IAirstreamShield? shield)
+        {
+            if (shield == null || (shield is PartModule module && module == null) || !shield.ClosedAndLocked())
+            {
+                return null;
+            }
+
+            var by = shield.GetPart();
+            return by != null ? by : null;
+        }
+
+        /// <summary>Adds what <c>shieldedBy</c> is read from to a fingerprint, without allocating.</summary>
+        public static void AddShielding(ref FlightModelKey key, Part part)
+        {
+            key.Add((ulong)part.persistentId);
+            if (part.airstreamShields == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < part.airstreamShields.Count; i++)
+            {
+                if (ClosedShield(part.airstreamShields[i]) is { } by)
+                {
+                    key.Add((ulong)by.persistentId);
+                }
+            }
+        }
+
+        /* The module never answers less than Mathf.Epsilon, so a fairing with no panels left is told by its panel list. */
+        private static Dictionary<string, object?>? FairingPanels(Part part)
+        {
+            var fairing = part.Modules.GetModule<ModuleProceduralFairing>();
+            if (fairing == null || fairing.Panels == null || fairing.Panels.Count == 0)
+            {
+                return null;
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["mass"] = (double)fairing.GetModuleMass(0f, ModifierStagingSituation.UNSTAGED),
+                ["jettisonedByStage"] = fairing.stagingEnabled,
+            };
+        }
+
         /* The game sets a negative absorptiveConstant to the emissiveConstant when the part starts, which an editor part has not done yet, so the same rule is applied here. */
         private static Dictionary<string, object?> Thermal(Part part)
         {
@@ -368,6 +433,8 @@ namespace Gonogo.KSP
                 ["bodyLiftMultiplier"] = (double)part.bodyLiftMultiplier,
                 ["bodyLiftProviderPartId"] = BodyLiftProvider(part) is { } provider ? id(provider) : null,
                 ["thermal"] = Thermal(part),
+                ["shieldedBy"] = ShieldedBy(part, id),
+                ["fairingPanels"] = FairingPanels(part),
                 ["centreOfMassOffset"] = Vec(part.CoMOffset),
                 ["inertia"] = Inertia(part),
                 ["centreOfPressureOffset"] = Vec(part.CoPOffset),

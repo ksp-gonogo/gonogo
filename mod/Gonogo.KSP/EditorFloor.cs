@@ -49,6 +49,24 @@ namespace Gonogo.KSP
 
         public string ShipName => EditorLogic.fetch.ship.shipName ?? "";
 
+        /* Asked on every tick, so it builds nothing. */
+        public ulong Shielding
+        {
+            get
+            {
+                var key = new FlightModelKey();
+                foreach (var part in EditorLogic.fetch.ship.parts)
+                {
+                    if (part != null)
+                    {
+                        EditorPhysicsRead.AddShielding(ref key, part);
+                    }
+                }
+
+                return key.Value;
+            }
+        }
+
         public string LaunchSite => EditorLogic.fetch.launchSiteName ?? "";
 
         public IDictionary<string, object?>? ReadLaunch() => EditorPhysicsRead.Launch(LaunchSite);

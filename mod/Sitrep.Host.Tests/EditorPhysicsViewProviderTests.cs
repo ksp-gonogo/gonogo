@@ -32,6 +32,8 @@ namespace Sitrep.Host.Tests
             ["crashTolerance"] = 12.0,
             ["bodyLiftMultiplier"] = 1.0,
             ["thermal"] = Thermal(),
+            ["shieldedBy"] = new List<object?> { "14" },
+            ["fairingPanels"] = new Dictionary<string, object?> { ["mass"] = 0.51, ["jettisonedByStage"] = true },
             ["centreOfMassOffset"] = new double[] { 0, 0.1, 0 },
             ["inertia"] = new double[] { 0.4, 0.2, 0.4, 0, 0, 0.01 },
             ["centreOfPressureOffset"] = new double[] { 0, 0, 0 },
@@ -213,6 +215,11 @@ namespace Sitrep.Host.Tests
             var thermal = Dict(part["thermal"]);
             AssertKeys(typeof(EditorPartThermal), thermal);
             AssertKeys(typeof(EditorAblator), Dict(thermal["ablator"]));
+            Assert.Equal(new List<object?> { "14" }, part["shieldedBy"]);
+            var panels = Dict(part["fairingPanels"]);
+            AssertKeys(typeof(EditorFairingPanels), panels);
+            Assert.Equal(0.51, panels["mass"]);
+            Assert.Equal(true, panels["jettisonedByStage"]);
             Assert.Equal(0.25, thermal["absorptiveConstant"]);
             Assert.Equal(2010.0, Dict(Assert.Single((List<object?>)part["resources"]!))["specificHeatCapacity"]);
             AssertKeys(typeof(EditorResourceDensity), Dict(Assert.Single((List<object?>)part["resources"]!)));
@@ -281,6 +288,32 @@ namespace Sitrep.Host.Tests
                 Assert.True(part.ContainsKey("inertia"));
                 Assert.Null(part["inertia"]);
             }
+        }
+
+        [Fact]
+        public void WhatShieldsAPartIsNullWhereItWasNotRead_AndAnEmptyListForAPartInTheOpen()
+        {
+            Dictionary<string, object?> PartOf(object? shieldedBy)
+            {
+                var part = FullPart();
+                part["shieldedBy"] = shieldedBy;
+                part["fairingPanels"] = null;
+                var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
+                {
+                    ["revision"] = 4,
+                    ["rootPartId"] = "11",
+                    ["aerodynamics"] = "stock",
+                    ["parts"] = new List<object?> { part },
+                })!;
+                return Dict(Assert.Single((List<object?>)wire["parts"]!));
+            }
+
+            var unread = PartOf(null);
+            Assert.True(unread.ContainsKey("shieldedBy"));
+            Assert.Null(unread["shieldedBy"]);
+            Assert.True(unread.ContainsKey("fairingPanels"));
+            Assert.Null(unread["fairingPanels"]);
+            Assert.Empty((List<object?>)PartOf(new List<object?>())["shieldedBy"]!);
         }
 
         [Fact]

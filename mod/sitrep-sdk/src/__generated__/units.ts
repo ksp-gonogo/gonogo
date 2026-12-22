@@ -963,6 +963,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     "thrustPosition.y": "m",
     "thrustPosition.z": "m",
   },
+  "EditorFairingPanels": {
+    jettisonedByStage: "flag",
+    mass: "t",
+  },
   "EditorGroupAction": {
     action: "text",
     partId: "id",
@@ -1027,6 +1031,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     inertia: "m²",
     launchClamp: "flag",
     rotation: "1",
+    shieldedBy: "id",
   },
   "EditorPartThermal": {
     absorptiveConstant: "ratio",
@@ -3774,6 +3779,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     colliders: "PartShapeMesh[]",
     dragCube: "EditorDragCube",
     engines: "EditorEngine[]",
+    fairingPanels: "EditorFairingPanels",
     liftingSurface: "EditorLiftingSurface",
     parachute: "EditorParachute",
     power: "EditorPowerFlow[]",

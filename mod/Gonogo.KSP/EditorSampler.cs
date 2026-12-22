@@ -32,6 +32,9 @@ namespace Gonogo.KSP
         /// <summary>The craft's name as the editor shows it, which the operator can change without any edit event being raised.</summary>
         string ShipName { get; }
 
+        /// <summary>Changes when a part comes to be inside a closed fairing or cargo bay, or in the open, which the game works out some time after the edit event that caused it.</summary>
+        ulong Shielding { get; }
+
         /// <summary>The name of the launch site the editor has selected.</summary>
         string LaunchSite { get; }
 
@@ -89,6 +92,7 @@ namespace Gonogo.KSP
         private bool _builtDvReady;
         private string? _builtSite;
         private string? _builtName;
+        private ulong _builtShielding;
         private EditorSample? _held;
         private string? _raisedBy;
         private int _unchangedReads;
@@ -174,6 +178,14 @@ namespace Gonogo.KSP
                 _builtName = name;
             }
 
+            /* The game works out what a fairing or a bay encloses half a second or more after the edit event, which is after the craft was read for it. */
+            var shielding = _floor.Shielding;
+            if (_held != null && shielding != _builtShielding)
+            {
+                EditEvent("shielding");
+                _builtShielding = shielding;
+            }
+
             var dvReady = _floor.DvReady;
             var site = _floor.LaunchSite;
             var siteChanged = site != _builtSite;
@@ -196,6 +208,7 @@ namespace Gonogo.KSP
 
             _builtDvReady = dvReady;
             _builtName = name;
+            _builtShielding = shielding;
             if (_held != null && SameCraft(read, _held))
             {
                 var edited = _revision.Dirty;

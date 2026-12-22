@@ -185,6 +185,14 @@ export interface PartRcs {
   thrusterDirections: readonly Vec3[];
 }
 
+/** The panels a fairing base carries. */
+export interface PartFairingPanels {
+  /** Their mass in tonnes, which the part's `dryMass` includes. */
+  mass: number;
+  /** True for a fairing whose own stage throws the panels off, which leaves what was inside in the open. */
+  jettisonedByStage: boolean;
+}
+
 export interface CraftPart {
   id: string;
   parentId: string | null;
@@ -243,6 +251,14 @@ export interface CraftPart {
   launchClamp?: boolean;
   parachute?: PartParachute;
   wheel?: PartWheel;
+  /**
+   * The ids of the parts whose closed fairing or cargo bay keeps the air off
+   * this one, empty for a part in the open. Absent when the game named none,
+   * and `thermal.shieldedFromAirstream` then holds for the whole run.
+   */
+  shieldedBy?: readonly string[];
+  /** The panels of a fairing that still has them. Absent for any other part. */
+  fairingPanels?: PartFairingPanels;
   /** How the part heats and cools. Absent when the game did not give every figure, and the part then has no temperature in the run. */
   thermal?: PartThermal;
   /** The part's solid shapes as it stands, each convex, in the part's frame as the game's own axes have it. Absent when they are not known, and the part then shades nothing. */

@@ -25,6 +25,7 @@ namespace Gonogo.KSP.Tests
             public int LaunchReads;
             public string Site = "LaunchPad";
             public string Name = "Hopper";
+            public ulong Shielding;
             public int Session = 1;
             public bool LaunchFails;
 
@@ -69,6 +70,7 @@ namespace Gonogo.KSP.Tests
             bool IEditorFloor.DvReady => DvReady;
             string IEditorFloor.LaunchSite => Site;
             string IEditorFloor.ShipName => Name;
+            ulong IEditorFloor.Shielding => Shielding;
 
             public IDictionary<string, object?>? ReadLaunch()
             {
@@ -243,6 +245,37 @@ namespace Gonogo.KSP.Tests
             floor.Clock = 3;
 
             Assert.Null(sampler.Capture(3));
+        }
+
+        [Fact]
+        public void PartsShieldedAfterTheEditWasReadAreReadAgainAsAStepOfTheRevision()
+        {
+            var (floor, sampler) = Opened();
+            var first = Settle(floor, sampler, 1);
+
+            floor.Shielding = 7;
+            floor.Clock = 3;
+            Assert.Null(sampler.Capture(3));
+            floor.Clock = 3.5;
+            var second = sampler.Capture(3);
+
+            Assert.Equal((int)first!.Craft!["revision"]! + 1, second!.Craft!["revision"]);
+            floor.Clock = 4;
+            Assert.Null(sampler.Capture(4));
+        }
+
+        [Fact]
+        public void ACraftReadWithItsPartsAlreadyShieldedIsNotReadAgainForIt()
+        {
+            var (floor, sampler) = Opened();
+            floor.Shielding = 7;
+            Settle(floor, sampler, 1);
+
+            floor.Clock = 3;
+            Assert.Null(sampler.Capture(3));
+            floor.Clock = 3.5;
+            Assert.Null(sampler.Capture(3));
+            Assert.Equal(1, floor.Reads);
         }
 
         [Fact]

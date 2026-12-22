@@ -21,7 +21,7 @@ import {
   sub,
   type Vec3,
 } from "./math";
-import type { AeroPartState } from "./providers";
+import { type AeroPartState, isShielded } from "./providers";
 import type { CraftPart, PredictedThermal } from "./types";
 
 /**
@@ -653,6 +653,7 @@ export class HeatingModel {
       const state = byId.get(part.id) as AeroPartState;
       const cube = cubeOf(state);
       if (!cube) continue;
+      const shielded = isShielded(state);
       const heat = this.heatOf(part, airTemperature);
 
       const radiativeArea = area.reduce((s, a) => s + a, 0);
@@ -685,7 +686,7 @@ export class HeatingModel {
       };
       const radArea = Math.max(radiativeArea, 0.001);
       let convectionArea = 0;
-      if (!t.shieldedFromAirstream && air) {
+      if (!shielded && air) {
         convectionArea =
           lerp(
             radArea,
@@ -826,7 +827,7 @@ export class HeatingModel {
 
       let expFlux = 0;
       let unexpFlux = 0;
-      if (!t.shieldedFromAirstream) {
+      if (!shielded) {
         const emiss = t.emissiveConstant * h.radiationFactor * 0.001;
         const absorb = t.absorptiveConstant * h.radiationFactor * 0.001;
         const unexposedArea = radiativeArea * (1 - frac);

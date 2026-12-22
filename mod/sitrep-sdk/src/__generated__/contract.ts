@@ -4599,6 +4599,18 @@ export interface EditorPartPhysics
 	*/
 	thermal?: EditorPartThermal | null;
 	/**
+	* The `Id` of each part whose closed fairing or cargo bay this part is inside,
+	* out of the air and the light. The game gives the part no drag and no lift
+	* while any of them stays closed and on the craft. Empty for a part in the
+	* open, `null` when the game could not say.
+	*/
+	shieldedBy?: string[] | null;
+	/**
+	* The panels of the part's fairing. `null` for a part with no fairing, or one
+	* whose panels are gone.
+	*/
+	fairingPanels?: EditorFairingPanels | null;
+	/**
 	* The part's centre of mass, as an offset from its origin (metres, in the
 	* part's frame).
 	*/
@@ -4679,6 +4691,24 @@ export interface EditorPartPhysics
 	decoupler: boolean;
 	/** Whether the part holds the craft on the pad until its stage fires. */
 	launchClamp: boolean;
+}
+/**
+* The panels a fairing base carries, in `EditorPartPhysics.fairingPanels`.
+*
+* @category Editor
+*/
+export interface EditorFairingPanels
+{
+	/**
+	* The panels' mass (tonnes), which the part's `dryMass` on `editor.parts`
+	* includes.
+	*/
+	mass: Value<"t">;
+	/**
+	* Whether the panels come off when the part's own stage fires. `false` when
+	* its staging is switched off, and only the part's own action opens it.
+	*/
+	jettisonedByStage: boolean;
 }
 /**
 * A drag cube: the figures of its six faces in the game's order, +X, -X, +Y,

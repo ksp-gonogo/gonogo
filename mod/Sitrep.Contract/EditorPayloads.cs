@@ -314,6 +314,21 @@ public class EditorPartPhysics
     /// </summary>
     public EditorPartThermal? Thermal { get; set; }
 
+    /// <summary>
+    /// The <c>Id</c> of each part whose closed fairing or cargo bay this part is
+    /// inside, out of the air and the light. The game gives the part no drag and
+    /// no lift while any of them stays closed and on the craft. Empty for a part
+    /// in the open, <c>null</c> when the game could not say.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public List<string>? ShieldedBy { get; set; }
+
+    /// <summary>
+    /// The panels of the part's fairing. <c>null</c> for a part with no fairing,
+    /// or one whose panels are gone.
+    /// </summary>
+    public EditorFairingPanels? FairingPanels { get; set; }
+
     /// <summary>The part's centre of mass, as an offset from its origin (metres, in the part's frame).</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.PartLocal)]
@@ -412,6 +427,23 @@ public class EditorPartPhysics
     /// <summary>Whether the part holds the craft on the pad until its stage fires.</summary>
     [SitrepUnit(Units.Flag)]
     public bool LaunchClamp { get; set; }
+}
+
+/// <summary>The panels a fairing base carries, in <see cref="EditorPartPhysics.FairingPanels"/>.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorFairingPanels
+{
+    /// <summary>The panels' mass (tonnes), which the part's <c>dryMass</c> on <c>editor.parts</c> includes.</summary>
+    [SitrepUnit(Units.Tonnes)]
+    public double Mass { get; set; }
+
+    /// <summary>Whether the panels come off when the part's own stage fires. <c>false</c> when its staging is switched off, and only the part's own action opens it.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool JettisonedByStage { get; set; }
 }
 
 /// <summary>A drag cube: the figures of its six faces in the game's order, +X, -X, +Y, -Y, +Z, -Z.</summary>

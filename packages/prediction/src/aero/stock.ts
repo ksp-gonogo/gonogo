@@ -17,12 +17,13 @@ import {
   type Vec3,
   ZERO,
 } from "../math";
-import type {
-  AeroConfiguration,
-  AeroLoads,
-  AeroModel,
-  AeroPartState,
-  AirFlow,
+import {
+  type AeroConfiguration,
+  type AeroLoads,
+  type AeroModel,
+  type AeroPartState,
+  type AirFlow,
+  isShielded,
 } from "../providers";
 import type { CraftPart, DragCube, PartLiftingSurface } from "../types";
 import {
@@ -206,6 +207,8 @@ function canopyFlows(along: Vec3): Float64Array {
 
 /** A configured part with what does not change while its configuration holds: its frame, the points its loads act at, and its faces' drag coefficients. */
 interface Prepared extends Configured {
+  /** True for a part the air does not reach. It still covers the faces of the parts stacked against it. */
+  shielded: boolean;
   toPart: Quat;
   liftPoint: Vec3;
   pressurePoint: Vec3;
@@ -245,12 +248,17 @@ function providerNormal(part: CraftPart, byId: PartsById): Vec3 | undefined {
   return provider && surface && rotate(provider.rotation, surface.normal);
 }
 
-function prepare(configured: Configured, byId: PartsById): Prepared {
+function prepare(
+  configured: Configured,
+  byId: PartsById,
+  shielded: boolean,
+): Prepared {
   const { part, drag } = configured;
   const at = (offset: Vec3 | undefined) =>
     offset ? add(part.position, rotate(part.rotation, offset)) : part.position;
   return {
     ...configured,
+    shielded,
     toPart: conjugate(part.rotation),
     liftPoint: at(part.centreOfLiftOffset),
     pressurePoint: at(part.centreOfPressureOffset),
@@ -287,7 +295,9 @@ class StockConfiguration implements AeroConfiguration {
   constructor(states: readonly AeroPartState[]) {
     this.states = states;
     const byId = new Map(states.map((s) => [s.part.id, s.part]));
-    this.parts = occlude(states).map((c) => prepare(c, byId));
+    this.parts = occlude(states).map((c, i) =>
+      prepare(c, byId, isShielded(states[i])),
+    );
     this.pitchControl = states.some(
       ({ part: p }) =>
         (p.liftingSurface?.controlArea ?? 0) > 0 &&
@@ -305,8 +315,8 @@ class StockConfiguration implements AeroConfiguration {
     const along = normalize(flow.velocity);
     let total = 0;
     let moment: Vec3 = ZERO;
-    for (const { part, wing } of this.parts) {
-      if (!wing) continue;
+    for (const { part, wing, shielded } of this.parts) {
+      if (!wing || shielded) continue;
       /* The surface alone, without the drag cube that would add the part's body lift. */
       const force = new StockConfiguration([
         { part: { ...part, dragCube: undefined, parachute: undefined } },
@@ -361,6 +371,7 @@ class StockConfiguration implements AeroConfiguration {
 
     for (let index = 0; index < this.parts.length; index++) {
       const prepared = this.parts[index];
+      if (prepared.shielded) continue;
       const { part, area, drag, toPart, liftPoint, pressurePoint } = prepared;
       /* The air's velocity past the part: the craft's, and the turn of the craft at the part's arm. */
       const at = part.position;

@@ -333,6 +333,34 @@ describe("the editor Topics as the flight model's input", () => {
     expect("crashTolerance" in out[1]).toBe(false);
   });
 
+  it("carries what shields a part and a fairing's panels, and nothing for a part the game said nothing of", () => {
+    const { parts, physics } = editorReadings();
+    const [first, second, third, ...rest] = physics.parts;
+    const out = craftParts(parts.parts, [
+      {
+        ...first,
+        shieldedBy: [second.id],
+        fairingPanels: null,
+      },
+      {
+        ...second,
+        shieldedBy: [],
+        fairingPanels: { mass: 0.51, jettisonedByStage: true },
+      },
+      { ...third, shieldedBy: null, fairingPanels: null },
+      ...rest,
+    ] as never);
+    if (out === "part-missing") throw new Error(out);
+    expect(out[0].shieldedBy).toEqual([second.id]);
+    expect(out[0].fairingPanels).toBeUndefined();
+    expect(out[1].shieldedBy).toEqual([]);
+    expect(out[1].fairingPanels).toEqual({
+      mass: 0.51,
+      jettisonedByStage: true,
+    });
+    expect(out[2].shieldedBy).toBeUndefined();
+  });
+
   it("carries a part's heating figures, and none for a part missing any of them", () => {
     const { parts, physics } = editorReadings();
     const [first, second, ...rest] = physics.parts;
