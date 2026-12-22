@@ -1,6 +1,11 @@
-import { readBetween } from "@ksp-gonogo/prediction";
+import {
+  type AnsweredStretches,
+  type PathStretch,
+  usePathStretches,
+} from "@ksp-gonogo/core";
+import { readBetween, stateOnCoast } from "@ksp-gonogo/prediction";
 import { backToMain, SLICE_MS } from "@ksp-gonogo/sitrep-client";
-import { isValue, value } from "@ksp-gonogo/sitrep-sdk";
+import { isValue, PathSpacing, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   type PatchChain,
   type PatchChainArc,
@@ -76,14 +81,54 @@ interface OrbitElements {
 const STEPS_PER_PERIOD = 64;
 const MOST_BETWEEN = 256;
 
-/** Two moments further apart than this, in radians about their body, are left with a gap between them: the run does not say what path lies there. */
+/** Two moments further apart than this, in radians about their body, are too far apart for a curve through them to be the path. */
 const FURTHEST_TURN = Math.PI / 3;
 
+/** One moment of the run: the craft's orbit about a body at the moment's own time, with the place and speed that orbit gives there. */
 interface Moment {
   body: RunBody;
-  epoch: number;
+  bodyIndex: number;
   elements: OrbitElements;
+  epoch: number;
   state: NonNullable<ReturnType<typeof stateAtEpoch>>;
+}
+
+/** The stretch between two moments of the run, which the provider is asked for. */
+interface Span {
+  key: string;
+  from: Moment;
+  toUt: number;
+  /** The curve through both moments, read until the provider answers. Absent where they are too far apart for it, or about two bodies. */
+  curve?: ReturnType<typeof readBetween>;
+  /** The instants of the stretch that could be drawn, counting both its ends. */
+  points: number;
+}
+
+/** A point the run is drawn at: a moment's own place, or an instant of the stretch after one. */
+type DrawnPoint =
+  | { ut: number; at: PatchChainPoint }
+  | { ut: number; span: Span };
+
+/** The run about one body after another, each with the points it is drawn at. */
+export interface PlannedRun {
+  legs: { body: RunBody; points: DrawnPoint[] }[];
+}
+
+/** The instants after a moment, up to and including `until`, at which the coast from it is drawn, spaced a fraction of its period apart. */
+function timesBetween(
+  moment: { elements: OrbitElements; epoch: number },
+  until: number,
+): number[] {
+  const { sma, mu } = moment.elements;
+  const n = Math.sqrt(mu / Math.abs(sma) ** 3);
+  if (!Number.isFinite(n) || n <= 0) return [];
+  const step = (2 * Math.PI) / n / STEPS_PER_PERIOD;
+  const span = until - moment.epoch;
+  const count = Math.min(MOST_BETWEEN, Math.ceil(span / step) - 1);
+  return Array.from(
+    { length: Math.max(0, count) + 1 },
+    (_, k) => moment.epoch + (span * (k + 1)) / (Math.max(0, count) + 1),
+  );
 }
 
 /** The angle at the body's centre between two moments about it. */
@@ -94,25 +139,18 @@ function turnBetween(from: Moment, to: Moment): number {
   return Math.acos(Math.min(1, Math.max(-1, cos)));
 }
 
-/**
- * The instants between two moments about one body at which the path is drawn,
- * spaced a fraction of the orbit's period apart, or null where the moments are
- * too far apart for a curve through them to be the path.
- */
-function timesBetween(from: Moment, to: Moment): number[] | null {
+/** The curve through the places and speeds of two moments about one body, or undefined where they are too far apart for it to be the path. */
+function curveBetween(from: Moment, to: Moment): Span["curve"] {
   const { sma, ecc, mu } = from.elements;
-  const period = 2 * Math.PI * Math.sqrt(Math.abs(sma) ** 3 / mu);
-  const span = to.epoch - from.epoch;
-  if (!(period > 0) || !(span > 0)) return [];
-  if (ecc < 1 && span > period / 2) return null;
-  if (turnBetween(from, to) > FURTHEST_TURN) return null;
-  const count = Math.min(
-    MOST_BETWEEN,
-    Math.ceil((span / period) * STEPS_PER_PERIOD) - 1,
-  );
-  return Array.from(
-    { length: Math.max(0, count) },
-    (_, k) => from.epoch + (span * (k + 1)) / (count + 1),
+  const halfPeriod = Math.PI * Math.sqrt(Math.abs(sma) ** 3 / mu);
+  if (ecc < 1 && to.epoch - from.epoch > halfPeriod) return undefined;
+  if (turnBetween(from, to) > FURTHEST_TURN) return undefined;
+  return readBetween(
+    [from, to].map(({ epoch, state }) => ({
+      ut: epoch,
+      position: state.pos,
+      velocity: state.vel,
+    })),
   );
 }
 
@@ -128,41 +166,21 @@ function crossingBetween(
 }
 
 /**
- * The path a Planning run flies, as the arcs and sphere-of-influence crossings
- * System View draws about its frame body, in metres from that body's centre.
- * Each moment of the run states the craft's place and speed about one body at
- * its own epoch. The place is set against the frame body where the catalogue
- * has the moment's body at that instant, and a run of moments about one body is
- * one arc, curved through the places and speeds the run holds. Moments too far
- * apart to say what path lies between them end one arc and start another, so a
- * long wait is drawn as its first turn and not as lines across the orbit. Where the body
- * changes, a crossing is marked at the first place about the new one. A moment
- * whose body has no place in the frame is left out.
- */
-export function plannedRunChain(
-  samples: readonly { payload: unknown }[],
-  frameBodyName: string,
-  bodyAt: (index: number) => RunBody | undefined,
-  offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
-): PatchChain | null {
-  const steps = plannedRunSteps(samples, frameBodyName, bodyAt, offsetAt);
-  for (;;) {
-    const step = steps.next();
-    if (step.done) return step.value;
-  }
-}
-
-/**
- * {@link plannedRunChain} as a sequence of steps, one per moment of the run,
- * so a caller with a long run can hand the screen back between them. The
- * result is the chain, or null when the run places nothing.
+ * The points a Planning run is drawn at, as a sequence of steps, one per moment
+ * of the run, so a caller with a long run can hand the screen back between
+ * them. Each moment is the craft's orbit about one body at its own epoch; the
+ * craft's place at that epoch is placed against the frame body where the
+ * catalogue has the orbit's body at that instant, and a run of moments about
+ * one body is one leg. The instants between two moments far apart are left for
+ * the propagation provider to place. A moment whose body has no place in the
+ * frame is left out. Null when the run places nothing.
  */
 export function* plannedRunSteps(
   samples: readonly { payload: unknown }[],
   frameBodyName: string,
   bodyAt: (index: number) => RunBody | undefined,
   offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
-): Generator<void, PatchChain | null> {
+): Generator<void, PlannedRun | null> {
   const moments: Moment[] = [];
   for (const { payload } of samples) {
     const index = field(payload, "referenceBodyIndex", "1");
@@ -176,6 +194,7 @@ export function* plannedRunSteps(
     const epoch = field(payload, "epoch", "ut");
     const mu = field(payload, "mu", "m³/s²");
     if (
+      index === undefined ||
       body === undefined ||
       sma === undefined ||
       ecc === undefined ||
@@ -196,111 +215,200 @@ export function* plannedRunSteps(
       mu,
     };
     const state = stateAtEpoch(elements);
-    if (state !== null) moments.push({ body, epoch, elements, state });
+    if (state !== null)
+      moments.push({ body, bodyIndex: index, epoch, elements, state });
   }
 
-  const groups: { body: RunBody; points: PatchChainPoint[]; ut: number[] }[] =
-    [];
-  const place = (
-    body: RunBody,
-    position: readonly [number, number, number],
-    ut: number,
-  ): PatchChainPoint | null => {
-    const origin = sameBody(body.name, frameBodyName)
-      ? { x: 0, y: 0, z: 0 }
-      : offsetAt(body.name, ut);
-    if (origin === null) return null;
-    return {
-      x: position[0] + origin.x,
-      y: position[1] + origin.y,
-      z: position[2] + origin.z,
-    };
-  };
-  let gap = false;
+  const legs: PlannedRun["legs"] = [];
   for (let i = 0; i < moments.length; i++) {
     yield;
     const moment = moments[i] as Moment;
-    const point = place(moment.body, moment.state.pos, moment.epoch);
-    if (point === null) continue;
-    const last = groups[groups.length - 1];
-    const group =
-      last && !gap && sameBody(last.body.name, moment.body.name)
+    const at = inFrame(
+      moment.state.pos,
+      moment.body,
+      moment.epoch,
+      frameBodyName,
+      offsetAt,
+    );
+    if (!at) continue;
+    const last = legs[legs.length - 1];
+    const leg =
+      last && sameBody(last.body.name, moment.body.name)
         ? last
-        : groups[groups.push({ body: moment.body, points: [], ut: [] }) - 1];
-    gap = false;
-    if (group === undefined) continue;
-    group.points.push(point);
-    group.ut.push(moment.epoch);
+        : legs[legs.push({ body: moment.body, points: [] }) - 1];
+    if (leg === undefined) continue;
+    leg.points.push({ ut: moment.epoch, at });
+    /* A coast is recorded thinly, so the stretch to the next moment is drawn along the path the provider flies between them. */
     const next = moments[i + 1];
     if (next === undefined || next.epoch <= moment.epoch) continue;
-    if (!sameBody(next.body.name, moment.body.name)) {
-      /* The run enters the next body's sphere of influence at the next moment, so this leg ends there. */
-      const entry = place(next.body, next.state.pos, next.epoch);
-      if (entry !== null) {
-        group.points.push(entry);
-        group.ut.push(next.epoch);
-      }
-      continue;
-    }
-    /* A coast is recorded thinly, so the path between two moments is read from the places and speeds the run holds at both. */
-    const times = timesBetween(moment, next);
-    if (times === null) {
-      gap = true;
-      continue;
-    }
-    if (times.length === 0) continue;
-    const between = readBetween(
-      [moment, next].map(({ epoch, state }) => ({
-        ut: epoch,
-        position: state.pos,
-        velocity: state.vel,
-      })),
-    );
-    for (const ut of times) {
-      const read = between(ut);
-      const drawn = read && place(moment.body, read.position, ut);
-      if (!drawn) continue;
-      group.points.push(drawn);
-      group.ut.push(ut);
-    }
+    const times = timesBetween(moment, next.epoch);
+    const sameLeg = sameBody(next.body.name, moment.body.name);
+    const curve = sameLeg ? curveBetween(moment, next) : undefined;
+    const span: Span = {
+      key: [
+        moment.bodyIndex,
+        moment.epoch,
+        next.epoch,
+        moment.elements.sma,
+        moment.elements.ecc,
+        moment.elements.meanAnomalyAtEpoch,
+      ].join("|"),
+      from: moment,
+      toUt: next.epoch,
+      points: times.length + 1,
+      ...(curve ? { curve } : {}),
+    };
+    /* The next moment about the same body draws its own place at `next.epoch`, and one about another body is where this leg ends. */
+    const entry = sameLeg
+      ? null
+      : inFrame(next.state.pos, next.body, next.epoch, frameBodyName, offsetAt);
+    if (sameLeg || entry) times.pop();
+    for (const ut of times) leg.points.push({ ut, span });
+    if (entry) leg.points.push({ ut: next.epoch, at: entry });
   }
-  if (groups.length === 0) return null;
+  if (legs.length === 0) return null;
+  return {
+    legs: legs.map((leg) => ({ ...leg, points: thinned(leg.points) })),
+  };
+}
 
+/** A place about `body` as one about the frame body, or null where the body has none in the frame at `ut`. */
+function inFrame(
+  pos: readonly [number, number, number],
+  body: RunBody,
+  ut: number,
+  frameBodyName: string,
+  offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
+): PatchChainPoint | null {
+  const origin = sameBody(body.name, frameBodyName)
+    ? { x: 0, y: 0, z: 0 }
+    : offsetAt(body.name, ut);
+  return (
+    origin && {
+      x: pos[0] + origin.x,
+      y: pos[1] + origin.y,
+      z: pos[2] + origin.z,
+    }
+  );
+}
+
+/** Every stretch the run is drawn over, each with the ask for the path along it. */
+export function plannedRunStretches(run: PlannedRun): PathStretch[] {
+  const drawn = new Map<string, Span>();
+  for (const leg of run.legs)
+    for (const point of leg.points)
+      if ("span" in point) drawn.set(point.span.key, point.span);
+  return [...drawn.values()].map(({ key, from, toUt, points }) => ({
+    key,
+    ask: {
+      bodyIndex: from.bodyIndex,
+      mu: from.elements.mu,
+      ut: from.state.ut,
+      toUt,
+      pos: from.state.pos,
+      vel: from.state.vel,
+      maxPoints: points,
+      spacing: PathSpacing.EvenTime,
+    },
+  }));
+}
+
+/**
+ * The path a Planning run flies, as the arcs and sphere-of-influence crossings
+ * System View draws about its frame body, in metres from that body's centre.
+ * Where the body changes, a crossing is marked at the first place about the new
+ * one. A stretch the provider has not answered is drawn as the curve through
+ * the moments either side of it, or as a gap between two arcs where those are
+ * too far apart to say what lies between.
+ */
+export function plannedRunChain(
+  run: PlannedRun,
+  frameBodyName: string,
+  offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
+  answered: AnsweredStretches,
+): PatchChain {
   const arcs: PatchChainArc[] = [];
   const crossings: SoiCrossing[] = [];
-  groups.forEach((group, patchIndex) => {
-    const before = groups[patchIndex - 1];
-    const crossing = before ? crossingBetween(before.body, group.body) : null;
-    /* One moment with a gap on either side draws nothing, unless it is where the craft enters or leaves a body's leg. */
-    const alone =
-      group.points.length === 1 &&
-      [before, groups[patchIndex + 1]].some(
-        (g) => g && sameBody(g.body.name, group.body.name),
-      );
-    if (!alone)
+  run.legs.forEach((leg, patchIndex) => {
+    const before = run.legs[patchIndex - 1];
+    const crossing = before ? crossingBetween(before.body, leg.body) : null;
+    let points: PatchChainPoint[] = [];
+    const pieces = [points];
+    for (const point of leg.points) {
+      const at =
+        "at" in point
+          ? point.at
+          : spanPlace(point, leg.body, frameBodyName, offsetAt, answered);
+      if (at) {
+        points.push(at);
+        continue;
+      }
+      if (points.length === 0) continue;
+      points = [];
+      pieces.push(points);
+    }
+    /* One place with a gap on either side draws nothing, so it is kept only where the leg has nothing else. */
+    const lines = pieces.filter((piece) => piece.length > 1);
+    const kept = lines.length > 0 ? lines : pieces.slice(0, 1);
+    kept.forEach((piece, i) => {
       arcs.push({
         patchIndex,
-        referenceBody: group.body.name,
+        referenceBody: leg.body.name,
         isCurrent: false,
-        points: thinned(group.points),
-        startCrossing: crossing?.kind ?? null,
+        points: piece,
+        startCrossing: i === 0 ? (crossing?.kind ?? null) : null,
       });
-    const first = group.points[0];
-    if (crossing && first)
+    });
+    const first = leg.points[0];
+    if (crossing && first && "at" in first)
       crossings.push({
-        ...first,
+        ...first.at,
         kind: crossing.kind,
         body: crossing.body,
-        ut: value("ut", group.ut[0] ?? 0),
+        ut: value("ut", first.ut),
         patchIndex,
       });
   });
   return { arcs, crossings };
 }
 
+/** Where the craft is at an instant between two moments: on the provider's path, or on the curve through both until it answers. Null where neither says. */
+function spanPlace(
+  { ut, span }: { ut: number; span: Span },
+  body: RunBody,
+  frameBodyName: string,
+  offsetAt: (bodyName: string, ut: number) => PatchChainPoint | null,
+  answered: AnsweredStretches,
+): PatchChainPoint | null {
+  const coast = answered.get(span.key);
+  if (!coast) {
+    const read = span.curve?.(ut);
+    return read
+      ? inFrame(read.position, body, ut, frameBodyName, offsetAt)
+      : null;
+  }
+  const end = coast.states[coast.states.length - 1]?.t ?? ut;
+  /* The provider's last instant can fall a rounding short of the one asked for. */
+  const state = stateOnCoast(coast, ut - end < 1e-3 ? Math.min(ut, end) : ut);
+  return state ? inFrame(state.pos, body, ut, frameBodyName, offsetAt) : null;
+}
+
+const NO_STRETCHES: readonly PathStretch[] = [];
+
+/** Every step of a run at once. */
+export function wholeRun(
+  steps: Generator<void, PlannedRun | null>,
+): PlannedRun | null {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
 /**
  * The Planning run's path about the frame body, from the run's own
- * `vessel.orbit` moments, or null outside Planning or while the run holds none.
+ * `vessel.orbit` moments and the propagation provider's path between them, or
+ * null outside Planning or while the run holds none.
  * Useful for drawing the predicted path on System View the way Ground Track
  * draws it. Used by System View.
  */
@@ -322,21 +430,23 @@ export function usePlannedRun(
       : 0,
   );
   const large = held > SLICED_FROM;
-  const [sliced, setSliced] = useState<PatchChain | null>(null);
+  const [sliced, setSliced] = useState<PlannedRun | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `held` changes when the store holds another sample, which is when the range must be read again
   const direct = useMemo(
     () =>
       !planning || large || store === undefined || frameBodyName === null
         ? null
-        : plannedRunChain(
-            store.sampleRange<unknown>(
-              ORBIT,
-              Number.NEGATIVE_INFINITY,
-              Infinity,
-            ) ?? [],
-            frameBodyName,
-            bodyAt,
-            offsetAt,
+        : wholeRun(
+            plannedRunSteps(
+              store.sampleRange<unknown>(
+                ORBIT,
+                Number.NEGATIVE_INFINITY,
+                Infinity,
+              ) ?? [],
+              frameBodyName,
+              bodyAt,
+              offsetAt,
+            ),
           ),
     [planning, large, store, held, frameBodyName, bodyAt, offsetAt],
   );
@@ -370,6 +480,17 @@ export function usePlannedRun(
       wanted = false;
     };
   }, [planning, large, store, held, frameBodyName, bodyAt, offsetAt]);
-  if (!large) return direct;
-  return planning ? sliced : null;
+  const run = !large ? direct : planning ? sliced : null;
+  const stretches = useMemo(
+    () => (run === null ? NO_STRETCHES : plannedRunStretches(run)),
+    [run],
+  );
+  const answered = usePathStretches(stretches);
+  return useMemo(
+    () =>
+      run === null || frameBodyName === null
+        ? null
+        : plannedRunChain(run, frameBodyName, offsetAt, answered),
+    [run, frameBodyName, offsetAt, answered],
+  );
 }

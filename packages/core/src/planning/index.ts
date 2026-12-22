@@ -65,6 +65,12 @@ export {
   type TransferNode,
   transferNodeFor,
 } from "./flightFixture";
+export {
+  type AnsweredStretches,
+  answeredStretch,
+  type PathStretch,
+  usePathStretches,
+} from "./pathStretches";
 export type {
   ChuteEvents,
   DescentMoment,

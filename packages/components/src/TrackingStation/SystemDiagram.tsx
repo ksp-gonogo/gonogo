@@ -730,9 +730,10 @@ export function SystemDiagram({
           />
         ))}
 
-        {placedRun?.arcs.map(({ arc, points }) => (
+        {placedRun?.arcs.map(({ arc, points }, i) => (
           <PlannedRunArc
-            key={`run-${arc.patchIndex}`}
+            // biome-ignore lint/suspicious/noArrayIndexKey: one leg can be drawn as several arcs, in the order they are flown
+            key={`run-${arc.patchIndex}-${i}`}
             body={arc.referenceBody}
             points={points}
             plotScale={plotScale}

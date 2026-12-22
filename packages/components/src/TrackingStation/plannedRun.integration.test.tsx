@@ -1,3 +1,5 @@
+import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import type { CoastAsk, PathSource } from "@ksp-gonogo/sitrep-sdk";
 import {
   type TelemetryOverlay,
   TelemetryOverlayProvider,
@@ -79,8 +81,18 @@ function orbitAt(ut: number, bodyIndex: number) {
   };
 }
 
-function mount(mode: "planning" | undefined, moments = 40) {
-  const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+function mount(
+  mode: "planning" | undefined,
+  moments = 40,
+  /** Seconds between two moments. */
+  apart = 1,
+  paths: PathSource = keplerSource,
+) {
+  const fixture = setupStreamFixture({
+    pinnedUt: 0,
+    suspendFrames: true,
+    paths,
+  });
   const overlay: TelemetryOverlay | undefined =
     mode === undefined
       ? undefined
@@ -111,13 +123,14 @@ function mount(mode: "planning" | undefined, moments = 40) {
       situation: 3,
       parentBodyIndex: 1,
     });
-    for (let ut = 1; ut <= moments; ut++) {
-      fixture.emit("vessel.orbit", orbitAt(ut, ut <= moments / 2 ? 1 : 2), {
+    for (let i = 1; i <= moments; i++) {
+      const ut = i * apart;
+      fixture.emit("vessel.orbit", orbitAt(ut, i <= moments / 2 ? 1 : 2), {
         validAt: ut,
         deliveredAt: ut * 1000,
       });
     }
-    fixture.scrubTo(moments);
+    fixture.scrubTo(moments * apart);
   });
   return { ...view, fixture };
 }
@@ -170,5 +183,61 @@ describe("System View over a Planning run", () => {
     await act(async () => {});
     expect(view.container.querySelector("path[data-planned-run]")).toBeNull();
     expect(view.container.textContent).not.toContain("Predicted path");
+  });
+
+  /** The planned run's asks of the provider: the ones spaced evenly in time that are not for the fast answer. */
+  const runAsks = (asks: readonly CoastAsk[]) =>
+    asks.filter((a) => a.ut % 2_000 === 0 && a.toUt - a.ut === 2_000);
+
+  it("asks again for a stretch the provider is still working on, and then draws it", async () => {
+    let refusals = 0;
+    const view = mount("planning", 4, 2_000, {
+      ...keplerSource,
+      paths: async (asks) => {
+        const answers = await keplerSource.paths(asks);
+        if (runAsks(asks).length === 0 || refusals > 0) return answers;
+        refusals++;
+        return asks.map(() => ({
+          kind: "refused" as const,
+          refusal: "Working on it.",
+          stillWorking: true,
+        }));
+      },
+    });
+    const points = () =>
+      [...view.container.querySelectorAll("path[data-planned-run]")].map(
+        (p) => (p.getAttribute("d") ?? "").match(/[ML]/g)?.length ?? 0,
+      );
+    await waitFor(() => expect(refusals).toBe(1));
+    await waitFor(() => expect(Math.max(0, ...points())).toBeGreaterThan(4), {
+      timeout: 4_000,
+    });
+    await act(async () => {});
+  });
+
+  it("asks for each stretch of a long run once, at most 128 at a time", async () => {
+    const asked: number[] = [];
+    const sizes: number[] = [];
+    const view = mount("planning", 300, 2_000, {
+      ...keplerSource,
+      paths: (asks) => {
+        const mine = runAsks(asks);
+        if (mine.length > 0) sizes.push(mine.length);
+        asked.push(...mine.map((a) => a.ut));
+        return keplerSource.paths(asks);
+      },
+    });
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("path[data-planned-run]"),
+      ).not.toBeNull(),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 1_200));
+    });
+    expect(asked.length).toBeGreaterThan(128);
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(128);
+    await act(async () => {});
   });
 });
