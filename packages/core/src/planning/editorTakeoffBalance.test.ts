@@ -41,7 +41,7 @@ const load = (tag: (typeof CRAFTS)[number]) => {
   const physics = wrapTopicPayload<EditorPhysics>("editor.physics", w.physics);
   const launch = wrapTopicPayload<EditorLaunch>("editor.launch", w.launch);
   const made = craftParts(parts.parts, physics.parts);
-  if (made === "part-missing") throw new Error(made);
+  if (typeof made === "string") throw new Error(made);
   const game: Game = w.probe;
   return {
     craft,

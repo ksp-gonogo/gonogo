@@ -40,6 +40,8 @@ namespace Gonogo.KSP.Tests
         {
             public bool armed;
             public bool staged = true;
+            public float timer;
+            public bool mustGoDown;
             public List<Parachute> parachutes = new List<Parachute>();
         }
 
@@ -273,6 +275,64 @@ namespace Gonogo.KSP.Tests
             Assert.Equal(ParachuteSummary.Unknown, canopies.Single().Reading().Deployment);
             Assert.False(canopies.Single().TryOpening(1.3, 5000.0, _ => 1.0, out _));
             Assert.NotEmpty(failures);
+        }
+
+        private static Dictionary<string, object?> Design(RealChuteModule module) =>
+            Assert.IsType<Dictionary<string, object?>>(Assert.Single(RealChuteReads.Design(module)!));
+
+        [Fact]
+        public void ACanopyInTheEditorIsReadFromHowItIsSetUp()
+        {
+            var canopy = Design(new RealChuteModule
+            {
+                timer = 3f,
+                mustGoDown = true,
+                parachutes = { Canopy(0.8, 20.7, "STOWED", cd: 1.25f) },
+            });
+
+            Assert.Equal(1.25, canopy["dragCoefficient"]);
+            Assert.Equal(Area(0.8), (double)canopy["partOpenArea"]!, 4);
+            Assert.Equal(Area(20.7), (double)canopy["openArea"]!, 3);
+            Assert.Equal(2.0, canopy["partOpenSeconds"]);
+            Assert.Equal(6.0, canopy["openSeconds"]);
+            Assert.Equal(0.04, (double)canopy["minAirPressureToOpen"]!, 6);
+            Assert.Null(canopy["opensBelow"]);
+            Assert.Equal(1000.0, canopy["deployAltitude"]);
+            Assert.Null(canopy["cutAltitude"]);
+            Assert.Equal(3.0, canopy["delaySeconds"]);
+            Assert.Equal(true, canopy["descendingOnly"]);
+        }
+
+        [Fact]
+        public void ACanopyThatOpensByHeightCarriesThatHeightAndNoPressure()
+        {
+            var chute = Canopy(0.8, 20.7, "STOWED");
+            chute.minIsPressure = false;
+            chute.cutAlt = 200f;
+            var canopy = Design(new RealChuteModule { parachutes = { chute } });
+
+            Assert.Null(canopy["minAirPressureToOpen"]);
+            Assert.Equal(25000.0, canopy["opensBelow"]);
+            Assert.Equal(200.0, canopy["cutAltitude"]);
+        }
+
+        [Fact]
+        public void ACanopyThatCannotBeReadIsListedWithNoFigures()
+        {
+            var missing = new List<string>();
+            var unread = Assert.Single(RealChuteReads.Design(new Renamed.RealChuteModule(), missing.Add)!);
+            var empty = Assert.Single(RealChuteReads.Design(new RealChuteModule())!);
+
+            Assert.All(Assert.IsType<Dictionary<string, object?>>(unread).Values, Assert.Null);
+            Assert.All(Assert.IsType<Dictionary<string, object?>>(empty).Values, Assert.Null);
+            Assert.NotEmpty(missing);
+        }
+
+        [Fact]
+        public void AModuleOfAnotherKindHasNoDesign()
+        {
+            Assert.Null(RealChuteReads.Design(new ModuleParachute()));
+            Assert.Null(RealChuteReads.Design(null));
         }
 
         [Fact]

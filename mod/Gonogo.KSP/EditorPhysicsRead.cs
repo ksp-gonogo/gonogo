@@ -449,6 +449,7 @@ namespace Gonogo.KSP
                 ["reactionWheel"] = ReactionWheel(part),
                 ["rcs"] = Rcs(part),
                 ["parachute"] = Parachute(part),
+                ["canopies"] = Canopies(part),
                 ["wheel"] = Wheel(part),
                 ["power"] = EditorPowerRead.Rows(part),
                 ["decoupler"] = part.Modules.GetModules<ModuleDecouplerBase>().Count > 0,
@@ -997,6 +998,24 @@ namespace Gonogo.KSP
                 ["curve"] = (double)chute.deploymentCurve,
             };
         }
+
+        /* RealChute's canopies push on the craft themselves, so the part has no drag cube for them open. */
+        private static List<object?>? Canopies(Part part)
+        {
+            List<object?>? canopies = null;
+            for (var i = 0; i < part.Modules.Count; i++)
+            {
+                if (RealChuteReads.Design(part.Modules[i], WarnCanopyUnread) is { } read)
+                {
+                    canopies = canopies ?? new List<object?>();
+                    canopies.AddRange(read);
+                }
+            }
+            return canopies;
+        }
+
+        private static void WarnCanopyUnread(string member) =>
+            GonogoLog.WarnLimited("part figures could not read a RealChute canopy: " + member, key: member);
 
         private static Dictionary<string, object?>? NamedCube(Part part, string name)
         {

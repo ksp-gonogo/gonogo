@@ -2686,11 +2686,23 @@ async function flyOnce(
         if (await rewound()) continue;
         break;
       }
-      force = add(force, scale(loads.force, aeroScale));
-      torque = add(torque, scale(loads.torque, aeroScale));
+      let airForce = loads.force;
+      let airTorque = loads.torque;
+      for (const { part, area } of live.canopyDrag(t)) {
+        const drag = scale(
+          airFlow.velocity,
+          (-air.density * area * airSpeed) / 2_000,
+        );
+        airForce = add(airForce, drag);
+        airTorque = add(
+          airTorque,
+          cross(sub(part.position, mass.centreOfMass), drag),
+        );
+      }
+      force = add(force, scale(airForce, aeroScale));
+      torque = add(torque, scale(airTorque, aeroScale));
       slowing =
-        (-dot(loads.force, airFlow.velocity) * aeroScale) /
-        (airSpeed * mass.mass);
+        (-dot(airForce, airFlow.velocity) * aeroScale) / (airSpeed * mass.mass);
       if (!onPad && q > PRESSING) {
         if (angleOfAttack > maxAngleOfAttack) maxAngleOfAttack = angleOfAttack;
         /* A craft nobody is steering follows its aerodynamics, which is what its model says, so only a craft the pilot is holding to an attitude can lose control of it. */

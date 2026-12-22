@@ -175,6 +175,7 @@ export type {
   ModelGap,
   MomentSample,
   ParachuteMark,
+  PartCanopy,
   PartEngine,
   PartGimbal,
   PartLiftingSurface,

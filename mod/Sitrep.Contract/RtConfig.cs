@@ -506,6 +506,7 @@ public static class RtConfig
                 typeof(EditorRcs),
                 typeof(EditorParachute),
                 typeof(EditorCanopyOpening),
+                typeof(EditorCanopy),
                 typeof(EditorWheel),
                 typeof(EditorPowerFlow),
                 typeof(EditorSolarPanel),

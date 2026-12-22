@@ -235,6 +235,16 @@ describe("the Flight Plan section when the prediction cannot fly the craft", () 
       },
     ],
     [
+      "part-unread",
+      takeOff,
+      (w) => {
+        w.physics.parts = w.physics.parts.map((part) => ({
+          ...part,
+          canopies: [{}],
+        }));
+      },
+    ],
+    [
       "no-thrust",
       takeOff,
       (w) => {

@@ -24,6 +24,7 @@ export const UNSUPPORTED: Readonly<Record<Reason, string>> = {
   "gear-layout":
     "The wheels are not a nose wheel ahead of the centre of mass and main wheels behind it",
   "part-missing": "A part of the craft has no flight figures",
+  "part-unread": "A part of the craft has no flight figures",
   "no-parts": "The craft has no parts",
   failed: "The prediction stopped on an error",
   "no-body": "The craft's body has no figures to fly it by",

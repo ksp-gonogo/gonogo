@@ -112,7 +112,7 @@ function engineRead(
       ],
     }).parts,
   );
-  const got = read === "part-missing" ? undefined : read[0].engine;
+  const got = typeof read === "string" ? undefined : read[0].engine;
   if (!got) throw new Error("the engine was not read");
   return got;
 }
