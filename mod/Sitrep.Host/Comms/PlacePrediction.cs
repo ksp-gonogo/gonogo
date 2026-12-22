@@ -65,7 +65,8 @@ namespace Sitrep.Host.Comms
         /// it cannot be placed: it is not orbiting above the atmosphere, its thrust
         /// was not read, or it is burning and cannot be carried forward that far.
         /// </summary>
-        public static PredictedPlace? PlaceAt(CraftState known, double ut)
+        /// <param name="groundRadius">The radius of the body it orbits, in metres, where a craft that falls to it is left, and which limits a burning craft's radius as <see cref="PositionUncertainty.AboveGround"/> says. Zero where it was not read, which limits nothing.</param>
+        public static PredictedPlace? PlaceAt(CraftState known, double ut, double groundRadius = 0.0)
         {
             var capability = known.Capability;
             if (!known.Exists || known.Orbit is not OrbitElements orbit || known.Surface != null
@@ -83,13 +84,13 @@ namespace Sitrep.Host.Comms
             }
             if (capability.Thrusting == false || ut <= known.CapturedUt)
             {
-                var coast = Kepler.Solve(PropagationTarget.Vessel(known.Id, known.BodyIndex, orbit), ut);
-                return new PredictedPlace(new CraftPlace(known.BodyIndex, coast.Position, CraftPlaceBasis.Coasting), 0.0);
+                var coast = Coasted(known, orbit, known.CapturedUt, ut - known.CapturedUt, groundRadius, out _);
+                return new PredictedPlace(new CraftPlace(known.BodyIndex, coast, CraftPlaceBasis.Coasting), 0.0);
             }
-            return Burning(known, orbit, capability, ut);
+            return Burning(known, orbit, capability, ut, groundRadius);
         }
 
-        private static PredictedPlace? Burning(CraftState known, OrbitElements orbit, CraftCapability capability, double ut)
+        private static PredictedPlace? Burning(CraftState known, OrbitElements orbit, CraftCapability capability, double ut, double groundRadius)
         {
             if (capability.ThrustAcceleration is not ThrustAcceleration thrust || capability.DeltaVMs is not double deltaV)
             {
@@ -101,23 +102,57 @@ namespace Sitrep.Host.Comms
                 return null;
             }
             if (!(thrust.Magnitude > 0.0) || !(deltaV >= 0.0)
-                || Carried(known, orbit, thrust, deltaV / thrust.Magnitude, elapsed) is not Vector3d position)
-            {
-                return null;
-            }
-            var gravity = PositionUncertainty.Gravity(orbit, elapsed);
-            if (gravity == null)
+                || Carried(known, orbit, thrust, deltaV / thrust.Magnitude, elapsed, out var impactAfter, groundRadius) is not Vector3d position)
             {
                 return null;
             }
             var error = Math.Sqrt(DirectionError * DirectionError + MagnitudeError * MagnitudeError);
-            var radius = error * gravity.Value * PositionUncertainty.FreeFall(deltaV, thrust.Magnitude, elapsed);
-            return new PredictedPlace(new CraftPlace(known.BodyIndex, position, CraftPlaceBasis.Burning), radius);
+            var radius = PositionUncertainty.Least(
+                error * PositionUncertainty.Gravity(orbit, elapsed) * PositionUncertainty.FreeFall(deltaV, thrust.Magnitude, elapsed),
+                AboveGround(known, orbit, known.CapturedUt, position, impactAfter, groundRadius, error, deltaV, thrust.Magnitude, elapsed));
+            return radius is double within ? new PredictedPlace(new CraftPlace(known.BodyIndex, position, CraftPlaceBasis.Burning), within) : (PredictedPlace?)null;
+        }
+
+        /// <summary>
+        /// <see cref="PositionUncertainty.AboveGround"/> of a craft reckoned to have
+        /// coasted since <paramref name="sinceUt"/> that could have burned instead, or
+        /// null where the body's radius was not read.
+        /// </summary>
+        internal static double? CoastAboveGround(CraftState known, OrbitElements orbit, double sinceUt, double elapsed, double groundRadius, double deltaV, double? acceleration)
+        {
+            if (!(groundRadius > 0.0))
+            {
+                return null;
+            }
+            var reckoned = Coasted(known, orbit, sinceUt, elapsed, groundRadius, out var impactAfter);
+            return AboveGround(known, orbit, sinceUt, reckoned, impactAfter, groundRadius, 1.0, deltaV, acceleration, elapsed);
+        }
+
+        /// <summary>Where a craft coasting on <paramref name="orbit"/> is <paramref name="elapsed"/> seconds after <paramref name="sinceUt"/>, left where it met the ground if it did.</summary>
+        private static Vector3d Coasted(CraftState known, OrbitElements orbit, double sinceUt, double elapsed, double groundRadius, out double? impactAfter)
+        {
+            impactAfter = groundRadius > 0.0 && PositionUncertainty.FallsTo(orbit, groundRadius, sinceUt) is double after && after < elapsed ? after : (double?)null;
+            return Kepler.Solve(PropagationTarget.Vessel(known.Id, known.BodyIndex, orbit), sinceUt + (impactAfter ?? elapsed)).Position;
+        }
+
+        private static double? AboveGround(CraftState known, OrbitElements orbit, double sinceUt, Vector3d reckoned, double? impactAfter, double groundRadius, double share, double deltaV, double? acceleration, double elapsed)
+        {
+            if (!(groundRadius > 0.0))
+            {
+                return null;
+            }
+            var start = Kepler.Solve(PropagationTarget.Vessel(known.Id, known.BodyIndex, orbit), sinceUt);
+            return PositionUncertainty.AboveGround(start.Position, start.Velocity, reckoned, impactAfter, orbit.Mu, groundRadius, share, deltaV, acceleration, elapsed);
         }
 
         /// <summary>The place the held acceleration carries the craft to over <paramref name="elapsed"/> seconds from its capture, held for <paramref name="holdSeconds"/> of them and coasting after, or null when it cannot be held in the body's frame or has no size.</summary>
-        private static Vector3d? Carried(CraftState known, OrbitElements orbit, ThrustAcceleration thrust, double holdSeconds, double elapsed, IReadOnlyList<(double At, double Acceleration)>? burnouts = null, ThrustAcceleration? engines = null)
+        private static Vector3d? Carried(CraftState known, OrbitElements orbit, ThrustAcceleration thrust, double holdSeconds, double elapsed, IReadOnlyList<(double At, double Acceleration)>? burnouts = null, ThrustAcceleration? engines = null) =>
+            Carried(known, orbit, thrust, holdSeconds, elapsed, out _, 0.0, burnouts, engines);
+
+        /// <param name="impactAfter">When the path first comes within <paramref name="groundRadius"/> of the body's centre, in seconds from the capture, or null where it does not. The craft is left there.</param>
+        private static Vector3d? Carried(CraftState known, OrbitElements orbit, ThrustAcceleration thrust, double holdSeconds, double elapsed, out double? impactAfter, double groundRadius, IReadOnlyList<(double At, double Acceleration)>? burnouts = null, ThrustAcceleration? engines = null)
         {
+            impactAfter = null;
             var start = Kepler.Solve(PropagationTarget.Vessel(known.Id, known.BodyIndex, orbit), known.CapturedUt);
             if (thrust.InFrameOf(start.Position, start.Velocity) is not Vector3d held)
             {
@@ -158,6 +193,11 @@ namespace Sitrep.Host.Comms
                 }
                 Advance(ref position, ref velocity, push, orbit.Mu, step);
                 t += step;
+                if (position.Magnitude() < groundRadius)
+                {
+                    impactAfter = t;
+                    return position;
+                }
             }
             return position;
         }
@@ -259,7 +299,10 @@ namespace Sitrep.Host.Comms
             }
             var height = start.Position.Magnitude();
             var turn = Math.Sqrt(orbit.Mu / Math.Pow(height, 3.0));
-            var gravity = PositionUncertainty.CircularGravityAt(turn * elapsed);
+            if (PositionUncertainty.CircularGravityAt(turn * elapsed) is not double gravity)
+            {
+                return null;
+            }
             var pull = orbit.Mu / (height * height);
             var covered = capability.PartsRead && capability.MeasuredAcceleration is ThrustAcceleration held
                 ? PositionUncertainty.PartsDeviation(capability, held.Magnitude, airspeed, pull, elapsed)

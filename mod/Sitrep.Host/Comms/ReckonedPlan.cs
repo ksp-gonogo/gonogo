@@ -25,10 +25,11 @@ namespace Sitrep.Host.Comms
             Bodies = bodies;
             FrameBodyIndex = frameBodyIndex;
             OccludingRadius = occludingRadius;
-            _bodyRadius = bodyRadius ?? occludingRadius;
+            BodyRadius = bodyRadius ?? occludingRadius;
         }
 
-        private readonly Func<int, double> _bodyRadius;
+        /// <summary>The body's own radius, in metres, whatever its size as an occluder, or zero for an index that names no body.</summary>
+        public Func<int, double> BodyRadius { get; }
 
         /// <summary>Every ground station, each a node fixed to its body's surface.</summary>
         public IReadOnlyList<PlanNode> Stations { get; }
@@ -49,7 +50,7 @@ namespace Sitrep.Host.Comms
         /// never inside the body as the plan sees it. Zero for an index that names
         /// no body.
         /// </summary>
-        public double GroundRadius(int index) => Math.Max(_bodyRadius(index), OccludingRadius(index));
+        public double GroundRadius(int index) => Math.Max(BodyRadius(index), OccludingRadius(index));
     }
 
     /// <summary>

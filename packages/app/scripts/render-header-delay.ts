@@ -146,6 +146,8 @@ interface Scene {
   /** Text the header must also contain once settled, such as the craft's name. */
   mustContain?: string;
   emit: [string, unknown][];
+  /** Published in place of `emit`'s once those have been drawn. */
+  afterwards?: [string, unknown][];
   /**
    * How the header's text ends once the scene has settled, for each code
    * state, give or take the one null token a dash draws. The shot is taken
@@ -463,6 +465,35 @@ const SCENES: Scene[] = [
     emit: flight(true),
   },
   {
+    // The craft seen until now crashed, and its last signals have reached the centre.
+    name: "vessel-destroyed",
+    screen: "main",
+    vantage: KSC,
+    mustContain: "Mun Probedestroyed",
+    settled: {
+      after: "DelaySignal delay 3min 7s",
+      before: "DelaySignal delay 3min 7s",
+    },
+    emit: [
+      ...flight(true),
+      ["vessel.identity", { vesselId: "mun-probe", name: "Mun Probe" }],
+    ],
+    afterwards: [
+      ...flight(true),
+      ["vessel.identity", null],
+      ["crash.hasRecent", { recent: true }],
+      [
+        "crash.lastCrash",
+        {
+          vesselId: "mun-probe",
+          vesselName: "Mun Probe",
+          eventKind: "Crash",
+          ut: 99_757,
+        },
+      ],
+    ],
+  },
+  {
     // A kerbal outside is on the roster while the active craft is not known.
     name: "eva-kerbal-vessel-not-known",
     screen: "main",
@@ -636,6 +667,7 @@ async function main(): Promise<void> {
           follow: scene.follow,
           hostCentre: scene.hostCentre,
           hosting: scene.hosting,
+          afterwards: scene.afterwards,
           awaitTopics,
           pxW: PX_W,
           pxH: PX_H,

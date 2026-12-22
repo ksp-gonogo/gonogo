@@ -94,6 +94,48 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void ACraftThatCannotBeReckonedIsHeldWithNoFiguresAndCostsNoOtherCraftItsReading()
+        {
+            const string Bad = "vessel:bad";
+            var hearing = new CentreHearing(new Telling());
+            var unreadable = CraftState.Orbiting(Bad, 1000.0, 1, FarOrbit, null, null, true, new Dictionary<string, CraftLink>())
+                .WithCapability(new CraftCapability(
+                    2000.0, 10.0, 100.0, false, false, null, new ThrustAcceleration(1.0, 0.0, 0.0), 0.0, new Unreadable(), 1.0));
+            hearing.Restore(new HeardSnapshot(new[]
+            {
+                new HeardAtCentre(Home, new[] { unreadable, Orbiting() }, new Dictionary<string, bool>()),
+            }));
+            hearing.Listen(new[] { Home }, new[] { "bad", "probe" });
+            var warnings = new List<string>();
+            var board = new CraftKnowledgeBoard(warnings.Add);
+            board.Note(new[] { Home }, hearing, 1100.0, OutOfView);
+            var buffer = new CraftKnowledgeSample[4];
+
+            Assert.Equal(2, board.ReadCentre(Home, 1060.0, buffer, out _));
+            Assert.Equal(2, board.ReadCentre(Home, 1061.0, buffer, out _));
+
+            var bad = buffer.Single(sample => sample.VesselId == "bad");
+            Assert.Equal(CraftKnowledgeState.Held, bad.State);
+            Assert.Equal(1000.0, bad.LastKnownUt);
+            Assert.Null(bad.UncertaintyM);
+            Assert.Null(bad.Place);
+            Assert.Equal(18_605.0, buffer.Single(sample => sample.VesselId == "probe").UncertaintyM!.Value, 0);
+            Assert.Contains("craft bad ", Assert.Single(warnings));
+        }
+
+        /// <summary>A craft's parachutes as a reading that fails when it is used.</summary>
+        private sealed class Unreadable : IReadOnlyList<CanopyReading>
+        {
+            public int Count => throw new InvalidOperationException("no canopies");
+
+            public CanopyReading this[int index] => throw new InvalidOperationException("no canopies");
+
+            public IEnumerator<CanopyReading> GetEnumerator() => throw new InvalidOperationException("no canopies");
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        [Fact]
         public void ACraftLostWhileCoastingIsModelledAndItsUncertaintyGrowsFromTheLastInstantKnown()
         {
             var (board, hearing, host) = Listening();

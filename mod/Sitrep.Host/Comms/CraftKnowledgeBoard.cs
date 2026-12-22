@@ -61,11 +61,21 @@ namespace Sitrep.Host.Comms
             public bool Solved { get; }
         }
 
+        private readonly Action<string> _warn;
+        private readonly LogLimiter _warned = new LogLimiter();
+
+        /// <param name="warn">Where a craft that could not be reckoned is reported, from whichever thread asked for it.</param>
+        public CraftKnowledgeBoard(Action<string>? warn = null)
+        {
+            _warn = warn ?? (_ => { });
+        }
+
         /// <summary>A span between two looks long enough to hold a whole crossing the looks both missed.</summary>
         private const double WarpSpanSeconds = 2.0;
 
         private readonly Dictionary<(string Centre, string Id), List<SightSample>> _samples = new Dictionary<(string, string), List<SightSample>>();
         private bool _awaitingLook;
+        private Func<int, double>? _bodyRadius;
 
         private readonly Dictionary<(string Centre, string Id), double> _lastDelay = new Dictionary<(string, string), double>();
 
@@ -135,9 +145,11 @@ namespace Sitrep.Host.Comms
         /// <param name="ut">Now, universal time: when the lines in <paramref name="sight"/> hold.</param>
         /// <param name="sight">The line from each object to each centre that has one now, by node id then centre id, or null when nothing can be placed by sight.</param>
         /// <param name="crossing">Where a line that changed since the previous look changed, or null to take the change at this look.</param>
-        public void Note(IEnumerable<string> centres, CentreHearing hearing, double ut, IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? sight, LineCrossing? crossing = null)
+        /// <param name="bodyRadius">The radius of the body at an index, in metres, which limits how far a craft on a collision course can be from its path, or null when none was read.</param>
+        public void Note(IEnumerable<string> centres, CentreHearing hearing, double ut, IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? sight, LineCrossing? crossing = null, Func<int, double>? bodyRadius = null)
         {
             _awaitingLook = false;
+            _bodyRadius = bodyRadius;
             Build(centres, hearing, (centre, id) => Sampled(centre, id, ut, sight, crossing), ut, false);
         }
 
@@ -167,7 +179,7 @@ namespace Sitrep.Host.Comms
                     {
                         continue;
                     }
-                    var fix = hearing.FixAt(centre, known.Id);
+                    var fix = hearing.FixAt(centre, known.Id, _bodyRadius);
                     if (fix == null)
                     {
                         continue;
@@ -350,7 +362,29 @@ namespace Sitrep.Host.Comms
             return filled;
         }
 
-        private static CraftKnowledgeSample Sample(string vesselId, Entry entry, double lookUt, double ut)
+        /// <summary>
+        /// What a centre knows of one craft. One whose place or bound cannot be worked
+        /// out is held where it was last known with no figures, so it costs no other
+        /// craft its reading.
+        /// </summary>
+        private CraftKnowledgeSample Sample(string vesselId, Entry entry, double lookUt, double ut)
+        {
+            try
+            {
+                return Reckoned(vesselId, entry, lookUt, ut);
+            }
+            catch (Exception ex)
+            {
+                if (_warned.ShouldLog(vesselId, out var held))
+                {
+                    _warn(LogLimiter.Compose("craft " + vesselId + " could not be reckoned, so it is held where it was last known: " + ex, held));
+                }
+                var grade = entry.EverInContact ? HeldGrade.LastBeforeBlackout : HeldGrade.Held;
+                return new CraftKnowledgeSample(vesselId, CraftKnowledgeState.Held, grade, entry.Fix.LastKnownUt, null, InViewByLight(entry, ut, lookUt), null, null);
+            }
+        }
+
+        private static CraftKnowledgeSample Reckoned(string vesselId, Entry entry, double lookUt, double ut)
         {
             var fix = entry.Fix;
             var uncertainty = fix.UncertaintyMAt(ut);

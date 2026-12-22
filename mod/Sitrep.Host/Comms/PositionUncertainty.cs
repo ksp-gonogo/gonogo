@@ -1,5 +1,6 @@
 using System;
 using Sitrep.Contract;
+using Sitrep.Propagation;
 
 namespace Sitrep.Host.Comms
 {
@@ -51,11 +52,12 @@ namespace Sitrep.Host.Comms
         /// A craft last heard not under thrust is bounded as if it had no delta-v,
         /// whatever it carries. Null when it cannot be bounded: its delta-v was
         /// never heard and it was not heard coasting, it is gone, the gap runs
-        /// past how far its orbit can be trusted, its orbit is parabolic, or
-        /// wheels or rotors can move it where it is.
+        /// past how far its orbit can be trusted, its orbit is parabolic, what
+        /// was read of it is not a number, or wheels or rotors can move it where it is.
         /// </summary>
         /// <param name="known">The craft as the centre knows it: where it was going and what it could do.</param>
-        public static double? Bound(CraftState known, double sinceUt, double ut)
+        /// <param name="groundRadius">The radius of the body it orbits, in metres, which limits the bound as <see cref="AboveGround"/> says. Zero where it was not read, which limits nothing.</param>
+        public static double? Bound(CraftState known, double sinceUt, double ut, double groundRadius = 0.0)
         {
             if (!known.Exists)
             {
@@ -88,7 +90,7 @@ namespace Sitrep.Host.Comms
             {
                 return null;
             }
-            if (capability.Thrusting == true && PlacePrediction.PlaceAt(known, ut) is { } burning)
+            if (capability.Thrusting == true && PlacePrediction.PlaceAt(known, ut, groundRadius) is { } burning)
             {
                 return burning.RadiusM;
             }
@@ -107,8 +109,9 @@ namespace Sitrep.Host.Comms
             {
                 return pushed + air;
             }
-            var gravity = Gravity(known.Orbit!.Value, elapsed);
-            return gravity == null ? null : gravity * pushed + air;
+            return Least(
+                Gravity(known.Orbit!.Value, elapsed) * pushed,
+                PlacePrediction.CoastAboveGround(known, known.Orbit.Value, sinceUt, elapsed, groundRadius, deltaV, capability.MaxAccelerationMs2));
         }
 
         /// <summary>
@@ -279,7 +282,8 @@ namespace Sitrep.Host.Comms
         /// <summary>
         /// How much the gravity gradient of <paramref name="orbit"/> can grow a
         /// free-fall displacement over <paramref name="elapsed"/> seconds, or
-        /// null for a parabolic orbit, which has no bound.
+        /// null for a parabolic orbit, which has no bound, and for elements that are
+        /// not numbers.
         ///
         /// <para>Exact for a circular orbit. An eccentric one drifts faster near
         /// periapsis by the speed ratio that sets its change of period, so the
@@ -290,7 +294,7 @@ namespace Sitrep.Host.Comms
         {
             var e = orbit.Ecc;
             var periapsis = orbit.Sma * (1.0 - e);
-            if (Math.Abs(1.0 - e) < 1e-9 || periapsis <= 0 || orbit.Mu <= 0)
+            if (!IsFinite(periapsis) || !IsFinite(orbit.Mu) || Math.Abs(1.0 - e) < 1e-9 || periapsis <= 0 || orbit.Mu <= 0)
             {
                 return null;
             }
@@ -299,15 +303,96 @@ namespace Sitrep.Host.Comms
             return 1.0 + (CircularGravityAt(turnRate * elapsed) - 1.0) * speedRatio;
         }
 
-        /// <summary>The circular gravity factor after <paramref name="radians"/> of mean motion, read at the next step up so it is never under.</summary>
-        public static double CircularGravityAt(double radians)
+        /// <summary>The smaller of two bounds that both hold, or null when neither is a number.</summary>
+        internal static double? Least(double? one, double? other)
         {
+            var first = one is double a && IsFinite(a) ? one : null;
+            var second = other is double b && IsFinite(b) ? other : null;
+            return first == null || second == null ? first ?? second : Math.Min(first.Value, second.Value);
+        }
+
+        /// <summary>
+        /// The radius, in metres, around the place a craft is reckoned at within which
+        /// it lies, by neither it nor its reckoned path having been below the ground
+        /// until that path met it. Useful for a craft on a collision course, whose
+        /// orbit turns so close to the body's centre that <see cref="Gravity"/> gives
+        /// millions of times its push.
+        ///
+        /// <para>Above radius R two paths are pulled apart by at most 2μ/R³ of the
+        /// distance between them, so a push grows by at most sinh(wt)/(wt) with
+        /// w² = 2μ/R³. The reckoned path ends where it meets the ground, and from then on
+        /// the craft leaves it no faster than a fall to the ground and its whole delta-v
+        /// can make it go, which bounds it from the start of the gap too.</para>
+        /// </summary>
+        /// <param name="start">Where the craft was at the start of the gap.</param>
+        /// <param name="velocity">Its velocity then.</param>
+        /// <param name="reckoned">Where it is reckoned to be at the end of the gap, which is where its path met the ground if it did.</param>
+        /// <param name="impactAfter">When its reckoned path meets the ground, in seconds into the gap, or null where it does not in the gap.</param>
+        /// <param name="share">How much of its push it can be off its path by: all of it for a craft reckoned to coast, the error of the burn for one reckoned to burn.</param>
+        internal static double AboveGround(Vector3d start, Vector3d velocity, Vector3d reckoned, double? impactAfter, double mu, double groundRadius, double share, double deltaV, double? acceleration, double elapsed)
+        {
+            var height = start.Magnitude();
+            var ground = Math.Min(groundRadius, height);
+            var speed = velocity.Magnitude();
+            var fastest = Math.Sqrt(speed * speed + 2.0 * mu * (1.0 / ground - 1.0 / height)) + deltaV;
+            var falling = impactAfter ?? elapsed;
+            var turned = Math.Sqrt(2.0 * mu / (ground * ground * ground)) * falling;
+            var push = share * FreeFall(deltaV, acceleration, falling);
+            var apart = push > 0.0 && turned > 0.0 ? push * Math.Sinh(turned) / turned : push;
+            return Math.Min(apart + fastest * (elapsed - falling), (reckoned - start).Magnitude() + fastest * elapsed);
+        }
+
+        /// <summary>
+        /// Seconds from <paramref name="fromUt"/> until a craft coasting on
+        /// <paramref name="orbit"/> next falls to <paramref name="radius"/> metres from
+        /// the body's centre, or null when it never does.
+        /// </summary>
+        internal static double? FallsTo(OrbitElements orbit, double radius, double fromUt)
+        {
+            var e = orbit.Ecc;
+            var share = (1.0 - radius / orbit.Sma) / e;
+            var rate = Math.Sqrt(orbit.Mu / Math.Abs(orbit.Sma * orbit.Sma * orbit.Sma));
+            var mean = orbit.MeanAnomalyAtEpoch + rate * (fromUt - orbit.Epoch);
+            if (orbit.Sma > 0.0)
+            {
+                if (!(Math.Abs(share) <= 1.0))
+                {
+                    return null;
+                }
+                var anomaly = Math.Acos(share);
+                var turn = 2.0 * Math.PI;
+                var left = (e * Math.Sin(anomaly) - anomaly - mean) % turn;
+                return (left < 0.0 ? left + turn : left) / rate;
+            }
+            if (!(share >= 1.0))
+            {
+                return null;
+            }
+            var hyperbolic = Math.Log(share + Math.Sqrt(share * share - 1.0));
+            var until = hyperbolic - e * Math.Sinh(hyperbolic) - mean;
+            return until >= 0.0 ? until / rate : (double?)null;
+        }
+
+        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+        /// <summary>The circular gravity factor after <paramref name="radians"/> of mean motion, read at the next step up so it is never under. Null for a motion that is not a number, which has no bound.</summary>
+        public static double? CircularGravityAt(double radians)
+        {
+            if (double.IsNaN(radians))
+            {
+                return null;
+            }
             if (radians <= 0)
             {
                 return 1.0;
             }
-            var step = (int)Math.Ceiling(radians / (2.0 * Math.PI) * GravityTableSteps);
-            return CircularGravity[Math.Min(step, GravityTableSteps)];
+            /*
+             * Limited before it is made an int: a craft falling almost straight down
+             * has its periapsis metres from the body's centre and would turn there at
+             * millions of radians a second, which is more steps than an int holds.
+             */
+            var step = Math.Min(Math.Ceiling(radians / (2.0 * Math.PI) * GravityTableSteps), GravityTableSteps);
+            return CircularGravity[(int)step];
         }
 
         /*

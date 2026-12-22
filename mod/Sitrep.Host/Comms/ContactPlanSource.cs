@@ -535,6 +535,7 @@ namespace Sitrep.Host.Comms
             _wallSeconds = wallSeconds;
             _keyframes = new AddressedKeyframes(() => _wallSeconds());
             _warn = warn ?? (_ => { });
+            Knowledge = new CraftKnowledgeBoard(_warn);
             _planInline = planInline;
         }
 
@@ -1044,7 +1045,7 @@ namespace Sitrep.Host.Comms
         }
 
         /// <summary>What each centre knows of where each craft is, for the <c>craftKnowledge</c> capability. Any thread.</summary>
-        public CraftKnowledgeBoard Knowledge { get; } = new CraftKnowledgeBoard();
+        public CraftKnowledgeBoard Knowledge { get; }
 
         /// <summary>The newest instant of each craft's telemetry to have reached each centre, for the <c>craftEdges</c> capability. Any thread.</summary>
         public CraftEdges Edges { get; } = new CraftEdges();
@@ -1275,7 +1276,7 @@ namespace Sitrep.Host.Comms
             CourierSteps.Mark("knowledge board");
             using (PerfTelemetry.Time("courier.knowledgeBoard"))
             {
-                Knowledge.Note(listening, _hearing, looked.Ut, looked.Craft.Sight, (id, centre, from, to) => LineCrossed(looked, id, centre, from, to));
+                Knowledge.Note(listening, _hearing, looked.Ut, looked.Craft.Sight, (id, centre, from, to) => LineCrossed(looked, id, centre, from, to), looked.Ground.BodyRadius);
             }
             CourierSteps.Mark("keep heard");
             KeepHeardForSave(listening);

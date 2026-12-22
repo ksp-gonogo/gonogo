@@ -1,9 +1,15 @@
-import { useGameContext, useScreen, useTelemetry } from "@ksp-gonogo/core";
+import {
+  crashEndingOf,
+  useGameContext,
+  useScreen,
+  useTelemetry,
+} from "@ksp-gonogo/core";
 import {
   useGameStatus,
   useObservedVantage,
   useStreamConnected,
 } from "@ksp-gonogo/sitrep-client";
+import { observedAt, type Value } from "@ksp-gonogo/sitrep-sdk";
 import { MissionDate, ReadoutCaption } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
@@ -175,7 +181,8 @@ function BannerField({
  * The active craft's name, from the game's own statement of which craft is
  * flying, so a switch to a craft with no link renames it at once. Before that
  * arrives, the field says the name is not known rather than leaving a gap or
- * naming another craft. Nothing at all outside a flight.
+ * naming another craft. A craft whose destruction has reached the view keeps its
+ * name and is marked destroyed. Nothing at all outside a flight.
  */
 function VesselField() {
   const active = useTelemetry("ksp.activeVessel");
@@ -194,17 +201,66 @@ function VesselField() {
     identity.state === "observed" || identity.state === "held"
       ? identity.value.name.trim()
       : "";
+  const destroyedName = useDestroyedCraftName();
   const known = activeName !== "" ? activeName : delayedName;
   if (known === "" && !inFlight) return null;
   return (
     <BannerField label="Vessel">
-      {known === "" ? (
-        <NotKnown>not known</NotKnown>
-      ) : (
+      {known !== "" ? (
         <VesselName>{known}</VesselName>
+      ) : destroyedName !== undefined ? (
+        <DestroyedVessel>
+          <VesselName>{destroyedName}</VesselName>
+          <Destroyed>destroyed</Destroyed>
+        </DestroyedVessel>
+      ) : (
+        <NotKnown>not known</NotKnown>
       )}
     </BannerField>
   );
+}
+
+/**
+ * The name of the craft last seen, once the crash that ended it has reached the
+ * view, or undefined while it is still reporting or nothing says it crashed.
+ */
+function useDestroyedCraftName(): string | undefined {
+  const identity = useTelemetry("vessel.identity");
+  const flag = useTelemetry("crash.hasRecent");
+  const report = useTelemetry("crash.lastCrash");
+  const last = useRef<
+    { id: string | undefined; name: string; at: Value<"ut"> } | undefined
+  >(undefined);
+  const seenAt =
+    identity.state === "observed" ? observedAt(identity) : undefined;
+  if (identity.state === "observed" && seenAt !== undefined) {
+    last.current = {
+      id: identity.value.vesselId ?? undefined,
+      name: identity.value.name.trim(),
+      at: seenAt,
+    };
+  }
+  const seen = last.current;
+  if (
+    identity.state === "observed" ||
+    identity.state === "held" ||
+    seen === undefined
+  )
+    return undefined;
+  const crash = crashEndingOf({
+    recent:
+      (flag.state === "observed" || flag.state === "held") &&
+      flag.value.recent === true,
+    report:
+      report.state === "observed" || report.state === "held"
+        ? report.value
+        : undefined,
+    vesselId: seen.id,
+  });
+  /* A crash from before the craft was last seen did not end it, whichever craft it names. */
+  if (crash?.ut?.isFinite() !== true || crash.ut.lessThan(seen.at))
+    return undefined;
+  return seen.name === "" ? undefined : seen.name;
 }
 
 /** The loaded kerbals outside, those within physics range of the vessel in focus, named, and nothing while there are none. Kerbals the roster marks as not loaded, and the kerbal the vessel field already names, are left out. */
@@ -447,6 +503,17 @@ const Banner = styled.div`
 const FieldValue = styled.span`
   font-size: var(--font-size-value);
   color: var(--color-text-muted);
+`;
+
+const DestroyedVessel = styled.span`
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--gap-related);
+  min-width: 0;
+`;
+
+const Destroyed = styled.span`
+  color: var(--color-nogo-text);
 `;
 
 const NotKnown = styled.span`

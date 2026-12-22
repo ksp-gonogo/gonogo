@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Sitrep.Contract;
 using Sitrep.Host.Comms;
+using Sitrep.Propagation;
 using Sitrep.Propagation.Visibility;
 using Xunit;
 
@@ -141,12 +142,12 @@ namespace Sitrep.Host.Tests.Comms
         [Fact]
         public void GravityAddsNothingAtFirstAndGrowsThroughTheFirstTurn()
         {
-            Assert.Equal(1.0, PositionUncertainty.CircularGravityAt(0.0));
-            Assert.Equal(1.0, PositionUncertainty.CircularGravityAt(0.001), 5);
+            Assert.Equal(1.0, PositionUncertainty.CircularGravityAt(0.0)!.Value);
+            Assert.Equal(1.0, PositionUncertainty.CircularGravityAt(0.001)!.Value, 5);
             // A sixth of a turn: the largest singular value of M(π/3) / (π/3) is 1.37.
-            Assert.Equal(1.37, PositionUncertainty.CircularGravityAt(Math.PI / 3), 2);
-            Assert.Equal(3.9541, PositionUncertainty.CircularGravityAt(2.0 * Math.PI), 4);
-            Assert.Equal(3.9541, PositionUncertainty.CircularGravityAt(100.0), 4);
+            Assert.Equal(1.37, PositionUncertainty.CircularGravityAt(Math.PI / 3)!.Value, 2);
+            Assert.Equal(3.9541, PositionUncertainty.CircularGravityAt(2.0 * Math.PI)!.Value, 4);
+            Assert.Equal(3.9541, PositionUncertainty.CircularGravityAt(100.0)!.Value, 4);
         }
 
         [Fact]
@@ -168,9 +169,168 @@ namespace Sitrep.Host.Tests.Comms
             Assert.Equal(0.0, PositionUncertainty.Bound(Orbiting(parabolic, Can(0.0, 0.0)), 1000.0, 1060.0));
         }
 
+        [Theory]
+        [InlineData(4e6)]
+        [InlineData(1e300)]
+        [InlineData(double.PositiveInfinity)]
+        public void AnyNumberOfTurnsStaysAtTheCircularCeiling(double radians)
+        {
+            Assert.Equal(3.9541, PositionUncertainty.CircularGravityAt(radians)!.Value, 4);
+        }
+
+        [Fact]
+        public void AMotionThatIsNotANumberHasNoBound()
+        {
+            Assert.Null(PositionUncertainty.CircularGravityAt(double.NaN));
+            foreach (var orbit in new[]
+            {
+                new OrbitElements(double.NaN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, KerbinMu),
+                new OrbitElements(700_000.0, double.NaN, 0.0, 0.0, 0.0, 0.0, 0.0, KerbinMu),
+                new OrbitElements(700_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, double.NaN),
+                new OrbitElements(double.PositiveInfinity, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, KerbinMu),
+            })
+            {
+                Assert.Null(PositionUncertainty.Gravity(orbit, 60.0));
+                Assert.Null(PositionUncertainty.Bound(Orbiting(orbit, Can(10.0, 1.0)), 1000.0, 1060.0));
+            }
+            Assert.Null(PositionUncertainty.Gravity(LowOrbit, double.NaN));
+            Assert.Null(PositionUncertainty.Bound(Orbiting(LowOrbit, Can(double.NaN, 1.0)), 1000.0, 1060.0));
+        }
+
+        [Fact]
+        public void ACraftFallingAlmostStraightDownIsBoundedHoweverFastItWouldTurnAtPeriapsis()
+        {
+            /*
+             * 210 km from the Mun's centre, falling at 300 m/s with 1 m/s sideways:
+             * a = 1 / (2/r - v²/μ) = 122 818 m and e = 1 - 2.7562e-6, so periapsis is
+             * 0.3385 m from the centre and the craft would turn 1.8e6 rad/s there.
+             * A 20 minute gap is 2.2e9 rad, and gravity is at its ceiling:
+             * 1 + 2.9541 × (1 + e) / (1 - e).
+             */
+            const double munMu = 6.5138398e10;
+            var sma = 1.0 / (2.0 / 210_000.0 - 90_001.0 / munMu);
+            var ecc = Math.Sqrt(1.0 - 210_000.0 * 210_000.0 / (munMu * sma));
+            Assert.Equal(2.7562e-6, 1.0 - ecc, 9);
+            var plunge = new OrbitElements(sma, ecc, 0.0, 0.0, 0.0, 0.0, 0.0, munMu);
+
+            var gravity = PositionUncertainty.Gravity(plunge, 1200.0)!.Value;
+
+            Assert.Equal(2.9541 * (1.0 + ecc) / (1.0 - ecc), gravity, gravity * 1e-4);
+            Assert.Equal(gravity * 10.0 * 1200.0, PositionUncertainty.Bound(Orbiting(plunge, Can(10.0, null)), 1000.0, 2200.0)!.Value, gravity);
+        }
+
+        private const double MunMu = 6.5138398e10;
+        private const double MunRadius = 200_000.0;
+
+        /// <summary>10 km above the Mun at 1000 s, falling at 300 m/s with 1 m/s sideways, so it meets the ground about half a minute later.</summary>
+        private static OrbitElements FallingOntoTheMun()
+        {
+            const double height = 210_000.0;
+            var sma = 1.0 / (2.0 / height - 90_001.0 / MunMu);
+            var ecc = Math.Sqrt(1.0 - height * height / (MunMu * sma));
+            var anomaly = 2.0 * Math.PI - Math.Acos((1.0 - height / sma) / ecc);
+            return new OrbitElements(sma, ecc, 0.0, 0.0, 0.0, anomaly - ecc * Math.Sin(anomaly), 1000.0, MunMu);
+        }
+
+        [Theory]
+        [InlineData(5.0)]
+        [InlineData(20.0)]
+        [InlineData(300.0)]
+        [InlineData(1200.0)]
+        public void ACraftFallingOntoTheMunIsNeverOutsideABoundTheGroundLimits(double gap)
+        {
+            // 800 m/s at 10 m/s²: enough to stop, to climb away or to leave sideways, whichever way it points.
+            var craft = Orbiting(FallingOntoTheMun(), Can(800.0, 10.0));
+            var target = PropagationTarget.Vessel(Probe, 1, FallingOntoTheMun());
+            var bound = PositionUncertainty.Bound(craft, 1000.0, 1000.0 + gap, MunRadius)!.Value;
+            var reckoned = PlacePrediction.PlaceAt(Orbiting(FallingOntoTheMun(), Can(800.0, 10.0, thrusting: false)), 1000.0 + gap, MunRadius)!.Value.Place.Position;
+            var start = new KeplerProvider().Solve(target, 1000.0);
+            Assert.Equal(210_000.0, start.Position.Magnitude(), 0);
+
+            for (var i = 0; i < 24; i++)
+            {
+                var angle = 2.0 * Math.PI * i / 24;
+                var push = new Vector3d(Math.Cos(angle), Math.Sin(angle), 0.0) * 10.0;
+                var at = start.Position;
+                var velocity = start.Velocity;
+                const double step = 0.01;
+                for (var n = 0; n < (int)Math.Round(gap / step) && at.Magnitude() >= MunRadius; n++)
+                {
+                    var burn = n * step < 80.0 ? push : push * 0.0;
+                    Vector3d Pull(Vector3d from) => from * (-MunMu / Math.Pow(from.Magnitude(), 3.0)) + burn;
+                    var middle = velocity + Pull(at) * (step / 2.0);
+                    at = at + middle * step;
+                    velocity = middle + Pull(at) * (step / 2.0);
+                }
+                Assert.True((at - reckoned).Magnitude() <= bound, "pushed at " + angle + " rad: " + (at - reckoned).Magnitude() + " m away, bound " + bound);
+            }
+
+            // Never more than falling to the ground and the whole of its delta-v could carry it, and where its path has gone.
+            Assert.True(bound <= (reckoned - start.Position).Magnitude() + 1200.0 * gap, bound + " m");
+        }
+
+        [Fact]
+        public void BeforeItsPathMeetsTheGroundAFallingCraftIsBoundedByItsPush()
+        {
+            // 10 × 20² / 2 = 2 000 m, which 20 s of the Mun's pull at its surface, w = 4.04e-3 rad/s, grows by a thousandth.
+            var craft = Orbiting(FallingOntoTheMun(), Can(800.0, 10.0));
+
+            Assert.InRange(PositionUncertainty.Bound(craft, 1000.0, 1020.0, MunRadius)!.Value, 2_000.0, 2_010.0);
+        }
+
+        [Fact]
+        public void ACraftLastHeardBurningOnTheWayDownIsBoundedByTheErrorOfItsBurn()
+        {
+            var thrust = new ThrustAcceleration(-3.0, 0.0, 0.0);
+            var craft = Orbiting(FallingOntoTheMun(), new CraftCapability(800.0, 3.0, null, false, true, thrust));
+
+            // √2 × a tenth of 3 × 20² / 2 = 84.9 m.
+            Assert.InRange(PositionUncertainty.Bound(craft, 1000.0, 1020.0, MunRadius)!.Value, 84.8, 85.2);
+            Assert.InRange(PositionUncertainty.Bound(craft, 1000.0, 2200.0, MunRadius)!.Value, 1_000.0, 1_500_000.0);
+            // Its path ends where it meets the ground, never inside the Mun or out of its far side.
+            Assert.InRange(PlacePrediction.PlaceAt(craft, 2200.0, MunRadius)!.Value.Place.Position.Magnitude(), MunRadius - 400.0, MunRadius);
+        }
+
+        [Fact]
+        public void ACraftFallingStraightDownHasNoBoundWhereTheGroundIsNotKnown()
+        {
+            var straight = new OrbitElements(105_000.0, 1.0, 0.0, 0.0, 0.0, Math.PI, 1000.0, MunMu);
+
+            Assert.Null(PositionUncertainty.Bound(Orbiting(straight, Can(10.0, 1.0)), 1000.0, 1060.0));
+        }
+
+        [Fact]
+        public void TheKnowledgeBoardLimitsAFallingCraftByTheBodyItFallsOnto()
+        {
+            var hearing = new CentreHearing(new Telling());
+            hearing.Restore(new HeardSnapshot(new[]
+            {
+                new HeardAtCentre(Home, new[] { Orbiting(FallingOntoTheMun(), Can(800.0, 10.0)) }, new Dictionary<string, bool>()),
+            }));
+            hearing.Listen(new[] { Home }, new[] { "probe" });
+            var board = new CraftKnowledgeBoard();
+            var read = new CraftKnowledgeSample[1];
+
+            board.Note(new[] { Home }, hearing, 1020.0, null, null, index => index == 1 ? MunRadius : 0.0);
+            Assert.Equal(1, board.ReadCentre(Home, 1020.0, read, out _));
+
+            Assert.InRange(read[0].UncertaintyM!.Value, 2_000.0, 2_010.0);
+        }
+
+        [Fact]
+        public void TheGroundDoesNotWidenTheBoundOfACraftThatNeverComesNearIt()
+        {
+            var craft = Orbiting(LowOrbit, Can(2000.0, 10.0));
+
+            foreach (var ut in new[] { 1060.0, 1600.0, 4000.0 })
+            {
+                Assert.True(PositionUncertainty.Bound(craft, 1000.0, ut, 600_000.0) <= PositionUncertainty.Bound(craft, 1000.0, ut));
+            }
+        }
+
         /// <summary>The gravity factor of a circular reading at the craft's own radius after the gap, as the airborne bound applies it.</summary>
         private static double LowOrbitGravity(double elapsed) =>
-            PositionUncertainty.CircularGravityAt(Math.Sqrt(KerbinMu / Math.Pow(700_000.0, 3.0)) * elapsed);
+            PositionUncertainty.CircularGravityAt(Math.Sqrt(KerbinMu / Math.Pow(700_000.0, 3.0)) * elapsed)!.Value;
 
         /// <summary>What gravity pulls a craft at the low orbit's radius with, in m/s², which is what the airborne bound limits the air by.</summary>
         private const double LowOrbitPull = KerbinMu / (700_000.0 * 700_000.0);

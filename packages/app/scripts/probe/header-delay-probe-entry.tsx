@@ -30,6 +30,8 @@ setQuantityLocale("en-GB");
 interface Scene {
   /** Topic payloads to publish, in order, each stamped with `vantage`. */
   emit: [topic: string, payload: unknown][];
+  /** Payloads to publish in place of `emit`'s once those have been drawn, for a change the header must have seen the start of. */
+  afterwards?: [topic: string, payload: unknown][];
   /** The centre the frames are stamped from. */
   vantage: string;
   /** The seat the header is drawn for. */
@@ -125,6 +127,12 @@ async function renderScene(scene: Scene): Promise<void> {
   publish(transport, scene, 98_957);
   publish(transport, scene, 99_357);
   await twoFrames();
+  if (scene.afterwards) {
+    const later = { ...scene, emit: scene.afterwards };
+    publish(transport, later, 99_757);
+    publish(transport, later, 100_157);
+    await twoFrames();
+  }
 }
 
 function publish(transport: StubTransport, scene: Scene, validAt: number) {

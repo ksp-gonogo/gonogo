@@ -729,6 +729,89 @@ describe("MissionBanner signal delay", () => {
     expect(screen.queryByText("not known")).toBeNull();
   });
 
+  describe("a craft destroyed at UT 300, 146 seconds from home", () => {
+    const CRASH_UT = 300;
+
+    async function flown(crash: Record<string, unknown> = {}) {
+      const fixture = setupDelayedStream();
+      render(
+        <fixture.Provider>
+          <MissionBanner />
+        </fixture.Provider>,
+      );
+      await fixture.flyAt(146);
+      const craft = { vesselId: "probe", name: "Mun Probe" };
+      const said = (topic: string, payload: unknown, validAt: number) =>
+        act(() => {
+          fixture.transport.emit(topic, payload, {
+            vantage: KSC,
+            validAt,
+            deliveredAt: validAt,
+            source: "vessel:probe",
+          });
+        });
+      fixture.emit("ksp.activeVessel", craft, KSC, 0);
+      said("vessel.identity", craft, 0);
+      said("vessel.identity", craft, 292);
+      await screen.findByText("Mun Probe");
+
+      fixture.emit("ksp.activeVessel", null, KSC, 293);
+      said("vessel.identity", null, CRASH_UT);
+      said("crash.hasRecent", { recent: true }, CRASH_UT);
+      said(
+        "crash.lastCrash",
+        {
+          vesselId: "probe",
+          vesselName: "Mun Probe",
+          eventKind: "Crash",
+          ut: CRASH_UT,
+          ...crash,
+        },
+        CRASH_UT,
+      );
+      await settleFrames();
+      /* The craft's last signals are what the view sees next, one delay late. */
+      const seeEnd = async () => {
+        fixture.linkAt(true, 400, 146, KSC);
+        await settleFrames();
+      };
+      return { fixture, said, seeEnd };
+    }
+
+    it("says the craft was destroyed once the delayed view reaches the crash, and not before", async () => {
+      const { seeEnd } = await flown();
+      expect(screen.getByText("Mun Probe")).toBeInTheDocument();
+      expect(screen.queryByText(/destroyed/)).toBeNull();
+
+      await seeEnd();
+      expect(await screen.findByText("destroyed")).toBeInTheDocument();
+      expect(screen.getByText("Mun Probe")).toBeInTheDocument();
+      expect(screen.queryByText("not known")).toBeNull();
+    });
+
+    it("says not known when the crash on record is another craft's, from before this one was last seen", async () => {
+      const { seeEnd } = await flown({ vesselId: "earlier", ut: 20 });
+      await seeEnd();
+      expect(await screen.findByText("not known")).toBeInTheDocument();
+      expect(screen.queryByText("destroyed")).toBeNull();
+    });
+
+    it("names the next craft flown and drops the word", async () => {
+      const { fixture, seeEnd } = await flown();
+      await seeEnd();
+      await screen.findByText("destroyed");
+
+      fixture.emit(
+        "ksp.activeVessel",
+        { vesselId: "next", name: "Rescue 1" },
+        KSC,
+        700,
+      );
+      expect(await screen.findByText("Rescue 1")).toBeInTheDocument();
+      expect(screen.queryByText("destroyed")).toBeNull();
+    });
+  });
+
   it("says disconnected when there is no path, never a zero or the held delay", async () => {
     const atDelay = unitMarkup(187.4);
     const fixture = setupDelayedStream();

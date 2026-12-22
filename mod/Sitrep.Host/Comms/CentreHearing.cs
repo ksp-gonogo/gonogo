@@ -261,7 +261,8 @@ namespace Sitrep.Host.Comms
         /// What <paramref name="centre"/> knows of where the craft is, or null
         /// when it knows nothing of it or knows it is gone: see <see cref="CraftFix"/>.
         /// </summary>
-        public CraftFix? FixAt(string centre, string nodeId)
+        /// <param name="bodyRadius">The radius of the body at an index, in metres, or null when none was read.</param>
+        public CraftFix? FixAt(string centre, string nodeId, Func<int, double>? bodyRadius = null)
         {
             if (!_ears.TryGetValue(centre, out var ear) || !ear.Known.TryGetValue(nodeId, out var known) || !known.Exists)
             {
@@ -274,7 +275,7 @@ namespace Sitrep.Host.Comms
             {
                 lastKnown = lastContact;
             }
-            return new CraftFix(known, inContact, lastKnown);
+            return new CraftFix(known, inContact, lastKnown, bodyRadius?.Invoke(known.BodyIndex) ?? 0.0);
         }
 
         /// <summary>What <paramref name="centre"/> knows of its contact with every craft it knows anything of, by node id.</summary>
