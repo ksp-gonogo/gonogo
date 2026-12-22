@@ -224,6 +224,87 @@ describe("the craft through a run", () => {
   });
 });
 
+describe("a stage that separates empty drop tanks", () => {
+  const twoStage: PredictionInput = JSON.parse(
+    readFileSync(
+      new URL("./__fixtures__/two-stage.input.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  /** The recorded two-stage craft with two more of its long tanks beside the lower one, each on its own decoupler, dropped by a stage of their own. */
+  const withDropTanks = (): PredictionInput["craft"] => {
+    const parts: CraftPart[] = twoStage.craft.parts.map((p) => ({
+      ...p,
+      stage: p.stage >= 2 ? p.stage + 1 : p.stage,
+    }));
+    const tank = parts.find((p) => p.name === "fuelTank.long");
+    if (!tank) throw new Error("the fixture lost its tank");
+    for (const side of ["left", "right"])
+      parts.push(
+        {
+          ...tank,
+          id: `decoupler-${side}`,
+          parentId: tank.id,
+          dryMass: 0.05,
+          resources: [],
+          stackAttachments: [],
+          decoupler: true,
+          crossfeed: true,
+          stage: 2,
+        },
+        {
+          ...tank,
+          id: `tank-${side}`,
+          parentId: `decoupler-${side}`,
+          stackAttachments: [],
+          stage: 2,
+        },
+      );
+    return { ...twoStage.craft, parts };
+  };
+  const empty = (live: LiveCraft, id: string) => {
+    live.drain(id, "LiquidFuel", 1_000);
+    live.drain(id, "Oxidizer", 1_000);
+  };
+
+  it("drops them once they are dry, as the rocket equation has it with the game's rule", () => {
+    const craft = withDropTanks();
+    const rows = new LiveCraft(craft).remainingDv(0);
+    /* 1,485.5 m/s until the drop tanks are dry and 1,416.1 without them, by the rocket equation. */
+    const lower = rows.filter((r) => r.stage >= 2);
+    expect(lower).toHaveLength(2);
+    const total = lower.reduce((sum, r) => sum + r.dvVac, 0);
+    expect(Math.abs(total - 2901.6)).toBeLessThan(2901.6 * 0.002);
+  });
+
+  it("is spent only once every tank it drops is dry, and the engine still has propellant of its own", () => {
+    const live = new LiveCraft(withDropTanks());
+    live.fireStage();
+    expect(live.spentAhead).toBe(false);
+    empty(live, "tank-left");
+    expect(live.spentAhead).toBe(false);
+    empty(live, "tank-right");
+    expect(live.spentAhead).toBe(true);
+    const core = withDropTanks().parts.find((p) => p.name === "fuelTank.long");
+    empty(live, core?.id ?? "");
+    expect(live.spentAhead).toBe(false);
+  });
+
+  it("is not spent for an empty tank no burning engine draws on", () => {
+    const craft = withDropTanks();
+    const live = new LiveCraft({
+      ...craft,
+      parts: craft.parts.map((p) =>
+        p.id.startsWith("decoupler-") ? { ...p, crossfeed: false } : p,
+      ),
+    });
+    live.fireStage();
+    empty(live, "tank-left");
+    empty(live, "tank-right");
+    expect(live.spentAhead).toBe(false);
+  });
+});
+
 describe("the Δv and fuel of each stage of an asparagus-staged craft", () => {
   const kerbalX: PredictionInput = JSON.parse(
     readFileSync(

@@ -385,11 +385,13 @@ export class LiveCraft {
   }
 
   /**
-   * True while the next stage to fire separates engines that have all flamed
-   * out, lights no engine or parachute of its own, and an engine that stays on
-   * the craft still burns. An engine whose propellant is not a finite amount,
-   * one that was kept from lighting, and one with no propellant named are
-   * never read as flamed out.
+   * True while the next stage to fire separates only what is spent, lights no
+   * engine or parachute of its own, and an engine that stays on the craft
+   * still burns. What is spent is engines that have all flamed out, or, where
+   * it separates no engine, tanks the burning engines draw on that are all
+   * dry. An engine whose propellant is not a finite amount, one that was kept
+   * from lighting, and one with no propellant named are never read as flamed
+   * out.
    */
   get spentAhead(): boolean {
     const next = this.stage - 1;
@@ -400,7 +402,7 @@ export class LiveCraft {
       if (!this.flamedOut(l)) return false;
       engines++;
     }
-    if (engines === 0) return false;
+    if (engines === 0 && !this.dropsDryTanks(next)) return false;
     const lights = this.parts.some(
       (l) =>
         l.attached &&
@@ -410,6 +412,24 @@ export class LiveCraft {
     );
     if (lights) return false;
     return this.parts.some((l) => l.dropStage !== next && this.canBurn(l));
+  }
+
+  /* True when the stage separates tanks that hold what a burning engine draws from them, and every one of those is dry. */
+  private dropsDryTanks(stage: number): boolean {
+    let found = false;
+    for (const l of this.parts) {
+      if (l.dropStage === stage || !l.part.engine || !this.canBurn(l)) continue;
+      for (const p of l.part.engine.propellants) {
+        if (p.name === INTAKE_AIR) continue;
+        for (const { l: holder, i } of tanksOf(l.pool, p.name)) {
+          if (holder.dropStage !== stage) continue;
+          if (!(holder.part.resources[i].maxAmount > 0)) continue;
+          if (!(holder.amounts[i] <= 1e-9)) return false;
+          found = true;
+        }
+      }
+    }
+    return found;
   }
 
   private flamedOut(l: LivePart): boolean {
@@ -1102,8 +1122,8 @@ export class LiveCraft {
   /**
    * The Δv each stage still to burn would give, flown one after another from
    * the craft as it is now, in vacuum and at the given air pressure. A stage is
-   * fired once nothing burns, or as soon as the engines it separates have all
-   * flamed out. Each row's resources are everything aboard as its burn starts.
+   * fired once nothing burns, or as soon as the engines or the tanks it
+   * separates are spent. Each row's resources are everything aboard as its burn starts.
    */
   remainingDv(pressureAtm: number): PredictedStageDv[] {
     const sim = new LiveCraft(this);
