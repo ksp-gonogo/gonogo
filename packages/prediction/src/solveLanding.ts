@@ -1,12 +1,14 @@
 /**
  * The suicide-burn solve, client-side from `vessel.flight`, `vessel.propulsion`, `vessel.orbit` and `trackingStation.bodies`.
  *
- * The descent is flown rather than estimated. The craft's state in the vertical plane of its velocity is integrated under the body's gravity at its true radius: coasting until the burn, then burning surface-retrograde at full thrust until its whole velocity is gone. Speed round the body holds the craft up as it does in orbit, so sideways speed costs height only through the time the burn takes to remove it.
+ * The descent is flown rather than estimated. The craft's state over the ground is integrated under the body's gravity at its true radius: coasting until the burn, then burning surface-retrograde at full thrust until its whole velocity over the ground is gone. Speed round the body holds the craft up as it does in orbit, so sideways speed costs height only through the time the burn takes to remove it.
  *
- * The surface is the terrain along the path ahead where `terrainAhead` gives it, and otherwise a sphere at the terrain height under the craft. The body's rotation is left out. The model has no drag, so the widget suppresses it on atmospheric bodies.
+ * The surface is the terrain along the path ahead where `terrainAhead` gives it, and otherwise a sphere at the terrain height under the craft. Every speed is over the ground, which turns with the body: `rotation` says how, so a craft heading east falls slower than one heading west. Without it the body is taken not to turn. The model has no drag, so the widget suppresses it on atmospheric bodies.
  *
  * With the active engine's exhaust velocity and burnout mass the craft lightens through the burn, which runs on through `laterStages` as each one empties, so "NO LANDING VECTOR" means no burn the whole craft can make lands safely. Without them the burn holds the deceleration the craft has now.
  */
+
+import { DEG, dot, length, scale, sub, type Vec3 } from "./math";
 
 export type LandingSolutionState =
   | "not-descending"
@@ -37,6 +39,32 @@ export interface TerrainAhead {
   age?: number | undefined;
 }
 
+/** How the ground turns beneath the craft, and which way the craft crosses it. */
+export interface GroundRotation {
+  /** The body's sidereal rotation period, seconds; negative for a body that turns westward. */
+  period: number;
+  /** The craft's latitude, degrees. */
+  latitude: number;
+  /** The direction the craft moves over the ground, degrees clockwise from north. */
+  course: number;
+}
+
+/** The turning of the ground beneath a craft at `position` from the body's centre, moving over the ground at `velocity`, with the body's pole along z. */
+export function groundRotationOf(
+  period: number,
+  position: Vec3,
+  velocity: Vec3,
+): GroundRotation {
+  const up = scale(position, 1 / length(position));
+  const north = sub([0, 0, 1], scale(up, up[2]));
+  const east: Vec3 = [-up[1], up[0], 0];
+  return {
+    period,
+    latitude: Math.asin(up[2]) / DEG,
+    course: Math.atan2(dot(velocity, east), dot(velocity, north)) / DEG,
+  };
+}
+
 export interface SuicideBurnInputs {
   /** Height of the vessel's lowest point above terrain, metres (the burn datum). */
   heightFromTerrain: number | undefined;
@@ -64,6 +92,8 @@ export interface SuicideBurnInputs {
   ignitionDelay?: number | undefined;
   /** The terrain the descent passes over. Past its last sample the ground holds that sample's height; without it the ground is level with the terrain beneath the craft. */
   terrainAhead?: TerrainAhead | undefined;
+  /** The turning of the ground beneath the craft; without it the body is taken not to turn. */
+  rotation?: GroundRotation | undefined;
 }
 
 export interface LandingSolution {
@@ -123,13 +153,55 @@ function deriveMaxAccel(
   return finiteOrNull(availableThrust / totalMass);
 }
 
-/** The craft in the vertical plane of its velocity: distance from the body's centre, speed away from it, speed round it, and the angle it has travelled round the body, radians. */
-interface PlaneState {
+/**
+ * The craft over the turning ground. Its axes are up, the way it first moved
+ * over the ground, and the level direction to the left of that; they are
+ * carried round the body with the craft and never turned about the vertical.
+ */
+interface CraftState {
+  /** Distance from the body's centre. */
   r: number;
+  /** Speed away from the body's centre. */
   vr: number;
+  /** Speed over the ground along the way it first moved. */
   vt: number;
+  /** Speed over the ground to the left of that. */
+  vl: number;
+  /** The angle travelled round the body, radians. */
   a: number;
+  /** The body's rotation along each of the three axes, radians per second. */
+  up: number;
+  along: number;
+  left: number;
 }
+
+/** The body's rotation on the axes of a craft just setting out on `course`. */
+function spinOf(
+  rotation: GroundRotation | undefined,
+): Pick<CraftState, "up" | "along" | "left"> {
+  const rate = rotation ? (2 * Math.PI) / rotation.period : 0;
+  if (!rotation || !Number.isFinite(rate + rotation.latitude + rotation.course))
+    return { up: 0, along: 0, left: 0 };
+  const latitude = rotation.latitude * DEG;
+  const course = rotation.course * DEG;
+  return {
+    up: rate * Math.sin(latitude),
+    along: rate * Math.cos(latitude) * Math.cos(course),
+    left: rate * Math.cos(latitude) * Math.sin(course),
+  };
+}
+
+const speedOf = (s: CraftState) => Math.hypot(s.vr, s.vt, s.vl);
+
+/** Twice the energy per unit mass the ground's turning adds at `s`: the square of the speed of the ground there. */
+const turningEnergy = (s: CraftState) =>
+  s.r * s.r * (s.along * s.along + s.left * s.left);
+
+/** The rate at which the outward push of the ground's turning does work on the craft, per unit mass. */
+const turningPower = (s: CraftState) =>
+  s.r *
+  ((s.along * s.along + s.left * s.left) * s.vr -
+    s.up * (s.along * s.vt + s.left * s.vl));
 
 /** Distance from the body's centre to the ground, by the angle travelled round the body. */
 type Ground = (angle: number) => number;
@@ -180,48 +252,82 @@ interface Engine {
   massFlow: number;
 }
 
-type Rates = [r: number, vr: number, vt: number, a: number];
-
-/** Rates of change under gravity and a thrust of `accel` held against the velocity. */
-function rates(s: PlaneState, mu: number, accel: number): Rates {
-  const speed = Math.hypot(s.vr, s.vt);
+/** Rates of change over the turning ground, under gravity and a thrust of `accel` held against the velocity over it. */
+function rates(s: CraftState, mu: number, accel: number): CraftState {
+  const { r, vr, vt, vl, up, along, left } = s;
+  const speed = speedOf(s);
   const push = speed > 0 ? accel / speed : 0;
-  return [
-    s.vr,
-    -mu / (s.r * s.r) + (s.vt * s.vt) / s.r - push * s.vr,
-    (-s.vr * s.vt) / s.r - push * s.vt,
-    s.vt / s.r,
-  ];
+  return {
+    r: vr,
+    vr:
+      -mu / (r * r) +
+      (vt * vt + vl * vl) / r +
+      2 * (left * vt - along * vl) +
+      r * (along * along + left * left) -
+      push * vr,
+    vt: (-vr * vt) / r + 2 * (up * vl - left * vr) - r * up * along - push * vt,
+    vl: (-vr * vl) / r + 2 * (along * vr - up * vt) - r * up * left - push * vl,
+    a: Math.hypot(vt, vl) / r,
+    up: (along * vt + left * vl) / r,
+    along: (-up * vt) / r,
+    left: (-up * vl) / r,
+  };
 }
 
-function moved(s: PlaneState, k: Rates, dt: number): PlaneState {
+function moved(s: CraftState, k: CraftState, dt: number): CraftState {
   return {
-    r: s.r + k[0] * dt,
-    vr: s.vr + k[1] * dt,
-    vt: s.vt + k[2] * dt,
-    a: s.a + k[3] * dt,
+    r: s.r + k.r * dt,
+    vr: s.vr + k.vr * dt,
+    vt: s.vt + k.vt * dt,
+    vl: s.vl + k.vl * dt,
+    a: s.a + k.a * dt,
+    up: s.up + k.up * dt,
+    along: s.along + k.along * dt,
+    left: s.left + k.left * dt,
+  };
+}
+
+/** The craft a `share` of the way from `from` to `to`. */
+function between(from: CraftState, to: CraftState, share: number): CraftState {
+  const at = (key: keyof CraftState) =>
+    from[key] + share * (to[key] - from[key]);
+  return {
+    r: at("r"),
+    vr: at("vr"),
+    vt: at("vt"),
+    vl: at("vl"),
+    a: at("a"),
+    up: at("up"),
+    along: at("along"),
+    left: at("left"),
   };
 }
 
 /** One fourth-order Runge-Kutta step of `dt`, with the thrust acceleration at the step's start, middle and end. */
 function step(
-  s: PlaneState,
+  s: CraftState,
   mu: number,
   dt: number,
   accel: readonly [number, number, number] = [0, 0, 0],
-): PlaneState {
+): CraftState {
   const k1 = rates(s, mu, accel[0]);
   const k2 = rates(moved(s, k1, dt / 2), mu, accel[1]);
   const k3 = rates(moved(s, k2, dt / 2), mu, accel[1]);
   const k4 = rates(moved(s, k3, dt), mu, accel[2]);
+  const mean = (key: keyof CraftState) =>
+    (k1[key] + 2 * k2[key] + 2 * k3[key] + k4[key]) / 6;
   return moved(
     s,
-    [
-      (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]) / 6,
-      (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]) / 6,
-      (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]) / 6,
-      (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]) / 6,
-    ],
+    {
+      r: mean("r"),
+      vr: mean("vr"),
+      vt: mean("vt"),
+      vl: mean("vl"),
+      a: mean("a"),
+      up: mean("up"),
+      along: mean("along"),
+      left: mean("left"),
+    },
     dt,
   );
 }
@@ -235,18 +341,18 @@ const IGNITION_SCAN = 24;
 
 /** The unpowered fall from `start`, sampled every `dt` seconds, and when and where it meets the ground. */
 interface Coast {
-  samples: PlaneState[];
+  samples: CraftState[];
   dt: number;
   /** Seconds to the ground, or null when the fall turns upward before reaching it. */
   impactIn: number | null;
-  /** Distance from the body's centre where the fall meets the ground; the ground at the start when it does not. */
-  impactRadius: number;
+  /** The craft where the fall meets the ground, or null when it does not. */
+  impact: CraftState | null;
 }
 
 /** The share of the step from `at` to `next` flown before it meets the ground, for a step that ends at or under it. */
 function shareAboveGround(
-  at: PlaneState,
-  next: PlaneState,
+  at: CraftState,
+  next: CraftState,
   ground: Ground,
 ): number {
   const above = Math.max(0, at.r - ground(at.a));
@@ -255,7 +361,7 @@ function shareAboveGround(
 }
 
 function coastFrom(
-  start: PlaneState,
+  start: CraftState,
   mu: number,
   ground: Ground,
   roughSeconds: number,
@@ -267,22 +373,23 @@ function coastFrom(
     const next = step(at, mu, dt);
     if (next.r <= ground(next.a)) {
       const part = shareAboveGround(at, next, ground);
+      const met = between(at, next, part);
       return {
         samples,
         dt,
         impactIn: (i + part) * dt,
-        impactRadius: ground(at.a + part * (next.a - at.a)),
+        impact: { ...met, r: ground(met.a) },
       };
     }
     if (next.vr > 0) break;
     samples.push(next);
     at = next;
   }
-  return { samples, dt, impactIn: null, impactRadius: ground(start.a) };
+  return { samples, dt, impactIn: null, impact: null };
 }
 
 /** The craft `seconds` into the coast. */
-function onCoast(coast: Coast, mu: number, seconds: number): PlaneState {
+function onCoast(coast: Coast, mu: number, seconds: number): CraftState {
   const i = Math.min(
     coast.samples.length - 1,
     Math.max(0, Math.floor(seconds / coast.dt)),
@@ -295,11 +402,11 @@ interface BurnEnd {
   /** `stopped` with its velocity gone, `ground` on reaching the ground first, `dry` when the burn's time ran out, `unresolved` when none happened in the steps allowed. */
   end: "stopped" | "ground" | "dry" | "unresolved";
   seconds: number;
-  state: PlaneState;
+  state: CraftState;
 }
 
 function burnFrom(
-  start: PlaneState,
+  start: CraftState,
   mu: number,
   engine: Engine,
   ground: Ground | null,
@@ -307,7 +414,6 @@ function burnFrom(
 ): BurnEnd {
   const accelAt = (t: number) =>
     engine.thrust / (engine.mass - engine.massFlow * t);
-  const speedOf = (s: PlaneState) => Math.hypot(s.vr, s.vt);
   const pace = Math.min(
     1,
     Math.max(0.005, speedOf(start) / accelAt(0) / BURN_STEPS),
@@ -316,12 +422,21 @@ function burnFrom(
   let t = 0;
   for (let i = 0; i < MOST_BURN_STEPS; i++) {
     const speed = speedOf(at);
-    // Gravity along the path is the only thing beside thrust that changes the speed: turning the velocity does no work.
-    const slowing = accelAt(t) + (at.vr * mu) / (at.r * at.r * speed);
+    // Beside thrust, only gravity and the outward push of the ground's turning along the path change the speed: turning the velocity does no work.
+    const slowing =
+      accelAt(t) +
+      (at.vr * mu) / (at.r * at.r * speed) -
+      turningPower(at) / speed;
     const left = slowing > 0 ? speed / slowing : Number.POSITIVE_INFINITY;
     const dt = Math.min(pace, mostSeconds - t);
     if (left <= dt) {
-      const rest = { r: at.r + (at.vr * left) / 2, vr: 0, vt: 0, a: at.a };
+      const rest = {
+        ...at,
+        r: at.r + (at.vr * left) / 2,
+        vr: 0,
+        vt: 0,
+        vl: 0,
+      };
       if (ground !== null && rest.r <= ground(rest.a)) {
         return { end: "ground", seconds: t + left, state: at };
       }
@@ -338,12 +453,7 @@ function burnFrom(
       return {
         end: "ground",
         seconds: t + part * dt,
-        state: {
-          r: at.r + part * (next.r - at.r),
-          vr: at.vr + part * (next.vr - at.vr),
-          vt: at.vt + part * (next.vt - at.vt),
-          a: at.a + part * (next.a - at.a),
-        },
+        state: between(at, next, part),
       };
     }
     at = next;
@@ -364,7 +474,7 @@ function pauseOf(mass: number, seconds: number): Leg {
 
 /** The legs flown in order from `start` until the craft stops, meets the ground or runs out of them, with the seconds of thrust and the delta-v they took. */
 function burnThrough(
-  start: PlaneState,
+  start: CraftState,
   mu: number,
   legs: readonly Leg[],
   ground: Ground | null,
@@ -390,10 +500,16 @@ function deltaVOf({ thrust, mass, massFlow }: Engine, seconds: number): number {
     : (thrust / mass) * seconds;
 }
 
-/** Speed on reaching `ground` after an unpowered fall from `s`, by the energy the drop adds. */
-function speedAtGround(s: PlaneState, mu: number, ground: number): number {
+/** Speed over the ground at `impact` after an unpowered fall from `s`, by the energy the drop and the ground's turning add. */
+function speedAtGround(s: CraftState, mu: number, impact: CraftState): number {
   return Math.sqrt(
-    Math.max(0, s.vr * s.vr + s.vt * s.vt + 2 * mu * (1 / ground - 1 / s.r)),
+    Math.max(
+      0,
+      speedOf(s) ** 2 +
+        2 * mu * (1 / impact.r - 1 / s.r) +
+        turningEnergy(impact) -
+        turningEnergy(s),
+    ),
   );
 }
 
@@ -428,7 +544,14 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
     Math.sqrt(Math.max(0, surf * surf - vDown * vDown)),
   );
 
-  const start: PlaneState = { r, vr: -vDown, vt: horizontal ?? 0, a: 0 };
+  const start: CraftState = {
+    r,
+    vr: -vDown,
+    vt: horizontal ?? 0,
+    vl: 0,
+    a: 0,
+    ...spinOf(inp.rotation),
+  };
   const ground = groundOf(
     r - h,
     bodyRadius,
@@ -441,9 +564,9 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   const timeToImpact =
     coast.impactIn === null ? null : finiteOrNull(coast.impactIn);
   const speedAtImpact =
-    coast.impactIn === null
+    coast.impact === null
       ? null
-      : finiteOrNull(speedAtGround(start, mu, coast.impactRadius));
+      : finiteOrNull(speedAtGround(start, mu, coast.impact));
 
   const aMax = deriveMaxAccel(inp.availableThrust, inp.totalMass);
 
@@ -520,16 +643,15 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   );
 
   const now = burnThrough(start, mu, withinFuel, ground);
-  const speedOf = (s: PlaneState) => Math.hypot(s.vr, s.vt);
   const bestSpeedAtImpact = ((): number | null => {
     if (now.end === "stopped") return 0;
     if (now.end === "ground") return speedOf(now.state);
     if (now.end === "unresolved") return null;
     // Fuel gone and still moving: the rest is a fall, if it comes down at all.
     const rest = coastFrom(now.state, mu, ground, roughFall);
-    return rest.impactIn === null
+    return rest.impact === null
       ? null
-      : speedAtGround(now.state, mu, rest.impactRadius);
+      : speedAtGround(now.state, mu, rest.impact);
   })();
 
   const stopsFrom = (seconds: number) =>
