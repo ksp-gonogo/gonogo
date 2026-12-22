@@ -1398,7 +1398,11 @@ function* parentReturnSteps(
       return result;
     };
     let lo = coarse.excess * 0.6;
-    let hi = coarse.excess * 1.6;
+    /* Leaving faster than the body moves round its parent sends the craft backwards round the parent, where more speed raises the periapsis again. */
+    let hi = Math.min(
+      coarse.excess * 1.6,
+      norm(origin.state(coarse.exitUt).velocity) * 0.999,
+    );
     const low = flown(lo);
     const high = flown(hi);
     if (!low || !high || !(low.radius > target) || !(high.radius < target)) {

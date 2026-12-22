@@ -2,6 +2,7 @@ import type { CoastAnswer, CoastAsk, PathSource } from "@ksp-gonogo/sitrep-sdk";
 import type { State } from "../conic";
 import { add, dot, length, scale, sub, type Vec3, ZERO } from "../math";
 import { keplerSource } from "../testing/keplerPaths";
+import type { SystemBody } from "../types";
 import { stockSystem } from "./system";
 
 /** Seconds between the bodies' tabled places. */
@@ -9,6 +10,8 @@ const STEP = 60;
 /** The longest step a craft takes, and the share of its fall time about the nearest body a step may be. */
 const LONGEST = 60;
 const SHARE = 0.012;
+/** The longest path one answer covers, in seconds: a provider that integrates answers for a month at most. */
+const MOST_AT_ONCE = 2_592_000;
 /** The longest step under thrust, in seconds. */
 const BURNING = 1;
 
@@ -79,10 +82,17 @@ export class PullingBodies implements PathSource {
     private readonly mus: readonly number[],
     /** Each body's state about Kerbin, a row every {@link STEP} seconds. */
     private readonly rows: State[][],
+    /** The longest step a craft takes, in seconds. */
+    private readonly longest: number,
   ) {}
 
-  static async from(ut: number): Promise<PullingBodies> {
-    const { bodies } = stockSystem(ut);
+  /** `more` adds bodies after the stock ones, and `longest` lets a craft far from every body take longer steps. */
+  static async from(
+    ut: number,
+    more: readonly SystemBody[] = [],
+    longest = LONGEST,
+  ): Promise<PullingBodies> {
+    const bodies = [...stockSystem(ut).bodies, ...more];
     const origin: State = { pos: ZERO, vel: ZERO };
     const placed: State[] = [origin];
     for (const [index, body] of bodies.entries()) {
@@ -105,6 +115,7 @@ export class PullingBodies implements PathSource {
       ut,
       bodies.map((b) => b.mu),
       [placed.map((s) => less(s, home))],
+      longest,
     );
   }
 
@@ -187,7 +198,7 @@ export class PullingBodies implements PathSource {
     let at = ut;
     let state = s;
     while (at < until - 1e-9) {
-      let h = Math.min(push ? BURNING : LONGEST, until - at);
+      let h = Math.min(push ? BURNING : this.longest, until - at);
       for (const [i, mu] of this.mus.entries()) {
         const far = length(sub(state.pos, this.place(i, at).pos));
         h = Math.min(h, SHARE * Math.sqrt(far ** 3 / mu));
@@ -246,11 +257,12 @@ export class PullingBodies implements PathSource {
     const centre = ask.centreBodyIndex ?? ask.bodyIndex;
     const count = Math.max(2, ask.maxPoints);
     const last = Math.min(count - 1, ask.lastPoint ?? count - 1);
+    const toUt = Math.min(ask.toUt, ask.ut + MOST_AT_ONCE);
     const states: ({ ut: number } & State)[] = [];
     let at = ask.ut;
     let state = plus(ask, this.place(ask.bodyIndex, at));
     for (let i = 0; i <= last; i++) {
-      const ut = ask.ut + ((ask.toUt - ask.ut) * i) / (count - 1);
+      const ut = ask.ut + ((toUt - ask.ut) * i) / (count - 1);
       const window = ask.burn?.filter((w) => w.ut <= at + 1e-9).at(-1);
       state = this.carry(
         state,

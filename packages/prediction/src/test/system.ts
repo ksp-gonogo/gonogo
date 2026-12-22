@@ -55,6 +55,27 @@ const STOCK_BODIES = (
   ] as const satisfies readonly SystemBody[]
 ).map((body, index) => ({ ...body, index }));
 
+/** Minmus on its stock orbit, for a flight to a moon out of the plane the craft is parked in. */
+export const MINMUS: SystemBody = {
+  index: STOCK_BODIES.length,
+  name: "Minmus",
+  parent: "Kerbin",
+  radius: 60_000,
+  mu: 1_765_800_026.31247,
+  soi: 2_247_428.3879023,
+  rotationPeriod: 40_400,
+  initialRotation: 230,
+  orbit: {
+    sma: 47_000_000,
+    ecc: 0,
+    inc: 6,
+    lan: 78,
+    argPe: 38,
+    meanAnomalyAtEpoch: 0.9,
+    epoch: 0,
+  },
+};
+
 const placed = new Map<number, PredictionEphemeris>();
 
 /**
