@@ -1,7 +1,9 @@
 import { registerStockBodies } from "@ksp-gonogo/core";
 import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
-import { act, render, screen } from "@ksp-gonogo/test-utils";
-import { beforeEach, describe, expect, it } from "vitest";
+import { type LiveRun, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { visibleText } from "@ksp-gonogo/ui-kit/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { isGroundedSituation } from "./grounded";
 import { LandingStatusComponent } from "./index";
@@ -123,4 +125,106 @@ describe("LandingStatus on the launchpad", () => {
     // On the ground, so the grounded readout rather than a countdown to an impact that is not coming.
     expect(await screen.findByText("LANDED")).toBeInTheDocument();
   });
+});
+
+/** A live run that ends before the instant shown, so no figure is modelled for it. */
+const ENDED_RUN: LiveRun = {
+  startUt: 10,
+  endUt: 100,
+  endReason: "the craft is on the ground",
+  gaps: [],
+  events: [],
+  stateAt: () => undefined,
+  spreadAt: () => undefined,
+};
+
+describe("LandingStatus on a craft at rest whose telemetry is held", () => {
+  let stream: ReturnType<typeof setupStreamFixture>;
+
+  beforeEach(() => {
+    registerStockBodies();
+    stream = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+    setLiveRun(ENDED_RUN);
+  });
+
+  afterEach(() => {
+    setLiveRun(undefined);
+  });
+
+  for (const situation of [Situation.Landed, Situation.Splashed]) {
+    it(`states the last altitude of a ${Situation[situation]} craft with no word about modelling it`, async () => {
+      const { container } = render(
+        <stream.Provider>
+          <LandingStatusComponent
+            config={{}}
+            id="landing-status"
+            w={12}
+            h={20}
+          />
+        </stream.Provider>,
+      );
+      act(() => {
+        stream.emit("trackingStation.bodies", {
+          bodies: [
+            {
+              name: KERBIN.name,
+              index: KERBIN.index,
+              parentIndex: 0,
+              radius: KERBIN.radius,
+              orbit: null,
+              hasAtmosphere: true,
+              maxAtmosphere: 70_000,
+            },
+          ],
+        });
+        stream.emit("vessel.identity", {
+          vesselId: "debris",
+          name: "WAC-Corporal Debris",
+          vesselType: 0,
+          situation,
+          parentBodyIndex: KERBIN.index,
+          launchUt: null,
+        });
+        stream.emit(
+          "vessel.orbit",
+          {
+            referenceBodyIndex: KERBIN.index,
+            sma: KERBIN.radius / 2,
+            ecc: 0.99,
+            inc: 0,
+            lan: 0,
+            argPe: 0,
+            meanAnomalyAtEpoch: Math.PI,
+            epoch: 10,
+            mu: KERBIN.mu,
+          },
+          { quality: Quality.Loaded },
+        );
+        stream.emit("vessel.flight", {
+          latitude: 0,
+          longitude: 0,
+          altitudeAsl: 75,
+          altitudeTerrain: 8,
+          verticalSpeed: 0,
+          surfaceSpeed: 0,
+          orbitalSpeed: 175,
+          atmDensity: 1.2,
+          gForce: 1,
+        });
+      });
+      await screen.findByText("LANDED");
+
+      act(() => {
+        stream.store.setTransportConnected(false);
+        stream.scrubTo(600);
+      });
+      await waitFor(() => {
+        expect(container.querySelector("[data-held-mark]")).not.toBeNull();
+      });
+
+      expect(visibleText(container)).toContain("75");
+      expect(visibleText(container)).not.toContain("CANNOT MODEL");
+      expect(visibleText(container)).not.toContain("Prediction");
+    });
+  }
 });

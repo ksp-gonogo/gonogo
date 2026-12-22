@@ -296,7 +296,7 @@ function LiveLandingStatus({
 
   // ASL on any frame a payload has arrived; its interval appears once the link stops being current.
   const carriedAltitudeEl = flight ? (
-    <CarriedAltitude reading={flightReading} />
+    <CarriedAltitude reading={flightReading} landed={landed} />
   ) : null;
 
   const heightEl = showRail ? null : <HeightSection model={model} />;
@@ -449,7 +449,11 @@ function LiveLandingStatus({
                   >
                     <AltitudeRail
                       agl={aglReading}
-                      prediction={predictionOnRail(flightReading, aglReading)}
+                      prediction={
+                        landed
+                          ? null
+                          : predictionOnRail(flightReading, aglReading)
+                      }
                       seaLevel={seaLevelOnRail(flightReading, aglReading)}
                       verticalSpeed={solution.verticalSpeed}
                       centreOfMass={usingComDatum}

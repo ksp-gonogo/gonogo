@@ -87,9 +87,15 @@ export function seaLevelOnRail(
 /**
  * Altitude above sea level: the last measurement, where the model puts it now, and how well it claims to know that.
  *
- * ASL is the quantity `vessel.flight` has a reckoner for; AGL has none, since a fitted rate says nothing about the terrain ahead. The observation stays the headline and is marked, never replaced, and the carried figure and interval appear whenever the observation is not the craft's present: the reading is held, or a signal delay behind SCET.
+ * ASL is the quantity `vessel.flight` has a reckoner for; AGL has none, since a fitted rate says nothing about the terrain ahead. The observation stays the headline and is marked, never replaced, and the carried figure and interval appear whenever the observation is not the craft's present: the reading is held, or a signal delay behind SCET. A craft at rest (`landed`) has a height that is not changing, so it shows the observation alone.
  */
-export function CarriedAltitude({ reading }: { reading: FlightReading }) {
+export function CarriedAltitude({
+  reading,
+  landed,
+}: {
+  reading: FlightReading;
+  landed: boolean;
+}) {
   const measured = readingOf(reading, (f) => f.altitudeAsl);
   // A figure under half a metre is shown as no metres rather than in scientific notation.
   const observed =
@@ -101,9 +107,10 @@ export function CarriedAltitude({ reading }: { reading: FlightReading }) {
   // The field reading, which carries its own band and carried figure.
   const altitude = reading.altitudeAsl;
   const carrying =
-    reading.state === "held" ||
-    (altitude.reckoning.status === "available" &&
-      altitude.reckoning.beyondReceived);
+    !landed &&
+    (reading.state === "held" ||
+      (altitude.reckoning.status === "available" &&
+        altitude.reckoning.beyondReceived));
   const modelled =
     carrying && altitude.reckoning.status === "available"
       ? altitude.reckoning
@@ -112,7 +119,9 @@ export function CarriedAltitude({ reading }: { reading: FlightReading }) {
   const band = bandIn(modelled?.band, "m");
   // Only while the reading is held; a current one the model declines to carry stands as the observation.
   const declined =
-    reading.state === "held" && reading.reckoning.status === "declined"
+    !landed &&
+    reading.state === "held" &&
+    reading.reckoning.status === "declined"
       ? reading.reckoning.declined
       : undefined;
   const modelState = declined ? declinedState(declined) : null;
