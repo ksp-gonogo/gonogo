@@ -139,6 +139,30 @@ namespace Sitrep.Core
         }
 
         /// <summary>
+        /// The longest finite delay this stamp holds, 0 when it holds none: how
+        /// long after the instant it describes a sample can still be on its way
+        /// to somebody.
+        /// </summary>
+        public double LongestSeconds()
+        {
+            var longest = IsJourneyTime(_baseSeconds) ? _baseSeconds : 0.0;
+            if (_seconds != null)
+            {
+                foreach (var seconds in _seconds)
+                {
+                    if (IsJourneyTime(seconds) && seconds > longest)
+                    {
+                        longest = seconds;
+                    }
+                }
+            }
+            return longest;
+        }
+
+        private static bool IsJourneyTime(double seconds) =>
+            !double.IsNaN(seconds) && !double.IsInfinity(seconds) && seconds >= 0.0;
+
+        /// <summary>
         /// This stamp with <paramref name="extraSeconds"/> added to every tier:
         /// the journey time of a sample that waited before it was sent. A
         /// blackout recording is the case (see <see cref="Courier.ReplayRecorded"/>):

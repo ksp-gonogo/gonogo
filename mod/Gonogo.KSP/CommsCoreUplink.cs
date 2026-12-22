@@ -669,13 +669,8 @@ namespace Gonogo.KSP
             host.AddSampledSource(
                 CaptureOnMain,
                 HandleOnCourier,
-                ConnectivityTopic,
-                ControlTopic,
-                LinkTopic,
-                OcclusionTopic,
-                GroundStationsTopic,
-                EditorLinksTopic,
-                StockModelTopic);
+                CapturedTopics);
+            host.AddSampledSource(CaptureUnwatchedOnMain, HandleOnCourier);
             _linkLanes.RegisterInto(host, _link);
 
             // Advertise comms.delay to the engine's server-side reveal gate as
@@ -807,6 +802,18 @@ namespace Gonogo.KSP
                 ? null
                 : connected;
         }
+
+        /// <summary>Every topic <see cref="CaptureOnMain"/> feeds, which is what it is gated on.</summary>
+        private static readonly string[] CapturedTopics =
+        {
+            ConnectivityTopic,
+            ControlTopic,
+            LinkTopic,
+            OcclusionTopic,
+            GroundStationsTopic,
+            EditorLinksTopic,
+            StockModelTopic,
+        };
 
         private readonly ConnectivitySettle _gateSettle = new ConnectivitySettle();
         private readonly ConnectivitySettle _channelSettle = new ConnectivitySettle();
@@ -1008,6 +1015,28 @@ namespace Gonogo.KSP
                 nodes,
                 backend.Path(vessel),
                 nodeId => backend.StillCarriesTo(vessel, nodeId));
+
+        /// <summary>
+        /// MAIN-THREAD, ungated: the capture while no screen reads any of its topics
+        /// and a craft is flown, so the link it reported is on its way to a screen
+        /// opened before that report lands. Null whenever the gated capture runs, and
+        /// with no craft, which sends no signal.
+        /// </summary>
+        internal object? CaptureUnwatchedOnMain(KspSnapshot? snapshot)
+        {
+            if (_host == null || ActiveCraft() == null)
+            {
+                return null;
+            }
+            foreach (var topic in CapturedTopics)
+            {
+                if (_host.IsAnyTopicSubscribed(topic))
+                {
+                    return null;
+                }
+            }
+            return CaptureOnMain(snapshot);
+        }
 
         /// <summary>
         /// MAIN-THREAD capture: resolves the elected backend and reads every

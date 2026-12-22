@@ -10973,22 +10973,7 @@ namespace Sitrep.Host
         }
 
         /// <summary>The longest finite delay a stamp holds, 0 when it holds none.</summary>
-        private static double Longest(DelayStamp stamp)
-        {
-            var longest = IsFiniteNonNegative(stamp.BaseSeconds) ? stamp.BaseSeconds : 0.0;
-            var rows = stamp.ByVantage();
-            if (rows != null)
-            {
-                foreach (var seconds in rows.Values)
-                {
-                    if (IsFiniteNonNegative(seconds) && seconds > longest)
-                    {
-                        longest = seconds;
-                    }
-                }
-            }
-            return longest;
-        }
+        private static double Longest(DelayStamp stamp) => stamp.LongestSeconds();
 
         private static bool IsFiniteNonNegative(double seconds) =>
             !double.IsNaN(seconds) && !double.IsInfinity(seconds) && seconds >= 0.0;
@@ -12117,6 +12102,8 @@ namespace Sitrep.Host
                 Cadence.ResetTimeline();
                 _lastWarmUt.Clear();
                 _lastWarmAskedUt.Clear();
+                _keptUnwatched.Clear();
+                _nextUnwatchedTrimUt = double.NegativeInfinity;
                 ResetLensDelivery();
                 // Drop every un-revealed buffered sample: they belong to the
                 // abandoned pre-rewind timeline and must never surface on the
@@ -12587,6 +12574,7 @@ namespace Sitrep.Host
             // After the clock moves, so a screen re-pointed at a craft's lane is handed it at this tick's instant, as every other delivery of the tick is.
             RepointLaneViews();
             TrimLanes(tick.Ut);
+            TrimUnwatched(tick.Ut);
             timing.End(ref timing.Deliveries);
             _steps.Enter("store and forward");
             OffloadRecordings(tick.Ut, null);
@@ -12851,7 +12839,8 @@ namespace Sitrep.Host
             KeepPublishedReadingInLane(publish, nowUt);
             // The mode is the dashboard's own state and is said through a load, where a reading of the game is held back.
             if (!publish.WithNoTick
-                && (!_subscriptions.IsSubscribed(publish.Topic) || (!IsModeTopic(publish.Topic) && HoldUntilWorldStands(publish))))
+                && ((!_subscriptions.IsSubscribed(publish.Topic) && (_worldWait != WorldWait.None || _timelineOwed || !KeepsUnwatched(publish.Topic, Math.Min(publish.Ut, nowUt))))
+                    || (!IsModeTopic(publish.Topic) && HoldUntilWorldStands(publish))))
             {
                 return;
             }

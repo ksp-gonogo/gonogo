@@ -151,14 +151,33 @@ namespace Sitrep.Core
         /// <paramref name="cutoffUt"/> can no longer reach, keeping the newest one at or
         /// before it and the topic's first. For a topic no vantage reads, which
         /// <see cref="PruneToVantageCursors"/> leaves whole.
+        ///
+        /// <para>Nothing still crossing at <paramref name="nowUt"/> under the delay it
+        /// was sent with is dropped, whatever the cutoff, nor the sample before the
+        /// oldest of those. A cutoff worked out from the delay as it stands now says
+        /// nothing about light that left a craft much farther away.</para>
         /// </summary>
-        public void TrimTopic(string topic, double cutoffUt)
+        public void TrimTopic(string topic, double cutoffUt, double nowUt = double.PositiveInfinity)
         {
             if (_samplesByTopic.TryGetValue(topic, out var list))
             {
-                RetainFrom(topic, list, cutoffUt);
+                RetainFrom(topic, list, Math.Min(cutoffUt, CurrentBeforeTheOldestCrossing(list, nowUt)));
             }
         }
+
+        /// <summary>Whether anything recorded for <paramref name="topic"/> has yet, at <paramref name="nowUt"/>, to reach everywhere it was sent.</summary>
+        public bool IsCrossing(string topic, double nowUt) =>
+            _samplesByTopic.TryGetValue(topic, out var list) && OldestCrossing(list, nowUt) >= 0;
+
+        /// <summary>The instant of the sample before the oldest one still crossing, or infinity with none crossing.</summary>
+        private static double CurrentBeforeTheOldestCrossing(List<Sample> list, double nowUt)
+        {
+            var oldest = OldestCrossing(list, nowUt);
+            return oldest < 0 ? double.PositiveInfinity : list[Math.Max(0, oldest - 1)].ValidAt;
+        }
+
+        private static int OldestCrossing(List<Sample> list, double nowUt) =>
+            list.FindIndex(sample => sample.Stamp is DelayStamp stamp && sample.ValidAt + stamp.LongestSeconds() > nowUt);
 
         /// <summary>
         /// Ascending per-topic sample list (by ValidAt). Returns a fresh copy

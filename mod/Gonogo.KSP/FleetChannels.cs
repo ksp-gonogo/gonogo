@@ -31,8 +31,10 @@ namespace Gonogo.KSP
     /// command centre is in contact with a craft is not here: it is that
     /// centre's own knowledge, on its <c>trackingStation.catalog</c>.</para>
     ///
-    /// <para>Subscription-gated on the namespace prefix: the whole fleet
-    /// read is skipped when no client subscribes to any of its topics. Each
+    /// <para>Subscription-gated on the namespace prefix: with no client
+    /// subscribed to any of its topics the fleet is read only once per
+    /// <see cref="UnwatchedIntervalUt"/>, for a client that joins while those
+    /// signals are still crossing. Each
     /// vessel's link is the exception, read by a second, ungated capture
     /// (<see cref="CaptureLinksOnMain"/>) every tick. An outage that starts or
     /// ends with nobody watching has to be on record for the first client to
@@ -110,6 +112,7 @@ namespace Gonogo.KSP
                 PerVesselNode = true,
             });
             host.AddSampledSource(CaptureOnMain, HandleOnCourier, SystemViewProvider.VesselPrefix);
+            host.AddSampledSource(CaptureUnwatchedOnMain, HandleOnCourier);
             // Registered after the gated source, whose handle has to report a
             // link after its delay and before its publishes on a tick it runs.
             host.AddSampledSource(CaptureLinksOnMain, HandleLinksOnCourier);
@@ -192,6 +195,39 @@ namespace Gonogo.KSP
             {
                 _host?.SetVesselConnectivity(vesselId, lastRead);
             }
+        }
+
+        /// <summary>
+        /// UT between two fleet reads while no screen reads any craft's topic: the
+        /// interval a craft on rails keeps its lane at. Every read of every craft is
+        /// held until its signal lands, so this is what bounds the memory of a large
+        /// fleet at a long delay.
+        /// </summary>
+        internal const double UnwatchedIntervalUt = 30.0;
+
+        /* Main-thread-only. */
+        private double _lastUnwatchedUt = double.NegativeInfinity;
+
+        /// <summary>
+        /// MAIN-THREAD, ungated: the fleet read once per
+        /// <see cref="UnwatchedIntervalUt"/> while nobody subscribes to this
+        /// namespace, so what each craft reported is on its way to a screen opened
+        /// before it lands. No tanks or parts, which are read only for a craft
+        /// somebody watches.
+        /// </summary>
+        internal object? CaptureUnwatchedOnMain(KspSnapshot? snapshot)
+        {
+            if (snapshot == null || _host == null || _host.IsAnyTopicSubscribed(SystemViewProvider.VesselPrefix))
+            {
+                return null;
+            }
+            // A clock behind the last read belongs to a loaded save, so a read is due.
+            if (snapshot.Ut >= _lastUnwatchedUt && snapshot.Ut - _lastUnwatchedUt < UnwatchedIntervalUt)
+            {
+                return null;
+            }
+            _lastUnwatchedUt = snapshot.Ut;
+            return CaptureOnMain(snapshot);
         }
 
         /// <summary>MAIN-THREAD capture: per vessel, its guid, routed delay and, when watched, its tanks.</summary>

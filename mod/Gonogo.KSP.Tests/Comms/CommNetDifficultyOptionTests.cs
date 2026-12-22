@@ -423,6 +423,39 @@ namespace Gonogo.KSP.Tests.Comms
         }
 
         /// <summary>
+        /// A screen opened later is owed the link reports already crossing to it, so
+        /// the link is read with nobody subscribed, and once only while somebody is.
+        /// </summary>
+        [Fact]
+        public void TheLinkIsReadWithNoScreenOpenAndNotTwiceWithOne()
+        {
+            var craft = UnityStandIns.Craft(Guid.NewGuid());
+            var backend = new DeadGraphBackend { Connected = true };
+            var host = new NoOpUplinkHost(new Kernel());
+            var uplink = RegisteredUplink(backend, host);
+
+            CommsCoreUplink.ConfigureCommsModelProbe(() => true);
+            CommsCoreUplink.ConfigureActiveVesselProbe(() => craft);
+            try
+            {
+                uplink.HandleOnCourier(uplink.CaptureUnwatchedOnMain(new KspSnapshot { Ut = 100.0 }));
+                Assert.Contains(CommsCoreUplink.LinkTopic, host.Published);
+
+                host.Subscribed = CommsCoreUplink.LinkTopic;
+                Assert.Null(uplink.CaptureUnwatchedOnMain(new KspSnapshot { Ut = 101.0 }));
+
+                host.Subscribed = null;
+                CommsCoreUplink.ConfigureActiveVesselProbe(() => null);
+                Assert.Null(uplink.CaptureUnwatchedOnMain(new KspSnapshot { Ut = 102.0 }));
+            }
+            finally
+            {
+                CommsCoreUplink.ConfigureCommsModelProbe(null);
+                CommsCoreUplink.ConfigureActiveVesselProbe(null);
+            }
+        }
+
+        /// <summary>
         /// Before the first real reading of a craft its connectivity is unknown:
         /// the gate is given no answer (it keeps its last state) and the channels
         /// say nothing is reported, until the craft reads connected or the
@@ -688,7 +721,8 @@ namespace Gonogo.KSP.Tests.Comms
             public void Log(UplinkLogLevel level, string tag, string message) { }
             public void AddSampler(ISnapshotSampler sampler) => throw new NotSupportedException();
             public void AddChannelSource(string topic, Func<KspSnapshot?, object?> map) => throw new NotSupportedException();
-            public bool IsAnyTopicSubscribed(string topicPrefix) => throw new NotSupportedException();
+            public string? Subscribed;
+            public bool IsAnyTopicSubscribed(string topicPrefix) => Subscribed != null && Subscribed.StartsWith(topicPrefix, StringComparison.Ordinal);
 
             public void RequestSample() => throw new NotSupportedException();
             public IDisposable HoldRate(string topic, double samplesPerSecond) => throw new NotSupportedException();

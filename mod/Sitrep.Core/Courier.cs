@@ -2251,15 +2251,20 @@ namespace Sitrep.Core
             return handed;
         }
 
+        /// <summary>Whether anything recorded for <paramref name="topic"/> on <paramref name="node"/> is still on its way to somebody, under the delay it was sent with.</summary>
+        public bool IsCrossing(string node, string topic) =>
+            _archives.TryGetValue(node, out var archive) && archive.IsCrossing(topic, _clock.Now());
+
         /// <summary>
         /// Drops what <paramref name="topic"/> on <paramref name="node"/> holds that no reader
-        /// at or after <paramref name="cutoffUt"/> can reach, for a topic nobody reads.
+        /// at or after <paramref name="cutoffUt"/> can reach, for a topic nobody reads. What
+        /// is still crossing under the delay it was sent with is kept whatever the cutoff.
         /// </summary>
         public void TrimTopic(string node, string topic, double cutoffUt)
         {
             if (_archives.TryGetValue(node, out var archive))
             {
-                archive.TrimTopic(topic, cutoffUt);
+                archive.TrimTopic(topic, cutoffUt, _clock.Now());
             }
         }
 

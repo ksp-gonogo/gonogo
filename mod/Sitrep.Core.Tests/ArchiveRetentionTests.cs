@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Sitrep.Contract;
 using Sitrep.Core;
@@ -39,6 +40,27 @@ namespace Sitrep.Core.Tests
 
             var kept = archive.Samples("vessel.flight");
             Assert.Equal(new[] { 100.0, 110.0, 115.0, 120.0 }, new[] { kept[0].ValidAt, kept[1].ValidAt, kept[2].ValidAt, kept[3].ValidAt });
+        }
+
+        [Fact]
+        public void TrimTopicKeepsWhatIsStillCrossingUnderTheDelayItWasSentWith()
+        {
+            var archive = new Archive();
+            var far = new DelayStamp(1200.0, null);
+            foreach (var ut in new[] { 100.0, 200.0, 300.0, 400.0, 500.0 })
+            {
+                archive.Record("vessel.flight", ut, ut, stamp: far);
+            }
+
+            archive.TrimTopic("vessel.flight", cutoffUt: 1440.0, nowUt: 1450.0);
+
+            Assert.True(archive.IsCrossing("vessel.flight", 1450.0));
+            Assert.Equal(new[] { 100.0, 200.0, 300.0, 400.0, 500.0 }, archive.Samples("vessel.flight").Select(sample => sample.ValidAt));
+
+            archive.TrimTopic("vessel.flight", cutoffUt: 1690.0, nowUt: 1700.0);
+
+            Assert.False(archive.IsCrossing("vessel.flight", 1700.0));
+            Assert.Equal(new[] { 100.0, 500.0 }, archive.Samples("vessel.flight").Select(sample => sample.ValidAt));
         }
 
         [Fact]
