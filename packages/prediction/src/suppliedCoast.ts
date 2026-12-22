@@ -78,27 +78,45 @@ export function stateOnCoast(
   return { pos, vel };
 }
 
+/** The two points of an orbit a craft turns at: the furthest from the body, and the nearest to it. */
+export type Apsis = "apoapsis" | "periapsis";
+
+/** A moment on a path, with the distance from the body's centre and the speed there. */
+export interface Turn {
+  t: number;
+  radius: number;
+  speed: number;
+}
+
 /**
- * Where a supplied coast comes closest to the body it is relative to, at or
- * after run time `from`: the moment, the distance from the body's centre and
- * the speed there. `undefined` when the path is still closing at its end.
+ * Where a supplied coast next turns at `apsis` about the body it is relative
+ * to, after run time `from`: from climbing to falling at an apoapsis, and from
+ * falling to climbing at a periapsis. With `heading` the craft is already on
+ * its way to it, so one at `from` itself counts. `undefined` when the coast
+ * ends first.
  */
-export function closestOnCoast(
+export function turnOnCoast(
   coast: SuppliedCoast,
   from: number,
-): { t: number; radius: number; speed: number } | undefined {
-  const closing = (t: number) => {
+  apsis: Apsis,
+  heading = false,
+): Turn | undefined {
+  const towards = (t: number) => {
     const s = stateOnCoast(coast, t);
-    return s !== undefined && dot(s.pos, s.vel) < 0;
+    if (s === undefined) return false;
+    const climb = dot(s.pos, s.vel);
+    return apsis === "apoapsis" ? climb > 0 : climb < 0;
   };
-  const after = coast.states.filter((s) => s.t >= from);
   let lo = from;
-  for (const s of after) {
-    if (!closing(s.t)) {
+  let coming = heading || towards(from);
+  for (const s of coast.states) {
+    if (s.t < from) continue;
+    const still = towards(s.t);
+    if (coming && !still) {
       let hi = s.t;
       while (hi - lo > 0.05) {
         const mid = (lo + hi) / 2;
-        if (closing(mid)) lo = mid;
+        if (towards(mid)) lo = mid;
         else hi = mid;
       }
       const at = stateOnCoast(coast, hi);
@@ -106,6 +124,7 @@ export function closestOnCoast(
         ? { t: hi, radius: length(at.pos), speed: length(at.vel) }
         : undefined;
     }
+    coming = still;
     lo = s.t;
   }
   return undefined;

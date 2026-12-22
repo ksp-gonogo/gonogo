@@ -1,7 +1,15 @@
 import type { SolarSystem, State } from "../conic";
-import { type PathedState, PathReader } from "../flightPaths";
+import {
+  NO_PROVIDER,
+  type PathedState,
+  PathReader,
+  PathRefused,
+  type PathStart,
+  turnAlong,
+} from "../flightPaths";
 import { cross, DEG, dot, length, normalize } from "../math";
 import type { PilotState } from "../providers";
+import type { Apsis } from "../suppliedCoast";
 import type { PlanStep } from "../types";
 import {
   CORE_STEPS,
@@ -145,13 +153,55 @@ export function waitEnd(
   if (at === "time elapsed" || at === "game time") return undefined;
   /* A manual step with no time passes at once. */
   if (step.kind === MANUAL.id) return s.t;
-  if (at === "apoapsis")
-    return s.timeToApoapsis === undefined ? undefined : s.t + s.timeToApoapsis;
-  if (at === "periapsis")
-    return s.timeToPeriapsis === undefined
-      ? undefined
-      : s.t + s.timeToPeriapsis;
+  if (at === "apoapsis" || at === "periapsis") return apsisEnd(at, s, ctx);
   return searched(step, s, ctx);
+}
+
+/** Seconds of path asked for to see whether the provider integrates it. */
+const FIRST_STRETCH = 3_600;
+
+/**
+ * The run time the craft next reaches `apsis`: where it turns on the
+ * provider's path when the provider integrates it, and the conic's own figure
+ * when the path is that conic. A craft held on the ground stands at an apsis
+ * already.
+ */
+function apsisEnd(
+  apsis: Apsis,
+  s: PathedState,
+  ctx: WaitContext,
+): number | undefined | Promise<number | undefined> {
+  const onConic = apsis === "apoapsis" ? s.timeToApoapsis : s.timeToPeriapsis;
+  if (onConic === 0) return s.t;
+  return apsisOnPath(apsis, s, ctx, onConic);
+}
+
+async function apsisOnPath(
+  apsis: Apsis,
+  s: PathedState,
+  ctx: WaitContext,
+  onConic: number | undefined,
+): Promise<number | undefined> {
+  const ask = s.askPath;
+  if (!ask) throw new PathRefused(NO_PROVIDER);
+  const from: PathStart = {
+    t: s.t,
+    body: s.body,
+    pos: s.position,
+    vel: s.velocity,
+  };
+  const first = await ask(from, s.t + FIRST_STRETCH);
+  if (first.kind === "refused") throw new PathRefused(first.refusal);
+  if (!first.path.integrated)
+    return onConic === undefined ? undefined : s.t + onConic;
+  const turn = await turnAlong(
+    ask,
+    from,
+    apsis,
+    { mu: ctx.mu, soi: ctx.system?.body(s.body)?.soi },
+    { held: first.path },
+  );
+  return turn?.t;
 }
 
 /** A wait that ends where something changes along the provider's path of the craft's coast. */

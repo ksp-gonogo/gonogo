@@ -8,10 +8,16 @@ import {
   orbitsBySentence,
   type PathSource,
 } from "@ksp-gonogo/sitrep-sdk";
+import { orbitPeriod } from "./bodyTransfer";
 import type { SolarSystem, State } from "./conic";
 import { length, type Vec3 } from "./math";
 import type { PilotState } from "./providers";
-import { closestOnCoast, stateOnCoast } from "./suppliedCoast";
+import {
+  type Apsis,
+  stateOnCoast,
+  type Turn,
+  turnOnCoast,
+} from "./suppliedCoast";
 import type { Arrival, BurnWindow, SuppliedCoast } from "./types";
 
 export type {
@@ -103,9 +109,58 @@ export class PathRefused extends Error {
   override name = "PathRefused";
 }
 
-/** The shortest stretch of path asked for in looking for a closest approach, in seconds, and the most stretches one is looked for along. */
-const APPROACH_STRETCH = 3_600;
-const APPROACH_STRETCHES = 64;
+/** The shortest stretch of path asked for in looking for an apsis, in seconds, and the most stretches one is looked for along. */
+const TURN_STRETCH = 3_600;
+const TURN_STRETCHES = 64;
+
+/** The body a path is about, as far as looking for an apsis on it needs. */
+export interface TurnAbout {
+  mu: number;
+  /** The radius of its sphere of influence, past which the craft is about another body. Absent for the star. */
+  soi?: number;
+}
+
+/**
+ * Where a craft next turns at `apsis` on the paths `ask` gives from `from`:
+ * along `held` where that reaches far enough, and on from its end a stretch at
+ * a time where it does not. `undefined` where the path ends or leaves the
+ * body's sphere of influence first. Throws {@link PathRefused} on a refusal.
+ */
+export async function turnAlong(
+  ask: (from: PathStart, until: number) => Promise<FlownPath>,
+  from: PathStart,
+  apsis: Apsis,
+  about: TurnAbout,
+  { held, heading }: { held?: SuppliedCoast; heading?: boolean } = {},
+): Promise<Turn | undefined> {
+  let start = from;
+  let path = held;
+  for (let n = 0; n < TURN_STRETCHES; n++) {
+    if (!path) {
+      /* Long stretches while the body is far off, and short ones near it, where the points must be close together. */
+      const r = length(start.pos);
+      const stretch = Math.max(
+        TURN_STRETCH,
+        Math.min(
+          r / length(start.vel),
+          orbitPeriod(r, about.mu) / (2 * Math.PI),
+        ) / 2,
+      );
+      const answer = await ask(start, start.t + stretch);
+      if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+      path = answer.path;
+    }
+    const found = turnOnCoast(path, start.t, apsis, heading);
+    const last = path.states.at(-1);
+    if (found) return found;
+    if (!last || last.t <= start.t) return undefined;
+    if (about.soi !== undefined && length(last.pos) > about.soi)
+      return undefined;
+    start = { t: last.t, body: from.body, pos: last.pos, vel: last.vel };
+    path = undefined;
+  }
+  return undefined;
+}
 
 /** Seconds of path a {@link PathReader} asks for at a time. */
 const READ_AHEAD = 3_600;
@@ -601,28 +656,21 @@ export class FlightPaths {
   async closest(
     from: PathStart,
     held?: SuppliedCoast,
-  ): Promise<{ t: number; radius: number; speed: number } | undefined> {
-    let start = from;
-    let path = held;
-    for (let n = 0; n < APPROACH_STRETCHES; n++) {
-      if (!path) {
-        /* Long stretches while the body is far off, and short ones near it, where the points must be close together. */
-        const stretch = Math.max(
-          APPROACH_STRETCH,
-          length(start.pos) / length(start.vel) / 2,
-        );
-        const answer = await this.coast(start, start.t + stretch);
-        if (answer.kind === "refused") return undefined;
-        path = answer.path;
-      }
-      const found = closestOnCoast(path, start.t);
-      if (found) return found;
-      const last = path.states.at(-1);
-      if (!last || last.t <= start.t) return undefined;
-      start = { t: last.t, body: from.body, pos: last.pos, vel: last.vel };
-      path = undefined;
+  ): Promise<Turn | undefined> {
+    const body = this.system.body(from.body);
+    if (!body) return undefined;
+    try {
+      return await turnAlong(
+        (start, until) => this.coast(start, until),
+        from,
+        "periapsis",
+        { mu: body.mu },
+        { held, heading: true },
+      );
+    } catch (e) {
+      if (e instanceof PathRefused) return undefined;
+      throw e;
     }
-    return undefined;
   }
 
   /** The path through one burn's `windows`, to run time `until`. */
