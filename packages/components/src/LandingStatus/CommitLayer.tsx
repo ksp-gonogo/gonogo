@@ -44,9 +44,6 @@ const IMPACT_ETA_CAPTION = "IMPACT ETA";
 /** Lets the caption take the width left beside its figure and wrap there, so the figure is not squeezed by the caption's full length. */
 const FILL_BESIDE = { flex: "1 1 0" } as const;
 
-/** Moves the caption under its headline where the two do not fit side by side: the altitude rail can leave too little width in a panel that is not itself narrow. */
-const CAPTION_UNDER = { flexWrap: "wrap" } as const;
-
 /** The craft's parachutes as `vessel.landing` reports them; each field null when unsent. */
 export interface ParachuteStatus {
   deployment: string | null;
@@ -87,7 +84,7 @@ function parachuteLine(parachute: ParachuteStatus | undefined): ReactNode {
     .filter(Boolean)
     .join(" · ");
   return (
-    <Readout tone={safety?.tone ?? line.tone} style={CAPTION_UNDER}>
+    <Readout tone={safety?.tone ?? line.tone}>
       {line.text}{" "}
       {words && (
         <ReadoutCaption>
@@ -253,7 +250,7 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
   } = props;
   // Nothing to burn means no countdown and no best burn to speak of; a touchdown is still a touchdown. The live region stays mounted either way, so the touchdown is announced.
   if (!engine) {
-    // One row in every state: the parachutes on the way down, LANDED once down, a dash over the impact caption while a fall through air has no time to impact, blank where there is no air, so no change of state moves what sits below the block.
+    // One row in every state: the parachutes on the way down, LANDED once down, blank while nothing is known, so no change of state moves what sits below the block.
     return (
       <Section role="status" aria-live="polite">
         {props.crashed ? (
@@ -261,10 +258,7 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
         ) : props.landed ? (
           <Readout tone="go">LANDED</Readout>
         ) : props.contactLoss ? (
-          <Readout
-            tone={props.contactLoss.phase === "lost" ? "nogo" : "warn"}
-            style={CAPTION_UNDER}
-          >
+          <Readout tone={props.contactLoss.phase === "lost" ? "nogo" : "warn"}>
             {props.contactLoss.phase === "lost" ? "PRESUMED LOST" : "OVERDUE"}
             <ReadoutCaption>
               {lostContactCaption(props.contactLoss)}
@@ -285,13 +279,6 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
               {NULL_DISPLAY}
               <ReadoutCaption>
                 {props.predicted ? "NOT DESCENDING" : "NO LANDING PREDICTION"}
-              </ReadoutCaption>
-            </Readout>
-          ) : !burnSolve ? (
-            <Readout>
-              {NULL_DISPLAY}
-              <ReadoutCaption style={FILL_BESIDE}>
-                {IMPACT_ETA_CAPTION}
               </ReadoutCaption>
             </Readout>
           ) : (
@@ -324,10 +311,7 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
     >
       {/* Two rows in every state, so a change of state never adds or takes away a row; in a tile too narrow for a row's words they wrap rather than being cut off. */}
       <RowsOrLine inline={props.inline}>
-        <Readout
-          tone={heroTone}
-          style={props.contactLoss ? CAPTION_UNDER : undefined}
-        >
+        <Readout tone={heroTone}>
           {heroValue}
           {heroCaption && (
             <ReadoutCaption

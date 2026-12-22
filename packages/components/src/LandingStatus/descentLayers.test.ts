@@ -1,9 +1,8 @@
-import { type PlotLayer, type PlotPoint, value } from "@ksp-gonogo/sitrep-sdk";
+import { type PlotLayer, value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import {
   buildDescentLayers,
   classifyUrgency,
-  type DescentProfileInputs,
   descentFrame,
   holdUrgency,
   nextShownUrgency,
@@ -314,69 +313,6 @@ describe("buildDescentLayers", () => {
     expect(anchorOf("urgency")).toBe("bottom-right");
     expect(captions.map((l) => l.anchor)).not.toContain("bottom-left");
     expect(captions.map((l) => l.anchor)).not.toContain("top-left");
-  });
-});
-
-describe("a parachute still to open", () => {
-  /** 1767 m up at terminal speed under a streamer, with a canopy that opens fully at 1000 m. */
-  const STREAMER = {
-    currentSpeed: 200,
-    currentAltitude: 1767,
-    terminalVelocity: 200,
-    projectedTouchdownSpeed: 173,
-    surfaceGravity: KERBIN_G,
-    fullDeploy: { touchdownSpeed: 8, altitude: 1000 },
-  };
-
-  const points = (
-    id: string,
-    inputs: DescentProfileInputs = STREAMER,
-  ): readonly PlotPoint[] => {
-    const layer = byId(buildDescentLayers(inputs), id);
-    return layer?.kind === "series" ? layer.points : [];
-  };
-
-  it("steps the terminal curve at the height the canopy opens", () => {
-    const curve = points("terminal-curve");
-    const atOpening = curve.filter((p) => p.y === 1000);
-    expect(atOpening).toHaveLength(2);
-    expect(atOpening[0].x).toBeLessThan(10);
-    expect(atOpening[1].x).toBeGreaterThan(180);
-    expect(curve[0].x).toBeCloseTo(8, 6);
-    expect([...curve].sort((a, b) => a.y - b.y)).toEqual(curve);
-  });
-
-  it("reads the outcome from the opened canopy", () => {
-    const layers = buildDescentLayers(STREAMER);
-    expect(byId(layers, "touchdown")).toMatchObject({
-      text: "8\u00a0m/s",
-    });
-    expect(byId(layers, "urgency")).toMatchObject({ text: "CAUTION" });
-    expect(spoken(layers)).toContain("projected touchdown 8\u00a0m/s");
-  });
-
-  it("holds the fall at the streamer's speed down to the opening, then slows it to the ground", () => {
-    const trace = [...points("trace-estimate"), ...points("trace-settled")];
-    const above = trace.filter((p) => p.y > 1000);
-    expect(Math.min(...above.map((p) => p.x))).toBeGreaterThan(180);
-    expect(trace[trace.length - 1].y).toBe(0);
-    expect(trace[trace.length - 1].x).toBeCloseTo(8, 0);
-  });
-
-  it("puts the whole curve on the opening canopy once it has begun", () => {
-    const opening = {
-      ...STREAMER,
-      currentAltitude: 800,
-      fullDeploy: { touchdownSpeed: 8, altitude: null },
-    };
-    const below = points("terminal-curve", opening).filter((p) => p.y < 800);
-    expect(Math.max(...below.map((p) => p.x))).toBeLessThan(10);
-  });
-
-  it("leaves the shading of the air as it is without the canopy", () => {
-    const bands = (inputs: DescentProfileInputs) =>
-      byId(buildDescentLayers(inputs), "atmosphere-bands");
-    expect(bands(STREAMER)).toEqual(bands({ ...STREAMER, fullDeploy: null }));
   });
 });
 

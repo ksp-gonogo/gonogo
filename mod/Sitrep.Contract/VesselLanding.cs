@@ -178,18 +178,15 @@ public class VesselLanding
     public double? TerminalVelocity { get; set; }
 
     /// <summary>Projected touchdown speed in m/s under a terminal descent to the
-    /// ground (terminal velocity scaled to ground-level density), on the drag
-    /// measured now. It leaves out any parachute still to open fully;
-    /// <see cref="FullDeployTouchdownSpeed"/> counts them. In an atmosphere, use
-    /// one of the two rather than a vacuum impact speed. Null outside an
+    /// ground (terminal velocity scaled to ground-level density). In an
+    /// atmosphere, use this rather than a vacuum impact speed. Null outside an
     /// atmosphere.</summary>
     [SitrepUnit(Units.MetresPerSecond)]
     public double? ProjectedTouchdownSpeed { get; set; }
 
     /// <summary>Atmosphere-aware time to impact in seconds, integrating the
-    /// terminal-velocity profile down the density column on the drag measured
-    /// now. <see cref="FullDeployTimeToImpact"/> is the same with the parachutes
-    /// still to open counted. Null outside an atmosphere.</summary>
+    /// terminal-velocity profile down the density column. Null outside an
+    /// atmosphere.</summary>
     [SitrepUnit(Units.Seconds)]
     public double? AtmosphericTimeToImpact { get; set; }
 
@@ -210,12 +207,8 @@ public class VesselLanding
     /// <summary>Parachute state affecting the estimate: <c>"none"</c> (no
     /// parachute is staged or open), <c>"armed"</c> (a parachute is staged and
     /// waiting to open: a future jump in drag the estimate cannot see, so flag
-    /// it) or <c>"deployed"</c> (a parachute is open or semi-deployed). A
-    /// semi-deployed parachute's streamer is in the measured drag, and the far
-    /// greater drag it gives once fully open is not:
-    /// <see cref="ParachuteDeployment"/> tells the two apart, and
-    /// <see cref="FullDeployTouchdownSpeed"/> counts the opening. Null outside
-    /// an atmosphere.</summary>
+    /// it) or <c>"deployed"</c> (a parachute is open or semi-deployed, so its
+    /// drag is already in the measurement). Null outside an atmosphere.</summary>
     [SitrepUnit(Units.Text)]
     public string? ParachuteState { get; set; }
 
@@ -249,28 +242,6 @@ public class VesselLanding
     /// not report one for.</summary>
     [SitrepUnit(Units.Metres)]
     public double? ParachuteFullDeployAltitude { get; set; }
-
-    /// <summary>Projected touchdown speed in m/s once the parachutes that are
-    /// armed, semi-deployed or part way through opening have opened as far as
-    /// they can before the ground. A parachute that opens too low to finish
-    /// slowing the craft gives the speed it still has when it lands. Null when
-    /// no parachute has still to open fully, when none of them opens above the
-    /// ground, for a parachute whose drag the game does not report, and outside
-    /// an atmosphere.
-    /// <internal>
-    /// Beside ProjectedTouchdownSpeed rather than in place of it, so a client
-    /// reading that field keeps the meaning it was written against.
-    /// </internal>
-    /// </summary>
-    [SitrepUnit(Units.MetresPerSecond)]
-    public double? FullDeployTouchdownSpeed { get; set; }
-
-    /// <summary>Time to impact in seconds for the same fall as
-    /// <see cref="FullDeployTouchdownSpeed"/>: on the drag measured now down to
-    /// the height the first parachute opens fully at, then slowing under it.
-    /// Null whenever that speed is null.</summary>
-    [SitrepUnit(Units.Seconds)]
-    public double? FullDeployTimeToImpact { get; set; }
 
     /// <summary>The payload's provenance (<c>"vessel:&lt;guid&gt;"</c>).</summary>
     public PayloadMeta Meta { get; set; } = new();

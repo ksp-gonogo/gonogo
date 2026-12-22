@@ -5,7 +5,6 @@ import {
 } from "@ksp-gonogo/core";
 import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, renderHook, waitFor } from "@ksp-gonogo/test-utils";
-import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
@@ -22,64 +21,48 @@ import { useLandingModel } from "./useLandingModel";
 const UT = 2_100;
 const MU = 3.5316e12;
 const RADIUS = 600_000;
-
-interface Orbit {
-  sma: number;
-  ecc: number;
-  meanMotion: number;
-}
-
-function orbitBetween(apoapsis: number, periapsis: number): Orbit {
-  const sma = RADIUS + (apoapsis + periapsis) / 2;
-  return {
-    sma,
-    ecc: (apoapsis - periapsis) / 2 / sma,
-    meanMotion: Math.sqrt(MU / sma ** 3),
-  };
-}
-
-const INTO_THE_SURFACE = orbitBetween(250_000, -52_000);
-/** Dips into the air and out again, so the orbit itself never reaches the surface. */
-const THROUGH_THE_AIR = orbitBetween(132_500, 24_600);
+const APOAPSIS = RADIUS + 250_000;
+const PERIAPSIS = RADIUS - 52_000;
+const SMA = (APOAPSIS + PERIAPSIS) / 2;
+const ECC = (APOAPSIS - PERIAPSIS) / (APOAPSIS + PERIAPSIS);
+const MEAN_MOTION = Math.sqrt(MU / SMA ** 3);
 
 /** The mean anomaly at which the craft, on its way down from apoapsis, is `altitude` metres above sea level. */
-function meanAnomalyDescendingAt(orbit: Orbit, altitude: number): number {
+function meanAnomalyDescendingAt(altitude: number): number {
   const eccentric =
-    2 * Math.PI - Math.acos((1 - (RADIUS + altitude) / orbit.sma) / orbit.ecc);
-  return eccentric - orbit.ecc * Math.sin(eccentric);
+    2 * Math.PI - Math.acos((1 - (RADIUS + altitude) / SMA) / ECC);
+  return eccentric - ECC * Math.sin(eccentric);
 }
 
 /** Seconds the orbit takes from `altitude` on the way down to sea level, from Kepler's equation. */
-function secondsToSeaLevelFrom(orbit: Orbit, altitude: number): number {
+function secondsToSeaLevelFrom(altitude: number): number {
   return (
-    (meanAnomalyDescendingAt(orbit, 0) -
-      meanAnomalyDescendingAt(orbit, altitude)) /
-    orbit.meanMotion
+    (meanAnomalyDescendingAt(0) - meanAnomalyDescendingAt(altitude)) /
+    MEAN_MOTION
   );
 }
 
 /** Downward and whole speed on the orbit at `altitude`, on the way down. */
-function speedsAt(orbit: Orbit, altitude: number) {
+function speedsAt(altitude: number) {
   const r = RADIUS + altitude;
-  const speed = Math.sqrt(MU * (2 / r - 1 / orbit.sma));
-  const across = Math.sqrt(MU * orbit.sma * (1 - orbit.ecc * orbit.ecc)) / r;
+  const speed = Math.sqrt(MU * (2 / r - 1 / SMA));
+  const across = Math.sqrt(MU * SMA * (1 - ECC * ECC)) / r;
   return { speed, down: Math.sqrt(speed * speed - across * across) };
 }
 
 /** Where the craft is on the orbit `after` seconds past the instant it is at `altitude`, by solving Kepler's equation forward. */
-function placeAfter(orbit: Orbit, altitude: number, after: number) {
-  const mean =
-    meanAnomalyDescendingAt(orbit, altitude) + orbit.meanMotion * after;
+function placeAfter(altitude: number, after: number) {
+  const mean = meanAnomalyDescendingAt(altitude) + MEAN_MOTION * after;
   let eccentric = mean;
   for (let i = 0; i < 30; i += 1) {
     eccentric -=
-      (eccentric - orbit.ecc * Math.sin(eccentric) - mean) /
-      (1 - orbit.ecc * Math.cos(eccentric));
+      (eccentric - ECC * Math.sin(eccentric) - mean) /
+      (1 - ECC * Math.cos(eccentric));
   }
   return {
     ut: UT + after,
-    x: orbit.sma * (Math.cos(eccentric) - orbit.ecc),
-    y: orbit.sma * Math.sqrt(1 - orbit.ecc * orbit.ecc) * Math.sin(eccentric),
+    x: SMA * (Math.cos(eccentric) - ECC),
+    y: SMA * Math.sqrt(1 - ECC * ECC) * Math.sin(eccentric),
     z: 0,
     vx: 0,
     vy: 0,
@@ -88,8 +71,8 @@ function placeAfter(orbit: Orbit, altitude: number, after: number) {
 }
 
 /** The game's propagation provider, answering with the craft's own conic over one period, as the stock one does. */
-function coastFrom(orbit: Orbit, altitude: number) {
-  const period = (2 * Math.PI) / orbit.meanMotion;
+function coastFrom(altitude: number) {
+  const period = (2 * Math.PI) / MEAN_MOTION;
   const points = 256;
   return {
     solved: true,
@@ -97,7 +80,7 @@ function coastFrom(orbit: Orbit, altitude: number) {
       solved: true,
       centreBodyIndex: 1,
       states: Array.from({ length: points }, (_, i) =>
-        placeAfter(orbit, altitude, (i * period) / (points - 1)),
+        placeAfter(altitude, (i * period) / (points - 1)),
       ),
     },
   };
@@ -124,15 +107,11 @@ describe("LandingStatus falling toward Kerbin from above its atmosphere", () => 
     restoreResizeObserver();
   });
 
-  function emitDescentAt(
-    altitude: number,
-    orbit = INTO_THE_SURFACE,
-    availableThrust = 250,
-  ) {
-    const { speed, down } = speedsAt(orbit, altitude);
+  function emitDescentAt(altitude: number) {
+    const { speed, down } = speedsAt(altitude);
     stream.transport.setCommandHandler((command) =>
       command === "vessel.trajectory.fromLastKnown"
-        ? coastFrom(orbit, altitude)
+        ? coastFrom(altitude)
         : undefined,
     );
     stream.emit("trackingStation.bodies", {
@@ -159,12 +138,12 @@ describe("LandingStatus falling toward Kerbin from above its atmosphere", () => 
       "vessel.orbit",
       {
         referenceBodyIndex: 1,
-        sma: orbit.sma,
-        ecc: orbit.ecc,
+        sma: SMA,
+        ecc: ECC,
         inc: 0,
         lan: 0,
         argPe: 0,
-        meanAnomalyAtEpoch: meanAnomalyDescendingAt(orbit, altitude),
+        meanAnomalyAtEpoch: meanAnomalyDescendingAt(altitude),
         epoch: UT,
         mu: MU,
       },
@@ -186,7 +165,7 @@ describe("LandingStatus falling toward Kerbin from above its atmosphere", () => 
       heightFromTerrain: altitude,
     });
     stream.emit("vessel.propulsion", {
-      availableThrust,
+      availableThrust: 250,
       currentThrust: 0,
       totalMass: 13,
       dryMass: 6,
@@ -206,7 +185,7 @@ describe("LandingStatus falling toward Kerbin from above its atmosphere", () => 
       expect(result.current.orbitImpactSeconds).not.toBeNull(),
     );
     expect(result.current.orbitImpactSeconds).toBeCloseTo(
-      secondsToSeaLevelFrom(INTO_THE_SURFACE, altitude),
+      secondsToSeaLevelFrom(altitude),
       0,
     );
     expect(result.current.noLandingVector).toBe(false);
@@ -234,33 +213,6 @@ describe("LandingStatus falling toward Kerbin from above its atmosphere", () => 
     expect(visibleText()).not.toContain("SUICIDE BURN");
     expect(visibleText()).not.toContain("IGNITE");
     expect(visibleText()).not.toContain("BEST-BURN IMPACT");
-    await act(async () => {});
-  });
-
-  it("heads the block with a dash over the impact caption at 65 km when the craft has no engine and its orbit clears the surface", async () => {
-    const { container } = render(
-      <stream.Provider>
-        <DashboardItemContext.Provider value={{ instanceId: "land-capsule" }}>
-          <WidgetContributions Widget={LandingStatusComponent}>
-            <LandingStatusComponent
-              config={{}}
-              id="land-capsule"
-              w={14}
-              h={24}
-            />
-          </WidgetContributions>
-        </DashboardItemContext.Provider>
-      </stream.Provider>,
-    );
-    await flushResizeObservers();
-    act(() => emitDescentAt(65_300, THROUGH_THE_AIR, 0));
-    await flushResizeObservers();
-
-    const hero = () =>
-      [...container.querySelectorAll("[role=status]")].map((e) =>
-        e.textContent?.trim(),
-      );
-    await waitFor(() => expect(hero()).toContain(`${NULL_DISPLAY}IMPACT ETA`));
     await act(async () => {});
   });
 });

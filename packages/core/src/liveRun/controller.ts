@@ -578,15 +578,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
     };
   };
 
-  /** The delay reasons already written to the log for each run. The delay of a run that stands is worked again at every change of the comms Topics, with the same reason each time. */
-  const delayNoted = new WeakMap<object, Set<string>>();
-  const noteOnce = (run: object) => (reason: string) => {
-    const noted = delayNoted.get(run) ?? new Set();
-    if (noted.has(reason)) return;
-    delayNoted.set(run, noted.add(reason));
-    noteDelayReason(reason);
-  };
-
   /**
    * The delay along the route home at each sample of `r`, or why it is not
    * stated. Asks the provider where the relays the contact plan names and the
@@ -602,7 +593,6 @@ export function startLiveRun(context: LiveRunContext): () => void {
     vesselId: string,
   ): Promise<DelayColumns | { notKnown: string } | undefined> => {
     if (!input.system) return undefined;
-    const note = noteOnce(r);
     const heardWorld = delayWorld(bodies, vesselId);
     const world = delayWorldWith(heardWorld, comms?.current());
     const times = delayTimes(r.samples, r.samples.at(-1)?.t ?? 0);
@@ -668,7 +658,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         baseUt: made.baseUt,
         relays: placedAsks,
       });
-      for (const reason of worked.unworded) note(reason);
+      for (const reason of worked.unworded) noteDelayReason(reason);
       return worked.delay;
     }
     const system = SolarSystem.of(withTables)?.withOrientations(turns);
@@ -681,11 +671,11 @@ export function startLiveRun(context: LiveRunContext): () => void {
         system,
         made.baseUt,
         placedAsks,
-        note,
+        noteDelayReason,
       );
     } catch (e) {
       return {
-        notKnown: delayWords(e instanceof Error ? e.message : String(e), note),
+        notKnown: delayWords(e instanceof Error ? e.message : String(e)),
       };
     }
   };

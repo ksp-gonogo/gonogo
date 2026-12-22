@@ -15428,18 +15428,14 @@ export interface VesselLanding
 	terminalVelocity?: Value<"m/s"> | null;
 	/**
 	* Projected touchdown speed in m/s under a terminal descent to the ground
-	* (terminal velocity scaled to ground-level density), on the drag measured
-	* now. It leaves out any parachute still to open fully;
-	* `VesselLanding.fullDeployTouchdownSpeed` counts them. In an atmosphere, use
-	* one of the two rather than a vacuum impact speed. Null outside an
-	* atmosphere.
+	* (terminal velocity scaled to ground-level density). In an atmosphere, use
+	* this rather than a vacuum impact speed. Null outside an atmosphere.
 	*/
 	projectedTouchdownSpeed?: Value<"m/s"> | null;
 	/**
 	* Atmosphere-aware time to impact in seconds, integrating the
-	* terminal-velocity profile down the density column on the drag measured now.
-	* `VesselLanding.fullDeployTimeToImpact` is the same with the parachutes still
-	* to open counted. Null outside an atmosphere.
+	* terminal-velocity profile down the density column. Null outside an
+	* atmosphere.
 	*/
 	atmosphericTimeToImpact?: Value<"s"> | null;
 	/**
@@ -15459,11 +15455,8 @@ export interface VesselLanding
 	* Parachute state affecting the estimate: `"none"` (no parachute is staged or
 	* open), `"armed"` (a parachute is staged and waiting to open: a future jump
 	* in drag the estimate cannot see, so flag it) or `"deployed"` (a parachute is
-	* open or semi-deployed). A semi-deployed parachute's streamer is in the
-	* measured drag, and the far greater drag it gives once fully open is not:
-	* `VesselLanding.parachuteDeployment` tells the two apart, and
-	* `VesselLanding.fullDeployTouchdownSpeed` counts the opening. Null outside an
-	* atmosphere.
+	* open or semi-deployed, so its drag is already in the measurement). Null
+	* outside an atmosphere.
 	*/
 	parachuteState?: string | null;
 	/**
@@ -15493,22 +15486,6 @@ export interface VesselLanding
 	* atmosphere, and for a parachute the game does not report one for.
 	*/
 	parachuteFullDeployAltitude?: Value<"m"> | null;
-	/**
-	* Projected touchdown speed in m/s once the parachutes that are armed,
-	* semi-deployed or part way through opening have opened as far as they can
-	* before the ground. A parachute that opens too low to finish slowing the
-	* craft gives the speed it still has when it lands. Null when no parachute has
-	* still to open fully, when none of them opens above the ground, for a
-	* parachute whose drag the game does not report, and outside an atmosphere.
-	*/
-	fullDeployTouchdownSpeed?: Value<"m/s"> | null;
-	/**
-	* Time to impact in seconds for the same fall as
-	* `VesselLanding.fullDeployTouchdownSpeed`: on the drag measured now down to
-	* the height the first parachute opens fully at, then slowing under it. Null
-	* whenever that speed is null.
-	*/
-	fullDeployTimeToImpact?: Value<"s"> | null;
 	/** The payload's provenance (`"vessel:<guid>"`). */
 	meta: PayloadMeta;
 }

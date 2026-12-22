@@ -198,7 +198,7 @@ const MAGNITUDE_BUDGET: Record<string, number> = {
   // whether the projection is drawn as an estimate. All arithmetic, none of it
   // a term the algebra has, and every number a READER sees still goes out
   // through `writeQuantity`.
-  "packages/components/src/LandingStatus/descentLayers.ts": 2,
+  "packages/components/src/LandingStatus/descentLayers.ts": 7,
   // 11: the cross-section. The terrain patch is a list of elevations that
   // becomes a polyline in the plot's own space, and the drift, the height and
   // the two speed components set its frame and its vector. Every number a

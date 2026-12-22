@@ -17,7 +17,7 @@ import { touchdownBand } from "./hazardVerdict";
  * LandingStatus cannot name this plot and holds nothing an outside author lacks, so the widget would lose its own profile the moment the seam stopped carrying one.
  */
 /**
- * Urgency is driven entirely by the do-nothing outcome (the touchdown speed with any parachute still to open counted) and the altitude left, never the current speed.
+ * Urgency is driven entirely by the do-nothing outcome (`projectedTouchdownSpeed`) and the altitude left, never the current speed.
  * The outcome is judged by the landing verdict's own touchdown bands (`touchdownBand`), so the profile and the verdict never disagree about the same speed.
  */
 /** Below this altitude a touchdown the verdict calls `DIVERT` has no room left to correct, so caution escalates. */
@@ -126,10 +126,8 @@ export interface DescentProfileInputs {
   currentAltitude: number | null;
   /** Terminal velocity at the current air density, m/s. */
   terminalVelocity: number | null;
-  /** Terminal velocity at ground density on the drag measured now, m/s: the curve's lower anchor. */
+  /** Terminal velocity at ground density, m/s: the touchdown anchor. */
   projectedTouchdownSpeed: number | null;
-  /** The parachutes still to open fully: the touchdown speed with them open, m/s, and the height they open at, m, or null where the opening has begun. Absent when none is still to open. */
-  fullDeploy?: { touchdownSpeed: number; altitude: number | null } | null;
   /** This body's own sky, from `BodyDefinition.atmosphereColor`. */
   atmosphereColor?: string | null;
   /** Aggregate drag force divided by vessel weight: >1 decelerating. */
@@ -150,13 +148,6 @@ export function descentFrame(inputs: Readonly<DescentProfileInputs>): {
   speed: number | null;
   terminalVelocityAt: (altitudeM: number) => number;
   relativeDensity: (altitudeM: number) => number;
-  /** The speed the craft touches down at. */
-  touchdownSpeed: number;
-  /** The height the terminal curve steps at as the parachutes open, and the curve above it; null with none to open. */
-  opening: {
-    altitude: number;
-    terminalVelocityAbove: (altitudeM: number) => number;
-  } | null;
 } | null {
   const {
     currentAltitude,
@@ -179,16 +170,6 @@ export function descentFrame(inputs: Readonly<DescentProfileInputs>): {
     groundSpeed: projectedTouchdownSpeed,
   };
   const speed = ok(currentSpeed) ? currentSpeed : null;
-  const measuredCurve = terminalVelocityCurve(anchors);
-  const deploy = ok(inputs.fullDeploy?.touchdownSpeed)
-    ? inputs.fullDeploy
-    : null;
-  // A craft already below the height is one whose parachutes are opening now.
-  const opensAt = Math.min(
-    deploy?.altitude ?? currentAltitude,
-    currentAltitude,
-  );
-  const slowed = (deploy?.touchdownSpeed ?? 0) / projectedTouchdownSpeed;
   return {
     xDomain: [
       0,
@@ -198,16 +179,8 @@ export function descentFrame(inputs: Readonly<DescentProfileInputs>): {
     yDomain: [0, currentAltitude * ALTITUDE_HEADROOM],
     altitude: currentAltitude,
     speed,
-    terminalVelocityAt: deploy
-      ? (altitudeM) =>
-          measuredCurve(altitudeM) * (altitudeM <= opensAt ? slowed : 1)
-      : measuredCurve,
-    // The air is the same whatever the parachutes do, so it stays on the measured anchors.
+    terminalVelocityAt: terminalVelocityCurve(anchors),
     relativeDensity: relativeDensityCurve(anchors),
-    touchdownSpeed: deploy?.touchdownSpeed ?? projectedTouchdownSpeed,
-    opening: deploy
-      ? { altitude: opensAt, terminalVelocityAbove: measuredCurve }
-      : null,
   };
 }
 
@@ -226,37 +199,15 @@ function fmtAlt(m: number): string {
   return writeQuantity(value("m", m), { decimals: 0 });
 }
 
-/** The falls between here and the ground, top first: one, or two split at the height the parachutes open at. */
-function fallLegs(frame: NonNullable<ReturnType<typeof descentFrame>>) {
-  const { altitude, terminalVelocityAt, opening } = frame;
-  if (!opening || opening.altitude >= altitude) {
-    return [{ top: altitude, bottom: 0, terminalVelocityAt }];
-  }
-  return [
-    {
-      top: altitude,
-      bottom: opening.altitude,
-      terminalVelocityAt: opening.terminalVelocityAbove,
-    },
-    { top: opening.altitude, bottom: 0, terminalVelocityAt },
-  ];
-}
-
-/** A reading as the plain number the plot's axes are drawn in. */
-function plain(reading: Value | null | undefined): number | null {
-  return reading?.magnitude ?? null;
-}
-
 /** Every mark the descent profile draws in the plot's data space; empty when the plot cannot be drawn, never a substituted zero. */
 export function buildDescentLayers(
   inputs: Readonly<DescentProfileInputs>,
 ): PlotLayer[] {
   const frame = descentFrame(inputs);
   if (!frame) return [];
-  const { altitude, speed, terminalVelocityAt, relativeDensity, opening } =
-    frame;
+  const { altitude, speed, terminalVelocityAt, relativeDensity } = frame;
   const altTop = frame.yDomain[1];
-  const vtGround = frame.touchdownSpeed;
+  const vtGround = inputs.projectedTouchdownSpeed as number;
   const vtNow = inputs.terminalVelocity as number;
 
   const urgency = inputs.urgency ?? classifyUrgency(vtGround, altitude);
@@ -299,16 +250,6 @@ export function buildDescentLayers(
     const y = (altTop * i) / CURVE_STEPS;
     return { x: terminalVelocityAt(y), y };
   });
-  if (opening) {
-    const { altitude: y, terminalVelocityAbove } = opening;
-    const above = curvePoints.findIndex((p) => p.y > y);
-    curvePoints.splice(
-      above === -1 ? curvePoints.length : above,
-      0,
-      { x: terminalVelocityAt(y), y },
-      { x: terminalVelocityAbove(y), y },
-    );
-  }
 
   // Right of the curve the vessel is faster than terminal and slowing; neutral, since colour on this plot means action urgency.
   layers.push({
@@ -343,32 +284,15 @@ export function buildDescentLayers(
     inputs.surfaceGravity > 0
       ? inputs.surfaceGravity
       : null;
-  type Projection = ReturnType<typeof projectDescent>;
-  let projection = null as Projection | null;
-  if (gravity != null && speed != null) {
-    // Each fall starts at the speed the one above it ended with, and the height it settles at is the lowest leg's.
-    for (const { top, bottom, terminalVelocityAt: curve } of fallLegs(frame)) {
-      const above: Projection | null = projection;
-      const leg = projectDescent({
-        startSpeed: above?.touchdownSpeed ?? speed,
-        startAltitude: top - bottom,
-        surfaceGravity: gravity,
-        terminalVelocityAt: (h) => curve(h + bottom),
-      });
-      const points = leg.points.map((p) => ({
-        ...p,
-        altitude: p.altitude + bottom,
-      }));
-      projection = {
-        points: above ? [...above.points, ...points.slice(1)] : points,
-        settleAltitude:
-          leg.settleAltitude === null
-            ? (above?.settleAltitude ?? null)
-            : leg.settleAltitude + bottom,
-        touchdownSpeed: leg.touchdownSpeed,
-      };
-    }
-  }
+  const projection =
+    gravity != null && speed != null
+      ? projectDescent({
+          startSpeed: speed,
+          startAltitude: altitude,
+          surfaceGravity: gravity,
+          terminalVelocityAt,
+        })
+      : null;
 
   if (projection) {
     const settleAlt = projection.settleAltitude;
@@ -548,28 +472,25 @@ CORE_UPLINK_CLIENT.registerContribution({
       at: observedAt(topics["vessel.landing"]) ?? null,
     };
     // The burn datum as the widget derives it: the lowest point above terrain, falling back to CoM radar altitude when `vessel.surface` is null.
-    const height = plain(surface?.heightFromTerrain ?? flight?.altitudeTerrain);
+    const height =
+      surface?.heightFromTerrain?.magnitude ??
+      flight?.altitudeTerrain?.magnitude ??
+      null;
     const inputs: DescentProfileInputs = {
-      currentSpeed: plain(flight?.surfaceSpeed),
+      currentSpeed: flight?.surfaceSpeed?.magnitude ?? null,
       currentAltitude: height,
-      terminalVelocity: plain(landing?.terminalVelocity),
-      projectedTouchdownSpeed: plain(landing?.projectedTouchdownSpeed),
-      fullDeploy:
-        landing?.fullDeployTouchdownSpeed == null
-          ? null
-          : {
-              touchdownSpeed: landing.fullDeployTouchdownSpeed.magnitude,
-              altitude: plain(landing.parachuteFullDeployAltitude),
-            },
+      terminalVelocity: landing?.terminalVelocity?.magnitude ?? null,
+      projectedTouchdownSpeed:
+        landing?.projectedTouchdownSpeed?.magnitude ?? null,
       atmosphereColor: body?.atmosphereColor ?? null,
-      dragToWeight: plain(landing?.dragToWeightRatio),
+      dragToWeight: landing?.dragToWeightRatio?.magnitude ?? null,
       // The reported gravity first, then the one the elements imply, both off `trackingStation.bodies` so planet packs resolve.
       surfaceGravity:
         body?.surfaceGravity ??
         (body?.gm != null && body.radius > 0
           ? body.gm / (body.radius * body.radius)
           : null),
-      mach: plain(flight?.mach),
+      mach: flight?.mach?.magnitude ?? null,
     };
     const frame = descentFrame(inputs);
     if (!frame) {
@@ -579,7 +500,7 @@ CORE_UPLINK_CLIENT.registerContribution({
     shownUrgency = nextShownUrgency(
       shownUrgency,
       sample,
-      frame.touchdownSpeed,
+      inputs.projectedTouchdownSpeed as number,
       frame.altitude,
       landing?.descentRegime === "at-terminal" &&
         landing?.parachuteDeployment === "deployed",

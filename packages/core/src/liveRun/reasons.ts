@@ -24,14 +24,11 @@ export function noteDelayReason(reason: string): void {
 /**
  * What an operator reads on hover where the run states no delay, from the
  * precise reason it has, as {@link delayHover} gives it. A reason with no
- * sentence goes to `note` instead, by default the debug log.
+ * sentence goes to the debug log instead.
  */
-export function delayWords(
-  reason: string,
-  note: (reason: string) => void = noteDelayReason,
-): string {
+export function delayWords(reason: string): string {
   const words = delayHover(reason);
-  if (words === "" && reason !== "") note(reason);
+  if (words === "" && reason !== "") noteDelayReason(reason);
   return words;
 }
 

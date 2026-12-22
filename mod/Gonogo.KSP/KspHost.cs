@@ -3690,14 +3690,6 @@ namespace Gonogo.KSP
                             result[field.Key] = field.Value;
                         }
                     }
-                    if (parts != null)
-                    {
-                        foreach (var field in LandingModel.FullDeployFields(
-                            dragForce, vessel.totalMass, g, vNow, rhoNow, alts, rhos, BuildOpeningCanopies(parts, vessel.totalMass)))
-                        {
-                            result[field.Key] = field.Value;
-                        }
-                    }
                 }
             }
 
@@ -4189,9 +4181,8 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// Parachute state affecting the terminal-velocity estimate:
-        /// "deployed" (open or semi-deployed: the measured aggregate holds the
-        /// drag it gives now, which for a semi-deployed one is far less than it
-        /// will give once fully open), "armed" (a future step change the instant
+        /// "deployed" (its drag is already in the measured aggregate, so the
+        /// estimate self-corrects), "armed" (a future step change the instant
         /// model cannot see: flag it), or "none".
         /// </summary>
         private static string BuildParachuteState(List<Part> parts)
@@ -4228,35 +4219,6 @@ namespace Gonogo.KSP
             }
 
             return armed ? "armed" : "none";
-        }
-
-        /// <summary>
-        /// The craft's stock parachutes that are armed, semi-deployed or part way
-        /// through opening fully, with the drag each gives in each state. A
-        /// RealChute canopy is left out: its drags are not read.
-        /// </summary>
-        private static List<OpeningCanopy> BuildOpeningCanopies(List<Part> parts, double mass)
-        {
-            var canopies = new List<OpeningCanopy>();
-            for (int i = 0; i < parts.Count; i++)
-            {
-                var modules = parts[i].Modules;
-                if (modules == null)
-                {
-                    continue;
-                }
-                for (int m = 0; m < modules.Count; m++)
-                {
-                    if (modules[m] is ModuleParachute chute
-                        && CraftCapabilityReader.Canopy(chute, parts[i], (float)mass) is { } reading)
-                    {
-                        canopies.Add(chute.deploymentState == ModuleParachute.deploymentStates.ACTIVE
-                            ? OpeningCanopy.Armed(reading)
-                            : OpeningCanopy.PartOpen(reading));
-                    }
-                }
-            }
-            return canopies;
         }
 
         /// <summary>

@@ -12,7 +12,6 @@ import { drawnFrom, lastValue } from "../shared/drawnFrom";
 import { magnitudeOf } from "../shared/magnitude";
 import { parentBodyFromTopics } from "../shared/streamBody";
 import { crashImpactOf } from "./crashImpact";
-import { impactTimeOf } from "./fullDeployFall";
 import { greatCircle } from "./geo";
 import type { SceneInputs } from "./vesselView";
 
@@ -320,7 +319,8 @@ export function registerTouchdownPlot(
             flight.verticalSpeed?.magnitude ?? null,
           ),
           timeToImpact: timeToImpact({
-            atmosphericTimeToImpact: impactTimeOf(landing)?.magnitude ?? null,
+            atmosphericTimeToImpact:
+              landing.atmosphericTimeToImpact?.magnitude ?? null,
             aglMeters,
             descentRate: flight.verticalSpeed?.scaled(-1).magnitude ?? null,
             mu: elements?.mu?.magnitude ?? null,

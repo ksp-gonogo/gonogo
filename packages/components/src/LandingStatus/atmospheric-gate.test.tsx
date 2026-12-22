@@ -57,7 +57,6 @@ describe("LandingStatus atmospheric site gate", () => {
     agl: number,
     drift = 0,
     terminalVelocity: number | null = 120,
-    landing: Record<string, unknown> = {},
   ) {
     stream.emit("trackingStation.bodies", {
       bodies: [
@@ -133,7 +132,6 @@ describe("LandingStatus atmospheric site gate", () => {
       atmosphericTimeToImpact: 90,
       descentRegime: "at-terminal",
       parachuteState: "stowed",
-      ...landing,
     });
   }
 
@@ -215,34 +213,5 @@ describe("LandingStatus atmospheric site gate", () => {
     expect(visibleText()).not.toContain("slope");
     // Its rows are kept too, empty, so a site arriving moves nothing under them.
     expect(screen.getByText("NO SITE")).toBeInTheDocument();
-  });
-
-  it("gives the touchdown and the time to it under the canopy a semi-deployed parachute has still to open", async () => {
-    const semiDeployed = {
-      projectedTouchdownSpeed: 75,
-      atmosphericTimeToImpact: 20,
-      parachuteState: "deployed",
-      parachuteDeployment: "semi-deployed",
-      parachuteFullDeployAltitude: 1000,
-    };
-    renderWidget();
-    await flushResizeObservers();
-    act(() => emitDescent(4_000, 0, 120, semiDeployed));
-    await waitFor(() => expect(visibleText()).toContain("75.0"));
-    expect(screen.getByText("est · current config")).toBeInTheDocument();
-
-    act(() =>
-      emitDescent(4_000, 0, 120, {
-        ...semiDeployed,
-        fullDeployTouchdownSpeed: 8.4,
-        fullDeployTimeToImpact: 95,
-      }),
-    );
-
-    await waitFor(() => expect(visibleText()).toContain("8.4"));
-    expect(visibleText()).toContain("1min 35s");
-    expect(visibleText()).not.toContain("75");
-    expect(visibleText()).not.toContain("current config");
-    expect(screen.queryByText("est")).toBeNull();
   });
 });
