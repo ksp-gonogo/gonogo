@@ -2,9 +2,9 @@ import type { HeldGrade } from "@ksp-gonogo/sitrep-client";
 import type { CommandReply } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
-  Button,
   Cluster,
   type CommandButtonHandle,
+  CommandedPaddle,
   Divider,
   Inline,
   RowName,
@@ -24,20 +24,7 @@ function operationalBadge(isOperational: boolean | null): {
   return { severity: "nogo", label: "OFFLINE" };
 }
 
-/** The one sentence on a lab card for each run state: producing, switched on and idle, or off. */
-const RUN_MEANING = {
-  running: "Research is switched on and generating science",
-  runningIdle: "Research is switched on, but not generating science right now",
-  stopped: "Research is switched off",
-} as const;
-
-/** Mobile Processing Lab status. Renders nothing while loading or when the vessel carries no lab. */
-export function LabSection({
-  labs,
-  heldGrade: labGrade,
-  startCmd,
-  stopCmd,
-}: {
+interface LabSectionProps {
   labs: LabStatus[] | null;
   /** `science.lab` stopped arriving: every badge and count below is held. */
   heldGrade: HeldGrade | undefined;
@@ -45,7 +32,73 @@ export function LabSection({
   startCmd?: CommandButtonHandle<CommandReply<"science.lab.start">>;
   /** The lab stop command. Omit for a read-only listing. */
   stopCmd?: CommandButtonHandle<CommandReply<"science.lab.stop">>;
-}) {
+}
+
+/** The one sentence on a lab card for each run state: producing, switched on and idle, or off. */
+const RUN_MEANING = {
+  running: "Research is switched on and generating science",
+  runningIdle: "Research is switched on, but not generating science right now",
+  stopped: "Research is switched off",
+} as const;
+
+function runMeaning(lab: LabStatus): string | undefined {
+  if (lab.running === null) return undefined;
+  if (!lab.running) return RUN_MEANING.stopped;
+  return lab.producing === false
+    ? RUN_MEANING.runningIdle
+    : RUN_MEANING.running;
+}
+
+/** The lab's research switch, or a badge saying the same where there is nothing to switch it with. */
+function LabSwitch({
+  lab,
+  startCmd,
+  stopCmd,
+}: Pick<LabSectionProps, "startCmd" | "stopCmd"> & { lab: LabStatus }) {
+  const meaning = runMeaning(lab);
+  const tone = lab.producing === false ? "warn" : "go";
+  if (lab.partId !== null && startCmd && stopCmd) {
+    const args = { partId: lab.partId };
+    return (
+      <Cluster justify="start" align="center" wrap={false}>
+        <Text level="muted" size="xs">
+          Research
+        </Text>
+        <CommandedPaddle
+          on={startCmd.with(args, {
+            label: `Start research on ${lab.partName}`,
+          })}
+          off={stopCmd.with(args, {
+            label: `Stop research on ${lab.partName}`,
+          })}
+          state={lab.running}
+          name={`Research on ${lab.partName}`}
+          onWord="Running"
+          offWord="Stopped"
+          tone={tone}
+          tip={meaning}
+          aria-label={`Research on ${lab.partName}`}
+        />
+      </Cluster>
+    );
+  }
+  if (lab.running === null) return null;
+  return (
+    <Tooltip text={meaning}>
+      <Badge tone={lab.running ? tone : undefined}>
+        {lab.running ? "RUNNING" : "STOPPED"}
+      </Badge>
+    </Tooltip>
+  );
+}
+
+/** Mobile Processing Lab status. Renders nothing while loading or when the vessel carries no lab. */
+export function LabSection({
+  labs,
+  heldGrade: labGrade,
+  startCmd,
+  stopCmd,
+}: Readonly<LabSectionProps>) {
   if (labs === null || labs.length === 0) return null;
   return (
     <>
@@ -66,49 +119,8 @@ export function LabSection({
                   )}
                 </Inline>
               </Cluster>
-              <Inline wrap>
-                {lab.running === true && (
-                  <Tooltip
-                    text={
-                      lab.producing === false
-                        ? RUN_MEANING.runningIdle
-                        : RUN_MEANING.running
-                    }
-                  >
-                    <Badge tone={lab.producing === false ? "caution" : "go"}>
-                      RUNNING
-                    </Badge>
-                  </Tooltip>
-                )}
-                {lab.running === false && (
-                  <Tooltip text={RUN_MEANING.stopped}>
-                    <Badge>STOPPED</Badge>
-                  </Tooltip>
-                )}
-                {lab.partId !== null && lab.running === false && startCmd && (
-                  <Button
-                    command={startCmd.with(
-                      { partId: lab.partId },
-                      { label: `Start research on ${lab.partName}` },
-                    )}
-                    variant="ghost"
-                    size="sm"
-                  >
-                    Start research
-                  </Button>
-                )}
-                {lab.partId !== null && lab.running === true && stopCmd && (
-                  <Button
-                    command={stopCmd.with(
-                      { partId: lab.partId },
-                      { label: `Stop research on ${lab.partName}` },
-                    )}
-                    variant="ghost"
-                    size="sm"
-                  >
-                    Stop research
-                  </Button>
-                )}
+              <Cluster justify="start" align="center" wrap>
+                <LabSwitch lab={lab} startCmd={startCmd} stopCmd={stopCmd} />
                 {lab.scientistCount !== null && (
                   <Text level="muted" size="xs">
                     {lab.scientistCount} scientist
@@ -126,7 +138,7 @@ export function LabSection({
                     {lab.valueModel} model
                   </Text>
                 )}
-              </Inline>
+              </Cluster>
               {lab.running === true && lab.runIssue !== null && (
                 <Text level="muted" size="xs">
                   {lab.runIssue}
