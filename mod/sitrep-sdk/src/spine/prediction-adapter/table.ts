@@ -164,6 +164,7 @@ export const PREDICTION_FIELDS: {
     massFlow: from("massFlow", "kg/s"),
     thrustStartedUt: not("the run states burns as events of its own"),
     lastThrustEndUt: not("the run states burns as events of its own"),
+    thrustBuildUp: not(OBSERVED),
     meta: META,
   },
   "vessel.control": {
@@ -234,6 +235,7 @@ export const PREDICTION_FIELDS: {
     dryMass: not("the run states a stage by the mass it starts and ends at"),
     fuelMass: not("the run states a stage by the mass it starts and ends at"),
     resources: stage("resources"),
+    thrustBuildUp: not(OBSERVED),
   },
   "dv.summary": {
     stageCount: from("stageCount", "count"),

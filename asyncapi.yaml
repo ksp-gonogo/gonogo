@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.23.0
+  version: 52.24.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 104 commands it sends, each with its payload and what it
@@ -20936,6 +20936,81 @@ components:
           description: |-
             The seconds a retractable wheel takes to retract, or `null` for one that
             does not retract or whose deployment could not be read (s).
+    EngineThrottleResponse:
+      type: object
+      description: |-
+        How an engine's throttle opens after it lights: the figures that move it
+        from closed to open one physics frame at a time. Part of
+        `EngineThrustBuildUp`, and what an engine throttle response provider answers
+        with.
+      required:
+        - responseRate
+        - igniteLevelMultiplier
+        - startupMultiplier
+        - startedMultiplier
+        - clamp
+        - pressureFedStartupMultiplier
+        - pressureFed
+        - instant
+      properties:
+        responseRate:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            How fast the throttle moves toward open, as a fraction of full throttle per
+            second, before the start-up and started factors scale it.
+        igniteLevelMultiplier:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The factor on the throttle fraction, in hundredths, below which the engine
+            counts as just lit.
+        startupMultiplier:
+          type: number
+          x-sitrep-unit: "1"
+          description: The factor on the response rate while the engine is just lit.
+        startedMultiplier:
+          type: number
+          x-sitrep-unit: "1"
+          description: The factor on the response rate once the engine is past just lit.
+        clamp:
+          type: number
+          x-sitrep-unit: "1"
+          description: |-
+            The gap to fully open, as a throttle fraction, below which the throttle
+            snaps open.
+        pressureFedStartupMultiplier:
+          type: number
+          x-sitrep-unit: "1"
+          description: The extra factor on the start-up rate of a pressure-fed engine.
+        pressureFed:
+          type: boolean
+          x-sitrep-unit: flag
+          description: True for a pressure-fed engine.
+        instant:
+          type: boolean
+          x-sitrep-unit: flag
+          description: True for an engine whose throttle opens at once.
+    EngineThrustBuildUp:
+      type: object
+      description: |-
+        How part of a set of engines builds thrust after it lights: the share of the
+        set's thrust one engine gives, and how that engine's throttle opens. Useful
+        for timing a burn so it allows for the seconds before full thrust. Listed by
+        `vessel.propulsion` for the engines lit now and by `dv.stages` for the
+        engines each stage lights.
+      required:
+        - thrustShare
+        - response
+      properties:
+        thrustShare:
+          type: number
+          x-sitrep-unit: ratio
+          description: The engine's share of the full thrust of the set it is listed in, 0 to 1.
+        response:
+          description: How the engine's throttle opens.
+          allOf:
+            - $ref: "#/components/schemas/EngineThrottleResponse"
     ErrorMsg:
       type: object
       description: |-
@@ -29835,6 +29910,18 @@ components:
             stage number, since `DeltaVStageInfo` itself has only aggregate masses. Sent
             as an empty map, never null, when no tracked resource is active in this
             stage.
+        thrustBuildUp:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/EngineThrustBuildUp"
+          description: |-
+            How the thrust of the engines this stage lights builds, one entry for each
+            engine whose build-up is known. An engine still burning from the stage
+            listed before is not in it, since it is already at thrust. Shares are of the
+            whole stage's thrust. Null when the build-up is known for none of them,
+            which does not say they reach full thrust at once.
     StageDeltaVSummary:
       type: object
       description: |-
@@ -33207,6 +33294,18 @@ components:
             difference between them is whether the operator comes back, which has not
             happened yet. A consumer may report that thrust ceased with delta-v owed; it
             may not report a shortfall.
+        thrustBuildUp:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/EngineThrustBuildUp"
+          description: |-
+            How the thrust of the engines counted in `VesselPropulsion.availableThrust`
+            builds after they light, one entry for each engine whose build-up is known.
+            Shares are of `VesselPropulsion.availableThrust`, so any thrust they do not
+            add up to belongs to engines whose build-up is not known. Null when it is
+            known for none of them, which does not say they reach full thrust at once.
         meta:
           description: Payload provenance. `Source` is `"vessel:<guid>"` for the active vessel.
           allOf:

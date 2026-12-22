@@ -126,6 +126,19 @@ public class StageDeltaVEntry
     /// </summary>
     [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public Dictionary<string, ResourceAmount>? Resources { get; set; }
+
+    /// <summary>
+    /// How the thrust of the engines this stage lights builds, one entry for each
+    /// engine whose build-up is known. An engine still burning from the stage
+    /// listed before is not in it, since it is already at thrust. Shares are of
+    /// the whole stage's thrust. Null when the build-up is known for none of
+    /// them, which does not say they reach full thrust at once.
+    /// <internal>
+    /// Filled from the elected <c>engineThrottleResponse</c> provider; the stock
+    /// one answers nothing, so this is null on a stock install.
+    /// </internal>
+    /// </summary>
+    public List<EngineThrustBuildUp>? ThrustBuildUp { get; set; }
 }
 
 /// <summary>

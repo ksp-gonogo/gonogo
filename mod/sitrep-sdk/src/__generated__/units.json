@@ -1103,6 +1103,19 @@
       "radius": "m",
       "retractSeconds": "s"
     },
+    "EngineThrottleResponse": {
+      "clamp": "1",
+      "igniteLevelMultiplier": "1",
+      "instant": "flag",
+      "pressureFed": "flag",
+      "pressureFedStartupMultiplier": "1",
+      "responseRate": "1",
+      "startedMultiplier": "1",
+      "startupMultiplier": "1"
+    },
+    "EngineThrustBuildUp": {
+      "thrustShare": "ratio"
+    },
     "ErrorMsg": {
       "code": "id",
       "message": "text",
@@ -3791,6 +3804,9 @@
     "EmissionPolicy": {
       "quantum": "EmissionQuantum"
     },
+    "EngineThrustBuildUp": {
+      "response": "EngineThrottleResponse"
+    },
     "EvaCrew": {
       "kerbals": "EvaCrewMember[]"
     },
@@ -3963,7 +3979,8 @@
       "undeclared": "SettingsDeclarationFailure[]"
     },
     "StageDeltaVEntry": {
-      "resources": "*ResourceAmount"
+      "resources": "*ResourceAmount",
+      "thrustBuildUp": "EngineThrustBuildUp[]"
     },
     "StatePathsReply": {
       "paths": "PropagatedPath[]"
@@ -4085,7 +4102,8 @@
       "meta": "PayloadMeta"
     },
     "VesselPropulsion": {
-      "meta": "PayloadMeta"
+      "meta": "PayloadMeta",
+      "thrustBuildUp": "EngineThrustBuildUp[]"
     },
     "VesselResources": {
       "meta": "PayloadMeta",
@@ -4189,7 +4207,8 @@
       "partsLost": "CrashPartLost[]"
     },
     "dv.stages": {
-      "resources": "*ResourceAmount"
+      "resources": "*ResourceAmount",
+      "thrustBuildUp": "EngineThrustBuildUp[]"
     },
     "editor.craft": {
       "actionGroups": "EditorActionGroup[]",
@@ -4324,7 +4343,8 @@
       "meta": "PayloadMeta"
     },
     "vessel.propulsion": {
-      "meta": "PayloadMeta"
+      "meta": "PayloadMeta",
+      "thrustBuildUp": "EngineThrustBuildUp[]"
     },
     "vessel.resourceTransfers": {
       "meta": "PayloadMeta",

@@ -1,3 +1,4 @@
+import type { EngineThrustBuildUp } from "../__generated__/contract";
 import { observedAt } from "../reading";
 import { dynamicValue, isValue } from "../unit-system/value";
 import type { Value } from "../value";
@@ -87,6 +88,12 @@ export interface DeltaVStage {
   thrustASL: number;
   /** Stage thrust in the craft's current situation, in kilonewtons. */
   thrustActual: number;
+  /**
+   * How the thrust of the engines the stage lights builds, as `dv.stages` states
+   * it. Left out when it is not known, which does not say the engines reach full
+   * thrust at once.
+   */
+  thrustBuildUp?: readonly EngineThrustBuildUp[];
 }
 
 /**
@@ -207,6 +214,9 @@ export function normaliseStage(raw: unknown): DeltaVStage | null {
     thrustVac: field(e, "thrustVac"),
     thrustASL: field(e, "thrustAsl"),
     thrustActual: field(e, "thrustActual"),
+    ...(Array.isArray(e.thrustBuildUp)
+      ? { thrustBuildUp: e.thrustBuildUp as EngineThrustBuildUp[] }
+      : {}),
   };
 }
 

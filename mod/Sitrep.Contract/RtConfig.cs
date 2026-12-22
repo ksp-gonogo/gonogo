@@ -115,6 +115,8 @@ public static class RtConfig
                 typeof(VesselOrbit),
                 typeof(VesselOrbitTruth),
                 typeof(VesselPropulsion),
+                typeof(EngineThrustBuildUp),
+                typeof(EngineThrottleResponse),
                 typeof(VesselResources),
                 typeof(VesselStructure),
                 typeof(VesselSurface),

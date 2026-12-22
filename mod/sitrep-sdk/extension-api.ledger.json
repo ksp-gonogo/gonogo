@@ -41905,6 +41905,10 @@
         "note": "The mod can say a Topic is a record kept at home once delivered, which a mode that answers for a craft leaves to the live game"
       },
       {
+        "key": "sitrep-sdk . DeltaVStage#thrustBuildUp?",
+        "note": "How the thrust of the engines a stage lights builds, absent where the mod does not say"
+      },
+      {
         "key": "sitrep-sdk . EnvironmentEvent",
         "note": "An event around the vessel that a model places at a known game time, for the prediction and its read"
       },
@@ -49723,6 +49727,10 @@
       {
         "key": "sitrep-sdk ./spine DelaySubscribable#onRawMessage?",
         "note": "New optional member on DelaySubscribable: a tap on every raw frame, which DelayAuthority reads for the timeline epoch"
+      },
+      {
+        "key": "sitrep-sdk ./spine DeltaVStage#thrustBuildUp?",
+        "note": "How the thrust of the engines a stage lights builds, absent where the mod does not say"
       },
       {
         "key": "sitrep-sdk ./spine EPHEMERIS_SAMPLES_PER_ORBIT",

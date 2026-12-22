@@ -258,6 +258,17 @@ namespace Sitrep.Host.IntegrationTests
                     + "part walks ask the elected source for each panel part at the moment they "
                     + "run, so there is no gated path that could starve it. An Uplink registering "
                     + "a provider makes this line stale and fails."),
+            new Entry(
+                "engineThrottleResponse",
+                "Gonogo.KSP/VesselUplink.cs",
+                FedByGatedCapture: false,
+                Excuse: Excuse.NoUplinkProvider,
+                WhyNoBehaviouralCase: "No Uplink in this repo registers a provider, so the stock "
+                    + "provider, the capability's Vanilla, is the only one and it answers nothing, "
+                    + "which leaves every engine's thrust build-up unstated. No capture feeds it: "
+                    + "the engine walks ask the elected source for each engine at the moment they "
+                    + "run, so there is no gated path that could starve it. An Uplink registering "
+                    + "a provider makes this line stale and fails."),
         };
 
         /// <summary>

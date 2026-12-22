@@ -313,6 +313,14 @@ namespace Gonogo.KSP
             ManeuverPlanElection.RegisterCapability(
                 kernel, _ => new StockManeuverPlanBackend(GonogoAddon.SharedManeuverNodeIdRegistry));
 
+            kernel.RegisterCapability(new CapabilityDescriptor
+            {
+                Id = EngineThrottleResponseCapability.Id,
+                Exclusive = true,
+                SpineCritical = false,
+                Vanilla = _ => new StockEngineThrottleResponse(),
+            });
+
             // Which vessel every active-vessel-scoped channel is about, offered to
             // any Uplink. Core is the only provider and there is no election to
             // hold: the scope is a decision core makes and publishes, not a model

@@ -33,7 +33,8 @@ namespace Sitrep.Host
     ///     { "stage", "dvVac", "dvAsl", "dvActual", "burnTime",
     ///       "twrVac", "twrAsl", "twrActual",
     ///       "thrustVac", "thrustAsl", "thrustActual",
-    ///       "startMass", "endMass", "dryMass", "fuelMass" }, ...
+    ///       "startMass", "endMass", "dryMass", "fuelMass",
+    ///       "thrustBuildUp" }, ...
     ///   ],
     ///   "summary": { "stageCount", "totalDvVac", "totalDvAsl",
     ///                "totalDvActual", "totalBurnTime" }
@@ -139,6 +140,7 @@ namespace Sitrep.Host
             DryMass = GetDouble(raw, "dryMass"),
             FuelMass = GetDouble(raw, "fuelMass"),
             Resources = ReadStageResources(raw),
+            ThrustBuildUp = EngineThrustBuildUpWire.Read(raw),
         };
 
         internal static Dictionary<string, object?> ToWire(StageDeltaVSummary summary) => new Dictionary<string, object?>
@@ -169,6 +171,7 @@ namespace Sitrep.Host
             ["fuelMass"] = entry.FuelMass,
             ["resources"] = (entry.Resources ?? new Dictionary<string, ResourceAmount>())
                 .ToDictionary(kvp => kvp.Key, kvp => (object?)ToWire(kvp.Value)),
+            ["thrustBuildUp"] = EngineThrustBuildUpWire.ToWire(entry.ThrustBuildUp),
         };
 
         private static Dictionary<string, object?> ToWire(ResourceAmount amount) => new Dictionary<string, object?>

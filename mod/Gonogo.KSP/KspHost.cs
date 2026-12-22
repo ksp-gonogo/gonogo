@@ -2409,6 +2409,7 @@ namespace Gonogo.KSP
             double currentThrust = 0;
             double availableThrust = 0;
             double massFlowTonnes = 0;
+            var lit = new List<KeyValuePair<object, double>>();
 
             if (parts != null)
             {
@@ -2437,7 +2438,9 @@ namespace Gonogo.KSP
                         currentThrust += engine.finalThrust;
                         if (engine.EngineIgnited && !engine.flameout)
                         {
-                            availableThrust += engine.GetMaxThrust();
+                            var maxThrust = engine.GetMaxThrust();
+                            availableThrust += maxThrust;
+                            lit.Add(new KeyValuePair<object, double>(engine, maxThrust));
                             // What CalculateThrust actually draws: the request, scaled by the vessel's fuel-usage modifier and by the percentage of it the tanks met.
                             massFlowTonnes += engine.requestedMassFlow * FuelUsage(vessel) * engine.propellantReqMet / 100.0;
                         }
@@ -2462,6 +2465,7 @@ namespace Gonogo.KSP
                 ["thrustStartedUt"] = thrustObserver.ThrustStartedUt,
                 ["lastThrustEndUt"] = thrustObserver.LastThrustEndUt,
                 ["massFlow"] = measurable ? massFlowTonnes * 1000.0 : (double?)null,
+                ["thrustBuildUp"] = EngineThrottleResponses.Rows(lit, availableThrust),
             };
         }
 
@@ -10543,6 +10547,7 @@ namespace Gonogo.KSP
                         ["dryMass"] = (double)s.dryMass,
                         ["fuelMass"] = (double)s.fuelMass,
                         ["resources"] = StageResources.Build(s),
+                        ["thrustBuildUp"] = StageThrustBuildUp(s, stages),
                     });
                 }
             }
@@ -10559,6 +10564,45 @@ namespace Gonogo.KSP
                     ["totalBurnTime"] = dv.TotalBurnTime,
                 },
             };
+        }
+
+        /// <summary>
+        /// How the thrust of the engines <paramref name="stage"/> lights builds. An engine that
+        /// also burns in the stage flown just before it is already at thrust and is left out.
+        /// </summary>
+        private static List<object?>? StageThrustBuildUp(DeltaVStageInfo stage, List<DeltaVStageInfo> stages)
+        {
+            if (stage.enginesActiveInStage == null)
+            {
+                return null;
+            }
+
+            DeltaVStageInfo? before = null;
+            foreach (var other in stages)
+            {
+                if (other != null && other.stage > stage.stage && (before == null || other.stage < before.stage))
+                {
+                    before = other;
+                }
+            }
+
+            var total = 0.0;
+            var lights = new List<KeyValuePair<object, double>>();
+            foreach (var info in stage.enginesActiveInStage)
+            {
+                if (info?.engine == null)
+                {
+                    continue;
+                }
+
+                total += info.thrustVac;
+                if (before?.enginesActiveInStage?.Exists(e => e?.engine == info.engine) != true)
+                {
+                    lights.Add(new KeyValuePair<object, double>(info.engine, info.thrustVac));
+                }
+            }
+
+            return EngineThrottleResponses.Rows(lights, total);
         }
 
         private static double[] Vec3Array(Vector3 v) => new double[] { v.x, v.y, v.z };

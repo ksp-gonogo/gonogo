@@ -1016,6 +1016,7 @@ namespace Sitrep.Host
                 ThrustStartedUt = GetDouble(propulsion, "thrustStartedUt"),
                 LastThrustEndUt = GetDouble(propulsion, "lastThrustEndUt"),
                 MassFlow = GetDouble(propulsion, "massFlow"),
+                ThrustBuildUp = EngineThrustBuildUpWire.Read(propulsion),
                 Meta = BuildMeta(vesselId),
             };
         }
@@ -2177,6 +2178,7 @@ namespace Sitrep.Host
             ["thrustStartedUt"] = propulsion.ThrustStartedUt,
             ["lastThrustEndUt"] = propulsion.LastThrustEndUt,
             ["massFlow"] = propulsion.MassFlow,
+            ["thrustBuildUp"] = EngineThrustBuildUpWire.ToWire(propulsion.ThrustBuildUp),
             ["meta"] = ToWire(propulsion.Meta),
         };
 

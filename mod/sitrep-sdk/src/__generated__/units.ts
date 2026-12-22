@@ -1143,6 +1143,19 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     radius: "m",
     retractSeconds: "s",
   },
+  "EngineThrottleResponse": {
+    clamp: "1",
+    igniteLevelMultiplier: "1",
+    instant: "flag",
+    pressureFed: "flag",
+    pressureFedStartupMultiplier: "1",
+    responseRate: "1",
+    startedMultiplier: "1",
+    startupMultiplier: "1",
+  },
+  "EngineThrustBuildUp": {
+    thrustShare: "ratio",
+  },
   "ErrorMsg": {
     code: "id",
     message: "text",
@@ -3865,6 +3878,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "EmissionPolicy": {
     quantum: "EmissionQuantum",
   },
+  "EngineThrustBuildUp": {
+    response: "EngineThrottleResponse",
+  },
   "EvaCrew": {
     kerbals: "EvaCrewMember[]",
   },
@@ -4038,6 +4054,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "StageDeltaVEntry": {
     resources: "*ResourceAmount",
+    thrustBuildUp: "EngineThrustBuildUp[]",
   },
   "StatePathsReply": {
     paths: "PropagatedPath[]",
@@ -4160,6 +4177,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "VesselPropulsion": {
     meta: "PayloadMeta",
+    thrustBuildUp: "EngineThrustBuildUp[]",
   },
   "VesselResources": {
     meta: "PayloadMeta",
@@ -4266,6 +4284,7 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "dv.stages": {
     resources: "*ResourceAmount",
+    thrustBuildUp: "EngineThrustBuildUp[]",
   },
   "editor.craft": {
     actionGroups: "EditorActionGroup[]",
@@ -4401,6 +4420,7 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "vessel.propulsion": {
     meta: "PayloadMeta",
+    thrustBuildUp: "EngineThrustBuildUp[]",
   },
   "vessel.resourceTransfers": {
     meta: "PayloadMeta",

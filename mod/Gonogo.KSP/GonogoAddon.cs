@@ -348,6 +348,18 @@ namespace Gonogo.KSP
                     }
                 });
 
+                EngineThrottleResponses.Install(() =>
+                {
+                    try
+                    {
+                        return engine.Kernel.Query<IEngineThrottleResponseSource>(EngineThrottleResponseCapability.Id);
+                    }
+                    catch (Exception)
+                    {
+                        return null;
+                    }
+                });
+
                 _host.SetSavedShipsDemandSource(
                     () => engine.IsAnyTopicSubscribed(SpaceCenterViewProvider.SavedShipsTopic));
                 _host.SetLaunchHandlersSource(

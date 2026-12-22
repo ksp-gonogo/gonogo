@@ -5465,6 +5465,58 @@ export interface EditorAtmosphere
 	reentryHeatScale?: Value<"1"> | null;
 }
 /**
+* How part of a set of engines builds thrust after it lights: the share of the
+* set's thrust one engine gives, and how that engine's throttle opens. Useful
+* for timing a burn so it allows for the seconds before full thrust. Listed by
+* `vessel.propulsion` for the engines lit now and by `dv.stages` for the
+* engines each stage lights.
+*
+* @category Vessel
+*/
+export interface EngineThrustBuildUp
+{
+	/** The engine's share of the full thrust of the set it is listed in, 0 to 1. */
+	thrustShare: Value<"ratio">;
+	/** How the engine's throttle opens. */
+	response: EngineThrottleResponse;
+}
+/**
+* How an engine's throttle opens after it lights: the figures that move it
+* from closed to open one physics frame at a time. Part of
+* `EngineThrustBuildUp`, and what an engine throttle response provider answers
+* with.
+*
+* @category Vessel
+*/
+export interface EngineThrottleResponse
+{
+	/**
+	* How fast the throttle moves toward open, as a fraction of full throttle per
+	* second, before the start-up and started factors scale it.
+	*/
+	responseRate: Value<"1">;
+	/**
+	* The factor on the throttle fraction, in hundredths, below which the engine
+	* counts as just lit.
+	*/
+	igniteLevelMultiplier: Value<"1">;
+	/** The factor on the response rate while the engine is just lit. */
+	startupMultiplier: Value<"1">;
+	/** The factor on the response rate once the engine is past just lit. */
+	startedMultiplier: Value<"1">;
+	/**
+	* The gap to fully open, as a throttle fraction, below which the throttle
+	* snaps open.
+	*/
+	clamp: Value<"1">;
+	/** The extra factor on the start-up rate of a pressure-fed engine. */
+	pressureFedStartupMultiplier: Value<"1">;
+	/** True for a pressure-fed engine. */
+	pressureFed: boolean;
+	/** True for an engine whose throttle opens at once. */
+	instant: boolean;
+}
+/**
 * One Topic sample as the mod sends it: the Topic id, its payload, and the
 * envelope `StreamData.meta` saying when the payload was true and when it
 * arrived.
@@ -12524,6 +12576,14 @@ export interface StageDeltaVEntry
 	* stage.
 	*/
 	resources?: { [key: string]: ResourceAmount } | null;
+	/**
+	* How the thrust of the engines this stage lights builds, one entry for each
+	* engine whose build-up is known. An engine still burning from the stage
+	* listed before is not in it, since it is already at thrust. Shares are of the
+	* whole stage's thrust. Null when the build-up is known for none of them,
+	* which does not say they reach full thrust at once.
+	*/
+	thrustBuildUp?: EngineThrustBuildUp[] | null;
 }
 /**
 * The whole-vessel ΔV rollup the game's own ΔV simulation exposes alongside
@@ -16845,6 +16905,14 @@ export interface VesselPropulsion
 	* may not report a shortfall.
 	*/
 	lastThrustEndUt?: Value<"ut"> | null;
+	/**
+	* How the thrust of the engines counted in `VesselPropulsion.availableThrust`
+	* builds after they light, one entry for each engine whose build-up is known.
+	* Shares are of `VesselPropulsion.availableThrust`, so any thrust they do not
+	* add up to belongs to engines whose build-up is not known. Null when it is
+	* known for none of them, which does not say they reach full thrust at once.
+	*/
+	thrustBuildUp?: EngineThrustBuildUp[] | null;
 	/** Payload provenance. `Source` is `"vessel:<guid>"` for the active vessel. */
 	meta: PayloadMeta;
 }

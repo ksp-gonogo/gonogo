@@ -1,6 +1,7 @@
 #if SITREP_CODEGEN
 using Reinforced.Typings.Attributes;
 #endif
+using System.Collections.Generic;
 
 namespace Sitrep.Contract;
 
@@ -118,6 +119,20 @@ public class VesselPropulsion
     /// </summary>
     [SitrepUnit(Units.UniversalTime)]
     public double? LastThrustEndUt { get; set; }
+
+    /// <summary>
+    /// How the thrust of the engines counted in <see cref="AvailableThrust"/>
+    /// builds after they light, one entry for each engine whose build-up is
+    /// known. Shares are of <see cref="AvailableThrust"/>, so any thrust they do
+    /// not add up to belongs to engines whose build-up is not known. Null when it
+    /// is known for none of them, which does not say they reach full thrust at
+    /// once.
+    /// <internal>
+    /// Filled from the elected <c>engineThrottleResponse</c> provider; the stock
+    /// one answers nothing, so this is null on a stock install.
+    /// </internal>
+    /// </summary>
+    public List<EngineThrustBuildUp>? ThrustBuildUp { get; set; }
 
     /// <summary>Payload provenance. <c>Source</c> is <c>"vessel:&lt;guid&gt;"</c> for the active vessel.</summary>
     public PayloadMeta Meta { get; set; } = new();
