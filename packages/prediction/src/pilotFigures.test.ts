@@ -9,6 +9,9 @@ import { stockAero } from "./aero/stock";
 import { DEG } from "./math";
 import type { Pilot, PilotCommand, PilotRun, PilotState } from "./providers";
 import { simulate } from "./simulate";
+import { twoStageCraft } from "./test/fixtures";
+import { stockSystem } from "./test/system";
+import { keplerPaths } from "./testing/keplerPaths";
 import type { PredictionInput } from "./types";
 
 /* One look as a pilot saw it, with the figures it read during the look. */
@@ -154,6 +157,77 @@ describe("the craft figures a pilot reads", () => {
       2 * Math.PI * Math.sqrt(orbit.sma ** 3 / state.bodyMu),
       6,
     );
+  });
+
+  it("gives each part the charge it holds now while the craft coasts and nothing else about it changes", async () => {
+    const seen: { total: number; parts: number }[] = [];
+    const looking: Pilot = {
+      id: "test:looking",
+      begin: () => ({
+        reached: new Map<string, number>(),
+        covers: new Set<string>(),
+        events: [],
+        error: undefined,
+        finished: false,
+        step: (s: PilotState): PilotCommand => {
+          seen.push({
+            total: s.craftResources?.ElectricCharge ?? Number.NaN,
+            parts: (s.parts ?? []).reduce(
+              (sum, p) => sum + (p.resources.ElectricCharge?.amount ?? 0),
+              0,
+            ),
+          });
+          return {
+            throttle: 0,
+            attitude: { kind: "prograde", frame: "orbit" },
+            stage: 0,
+            holdFor: 5,
+          };
+        },
+      }),
+    };
+    const base = twoStageCraft();
+    const r = base.body.radius + 100_000;
+    const holder = base.craft.parts.find((p) =>
+      p.resources.some((q) => q.name === "ElectricCharge"),
+    );
+    if (!holder) throw new Error("nothing on the craft holds charge");
+    await simulate(
+      {
+        ...base,
+        system: stockSystem(77_560),
+        start: {
+          position: [r, 0, 0],
+          velocity: [0, Math.sqrt(base.body.mu / r), 0],
+          stage: 1,
+          throttle: 0,
+          hold: { changes: [] },
+        },
+        plan: { steps: [] },
+        models: [
+          {
+            id: "test.draw",
+            resources: [
+              {
+                partId: holder.id,
+                resource: "ElectricCharge",
+                perSecond: -0.1,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        aero: stockAero,
+        pilot: looking,
+        paths: keplerPaths,
+        maxTime: 60,
+        record: "full",
+      },
+    );
+    expect(seen.length).toBeGreaterThan(5);
+    expect(seen[seen.length - 1].total).toBeLessThan(seen[0].total - 1);
+    for (const look of seen) expect(look.parts).toBeCloseTo(look.total, 6);
   });
 
   it("leaves a figure nobody read during its look absent", () => {

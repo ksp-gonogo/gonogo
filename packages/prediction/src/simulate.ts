@@ -2111,7 +2111,7 @@ async function flyOnce(
         },
         parts: (): PilotPart[] => {
           const modules = live.modules();
-          const key = `${live.stage}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${flownThrottle}:${intake.density.toFixed(6)}:${intake.mach.toFixed(4)}`;
+          const key = `${live.stage}:${mass.mass.toFixed(6)}:${live.amountsVersion}:${pressureAtm.toFixed(4)}:${flownThrottle}:${intake.density.toFixed(6)}:${intake.mach.toFixed(4)}`;
           if (
             figuresKept.parts?.key === key &&
             figuresKept.parts.modules === modules

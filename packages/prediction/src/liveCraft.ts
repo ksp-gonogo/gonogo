@@ -182,6 +182,8 @@ export class LiveCraft {
   stage: number;
   /** Counts every change to what the air meets: a part leaving, a parachute opening. */
   shapeVersion = 0;
+  /** Counts every change to the amount of a resource a part holds, one without mass included. */
+  amountsVersion = 0;
   /** Engines kept from burning, by part id, whatever the throttle: ones that did not light. */
   held: ReadonlySet<string> = new Set();
 
@@ -241,6 +243,7 @@ export class LiveCraft {
       this.density = source.density;
       this.stage = source.stage;
       this.shapeVersion = source.shapeVersion;
+      this.amountsVersion = source.amountsVersion;
       return;
     }
     const craft = source;
@@ -485,6 +488,7 @@ export class LiveCraft {
 
   /* An amount times a density of zero adds nothing to the mass, unless the amount is not finite. */
   private amountMoved(l: LivePart, i: number, before: number): void {
+    if (l.amounts[i] !== before) this.amountsVersion += 1;
     if (
       l.part.resources[i].density !== 0 ||
       !Number.isFinite(before) ||
