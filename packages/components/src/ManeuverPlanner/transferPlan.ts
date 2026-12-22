@@ -1,4 +1,4 @@
-// Analytic accepted: a search over many candidate burns is a two-body question about instants nobody has reached. A moon transfer it finds is then aimed again on the path really flown.
+// Analytic accepted: a search over many candidate burns is a two-body question about instants nobody has reached. A transfer to a moon or back to the parent is then aimed again on the path really flown.
 /**
  * The Maneuver Planner's transfer to another body, from the game's body catalogue and the craft's own orbit.
  *
@@ -16,6 +16,7 @@ import {
 } from "@ksp-gonogo/core";
 import {
   type AnsweredState,
+  aimedHome,
   aimedOnPath,
   askBodyTable,
   CraftPath,
@@ -269,6 +270,18 @@ export async function planBodyTransferOn(
     );
   };
 
+  const leaving = { index: craftBody.index, mu: craft.mu };
+  /* The craft where the provider's path has it at `at`, or `undefined` where the game flies conics and the search's path is the one flown. */
+  const flownTo = (at: number) => {
+    const seed = stateOfCraft(craft);
+    return stateOnPath(
+      flownThrough(source, leaving, onAsk),
+      craftBody.name ?? "",
+      { pos: seed.position, vel: seed.velocity },
+      seed.ut,
+      at,
+    );
+  };
   /* The burn to a moon aimed again on the path the craft will fly, which is the search's own where the game flies conics. */
   const flownArrival = async (
     plan: BodyTransferPlan,
@@ -276,19 +289,7 @@ export async function planBodyTransferOn(
   ): Promise<BodyTransferPlan | "missed"> => {
     const moon = target.name ?? "";
     const home = craftBody.name ?? "";
-    const coast = flownThrough(
-      source,
-      { index: craftBody.index, mu: craft.mu },
-      onAsk,
-    );
-    const seed = stateOfCraft(craft);
-    const lit = await stateOnPath(
-      coast,
-      home,
-      { pos: seed.position, vel: seed.velocity },
-      seed.ut,
-      plan.burnUt,
-    );
+    const lit = await flownTo(plan.burnUt);
     if (!lit) return plan;
     const moonAt = await table(
       target,
@@ -321,7 +322,7 @@ export async function planBodyTransferOn(
       plan,
       moon,
       ctx.periapsisAltitude,
-      coast,
+      flownThrough(source, leaving, onAsk),
     );
     return aimed?.plan ?? "missed";
   };
@@ -391,6 +392,20 @@ export async function planBodyTransferOn(
         },
         craftOver,
       );
+      const lit = plan && (await flownTo(plan.burnUt));
+      if (plan && lit) {
+        const parent = { index: target.index, mu: target.gravParameter };
+        plan =
+          (await aimedHome(
+            craftBody.name ?? "",
+            lit,
+            plan,
+            { name: target.name, radius: target.radius },
+            ctx.periapsisAltitude,
+            flownThrough(source, leaving, onAsk, parent),
+            flownThrough(source, parent, onAsk),
+          )) ?? null;
+      }
     }
     if (kind === "planet") {
       const originElements = bodyElements(craftBody, bodies);

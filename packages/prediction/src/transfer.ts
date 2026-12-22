@@ -95,7 +95,7 @@ const APPROACH_STEP = 5;
  * `e`, with `about` the craft's state about the target at a run time.
  * `undefined` where the craft is still closing at `until` or where the path ends.
  */
-function closestAfter(
+export function closestAfter(
   e: Encounter,
   about: (at: number) => State | undefined,
   until: number,

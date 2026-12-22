@@ -122,6 +122,7 @@ export type {
   PilotRun,
   PilotState,
 } from "./providers";
+export { aimedHome } from "./returnOnPath";
 export {
   flownDrawnRuns,
   judgedRuns,

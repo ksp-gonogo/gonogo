@@ -254,34 +254,61 @@ export function encounterThrough(
 
 /** Answers asked for along a path really flown, the most a provider gives one. */
 const FLOWN_ANSWERS = 1_024;
+/** The most answers one path is followed through, each asked for from the end of the last. */
+const FLOWN_STRETCHES = 64;
 
 /**
  * How a path really flown about `body` is read: the provider's own answer from
  * a state at a game time, integrated where every body pulls on the craft and
  * analytic where the game flies conics. Throws {@link ProviderRefused} with
- * the provider's words on a refusal.
+ * the provider's words on a refusal. A path longer than one answer covers is
+ * asked for on from where the answer ends. The path is read about `centre`, or
+ * about `body` itself where that is absent.
  */
 export function flownThrough(
   source: PathSource,
   body: { index: number; mu: number },
   onAsk?: () => void,
+  centre: { index: number; mu: number } = body,
 ): CoastReader {
   return async (_, s, t, until) => {
     if (!(until > t)) return () => s;
-    onAsk?.();
-    const replies = await source.paths([
-      {
-        bodyIndex: body.index,
-        mu: body.mu,
-        ut: t,
-        toUt: until,
-        pos: s.pos,
-        vel: s.vel,
-        maxPoints: FLOWN_ANSWERS,
-      },
-    ]);
-    const reply = replies?.[0];
-    const states = answered(reply);
+    const states: AnsweredState[] = [];
+    let from = { about: body, ut: t, pos: s.pos, vel: s.vel };
+    let integrated = false;
+    for (
+      let n = 0;
+      n < FLOWN_STRETCHES && until - from.ut > SAME_INSTANT;
+      n++
+    ) {
+      onAsk?.();
+      const replies = await source.paths([
+        {
+          bodyIndex: from.about.index,
+          mu: from.about.mu,
+          ut: from.ut,
+          toUt: until,
+          pos: from.pos,
+          vel: from.vel,
+          maxPoints: FLOWN_ANSWERS,
+          centreBodyIndex: centre.index,
+        },
+      ]);
+      const reply = replies?.[0];
+      const more = answered(reply);
+      integrated = reply?.kind === "integrated";
+      const end = more[more.length - 1];
+      if (!end || !(end.ut > from.ut)) break;
+      states.push(...(states.length > 0 ? more.slice(1) : more));
+      from = {
+        about: centre,
+        ut: end.ut,
+        pos: end.position,
+        vel: end.velocity,
+      };
+    }
+    if (states.length === 0)
+      throw new Unanswered("The craft's path has no answers");
     const read = reading(states, "The craft's path");
     const last = states[states.length - 1].ut;
     return Object.assign(
@@ -290,7 +317,7 @@ export function flownThrough(
         return { pos: state.position, vel: state.velocity };
       },
       {
-        integrated: () => reply?.kind === "integrated",
+        integrated: () => integrated,
         end: () => last,
       },
     );
