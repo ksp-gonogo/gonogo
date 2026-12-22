@@ -744,6 +744,82 @@ describe("a drawn run's track", () => {
   });
 });
 
+describe("drawn runs flown together", () => {
+  /* A flight that asks the provider for its path again and again: a short burn in orbit and a coast of hours after it. */
+  const coasting = (): PredictionInput =>
+    inOrbit([
+      {
+        id: "node-1",
+        kind: "burn",
+        inputs: {
+          at: value("s", 60),
+          prograde: value("m/s", 35),
+          normal: value("m/s", 0),
+          radial: value("m/s", 0),
+        },
+      },
+      { id: "wait", kind: "wait", inputs: { duration: value("s", 20_000) } },
+    ]);
+  const SHARE = Array.from({ length: 16 }, (_, i) => i + 1);
+
+  /** Flies the share with `how`, counting the requests its provider is sent and how many of them were out when the first run ended. */
+  const flown = async (how: { atOnce?: number; askAfter?: number }) => {
+    let requests = 0;
+    let atFirst: number | undefined;
+    const prediction = await predict(coasting(), {
+      paths: {
+        paths: (asks) => {
+          requests += 1;
+          return keplerSource.paths(asks);
+        },
+      },
+      batches: 2,
+      runs: SHARE,
+      asRunsEnd: true,
+      ...how,
+      onPartial: () => {
+        atFirst ??= requests;
+      },
+    });
+    return { runs: prediction?.runs, requests, atFirst: atFirst ?? requests };
+  };
+
+  it("flies every run the same a batch at a time, a whole share at once, and a share begun two runs at a time", async () => {
+    const batched = await flown({});
+    const share = await flown({ atOnce: SHARE.length });
+    const begun = await flown({ atOnce: SHARE.length, askAfter: 2 });
+    expect(batched.runs).toHaveLength(SHARE.length);
+    expect(share.runs).toEqual(batched.runs);
+    expect(begun.runs).toEqual(batched.runs);
+    /* A share whose runs all begin before any asks sends the provider fewer requests than its batches do. */
+    expect(share.requests).toBeLessThan(batched.requests);
+    /* Begun two at a time, its first run has ended before most of the share's requests are sent. */
+    expect(share.atFirst).toBeGreaterThan(share.requests * 0.5);
+    expect(begun.atFirst).toBeLessThan(begun.requests * 0.5);
+  });
+
+  it("stops a whole share within a run or two of a cancel, where the runs compute without asking the provider anything", async () => {
+    let cancelled = false;
+    let ended = 0;
+    setTimeout(() => {
+      cancelled = true;
+    }, 0);
+    const prediction = await predict(aloft(), {
+      batches: 8,
+      runs: Array.from({ length: 64 }, (_, i) => i + 1),
+      asRunsEnd: true,
+      atOnce: 64,
+      maxTime: 240,
+      cancelled: () => cancelled,
+      onProgress: (done) => {
+        ended = done;
+      },
+    });
+    expect(prediction).toBeUndefined();
+    expect(ended).toBeLessThan(16);
+  });
+});
+
 describe("a main run that never leaves the pad", () => {
   const grounded = (): PredictionInput => ({
     ...recordedCraft(),
