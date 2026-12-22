@@ -5,6 +5,7 @@ import {
   type PredictionRequest,
   type WorkerLike,
 } from "./client";
+import type { CoastSource } from "./flightPaths";
 import { feasibilityOf, RUNS_PER_BATCH } from "./predict";
 import type { FramedRun, Prediction, PredictionRun } from "./types";
 
@@ -13,6 +14,59 @@ export const MOST_PREDICTION_WORKERS = 4;
 
 /* How many runs of its share a worker starts before their first asks are sent. */
 const FIRST_RUNS = 2;
+
+/**
+ * `source` as each of several shares asks it, where a share is known by its
+ * number. The share of the lowest number still flying sets the pace: what it
+ * asks is sent at once, in one request with whatever the other shares are
+ * waiting to ask, and a share that is not the lowest waits for that request.
+ */
+export function sharesInTurn(source: CoastSource) {
+  type Asks = Parameters<CoastSource["paths"]>[0];
+  type Answers = Awaited<ReturnType<CoastSource["paths"]>>;
+  const flying = new Set<number>();
+  const waiting: {
+    share: number;
+    asks: Asks;
+    answer: (answers: Answers | Promise<Answers>) => void;
+  }[] = [];
+  const first = () => Math.min(...flying);
+  /* Sends `asks` with every ask waiting, and gives each waiting ask its part of the answer. */
+  const send = (asks: Asks): Promise<Answers> => {
+    const riding = waiting.splice(0);
+    const sent = source.paths([...asks, ...riding.flatMap((r) => r.asks)]);
+    let from = asks.length;
+    for (const ride of riding) {
+      const at = from;
+      from += ride.asks.length;
+      ride.answer(
+        sent.then((answers) => answers?.slice(at, at + ride.asks.length)),
+      );
+    }
+    return sent.then((answers) => answers?.slice(0, asks.length));
+  };
+  return {
+    of(share: number): CoastSource {
+      flying.add(share);
+      return {
+        paths: (asks) =>
+          share <= first()
+            ? send(asks)
+            : new Promise<Answers>((answer) => {
+                waiting.push({ share, asks, answer });
+              }),
+      };
+    },
+    ended(share: number) {
+      flying.delete(share);
+      /* What the next share to set the pace was waiting to ask is sent now, with the others'. */
+      const next = waiting.findIndex((ask) => ask.share <= first());
+      if (next < 0) return;
+      const [ask] = waiting.splice(next, 1);
+      ask.answer(send(ask.asks));
+    },
+  };
+}
 
 /**
  * How many prediction workers to run on a machine with `processors` logical
@@ -100,10 +154,12 @@ export function createPredictionPool(
       ended?: (runs: readonly AnyRun[]) => void,
       atOnce?: number,
       askAfter?: number,
+      paths?: CoastSource,
     ) =>
       client.predict({
         ...shared,
         runs,
+        ...(paths ? { paths } : {}),
         ...(atOnce === undefined ? {} : { atOnce }),
         ...(askAfter === undefined ? {} : { askAfter }),
         ...(onTrack
@@ -198,6 +254,9 @@ export function createPredictionPool(
             handOnMerged();
           }
         : undefined;
+      /* The provider answers one request at a time, so the shares ask it in the same requests, at the pace of one share flown alone. */
+      const turns =
+        request.asRunsEnd && rest.paths ? sharesInTurn(rest.paths) : undefined;
       let next = 1;
       let handed = 1;
       /* Hands the page each batch that follows the last one handed on, so the runs keep the order of a lone worker. */
@@ -214,7 +273,14 @@ export function createPredictionPool(
           while (!mine.cancelled && next <= batches) {
             const batch = next++;
             const numbers = jobs[batch - 1];
-            const got = await fly(client, numbers, ended, jobSize, askAfter);
+            const got = await fly(
+              client,
+              numbers,
+              ended,
+              jobSize,
+              askAfter,
+              turns?.of(batch),
+            ).finally(() => turns?.ended(batch));
             if (!got || mine.cancelled) return;
             if (ended) continue;
             flown[batch] = got.runs;
