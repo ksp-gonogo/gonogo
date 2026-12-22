@@ -40,15 +40,25 @@ export interface Finding {
  * What a ledger entry is. `reckoning` is a value carried outside the engine,
  * listed until it moves into the engine. `what-if` solves something nobody has
  * flown and is listed so a new one shows. `clock` moves a clock rather than a
- * game value and stays.
+ * game value and stays. `provider` shows a path or place the propagation
+ * provider answered, moves nothing itself, and stays. `same-instant`
+ * reads a value at the instant its data states it, moves nothing through time,
+ * and stays.
  */
-export type LedgerKind = "reckoning" | "what-if" | "clock";
+export type LedgerKind =
+  | "reckoning"
+  | "what-if"
+  | "clock"
+  | "provider"
+  | "same-instant";
 
 /** The kinds a ledger entry may take. A kind is added here and nowhere else; gonogo's ledger and an Uplink's both read it. */
 export const LEDGER_KINDS: readonly LedgerKind[] = [
   "reckoning",
   "what-if",
   "clock",
+  "provider",
+  "same-instant",
 ];
 
 /** A forward primitive: its exported name and the module that declares it, repo-relative without extension. */

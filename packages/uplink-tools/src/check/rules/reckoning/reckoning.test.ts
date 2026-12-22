@@ -158,6 +158,23 @@ describe("reckoning/prediction-only", () => {
     expect("problem" in broken && broken.problem).toContain("a kind");
   });
 
+  it.each([
+    "provider",
+    "same-instant",
+  ])("takes an entry of the allowed kind %s", (kind) => {
+    const entry = {
+      detector: "R3",
+      file: "a.ts",
+      symbol: "a",
+      kind,
+      note: "Draws the provider's answer",
+    };
+    const { clientDir } = uplinkOn({
+      "client/reckoning.ledger.json": JSON.stringify({ entries: [entry] }),
+    });
+    expect(readReckoningLedger(clientDir)).toEqual({ entries: [entry] });
+  });
+
   it("reads the sdk as one module wherever it is installed", () => {
     for (const path of [
       "/u/client/node_modules/@ksp-gonogo/sitrep-sdk/dist/spine/kepler.d.ts",

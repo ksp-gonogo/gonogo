@@ -226,8 +226,14 @@ describe("prediction is the only reckoning", () => {
       if (entry.subtask === "none") {
         expect(
           entry.kind !== "reckoning" || entry.pending !== undefined,
-          `${keyOf(entry)} names no subtask, so it must be a what-if, a clock, or say what it waits on`,
+          `${keyOf(entry)} names no subtask, so it must be an allowed kind or say what it waits on`,
         ).toBe(true);
+      }
+      if (entry.kind === "provider" || entry.kind === "same-instant") {
+        expect(
+          [entry.subtask, entry.pending],
+          `${keyOf(entry)} is allowed, so it waits on nothing`,
+        ).toEqual(["none", undefined]);
       }
     }
   });

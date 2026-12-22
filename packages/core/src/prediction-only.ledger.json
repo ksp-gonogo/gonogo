@@ -58,10 +58,10 @@
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/delay-estimate.ts",
       "symbol": "estimateOneWayDelaySeconds",
-      "kind": "reckoning",
+      "kind": "provider",
       "row": "H13",
-      "subtask": "S11",
-      "note": "Delay to an unheard craft from straight-line geometry"
+      "subtask": "none",
+      "note": "Delay to an unheard craft, from where the propagation provider puts the craft and its station; none until it answers"
     },
     {
       "detector": "R3",
@@ -103,11 +103,10 @@
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/lagrange.ts",
       "symbol": "lagrangePointsAt",
-      "kind": "reckoning",
+      "kind": "provider",
       "row": "H41",
       "subtask": "none",
-      "note": "Lagrange points at a time from the frame's body positions",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "note": "Lagrange points of two bodies where the propagation provider puts them at the same instant"
     },
     {
       "detector": "R3",
@@ -153,7 +152,7 @@
       "row": "H41",
       "subtask": "none",
       "note": "Patch geometry stepped from elements",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "pending": "kept only for deprecated published exports, and removed with them"
     },
     {
       "detector": "R3",
@@ -181,7 +180,7 @@
       "row": "H41",
       "subtask": "none",
       "note": "Curve geometry stepped from elements",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "pending": "kept only for deprecated published exports, and removed with them"
     },
     {
       "detector": "R3",
@@ -191,7 +190,7 @@
       "row": "H41",
       "subtask": "none",
       "note": "Curve geometry stepped from elements",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "pending": "kept only for deprecated published exports, and removed with them"
     },
     {
       "detector": "R3",
@@ -201,7 +200,7 @@
       "row": "H41",
       "subtask": "none",
       "note": "Curve geometry stepped from elements",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "pending": "kept only for deprecated published exports, and removed with them"
     },
     {
       "detector": "R3",
@@ -216,21 +215,19 @@
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/past-track.ts",
       "symbol": "pastTrack",
-      "kind": "reckoning",
+      "kind": "same-instant",
       "row": "H25",
       "subtask": "none",
-      "note": "The past track stepped back from current elements",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "note": "Each past point is solved from the orbit received for that instant, at that instant; the current orbit is never run backwards"
     },
     {
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/patch-chain.ts",
       "symbol": "bodyOffsetAt",
-      "kind": "reckoning",
+      "kind": "provider",
       "row": "H40",
       "subtask": "none",
-      "note": "A body's offset along a patch chain",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "note": "One body's place against another, both where the propagation provider puts them; no place until it answers"
     },
     {
       "detector": "R3",
@@ -254,21 +251,19 @@
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/reference-frame.ts",
       "symbol": "systemInstantAt",
-      "kind": "reckoning",
+      "kind": "provider",
       "row": "H41",
       "subtask": "none",
-      "note": "The body positions a frame is built on, from catalogue elements",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "note": "The places a frame is built on, where the propagation provider puts the bodies; none until it answers"
     },
     {
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/state-at-epoch.ts",
       "symbol": "seedAtEpoch",
-      "kind": "reckoning",
+      "kind": "same-instant",
       "row": "H24",
       "subtask": "none",
-      "note": "A state at its elements' own epoch, as the seed a provider ask starts from",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "note": "The state an orbit describes at its own epoch, which a provider ask starts from"
     },
     {
       "detector": "R3",
@@ -292,21 +287,19 @@
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/use-orbit-trajectory.ts",
       "symbol": "useOrbitTrajectory",
-      "kind": "reckoning",
+      "kind": "provider",
       "row": "H41",
       "subtask": "none",
-      "note": "Asks the provider for the arcs an orbit is drawn on",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "note": "Asks the propagation provider for the arcs an orbit is drawn on and draws its answer"
     },
     {
       "detector": "R3",
       "file": "mod/sitrep-sdk/src/spine/use-patch-chain.ts",
       "symbol": "usePatchChain",
-      "kind": "reckoning",
+      "kind": "provider",
       "row": "H40",
       "subtask": "none",
-      "note": "Asks the provider for a patch chain's arcs",
-      "pending": "the audit graded this C; whether it is same-instant or carries a value forward awaits a ruling"
+      "note": "Asks the propagation provider for the arcs of a chain of patches and draws its answer"
     },
     {
       "detector": "R3",
@@ -339,10 +332,10 @@
       "detector": "R3",
       "file": "packages/app/src/alarms/AlarmHostService.ts",
       "symbol": "AlarmHostService",
-      "kind": "reckoning",
+      "kind": "provider",
       "row": "H13",
-      "subtask": "S11",
-      "note": "Alarms estimate the delay to an unheard craft by their own geometry"
+      "subtask": "none",
+      "note": "Reads the delay estimate made from the propagation provider's places"
     },
     {
       "detector": "R3",

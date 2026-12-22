@@ -237,7 +237,8 @@ export function reckoningFindings(
 
 const FIX =
   "Read the value from the prediction engine's run, or move the maths into a model registered with registerPredictionModel. " +
-  `While it moves, list it in ${RECKONING_LEDGER} as { "detector", "file", "symbol", "kind": "reckoning" | "what-if" | "clock", "note" }.`;
+  `While it moves, list it in ${RECKONING_LEDGER} as { "detector", "file", "symbol", "kind": "reckoning", "note" }. ` +
+  'A place that only shows the propagation provider\'s answer is listed as "provider", one that reads a value at the instant its data states it as "same-instant", one that solves something nobody has flown as "what-if", and one that moves a clock as "clock".';
 
 /**
  * The rule's verdict: every finding the ledger does not list, once per
