@@ -55,6 +55,28 @@ const STOCK_BODIES = (
   ] as const satisfies readonly SystemBody[]
 ).map((body, index) => ({ ...body, index }));
 
+/** Duna on its stock orbit, for a flight between planets. */
+export const DUNA: SystemBody = {
+  index: STOCK_BODIES.length,
+  name: "Duna",
+  parent: "Sun",
+  radius: 320_000,
+  mu: 301_363_211_975.098,
+  soi: 47_921_949.369738,
+  atmosphere: { depth: 50_000 },
+  rotationPeriod: 65_517.859375,
+  initialRotation: 90,
+  orbit: {
+    sma: 20_726_155_264,
+    ecc: 0.051,
+    inc: 0.06,
+    lan: 135.5,
+    argPe: 0,
+    meanAnomalyAtEpoch: 3.14000010490417,
+    epoch: 0,
+  },
+};
+
 /** Minmus on its stock orbit, for a flight to a moon out of the plane the craft is parked in. */
 export const MINMUS: SystemBody = {
   index: STOCK_BODIES.length,

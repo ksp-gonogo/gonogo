@@ -1,4 +1,4 @@
-// Analytic accepted: a search over many candidate burns is a two-body question about instants nobody has reached. A transfer to a moon or back to the parent is then aimed again on the path really flown.
+// Analytic accepted: a search over many candidate burns is a two-body question about instants nobody has reached. Each transfer it finds is then aimed again on the path really flown.
 /**
  * The Maneuver Planner's transfer to another body, from the game's body catalogue and the craft's own orbit.
  *
@@ -12,10 +12,12 @@ import {
   planMoonTransferOn,
   planParentReturnOn,
   planPlanetTransferOn,
+  type StateLike,
   type StateReader,
 } from "@ksp-gonogo/core";
 import {
   type AnsweredState,
+  aimedAcross,
   aimedHome,
   aimedOnPath,
   askBodyTable,
@@ -29,6 +31,7 @@ import {
   stateAtEpoch,
   stateOnPath,
   Unanswered,
+  whenFacing,
 } from "@ksp-gonogo/prediction";
 import type { CelestialBody, OrbitElements } from "@ksp-gonogo/sitrep-client";
 import {
@@ -327,6 +330,58 @@ export async function planBodyTransferOn(
     return aimed?.plan ?? "missed";
   };
 
+  /*
+   * The burn to another planet aimed again the same way. Weeks parked put the
+   * craft somewhere else on its orbit than the search had it, so the burn is
+   * lit where the craft is in the direction the search lit it from.
+   */
+  const flownAcross = async (
+    plan: BodyTransferPlan,
+    period: number,
+    place: StateLike["position"],
+  ): Promise<BodyTransferPlan | "missed"> => {
+    const home = craftBody.name ?? "";
+    const { gravParameter, radius, soi } = target;
+    const early = Math.max(start, plan.burnUt - period);
+    const waiting = await flownTo(early);
+    if (!waiting) return plan;
+    if (gravParameter == null || radius == null || soi == null) return "missed";
+    const parked = await flownThrough(source, leaving, onAsk)(
+      home,
+      waiting,
+      early,
+      plan.burnUt + period,
+    );
+    const searched = (
+      await craftOver({
+        from: plan.burnUt,
+        to: plan.burnUt + period,
+        spacing: period / 2,
+      })
+    )(plan.burnUt);
+    const facing = whenFacing(searched.position, parked, plan.burnUt);
+    const burnUt = facing < early ? facing + period : facing;
+    const across = { index: target.index, mu: gravParameter };
+    const aimed = await aimedAcross(
+      home,
+      searched,
+      parked(burnUt),
+      burnUt,
+      plan,
+      {
+        name: target.name ?? "",
+        mu: gravParameter,
+        radius,
+        soi,
+        place,
+        periapsisAltitude: ctx.periapsisAltitude,
+      },
+      flownThrough(source, leaving, onAsk, across),
+      flownThrough(source, across, onAsk),
+    );
+    return aimed ?? "missed";
+  };
+
   try {
     let plan: BodyTransferPlan | null = null;
     if (kind === "moon") {
@@ -456,6 +511,15 @@ export async function planBodyTransferOn(
         },
         craftOver,
       );
+      if (plan) {
+        const flown = await flownAcross(
+          plan,
+          craftPeriod,
+          destAt(plan.arrivalUt).position,
+        );
+        if (flown === "missed") return { kind: "none" };
+        plan = flown;
+      }
     }
     if (!plan) return { kind: "none" };
     return {

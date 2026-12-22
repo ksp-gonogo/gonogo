@@ -96,6 +96,7 @@ export {
   waitUntil,
 } from "./pilot/stepVocabulary";
 export { timedHold } from "./pilot/wait";
+export { aimedAcross, whenFacing } from "./planetOnPath";
 export { createPredictionPool, predictionPoolSize } from "./pool";
 export {
   BATCHES,
