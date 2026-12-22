@@ -115,15 +115,13 @@ describe("systemPosesAt: a body on a fixed orbit", () => {
     expect(poseAtIndex(poses, 1)?.atUt).toBe(5_000);
   });
 
-  it("places every body where the frame arithmetic does", () => {
+  it("places every body where a frame built from the provider's answers does, to a metre", () => {
     const poses = systemPosesAt(facts, 123_456, null);
     const system = systemInstantAt(facts, 123_456);
     for (const index of [0, 1, 2]) {
       const pose = poseAtIndex(poses, index);
       const expected = system.positionByIndex.get(index) as Vec3Tuple;
-      expect(distance(pose?.position as Vec3Tuple, expected)).toBeLessThan(
-        1e-3,
-      );
+      expect(distance(pose?.position as Vec3Tuple, expected)).toBeLessThan(1);
     }
   });
 

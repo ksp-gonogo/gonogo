@@ -60,16 +60,11 @@
  */
 
 import { PerfBudget } from "../perf/PerfBudget";
-import type { SystemPoses } from "./body-pose";
-import {
-  elementsOf,
-  finite,
-  horizonUt,
-  MAX_PARENT_DEPTH,
-  parentOf,
-} from "./catalogue-elements";
+import { BODY_EPHEMERIS } from "./body-ephemeris";
+import { type SystemPoses, systemPosesFrom } from "./body-pose";
+import { finite, MAX_PARENT_DEPTH, parentOf } from "./catalogue-elements";
 import type { CelestialBody, CelestialFacts } from "./celestial-facts";
-import { solve, type Vec3Tuple } from "./kepler";
+import type { Vec3Tuple } from "./kepler";
 import {
   vecAdd as add,
   vecCross as cross,
@@ -283,19 +278,18 @@ export interface SystemInstant {
 }
 
 /**
- * Every body's position and velocity relative to the root body at `ut`, computed
- * for that instant from the catalogue's orbits. Useful for placing every body on
- * a diagram at the instant on screen. Used by the system diagram's projection.
- * Call it for the instant you are drawing; nothing needs advancing each frame.
+ * Every body's position and velocity relative to the root body at `ut`, from
+ * where the propagation provider placed them. Useful for placing every body on a
+ * diagram at an instant other than the one on screen. Used by
+ * {@link lagrangePointsAt} where its caller hands it no instant.
  *
- * In stock KSP every body is on a fixed orbit, so every body is returned for any
- * UT. In an n-body game a body past the horizon its provider states is left out
- * and listed in `withdrawnByIndex`, and so is any body orbiting it. A body whose
- * parent chain cannot be solved is left out too, never placed at the origin.
+ * A body the provider has not answered for yet is left out, and reading it asks
+ * for it, so call again for the instant you are drawing rather than keeping the
+ * first answer. A body past the horizon its provider states is left out and
+ * listed in `withdrawnByIndex`, and so is any body orbiting it.
  *
- * @deprecated Moves every body's orbit in the browser rather than asking the
- * propagation provider. Use {@link systemInstantOf} over the poses
- * `useSystemInstant` reads.
+ * @deprecated Use {@link systemInstantOf} over the poses `useSystemInstant`
+ * reads, which also re-renders when the provider answers.
  *
  * @category Frames of reference
  */
@@ -303,93 +297,20 @@ export function systemInstantAt(
   facts: CelestialFacts,
   ut: number,
 ): SystemInstant {
-  const positionByIndex = new Map<number, Vec3Tuple>();
-  const velocityByIndex = new Map<number, Vec3Tuple>();
-  const muByIndex = new Map<number, number>();
-  const withdrawnByIndex = new Map<number, BodyWithdrawal>();
   if (!Number.isFinite(ut)) {
     return {
       ut,
-      positionByIndex,
-      velocityByIndex,
-      muByIndex,
-      withdrawnByIndex,
+      positionByIndex: new Map(),
+      velocityByIndex: new Map(),
+      muByIndex: new Map(),
+      withdrawnByIndex: new Map(),
     };
   }
   FRAME_INSTANT_BUDGET.record();
-
-  for (const body of facts.bodies) {
-    if (finite(body.gravParameter))
-      muByIndex.set(body.index, body.gravParameter);
-  }
-
-  const solveChain = (body: CelestialBody): boolean => {
-    if (positionByIndex.has(body.index)) return true;
-    const chain: CelestialBody[] = [];
-    let cursor: CelestialBody | null = body;
-    let depth = 0;
-    while (cursor !== null && depth <= MAX_PARENT_DEPTH) {
-      if (positionByIndex.has(cursor.index)) break;
-      chain.push(cursor);
-      cursor = parentOf(facts, cursor);
-      depth++;
-    }
-    if (cursor !== null && !positionByIndex.has(cursor.index)) {
-      // The chain ran past its depth bound, which means the catalogue's parent
-      // links form a loop. Refuse the whole chain rather than anchor it at
-      // whichever body the walk happened to stop on.
-      return false;
-    }
-    const anchorPosition =
-      cursor === null ? ZERO : positionByIndex.get(cursor.index);
-    const anchorVelocity =
-      cursor === null ? ZERO : velocityByIndex.get(cursor.index);
-    if (anchorPosition === undefined || anchorVelocity === undefined) {
-      return false;
-    }
-    let position: Vec3Tuple = anchorPosition;
-    let velocity: Vec3Tuple = anchorVelocity;
-    for (let i = chain.length - 1; i >= 0; i--) {
-      const link = chain[i];
-
-      // Asked past what this body's provider vouched for. Refuse from here
-      // down: everything below hangs off a place nobody will state, so a moon
-      // whose own elements are unbounded is withdrawn naming the planet that
-      // ran out rather than itself.
-      const until = horizonUt(link);
-      if (until !== null && ut > until) {
-        for (let j = i; j >= 0; j--) {
-          withdrawnByIndex.set(chain[j].index, {
-            bodyIndex: link.index,
-            untilUt: until,
-          });
-        }
-        return false;
-      }
-
-      const parent = parentOf(facts, link);
-      const elements = elementsOf(link, parent);
-      if (elements === null) {
-        if (parent === null) {
-          // The root. It is the origin, and everything below it hangs off this.
-          positionByIndex.set(link.index, position);
-          velocityByIndex.set(link.index, velocity);
-          continue;
-        }
-        return false;
-      }
-      if (!(elements.ecc >= 0 && elements.ecc < 1)) return false;
-      const state = solve(elements, ut);
-      position = add(position, state.position);
-      velocity = add(velocity, state.velocity);
-      positionByIndex.set(link.index, position);
-      velocityByIndex.set(link.index, velocity);
-    }
-    return true;
-  };
-
-  for (const body of facts.bodies) solveChain(body);
-  return { ut, positionByIndex, velocityByIndex, muByIndex, withdrawnByIndex };
+  return systemInstantOf(
+    facts,
+    systemPosesFrom(facts, BODY_EPHEMERIS, ut, null),
+  );
 }
 
 /**

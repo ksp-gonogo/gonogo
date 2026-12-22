@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   CommandCentreEntry,
   CommsHop,
@@ -13,11 +13,30 @@ import {
   TrajectoryKind,
   VesselType,
 } from "../__generated__/contract";
-import { value } from "../unit-system/value";
+import { installBodyEphemerisStandIn } from "../testing/body-ephemeris-stand-in";
+import { pathSourceStandIn } from "../testing/path-source-stand-in";
+import { type Value, value } from "../unit-system/value";
 import {
   estimateOneWayDelaySeconds,
   lightSecondsPerMetre,
 } from "./delay-estimate";
+import { setPathSource } from "./path-source";
+
+let release: () => void;
+const realNow = performance.now.bind(performance);
+let skippedMs = 0;
+beforeEach(() => {
+  /* A new curve is asked for at most once a second, and one test's ask must not hold back the next one's. */
+  skippedMs += 2_000;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + skippedMs);
+  release = installBodyEphemerisStandIn();
+  setPathSource(pathSourceStandIn);
+});
+afterEach(() => {
+  release();
+  setPathSource(undefined);
+  vi.restoreAllMocks();
+});
 
 const hop = (metres: number | null): CommsHop => ({
   from: "mk1",
@@ -91,7 +110,7 @@ const ROSTER: CommandCentreEntry[] = [
   },
 ];
 
-const CATALOG: TrackingStationCatalog = {
+const catalogAt = (sma: Value<"m">): TrackingStationCatalog => ({
   entries: [
     {
       vesselId: "probe",
@@ -100,7 +119,7 @@ const CATALOG: TrackingStationCatalog = {
       situation: Situation.Orbiting,
       bodyIndex: 1,
       orbit: {
-        sma: value("m", 900_000),
+        sma,
         ecc: value("1", 0),
         inc: value("°", 0),
         lan: value("°", 0),
@@ -110,7 +129,9 @@ const CATALOG: TrackingStationCatalog = {
       },
     },
   ],
-};
+});
+
+const CATALOG = catalogAt(value("m", 900_000));
 
 describe("estimateOneWayDelaySeconds", () => {
   const input = {
@@ -122,21 +143,57 @@ describe("estimateOneWayDelaySeconds", () => {
     atUt: 100,
   };
 
-  it("is the home centre's straight-line distance to the craft's catalog orbit at the measured scale", () => {
-    const seconds = estimateOneWayDelaySeconds(input);
+  /* The first call for a craft asks the provider; the answer is there on a later one. */
+  const answered = async (ask: typeof input) => {
+    estimateOneWayDelaySeconds(ask);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return estimateOneWayDelaySeconds(ask);
+  };
+
+  it("measures to where the propagation provider puts the craft, once it has answered", async () => {
+    const PLACED: [number, number, number] = [0, 0, 1_600_000];
+    setPathSource({
+      paths: (asks) =>
+        Promise.resolve(
+          asks.map((ask) => ({
+            kind: "analytic" as const,
+            centreBodyIndex: ask.bodyIndex,
+            states: [ask.fromUt ?? ask.ut, ask.toUt].map((ut) => ({
+              ut,
+              pos: PLACED,
+              vel: [0, 0, 0] as [number, number, number],
+            })),
+          })),
+        ),
+      bodies: pathSourceStandIn.bodies,
+    });
+    const elsewhere = {
+      ...input,
+      catalog: catalogAt(value("m", 950_000)),
+    };
+    expect(estimateOneWayDelaySeconds(elsewhere)).toBeNull();
+    const seconds = await answered(elsewhere);
+    // The station is on the equator of a 600 km body and the craft 1600 km up its pole.
+    expect(seconds).toBeCloseTo(Math.hypot(600, 1_600), 3);
+  });
+
+  it("is the home centre's straight-line distance to the craft's catalog orbit at the measured scale", async () => {
+    const seconds = await answered(input);
     // The craft is between 300 km and 1500 km from a point on the surface of a 600 km body, 1 ms to the kilometre.
     expect(seconds).not.toBeNull();
     expect(seconds as number).toBeGreaterThan(290);
     expect(seconds as number).toBeLessThan(1_510);
   });
 
-  it("places a home centre shown under a name that is not its id", () => {
+  it("places a home centre shown under a name that is not its id", async () => {
     const localised = ROSTER.map((entry) => ({
       ...entry,
       displayName: "Kennedy Space Center",
     }));
+    const named = await answered(input);
+    expect(named).not.toBeNull();
     expect(estimateOneWayDelaySeconds({ ...input, roster: localised })).toBe(
-      estimateOneWayDelaySeconds(input),
+      named,
     );
   });
 

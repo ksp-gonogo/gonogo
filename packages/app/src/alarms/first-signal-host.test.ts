@@ -7,7 +7,11 @@ import {
   TimelineStore,
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
-import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
+import { setPathSource } from "@ksp-gonogo/sitrep-sdk";
+import {
+  pathSourceStandIn,
+  StubTransport,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AlarmHostService } from "./AlarmHostService";
 
@@ -50,9 +54,11 @@ function stream() {
 describe("the alarm host across a switch of craft", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    setPathSource(pathSourceStandIn);
   });
   afterEach(() => {
     vi.useRealTimers();
+    setPathSource(undefined);
     setActiveViewClockForTests(undefined);
     setActiveTimelineStoreForTests(undefined);
     setActiveTelemetryClientForTests(undefined);
@@ -132,7 +138,7 @@ describe("the alarm host across a switch of craft", () => {
     telemetry.publish("comms.delay", delayOf("vessel:mk1", 1_000), ground);
   }
 
-  it("announces the wait at the switch with an estimate, warps with no target, swaps in the real delay, and clears only on the craft's own observed data", () => {
+  it("announces the wait at the switch with an estimate, warps with no target, swaps in the real delay, and clears only on the craft's own observed data", async () => {
     const telemetry = stream();
     setActiveViewClockForTests({
       viewUt: () => 100,
@@ -157,6 +163,13 @@ describe("the alarm host across a switch of craft", () => {
     // The scene load: a null delay that names the game, which says nothing of the craft.
     telemetry.publish("comms.delay", delayOf("game", null), ground);
     vi.advanceTimersByTime(1000);
+    // The wait stands from the switch, with no figure until the provider has placed the craft.
+    expect(service.snapshot().firstSignal).toEqual({
+      vesselName: "Mun Probe",
+      owltSeconds: null,
+      estimated: false,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
     const announced = service.snapshot().firstSignal;
     expect(announced).toMatchObject({
       vesselName: "Mun Probe",

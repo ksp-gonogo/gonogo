@@ -51,6 +51,7 @@ import { CommsDelaySource } from "../__generated__/contract";
 import type { Quantityish } from "../magnitude";
 import { magnitudeOr } from "../magnitude";
 import type { ReckoningDecline } from "../reading";
+import { systemPosesAt } from "./body-pose";
 import type { CelestialFacts } from "./celestial-facts";
 import {
   type CommsPeerLocation,
@@ -59,7 +60,7 @@ import {
 } from "./comms-path-geometry";
 import type { Vec3Tuple } from "./kepler";
 import { buildElements, magnitude, trySolve } from "./kepler-reckoning";
-import { systemInstantAt } from "./reference-frame";
+import { systemInstantOf } from "./reference-frame";
 
 /**
  * The measured rate of a command centre's signal delay and the positions of the
@@ -188,6 +189,9 @@ export function fitCommsDelay(input: {
  *
  * Returns `NaN` where the geometry cannot be placed at `at`. It never declines:
  * whether the model applies at all is decided once, by `fitCommsDelay`.
+ *
+ * @deprecated Moves both ends of the hop in the browser rather than asking the
+ * propagation provider. Read the reckoned `comms.delay` instead.
  */
 export function commsDelaySecondsAt(fit: CommsDelayFit, at: number): number {
   const separation = firstHopMetresAt(fit, at);
@@ -201,7 +205,7 @@ export function commsDelaySecondsAt(fit: CommsDelayFit, at: number): number {
  * subtract directly.
  */
 function firstHopMetresAt(fit: CommsDelayFit, at: number): number {
-  const system = systemInstantAt(fit.facts, at);
+  const system = systemInstantOf(fit.facts, systemPosesAt(fit.facts, at, null));
   const peer = commsPeerPositionAt(fit.peer, fit.facts, system, at);
   if (peer === null) return Number.NaN;
   const centre = system.positionByIndex.get(fit.craft.referenceBodyIndex);

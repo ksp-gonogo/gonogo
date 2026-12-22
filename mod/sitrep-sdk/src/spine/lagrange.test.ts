@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  BODY_EPHEMERIS,
+  type EphemerisState,
+  ephemerisGrid,
+} from "./body-ephemeris";
+import {
   ANALYTIC_BODY_HORIZON,
   type CelestialBody,
   type CelestialFacts,
@@ -474,5 +479,37 @@ describe("librationPairsOf", () => {
 
   it("has no pairs to offer before the catalogue arrives", () => {
     expect(librationPairsOf(undefined)).toEqual([]);
+  });
+});
+
+describe("the pair a caller hands no instant for", () => {
+  it("is where the propagation provider put it, so the points are the provider's", () => {
+    const facts = kerbinSystem(0);
+    const PLACED: Vec3Tuple = [0, 12_500_000, 0];
+    BODY_EPHEMERIS.clear();
+    const release = BODY_EPHEMERIS.setSource({
+      answersInline: true,
+      ask(demands) {
+        for (const demand of demands) {
+          const uts = ephemerisGrid(demand.body, demand.parent, demand.ut);
+          const stateAt = (at: number): EphemerisState =>
+            demand.body.index === 2
+              ? {
+                  position: [-540 * (at - 3_600), 12_500_000, 0],
+                  velocity: [-540, 0, 0],
+                }
+              : { position: [0, 0, 0], velocity: [0, 0, 0] };
+          BODY_EPHEMERIS.answer(demand, uts, uts.map(stateAt));
+        }
+      },
+    });
+    const answer = lagrangePointsAt(facts, 2, 3_600);
+    release();
+    BODY_EPHEMERIS.clear();
+    expect(answer.refusal).toBe(LIBRATION_REFUSALS.NotRefused);
+    const l4 = answer.points.find((p) => p.name === "L4");
+    if (l4 === undefined) throw new Error("no L4");
+    // An equilateral triangle with the pair: as far from the placed Mun as the pair is apart.
+    expect(separation(l4.inertial, PLACED) / 12_500_000).toBeCloseTo(1, 6);
   });
 });

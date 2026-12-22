@@ -33,6 +33,7 @@
 
 import { PerfBudget } from "../perf/PerfBudget";
 import type { ReckoningDecline } from "../reading";
+import { systemPosesAt } from "./body-pose";
 import { finite } from "./catalogue-elements";
 import {
   type CelestialBody,
@@ -60,7 +61,7 @@ import {
   frameSides,
   type ReadFrameChoice,
   type SystemInstant,
-  systemInstantAt,
+  systemInstantOf,
   TRAJECTORY_SCALE_CONVENTIONS,
   type TrajectoryScaleConvention,
   toFrame,
@@ -349,7 +350,7 @@ export function orbitTrajectory(input: OrbitTrajectoryInput): OrbitTrajectory {
     input,
     (elements, horizon, viewUt, samples, centre) =>
       sampleArc(elements, horizon, viewUt, samples, centre) ?? NO_ARC_AVAILABLE,
-    (facts, ut) => systemInstantAt(facts, ut),
+    (facts, ut) => systemInstantOf(facts, systemPosesAt(facts, ut, null)),
   );
 }
 

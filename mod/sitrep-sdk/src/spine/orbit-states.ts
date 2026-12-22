@@ -10,7 +10,12 @@ import {
   type Vec3Tuple,
 } from "./kepler";
 import { buildElements, type WireOrbitElements } from "./kepler-reckoning";
-import { type CoastAsk, type PathSource, usePathSource } from "./path-source";
+import {
+  type CoastAsk,
+  getPathSource,
+  type PathSource,
+  usePathSource,
+} from "./path-source";
 import { orbitalPeriod } from "./propagation";
 import { arcKey } from "./provider-arc";
 import { soiExitAfter } from "./soi-exit";
@@ -349,4 +354,25 @@ export function useOrbitStates(
     }),
     [seen],
   );
+}
+
+/**
+ * Where a craft on `orbit` is at `ut`, for a caller with no component to hang
+ * {@link useOrbitStates} on: the provider's answer where one is held, or null
+ * after asking for it, so the caller reads again on its next tick. Shares that
+ * hook's table, asks and gap between asks.
+ */
+export function orbitStateNow(
+  orbit: OrbitStatesInput,
+  ut: number,
+  facts: CelestialFacts | undefined,
+): { position: Vec3Tuple; velocity: Vec3Tuple } | null {
+  const key = keyOf(orbit);
+  if (key === null) return null;
+  const answered = entries.get(key)?.answered ?? null;
+  const state = answered === null ? null : stateIn(answered, ut);
+  if (state !== null) return state;
+  const source = getPathSource();
+  if (source !== undefined) ensure(source, [{ orbit, key }], ut, facts);
+  return null;
 }

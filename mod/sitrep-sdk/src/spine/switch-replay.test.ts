@@ -2,13 +2,20 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import type {
+  CommandCentreEntry,
+  SystemBodies,
+  TrackingStationCatalog,
+} from "../__generated__/contract";
 import type { Transport, TransportStatus } from "../api/transport";
 import { parseServerMessage } from "../client";
 import type { ClientMessage, ServerMessage } from "../envelope";
 import { registerLegacyOrbitReckoner } from "../testing/legacy-reckoners";
+import { pathSourceStandIn } from "../testing/path-source-stand-in";
 import { TelemetryClient } from "./client";
 import { DelayAuthority } from "./delay-authority";
 import { estimateOneWayDelaySeconds } from "./delay-estimate";
+import { setPathSource } from "./path-source";
 import { TimelineStore } from "./timeline-store";
 import { ViewClock } from "./view-clock";
 
@@ -254,7 +261,7 @@ describe("a switch from MkI to Mun Probe, from recorded frames", () => {
     expect(read.orbit.reckoning.status).toBe("available");
   });
 
-  it("has what the first-signal estimate needs, so the strip can name a figure from the catalog's arrival and not from the next keyframe", () => {
+  it("has what the first-signal estimate needs, so the strip can name a figure from the catalog's arrival and not from the next keyframe", async () => {
     const { advanceTo, store } = replay("switch-with-scene");
     advanceTo(1_000);
     advanceTo(8_000);
@@ -266,15 +273,23 @@ describe("a switch from MkI to Mun Probe, from recorded frames", () => {
         : undefined;
     };
     const active = held<{ vesselId: string }>("ksp.activeVessel");
-    const seconds = estimateOneWayDelaySeconds({
+    setPathSource(pathSourceStandIn);
+    const input = {
       /* The rig's light is slowed, so one metre takes the figure the game's own comms.delay frames measured. */
       secondsPerMetre: 2.4923e-6,
-      roster: held("commandCentre.roster"),
-      bodies: held("trackingStation.bodies"),
-      catalog: held("trackingStation.catalog"),
+      roster: held<CommandCentreEntry[]>("commandCentre.roster"),
+      bodies: held<SystemBodies>("trackingStation.bodies"),
+      catalog: held<TrackingStationCatalog>("trackingStation.catalog"),
       vesselId: active?.vesselId ?? "",
       atUt: 7_143,
-    });
+    };
+    /* A moon is asked for once its planet is placed, so a craft at one takes a call for each. */
+    for (let call = 0; call < 3; call++) {
+      estimateOneWayDelaySeconds(input);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    const seconds = estimateOneWayDelaySeconds(input);
+    setPathSource(undefined);
     expect(seconds).not.toBeNull();
     expect(seconds).toBeGreaterThan(27);
     expect(seconds).toBeLessThan(31);

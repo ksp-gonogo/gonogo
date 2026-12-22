@@ -4,6 +4,7 @@ import {
   PropagationHorizonKind,
   TrajectoryKind,
 } from "../__generated__/contract";
+import { BODY_EPHEMERIS, ephemerisGrid } from "./body-ephemeris";
 import { type CelestialFacts, deriveCelestialFacts } from "./celestial-facts";
 import type { Vec3Tuple } from "./kepler";
 import {
@@ -459,5 +460,50 @@ describe("frameInstantAt: rotating-pulsating", () => {
       return rotatedBack / fixedUnit;
     };
     expect(Math.abs(at(0.41 * period) - at(0))).toBeGreaterThan(0.2);
+  });
+});
+
+describe("a system instant with no instant handed to it", () => {
+  const PLACED: Vec3Tuple = [1.2 * AU, 3e9, 0];
+  const facts = catalogue([
+    { index: 0, name: "Star", mu: STAR_MU },
+    {
+      index: 1,
+      name: "Home",
+      parentIndex: 0,
+      mu: PLANET_MU,
+      sma: AU,
+      ecc: 0,
+    },
+  ]);
+
+  it("puts each body where the propagation provider put it, not where its catalogue orbit has moved to", () => {
+    BODY_EPHEMERIS.clear();
+    const release = BODY_EPHEMERIS.setSource({
+      answersInline: true,
+      ask(demands) {
+        for (const demand of demands) {
+          const uts = ephemerisGrid(demand.body, demand.parent, demand.ut);
+          BODY_EPHEMERIS.answer(
+            demand,
+            uts,
+            uts.map(() => ({ position: PLACED, velocity: [0, 0, 0] })),
+          );
+        }
+      },
+    });
+    const system = systemInstantAt(facts, 86_400);
+    release();
+    BODY_EPHEMERIS.clear();
+    expect(system.positionByIndex.get(1)).toEqual(PLACED);
+  });
+
+  it("leaves out a body the provider has not placed yet", () => {
+    BODY_EPHEMERIS.clear();
+    const release = BODY_EPHEMERIS.setSource({ ask() {} });
+    const system = systemInstantAt(facts, 86_400);
+    release();
+    BODY_EPHEMERIS.clear();
+    expect([...system.positionByIndex.keys()]).toEqual([0]);
   });
 });

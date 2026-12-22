@@ -50945,6 +50945,10 @@
         "note": "The speed on an orbit at a radius, from its semi-major axis, shared by the app and the flight model"
       },
       {
+        "key": "sitrep-sdk ./spine orbitStateNow",
+        "note": "Where the propagation provider puts a craft at an instant, for code with no component to read a hook in"
+      },
+      {
         "key": "sitrep-sdk ./spine orbitsBy",
         "note": "The name a sentence uses for whatever works out where a craft goes: an Uplink, or the game"
       },

@@ -8,8 +8,10 @@ import { CommsDelaySource } from "../__generated__/contract";
 import type { Quantityish } from "../magnitude";
 import { catalogRelayOrbit } from "./catalog-fallback";
 import { deriveCelestialFacts } from "./celestial-facts";
-import { commsDelaySecondsAt } from "./comms-delay-reckoning";
-import { locateCommsPeer } from "./comms-path-geometry";
+import { commsPeerPositionAt, locateCommsPeer } from "./comms-path-geometry";
+import { orbitStateNow } from "./orbit-states";
+import { systemInstantAt } from "./reference-frame";
+import { vecAdd, vecNorm, vecSub } from "./vector";
 
 /**
  * How many seconds a signal takes per metre of route, as the mod measured it:
@@ -45,10 +47,15 @@ export function lightSecondsPerMetre(input: {
 
 /**
  * The one-way delay to a craft the command centre has not heard from, as the
- * straight-line separation of the home centre and the craft's catalog orbit at
- * `atUt`, at a measured light-speed scale, in seconds, or `null` when anything
- * it needs cannot be placed. Useful for telling the operator roughly how long a
- * craft's first signal takes before the mod has said. Used by the alarm host.
+ * straight-line separation of the home centre and the craft at `atUt`, at a
+ * measured light-speed scale, in seconds. Useful for telling the operator
+ * roughly how long a craft's first signal takes before the mod has said. Used by
+ * the alarm host.
+ *
+ * The craft and its body are where the propagation provider puts them for the
+ * craft's catalog orbit. `null` when anything it needs cannot be placed, which
+ * includes the first call for a craft: that call asks the provider, and a later
+ * one has the answer.
  *
  * It is an estimate and nothing more: the route is taken as direct, so a craft
  * reached by relays is under-estimated, and the home centre stands in for the
@@ -74,15 +81,13 @@ export function estimateOneWayDelaySeconds(input: {
     () => undefined,
   );
   if (peer === null) return null;
-  const seconds = commsDelaySecondsAt(
-    {
-      secondsPerMetre,
-      beyondFirstHopMetres: 0,
-      craft,
-      peer,
-      facts: deriveCelestialFacts(bodies?.bodies),
-    },
-    atUt,
-  );
+  const facts = deriveCelestialFacts(bodies?.bodies);
+  const system = systemInstantAt(facts, atUt);
+  const station = commsPeerPositionAt(peer, facts, system, atUt);
+  const centre = system.positionByIndex.get(craft.referenceBodyIndex);
+  const state = orbitStateNow(craft, atUt, facts);
+  if (station === null || centre === undefined || state === null) return null;
+  const metres = vecNorm(vecSub(vecAdd(centre, state.position), station));
+  const seconds = metres * secondsPerMetre;
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }

@@ -1,10 +1,11 @@
 import type { TargetListEntry } from "../__generated__/contract";
 import { Situation, TargetKnowledge } from "../__generated__/contract";
+import { systemPosesAt } from "../spine/body-pose";
 import type { CelestialFacts } from "../spine/celestial-facts";
 import type { CommsPeerOrbit } from "../spine/comms-path-geometry";
 import type { OrbitElements, Vec3Tuple } from "../spine/kepler";
 import { buildElements, magnitude, trySolve } from "../spine/kepler-reckoning";
-import { systemInstantAt } from "../spine/reference-frame";
+import { systemInstantOf } from "../spine/reference-frame";
 import { value } from "../unit-system/value";
 
 /**
@@ -110,7 +111,7 @@ export function knownCraftRangeAt(
   facts: CelestialFacts,
   at: number,
 ): number {
-  const system = systemInstantAt(facts, at);
+  const system = systemInstantOf(facts, systemPosesAt(facts, at, null));
   const here = placed(
     system.positionByIndex.get(craft.referenceBodyIndex),
     buildElements(craft),
