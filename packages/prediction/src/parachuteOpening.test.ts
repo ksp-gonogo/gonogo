@@ -5,7 +5,7 @@ import { simulate } from "./simulate";
 import { parachuteHopCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
 import { keplerPaths } from "./testing/keplerPaths";
-import type { CraftPart, PartParachute } from "./types";
+import type { CraftPart, DragCube, PartParachute } from "./types";
 
 const base = parachuteHopCraft();
 
@@ -20,6 +20,36 @@ const OPENING = {
   semiSeconds: 0.98333 / 0.5,
   fullSeconds: 1.01667 / 0.12,
   curve: 2.5,
+};
+
+const cube = (
+  area: DragCube["area"],
+  drag: DragCube["drag"],
+  depth: DragCube["depth"],
+): DragCube => ({ area, drag, depth });
+
+/* The Mk16-XL packed, part open and open, from the game's part database. */
+const XL_PACKED = cube(
+  [0.6257, 0.6257, 1.108, 1.108, 0.6257, 0.6257],
+  [0.6347, 0.6347, 0.7327, 0.9452, 0.6358, 0.6336],
+  [0.7139, 0.7139, 0.6962, 0.1664, 0.7139, 0.7139],
+);
+const XL: Partial<PartParachute> = {
+  semiDeployed: cube(
+    [15.33, 15.33, 9.338, 9.338, 15.33, 15.33],
+    [0.214, 0.214, 0.6554, 0.6494, 0.2156, 0.2124],
+    [1.823, 1.823, 18.06, 18.5, 1.823, 1.823],
+  ),
+  deployed: cube(
+    [52.58, 52.58, 115, 115, 52.58, 52.58],
+    [13.17, 13.17, 22.3, 22.04, 13.22, 13.12],
+    [6.153, 6.153, 18.44, 18.73, 6.153, 6.153],
+  ),
+  opening: {
+    semiSeconds: 0.61667 / 0.5,
+    fullSeconds: 0.36667 / 0.12,
+    curve: 2.5,
+  },
 };
 
 /** A pod of this dry mass under one Mk16 and nothing else. */
@@ -65,11 +95,11 @@ const armed: Pilot = {
   }),
 };
 
-/** Drops the craft from a height above sea level at 200 m/s straight down, its parachute armed from the first moment. */
+/** Drops the craft from a height above sea level straight down, at 200 m/s unless told, its parachute armed from the first moment. */
 async function drop(
   craft: typeof base.craft,
   from = 15_000,
-  over: { body?: typeof base.body; ground?: number } = {},
+  over: { body?: typeof base.body; ground?: number; speed?: number } = {},
 ) {
   const body = over.body ?? base.body;
   const { ground: _, ...rest } = base as typeof base & { ground?: number };
@@ -82,7 +112,7 @@ async function drop(
       start: {
         position: [body.radius + from, 0, 0],
         velocity: [
-          -200,
+          -(over.speed ?? 200),
           ((2 * Math.PI) / body.rotationPeriod) * (body.radius + from),
           0,
         ],
@@ -127,6 +157,59 @@ describe("a canopy that takes its time to open", () => {
   it("opens at once where the game gave no opening times", async () => {
     const { t } = await drop(podUnderChute(1.5, { opening: undefined }));
     expect(t).toBeGreaterThan(180);
+  });
+
+  it("opens below its deploy altitude in air thinner than its own setting asks for", async () => {
+    /* Air like Duna's over ground 4,000 m up, where the pressure is 0.033 atm and the parachutes ask for 0.04. */
+    const altitude = Array.from({ length: 101 }, (_, i) => i * 500);
+    const thin = {
+      name: "Duna",
+      radius: 320_000,
+      mu: 301_363_211_975,
+      rotationPeriod: 65_517.859375,
+      atmosphere: {
+        depth: 50_000,
+        molarMass: 0.04401,
+        adiabaticIndex: 1.2,
+        table: {
+          altitude,
+          pressure: altitude.map((h) =>
+            h >= 50_000 ? 0 : 6.755 * Math.exp(-h / 5_700),
+          ),
+          temperature: altitude.map(() => 230),
+        },
+      },
+    };
+    const under = podUnderChute(1.5, { ...XL, minPressure: 0.04 });
+    const [pod, first] = under.parts;
+    const chute = { ...first, dryMass: 0.3, dragCube: XL_PACKED };
+    const { t, speed, run } = await drop(
+      {
+        ...under,
+        parts: [
+          pod,
+          { ...chute, position: [-0.3, 0.8, 0] },
+          { ...chute, id: "second", position: [0.3, 0.8, 0] },
+        ],
+      },
+      15_000,
+      { body: thin, ground: 4_000, speed: 350 },
+    );
+    expect(run.parachutes?.map((p) => p.state)).toEqual([
+      "semi-deployed",
+      "semi-deployed",
+      "deployed",
+      "deployed",
+    ]);
+    expect(Math.abs(t - 47.1)).toBeLessThan(1);
+    expect(Math.abs(speed - 9.99)).toBeLessThan(0.5);
+  });
+
+  it("stays shut below its deploy altitude where there is no air", () => {
+    const live = new LiveCraft(podUnderChute(1.5));
+    live.armParachutes();
+    expect(live.updateParachutes(0, 400, true, 0)).toEqual([]);
+    expect(live.updateParachutes(0.001, 400, true, 0)).toHaveLength(1);
   });
 
   it("does not open fully until it has finished opening part way", () => {

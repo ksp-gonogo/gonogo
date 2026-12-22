@@ -1115,7 +1115,9 @@ export class LiveCraft {
 
   /**
    * Opens each armed parachute as the air and the height allow, and answers
-   * with each opening this made, in the order it happened. An armed parachute stays shut while `descending` is false, which stands in for the game's
+   * with each opening this made, in the order it happened. One opens part way
+   * in air as thick as its own setting, or in any air below the height it
+   * opens fully at. An armed parachute stays shut while `descending` is false, which stands in for the game's
    * safe-deploy check holding a canopy closed at climbing speed. `t` is
    * seconds into the run, by which a canopy that takes its time to open is
    * part way there. On a craft taken up in flight, a canopy the air and the
@@ -1146,7 +1148,8 @@ export class LiveCraft {
       if (
         l.chute === "armed" &&
         descending &&
-        pressureAtm >= chute.minPressure
+        pressureAtm > 0 &&
+        (pressureAtm >= chute.minPressure || altitude <= chute.deployAltitude)
       ) {
         open("semi-deployed");
       }
