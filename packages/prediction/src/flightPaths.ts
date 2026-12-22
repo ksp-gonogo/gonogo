@@ -171,7 +171,7 @@ export async function turnAlong(
 }
 
 /** Seconds of path asked for to see whether the provider integrates it. */
-const FIRST_LOOK = 3_600;
+export const FIRST_LOOK = 3_600;
 
 /**
  * Where the craft of `s` next turns at `apsis`, left to coast from the

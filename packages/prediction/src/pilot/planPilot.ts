@@ -7,6 +7,7 @@ import {
 import { circularSpeed, orbitSpeedAt } from "@ksp-gonogo/sitrep-sdk/maths";
 import { periapsisRadius, SolarSystem, type State } from "../conic";
 import {
+  FIRST_LOOK,
   NO_PROVIDER,
   nextTurn,
   type PathedState,
@@ -33,8 +34,13 @@ import type {
   PilotRun,
   PilotState,
 } from "../providers";
-import { groundRotationOf, solveSuicideBurn } from "../solveLanding";
-import type { Apsis, Turn } from "../suppliedCoast";
+import {
+  groundRotationOf,
+  type ProvidedFall,
+  type SuicideBurnInputs,
+  solveSuicideBurn,
+} from "../solveLanding";
+import { type Apsis, stateOnCoast, type Turn } from "../suppliedCoast";
 import {
   arrivalMisses,
   type CoastReader,
@@ -51,6 +57,7 @@ import type {
   PlanStep,
   PredictionBody,
   PredictionSystem,
+  SuppliedCoast,
   TransferBurn,
 } from "../types";
 import { aimAtTurn, energyAt, speedAtEnergy } from "./aimBurn";
@@ -115,6 +122,12 @@ const CORRECTION_LENGTH = 4;
 const TOUCHDOWN = 6;
 /** Height above the ground, m, under which a landing comes down slowly and upright. */
 const FINAL_STRETCH = 100;
+/** Metres a craft may be from its place on the provider's fall and still be on it. */
+const ON_THE_PATH = 1;
+/** How many times as long as the fall is taken to last its path is asked for, so it goes on past the ground. */
+const PAST_THE_GROUND = 1.05;
+/** Seconds before a landing burn is due that the pilot takes the craft back from its coast. */
+const LIGHT_LEAD = 5;
 /** Metres above its aim a path home may already come down to with no burn made to lower it. */
 const HIGH_ENOUGH = 500;
 /** The share of an atmosphere's depth a craft coming back from a flyby has its periapsis put at, deep enough to come down on the first pass. */
@@ -391,6 +404,8 @@ class PlanRun implements PilotRun, HearsTouchdown {
   /** The burn planned for the transfer, once it is planned. */
   transferBurn: TransferBurn | undefined;
   private descentNoted = false;
+  /** The provider's path of the fall to the ground, once a landing has asked for it. */
+  private fall: SuppliedCoast | undefined;
   private lastStaged = Number.NEGATIVE_INFINITY;
   private launched = false;
   /* Set from the first look at which nobody was to fly the craft. */
@@ -910,6 +925,41 @@ class PlanRun implements PilotRun, HearsTouchdown {
         `${orbitsBySentence()}'s path ends before the burn does.`,
       );
     return state;
+  }
+
+  /**
+   * The provider's path of the fall `descent` describes, where it integrates
+   * that path, asked for once and kept while the craft is on it. `undefined`
+   * where the fall is the one the solve flies for itself, and once the landing
+   * burn is lit, when the craft leaves its coast at every step and has only
+   * seconds of it left.
+   */
+  private async fallFrom(
+    s: PilotState,
+    descent: SuicideBurnInputs,
+  ): Promise<ProvidedFall | undefined> {
+    if (this.descentNoted || !this.system?.integrated()) return undefined;
+    const held = this.fall;
+    const last = held?.states.at(-1);
+    if (held && last && held.body === s.body) {
+      const on = stateOnCoast(held, s.t);
+      /* A path that stops short of the ground is asked for again halfway along it. */
+      const lasts =
+        length(last.pos) < (descent.bodyRadius ?? 0) ||
+        s.t < (held.t + last.t) / 2;
+      if (on && lasts && length(sub(on.pos, s.position)) < ON_THE_PATH)
+        return { path: held, at: s.t };
+    }
+    const seconds = solveSuicideBurn(descent).timeToImpact ?? FIRST_LOOK;
+    const ask = (s as PathedState).askPath;
+    if (!ask) return undefined;
+    const answer = await ask(
+      { t: s.t, body: s.body, pos: s.position, vel: s.velocity },
+      s.t + seconds * PAST_THE_GROUND + 10,
+    );
+    if (answer.kind === "refused") throw new PathRefused(answer.refusal);
+    this.fall = answer.path;
+    return { path: answer.path, at: s.t };
   }
 
   /**
@@ -2319,7 +2369,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
       };
     }
     /* The burn is aimed to end where the slow last stretch begins, and lit a second before it must be, since a burn lit late cannot be made up. */
-    const lightIn = solveSuicideBurn({
+    const descent: SuicideBurnInputs = {
       heightFromTerrain: s.altitude - FINAL_STRETCH,
       altitudeAsl: s.altitude,
       verticalSpeed: s.verticalSpeed,
@@ -2339,13 +2389,20 @@ class PlanRun implements PilotRun, HearsTouchdown {
               s.surfaceVelocity,
             ),
           }),
-    }).suicideBurnCountdown;
+    };
+    const fall = await this.fallFrom(s, descent);
+    const lightIn = solveSuicideBurn({ ...descent, fall }).suicideBurnCountdown;
     const low = s.altitude < FINAL_STRETCH;
     const sinkRate = Math.max(1.5, s.altitude / 20);
     const throttle = low
       ? Math.max(0, Math.min(1, (g + (-sinkRate - up)) / accel))
       : lightIn !== null && lightIn <= 1
         ? 1
+        : 0;
+    /* The craft rides the provider's path down until the burn is near. */
+    const holdFor =
+      fall && throttle === 0
+        ? Math.max(0, (lightIn ?? fallLeft(fall) / 2) - LIGHT_LEAD)
         : 0;
     if (throttle > 0 && !this.descentNoted) {
       this.underWay(s.t, `Landing burn at ${target}`);
@@ -2358,9 +2415,14 @@ class PlanRun implements PilotRun, HearsTouchdown {
           ? { kind: "retrograde", frame: "surface" }
           : { kind: "heading", heading: 90, pitch: 90 },
       stage: this.spentStage(s),
+      ...(holdFor > 0 ? { holdFor } : {}),
     };
   }
 }
+
+/** The seconds of path left ahead of the craft. */
+const fallLeft = ({ path, at }: ProvidedFall): number =>
+  (path.states.at(-1)?.t ?? at) - at;
 
 /**
  * Core's own pilot: it follows the Flight Plan's launch step and, when the

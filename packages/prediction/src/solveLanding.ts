@@ -5,10 +5,14 @@
  *
  * The surface is the terrain along the path ahead where `terrainAhead` gives it, and otherwise a sphere at the terrain height under the craft. Every speed is over the ground, which turns with the body: `rotation` says how, so a craft heading east falls slower than one heading west. Without it the body is taken not to turn. The model has no drag, so the widget suppresses it on atmospheric bodies.
  *
+ * Where other bodies pull on the craft, `fall` gives the propagation provider's own path of the coast and the solve reads the fall from it. The burn is still flown under this body's gravity alone: it lasts a minute or two, over which the others move the craft a few metres.
+ *
  * With the active engine's exhaust velocity and burnout mass the craft lightens through the burn, which runs on through `laterStages` as each one empties, so "NO LANDING VECTOR" means no burn the whole craft can make lands safely. Without them the burn holds the deceleration the craft has now.
  */
 
-import { DEG, dot, length, scale, sub, type Vec3 } from "./math";
+import { cross, DEG, dot, length, scale, sub, type Vec3 } from "./math";
+import { stateOnCoast } from "./suppliedCoast";
+import type { SuppliedCoast } from "./types";
 
 export type LandingSolutionState =
   | "not-descending"
@@ -65,6 +69,14 @@ export function groundRotationOf(
   };
 }
 
+/** The path the craft follows with its engines off, as the propagation provider gives it. */
+export interface ProvidedFall {
+  /** The path relative to the body the craft is landing on, with that body's pole along z. It should reach the ground. */
+  path: SuppliedCoast;
+  /** The moment on the path the craft is at. */
+  at: number;
+}
+
 export interface SuicideBurnInputs {
   /** Height of the vessel's lowest point above terrain, metres (the burn datum). */
   heightFromTerrain: number | undefined;
@@ -94,6 +106,8 @@ export interface SuicideBurnInputs {
   terrainAhead?: TerrainAhead | undefined;
   /** The turning of the ground beneath the craft; without it the body is taken not to turn. */
   rotation?: GroundRotation | undefined;
+  /** The provider's path of the coast from here. Without it the coast is flown under this body's gravity alone. Where the path ends above the ground the craft is not taken to reach it. */
+  fall?: ProvidedFall | undefined;
 }
 
 export interface LandingSolution {
@@ -339,10 +353,10 @@ const MOST_BURN_STEPS = 2048;
 const IGNITION_HALVINGS = 22;
 const IGNITION_SCAN = 24;
 
-/** The unpowered fall from `start`, sampled every `dt` seconds, and when and where it meets the ground. */
+/** The unpowered fall from where the craft is, and when and where it meets the ground. */
 interface Coast {
-  samples: CraftState[];
-  dt: number;
+  /** The craft that many seconds into the fall. */
+  after: (seconds: number) => CraftState;
   /** Seconds to the ground, or null when the fall turns upward before reaching it. */
   impactIn: number | null;
   /** The craft where the fall meets the ground, or null when it does not. */
@@ -368,6 +382,13 @@ function coastFrom(
 ): Coast {
   const dt = Math.min(4, Math.max(0.02, roughSeconds / COAST_STEPS));
   const samples = [start];
+  const after = (seconds: number) => {
+    const i = Math.min(
+      samples.length - 1,
+      Math.max(0, Math.floor(seconds / dt)),
+    );
+    return step(samples[i], mu, seconds - i * dt);
+  };
   let at = start;
   for (let i = 0; i < MOST_COAST_STEPS; i++) {
     const next = step(at, mu, dt);
@@ -375,8 +396,7 @@ function coastFrom(
       const part = shareAboveGround(at, next, ground);
       const met = between(at, next, part);
       return {
-        samples,
-        dt,
+        after,
         impactIn: (i + part) * dt,
         impact: { ...met, r: ground(met.a) },
       };
@@ -385,16 +405,80 @@ function coastFrom(
     samples.push(next);
     at = next;
   }
-  return { samples, dt, impactIn: null, impact: null };
+  return { after, impactIn: null, impact: null };
 }
 
-/** The craft `seconds` into the coast. */
-function onCoast(coast: Coast, mu: number, seconds: number): CraftState {
-  const i = Math.min(
-    coast.samples.length - 1,
-    Math.max(0, Math.floor(seconds / coast.dt)),
-  );
-  return step(coast.samples[i], mu, seconds - i * coast.dt);
+/**
+ * The fall along a provider's path. The craft on it is raised or lowered to the
+ * height it is read at now, so the ground is where the reading puts it.
+ */
+function coastOn(
+  { path, at: now }: ProvidedFall,
+  start: CraftState,
+  spin: number,
+  ground: Ground,
+  roughSeconds: number,
+): Coast {
+  const dt = Math.min(4, Math.max(0.02, roughSeconds / COAST_STEPS));
+  const setOut = stateOnCoast(path, now);
+  const lift = setOut ? start.r - length(setOut.pos) : 0;
+  const samples = [start];
+  /* The craft's axes on the path point the way it is moving over the ground there, and the angle round the body is added up from the samples. */
+  const read = (seconds: number): CraftState | undefined => {
+    const state = stateOnCoast(path, now + seconds);
+    if (!state) return undefined;
+    const i = Math.min(
+      samples.length - 1,
+      Math.max(0, Math.floor(seconds / dt)),
+    );
+    const from = samples[i];
+    const since = seconds - i * dt;
+    const next = craftOn(state.pos, state.vel, spin, lift);
+    const rate = (s: CraftState) => Math.hypot(s.vt, s.vl) / s.r;
+    return { ...next, a: from.a + ((rate(from) + rate(next)) / 2) * since };
+  };
+  const after = (seconds: number) =>
+    read(seconds) ?? samples[samples.length - 1];
+  for (let i = 0; i < MOST_COAST_STEPS; i++) {
+    const at = samples[i];
+    const next = read((i + 1) * dt);
+    if (!next) break;
+    if (next.r <= ground(next.a)) {
+      const impactIn = (i + shareAboveGround(at, next, ground)) * dt;
+      const met = after(impactIn);
+      return { after, impactIn, impact: { ...met, r: ground(met.a) } };
+    }
+    if (next.vr > 0) break;
+    samples.push(next);
+  }
+  return { after, impactIn: null, impact: null };
+}
+
+/** The craft at a place and velocity from the body's centre, its axes turned to the way it moves over the ground. */
+function craftOn(
+  position: Vec3,
+  velocity: Vec3,
+  spin: number,
+  lift: number,
+): CraftState {
+  const r = length(position);
+  const up = scale(position, 1 / r);
+  const turning: Vec3 = [0, 0, spin];
+  const ground = sub(velocity, cross(turning, position));
+  const vr = dot(ground, up);
+  const level = sub(ground, scale(up, vr));
+  const vt = length(level);
+  const along = vt > 0 ? scale(level, 1 / vt) : scale(level, 0);
+  return {
+    r: r + lift,
+    vr,
+    vt,
+    vl: 0,
+    a: 0,
+    up: dot(turning, up),
+    along: dot(turning, along),
+    left: dot(turning, cross(up, along)),
+  };
 }
 
 /** How a retrograde burn at full thrust ended. */
@@ -560,13 +644,25 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   );
   // The fall over flat ground under the gravity here, which only sets how finely the coast is sampled.
   const roughFall = (-vDown + Math.sqrt(vDown * vDown + 2 * g * h)) / g;
-  const coast = coastFrom(start, mu, ground, roughFall);
+  const { fall } = inp;
+  const period = inp.rotation?.period;
+  const coast = fall
+    ? coastOn(
+        fall,
+        start,
+        period ? (2 * Math.PI) / period : 0,
+        ground,
+        roughFall,
+      )
+    : coastFrom(start, mu, ground, roughFall);
   const timeToImpact =
     coast.impactIn === null ? null : finiteOrNull(coast.impactIn);
   const speedAtImpact =
     coast.impact === null
       ? null
-      : finiteOrNull(speedAtGround(start, mu, coast.impact));
+      : finiteOrNull(
+          fall ? speedOf(coast.impact) : speedAtGround(start, mu, coast.impact),
+        );
 
   const aMax = deriveMaxAccel(inp.availableThrust, inp.totalMass);
 
@@ -655,7 +751,7 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   })();
 
   const stopsFrom = (seconds: number) =>
-    burnThrough(onCoast(coast, mu, seconds), mu, beyondFuel, ground);
+    burnThrough(coast.after(seconds), mu, beyondFuel, ground);
   /*
    * The ignition up to which every burn stops above the ground. Over uneven
    * ground a later burn can stop where an earlier one meets a ridge, so with
@@ -682,13 +778,13 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
       if (stopsFrom(mid).end === "stopped") stops = mid;
       else hits = mid;
     }
-    const at = onCoast(coast, mu, stops);
+    const at = coast.after(stops);
     return { in: stops, altitude: at.r - ground(at.a) };
   })();
 
   // Priced with the ground out of the way, so a burn begun too late still has a duration and a delta-v.
   const priced = burnThrough(
-    onCoast(coast, mu, ignition?.in ?? 0),
+    coast.after(ignition?.in ?? 0),
     mu,
     beyondFuel,
     null,

@@ -139,6 +139,7 @@ export {
   type LandingSolution,
   type LandingSolutionState,
   type LaterStage,
+  type ProvidedFall,
   type SuicideBurnInputs,
   solveSuicideBurn,
   type TerrainAhead,
