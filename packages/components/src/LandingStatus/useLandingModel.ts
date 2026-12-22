@@ -42,6 +42,7 @@ import {
 import { impactTimeOf, touchdownSpeedOf } from "./fullDeployFall";
 import { greatCircle } from "./geo";
 import { isGroundedSituation } from "./grounded";
+import { groundRotationOf } from "./groundRotation";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
 import { terrainAheadOf } from "./terrainAhead";
 import { widenTrendDomain } from "./trendDomain";
@@ -251,16 +252,26 @@ export function useLandingModel(): LandingModel {
       : readingOf(flightReading, (f) => f.altitudeTerrain);
 
   const verticalSpeedMps = flight?.verticalSpeed?.magnitude;
+  const altitudeAsl = flight?.altitudeAsl?.magnitude;
+  const latitude = flight?.latitude?.magnitude;
+  const orbitElements = orbit === undefined ? undefined : buildElements(orbit);
   // An orbit that clears the surface and the atmosphere has no descent to estimate, whatever a few centimetres a second of vertical speed say.
   const inOrbit = useTrajectoryKind() === "orbit";
   const solved = solveSuicideBurn({
     heightFromTerrain: heightFromTerrain?.magnitude,
-    altitudeAsl: flight?.altitudeAsl?.magnitude,
+    altitudeAsl,
     verticalSpeed: verticalSpeedMps,
     surfaceSpeed: flight?.surfaceSpeed?.magnitude,
     mu: orbit?.mu?.magnitude,
     bodyRadius: body?.radius,
     ...burnInputs,
+    rotation: groundRotationOf({
+      bodyRadius: body?.radius,
+      rotationPeriod: body?.rotationPeriod,
+      latitude,
+      altitudeAsl,
+      elements: orbitElements,
+    }),
     terrainAhead: terrainAheadOf({
       trackDistances: landing?.groundTrackDistances,
       trackElevations: landing?.groundTrackElevations,
@@ -305,7 +316,6 @@ export function useLandingModel(): LandingModel {
 
   const viewUt = mag(useViewUt());
   const radius = body?.radius;
-  const orbitElements = orbit === undefined ? undefined : buildElements(orbit);
   const orbitImpact = useOrbitImpactSeconds({
     elements: orbitElements,
     referenceBodyIndex: orbit?.referenceBodyIndex,
@@ -422,13 +432,13 @@ export function useLandingModel(): LandingModel {
   });
   // Sub-vessel to predicted site: the bearing slices the cross-section, the distance is the downrange readout.
   const siteDrift =
-    flight?.latitude != null &&
+    latitude !== undefined &&
     flight?.longitude != null &&
     landing?.predictedLatitude != null &&
     landing?.predictedLongitude != null &&
     body?.radius != null
       ? greatCircle(
-          flight.latitude.magnitude,
+          latitude,
           flight.longitude.magnitude,
           landing.predictedLatitude.magnitude,
           landing.predictedLongitude.magnitude,

@@ -3,7 +3,7 @@ import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
 import { type LiveRun, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { isGroundedSituation } from "./grounded";
 import { LandingStatusComponent } from "./index";
@@ -145,10 +145,6 @@ describe("LandingStatus on a craft at rest whose telemetry is held", () => {
     registerStockBodies();
     stream = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
     setLiveRun(ENDED_RUN);
-  });
-
-  afterEach(() => {
-    setLiveRun(undefined);
   });
 
   for (const situation of [Situation.Landed, Situation.Splashed]) {
