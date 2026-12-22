@@ -391,6 +391,7 @@ namespace Gonogo.KSP
                 // its place in the live list, and the save drops destroyed craft. The reload
                 // is only queued when the call returns, so the place can still be corrected.
                 // No place is negative, so a value still -1 means no reload was queued
+                var reported = ActiveVesselScope.Current;
                 var focus = FlightDriver.FocusVesselAfterLoad;
                 FlightDriver.FocusVesselAfterLoad = -1;
                 var switched = FlightGlobals.SetActiveVessel(found);
@@ -403,6 +404,12 @@ namespace Gonogo.KSP
                     var index = SavedIndexOf(FlightDriver.FlightStateCache, found);
                     if (index < 0)
                     {
+                        // The queued reload cannot be withdrawn, so it goes back to the craft mission control was reporting
+                        var back = reported == null ? -1 : SavedIndexOf(FlightDriver.FlightStateCache, reported);
+                        if (back >= 0)
+                        {
+                            FlightDriver.FocusVesselAfterLoad = back;
+                        }
                         return NotInTheSave();
                     }
                     FlightDriver.FocusVesselAfterLoad = index;

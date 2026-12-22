@@ -43,6 +43,23 @@ namespace Gonogo.KSP.Tests.FlightOps
             Assert.DoesNotContain("Vessels.IndexOf", SwitchVesselBody());
 
         [Fact]
+        public void AReloadForACraftTheSaveLeftOutReturnsToTheOneThatWasReported()
+        {
+            var body = SwitchVesselBody();
+            var noted = body.IndexOf("var reported = ActiveVesselScope.Current;", StringComparison.Ordinal);
+            var switched = body.IndexOf("FlightGlobals.SetActiveVessel(found)", StringComparison.Ordinal);
+            var missing = body.IndexOf("if (index < 0)", StringComparison.Ordinal);
+            var returned = body.IndexOf("FlightDriver.FocusVesselAfterLoad = back;", StringComparison.Ordinal);
+            var answered = body.IndexOf("return NotInTheSave();", StringComparison.Ordinal);
+
+            Assert.True(noted >= 0 && noted < switched, "the craft being reported must be noted before the switch");
+            Assert.True(
+                missing >= 0 && returned > missing && answered > returned,
+                "the queued reload must be re-aimed before the command answers that the save lacks the craft");
+            Assert.Contains("SavedIndexOf(FlightDriver.FlightStateCache, reported)", body);
+        }
+
+        [Fact]
         public void TheFlightReloadIsAimedByTheStateItLoads()
         {
             var body = SwitchVesselBody();
