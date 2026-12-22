@@ -4145,6 +4145,50 @@ describe("the live run's controller, where the game departs from the run", () =>
     expect(drains()).toBeCloseTo(-0.2, 3);
   }, 60_000);
 
+  it.each([
+    { to: "before the run that stands began", back: 1_000 },
+    { to: "after the run that stands began", back: 100 },
+  ])("takes up the rate a store drains at after a quickload to $to, and nothing of the time undone", async ({
+    back,
+  }) => {
+    const rows = [powerRow("light", -0.2, false)];
+    mount();
+    hear({ craft: poweredCraft(rows, 1400, 1500) });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const read = async (at: number, amount: number) => {
+      h.say("vessel.orbit", orbitAtTime(at), at);
+      h.say(
+        "vessel.parts",
+        poweredCraft(rows, amount, 1500)["vessel.parts"],
+        at,
+      );
+      await landed();
+    };
+    /* The game draws 0.3 a second where the model has 0.2. */
+    for (let at = UT + 5; at <= UT + 300; at += 5)
+      await read(at, 1400 - 0.3 * (at - UT));
+    /* From the quicksave on the game draws 0.2, as the model has it, for less time than was undone. */
+    const loaded = UT + 300 - back;
+    for (let at = loaded; at < loaded + back; at += 5)
+      await read(at, 1400 - 0.2 * (at - loaded));
+    h.say(
+      "vessel.control",
+      control({ sasMode: SasMode.Retrograde }),
+      loaded + back,
+    );
+    await until(() =>
+      expect(liveRunNow()?.startUt).toBeGreaterThanOrEqual(loaded + back - 5),
+    );
+    await landed();
+    const run = liveRunNow();
+    const from = run?.startUt ?? 0;
+    expect(
+      ((run?.storeAt?.(from + 20, "ElectricCharge") ?? 0) -
+        (run?.storeAt?.(from, "ElectricCharge") ?? 0)) /
+        20,
+    ).toBeCloseTo(-0.2, 3);
+  }, 60_000);
+
   it("drops a rate it took up for a store once the game stops moving the store at it", async () => {
     const rows = [powerRow("light", -0.2, false)];
     mount();

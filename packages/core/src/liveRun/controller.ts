@@ -1997,6 +1997,14 @@ export function startLiveRun(context: LiveRunContext): () => void {
   const wentBack = (orbitAt: number | undefined) =>
     orbitAt !== undefined && lastBase !== undefined && orbitAt < lastBase;
 
+  /* What the stores were read at after the time the game went back to never came to pass, so no rate is told from it. */
+  const forgetStores = () => {
+    measured.clear();
+    storeReadings.clear();
+    storeRooms.clear();
+    levelJudged.clear();
+  };
+
   /*
    * A run flown from readings later than the game time now starts after every
    * reading to come, so none of them can be measured against it and none
@@ -2018,6 +2026,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     known = undefined;
     outsideNow.clear();
     lastRead.clear();
+    forgetStores();
     publish(undefined);
   };
 
@@ -2123,6 +2132,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
           validAt > heard.orbitAt
         )
           orbitEvery = validAt - heard.orbitAt;
+        /* A run that began before the time gone back to still stands, and the readings after that time do not. */
+        if (
+          validAt !== undefined &&
+          heard.orbitAt !== undefined &&
+          validAt < heard.orbitAt
+        )
+          forgetStores();
         heard.orbitAt = validAt;
         if (wentBack(validAt)) forgetRun(validAt);
       }
