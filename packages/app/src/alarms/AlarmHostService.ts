@@ -685,8 +685,53 @@ export class AlarmHostService {
     this.uploadPlan(scope, wanted);
   }
 
-  /** What the last upload of each craft's plan said, by `save/vessel/plan/apply`, so an unchanged plan is not sent again. */
-  private readonly uploads = new Map<string, string>();
+  /**
+   * What the last upload of each craft's plan said and the timeline it was sent
+   * on, by `save/vessel/plan/apply`, so a plan is not sent again while neither
+   * has changed.
+   */
+  private readonly uploads = new Map<
+    string,
+    { sent: string; timeline: string }
+  >();
+
+  /** The plan last synced to each craft of each save and the timeline it was synced on, by `save/vessel`. */
+  private readonly planSynced = new Map<
+    string,
+    {
+      scope: import("./types").PlanAlarmScope;
+      wanted: readonly import("./types").PlanAlarmWant[];
+      timeline: string;
+    }
+  >();
+
+  /** The timeline the mod states it is on, told apart from the same number in another run of the game. */
+  private planTimeline(): string {
+    return `${this.statedBoot() ?? ""}/${this.statedTimeline() ?? 0}`;
+  }
+
+  /**
+   * Sends the craft its plan again once a load or a revert has put the game on
+   * another timeline: the craft then holds whatever plan the save held, which
+   * may be an earlier one or none. Waits until the clock shows that timeline,
+   * so the fires it took back are already forgotten and their steps are armed.
+   */
+  private resendPlanAfterLoad(): void {
+    const craft = getVesselIdentity()?.vesselId;
+    const save = craft && this.planSaves.get(craft);
+    if (!save) return;
+    const loaded = this.loadedSave();
+    if (loaded !== undefined && loaded !== save) return;
+    const shown = getActiveTimelineEpoch()?.epoch;
+    if (shown === undefined || shown < (this.statedTimeline() ?? 0)) return;
+    const synced = this.planSynced.get(`${save}/${craft}`);
+    const timeline = this.planTimeline();
+    if (!synced || synced.timeline === timeline) return;
+    /* Marked first: syncing ticks, which comes back here. */
+    synced.timeline = timeline;
+    /* Synced whole, not only uploaded, so a step whose alarm is gone gets the one alarm every later sync finds, and fires its group once. */
+    this.syncPlanAlarms(synced.scope, synced.wanted);
+  }
 
   /** The revision of the last upload sent, whichever plan it was of, kept across a reload. */
   private readonly uploadRevision: LocalStorageStore<number>;
@@ -712,7 +757,8 @@ export class AlarmHostService {
    * under the id of the alarm this list keeps for it. A step that has fired
    * goes with the instant it fired at, so the craft does not arm it again and
    * the step after it is active from then. Sent again only when what it says
-   * has changed, with the next revision.
+   * has changed or the game has gone to another timeline, with the next
+   * revision.
    */
   private uploadPlan(
     scope: import("./types").PlanAlarmScope,
@@ -739,8 +785,15 @@ export class AlarmHostService {
     });
     const key = `${scope.save}/${scope.vessel}/${scope.plan}/${scope.apply ?? 0}`;
     const sent = JSON.stringify(steps);
-    if (this.uploads.get(key) === sent) return;
-    this.uploads.set(key, sent);
+    const timeline = this.planTimeline();
+    this.planSynced.set(`${scope.save}/${scope.vessel}`, {
+      scope,
+      wanted,
+      timeline,
+    });
+    const last = this.uploads.get(key);
+    if (last?.sent === sent && last.timeline === timeline) return;
+    this.uploads.set(key, { sent, timeline });
     this.scetBridge.upload({
       save: scope.save,
       vessel: `vessel:${scope.vessel}`,
@@ -1193,6 +1246,7 @@ export class AlarmHostService {
         }
       }
       if (changed) this.persist();
+      this.resendPlanAfterLoad();
     }
 
     /* The craft's first signal arriving, or its due instant passing, ends a warp toward it and drops to 1x. */

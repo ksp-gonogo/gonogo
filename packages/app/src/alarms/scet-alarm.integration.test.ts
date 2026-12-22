@@ -2225,6 +2225,32 @@ describe("SCET alarms", () => {
       );
     });
 
+    it("sends the craft its plan again once a load has gone back to before it was sent", async () => {
+      const session = startSession(OWLT);
+      session.emitAt(UT_START);
+      const svc = service();
+      const plan = {
+        save: "career-a",
+        vessel: VESSEL_ID,
+        plan: "p1",
+        flight: UT_START - 1_000,
+      };
+      await step(session, UT_START + DT, UT_START + 10 * DT);
+      svc.syncPlanAlarms(plan, []);
+      await step(session, UT_START + 11 * DT, UT_START + 15 * DT);
+      expect(session.uploads()).toHaveLength(1);
+
+      session.revertTo(UT_START + 2 * DT);
+      await step(session, UT_START + 3 * DT, UT_START + 12 * DT);
+      svc.syncPlanAlarms(plan, []);
+      svc.dispose();
+
+      const [before, after, ...more] = session.uploads();
+      expect(more).toEqual([]);
+      expect(after).toMatchObject({ plan: "p1", steps: before.steps });
+      expect(Number(after.revision)).toBeGreaterThan(Number(before.revision));
+    });
+
     it("re-arms the mod when only the actions are edited", async () => {
       const session = startSession(OWLT);
       session.emitAt(UT_START);
