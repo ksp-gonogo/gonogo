@@ -914,6 +914,15 @@ export class ModelRun {
       this.burning.add(part.id);
     }
     live.held = this.holding;
+    live.outOfIgnitions = this.outOfIgnitions();
+  }
+
+  /** The engines that are not burning and have no ignitions left, by part id. */
+  outOfIgnitions(): ReadonlySet<string> {
+    const out = new Set<string>();
+    for (const [id, left] of this.ignitionsLeft)
+      if (left <= 0 && !this.burning.has(id)) out.add(id);
+    return out;
   }
 
   /**

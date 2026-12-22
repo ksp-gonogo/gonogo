@@ -370,6 +370,34 @@ describe("a model's limits on engines", () => {
     expect(refused[0].t).toBeGreaterThan(staged + 30);
   });
 
+  it("counts no Δv for an engine with no ignitions left, once it has stopped burning", async () => {
+    const free = await fly(input());
+    const run = await fly(
+      input({ id: "test.rf", engines: [{ partId: TERRIER, ignitions: 1 }] }),
+    );
+    const left = (from: typeof run, t: number) =>
+      from.samples.filter((s) => s.t <= t).at(-1)?.dv.summary.totalDvVac;
+    const [refused] = marks(run, "ignition");
+    const burning = run.stages[1].t + 5;
+    expect(left(run, burning)).toBeCloseTo(left(free, burning) ?? 0, 6);
+    expect(left(free, refused.t - 5)).toBeGreaterThan(100);
+    expect(left(run, refused.t - 5)).toBe(0);
+    expect(run.samples.at(-1)?.dv.summary.totalDvVac).toBe(0);
+  });
+
+  it("reads the Δv a step used as what it burned, not what its engine can no longer light for", async () => {
+    const used = (run: Awaited<ReturnType<typeof fly>>) =>
+      run.steps.find((s) => s.dvUsed !== undefined)?.dvUsed;
+    const free = used(await fly(input()));
+    const once = used(
+      await fly(
+        input({ id: "test.rf", engines: [{ partId: TERRIER, ignitions: 2 }] }),
+      ),
+    );
+    expect(free).toBeGreaterThan(0);
+    expect(once).toBeCloseTo(free ?? 0, 6);
+  });
+
   const ullage = (
     over: Partial<PredictionUllageSettings> = {},
     ventedBy?: string[],

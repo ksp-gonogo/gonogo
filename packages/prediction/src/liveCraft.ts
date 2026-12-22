@@ -150,6 +150,7 @@ interface Tank {
 }
 
 const NO_TANKS: Tank[] = [];
+const NONE: ReadonlySet<string> = new Set();
 
 /*
  * The tanks of each resource in a pool, in the pool's own order, and the tanks
@@ -192,6 +193,10 @@ export class LiveCraft {
   amountsVersion = 0;
   /** Engines kept from burning, by part id, whatever the throttle: ones that did not light. */
   held: ReadonlySet<string> = new Set();
+  /** Engines that are not burning and have no ignitions left, by part id, which the Δv still to burn leaves out. */
+  outOfIgnitions: ReadonlySet<string> = NONE;
+  /* The engines a count of the Δv leaves out. Empty on a craft in flight, where the ignition rule itself keeps an engine dark. */
+  private leftOut: ReadonlySet<string> = NONE;
 
   /* The mass properties as last worked out, until a part leaves or the amount of a resource with mass changes. */
   private massKept: MassProperties | undefined;
@@ -430,6 +435,7 @@ export class LiveCraft {
   private flamedOut(l: LivePart): boolean {
     const e = l.part.engine;
     if (!e || !l.lit || this.held.has(l.part.id)) return false;
+    if (this.leftOut.has(l.part.id)) return true;
     return e.propellants.some((p) => {
       if (p.name === INTAKE_AIR) return false;
       const reach = this.reach(l, p.name);
@@ -599,7 +605,11 @@ export class LiveCraft {
   }
 
   private canBurn(l: LivePart): boolean {
-    return this.couldBurn(l) && !this.held.has(l.part.id);
+    return (
+      this.couldBurn(l) &&
+      !this.held.has(l.part.id) &&
+      !this.leftOut.has(l.part.id)
+    );
   }
 
   private couldBurn(l: LivePart): boolean {
@@ -1120,10 +1130,14 @@ export class LiveCraft {
    * The Δv each stage still to burn would give, flown one after another from
    * the craft as it is now, in vacuum and at the given air pressure. A stage is
    * fired once nothing burns, or as soon as the engines or the tanks it
-   * separates are spent. Each row's resources are everything aboard as its burn starts.
+   * separates are spent. Each row's resources are everything aboard as its burn
+   * starts. An engine with no ignitions left counts for nothing, unless
+   * `relit` asks for what the propellant would give if every engine could
+   * light.
    */
-  remainingDv(pressureAtm: number): PredictedStageDv[] {
+  remainingDv(pressureAtm: number, relit = false): PredictedStageDv[] {
     const sim = new LiveCraft(this);
+    if (!relit) sim.leftOut = this.outOfIgnitions;
     const out: PredictedStageDv[] = [];
     for (let stages = 0; stages < 200; stages++) {
       if (sim.spentAhead || sim.burns(1, 0).length === 0) {
