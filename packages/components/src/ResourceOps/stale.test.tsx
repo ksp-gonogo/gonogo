@@ -96,6 +96,13 @@ function dropTheLink(fixture: ReturnType<typeof setupStreamFixture>): void {
   });
 }
 
+/** The run switches lit on one side: "Running" or "Stopped". */
+function runningSides(side: "Running" | "Stopped"): HTMLElement[] {
+  return screen
+    .getAllByRole("button", { name: side })
+    .filter((button) => button.getAttribute("aria-pressed") === "true");
+}
+
 function statsHeader(): HTMLElement {
   return screen.getByRole("group", { name: "Resource ops summary" });
 }
@@ -107,7 +114,7 @@ describe("ResourceOps when an isru channel is held", () => {
     emitBoth(fixture);
 
     expect(await screen.findByText("Drill-O-Matic")).toBeInTheDocument();
-    expect(screen.getAllByText("running").length).toBeGreaterThan(0);
+    expect(runningSides("Running").length).toBeGreaterThan(0);
     expect(screen.getByText("no output")).toBeInTheDocument();
     expect(screen.queryAllByText("run state held")).toHaveLength(0);
     expect(within(statsHeader()).getByText("3")).toBeInTheDocument();
@@ -144,8 +151,8 @@ describe("ResourceOps when an isru channel is held", () => {
     );
 
     // "stopped" is as much a statement about now as "running".
-    expect(screen.queryAllByText("running")).toHaveLength(0);
-    expect(screen.queryAllByText("stopped")).toHaveLength(0);
+    expect(runningSides("Running")).toHaveLength(0);
+    expect(runningSides("Stopped")).toHaveLength(0);
     expect(screen.getAllByText("run state held")).toHaveLength(4);
     expect(screen.queryByText("no output")).not.toBeInTheDocument();
     // Held back, not the "unknown" the backend sends for a recipe with no figure.
@@ -203,7 +210,7 @@ describe("ResourceOps when an isru channel is held", () => {
     await waitFor(() =>
       expect(screen.getAllByText("run state held")).toHaveLength(2),
     );
-    expect(screen.getAllByText("running")).toHaveLength(2);
+    expect(runningSides("Running")).toHaveLength(2);
     expect(screen.getByText("no output")).toBeInTheDocument();
     expect(visibleText()).toContain("0.45");
     expect(visibleText()).not.toContain("0.0037");

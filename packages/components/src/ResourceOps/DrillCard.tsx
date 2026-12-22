@@ -50,7 +50,10 @@ export function DrillCard({
           {drillHeld ? (
             <Badge tone="info">run state held</Badge>
           ) : (
-            <RunStateBadge running={drill.running} />
+            // The switch below says running or stopped, so the badge is for a unit that has none
+            (!drill.partId || drill.running == null) && (
+              <RunStateBadge running={drill.running} />
+            )
           )}
           {starved && (
             <Tooltip text={drill.shortfall ?? undefined}>

@@ -1,5 +1,5 @@
 import { DashboardItemContext, WidgetMetaContext } from "@ksp-gonogo/core";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -47,18 +47,26 @@ const sentOf = (
   command: string,
 ) => fixture.transport.sentCommands.filter((c) => c.command === command);
 
+/** A unit's switch: the sides by word, and the one that is lit. */
+async function runSwitch(title: string) {
+  const group = await screen.findByRole("group", { name: `Run ${title}` });
+  const side = (name: string) => within(group).getByRole("button", { name });
+  return { running: side("Running"), stopped: side("Stopped") };
+}
+
 describe("Resource Ops start and stop", () => {
-  it("offers Stop on a running converter and Start on a stopped drill", async () => {
+  it("lights Running on a running converter and Stopped on a stopped drill", async () => {
     const { fixture } = renderWidget();
     act(() => {
       fixture.emit("isru.drills", [DRILL]);
       fixture.emit("isru.converters", [CONVERTER]);
     });
 
-    expect(
-      await screen.findByRole("button", { name: "Stop" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
+    const converter = await runSwitch("Convert-O-Tron 250");
+    expect(converter.running).toHaveAttribute("aria-pressed", "true");
+    expect(converter.stopped).toHaveAttribute("aria-pressed", "false");
+    const drill = await runSwitch("Drill-O-Matic");
+    expect(drill.stopped).toHaveAttribute("aria-pressed", "true");
   });
 
   it("sends the converter start with the part id and converter name", async () => {
@@ -68,7 +76,7 @@ describe("Resource Ops start and stop", () => {
       fixture.emit("isru.converters", [CONVERTER]);
     });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click((await runSwitch("Drill-O-Matic")).running);
 
     await waitFor(() => {
       expect(sentOf(fixture, "vessel.converter.start")).toHaveLength(1);
@@ -87,7 +95,7 @@ describe("Resource Ops start and stop", () => {
       fixture.emit("isru.converters", [CONVERTER]);
     });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    await userEvent.click((await runSwitch("Convert-O-Tron 250")).stopped);
 
     await waitFor(() => {
       expect(sentOf(fixture, "vessel.converter.stop")).toHaveLength(1);
@@ -98,16 +106,20 @@ describe("Resource Ops start and stop", () => {
     });
   });
 
-  it("offers neither control on a unit whose run state is unread", async () => {
+  it("lights neither side of a unit whose run state is unread, and sends nothing", async () => {
     const { fixture } = renderWidget();
     act(() => {
       fixture.emit("isru.drills", []);
       fixture.emit("isru.converters", [{ ...CONVERTER, running: null }]);
     });
 
-    await screen.findByText("Convert-O-Tron 250");
-    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    const { running, stopped } = await runSwitch("Convert-O-Tron 250");
+    for (const side of [running, stopped]) {
+      expect(side).not.toHaveAttribute("aria-pressed");
+      await userEvent.click(side);
+    }
+    expect(sentOf(fixture, "vessel.converter.start")).toHaveLength(0);
+    expect(sentOf(fixture, "vessel.converter.stop")).toHaveLength(0);
   });
 
   it("advises the control on a unit from a modelling mod backend and still sends the press", async () => {
@@ -119,13 +131,12 @@ describe("Resource Ops start and stop", () => {
       ]);
     });
 
-    const stop = await screen.findByRole("button", { name: "Stop" });
-    expect(stop).toHaveAttribute("data-predicted", "at-risk");
-    expect(stop).toHaveAccessibleDescription(
-      "Stop Convert-O-Tron 250 likely to be refused: a modelling mod owns this unit, so the stock command is likely not to resolve it.",
-    );
+    const { stopped } = await runSwitch("Convert-O-Tron 250");
+    expect(
+      screen.getByRole("group", { name: "Run Convert-O-Tron 250" }),
+    ).toHaveAttribute("data-predicted", "at-risk");
 
-    await userEvent.click(stop);
+    await userEvent.click(stopped);
 
     await waitFor(() => {
       expect(sentOf(fixture, "vessel.converter.stop")).toHaveLength(1);
@@ -138,7 +149,7 @@ describe("Resource Ops start and stop", () => {
       fixture.emit("isru.drills", [DRILL]);
       fixture.emit("isru.converters", [CONVERTER]);
     });
-    await screen.findByRole("button", { name: "Stop" });
+    await runSwitch("Convert-O-Tron 250");
 
     await expectNoA11yViolations(view.container);
   });

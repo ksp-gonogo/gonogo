@@ -75,7 +75,10 @@ export function ConverterCard({
           {converterHeld ? (
             <Badge tone="info">run state held</Badge>
           ) : (
-            <RunStateBadge running={converter.running} />
+            // The switch below says running or stopped, so the badge is for a unit that has none
+            (!converter.partId || converter.running == null) && (
+              <RunStateBadge running={converter.running} />
+            )
           )}
           {starved && (
             <Tooltip text={converter.shortfall ?? undefined}>
