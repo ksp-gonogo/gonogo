@@ -121,6 +121,8 @@ export const SETUP_LINKS = {
   source: "https://github.com/ksp-gonogo/gonogo",
   upgrading:
     "https://github.com/ksp-gonogo/gonogo#upgrading-from-an-earlier-version",
+  troubleshooting:
+    "https://github.com/ksp-gonogo/gonogo#if-something-is-not-working",
   uplinkDocs: "https://ksp-gonogo.github.io/uplink-dev-docs/",
   apiDocs: "https://ksp-gonogo.github.io/uplink-dev-docs/reference/client/",
 } as const;

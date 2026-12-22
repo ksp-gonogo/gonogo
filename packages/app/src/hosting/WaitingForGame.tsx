@@ -1,6 +1,9 @@
 import { Button, Stack, Text, TextField } from "@ksp-gonogo/ui-kit";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
+import { requestFirstRunSetup } from "../firstRun/firstRunRequest";
+import { SETUP_LINKS } from "../firstRun/setupGuide";
+import { DocLink } from "../firstRun/steps/StepParts";
 import {
   getSitrepHostConfig,
   setSitrepHostConfig,
@@ -27,7 +30,9 @@ export function blockedFromSecurePage(host: string): boolean {
  * What a local screen shows until the game answers: no code entry, since a
  * local screen hosts or joins by itself once the game is there. It offers the
  * address it is trying from the first moment, and after a long wait it says
- * the game has not answered.
+ * the game has not answered. It has no Settings, so it reopens the setup and
+ * links to troubleshooting itself; a `FirstRunSetupHost` mounted beside it
+ * answers the request.
  */
 export function WaitingForGame({
   longWaitMs = LONG_WAIT_MS,
@@ -48,13 +53,19 @@ export function WaitingForGame({
   return (
     <WaitingForGame__Root as="main" aria-label="Waiting for the game">
       <Stack gap="related">
-        <WaitingForGame__Heading role="status" aria-live="polite">
-          Waiting for the game
-        </WaitingForGame__Heading>
+        <div role="status" aria-live="polite">
+          <WaitingForGame__Heading>
+            Waiting for the game
+          </WaitingForGame__Heading>
+        </div>
         <Text level="muted">
           Looking for the Gonogo mod at {config.host}:{config.port}
         </Text>
         <GameAddress host={config.host} port={config.port} long={long} />
+        <WaitingForGame__Ways>
+          <Button onClick={requestFirstRunSetup}>Run setup again</Button>
+          <DocLink href={SETUP_LINKS.troubleshooting}>Help</DocLink>
+        </WaitingForGame__Ways>
       </Stack>
     </WaitingForGame__Root>
   );
@@ -133,6 +144,14 @@ const WaitingForGame__Heading = styled.h1`
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
+`;
+
+const WaitingForGame__Ways = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-section);
 `;
 
 const WaitingForGame__Form = styled.form`
