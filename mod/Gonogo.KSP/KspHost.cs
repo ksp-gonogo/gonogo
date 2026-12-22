@@ -3650,9 +3650,10 @@ namespace Gonogo.KSP
 
             // This method READS; whether the reading is publishable is
             // LandingModel.AtmosphericFields' decision, on the pure side where it
-            // can carry a test. Null drag is "the parts could not be read", and
-            // every atmospheric field derives from those same parts, so they
-            // stand or fall together over there.
+            // can carry a test. Null drag is "the parts, or a canopy that pulls
+            // on them, could not be read", and every speed derives from it. The
+            // parachutes' own states are read apart from their drag, so those
+            // are published whether or not it is known.
             var parts = vessel.parts;
             if (body.atmosphere)
             {
@@ -3660,8 +3661,10 @@ namespace Gonogo.KSP
                 double? dragForce = null;
                 double liftForce = 0.0;
                 string? parachuteState = null;
-                List<ParachuteReading>? chutes = null;
                 var thrust = Vector3.zero;
+                var areaCanopies = new List<AreaCanopy>();
+                double vNow = vessel.srfSpeed;
+                double rhoNow = vessel.atmDensity;
                 if (parts != null)
                 {
                     double drag = 0.0;
@@ -3675,10 +3678,15 @@ namespace Gonogo.KSP
                     }
                     var along = (Vector3)vessel.srf_velocity.normalized;
                     var forward = Vector3.Dot(lifting, along);
-                    dragForce = Math.Max(0.0, drag - forward);
                     liftForce = (lifting - along * forward).magnitude;
-                    parachuteState = BuildParachuteState(parts);
-                    chutes = BuildParachuteReadings(parts);
+                    areaCanopies = BuildAreaCanopies(parts);
+                    dragForce = LandingModel.DragWithCanopies(Math.Max(0.0, drag - forward), areaCanopies, rhoNow, vNow);
+                    var chutes = BuildParachuteReadings(parts, areaCanopies);
+                    parachuteState = ParachuteSummary.State(chutes);
+                    foreach (var field in ParachuteSummary.Fields(chutes))
+                    {
+                        result[field.Key] = field.Value;
+                    }
                 }
 
                 double altAsl = vessel.altitude;
@@ -3687,8 +3695,6 @@ namespace Gonogo.KSP
                 // the same force unit as dragScalar so the ratio is unit-clean.
                 double g = r > 0 ? body.gravParameter / (r * r) : 0.0;
                 double weight = vessel.totalMass * g;
-                double vNow = vessel.srfSpeed;
-                double rhoNow = vessel.atmDensity;
 
                 // The ASL altitude of the ground beneath the root, whose altitude altAsl is.
                 double groundAlt = Math.Max(0.0, altAsl - rootHeight.Value);
@@ -3714,19 +3720,18 @@ namespace Gonogo.KSP
                     {
                         result[field.Key] = field.Value;
                     }
-                    // The same parts the drag was read from, so the parachute fields stand or fall with the rest of the atmospheric block.
-                    if (chutes != null)
+                    var opening = parts == null
+                        ? null
+                        : BuildOpeningCanopies(
+                            parts,
+                            areaCanopies,
+                            vessel.totalMass,
+                            rootHeight.Value,
+                            height => body.GetPressure(groundAlt + height) * PhysicsGlobals.KpaToAtmospheres);
+                    if (opening != null)
                     {
-                        foreach (var field in ParachuteSummary.Fields(chutes))
-                        {
-                            result[field.Key] = field.Value;
-                        }
-                    }
-                    if (parts != null)
-                    {
-                        var canopies = BuildOpeningCanopies(parts, vessel.totalMass);
                         foreach (var field in LandingModel.FullDeployFields(
-                            dragForce, vessel.totalMass, g, vNow, rhoNow, alts, rhos, canopies))
+                            dragForce, vessel.totalMass, g, vNow, rhoNow, alts, rhos, opening))
                         {
                             result[field.Key] = field.Value;
                         }
@@ -3734,7 +3739,7 @@ namespace Gonogo.KSP
                         var overGround = Vector3.ProjectOnPlane((Vector3)vessel.srf_velocity, up);
                         foreach (var field in LandingModel.PoweredFields(
                             dragForce, liftForce, Vector3.Dot(thrust, up), Vector3.Dot(thrust, overGround.normalized),
-                            vessel.totalMass, g, vessel.verticalSpeed, overGround.magnitude, rhoNow, alts, rhos, canopies))
+                            vessel.totalMass, g, vessel.verticalSpeed, overGround.magnitude, rhoNow, alts, rhos, opening))
                         {
                             result[field.Key] = field.Value;
                         }
@@ -4280,21 +4285,10 @@ namespace Gonogo.KSP
             return body.GetDensity(pressure, temperature);
         }
 
-        /// <summary>
-        /// Parachute state affecting the terminal-velocity estimate:
-        /// "deployed" (open or semi-deployed: the measured aggregate holds the
-        /// drag it gives now, which for a semi-deployed one is far less than it
-        /// will give once fully open), "armed" (a future step change the instant
-        /// model cannot see: flag it), or "none".
-        /// </summary>
-        private static string BuildParachuteState(List<Part> parts)
+        /// <summary>The craft's canopies that pull on it outside its parts' own drag. Empty for a craft with none.</summary>
+        private static List<AreaCanopy> BuildAreaCanopies(List<Part> parts)
         {
-            // Takes the parts rather than the vessel so there is no unreadable
-            // case to answer: "none" is a statement that the craft has no
-            // parachutes, and a craft whose parts we cannot see has not made
-            // that statement. The caller skips the whole atmospheric block
-            // instead.
-            bool armed = false;
+            var canopies = new List<AreaCanopy>();
             for (int i = 0; i < parts.Count; i++)
             {
                 var modules = parts[i].Modules;
@@ -4302,35 +4296,42 @@ namespace Gonogo.KSP
                 {
                     continue;
                 }
-
                 for (int m = 0; m < modules.Count; m++)
                 {
-                    if (modules[m] is ModuleParachute chute)
+                    if (RealChuteReads.Read(modules[m], WarnRealChuteUnread) is { } read)
                     {
-                        switch (chute.deploymentState)
-                        {
-                            case ModuleParachute.deploymentStates.DEPLOYED:
-                            case ModuleParachute.deploymentStates.SEMIDEPLOYED:
-                                return "deployed";
-                            case ModuleParachute.deploymentStates.ACTIVE:
-                                armed = true;
-                                break;
-                        }
+                        canopies.AddRange(read);
                     }
                 }
             }
-
-            return armed ? "armed" : "none";
+            return canopies;
         }
 
+        private static void WarnRealChuteUnread(string member) =>
+            GonogoLog.WarnLimited("vessel.landing could not read a RealChute canopy: " + member, key: member);
+
         /// <summary>
-        /// The craft's stock parachutes that are armed, semi-deployed or part way
-        /// through opening fully, with the drag each gives in each state. A
-        /// RealChute canopy is left out: its drags are not read.
+        /// The craft's parachutes that have still to open further or be cut away,
+        /// with the drag each gives in each state. Null when that could not be
+        /// read for one of them.
         /// </summary>
-        private static List<OpeningCanopy> BuildOpeningCanopies(List<Part> parts, double mass)
+        /// <param name="height">The craft's height above the ground, in metres.</param>
+        /// <param name="pressureAt">Air pressure, in atmospheres, at a height above the ground.</param>
+        private static List<OpeningCanopy>? BuildOpeningCanopies(
+            List<Part> parts, List<AreaCanopy> areaCanopies, double mass, double height, Func<double, double> pressureAt)
         {
             var canopies = new List<OpeningCanopy>();
+            foreach (var canopy in areaCanopies)
+            {
+                if (!canopy.TryOpening(mass, height, pressureAt, out var opening))
+                {
+                    return null;
+                }
+                if (opening.HasValue)
+                {
+                    canopies.Add(opening.Value);
+                }
+            }
             for (int i = 0; i < parts.Count; i++)
             {
                 var modules = parts[i].Modules;
@@ -4357,9 +4358,9 @@ namespace Gonogo.KSP
         /// RealChute alike: how far it has opened, the game's own rating of
         /// opening it now (stock only: its canopy-heating check, the colour of
         /// its staging icon), and the height above the ground at which it opens
-        /// fully (stock only: its <c>deployAltitude</c>).
+        /// fully.
         /// </summary>
-        private static List<ParachuteReading> BuildParachuteReadings(List<Part> parts)
+        private static List<ParachuteReading> BuildParachuteReadings(List<Part> parts, List<AreaCanopy> areaCanopies)
         {
             var readings = new List<ParachuteReading>();
             for (int i = 0; i < parts.Count; i++)
@@ -4371,38 +4372,18 @@ namespace Gonogo.KSP
                 }
                 for (int m = 0; m < modules.Count; m++)
                 {
-                    var module = modules[m];
-                    if (module is ModuleParachute chute)
+                    if (modules[m] is ModuleParachute chute)
                     {
                         readings.Add(new ParachuteReading(
                             DeploymentOf(chute.deploymentState),
                             SafetyOf(chute.deploymentSafeState),
                             chute.deployAltitude));
-                        continue;
-                    }
-                    // RealChute subclasses PartModule, not ModuleParachute, and rates nothing the stock way; see BuildPartModuleStates for its by-name read.
-                    if (module == null || module.GetType().Name != "RealChuteModule")
-                    {
-                        continue;
-                    }
-                    var rcType = module.GetType();
-                    var armed = ReflectBool(rcType, module, "armed");
-                    if (ReflectMemberValue(rcType, module, "parachutes") is System.Collections.IEnumerable canopies)
-                    {
-                        foreach (var canopy in canopies)
-                        {
-                            if (canopy == null)
-                            {
-                                continue;
-                            }
-                            var deployment = RealChuteDeploymentOf(ReflectString(canopy.GetType(), canopy, "depState"), armed);
-                            if (deployment != null)
-                            {
-                                readings.Add(new ParachuteReading(deployment, null, null));
-                            }
-                        }
                     }
                 }
+            }
+            foreach (var canopy in areaCanopies)
+            {
+                readings.Add(canopy.Reading());
             }
             return readings;
         }
@@ -4434,25 +4415,6 @@ namespace Gonogo.KSP
                     return "risky";
                 case ModuleParachute.deploymentSafeStates.UNSAFE:
                     return "unsafe";
-                default:
-                    return null;
-            }
-        }
-
-        /// <summary>A RealChute canopy's <c>depState</c> in the stock vocabulary: its low and pre-deployed stages are a streamer, like stock's semi-deployed. A stowed canopy whose module's <c>armed</c> could not be read is <c>"unknown"</c>. Null for a state it does not name.</summary>
-        private static string? RealChuteDeploymentOf(string? depState, bool? armed)
-        {
-            switch (depState)
-            {
-                case "STOWED":
-                    return armed == null ? ParachuteSummary.Unknown : armed.Value ? "armed" : "stowed";
-                case "LOWDEPLOYED":
-                case "PREDEPLOYED":
-                    return "semi-deployed";
-                case "DEPLOYED":
-                    return "deployed";
-                case "CUT":
-                    return "cut";
                 default:
                     return null;
             }

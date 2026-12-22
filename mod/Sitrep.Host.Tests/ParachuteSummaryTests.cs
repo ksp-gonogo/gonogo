@@ -92,5 +92,24 @@ namespace Sitrep.Host.Tests
                 new ParachuteReading("deployed", null, null),
                 new ParachuteReading(ParachuteSummary.Unknown, null, null))["parachuteDeployment"]);
         }
+
+        [Theory]
+        [InlineData("none")]
+        [InlineData("none", "stowed", "cut")]
+        [InlineData("armed", "stowed", "armed")]
+        [InlineData("armed", "unknown", "armed")]
+        [InlineData("deployed", "armed", "semi-deployed")]
+        [InlineData("deployed", "unknown", "deployed")]
+        [InlineData(null, "stowed", "unknown")]
+        public void TheCraftsParachutesInOneWord(string? expected, params string[] deployments)
+        {
+            var chutes = new List<ParachuteReading>();
+            foreach (var deployment in deployments)
+            {
+                chutes.Add(new ParachuteReading(deployment, null, null));
+            }
+
+            Assert.Equal(expected, ParachuteSummary.State(chutes));
+        }
     }
 }
