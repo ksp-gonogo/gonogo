@@ -399,6 +399,67 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>
+        /// With a delay above zero, a value sent before the save and still on its
+        /// way at the save reaches a screen when its own delay is up, on the
+        /// timeline the load began. It is not sent early with what the load
+        /// re-sends, to a screen that read the topic throughout or to one that
+        /// starts after the load.
+        /// </summary>
+        [Fact]
+        public async Task WithADelayAboveZeroAValueStillOnItsWayAtTheSaveArrivesAfterItsOwnDelay()
+        {
+            using var engine = NewEngine(out var uplink, delaySeconds: 5);
+            try
+            {
+                await using var throughout = await Subscribed(engine, LoadWorldUplink.Pushed);
+                Tick(engine, 1.0, value: "played");
+                uplink.Push("heard by the save", 1.0);
+                Tick(engine, 9.0, value: "played");
+                uplink.Push("on its way at the save", 9.0);
+                Tick(engine, 15.0, value: "abandoned");
+                uplink.Push("abandoned", 15.0);
+                Tick(engine, 25.0, value: "abandoned");
+                await DrainAllStreamDataAsync(throughout, Quiet);
+
+                engine.SetGameState(GamePhase.Loading, "FLIGHT");
+                Tick(engine, 10.0, value: null);
+                Tick(engine, 10.1, value: null);
+                engine.SetGameState(GamePhase.Ready, "FLIGHT");
+                Tick(engine, 10.2, value: "saved");
+                Tick(engine, 10.3, value: "saved");
+                await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await AskFor(late, LoadWorldUplink.Pushed);
+                Tick(engine, 13.9, value: "saved");
+
+                foreach (var screen in new[] { throughout, late })
+                {
+                    var early = await DrainAllStreamDataAsync(screen, Quiet);
+                    Assert.NotEmpty(early);
+                    Assert.All(early, frame =>
+                    {
+                        Assert.Equal("heard by the save", frame.Payload);
+                        Assert.Equal(1.0, frame.Meta.ValidAt);
+                        Assert.Equal(1, frame.Meta.TimelineEpoch);
+                    });
+                }
+
+                Tick(engine, 14.1, value: "saved");
+
+                foreach (var screen in new[] { throughout, late })
+                {
+                    var arrived = Assert.Single(await DrainAllStreamDataAsync(screen, Quiet));
+                    Assert.Equal("on its way at the save", arrived.Payload);
+                    Assert.Equal(9.0, arrived.Meta.ValidAt);
+                    Assert.Equal(1, arrived.Meta.TimelineEpoch);
+                }
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         private static ChannelEngine NewEngine(out LoadWorldUplink uplink, double delaySeconds = 0)
         {
             var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: delaySeconds);
