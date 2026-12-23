@@ -5,6 +5,7 @@ import {
   useCrashEnding,
   useTelemetry,
 } from "@ksp-gonogo/core";
+import { useTimelineEpoch } from "@ksp-gonogo/data";
 import {
   type ReadingState,
   type ReckonableReading,
@@ -451,7 +452,9 @@ export function useLandingModel(): LandingModel {
   const [heldSink, setHeldSink] = useState<number | null>(null);
   const [heldLimit, setHeldLimit] = useState<Value<"m/s"> | null>(null);
   const [heldOnWheels, setHeldOnWheels] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the vessel changing is the whole trigger
+  // A revert or a load takes the descent back, onto the same craft.
+  const epoch = useTimelineEpoch();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the vessel or the timeline changing is the whole trigger
   useEffect(() => {
     setDescentHistory([]);
     setDescentDomain(null);
@@ -459,7 +462,7 @@ export function useLandingModel(): LandingModel {
     setHeldSink(null);
     setHeldLimit(null);
     setHeldOnWheels(false);
-  }, [vesselId]);
+  }, [vesselId, epoch]);
   useEffect(() => {
     if (currentVs == null || !Number.isFinite(currentVs)) return;
     setDescentDomain((d) => widenTrendDomain(d, currentVs));
