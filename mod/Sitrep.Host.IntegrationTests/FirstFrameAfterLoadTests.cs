@@ -304,6 +304,101 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>
+        /// A screen that starts reading a topic after a load is sent what survived
+        /// the load as a reading of the timeline the load began. A screen refuses a
+        /// reading of an older timeline, so under the epoch it was made in a topic
+        /// that speaks only on change would stay blank until it next changed.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AScreenThatSubscribesAfterALoadIsSentWhatSurvivedItUnderTheNewEpoch(bool whileLoading)
+        {
+            using var engine = NewEngine(out var uplink);
+            try
+            {
+                await using var other = await Subscribed(engine, LoadWorldUplink.Pushed);
+                uplink.Push("survivor", 1.0);
+                await PlayUntilTheLoad(engine, other);
+
+                engine.SetGameState(GamePhase.Loading, "FLIGHT");
+                Tick(engine, 2.0, value: null);
+                await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                if (whileLoading)
+                {
+                    await AskFor(late, LoadWorldUplink.Pushed);
+                }
+                Tick(engine, 2.1, value: null);
+                engine.SetGameState(GamePhase.Ready, "FLIGHT");
+                Tick(engine, 2.2, value: "saved");
+                Tick(engine, 2.3, value: "saved");
+                if (!whileLoading)
+                {
+                    await AskFor(late, LoadWorldUplink.Pushed);
+                }
+                Tick(engine, 2.4, value: "saved");
+
+                var frames = await DrainAllStreamDataAsync(late, Quiet);
+                Assert.NotEmpty(frames);
+                Assert.All(frames, frame =>
+                {
+                    Assert.Equal("survivor", frame.Payload);
+                    Assert.Equal(1, frame.Meta.TimelineEpoch);
+                });
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>
+        /// A load to before the history the archive still holds leaves a topic's
+        /// first value as the only one from before the load. It is not what was
+        /// current at the save, so a screen that subscribes is not sent it, and is
+        /// sent what the topic says next.
+        /// </summary>
+        [Fact]
+        public async Task AScreenThatSubscribesAfterALoadIntoDroppedHistoryIsNotSentTheTopicsFirstValue()
+        {
+            using var engine = NewEngine(out var uplink);
+            try
+            {
+                await using var other = await Subscribed(engine, LoadWorldUplink.Pushed);
+                uplink.Push("first", 1.0);
+                Tick(engine, 1.0, value: "first");
+                for (var ut = 5.0; ut <= 4000.0; ut += 5.0)
+                {
+                    Tick(engine, ut, value: "abandoned");
+                    uplink.Push("abandoned " + ut, ut);
+                }
+                Tick(engine, 4001.0, value: "abandoned");
+                await DrainAllStreamDataAsync(other, Quiet);
+
+                engine.SetGameState(GamePhase.Loading, "FLIGHT");
+                Tick(engine, 2.0, value: null);
+                Tick(engine, 2.1, value: null);
+                engine.SetGameState(GamePhase.Ready, "FLIGHT");
+                Tick(engine, 2.2, value: "saved");
+                Tick(engine, 2.3, value: "saved");
+                await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await AskFor(late, LoadWorldUplink.Pushed);
+                Tick(engine, 2.4, value: "saved");
+                Assert.Empty(await DrainAllStreamDataAsync(late, Quiet));
+
+                uplink.Push("said again", 2.5);
+                Tick(engine, 2.5, value: "saved");
+                var said = Assert.Single(await DrainAllStreamDataAsync(late, Quiet));
+                Assert.Equal("said again", said.Payload);
+                Assert.Equal(1, said.Meta.TimelineEpoch);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         private static ChannelEngine NewEngine(out LoadWorldUplink uplink, double delaySeconds = 0)
         {
             var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: delaySeconds);
@@ -319,6 +414,10 @@ namespace Sitrep.Host.IntegrationTests
             await SubscribeAsync(client, topic, Timeout);
             return client;
         }
+
+        /// <summary>Subscribes without reading the answer, so the reading sent with it is still there to be read.</summary>
+        private static Task AskFor(TestClient client, string topic) =>
+            client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
 
         private static async Task PlayUntilTheLoad(ChannelEngine engine, TestClient client)
         {

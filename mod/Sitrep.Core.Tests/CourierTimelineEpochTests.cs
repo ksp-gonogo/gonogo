@@ -103,35 +103,32 @@ namespace Sitrep.Core.Tests
         }
 
         /// <summary>
-        /// A sample recorded before a rewind, but only surfaced to a
-        /// LATE-JOINING catch-up subscriber after the rewind, must still
-        /// report the epoch it was actually recorded under (0), not
-        /// whatever epoch is current at catch-up-serve time (1) -- proving
-        /// the epoch rides the archived point (Archive.Record's epoch
-        /// parameter), not just the live delivery path.
+        /// A sample recorded before a rewind and still held after it is true on
+        /// the timeline the rewind began, so a subscriber that joins afterwards is
+        /// handed it under the current epoch. A client refuses a reading stamped
+        /// with an older epoch than its own, so under the epoch it was recorded in
+        /// the late joiner would hold nothing until the topic next changed.
         /// </summary>
         [Fact]
-        public void ArchivedSampleFromBeforeARewindKeepsItsOriginalEpochOnLateCatchUp()
+        public void ASampleThatSurvivedARewindIsHandedToALateJoinerUnderTheCurrentEpoch()
         {
             var clock = new ManualClock();
             var network = new StubNetwork();
             var courier = new Courier(clock, network);
 
-            // Recorded at epoch 0, predates the rewind below and survives it
-            // (ResetTimeline only prunes samples with ValidAt > the rewind
-            // target -- this one is well before it).
             courier.Record("system", "bodies", "pre-rewind", 0);
             clock.AdvanceTo(0);
 
-            courier.ResetTimeline(0); // -> epoch 1, no samples pruned (nothing above ValidAt 0)
+            // Nothing is recorded after UT 0, so the rewind drops nothing.
+            courier.ResetTimeline(0);
 
             var lateJoiner = new List<StreamData>();
             courier.SubscribeStream("system", "bodies", "MissionControl", lateJoiner.Add);
 
             Assert.Single(lateJoiner);
             Assert.Equal("pre-rewind", lateJoiner[0].Payload);
-            Assert.Equal(0, lateJoiner[0].Meta.TimelineEpoch);
             Assert.Equal(1, courier.CurrentEpoch);
+            Assert.Equal(1, lateJoiner[0].Meta.TimelineEpoch);
         }
 
         [Fact]

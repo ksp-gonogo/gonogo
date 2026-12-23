@@ -1207,6 +1207,17 @@ namespace Sitrep.Core
                     }
                 }
 
+                /*
+                 * After a reset to before the history still held, the topic's first
+                 * sample is the newest at or before now only because what was current
+                 * then was dropped. It says nothing about now, so the subscriber is
+                 * handed nothing until the topic next speaks.
+                 */
+                if (arrived != null && ArchiveFor(node).FirstSampleStandsInGap(topic, arrived.Value, now))
+                {
+                    arrived = null;
+                }
+
                 if (arrived != null)
                 {
                     // Delivered through the stamped lane, whose scene is exactly
@@ -1263,7 +1274,7 @@ namespace Sitrep.Core
             IReadOnlyList<ArchiveSample> archived,
             double liveDelay,
             double now,
-            int? asEpoch = null,
+            int? beforeEpoch = null,
             double maxValidAt = double.PositiveInfinity)
         {
             var vantage = subscriber.Vantage;
@@ -1274,7 +1285,7 @@ namespace Sitrep.Core
                     continue;
                 }
                 // A sample of the new timeline is already scheduled by its own record, and would arrive twice.
-                if (asEpoch != null && sample.Epoch >= asEpoch.Value)
+                if (beforeEpoch != null && sample.Epoch >= beforeEpoch.Value)
                 {
                     continue;
                 }
@@ -1299,7 +1310,7 @@ namespace Sitrep.Core
                     {
                         return;
                     }
-                    Deliver(node, topic, subscriber, fireAt, sampleDelay, sampleInstant: owedScene, asEpoch: asEpoch);
+                    Deliver(node, topic, subscriber, fireAt, sampleDelay, sampleInstant: owedScene);
                 }, node, topic);
             }
         }
@@ -1372,8 +1383,7 @@ namespace Sitrep.Core
             double fireUt,
             double? stampedDelaySeconds,
             bool isCatchUp = false,
-            double? sampleInstant = null,
-            int? asEpoch = null)
+            double? sampleInstant = null)
         {
             var archive = ArchiveFor(node);
             var sample = stampedDelaySeconds != null
@@ -1397,10 +1407,7 @@ namespace Sitrep.Core
             {
                 return;
             }
-            var served = asEpoch == null
-                ? sample.Value
-                : new ArchiveSample(sample.Value.Value, sample.Value.ValidAt, asEpoch.Value, sample.Value.Stamp, sample.Value.SampleId);
-            subscriber.OnData(StreamDataFor(node, topic, subscriber, served, fireUt, isCatchUp));
+            subscriber.OnData(StreamDataFor(node, topic, subscriber, sample.Value, fireUt, isCatchUp));
         }
 
         /// <summary>
@@ -1550,7 +1557,13 @@ namespace Sitrep.Core
             {
                 Topic = topic,
                 Payload = sample.Value,
-                Meta = MakeMeta(node, vantage, sample.ValidAt, deliveredAt, sample.Epoch, staleness, gapSinceUt, QualityOf(sample.Value), sample.SampleId),
+                /*
+                 * The epoch is the timeline now current, never the one the sample was
+                 * recorded in. A reset drops everything after the instant gone back
+                 * to, so whatever the archive still holds is true on the new timeline,
+                 * and a client refuses a reading stamped with an older one.
+                 */
+                Meta = MakeMeta(node, vantage, sample.ValidAt, deliveredAt, _epoch, staleness, gapSinceUt, QualityOf(sample.Value), sample.SampleId),
             };
         }
 
@@ -2056,8 +2069,7 @@ namespace Sitrep.Core
                         }
                         if (held != null)
                         {
-                            var current = new ArchiveSample(held.Value.Value, held.Value.ValidAt, _epoch, held.Value.Stamp, held.Value.SampleId);
-                            subscriber.OnData(StreamDataFor(node, topic, subscriber, current, now, isCatchUp: false));
+                            subscriber.OnData(StreamDataFor(node, topic, subscriber, held.Value, now, isCatchUp: false));
                         }
                         ScheduleInFlight(node, topic, subs, subscriber, archived, _network.DelayTo(subscriber.Vantage, node), now, _epoch, _lastResetUt);
                     }
