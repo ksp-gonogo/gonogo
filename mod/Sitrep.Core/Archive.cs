@@ -120,6 +120,15 @@ namespace Sitrep.Core
          */
         private readonly Dictionary<string, double> _wholeFrom = new Dictionary<string, double>();
 
+        /*
+         * topic -> the instant a reset took it back to, where that is before its
+         * record was whole and nothing has been recorded since. The next sample at
+         * or after that instant starts a record that is whole from its own instant.
+         * An older instant archived again for another vantage does not: it fills
+         * none of the gap.
+         */
+        private readonly Dictionary<string, double> _wholeFromNextRecord = new Dictionary<string, double>();
+
         // topic -> the newest instant whose run of samples sharing it a prune has already settled.
         private readonly Dictionary<string, double> _settledThrough = new Dictionary<string, double>();
 
@@ -141,6 +150,7 @@ namespace Sitrep.Core
         {
             _samplesByTopic.Remove(topic);
             _wholeFrom.Remove(topic);
+            _wholeFromNextRecord.Remove(topic);
             _settledThrough.Remove(topic);
             _cursors.Remove(topic);
             _readSincePrune.RemoveWhere(read => read.Topic == topic);
@@ -247,6 +257,14 @@ namespace Sitrep.Core
             }
 
             var sample = new Sample { Value = value, ValidAt = validAtUt, Epoch = epoch, Stamp = stamp, Id = sampleId ?? ClaimSampleId() };
+            if (_wholeFromNextRecord.TryGetValue(topic, out var resetTo) && validAtUt >= resetTo)
+            {
+                _wholeFromNextRecord.Remove(topic);
+                if (_wholeFrom.TryGetValue(topic, out var wholeFrom) && validAtUt < wholeFrom)
+                {
+                    _wholeFrom[topic] = validAtUt;
+                }
+            }
 
             // Common case: appended in ascending order already.
             if (list.Count == 0 || validAtUt >= list[list.Count - 1].ValidAt)
@@ -789,6 +807,10 @@ namespace Sitrep.Core
             foreach (var entry in _samplesByTopic)
             {
                 entry.Value.RemoveAll(s => s.ValidAt > ut);
+                if (_wholeFrom.TryGetValue(entry.Key, out var wholeFrom) && ut < wholeFrom)
+                {
+                    _wholeFromNextRecord[entry.Key] = ut;
+                }
             }
 
             _cursors.Clear();

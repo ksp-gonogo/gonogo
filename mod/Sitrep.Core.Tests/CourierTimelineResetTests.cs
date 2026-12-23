@@ -374,6 +374,51 @@ namespace Sitrep.Core.Tests
             Assert.Equal(courier.CurrentEpoch, first.Meta.TimelineEpoch);
         }
 
+        /// <summary>
+        /// A reset to before the history still held leaves nothing true to send. What
+        /// the new timeline then records is whole, so a second reset to an instant on
+        /// it serves what was current there, though that instant is still earlier
+        /// than where the first timeline's kept history began.
+        /// </summary>
+        [Fact]
+        public void ASecondResetOntoTheNewTimelineServesWhatItRecordedAfterAResetIntoDroppedHistory()
+        {
+            var clock = new ManualClock();
+            var network = new StubNetwork();
+            var courier = new Courier(clock, network);
+
+            var delivered = new List<StreamData>();
+            courier.SubscribeStream("system", "vessel.flight", "KSC", data => delivered.Add(data));
+            for (var ut = 0; ut <= 300; ut++)
+            {
+                clock.AdvanceTo(ut);
+                courier.Record("system", "vessel.flight", "first timeline at " + ut, ut);
+            }
+            delivered.Clear();
+
+            courier.ResetTimeline(50);
+            courier.ReissueRetainedAfterReset();
+            Assert.Empty(delivered);
+
+            foreach (var ut in new[] { 60, 70, 80 })
+            {
+                clock.AdvanceTo(ut);
+                courier.Record("system", "vessel.flight", "second timeline at " + ut, ut);
+            }
+            delivered.Clear();
+
+            courier.ResetTimeline(75);
+            courier.ReissueRetainedAfterReset();
+
+            var served = Assert.Single(delivered);
+            Assert.Equal("second timeline at 70", served.Payload);
+            Assert.Equal(courier.CurrentEpoch, served.Meta.TimelineEpoch);
+
+            var late = new List<StreamData>();
+            courier.SubscribeStream("system", "vessel.flight", "KSC", data => late.Add(data));
+            Assert.Equal("second timeline at 70", Assert.Single(late).Payload);
+        }
+
         /// <summary>The wire order of a real quickload: the loaded world's first reading is recorded before the re-serve and is itself a delay away.</summary>
         [Fact]
         public void WithADelayAboveZeroTheLoadedWorldsFirstReadingInFlightDoesNotStopWhatWasHeardAtTheSaveBeingServed()
