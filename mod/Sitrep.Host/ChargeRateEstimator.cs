@@ -18,6 +18,11 @@ namespace Sitrep.Host
     /// window holding such a sample has no rate: the answer is null, never zero. A change of
     /// vessel, of capacity (staging, docking) or of direction of time (a revert) starts the window
     /// again, since the amount then jumps for reasons that are not flow.</para>
+    ///
+    /// <para>So does a source starting or stopping. A burn a few seconds long charges through the
+    /// engine's alternator, and a window that kept it would report the batteries filling after the
+    /// craft had gone back to draining them. The sample the change is seen on reads the change since
+    /// the one before it, which is then dropped.</para>
     /// </summary>
     public sealed class ChargeRateEstimator
     {
@@ -31,14 +36,31 @@ namespace Sitrep.Host
         private readonly List<bool> _pegged = new List<bool>();
         private string? _subject;
         private double _max;
+        private bool? _sourceRunning;
 
-        /// <summary>Records one sample and returns the rate in units per second, positive while charging, or null while it cannot be known.</summary>
-        public double? Observe(string subject, double ut, double amount, double max)
+        /// <summary>
+        /// Records one sample and returns the rate in units per second, positive while charging, or null while it cannot be known.
+        /// <paramref name="sourceRunning"/> says whether any part is adding charge, null where the sample cannot say.
+        /// </summary>
+        public double? Observe(string subject, double ut, double amount, double max, bool? sourceRunning = null)
         {
             var continuous = subject == _subject
                 && Math.Abs(max - _max) <= Math.Abs(_max) * 1e-9
                 && (_ut.Count == 0 || ut > _ut[_ut.Count - 1]);
-            if (!continuous)
+            var sourceChanged = continuous
+                && sourceRunning != null && _sourceRunning != null && sourceRunning != _sourceRunning;
+            _sourceRunning = sourceRunning ?? (subject == _subject ? _sourceRunning : null);
+            var previous = _ut.Count - 1;
+            var previousUt = 0.0;
+            var previousAmount = 0.0;
+            var previousUsable = sourceChanged && previous >= 0 && !_pegged[previous];
+            if (previousUsable)
+            {
+                previousUt = _ut[previous];
+                previousAmount = _amount[previous];
+            }
+
+            if (!continuous || sourceChanged)
             {
                 _ut.Clear();
                 _amount.Clear();
@@ -66,6 +88,11 @@ namespace Sitrep.Host
                 _ut.RemoveAt(0);
                 _amount.RemoveAt(0);
                 _pegged.RemoveAt(0);
+            }
+
+            if (previousUsable && !_pegged[_pegged.Count - 1])
+            {
+                return (amount - previousAmount) / (ut - previousUt);
             }
 
             if (_ut.Count < 2 || _pegged.Contains(true))

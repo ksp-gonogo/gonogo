@@ -8848,7 +8848,8 @@ namespace Gonogo.KSP
                 && ec["current"] is double current
                 && ec["max"] is double max)
             {
-                rate = _chargeRate.Observe(vessel.id.ToString(), ut, current, max);
+                vesselEntry.TryGetValue("topology", out var topology);
+                rate = _chargeRate.Observe(vessel.id.ToString(), ut, current, max, PartsViewProvider.ChargeSourceRunning(topology));
             }
             else
             {

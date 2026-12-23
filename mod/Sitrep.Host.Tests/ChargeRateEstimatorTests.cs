@@ -118,5 +118,63 @@ namespace Sitrep.Host.Tests
 
             Assert.Equal(-1.5, rate!.Value, 1);
         }
+
+        [Fact]
+        public void a_source_that_has_stopped_leaves_no_gain_of_its_own_in_the_rate()
+        {
+            var estimator = new ChargeRateEstimator();
+            var amount = 850.0;
+            double? rate = null;
+            for (var ut = 100; ut <= 112; ut++)
+            {
+                rate = estimator.Observe("v", ut, amount, Max, sourceRunning: false);
+                amount -= 1.31;
+            }
+            /* A short burn, with the engine's alternator charging the batteries. */
+            for (var ut = 113; ut <= 115; ut++)
+            {
+                amount += 13.7;
+                rate = estimator.Observe("v", ut, amount, Max, sourceRunning: true);
+            }
+            for (var ut = 116; ut <= 120; ut++)
+            {
+                amount -= 1.31;
+                rate = estimator.Observe("v", ut, amount, Max, sourceRunning: false);
+            }
+
+            Assert.Equal(-1.31, rate!.Value, 6);
+        }
+
+        [Fact]
+        public void the_sample_a_source_changes_on_reads_the_change_since_the_one_before()
+        {
+            var estimator = new ChargeRateEstimator();
+            estimator.Observe("v", 100, 500, Max, sourceRunning: false);
+            estimator.Observe("v", 101, 499, Max, sourceRunning: false);
+
+            var rate = estimator.Observe("v", 102, 505, Max, sourceRunning: true);
+
+            Assert.Equal(6.0, rate!.Value, 6);
+        }
+
+        [Fact]
+        public void a_sample_a_source_changes_on_beside_a_full_battery_has_no_rate()
+        {
+            var estimator = new ChargeRateEstimator();
+            estimator.Observe("v", 100, Max, Max, sourceRunning: true);
+
+            Assert.Null(estimator.Observe("v", 101, Max - 1, Max, sourceRunning: false));
+        }
+
+        [Fact]
+        public void a_sample_that_cannot_say_whether_a_source_runs_keeps_the_window()
+        {
+            var estimator = new ChargeRateEstimator();
+            estimator.Observe("v", 100, 500, Max, sourceRunning: true);
+
+            var rate = estimator.Observe("v", 101, 501, Max);
+
+            Assert.Equal(1.0, rate!.Value, 6);
+        }
     }
 }

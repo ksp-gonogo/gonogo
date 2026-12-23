@@ -77,14 +77,27 @@ namespace Sitrep.Host
                     : null;
         }
 
+        /// <summary>Whether any part in a snapshot's part list is adding <c>ElectricCharge</c>; null when there is no part list.</summary>
+        public static bool? ChargeSourceRunning(object? topology)
+        {
+            var flows = ReadChargeFlows(topology);
+            return flows.HasValue ? flows.Value.Produced > 0.0 : null;
+        }
+
         /// <summary>What the itemised <c>ElectricCharge</c> rows of <c>vessel.parts</c> add and draw, each as a magnitude; null when the part list is not in the snapshot.</summary>
         private static (double Produced, double Consumed)? ReadChargeFlows(KspSnapshot? snapshot)
         {
-            if (snapshot?.Values == null
-                || !snapshot.Values.TryGetValue("vessel", out var rawVessel)
-                || rawVessel is not IDictionary<string, object?> vessel
-                || !vessel.TryGetValue("topology", out var rawTopology)
-                || rawTopology is not IEnumerable<object?> topology)
+            return snapshot?.Values != null
+                && snapshot.Values.TryGetValue("vessel", out var rawVessel)
+                && rawVessel is IDictionary<string, object?> vessel
+                && vessel.TryGetValue("topology", out var rawTopology)
+                    ? ReadChargeFlows(rawTopology)
+                    : null;
+        }
+
+        private static (double Produced, double Consumed)? ReadChargeFlows(object? rawTopology)
+        {
+            if (rawTopology is not IEnumerable<object?> topology)
             {
                 return null;
             }
