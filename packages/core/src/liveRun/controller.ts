@@ -35,6 +35,7 @@ import {
   type VesselTarget,
   WarpMode,
   wrapTopicPayload,
+  wrapTypePayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import { getPredictionModels } from "@ksp-gonogo/sitrep-sdk/registry";
 import {
@@ -480,6 +481,86 @@ export function startLiveRun(context: LiveRunContext): () => void {
   const pendingList = () => heard.pending?.pending ?? [];
 
   /**
+   * The craft at rest where the run that stands brought it down, which is
+   * what a flight starts from while no reading of the craft has come since.
+   */
+  let rested: Heard | undefined;
+
+  /**
+   * The readings `run` leaves of a craft it brought down: at rest at the place
+   * and time it came down, without the parts its stages dropped on the way,
+   * each part as warm and each tank as full as the run's last sample has it.
+   * Nothing where the craft came down faster than the game says it survives.
+   * A store only a model keeps is not among them, and starts as last read.
+   */
+  const restedAfter = (run: LiveRunFlown): Heard | undefined => {
+    const flown = standing?.made.run;
+    const { orbit, parts, identity, flight } = heard;
+    const down = run.outcome;
+    const state = run.stateAt(run.endUt);
+    if (!flown || !orbit || !parts || !identity || !state) return undefined;
+    if (down?.kind !== "impact") return undefined;
+    if (down.touchdownLimit !== undefined && down.speed > down.touchdownLimit)
+      return undefined;
+    const last = flown.samples
+      .filter((sample) => run.startUt + sample.t <= run.endUt + 1e-6)
+      .at(-1);
+    if (!last) return undefined;
+    const gone = new Set(flown.stages.flatMap((mark) => mark.dropped));
+    return {
+      ...heard,
+      orbitAt: run.endUt,
+      orbit: wrapTopicPayload("vessel.orbit", {
+        ...orbit,
+        referenceBodyIndex: state.referenceBodyIndex,
+        sma: state.sma,
+        ecc: state.ecc,
+        inc: state.inc,
+        lan: state.lan,
+        argPe: state.argPe,
+        meanAnomalyAtEpoch: state.meanAnomalyAtEpoch,
+        epoch: run.endUt,
+        mu: state.mu,
+      } as never),
+      /* The ground under a craft at rest is at the craft's own height. */
+      flight: wrapTopicPayload("vessel.flight", {
+        ...flight,
+        altitudeAsl: state.altitudeAsl,
+        altitudeAslCentreOfMass: state.altitudeAsl,
+        altitudeTerrain: 0,
+        orbitalSpeed: state.orbitalSpeed,
+      } as never),
+      identity: { ...identity, situation: Situation.Landed },
+      parts: {
+        ...parts,
+        parts: parts.parts
+          .filter((part) => !gone.has(part.id))
+          .map((part) => {
+            const heat = last.thermal?.parts[part.id];
+            const held = last.tanks[part.id];
+            return wrapTypePayload("VesselPart", {
+              ...part,
+              ...(heat
+                ? {
+                    currentTemp: heat.temperature,
+                    skinTemp: heat.skinTemperature,
+                  }
+                : {}),
+              resources: Object.fromEntries(
+                Object.entries(part.resources ?? {}).map(([name, kept]) => [
+                  name,
+                  held?.[name] === undefined
+                    ? kept
+                    : { ...kept, amount: held[name] },
+                ]),
+              ),
+            } as never);
+          }),
+      },
+    };
+  };
+
+  /**
    * What the run is flown against, apart from the readings it starts from, as
    * plain data under one name each.
    */
@@ -824,7 +905,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     }
     flightLog.debug("flight started", {
       because,
-      baseUt: heard.orbitAt,
+      baseUt: (rested ?? heard).orbitAt,
       inAir,
       ...(changed ? { changed: changed.slice(0, CHANGES_LOGGED) } : {}),
       ...(ended === undefined ? {} : { ended }),
@@ -857,7 +938,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
   };
 
   const flight = async () => {
-    const { orbit, orbitAt, parts, model, structure, identity, bodies } = heard;
+    const from = rested ?? heard;
+    const { orbit, orbitAt, parts, model, structure, identity, bodies } = from;
     if (
       !orbit ||
       orbitAt === undefined ||
@@ -892,12 +974,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
         identity,
         bodies,
         pending: pendingList(),
-        ...(heard.flight ? { flight: heard.flight } : {}),
-        ...(heard.control ? { control: heard.control } : {}),
-        ...(heard.attitude ? { attitude: heard.attitude } : {}),
-        ...(heard.stages ? { stages: heard.stages } : {}),
-        ...(heard.target ? { target: heard.target } : {}),
-        ...(heard.targetAt !== undefined ? { targetAt: heard.targetAt } : {}),
+        ...(from.flight ? { flight: from.flight } : {}),
+        ...(from.control ? { control: from.control } : {}),
+        ...(from.attitude ? { attitude: from.attitude } : {}),
+        ...(from.stages ? { stages: from.stages } : {}),
+        ...(from.target ? { target: from.target } : {}),
+        ...(from.targetAt !== undefined ? { targetAt: from.targetAt } : {}),
       },
       /* Readings further apart than a run's own span, as under time warp, are met by a run that reaches past the next two: the next reading is the first the run can be compared at, and a run flown from it lands before the one after. */
       orbitEvery === undefined ? {} : { reaching: base + 2 * orbitEvery },
@@ -1964,15 +2046,23 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * The flight starts from the last readings of the craft, which all stopped
    * together, and one run is flown from them: a second would be the same run.
    * Readings of the craft that go on past the orbit's are the game coming
-   * back from elsewhere, and the orbit's reading is waited for.
+   * back from elsewhere, and the orbit's reading is waited for. A craft the
+   * run brought down is flown once more, at rest from where it came down.
    */
   const heardWithoutCraft = (at: number) => {
     const orbitAt = heard.orbitAt;
-    if (inAir > 0 || !current || current.terminal === true) return;
+    if (inAir > 0 || !current) return;
     if (orbitAt === undefined || orbitEvery === undefined) return;
     if (at - orbitAt <= 2 * orbitEvery) return;
     if (craftNewest - orbitAt > orbitEvery) return;
-    if (lastBase !== undefined && orbitAt <= lastBase) return;
+    if (current.terminal === true) {
+      if (rested || at <= current.endUt) return;
+      rested = restedAfter(current);
+      if (rested) void fly("no reading since the craft came down");
+      return;
+    }
+    const base = rested?.orbitAt ?? orbitAt;
+    if (lastBase !== undefined && base <= lastBase) return;
     if (at > current.endUt) void fly("no reading before the run's end");
     else nearsEnd(current, at);
   };
@@ -2097,6 +2187,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     lastBase = undefined;
     newest = orbitAt ?? Number.NEGATIVE_INFINITY;
     craftNewest = newest;
+    rested = undefined;
     waiting = false;
     waitingFor = undefined;
     /* What the run taken away had missed by says nothing of the run flown from the earlier moment. */
@@ -2201,6 +2292,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
           ? undefined
           : wrapTopicPayload(topic as never, payload as never);
       models.heard(topic, (heard as Record<string, unknown>)[field], validAt);
+      if (!GROUND_FIELDS.has(field)) rested = undefined;
       const later = validAt !== undefined && validAt > newest;
       if (validAt !== undefined && later) newest = validAt;
       if (
@@ -2529,7 +2621,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
   });
   const unwatchElsewhere = context.watchReadElsewhere?.(flyOwed);
 
-  const unlistenPast = onLiveRunAskedPast(() => {
+  const unlistenPast = onLiveRunAskedPast((ut) => {
+    if (current?.terminal === true) heardWithoutCraft(ut);
     if (current && !current.terminal && current.notKnown === undefined)
       want("a reading past the run's end");
   });
