@@ -409,7 +409,7 @@ namespace Sitrep.Host.Comms
         }
 
         /// <summary>A craft that was holding its course above every atmosphere, or standing on the ground, when last known: its place can be carried forward.</summary>
-        private static bool Reckonable(CraftState known) =>
+        internal static bool Reckonable(CraftState known) =>
             known.Settled && (known.Surface != null || (known.Orbit != null && known.Capability?.AirspeedMs == null));
     }
 }

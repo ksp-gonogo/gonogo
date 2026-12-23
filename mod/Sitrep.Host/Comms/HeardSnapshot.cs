@@ -141,9 +141,16 @@ namespace Sitrep.Host.Comms
     /// </summary>
     public sealed class HeardSnapshot
     {
-        public HeardSnapshot(IReadOnlyList<HeardAtCentre> centres) => Centres = centres;
+        public HeardSnapshot(IReadOnlyList<HeardAtCentre> centres, IReadOnlyDictionary<string, uint>? persistentIds = null)
+        {
+            Centres = centres;
+            PersistentIds = persistentIds ?? new Dictionary<string, uint>();
+        }
 
         public IReadOnlyList<HeardAtCentre> Centres { get; }
+
+        /// <summary>The <c>persistentId</c> of each craft a centre knows of, by node id, where the game gave one.</summary>
+        public IReadOnlyDictionary<string, uint> PersistentIds { get; }
     }
 
     /// <summary>
@@ -259,6 +266,15 @@ namespace Sitrep.Host.Comms
             if (pool.Values.Count > 0)
             {
                 root["shared"] = pool.Values;
+            }
+            if (snapshot.PersistentIds.Count > 0)
+            {
+                var ids = new Dictionary<string, object?>(StringComparer.Ordinal);
+                foreach (var id in snapshot.PersistentIds)
+                {
+                    ids[id.Key] = (double)id.Value;
+                }
+                root["persistentIds"] = ids;
             }
             var sb = new StringBuilder();
             JsonWriter.AppendValue(sb, root);
@@ -396,7 +412,18 @@ namespace Sitrep.Host.Comms
                     }
                     centres.Add(new HeardAtCentre((string)centre["centre"]!, states, links, radios, sightings, reaches, reports, forecasts, verdicts, dismissed));
                 }
-                return new HeardSnapshot(centres);
+                var persistentIds = new Dictionary<string, uint>(StringComparer.Ordinal);
+                if (Get(root, "persistentIds") is Dictionary<string, object?> savedIds)
+                {
+                    foreach (var id in savedIds)
+                    {
+                        if (id.Value is double persistentId)
+                        {
+                            persistentIds[id.Key] = (uint)persistentId;
+                        }
+                    }
+                }
+                return new HeardSnapshot(centres, persistentIds);
             }
             catch (Exception)
             {

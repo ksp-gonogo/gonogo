@@ -316,11 +316,14 @@ namespace Gonogo.KSP
 
             var nodes = new List<ContactGameNode>();
             var listed = new HashSet<string>(System.StringComparer.Ordinal);
+            var persistentIds = new Dictionary<string, uint>(System.StringComparer.Ordinal);
             foreach (var vessel in vessels)
             {
                 if (vessel != null)
                 {
-                    listed.Add(vessel.id.ToString());
+                    var guid = vessel.id.ToString();
+                    listed.Add(guid);
+                    persistentIds[guid] = vessel.persistentId;
                 }
                 var comm = vessel != null && vessel.connection != null ? vessel.connection.Comm : null;
                 if (comm == null || !Plannable(vessel.vesselType) || vessel.mainBody == null)
@@ -388,6 +391,7 @@ namespace Gonogo.KSP
                 Roster = roster,
                 Sight = stands ? SightOf(vessels, active, roster, SightBodies(bodies)) : null,
                 Vessels = stands ? listed : null,
+                PersistentIds = stands ? persistentIds : null,
                 VesselsUnread = !stands,
                 ListStaysUnread = !stands && HighLogic.LoadedScene == GameScenes.EDITOR,
                 Ends = TakeEnds(),

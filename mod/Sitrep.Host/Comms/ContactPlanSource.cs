@@ -127,6 +127,9 @@ namespace Sitrep.Host.Comms
         /// </summary>
         public IReadOnlyCollection<string>? Vessels { get; set; }
 
+        /// <summary>The <c>persistentId</c> of each vessel in <see cref="Vessels"/>, by bare guid, or null where the game gave none. A craft relaunched from the same file is given the same one.</summary>
+        public IReadOnlyDictionary<string, uint>? PersistentIds { get; set; }
+
         /// <summary>
         /// How each vessel the game has said is leaving left it, by bare guid,
         /// as the game reported it since the last look: destroyed or recovered.
@@ -396,6 +399,9 @@ namespace Sitrep.Host.Comms
 
             /// <summary>Every vessel the game lists, by bare guid, or null where the game cannot say.</summary>
             public IReadOnlyCollection<string>? VesselsInGame { get; set; }
+
+            /// <summary>See <see cref="ContactGameLook.PersistentIds"/>.</summary>
+            public IReadOnlyDictionary<string, uint>? PersistentIds { get; set; }
 
             /// <summary>Whether the game's vessel list could not be read on this look: see <see cref="ContactGameLook.VesselsUnread"/>.</summary>
             public bool VesselsUnread { get; set; }
@@ -858,6 +864,7 @@ namespace Sitrep.Host.Comms
             {
                 PathStrength = CommsElection.PathStrength(_host.Kernel),
                 VesselsInGame = look.Vessels,
+                PersistentIds = look.PersistentIds,
             };
         }
 
@@ -1142,6 +1149,7 @@ namespace Sitrep.Host.Comms
             {
                 // No look this tick, but word has arrived since the last one.
                 CourierSteps.Mark("knowledge refresh");
+                ForgetVanished();
                 Knowledge.Refresh(_listeningAtLook, _hearing);
                 return;
             }
@@ -1150,8 +1158,13 @@ namespace Sitrep.Host.Comms
                 return;
             }
             var reset = _timelineReset;
-            var previousUt = _lastLookedUt;
-            _lastLookedUt = looked.Ut;
+            /* Not moved by a look that read no craft: a loading scene already stands at the
+               save's clock, and would hide from the reset below that the clock went back. */
+            var previousUt = _lastReadUt;
+            if (!looked.VesselsUnread || reset)
+            {
+                _lastReadUt = looked.Ut;
+            }
             if (looked.VesselsUnread && !reset && !_unreadSinceReset)
             {
                 /*
@@ -1188,10 +1201,7 @@ namespace Sitrep.Host.Comms
                 {
                     _hearing.Restore(StillKnown(knownBefore, carried));
                 }
-                if (looked.VesselsInGame != null && !looked.VesselsUnread)
-                {
-                    _hearing.ForgetCraftOfAbandonedTimeline(looked.VesselsInGame, carried);
-                }
+                _abandoned = new Restore(carried);
                 _heardNowNews = -1;
                 _plansBeforeReset = new Dictionary<string, ContactPlan>(_plans, StringComparer.Ordinal);
                 _plans.Clear();
@@ -1243,6 +1253,12 @@ namespace Sitrep.Host.Comms
                 return;
             }
             _unreadSinceReset = false;
+            // Owed from the reset until a look can say which craft the loaded game has.
+            if (_abandoned != null && looked.VesselsInGame != null)
+            {
+                _hearing.ForgetCraftOfAbandonedTimeline(looked.VesselsInGame, _abandoned.Heard);
+                _abandoned = null;
+            }
 
             CourierSteps.Mark("record");
             CraftStateRecorder.Record(looked.Craft, _craftHost);
@@ -1250,10 +1266,15 @@ namespace Sitrep.Host.Comms
             SayRadio(looked);
             CourierSteps.Mark("listen");
             _hearing.Listen(listening, looked.Craft.Known);
-            if (looked.VesselsInGame != null && _hearing.ForgetGone(looked.VesselsInGame) > 0)
+            if (looked.VesselsInGame != null)
             {
-                // What is kept for the next save no longer holds them.
-                _heardNowNews = -1;
+                _hearing.NoteGame(looked.VesselsInGame, looked.PersistentIds);
+                if (_hearing.ForgetGone(looked.VesselsInGame) > 0)
+                {
+                    // What is kept for the next save no longer holds them.
+                    _heardNowNews = -1;
+                }
+                ForgetVanished();
             }
             CourierSteps.Mark("ground centres");
             NoteGroundCentres(looked);
@@ -1489,7 +1510,19 @@ namespace Sitrep.Host.Comms
         /// </summary>
         private bool _unreadSinceReset;
 
-        private double _lastLookedUt = double.NegativeInfinity;
+        /// <summary>The instant of the last look that read the craft, or of the last reset.</summary>
+        private double _lastReadUt = double.NegativeInfinity;
+
+        /// <summary>What the last load carried, while the craft only the abandoned timeline had are still to be forgotten; null otherwise.</summary>
+        private Restore? _abandoned;
+
+        private void ForgetVanished()
+        {
+            if (_hearing!.ForgetVanished() > 0)
+            {
+                _heardNowNews = -1;
+            }
+        }
 
         /// <summary>
         /// Courier thread: finishes a load into a scene whose vessel list cannot

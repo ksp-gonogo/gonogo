@@ -226,6 +226,12 @@ namespace Sitrep.Host.IntegrationTests
                 new CommsPath { Hops = new List<CommsHop>(route) },
                 "").OneWaySeconds!.Value;
 
+        /// <summary>What the relay could do to leave its orbit, as each look reads it. One with an airspeed is in the air, so its place cannot be carried forward.</summary>
+        public CraftCapability? RelayCapability { get; set; }
+
+        /// <summary>The id the game gives each craft that a relaunch of the same craft file is given again, by bare guid.</summary>
+        public Dictionary<string, uint> PersistentIds { get; } = new Dictionary<string, uint>();
+
         public bool RelayExists
         {
             get
@@ -536,6 +542,7 @@ namespace Sitrep.Host.IntegrationTests
                 if (_relayExists)
                 {
                     var relay = ContactGameNode.OrbitingCraft(Relay, Kerbin, _relayOrbit, Antenna(Relay), "Relay");
+                    relay.Capability = RelayCapability;
                     if (RelayIsCentre)
                     {
                         relay.Centre = RelayCentre;
@@ -562,7 +569,7 @@ namespace Sitrep.Host.IntegrationTests
             }
             return new ContactGameLook(nodes, Bodies, Kerbin, (_, index) => index == Kerbin ? KerbinRadius : 0.0)
             {
-                Radio = Radio, Roster = roster, Sight = Sight(), GoneSight = GoneSight(), Vessels = vessels, Ends = TakeEnds(), EndCrews = TakeEndCrews(),
+                Radio = Radio, Roster = roster, Sight = Sight(), GoneSight = GoneSight(), Vessels = vessels, PersistentIds = new Dictionary<string, uint>(PersistentIds), Ends = TakeEnds(), EndCrews = TakeEndCrews(),
             };
         }
 

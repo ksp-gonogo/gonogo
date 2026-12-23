@@ -73,6 +73,12 @@ namespace Sitrep.Host.Comms
         private readonly Dictionary<string, Ear> _away = new Dictionary<string, Ear>(StringComparer.Ordinal);
         private readonly HashSet<string> _craft = new HashSet<string>(StringComparer.Ordinal);
 
+        /// <summary>The node ids of the craft the game listed at the last look that read them, or null when none has since the last reset.</summary>
+        private HashSet<string>? _inGame;
+
+        /// <summary>The <c>persistentId</c> of each craft the game has listed or a save has carried, by node id.</summary>
+        private readonly Dictionary<string, uint> _persistentIds = new Dictionary<string, uint>(StringComparer.Ordinal);
+
         /// <param name="host">Where each craft's states are heard.</param>
         /// <param name="onHeard">Told the centre and the craft each time news of that craft reaches that centre.</param>
         public CentreHearing(ICraftStateHost host, Action<string, string>? onHeard = null)
@@ -245,12 +251,11 @@ namespace Sitrep.Host.Comms
             _ears.TryGetValue(centre, out var ear) && ear.Reach.TryGetValue(nodeId, out var reach) ? reach : null;
 
         /// <summary>What <paramref name="centre"/> knows of its contact with the craft, or null when nothing about it has reached the centre.</summary>
-        public CentreContact? ContactAt(string centre, string nodeId)
+        public CentreContact? ContactAt(string centre, string nodeId) =>
+            _ears.TryGetValue(centre, out var ear) ? ContactOf(centre, ear, nodeId) : null;
+
+        private static CentreContact? ContactOf(string centre, Ear ear, string nodeId)
         {
-            if (!_ears.TryGetValue(centre, out var ear))
-            {
-                return null;
-            }
             ear.Known.TryGetValue(nodeId, out var known);
             ear.Heard.TryGetValue(nodeId, out var heard);
             ear.Reach.TryGetValue(nodeId, out var reach);
@@ -463,7 +468,18 @@ namespace Sitrep.Host.Comms
                     new List<HomeVerdict>(ear.Value.Verdicts.Values),
                     new List<string>(ear.Value.Dismissed)));
             }
-            return new HeardSnapshot(centres);
+            var ids = new Dictionary<string, uint>(StringComparer.Ordinal);
+            foreach (var ear in all)
+            {
+                foreach (var id in ear.Value.Known.Keys)
+                {
+                    if (_persistentIds.TryGetValue(id, out var persistentId))
+                    {
+                        ids[id] = persistentId;
+                    }
+                }
+            }
+            return new HeardSnapshot(centres, ids);
         }
 
         /// <summary>
@@ -476,6 +492,10 @@ namespace Sitrep.Host.Comms
         /// </summary>
         public void Restore(HeardSnapshot snapshot)
         {
+            foreach (var id in snapshot.PersistentIds)
+            {
+                _persistentIds[id.Key] = id.Value;
+            }
             foreach (var centre in snapshot.Centres)
             {
                 if (!_ears.TryGetValue(centre.Centre, out var ear) && !_away.TryGetValue(centre.Centre, out ear))
@@ -537,6 +557,7 @@ namespace Sitrep.Host.Comms
             }
             _away.Clear();
             _craft.Clear();
+            _inGame = null;
         }
 
         /// <summary>
@@ -608,19 +629,115 @@ namespace Sitrep.Host.Comms
                 }
                 foreach (var id in gone)
                 {
-                    ear.Heard.Remove(id);
-                    ear.Seen.Remove(id);
-                    ear.Known.Remove(id);
-                    ear.Link.Remove(id);
-                    ear.Radio.Remove(id);
-                    ear.Reach.Remove(id);
-                    ear.Forecasts.Remove(id);
-                    ear.Verdicts.Remove(id);
-                    ear.News++;
+                    Drop(ear, id);
                     dropped++;
                 }
             }
             return dropped;
+        }
+
+        /// <summary>Takes in the craft the game lists now, which <see cref="ForgetVanished"/> judges records against.</summary>
+        /// <param name="vesselsInGame">Every vessel the game lists, by bare guid, read from a list that stands.</param>
+        /// <param name="persistentIds">The <c>persistentId</c> of each, by bare guid, or null where the game gave none.</param>
+        public void NoteGame(IReadOnlyCollection<string> vesselsInGame, IReadOnlyDictionary<string, uint>? persistentIds)
+        {
+            _inGame = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var id in vesselsInGame)
+            {
+                _inGame.Add(CraftStateRecorder.VesselPrefix + id);
+            }
+            if (persistentIds != null)
+            {
+                foreach (var id in persistentIds)
+                {
+                    _persistentIds[CraftStateRecorder.VesselPrefix + id.Key] = id.Value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Drops, at every centre, each record of a craft the game no longer has
+        /// that would otherwise stay for good: one the centre has heard from and
+        /// now holds, with no link to it and no course to carry it forward on,
+        /// and one whose persistent id belongs to a craft in the game that the
+        /// centre also knows of. A centre modelling a craft on its course keeps it until
+        /// word of its end arrives. A craft the centre knows has ended is kept,
+        /// for its catalog.
+        /// </summary>
+        /// <returns>How many records were dropped.</returns>
+        public int ForgetVanished()
+        {
+            if (_inGame == null)
+            {
+                return 0;
+            }
+            var dropped = 0;
+            foreach (var pair in AllCentres())
+            {
+                var ear = pair.Value;
+                var taken = new HashSet<uint>();
+                foreach (var id in ear.Known.Keys)
+                {
+                    if (_inGame.Contains(id) && _persistentIds.TryGetValue(id, out var persistentId))
+                    {
+                        taken.Add(persistentId);
+                    }
+                }
+                List<string>? gone = null;
+                foreach (var entry in ear.Known)
+                {
+                    var id = entry.Key;
+                    var known = entry.Value;
+                    if (!known.Exists || _inGame.Contains(id) || !id.StartsWith(CraftStateRecorder.VesselPrefix, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+                    var replaced = _persistentIds.TryGetValue(id, out var persistentId) && taken.Contains(persistentId);
+                    // One known only by sight goes when the sight of its going arrives.
+                    var held = ear.Heard.ContainsKey(id)
+                        && !CraftKnowledgeBoard.Reckonable(known)
+                        && ContactOf(pair.Key, ear, id)?.State != CentreContactState.InContact;
+                    if (replaced || held)
+                    {
+                        (gone ??= new List<string>()).Add(id);
+                    }
+                }
+                if (gone == null)
+                {
+                    continue;
+                }
+                foreach (var id in gone)
+                {
+                    Drop(ear, id);
+                    dropped++;
+                }
+            }
+            return dropped;
+        }
+
+        private static void Drop(Ear ear, string id)
+        {
+            ear.Heard.Remove(id);
+            ear.Seen.Remove(id);
+            ear.Known.Remove(id);
+            ear.Link.Remove(id);
+            ear.Radio.Remove(id);
+            ear.Reach.Remove(id);
+            ear.Forecasts.Remove(id);
+            ear.Verdicts.Remove(id);
+            ear.News++;
+        }
+
+        private IEnumerable<KeyValuePair<string, Ear>> AllCentres()
+        {
+            foreach (var ear in _ears)
+            {
+                yield return ear;
+            }
+            foreach (var ear in _away)
+            {
+                yield return ear;
+            }
         }
 
         private IEnumerable<Ear> AllEars()
