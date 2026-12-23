@@ -551,7 +551,8 @@ export class TelemetryClient {
    * topic's latest value: a late `comms.delay` taken as current would pull the
    * view clock back and freeze every delayed readout. A new epoch or a new
    * vantage starts the topic afresh, since either legitimately moves which
-   * instant is the newest this screen may know.
+   * instant is the newest this screen may know. Emptied when the game restarts,
+   * because the new run's epochs count from zero and would all read as older.
    */
   private readonly newestRaw = new Map<
     string,
@@ -2470,6 +2471,7 @@ export class TelemetryClient {
     this.inferredRewinds = 0;
     this.newestReset = undefined;
     this.newestDelivered = undefined;
+    this.newestRaw.clear();
     this.notifyTimeline();
   }
 

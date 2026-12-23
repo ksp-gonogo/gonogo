@@ -165,3 +165,97 @@ describe("a command names the vessel the game says is active", () => {
     expect(transport.commands[0]).toMatchObject({ seenVesselId: "aaaa" });
   });
 });
+
+describe("a command sent after the game has restarted under an open screen", () => {
+  function hello(transport: RecordingTransport, bootId: string, epoch: number) {
+    transport.deliver({
+      type: "hello",
+      bootId,
+      timelineEpoch: epoch,
+      contractMajor: 1,
+      contractMinor: 0,
+    });
+  }
+
+  function deliver(
+    transport: RecordingTransport,
+    topic: string,
+    payload: unknown,
+    timelineEpoch: number,
+    validAt: number,
+  ) {
+    transport.deliver({
+      type: "stream-data",
+      topic,
+      payload,
+      meta: makeMeta({ timelineEpoch, validAt }),
+    } as ServerMessage);
+  }
+
+  /** The old game ends on timeline 5 with its craft withdrawn, and the new one counts from zero. */
+  function restarted() {
+    const { transport, client } = setup();
+    client.subscribe("vessel.identity", () => {});
+    hello(transport, "first", 4);
+    deliver(transport, "vessel.identity", { vesselId: "aaaa" }, 4, 900);
+    deliver(transport, "vessel.identity", null, 5, 800);
+    hello(transport, "second", 0);
+    return { transport, client };
+  }
+
+  it("carries the new game's craft, whose timeline number is lower than the old game's", () => {
+    const { transport, client } = restarted();
+
+    deliver(transport, "vessel.identity", { vesselId: "bbbb" }, 4, 100);
+    send(client);
+
+    expect(transport.commands[0]).toMatchObject({ seenVesselId: "bbbb" });
+  });
+
+  it("names no real vessel while the new game is itself between two craft", () => {
+    const { transport, client } = restarted();
+
+    deliver(transport, "vessel.identity", { vesselId: "bbbb" }, 1, 100);
+    deliver(transport, "vessel.identity", null, 1, 110);
+    send(client);
+
+    expect(transport.commands[0]).toMatchObject({ seenVesselId: "unknown" });
+  });
+
+  it("keeps stating the last craft it was told of until the new game names one, so the order is still checked", () => {
+    const { transport, client } = setup();
+    client.subscribe("vessel.identity", () => {});
+    hello(transport, "first", 4);
+    deliver(transport, "vessel.identity", { vesselId: "aaaa" }, 4, 900);
+
+    hello(transport, "second", 0);
+    send(client);
+
+    expect(transport.commands[0]).toMatchObject({ seenVesselId: "aaaa" });
+  });
+
+  it("still hands subscribers the new game's readings", () => {
+    const { transport, client } = setup();
+    const read: unknown[] = [];
+    client.subscribe("alarm.scet.fired", (payload) => read.push(payload));
+    hello(transport, "first", 5);
+    deliver(transport, "alarm.scet.fired", { id: "old" }, 5, 900);
+    hello(transport, "second", 0);
+
+    deliver(transport, "alarm.scet.fired", { id: "new" }, 1, 100);
+
+    expect(read).toEqual([{ id: "old" }, { id: "new" }]);
+  });
+
+  it("keeps what it holds when the connection comes back to the same game", () => {
+    const { transport, client } = setup();
+    client.subscribe("vessel.identity", () => {});
+    hello(transport, "first", 4);
+    deliver(transport, "vessel.identity", { vesselId: "aaaa" }, 4, 900);
+
+    hello(transport, "first", 4);
+    send(client);
+
+    expect(transport.commands[0]).toMatchObject({ seenVesselId: "aaaa" });
+  });
+});

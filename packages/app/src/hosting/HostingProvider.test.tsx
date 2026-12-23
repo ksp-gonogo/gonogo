@@ -2,7 +2,7 @@ import { memoryStorage } from "@ksp-gonogo/core/test";
 import { LocalStorageStore } from "@ksp-gonogo/data";
 import { getActiveTelemetryClient } from "@ksp-gonogo/sitrep-client";
 import type { ClientMessage } from "@ksp-gonogo/sitrep-sdk";
-import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
+import { makeMeta, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { render } from "@ksp-gonogo/test-utils";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
@@ -152,6 +152,76 @@ describe("the hosting piece's connection", () => {
     });
     expect(displayTransport.sentCommands).toEqual([]);
     bridge.dispose();
+    await act(async () => {});
+  });
+});
+
+describe("the jobs connection when the game restarts under an open page", () => {
+  function run(transport: RecordingTransport, bootId: string, epoch: number) {
+    transport.emitRaw({
+      type: "hello",
+      bootId,
+      timelineEpoch: epoch,
+      contractMajor: 1,
+      contractMinor: 0,
+    });
+  }
+
+  function reading(
+    transport: RecordingTransport,
+    topic: string,
+    payload: unknown,
+    timelineEpoch: number,
+  ) {
+    transport.emitRaw({
+      type: "stream-data",
+      topic,
+      payload,
+      meta: makeMeta({ timelineEpoch }),
+    });
+  }
+
+  it("states the new game's craft on a command, though its timeline number is lower than the old game's", async () => {
+    const { jobsTransport } = await mountHostingScreen();
+    act(() => {
+      run(jobsTransport, "first", 4);
+      reading(jobsTransport, "vessel.identity", { vesselId: "aaaa" }, 4);
+      reading(jobsTransport, "vessel.identity", null, 5);
+      run(jobsTransport, "second", 0);
+      reading(jobsTransport, "vessel.identity", { vesselId: "bbbb" }, 4);
+    });
+
+    act(() =>
+      buildGonogoHost()
+        .getActiveTelemetryClient()
+        ?.dispatch("vessel.control.stage", {}),
+    );
+
+    expect(jobsTransport.sentCommands.map((c) => c.seenVesselId)).toEqual([
+      "bbbb",
+    ]);
+    await act(async () => {});
+  });
+
+  it.each([
+    "alarm.activeList",
+    "alarm.scet.fired",
+  ])("hears %s from the new game", async (topic) => {
+    const { jobsClient, jobsTransport } = await mountHostingScreen();
+    const heard: unknown[] = [];
+    const release = jobsClient.subscribe(topic, (payload) =>
+      heard.push(payload),
+    );
+
+    act(() => {
+      run(jobsTransport, "first", 5);
+      reading(jobsTransport, topic, "old game", 5);
+      run(jobsTransport, "second", 0);
+      reading(jobsTransport, topic, "new game", 1);
+    });
+
+    expect(heard).toEqual(["old game", "new game"]);
+    release();
     await act(async () => {});
   });
 });
