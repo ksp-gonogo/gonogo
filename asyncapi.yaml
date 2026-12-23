@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.25.0
+  version: 52.26.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 104 commands it sends, each with its payload and what it
@@ -14552,6 +14552,18 @@ components:
             - $ref: "#/components/schemas/RosterCommsControlSource"
               x-sitrep-unit: enum
             - type: "null"
+        commsRouteHops:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: count
+          description: |-
+            The number of hops in this vessel's route to a ground station: 1 is a direct
+            link, 2 or more is relayed. It is a count of the path the vessel's signal
+            delay is measured over, as the receiving centre has heard it. Null means no
+            route is known, not "no link": the link is `CatalogEntry.commsConnected`. It
+            is null while the centre knows of no link, in a save with no comms model,
+            and where the game holds no path to a ground station for the vessel.
         orbit:
           description: |-
             This vessel's own orbital elements, the same shape as `BodyEntry.orbit`,

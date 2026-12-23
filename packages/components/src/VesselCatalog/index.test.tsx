@@ -41,6 +41,7 @@ const MIXED = {
       crewCapacity: 6,
       commsConnected: true,
       commsControlSource: RosterCommsControlSource.Full,
+      commsRouteHops: 1,
     },
     {
       vesselId: "v-probe-mun",
@@ -52,6 +53,7 @@ const MIXED = {
       crewCapacity: 0,
       commsConnected: true,
       commsControlSource: RosterCommsControlSource.Partial,
+      commsRouteHops: 2,
     },
     {
       vesselId: "v-lander-duna",
@@ -63,6 +65,7 @@ const MIXED = {
       crewCapacity: 3,
       commsConnected: true,
       commsControlSource: RosterCommsControlSource.Partial,
+      commsRouteHops: 2,
     },
     {
       // A real CommNet "no link home": a confirmed ops fact, not an absence.
@@ -98,6 +101,7 @@ const NON_CRAFT = {
       crewCount: 1,
       crewCapacity: 1,
       commsControlSource: RosterCommsControlSource.Full,
+      commsRouteHops: 1,
     },
     {
       vesselId: "v-eva",
@@ -170,6 +174,7 @@ const ALL_LINKED = {
       crewCount: 6,
       crewCapacity: 6,
       commsControlSource: RosterCommsControlSource.Full,
+      commsRouteHops: 1,
     },
     {
       vesselId: "v-b",
@@ -180,6 +185,7 @@ const ALL_LINKED = {
       crewCount: 0,
       crewCapacity: 0,
       commsControlSource: RosterCommsControlSource.Full,
+      commsRouteHops: 1,
     },
     {
       vesselId: "v-c",
@@ -190,6 +196,7 @@ const ALL_LINKED = {
       crewCount: 3,
       crewCapacity: 4,
       commsControlSource: RosterCommsControlSource.Partial,
+      commsRouteHops: 2,
     },
   ],
 };
@@ -270,7 +277,7 @@ describe("VesselCatalogComponent", () => {
     expect(screen.getByText("NONE")).toBeInTheDocument();
   });
 
-  it("shows a control level the producer could not name as unknown, not as no link", async () => {
+  it("reads a link whose control level the producer could not name as linked, not as no link", async () => {
     const fixture = newFixture();
     renderRoster(fixture);
     act(() => {
@@ -293,8 +300,8 @@ describe("VesselCatalogComponent", () => {
     });
     expect(await screen.findByText("Unnamed Level Probe")).toBeInTheDocument();
     expect(screen.queryByText("NONE")).toBeNull();
-    // The row's link chip, and the coverage meter's absent figure: the only craft is unread.
-    expect(screen.getAllByText(NULL_DISPLAY)).toHaveLength(2);
+    // The link is reported and only its route is not, so the row says linked.
+    expect(screen.getByText("LINKED")).toBeInTheDocument();
   });
 
   it("filters non-craft vessel types out of the roster, keeping real craft and one unclassified contact", async () => {
@@ -435,6 +442,7 @@ describe("VesselCatalogComponent", () => {
         crewCapacity: 0,
         commsConnected: true,
         commsControlSource: RosterCommsControlSource.Full,
+        commsRouteHops: 1,
       },
     ],
   };

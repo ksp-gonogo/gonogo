@@ -88,6 +88,7 @@ function mountScene() {
           crewCount: 2,
           crewCapacity: 3,
           commsControlSource: RosterCommsControlSource.Full,
+          commsRouteHops: 1,
           contact: CatalogContact.Silent,
           crew: CatalogCrew.Unknown,
           orbit: orbit(1_200_000),

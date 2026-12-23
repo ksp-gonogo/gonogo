@@ -555,7 +555,7 @@ namespace Sitrep.Host.Comms
         private const double CoordinateToleranceDegrees = 1e-4;
 
         /// <summary>The roster keys a craft is read again for. Its orbit is read when it moves, and its link is told by its own report.</summary>
-        private static readonly string[] ListedFacts = { "name", "vesselType", "situation", "bodyIndex", "landedAt", "latitude", "longitude", "crewCount", "crewCapacity", "commsControlSource", CraftCameraParts.Fact };
+        private static readonly string[] ListedFacts = { "name", "vesselType", "situation", "bodyIndex", "landedAt", "latitude", "longitude", "crewCount", "crewCapacity", "commsControlSource", CraftRoute.Fact, CraftCameraParts.Fact };
 
         private static bool ListedDifferently(IReadOnlyDictionary<string, object?>? was, IReadOnlyDictionary<string, object?>? now)
         {

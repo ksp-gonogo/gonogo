@@ -169,7 +169,7 @@ namespace Sitrep.Host.Comms
         /// <summary>The roster facts that are whole numbers, which a JSON number does not remember being.</summary>
         private static readonly HashSet<string> WholeNumbers = new HashSet<string>(StringComparer.Ordinal)
         {
-            "vesselType", "situation", "bodyIndex", "crewCount", "crewCapacity", "commsControlSource",
+            "vesselType", "situation", "bodyIndex", "crewCount", "crewCapacity", "commsControlSource", CraftRoute.Fact,
         };
 
         public static string Encode(HeardSnapshot snapshot)

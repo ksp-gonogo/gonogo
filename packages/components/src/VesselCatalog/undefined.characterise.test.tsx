@@ -59,6 +59,7 @@ const ONE_CRAFT = {
       crewCount: 0,
       crewCapacity: 0,
       commsControlSource: RosterCommsControlSource.Full,
+      commsRouteHops: 1,
     },
   ],
 };
@@ -232,6 +233,7 @@ describe("VesselCatalog: the `bodies?.bodies ?? []` absence gate", () => {
             crewCount: 0,
             crewCapacity: 0,
             commsControlSource: RosterCommsControlSource.Full,
+            commsRouteHops: 1,
           },
         ],
       });
@@ -261,6 +263,7 @@ describe("VesselCatalog: partial vessel records", () => {
             situation: 3,
             bodyIndex: 1,
             commsControlSource: RosterCommsControlSource.Full,
+            commsRouteHops: 1,
           },
           {
             // Count read, capacity not: `String(crewCount)` with no "/n".
@@ -271,6 +274,7 @@ describe("VesselCatalog: partial vessel records", () => {
             bodyIndex: 1,
             crewCount: 3,
             commsControlSource: RosterCommsControlSource.Full,
+            commsRouteHops: 1,
           },
           {
             // The `crewCount === 0 && crewCapacity == null` branch: a real zero with an unread capacity renders "0", not a zero over a dash.
@@ -281,6 +285,7 @@ describe("VesselCatalog: partial vessel records", () => {
             bodyIndex: 1,
             crewCount: 0,
             commsControlSource: RosterCommsControlSource.Full,
+            commsRouteHops: 1,
           },
         ],
       });

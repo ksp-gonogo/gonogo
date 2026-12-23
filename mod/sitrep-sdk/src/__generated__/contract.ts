@@ -13321,6 +13321,15 @@ export interface CatalogEntry
 	*/
 	commsControlSource?: RosterCommsControlSource | null;
 	/**
+	* The number of hops in this vessel's route to a ground station: 1 is a direct
+	* link, 2 or more is relayed. It is a count of the path the vessel's signal
+	* delay is measured over, as the receiving centre has heard it. Null means no
+	* route is known, not "no link": the link is `CatalogEntry.commsConnected`. It
+	* is null while the centre knows of no link, in a save with no comms model,
+	* and where the game holds no path to a ground station for the vessel.
+	*/
+	commsRouteHops?: Value<"count"> | null;
+	/**
 	* This vessel's own orbital elements, the same shape as `BodyEntry.orbit`,
 	* about the body at `CatalogEntry.bodyIndex`. This is what positions a roster
 	* vessel: there is no separate position field, so derive its position from

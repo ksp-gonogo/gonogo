@@ -906,6 +906,7 @@ namespace Sitrep.Host.Tests
                             ["crewCapacity"] = 6,
                             ["commsConnected"] = true,
                             ["commsControlSource"] = "Full",
+                            ["commsRouteHops"] = 2,
                         },
                     },
                 },
@@ -921,6 +922,7 @@ namespace Sitrep.Host.Tests
             Assert.Equal(6, entry["crewCapacity"]);
             Assert.Equal(true, entry["commsConnected"]);
             Assert.Equal((int)RosterCommsControlSource.Full, entry["commsControlSource"]);
+            Assert.Equal(2, entry["commsRouteHops"]);
         }
 
         [Fact]
@@ -956,6 +958,7 @@ namespace Sitrep.Host.Tests
             Assert.Null(entry["crewCapacity"]);
             Assert.Null(entry["commsConnected"]);
             Assert.Null(entry["commsControlSource"]);
+            Assert.Null(entry["commsRouteHops"]);
         }
 
         [Theory]

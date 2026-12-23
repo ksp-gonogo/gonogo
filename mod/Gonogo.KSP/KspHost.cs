@@ -13,6 +13,7 @@ using Gonogo.KSP.Gates;
 using KSP.UI.Screens;
 using ModuleWheels;
 using Sitrep.Host;
+using Sitrep.Host.Comms;
 using Sitrep.Host.Maneuver;
 using Sitrep.Host.Propulsion;
 using Sitrep.Propagation;
@@ -3052,6 +3053,7 @@ namespace Gonogo.KSP
         {
             bool? connected = null;
             string? controlSource = null;
+            int? routeHops = null;
             try
             {
                 var conn = vessel.connection;
@@ -3062,6 +3064,10 @@ namespace Gonogo.KSP
                        the game recomputes only while the craft is loaded, so for any
                        other craft it is a stale value and is left absent. */
                     controlSource = vessel.loaded ? RosterControlSource.For(conn.GetControlLevel()) : null;
+                    /* The same hops the craft's signal delay is measured over. */
+                    routeHops = connected == true
+                        ? CraftRoute.HopsHome(FleetCommsReader.ReadVesselRoute(vessel, CommsCoreUplink.SignalDelayConfig))
+                        : null;
                 }
             }
             catch (Exception ex)
@@ -3069,10 +3075,12 @@ namespace Gonogo.KSP
                 GonogoLog.WarnLimited("roster comms read failed for vessel " + vessel.id + ", omitting", ex);
                 connected = null;
                 controlSource = null;
+                routeHops = null;
             }
 
             entry["commsConnected"] = connected;
             entry["commsControlSource"] = controlSource;
+            entry[CraftRoute.Fact] = routeHops;
         }
 
         /// <summary>

@@ -202,6 +202,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Whether the relay has a link home.</summary>
         public bool RelayConnected { get; set; } = true;
 
+        /// <summary>The hops of the relay's route home as the game's roster lists them; null lists no route.</summary>
+        public int? RelayRouteHops { get; set; }
+
         /// <summary>Whether the far station has a link to the relay. Without one the home station's link is what the relay reaches the ground by.</summary>
         public bool FarLinkedToRelay { get; set; } = true;
 
@@ -480,6 +483,7 @@ namespace Sitrep.Host.IntegrationTests
                         ["situation"] = "ORBITING",
                         ["crewCount"] = RelayCrew,
                         ["commsConnected"] = RelayConnected,
+                        ["commsRouteHops"] = RelayRouteHops,
                         ["sma"] = _relayOrbit.Sma,
                         ["ecc"] = _relayOrbit.Ecc,
                         ["epoch"] = _relayOrbit.Epoch,

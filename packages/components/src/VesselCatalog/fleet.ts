@@ -39,6 +39,15 @@ function isRosterCraft(vesselType: VesselType): boolean {
 /** `"unknown"` is a null `commsControlSource` from the producer and must never be presented the same as a confirmed `"none"`. */
 export type CommsLink = "connected" | "relay" | "none" | "unknown";
 
+/** What the Link row says of a craft: how its link reaches the ground, which its control level does not say. `"linked"` is a link whose route nobody reported. */
+export type RouteLink = "direct" | "relay" | "linked" | "none" | "unknown";
+
+export interface CraftRoute {
+  link: RouteLink;
+  /** Hops to the ground; null wherever `link` is not `"direct"` or `"relay"`. */
+  hops: number | null;
+}
+
 /** What the centre knows of its contact with a craft, as its catalog entry carries it. */
 export type FleetContact = Pick<
   CatalogEntry,
@@ -68,7 +77,9 @@ export interface FleetVessel {
   crewCount: number | null;
   /** Seat capacity; null under the same condition as `crewCount`. */
   crewCapacity: number | null;
-  comms: CommsLink;
+  comms: RouteLink;
+  /** Hops of the route to the ground, or null where `comms` names no route. */
+  hops: number | null;
   contact: FleetContact;
   /** What the centre knows of the crew, which `crewCount` is as of; null for a craft with no crew aboard. */
   crew: CatalogCrew | null;
@@ -90,6 +101,24 @@ export function catalogCommsLink(
     return "none";
   if (entry.commsConnected === false) return "none";
   return rosterCommsLink(entry.commsControlSource);
+}
+
+/** The route a catalog entry carries, and no route wherever `catalogCommsLink` says there is no link. */
+export function catalogRoute(
+  entry: Pick<
+    CatalogEntry,
+    "contact" | "commsConnected" | "commsControlSource" | "commsRouteHops"
+  >,
+): CraftRoute {
+  if (catalogCommsLink(entry) === "none") return { link: "none", hops: null };
+  const hops = entry.commsRouteHops?.valueOf() ?? null;
+  if (hops !== null && hops >= 1) {
+    return { link: hops === 1 ? "direct" : "relay", hops };
+  }
+  return {
+    link: entry.commsConnected === true ? "linked" : "unknown",
+    hops: null,
+  };
 }
 
 function rosterCommsLink(
@@ -117,8 +146,8 @@ function unnamedControlSource(_source: never): CommsLink {
 }
 
 /** A link that carries commands, which is what coverage counts; shared by the badge rollup and the coverage reading so they cannot disagree. */
-export function isLinked(link: CommsLink): boolean {
-  return link === "connected" || link === "relay";
+export function isLinked(link: RouteLink): boolean {
+  return link === "direct" || link === "relay" || link === "linked";
 }
 
 /** A confirmed-no-other-vessels tombstone: a fleet, and it is empty. */
@@ -164,7 +193,8 @@ export function useFleet(): {
             v.bodyIndex != null ? (nameByIndex.get(v.bodyIndex) ?? null) : null,
           crewCount: magnitudeOf(v.crewCount),
           crewCapacity: magnitudeOf(v.crewCapacity),
-          comms: catalogCommsLink(v),
+          comms: catalogRoute(v).link,
+          hops: catalogRoute(v).hops,
           crew: v.crew ?? null,
           contact: {
             contact: v.contact,
@@ -191,7 +221,7 @@ export function useFleet(): {
             (v) =>
               isRosterCraft(v.vesselType) && v.contact !== CatalogContact.Gone,
           )
-          .map(catalogCommsLink)
+          .map((v) => catalogRoute(v).link)
           .filter((link) => link !== "unknown");
         const linked = known.filter(isLinked).length;
         // No craft with a known link has no coverage to state, which is not zero percent.

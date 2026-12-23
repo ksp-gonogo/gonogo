@@ -1874,6 +1874,10 @@ namespace Sitrep.Host.Comms
                     entry["expectedReturnUt"] = contact.ExpectedReturnUt;
                     entry["overdueAfterUt"] = contact.OverdueAfterUt;
                     entry["declaredLostUt"] = contact.DeclaredLostUt;
+                    // A route is only a route while the link it carries stands, as this centre knows it.
+                    var linked = entry["commsConnected"] is true && (!contact.State.HasValue || contact.State == CatalogContact.InContact);
+                    entry.TryGetValue(CraftRoute.Fact, out var hops);
+                    entry[CraftRoute.Fact] = linked ? hops : null;
                     entry["crew"] = noRadio ? null : CrewOf(contact.State, end?.Source, end?.End, entry.TryGetValue("crewCount", out var crewCount) ? crewCount : null);
                     entry["endSource"] = end.HasValue ? (int)end.Value.Source : (int?)null;
                     entry["endedUt"] = end?.Ut;

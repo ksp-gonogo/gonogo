@@ -45,6 +45,7 @@
               "crewCapacity": 6,
               "commsConnected": true,
               "commsControlSource": 2,
+              "commsRouteHops": 1,
               "contact": 0,
               "lastContactUt": 0,
               "crew": 0

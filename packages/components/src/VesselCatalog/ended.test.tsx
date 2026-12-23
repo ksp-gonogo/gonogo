@@ -30,6 +30,7 @@ function craft(
     crewCapacity: 0,
     commsConnected: true,
     commsControlSource: RosterCommsControlSource.Full,
+    commsRouteHops: 1,
     contact: ended == null ? CatalogContact.InContact : CatalogContact.Gone,
     endSource: ended,
     endedUt: ended == null ? null : 5,

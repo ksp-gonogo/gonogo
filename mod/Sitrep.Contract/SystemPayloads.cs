@@ -817,6 +817,23 @@ public class CatalogEntry
     public RosterCommsControlSource? CommsControlSource { get; set; }
 
     /// <summary>
+    /// The number of hops in this vessel's route to a ground station: 1 is a
+    /// direct link, 2 or more is relayed. It is a count of the path the
+    /// vessel's signal delay is measured over, as the receiving centre has
+    /// heard it. Null means no route is known, not "no link": the link is
+    /// <see cref="CommsConnected"/>. It is null while the centre knows of no
+    /// link, in a save with no comms model, and where the game holds no path to
+    /// a ground station for the vessel.
+    /// <internal>
+    /// Counted by Comms.CraftRoute over FleetCommsReader.ReadVesselRoute, the
+    /// hop list the fleet delay prices. Added beside CommsControlSource, which
+    /// is a control level and says nothing of the route.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Count)]
+    public int? CommsRouteHops { get; set; }
+
+    /// <summary>
     /// This vessel's own orbital elements, the same shape as
     /// <see cref="BodyEntry.Orbit"/>, about the body at
     /// <see cref="BodyIndex"/>. This is what positions a roster vessel: there

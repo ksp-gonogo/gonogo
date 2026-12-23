@@ -307,6 +307,7 @@
       "cameraPartIds": "id",
       "commsConnected": "flag",
       "commsControlSource": "enum",
+      "commsRouteHops": "count",
       "contact": "enum",
       "crew": "enum",
       "crewCapacity": "count",

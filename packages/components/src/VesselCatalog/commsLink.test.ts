@@ -1,9 +1,10 @@
 import {
   CatalogContact,
   RosterCommsControlSource,
+  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { catalogCommsLink } from "./fleet";
+import { catalogCommsLink, catalogRoute } from "./fleet";
 
 describe("catalogCommsLink", () => {
   it("grades a craft in contact by the control its link carries", () => {
@@ -53,5 +54,26 @@ describe("catalogCommsLink", () => {
     expect(catalogCommsLink({ contact: null, commsControlSource: null })).toBe(
       "unknown",
     );
+  });
+});
+
+describe("catalogRoute", () => {
+  const linked = {
+    contact: CatalogContact.InContact,
+    commsConnected: true,
+    commsControlSource: null,
+  };
+
+  it("reads the route from its hops, for a craft whose control is not read", () => {
+    expect(
+      catalogRoute({ ...linked, commsRouteHops: value("count", 1) }),
+    ).toEqual({ link: "direct", hops: 1 });
+    expect(
+      catalogRoute({ ...linked, commsRouteHops: value("count", 3) }),
+    ).toEqual({ link: "relay", hops: 3 });
+  });
+
+  it("keeps a craft nobody has reported unknown", () => {
+    expect(catalogRoute({})).toEqual({ link: "unknown", hops: null });
   });
 });

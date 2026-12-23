@@ -146,6 +146,7 @@ namespace Sitrep.Host.Comms
                 ["crewCapacity"] = null,
                 ["commsConnected"] = null,
                 ["commsControlSource"] = null,
+                [CraftRoute.Fact] = null,
                 [CraftCameraParts.Fact] = null,
                 ["orbit"] = null,
             };

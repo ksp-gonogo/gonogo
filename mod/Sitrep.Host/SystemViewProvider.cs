@@ -471,10 +471,10 @@ namespace Sitrep.Host
         /// Maps <paramref name="snapshot"/>'s raw <c>"vessels"</c> list
         /// (<c>Gonogo.KSP.KspHost.BuildVesselRosterEntry</c>'s shape: id/
         /// name/vesselType/situation/mainBody/crewCount/crewCapacity/
-        /// commsConnected/commsControlSource/sma..epoch, primitives only) to
+        /// commsConnected/commsControlSource/commsRouteHops/sma..epoch, primitives only) to
         /// the <c>trackingStation.catalog</c> payload: <c>{ "entries": [ { vesselId,
         /// name, vesselType, situation, bodyIndex, landedAt, latitude, longitude, crewCount, crewCapacity,
-        /// commsConnected, commsControlSource, orbit }, ... ] }</c>, with every
+        /// commsConnected, commsControlSource, commsRouteHops, orbit }, ... ] }</c>, with every
         /// field a centre sets on its own catalog present as null. Follows
         /// <see cref="BuildSystemBodies"/>'s own untyped-dict convention
         /// (no separate Sitrep.Contract POCO: this channel isn't
@@ -543,6 +543,7 @@ namespace Sitrep.Host
                     ["crewCapacity"] = GetInt(rawVessel, "crewCapacity"),
                     ["commsConnected"] = GetBool(rawVessel, "commsConnected"),
                     ["commsControlSource"] = controlSource.HasValue ? (int)controlSource.Value : (int?)null,
+                    ["commsRouteHops"] = GetInt(rawVessel, "commsRouteHops"),
                     // Same BuildOrbit routine BuildBody reuses for BodyEntry.Orbit.
                     // Presence keyed off "sma" (the producer omits every orbit key,
                     // never emits them as explicit nulls, when the vessel had no

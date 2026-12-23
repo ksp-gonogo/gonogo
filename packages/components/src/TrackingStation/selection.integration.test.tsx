@@ -127,6 +127,7 @@ function mountScene() {
           crewCount: 0,
           crewCapacity: 0,
           commsControlSource: 2,
+          commsRouteHops: 1,
           orbit: orbit(1_200_000),
         },
         {
@@ -138,6 +139,7 @@ function mountScene() {
           crewCount: 0,
           crewCapacity: 0,
           commsControlSource: 2,
+          commsRouteHops: 1,
           orbit: orbit(1_600_000),
         },
         {
@@ -149,6 +151,7 @@ function mountScene() {
           crewCount: 1,
           crewCapacity: 1,
           commsControlSource: 1,
+          commsRouteHops: 2,
           orbit: orbit(2_000_000),
         },
         {
@@ -280,7 +283,7 @@ describe("TrackingStation selection: brighten, CommNet path colour, info panel",
         "var(--color-warn-mark)",
       );
     });
-    expect(screen.getByText("RELAY")).toBeInTheDocument();
+    expect(screen.getByText("RELAY · 2 HOPS")).toBeInTheDocument();
 
     // The UNRELATED direct edge stays faint, not swept up in the highlight.
     const unrelated = container.querySelector(
@@ -310,7 +313,7 @@ describe("TrackingStation selection: brighten, CommNet path colour, info panel",
       return el as SVGLineElement;
     });
     expect(edge.getAttribute("stroke")).toBe("var(--color-go-mark)");
-    expect(screen.getByText("DIRECT")).toBeInTheDocument();
+    expect(screen.getByText("DIRECT · 1 HOP")).toBeInTheDocument();
   });
 
   it("selects a vessel with no CommNet route without highlighting any edge", async () => {

@@ -34,6 +34,7 @@ describe("VesselCatalog tiny mode", () => {
             vesselType: 1,
             commsConnected: true,
             commsControlSource: 2,
+            commsRouteHops: 1,
           },
           {
             vesselId: "b",
@@ -48,6 +49,7 @@ describe("VesselCatalog tiny mode", () => {
             vesselType: 1,
             commsConnected: true,
             commsControlSource: 2,
+            commsRouteHops: 1,
           },
         ],
       });

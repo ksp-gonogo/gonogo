@@ -193,6 +193,7 @@
               "crewCapacity": 0,
               "commsConnected": true,
               "commsControlSource": 2,
+              "commsRouteHops": 1,
               "orbit": {
                 "sma": -20000000,
                 "ecc": 1.25,
@@ -213,6 +214,7 @@
               "crewCapacity": 0,
               "commsConnected": true,
               "commsControlSource": 2,
+              "commsRouteHops": 1,
               "orbit": {
                 "sma": 3463334,
                 "ecc": 0,

@@ -22,6 +22,7 @@ const CRAFT = {
       crewCount: 0,
       crewCapacity: 0,
       commsControlSource: RosterCommsControlSource.Full,
+      commsRouteHops: 1,
       contact: CatalogContact.InContact,
     },
   ],

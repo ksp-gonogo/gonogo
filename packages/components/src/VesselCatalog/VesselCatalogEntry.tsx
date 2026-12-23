@@ -2,7 +2,7 @@ import { AugmentSlot } from "@ksp-gonogo/core";
 import { Cluster, Grid, Stack } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
 import { CrewFigure } from "./CrewFigure";
-import { COMMS, COMMS_TONE } from "./comms";
+import { COMMS_TONE, routeLabel } from "./comms";
 import { DismissEnded, type DismissVessel } from "./DismissEnded";
 import { useContactBadge } from "./FleetContactCell";
 import { FleetSignalCell } from "./FleetSignalCell";
@@ -60,7 +60,6 @@ export function VesselCatalogEntry({
   onDismiss?: DismissVessel;
 }) {
   const badge = useContactBadge(vessel.contact);
-  const comms = COMMS[vessel.comms];
   return (
     <Stack gap="related">
       {badge && (
@@ -83,7 +82,7 @@ export function VesselCatalogEntry({
           guid={vessel.id}
           vesselName={vessel.name}
           tone={COMMS_TONE[vessel.comms]}
-          label={comms.label}
+          label={routeLabel(vessel)}
           contact={vessel.contact}
           contactHeld={contactHeld}
         />
