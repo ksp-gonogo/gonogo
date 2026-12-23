@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "shows": "A capsule floating in Kerbin's ocean after splashdown, where no maneuver can be planned.",
+    "scenario": "splashed-ocean",
+    "synthetic": true,
+    "notes": "SYNTHETIC. Situation Splashed, with the degenerate orbit of a craft at rest on the body."
+  },
+  "_stream": {
+    "pinnedUt": 100,
+    "emits": [
+      {
+        "channel": "trackingStation.bodies",
+        "value": {
+          "bodies": [
+            {
+              "name": "Kerbin",
+              "index": 1,
+              "parentIndex": 0,
+              "radius": 600000,
+              "orbit": null,
+              "gravParameter": 3531600000000,
+              "atmosphere": {
+                "depth": 70000,
+                "hasOxygen": true
+              },
+              "hasOcean": true
+            }
+          ]
+        }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 300785,
+          "ecc": 0.99479,
+          "inc": 0.0972,
+          "lan": 90,
+          "argPe": 90,
+          "meanAnomalyAtEpoch": 3.141591489,
+          "epoch": 100,
+          "mu": 3531600000000,
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1
+          }
+        },
+        "meta": {
+          "quality": 1,
+          "validAt": 100
+        }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": -0.05,
+          "longitude": -74.516,
+          "altitudeAsl": 0,
+          "altitudeTerrain": 0,
+          "verticalSpeed": 0,
+          "surfaceSpeed": 0,
+          "orbitalSpeed": 174.94,
+          "atmDensity": 1.225
+        }
+      },
+      {
+        "channel": "vessel.identity",
+        "value": {
+          "vesselId": "v1",
+          "name": "Reentry Capsule",
+          "vesselType": 0,
+          "situation": 1,
+          "parentBodyIndex": 1,
+          "launchUt": 0
+        }
+      }
+    ]
+  }
+}

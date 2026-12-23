@@ -224,7 +224,8 @@ function KeplerPeriodComponent({
   const escaping = orbitKnown && orbitReading.value.sma.isNegative();
 
   const kind = useTrajectoryKind();
-  const offOrbit = kind === "landed" || kind === "suborbital";
+  const offOrbit =
+    kind === "landed" || kind === "splashed" || kind === "suborbital";
 
   /*
    * With no sample of the orbit in the plot's window (the widget opened
@@ -277,6 +278,7 @@ function KeplerPeriodComponent({
   const notice =
     (!orbitKnown && "No orbit reported: nothing to plot yet.") ||
     (kind === "landed" && "Landed: no orbit.") ||
+    (kind === "splashed" && "Splashed down: no orbit.") ||
     (kind === "suborbital" && "Suborbital: periapsis below the surface.") ||
     (escaping && "On an escape trajectory: no orbital period.") ||
     (showNoGmNotice &&

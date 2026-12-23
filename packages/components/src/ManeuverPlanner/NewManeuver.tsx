@@ -78,7 +78,9 @@ export function useNewManeuver(
     capturable,
     captureFault,
     landed,
+    splashed,
     meetsSurface,
+    forecastMetGround,
     heldTransfer,
     heldBurn,
   } = usePlan(inputs, telemetry);
@@ -206,7 +208,9 @@ export function useNewManeuver(
       <NotPlannableNotice
         hyperbolic={hyperbolic}
         landed={landed}
+        splashed={splashed}
         meetsSurface={meetsSurface}
+        forecastMetGround={forecastMetGround}
         captureFault={captureFault}
         currentTrajectory={currentTrajectory}
       />

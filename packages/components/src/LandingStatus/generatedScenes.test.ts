@@ -61,6 +61,7 @@ describe("generated Landing Status scenes", () => {
       "__fixtures__/landed-mun.json",
       "__fixtures__/ocean-splashdown.json",
       "__fixtures__/pre-burn-cruise.json",
+      "__fixtures__/splashed-ocean.json",
       "__fixtures__/suicide-burn-approaching-link-lost.json",
       "__fixtures__/suicide-burn-approaching.json",
       "__render__/descent-approach.json",

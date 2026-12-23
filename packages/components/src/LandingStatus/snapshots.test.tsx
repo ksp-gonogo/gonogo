@@ -7,6 +7,7 @@ import powered from "./__fixtures__/kerbin-powered-descent.json";
 import reentry from "./__fixtures__/kerbin-reentry-atmospheric.json";
 import landed from "./__fixtures__/landed-mun.json";
 import preBurn from "./__fixtures__/pre-burn-cruise.json";
+import splashed from "./__fixtures__/splashed-ocean.json";
 import suicideBurn from "./__fixtures__/suicide-burn-approaching.json";
 import { LandingStatusComponent } from "./index";
 
@@ -17,6 +18,7 @@ const FIXTURES: Record<string, Record<string, unknown>> = {
   "suicide-burn-approaching": suicideBurn,
   "final-approach-mun": finalApproach,
   "landed-mun": landed,
+  "splashed-ocean": splashed,
   "kerbin-reentry-atmospheric": reentry,
   "kerbin-powered-descent": powered,
   "descending-too-fast-to-stop": highSpeed,

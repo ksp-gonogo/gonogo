@@ -69,6 +69,16 @@ describe("OrbitalEventChips", () => {
     expect(text).not.toContain("1000");
   });
 
+  it("says a craft down on the water has splashed down", async () => {
+    const { fixture } = mountAt(TRANSITION_UT);
+    act(() => {
+      fixture.emit("vessel.identity", { vesselId: "v1", situation: 1 });
+    });
+
+    expect(await screen.findByText("SPLASHED")).toBeInTheDocument();
+    expect(screen.queryByText("LANDED")).toBeNull();
+  });
+
   it("says an escape leads to the body it names, which is the one entered", async () => {
     // TransitionType.Escape is 3: the encounter's body is Kerbin, the body entered on leaving the Mun.
     mountAt(TRANSITION_UT, {

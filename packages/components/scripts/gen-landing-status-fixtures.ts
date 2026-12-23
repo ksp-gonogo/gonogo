@@ -538,6 +538,23 @@ function oceanScene(): GeneratedScene {
   };
 }
 
+/** The same capsule once it is down on the water: situation Splashed, motion nulled. */
+function splashedScene(): GeneratedScene {
+  const frames = integrateAtmosphere({ ocean: true }, LOW_DESCENT);
+  const frame = frames.find((f) => f.landed);
+  if (!frame) throw new Error("the ocean descent never reaches the water");
+  return {
+    path: "__fixtures__/splashed-ocean.json",
+    fixture: atmosphereStream(
+      frame,
+      4,
+      { ocean: true },
+      "splashed-ocean",
+      "A capsule down in Kerbin's ocean: situation Splashed, motion nulled; the ground strip and site grid read the sea floor.",
+    ),
+  };
+}
+
 /** Every generated scene, by path under `src/LandingStatus`. */
 export function generatedScenes(): GeneratedScene[] {
   const descents = descentScenes();
@@ -556,6 +573,7 @@ export function generatedScenes(): GeneratedScene[] {
     linkLostScene(approaching.fixture),
     ...kerbinScenes(),
     oceanScene(),
+    splashedScene(),
     ...descents,
     ...showcaseScenes(),
     ...currencyScenes(approach.fixture),

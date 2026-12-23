@@ -21,6 +21,19 @@ describe("CommitLayer", () => {
     expect(screen.getByText("SUICIDE BURN")).toBeInTheDocument();
   });
 
+  it("says a craft down on the water has splashed down", () => {
+    render(<CommitLayer {...live} landed splashed />);
+    expect(screen.getByText("SPLASHED")).toBeInTheDocument();
+    expect(screen.getByText("SPLASHDOWN CONFIRMED")).toBeInTheDocument();
+    expect(screen.queryByText("LANDED")).toBeNull();
+  });
+
+  it("says the same for a craft with no engine", () => {
+    render(<CommitLayer {...live} engine={false} landed splashed />);
+    expect(screen.getByText("SPLASHED")).toBeInTheDocument();
+    expect(screen.queryByText("LANDED")).toBeNull();
+  });
+
   it.each([
     ["overdue", "OVERDUE", true],
     ["overdue", "OVERDUE", false],

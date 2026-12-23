@@ -3,6 +3,7 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   DeclinedEmptyState,
   EmptyState,
+  HeldFigure,
   SectionTitle,
   Unit,
 } from "@ksp-gonogo/ui-kit";
@@ -13,7 +14,11 @@ import { HyperbolicNotice, WaitingPanel } from "./styles";
 interface NotPlannableNoticeProps {
   hyperbolic: boolean;
   landed: boolean;
+  /** True for a craft down on water, which `landed` covers too. */
+  splashed?: boolean;
   meetsSurface: boolean;
+  /** True where the prediction has the craft down and no orbit can be worked out: the same notice, marked as modelled. */
+  forecastMetGround?: boolean;
   captureFault: CaptureFault | null;
   currentTrajectory: OrbitTrajectory | null;
 }
@@ -22,16 +27,21 @@ interface NotPlannableNoticeProps {
 export function NotPlannableNotice({
   hyperbolic,
   landed,
+  splashed = false,
   meetsSurface,
+  forecastMetGround = false,
   captureFault,
   currentTrajectory,
 }: NotPlannableNoticeProps) {
   if (landed) {
     return (
       <WaitingPanel>
-        <SectionTitle as="h4">On the ground</SectionTitle>
+        <SectionTitle as="h4">
+          {splashed ? "On the water" : "On the ground"}
+        </SectionTitle>
         <HyperbolicNotice>
-          The vessel is landed, so there is no orbit to plan a maneuver on.
+          The vessel is {splashed ? "splashed down" : "landed"}, so there is no
+          orbit to plan a maneuver on.
         </HyperbolicNotice>
       </WaitingPanel>
     );
@@ -40,6 +50,17 @@ export function NotPlannableNotice({
     return (
       <WaitingPanel>
         <SectionTitle as="h4">Meets the surface</SectionTitle>
+      </WaitingPanel>
+    );
+  }
+  if (forecastMetGround) {
+    return (
+      <WaitingPanel>
+        <SectionTitle as="h4">
+          <HeldFigure kind="modelled" caption="predicted">
+            Meets the surface
+          </HeldFigure>
+        </SectionTitle>
       </WaitingPanel>
     );
   }

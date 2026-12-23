@@ -179,6 +179,28 @@ describe("ManeuverPlannerComponent", () => {
     expect(screen.queryByText(/^Waiting for telemetry$/i)).toBeNull();
   });
 
+  it("says a vessel down on the water is splashed down, not landed", async () => {
+    render(
+      <utFixture.Provider>
+        <ManeuverPlannerComponent id="mnv" config={{}} />
+      </utFixture.Provider>,
+    );
+    act(() => {
+      emitFullOrbit();
+      emitManeuverNode([]);
+      utFixture.emit("vessel.identity", {
+        ...VESSEL_IDENTITY_STREAM_FIXTURE,
+        situation: Situation.Splashed,
+      });
+    });
+    await flushViewUt();
+    expect(
+      screen.getByText(/The vessel is splashed down/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/The vessel is landed/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /add node/i })).toBeNull();
+  });
+
   it("offers no burn to a landed vessel, whatever path its elements describe", async () => {
     render(
       <utFixture.Provider>

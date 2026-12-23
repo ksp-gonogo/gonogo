@@ -63,13 +63,14 @@ export function OrbitalEventChips() {
     encIn.value !== undefined &&
     encIn.value !== null &&
     !encIn.value.greaterThan(0);
+  const atRest = kind === "landed" || kind === "splashed";
   const hasApsis =
     !leftPatch &&
-    kind !== "landed" &&
+    !atRest &&
     (apsisType === 1 || (apsisType === -1 && kind !== "suborbital")) &&
     timeToApsis?.value?.isFinite() === true &&
     !timeToApsis.value.lessThan(0);
-  const offOrbit = kind === "landed" || kind === "suborbital";
+  const offOrbit = atRest || kind === "suborbital";
 
   if (!hasEncounter && !hasApsis && !offOrbit && lockedEncounter === null) {
     return null;
@@ -81,12 +82,12 @@ export function OrbitalEventChips() {
         <Chip
           variant="neutral"
           tip={
-            kind === "landed"
+            atRest
               ? "On the surface: the orbital elements describe a path through the body"
               : "Periapsis is below the surface: the craft will not complete an orbit"
           }
         >
-          <ChipLabel>{kind === "landed" ? "LANDED" : "SUBORBITAL"}</ChipLabel>
+          <ChipLabel>{kind.toUpperCase()}</ChipLabel>
         </Chip>
       )}
       {lockedEncounter !== null && (

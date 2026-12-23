@@ -195,6 +195,7 @@ function LiveLandingStatus({
     landing,
     solution,
     landed,
+    splashed,
     noLandingVector,
     contactLoss,
     board,
@@ -251,7 +252,9 @@ function LiveLandingStatus({
   const idle = crash
     ? "Crashed"
     : landed
-      ? "Landed"
+      ? splashed
+        ? "Splashed"
+        : "Landed"
       : descending
         ? "Awaiting data"
         : "Awaiting a landing prediction";
@@ -313,6 +316,7 @@ function LiveLandingStatus({
       commitInSeconds={clocks.commitInSeconds}
       committed={clocks.committed}
       landed={landed}
+      splashed={splashed}
       descending={descending}
       predicted={landing !== undefined}
       orbitImpactSeconds={model.orbitImpactSeconds}

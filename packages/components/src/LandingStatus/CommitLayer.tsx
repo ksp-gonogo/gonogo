@@ -116,6 +116,8 @@ export interface CommitLayerProps {
   centreOfMass?: boolean;
   /** True once the vessel has touched down: the descent clocks are void and the hero shows landed. */
   landed?: boolean;
+  /** True when the craft came down on water, so a touched-down block says splashed. Read only with `landed`. */
+  splashed?: boolean;
   /** False while the craft is not on its way down: the hero then says there is nothing to burn against. True when omitted. */
   descending?: boolean;
   /** Whether the game has sent a landing prediction. A craft not descending with none reads differently from one with one. */
@@ -165,6 +167,7 @@ function resolveHero({
   committed,
   centreOfMass = false,
   landed = false,
+  splashed = false,
   crashed = false,
   contactLoss = null,
   descending = true,
@@ -182,7 +185,11 @@ function resolveHero({
   ): Hero => ({ value, caption, tone, urgent });
 
   if (crashed) return hero("CRASHED", "VESSEL DESTROYED", "nogo");
-  if (landed) return hero("LANDED", "TOUCHDOWN CONFIRMED", "go");
+  if (landed) {
+    return splashed
+      ? hero("SPLASHED", "SPLASHDOWN CONFIRMED", "go")
+      : hero("LANDED", "TOUCHDOWN CONFIRMED", "go");
+  }
   // A descent the centre stopped hearing is not live, whatever the last frames said.
   if (contactLoss) {
     return hero(
@@ -259,7 +266,7 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
         {props.crashed ? (
           <Readout tone="nogo">CRASHED</Readout>
         ) : props.landed ? (
-          <Readout tone="go">LANDED</Readout>
+          <Readout tone="go">{props.splashed ? "SPLASHED" : "LANDED"}</Readout>
         ) : props.contactLoss ? (
           <Readout
             tone={props.contactLoss.phase === "lost" ? "nogo" : "warn"}

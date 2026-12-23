@@ -5,7 +5,7 @@ import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
-import { isGroundedSituation } from "./grounded";
+import { isGroundedSituation, isSplashedSituation } from "./grounded";
 import { LandingStatusComponent } from "./index";
 
 /** Whether the vessel is on the ground, which voids every descent clock, judged off the `Situation` ordinal so a `PreLaunch` craft on the clamps counts. */
@@ -41,6 +41,11 @@ describe("the grounded verdict", () => {
       expect(isGroundedSituation(situation)).toBe(grounded);
     });
   }
+
+  it("words only a craft on water as splashed", () => {
+    const splashed = CASES.filter((c) => isSplashedSituation(c.situation));
+    expect(splashed.map((c) => c.situation)).toEqual([Situation.Splashed]);
+  });
 
   it("claims nothing when the situation has not arrived", () => {
     expect(isGroundedSituation(undefined)).toBe(false);
@@ -208,7 +213,9 @@ describe("LandingStatus on a craft at rest whose telemetry is held", () => {
           gForce: 1,
         });
       });
-      await screen.findByText("LANDED");
+      await screen.findByText(
+        situation === Situation.Splashed ? "SPLASHED" : "LANDED",
+      );
 
       act(() => {
         stream.store.setTransportConnected(false);

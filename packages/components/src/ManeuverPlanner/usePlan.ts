@@ -1,6 +1,9 @@
 import { useTelemetry } from "@ksp-gonogo/core";
 import { useMemo, useRef } from "react";
-import { isGroundedSituation } from "../LandingStatus/grounded";
+import {
+  isGroundedSituation,
+  isSplashedSituation,
+} from "../LandingStatus/grounded";
 import type { BurnPathSeed } from "./burnPath";
 import { holdFreeStart } from "./freeStart";
 import { usePathSource } from "./pathSource";
@@ -18,6 +21,7 @@ import {
 import { isFiniteNumber, usesBodyTransfer, usesBurnPath } from "./presets";
 import type { TransferContext } from "./transferPlan";
 import { useBurnPath } from "./useBurnPath";
+import { useForecastMetGround } from "./useForecastMetGround";
 import type { PlannerInputs } from "./usePlannerInputs";
 import type { PlannerTelemetry } from "./usePlannerTelemetry";
 import { useTransferPlan } from "./useTransferPlan";
@@ -30,6 +34,8 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
       ? identityReading.value
       : undefined;
   const landed = isGroundedSituation(identity?.situation);
+  const splashed = isSplashedSituation(identity?.situation);
+  const forecastMetGround = useForecastMetGround();
   const {
     preset,
     prograde,
@@ -342,7 +348,9 @@ export function usePlan(inputs: PlannerInputs, telemetry: PlannerTelemetry) {
     capturable,
     captureFault,
     landed,
+    splashed,
     meetsSurface,
+    forecastMetGround,
     heldTransfer,
     heldBurn,
   };

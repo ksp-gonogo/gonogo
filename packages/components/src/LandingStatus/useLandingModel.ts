@@ -43,7 +43,7 @@ import {
 } from "./clocks";
 import { impactTimeOf, touchdownSpeedOf } from "./fullDeployFall";
 import { greatCircle } from "./geo";
-import { isGroundedSituation } from "./grounded";
+import { isGroundedSituation, isSplashedSituation } from "./grounded";
 import { groundRotationOf } from "./groundRotation";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
 import { terrainAheadOf } from "./terrainAhead";
@@ -82,6 +82,8 @@ export interface LandingModel {
   landingReading: ReturnType<typeof useTelemetry<"vessel.landing">>;
   solution: LandingSolution;
   landed: boolean;
+  /** True when the craft is down on water; `landed` is true with it, since both are on the surface. */
+  splashed: boolean;
   /** Even the optimal burn arrives above a survivable speed. */
   noLandingVector: boolean;
   /** The centre's contact with the craft has run past its overdue time, or the craft is declared lost. */
@@ -303,6 +305,7 @@ export function useLandingModel(): LandingModel {
   // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
   const landed =
     surface?.landedAt != null || isGroundedSituation(identity?.situation);
+  const splashed = isSplashedSituation(identity?.situation);
   const burning = isBurning(propulsionReading);
   /*
    * Where the game integrates the craft's path, its fall is read from the
@@ -496,6 +499,7 @@ export function useLandingModel(): LandingModel {
     landingReading,
     solution,
     landed,
+    splashed,
     noLandingVector,
     contactLoss,
     availableDv,

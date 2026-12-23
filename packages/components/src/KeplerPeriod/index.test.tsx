@@ -204,7 +204,7 @@ describe("KeplerPeriodComponent", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByText("Landed: no orbit.")).toBeInTheDocument(),
+      expect(screen.getByText("Splashed down: no orbit.")).toBeInTheDocument(),
     );
     expect(container.querySelector("svg")).toBeNull();
     expect(screen.queryByText(/Semi-major axis/)).toBeNull();

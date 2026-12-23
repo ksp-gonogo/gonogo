@@ -1,3 +1,4 @@
+import { Situation } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { type OrbitScenario, renderOrbitStream } from "../test/orbitScenario";
 import { useTrajectoryKind } from "./useTrajectoryKind";
@@ -17,6 +18,18 @@ function kind(container: HTMLElement): string {
 }
 
 describe("useTrajectoryKind", () => {
+  it.each([
+    ["landed", Situation.Landed],
+    ["splashed", Situation.Splashed],
+    ["landed", Situation.PreLaunch],
+  ])("calls a craft at rest %s (situation %s), whatever its elements say", (expected, situation) => {
+    const { container } = renderOrbitStream(<Probe />, {
+      ...KERBIN,
+      situation,
+    });
+    expect(kind(container)).toBe(expected);
+  });
+
   it("calls an orbit that clears the atmosphere an orbit", () => {
     const { container } = renderOrbitStream(<Probe />, KERBIN);
     expect(kind(container)).toBe("orbit");

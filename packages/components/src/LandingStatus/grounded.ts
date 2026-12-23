@@ -14,3 +14,12 @@ export function isGroundedSituation(
     situation === Situation.PreLaunch
   );
 }
+
+/**
+ * Whether the vessel is down on water, off the `Situation` ordinal. It is on the surface as {@link isGroundedSituation} counts it, and is worded as splashed wherever a craft on the ground is worded as landed.
+ */
+export function isSplashedSituation(
+  situation: number | null | undefined,
+): boolean {
+  return situation === Situation.Splashed;
+}
