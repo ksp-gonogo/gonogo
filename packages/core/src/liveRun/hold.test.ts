@@ -292,6 +292,88 @@ describe("the controls a live run holds", () => {
     expect(answer.cap?.t).toBe(0);
   });
 
+  it.each([
+    ["normal", SasMode.Normal, SpeedDisplayMode.Orbit],
+    ["manoeuvre", SasMode.Maneuver, SpeedDisplayMode.Orbit],
+    ["target", SasMode.Target, SpeedDisplayMode.Orbit],
+    ["radial out", SasMode.RadialOut, SpeedDisplayMode.Orbit],
+  ] as const)("flies a coasting craft as it points now while SAS holds %s, and says what it left out", (name, sasMode, speedMode) => {
+    const answer = read({
+      control: control({ sasMode, speedMode, throttle: value("ratio", 0) }),
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold).toMatchObject({
+      attitude: { kind: "heading", heading: 90, pitch: 10 },
+      steady: true,
+    });
+    expect(answer.gaps).toEqual([`SAS ${name} mode is not modelled`]);
+  });
+
+  it("flies a coasting craft as it points now while SAS follows the speed relative to the target", () => {
+    const answer = read({
+      control: control({
+        speedMode: SpeedDisplayMode.Target,
+        throttle: value("ratio", 0),
+      }),
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.gaps).toHaveLength(1);
+  });
+
+  it.each([
+    ["the SAS mode is not read", { sasMode: null }],
+    ["the speed mode is not read", { speedMode: undefined }],
+  ] as const)("is not known for a coasting craft when %s", (_name, over) => {
+    expect(
+      read({ control: control({ ...over, throttle: value("ratio", 0) }) }),
+    ).toHaveProperty("notKnown");
+  });
+
+  it.each([
+    ["the throttle opens", "vessel.control.setThrottle", 1],
+    ["the craft stages", "vessel.control.stage", undefined],
+  ] as const)("ends the run where %s while SAS holds a direction it does not model", (_name, command, commandedValue) => {
+    const answer = read({
+      control: control({
+        sasMode: SasMode.Normal,
+        throttle: value("ratio", 0),
+      }),
+      pending: [
+        entry(command, {
+          ...(commandedValue === undefined ? {} : { commandedValue }),
+          predictedArrivalUt: value("ut", BASE + 7),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.cap).toEqual({
+      t: 7,
+      reason: "SAS normal mode is not modelled",
+    });
+  });
+
+  it("flies on past the throttle opening once a command has turned SAS to a direction it models", () => {
+    const answer = read({
+      control: control({
+        sasMode: SasMode.Normal,
+        throttle: value("ratio", 0),
+      }),
+      pending: [
+        entry("vessel.control.setSasMode", {
+          commandedValue: SasMode.Prograde,
+          predictedArrivalUt: value("ut", BASE + 3),
+        }),
+        entry("vessel.control.setThrottle", {
+          commandedValue: 1,
+          predictedArrivalUt: value("ut", BASE + 7),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.cap).toBeUndefined();
+    expect(answer.hold.changes).toHaveLength(2);
+  });
+
   it("ends the run where a SAS mode it cannot point to arrives", () => {
     const answer = read({
       pending: [

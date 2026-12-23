@@ -5563,3 +5563,49 @@ describe("a craft that sheds parts", () => {
     await landed();
   }, 60_000);
 });
+
+describe("a craft coasting with SAS on a direction the run does not model", () => {
+  it.each([
+    ["normal", SasMode.Normal],
+    ["manoeuvre", SasMode.Maneuver],
+    ["target", SasMode.Target],
+    ["radial out", SasMode.RadialOut],
+  ] as const)(
+    "keeps its run while SAS holds %s, and the run names what it left out",
+    async (name, sasMode) => {
+      mount();
+      hear({ control: control({ sasMode, throttle: 0 }) });
+      await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+      const run = liveRunNow();
+      expect(run?.notKnown).toBeUndefined();
+      expect(run?.stateAt(UT + 10)).toBeDefined();
+      expect(run?.gaps).toContain(`SAS ${name} mode is not modelled`);
+    },
+    60_000,
+  );
+
+  it("keeps a run when SAS is turned from stability assist to the manoeuvre", async () => {
+    mount();
+    hear({
+      control: control({ sasMode: SasMode.StabilityAssist, throttle: 0 }),
+    });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    h.say("vessel.orbit", craft()["vessel.orbit"], UT + 1);
+    h.say(
+      "vessel.control",
+      control({ sasMode: SasMode.Maneuver, throttle: 0 }),
+      UT + 1,
+    );
+    await landed();
+    expect(liveRunNow()?.notKnown).toBeUndefined();
+    expect(liveRunNow()?.stateAt(UT + 10)).toBeDefined();
+  }, 60_000);
+
+  it("gives no run under thrust, and says why", async () => {
+    mount();
+    hear({ control: control({ sasMode: SasMode.Normal, throttle: 1 }) });
+    await until(() =>
+      expect(liveRunNow()?.notKnown).toBe("SAS normal mode is not modelled"),
+    );
+  }, 60_000);
+});

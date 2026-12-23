@@ -33,6 +33,8 @@ export type HoldAnswer =
       throttle: number;
       /** The first command that reaches the craft and that the run cannot apply, as seconds from the start. */
       cap?: { t: number; reason: string };
+      /** What the controls are doing that the run leaves out, one sentence each. */
+      gaps?: readonly string[];
     }
   | { notKnown: string };
 
@@ -139,13 +141,33 @@ export function liveHoldOf({
   let sasOn = control.sas;
   let mode: number = num(control.sasMode) ?? SasMode.Unknown;
   let start: Pick<LiveHold, "attitude" | "steady"> = {};
+  /** Why the run cannot say where SAS points the craft, while it coasts with the pointing it was read with. */
+  let unpointed: string | undefined;
   if (sasOn) {
     const held = pointing(mode, attitude, speedMode);
-    if ("notKnown" in held) return held;
-    start = held.steady
-      ? { attitude: held.to, steady: true }
-      : { attitude: held.to };
+    /* A direction the run does not model moves a coasting craft's path by nothing, so the craft is flown as it points now and the run says what it left out. Under thrust the direction decides the path, and an SAS mode that was not read says nothing of what the craft is doing. */
+    const coasts =
+      throttle === 0 &&
+      mode !== SasMode.Unknown &&
+      "notKnown" in held &&
+      held.notKnown !== reasons.speedModeUnread;
+    if ("notKnown" in held && !coasts) return held;
+    if ("notKnown" in held) {
+      unpointed = held.notKnown;
+      start = {
+        attitude: {
+          kind: "heading",
+          heading: num(attitude?.heading) ?? 0,
+          pitch: num(attitude?.pitch) ?? 0,
+        },
+        steady: true,
+      };
+    } else
+      start = held.steady
+        ? { attitude: held.to, steady: true }
+        : { attitude: held.to };
   }
+  const gaps = unpointed === undefined ? [] : [unpointed];
 
   const due = pending
     .map((entry) => ({ entry, at: arrivalOf(entry) }))
@@ -184,6 +206,14 @@ export function liveHoldOf({
       continue;
     }
     const value = num(entry.commandedValue);
+    /* Thrust that starts while SAS points the craft somewhere the run does not model ends the run there. */
+    const thrusts =
+      command === "vessel.control.stage" ||
+      (command === "vessel.control.setThrottle" && (value ?? 0) > 0);
+    if (unpointed !== undefined && thrusts) {
+      stop(t, unpointed);
+      continue;
+    }
     if (command === "vessel.control.stage") {
       changes.push({ t, stage: 1 });
       continue;
@@ -198,6 +228,7 @@ export function liveHoldOf({
     }
     if (command === "vessel.control.setSas") sasOn = value === 1;
     else mode = value;
+    unpointed = undefined;
     if (!sasOn) {
       changes.push({ t, attitude: null });
       continue;
@@ -218,5 +249,6 @@ export function liveHoldOf({
     hold: { ...start, ...(shown ? { navball: shown } : {}), changes },
     throttle,
     ...(cap ? { cap } : {}),
+    ...(gaps.length > 0 ? { gaps } : {}),
   };
 }

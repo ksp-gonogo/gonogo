@@ -428,7 +428,7 @@ export async function flyFrom(
         /* A craft held at rest to the end of its span ran out of time as one still flying did. */
         spanBound:
           run.outcome.kind === "flying" || run.outcome.kind === "resting",
-        gaps: leftOut,
+        gaps: [...leftOut, ...(hold.gaps ?? [])],
         indexOfBody: indexOf,
         regime: {
           depth: num(model.atmosphere?.depth) ?? 0,
