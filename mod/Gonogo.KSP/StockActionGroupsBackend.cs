@@ -66,7 +66,12 @@ namespace Gonogo.KSP
             // BuildVesselEntry samples the same seam, and IVesselActuator scopes
             // every command to it too, so "the vessel" is unambiguous here: same
             // scoping as CommNetBackend.
-            var vessel = ActiveVesselScope.Current;
+            return GroupsOf(ActiveVesselScope.Current);
+        }
+
+        /// <summary>The ten groups of <paramref name="vessel"/>, loaded or not, or null when it has none to read.</summary>
+        internal static IList<ActionGroupState>? GroupsOf(Vessel? vessel)
+        {
             var actionGroups = vessel != null ? vessel.ActionGroups : null;
             if (actionGroups == null)
             {

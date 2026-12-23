@@ -81,8 +81,8 @@ namespace Sitrep.Host
         /// <summary>
         /// The active-vessel topics a craft can report whether or not it is the
         /// active one, each kept in every craft's lane (see
-        /// <see cref="ICraftLaneHost"/>). The rest read the active craft's own
-        /// controls, target and plans, and have nothing to say of another craft.
+        /// <see cref="ICraftLaneHost"/>). The rest are of the flown craft
+        /// alone, such as its target and its plans, or are not kept per craft.
         /// </summary>
         public static readonly IReadOnlyList<string> LaneTopics = new[]
         {
@@ -97,6 +97,7 @@ namespace Sitrep.Host
             CrewTopic,
             StructureTopic,
             SurfaceTopic,
+            VesselPartsViewProvider.PartsTopic,
         };
 
         /// <summary>

@@ -64,6 +64,74 @@ namespace Sitrep.Core.Tests
         }
 
         [Fact]
+        public void ThinTopicSpacesOutWhatHasArrivedAndLeavesTheRestWhole()
+        {
+            var archive = new Archive();
+            for (var ut = 0; ut <= 100; ut += 5)
+            {
+                archive.Record("vessel.parts", ut, ut, stamp: new DelayStamp(20.0, null));
+            }
+
+            archive.ThinTopic("vessel.parts", beforeUt: 1000.0, spacingUt: 30.0, nowUt: 100.0);
+
+            // At 100 with a 20 s delay the reading of 85 is the oldest still crossing, so 80 is what a reader is shown now.
+            Assert.Equal(new[] { 0.0, 30.0, 60.0, 80.0, 85.0, 90.0, 95.0, 100.0 }, archive.Samples("vessel.parts").Select(sample => sample.ValidAt));
+
+            archive.ThinTopic("vessel.parts", beforeUt: 1000.0, spacingUt: 30.0, nowUt: 1000.0);
+
+            Assert.Equal(new[] { 0.0, 30.0, 60.0, 90.0, 100.0 }, archive.Samples("vessel.parts").Select(sample => sample.ValidAt));
+        }
+
+        [Fact]
+        public void ThinTopicLeavesATopicWithNothingOldEnoughAlone()
+        {
+            var archive = new Archive();
+            foreach (var ut in new[] { 10.0, 11.0, 12.0 })
+            {
+                archive.Record("vessel.parts", ut, ut);
+            }
+
+            archive.ThinTopic("vessel.parts", beforeUt: 5.0, spacingUt: 30.0);
+
+            Assert.Equal(3, archive.Samples("vessel.parts").Count);
+        }
+
+        [Fact]
+        public void ThinTopicKeepsEveryCopyOfAnInstantItKeeps()
+        {
+            var archive = new Archive();
+            foreach (var ut in new[] { 0.0, 10.0, 10.0, 30.0, 30.0, 40.0 })
+            {
+                archive.Record("vessel.parts", ut, ut);
+            }
+
+            archive.ThinTopic("vessel.parts", beforeUt: 40.0, spacingUt: 30.0);
+
+            Assert.Equal(new[] { 0.0, 30.0, 30.0, 40.0 }, archive.Samples("vessel.parts").Select(sample => sample.ValidAt));
+        }
+
+        [Fact]
+        public void ThinningATopicLeavesWhatAFartherCommandCentreIsStillOwed()
+        {
+            var clock = new ManualClock();
+            var network = new StubNetwork();
+            network.SetDelay("Far", "system", 50);
+            var courier = new Courier(clock, network);
+            var far = new List<object?>();
+            courier.SubscribeStream("system", "vessel.parts", "Far", data => far.Add(data.Payload));
+
+            for (var ut = 0; ut <= 40; ut++)
+            {
+                clock.AdvanceTo(ut);
+                courier.Record("system", "vessel.parts", ut, ut);
+            }
+            courier.ThinTopic("system", "vessel.parts", beforeUt: 40, spacingUt: 30);
+            clock.AdvanceTo(100);
+
+            Assert.Equal(Enumerable.Range(0, 41).Cast<object?>(), far);
+        }
+
+        [Fact]
         public void KeepsTheSampleThatIsStillCurrentEvenThoughItIsOld()
         {
             // THE case, and the one a naive prune gets wrong. A slow-changing topic

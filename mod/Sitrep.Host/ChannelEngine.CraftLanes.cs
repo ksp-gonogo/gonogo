@@ -434,8 +434,8 @@ namespace Sitrep.Host
         /// <summary>
         /// Courier thread: drops from every lane what no centre can be owed any more
         /// and what is older than the history a returning screen is handed (see
-        /// <see cref="CraftLanePolicy.HistoryUt"/>), keeping each lane's current
-        /// reading.
+        /// <see cref="CraftLanePolicy.HistoryFor"/>), keeping each lane's current
+        /// reading, and spaces out what is left of a topic too large to keep whole.
         /// </summary>
         private void TrimLanes(double ut)
         {
@@ -447,8 +447,14 @@ namespace Sitrep.Host
             foreach (var lane in _lanesWritten)
             {
                 var node = NodeFor(lane);
-                var retain = Longest(_network.StampFor(node)) + 2 * WarmIntervalUt + CraftLanePolicy.Current.HistoryUt;
-                _courier.TrimTopic(node, lane, ut - retain);
+                TryReadLane(lane, out _, out var kept);
+                var arrivedUt = ut - Longest(_network.StampFor(node)) - 2 * WarmIntervalUt;
+                _courier.TrimTopic(node, lane, arrivedUt - CraftLanePolicy.Current.HistoryFor(kept));
+                var spacing = CraftLanePolicy.Current.HistorySpacingFor(kept);
+                if (spacing > 0)
+                {
+                    _courier.ThinTopic(node, lane, arrivedUt, spacing);
+                }
             }
         }
 

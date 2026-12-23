@@ -4,6 +4,7 @@ using System.Linq;
 using Sitrep.Contract;
 using Sitrep.Core;
 using Sitrep.Host;
+using Sitrep.Host.ActionGroups;
 using Sitrep.Host.Comms;
 using Sitrep.Host.Propulsion;
 
@@ -19,7 +20,7 @@ namespace Gonogo.KSP
     ///
     /// <para>Each craft is read by the same vessel-entry walk as the active craft,
     /// so a lane carries the same payloads. A group the game cannot read for a
-    /// craft (anything off the parts of a craft on rails) is left out and that
+    /// craft (a temperature or a flow of a craft on rails) is left out and that
     /// topic gets no reading, which a screen shows as no reading rather than
     /// zero.</para>
     ///
@@ -38,8 +39,9 @@ namespace Gonogo.KSP
         private IUplinkHost? _host;
         private IVesselJourneyWriter? _journeyWriter;
 
-        // Main-thread-only: the UT each craft was last read at, and its own thrust history.
-        private readonly Dictionary<Guid, double> _lastReadUt = new Dictionary<Guid, double>();
+        // Main-thread-only: when each craft, and each loaded craft's parts, were last read, and its own thrust history.
+        private readonly CraftReadClock _read = new CraftReadClock();
+        private readonly CraftReadClock _partsRead = new CraftReadClock();
         private readonly Dictionary<Guid, ThrustObserver> _thrust = new Dictionary<Guid, ThrustObserver>();
         private int _onRailsCursor;
 
@@ -81,7 +83,7 @@ namespace Gonogo.KSP
                 .Take(policy.MaxLoadedCraft);
             foreach (var vessel in loaded)
             {
-                if (Due(vessel, ut, policy.LoadedIntervalUt))
+                if (_read.Due(vessel.id, ut, policy.LoadedIntervalUt))
                 {
                     LoadedBuildBudget.Record(1, ut);
                     Read(vessel, vessel.packed ? CraftBand.Packed : CraftBand.Unpacked, ut, config, policy, reads);
@@ -93,7 +95,7 @@ namespace Gonogo.KSP
             {
                 _onRailsCursor = (_onRailsCursor + 1) % onRails.Count;
                 var vessel = onRails[_onRailsCursor];
-                if (!Due(vessel, ut, policy.OnRailsIntervalUt))
+                if (!_read.Due(vessel.id, ut, policy.OnRailsIntervalUt))
                 {
                     continue;
                 }
@@ -115,13 +117,17 @@ namespace Gonogo.KSP
 
         private static bool Reports(Vessel vessel) => CraftLanePolicy.Current.Reports(vessel.vesselType.ToString());
 
-        /* A read UT ahead of the clock belongs to a timeline a load abandoned, so it counts as due. */
-        private bool Due(Vessel vessel, double ut, double interval) =>
-            !_lastReadUt.TryGetValue(vessel.id, out var last) || ut - last >= interval || ut < last;
+        /* Only stock's groups can be read off any craft: another backend answers for the flown one alone. */
+        private bool StockActionGroups() => _host != null && ActionGroupsElection.Elected(_host.Kernel) is StockActionGroupsBackend;
 
         private void Read(Vessel vessel, CraftBand band, double ut, SignalDelayConfig config, CraftLanePolicy policy, List<CraftRead> reads)
         {
-            _lastReadUt[vessel.id] = ut;
+            _read.Note(vessel.id, ut);
+            var withParts = band == CraftBand.OnRails || _partsRead.Due(vessel.id, ut, policy.LoadedPartsIntervalUt);
+            if (withParts)
+            {
+                _partsRead.Note(vessel.id, ut);
+            }
             if (!_thrust.TryGetValue(vessel.id, out var thrust))
             {
                 thrust = new ThrustObserver();
@@ -140,7 +146,7 @@ namespace Gonogo.KSP
                 reads.Add(new CraftRead
                 {
                     Id = vessel.id.ToString(),
-                    Entry = policy.Filter(band, KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces)),
+                    Entry = policy.Filter(band, KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces, StockActionGroups(), withParts)),
                     SavedTanks = savedTanks,
                     OneWaySeconds = oneWay,
                     Journey = FleetCommsReader.ReadVesselJourney(vessel, config),
@@ -155,14 +161,15 @@ namespace Gonogo.KSP
 
         private void ForgetGoneCraft()
         {
-            if (_lastReadUt.Count <= FlightGlobals.Vessels.Count)
+            if (_read.Count <= FlightGlobals.Vessels.Count)
             {
                 return;
             }
             var present = new HashSet<Guid>(FlightGlobals.Vessels.Where(v => v != null).Select(v => v.id));
-            foreach (var id in _lastReadUt.Keys.Where(id => !present.Contains(id)).ToList())
+            _read.KeepOnly(present);
+            _partsRead.KeepOnly(present);
+            foreach (var id in _thrust.Keys.Where(id => !present.Contains(id)).ToList())
             {
-                _lastReadUt.Remove(id);
                 _thrust.Remove(id);
             }
         }

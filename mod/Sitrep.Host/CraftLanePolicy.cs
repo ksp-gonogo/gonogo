@@ -29,6 +29,9 @@ namespace Sitrep.Host
         /// <summary>UT between two readings of one loaded craft.</summary>
         public double LoadedIntervalUt { get; set; } = 2.0;
 
+        /// <summary>UT between two readings of one loaded craft's parts, which are the largest reading a craft makes and warm or cool a little on every one.</summary>
+        public double LoadedPartsIntervalUt { get; set; } = 30.0;
+
         /// <summary>The shortest UT between two readings of one craft on rails.</summary>
         public double OnRailsIntervalUt { get; set; } = 30.0;
 
@@ -44,6 +47,24 @@ namespace Sitrep.Host
         /// craft. Covers the trail a map draws behind the craft, which is held for 600 UT.
         /// </summary>
         public double FirstViewHistoryUt { get; set; } = 600.0;
+
+        /*
+         * The topics whose one reading is kilobytes to hundreds of kilobytes of part
+         * rows. An hour of them for every craft would be most of the game's memory, and
+         * no screen charts one, so they are kept as long as a first view is handed.
+         */
+        private readonly HashSet<string> _heavyTopics = new HashSet<string>(StringComparer.Ordinal)
+        {
+            VesselPartsViewProvider.PartsTopic,
+        };
+
+        private const double HeavySpacingUt = 30.0;
+
+        /// <summary>UT of the lane history of <paramref name="topic"/> kept beyond the longest delay to it.</summary>
+        public double HistoryFor(string topic) => _heavyTopics.Contains(topic) ? FirstViewHistoryUt : HistoryUt;
+
+        /// <summary>The least UT between two kept readings of <paramref name="topic"/> that have arrived everywhere, or zero to keep every one.</summary>
+        public double HistorySpacingFor(string topic) => _heavyTopics.Contains(topic) ? HeavySpacingUt : 0.0;
 
         /// <summary>The most loaded craft read each pass, nearest first.</summary>
         public int MaxLoadedCraft { get; set; } = 8;

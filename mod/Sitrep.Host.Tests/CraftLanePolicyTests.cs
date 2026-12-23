@@ -50,5 +50,23 @@ namespace Sitrep.Host.Tests
             Assert.True(policy.HoldsSavedTanks(CraftBand.OnRails));
             Assert.False(policy.HoldsSavedTanks(CraftBand.Packed));
         }
+
+        [Fact]
+        public void APartTreeIsKeptForAShorterSpanAndMoreThinlyThanAGauge()
+        {
+            var policy = new CraftLanePolicy();
+
+            Assert.Equal(policy.HistoryUt, policy.HistoryFor(VesselViewProvider.FlightTopic));
+            Assert.Equal(0.0, policy.HistorySpacingFor(VesselViewProvider.FlightTopic));
+            Assert.Equal(policy.FirstViewHistoryUt, policy.HistoryFor(VesselPartsViewProvider.PartsTopic));
+            Assert.Equal(30.0, policy.HistorySpacingFor(VesselPartsViewProvider.PartsTopic));
+            Assert.Equal(30.0, policy.LoadedPartsIntervalUt);
+        }
+
+        [Fact]
+        public void EveryCraftReportsItsParts()
+        {
+            Assert.Contains(VesselPartsViewProvider.PartsTopic, VesselViewProvider.LaneTopics);
+        }
     }
 }

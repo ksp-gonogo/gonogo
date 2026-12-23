@@ -435,7 +435,7 @@ namespace Gonogo.KSP
                         {
                             closestApproach = SolveClosestApproach(ut);
                         }
-                        var vesselEntry = BuildVesselEntry(activeVessel, ActiveVesselScope.Focused ?? activeVessel, _actionGroupsBackend?.Invoke(), _maneuverPlanSource?.Invoke(), closestApproach, _thrustObserver, _signalQuantity?.Invoke(), ut, _airForces);
+                        var vesselEntry = BuildVesselEntry(activeVessel, ActiveVesselScope.Focused ?? activeVessel, ActiveActionGroups, _maneuverPlanSource?.Invoke(), closestApproach, _thrustObserver, _signalQuantity?.Invoke(), ut, _airForces, Samples(SnapshotGroups.Topology));
                         TryBuildGroup(vesselEntry, "light", () => SolveLight(activeVessel, ut));
                         values["vessel"] = vesselEntry;
 
@@ -799,12 +799,22 @@ namespace Gonogo.KSP
         /// <summary>
         /// The vessel entry of a craft that is not the active one, for its lane:
         /// the same walk as the active craft's, with nothing that belongs to the
-        /// active craft alone (its action groups, its maneuver plan, its target,
-        /// the signal quantity its own radio reports).
+        /// active craft alone (its maneuver plan, its target, its navball, the signal
+        /// quantity its own radio reports). Its action groups are read only when stock's
+        /// are the ones in use, and its parts only when <paramref name="withParts"/>.
         /// </summary>
-        internal static Dictionary<string, object?> BuildLaneVesselEntry(Vessel vessel, ThrustObserver thrustObserver, double ut, Func<IMeasuredAirForces?>? airForces)
+        internal static Dictionary<string, object?> BuildLaneVesselEntry(Vessel vessel, ThrustObserver thrustObserver, double ut, Func<IMeasuredAirForces?>? airForces, bool stockActionGroups, bool withParts)
         {
-            var entry = BuildVesselEntry(vessel, vessel, null, null, null, thrustObserver, null, ut, airForces);
+            Func<IList<ActionGroupState>?>? actionGroups = null;
+            if (stockActionGroups)
+            {
+                actionGroups = () => StockActionGroupsBackend.GroupsOf(vessel);
+            }
+            var entry = BuildVesselEntry(vessel, vessel, actionGroups, null, null, thrustObserver, null, ut, airForces, withParts);
+            if (entry.TryGetValue("control", out var control) && control is Dictionary<string, object?> controls)
+            {
+                entry["control"] = CraftLaneControl.OfAnotherCraft(controls, vessel.loaded);
+            }
             if (!vessel.loaded)
             {
                 // What the game holds of a craft it has not loaded is its saved snapshot, so each parts-read group is read from that instead.
@@ -815,6 +825,11 @@ namespace Gonogo.KSP
                 TryBuildGroup(entry, "thermal", () => BuildSavedThermal(vessel));
                 TryBuildGroup(entry, "propulsion", () => BuildSavedPropulsion(vessel, thrustObserver, ut));
                 TryBuildGroup(entry, "flight", () => BuildRailsFlight(vessel, ut));
+                TryBuildGroup(entry, "inventories", () => BuildSavedInventories(vessel));
+                if (withParts)
+                {
+                    TryBuildGroup(entry, "topology", () => ProtoVesselTopology.Build(vessel.protoVessel));
+                }
                 if (AtRestOnRails(vessel))
                 {
                     TryBuildGroup(entry, "orbit", () => BuildOrbit(OrbitAtRest(vessel, ut)));
@@ -1185,7 +1200,9 @@ namespace Gonogo.KSP
             return VesselResourceTotals.Sum(counted, new List<VesselResourceTotals.Reading>());
         }
 
-        private static Dictionary<string, object?> BuildVesselEntry(Vessel vessel, Vessel focused, IActionGroupsBackend? actionGroupsBackend, IManeuverPlanSource? maneuverPlanSource, ClosestApproach? closestApproach, ThrustObserver thrustObserver, SignalQuantity? signalQuantity, double ut, Func<IMeasuredAirForces?>? airForces)
+        private IList<ActionGroupState>? ActiveActionGroups() => _actionGroupsBackend?.Invoke()?.Groups();
+
+        private static Dictionary<string, object?> BuildVesselEntry(Vessel vessel, Vessel focused, Func<IList<ActionGroupState>?>? actionGroups, IManeuverPlanSource? maneuverPlanSource, ClosestApproach? closestApproach, ThrustObserver thrustObserver, SignalQuantity? signalQuantity, double ut, Func<IMeasuredAirForces?>? airForces, bool withParts)
         {
             // vessel.orbit is a computed property (orbitDriver.orbit) that
             // NREs if orbitDriver is null (e.g. a just-spawned/EVA vessel
@@ -1215,7 +1232,7 @@ namespace Gonogo.KSP
             PartsGroup("attitude", () => BuildAttitude(focused, focusedOrbit), focused);
             PartsGroup("resources", () => BuildResources(vessel));
             PartsGroup("thermal", () => BuildThermal(vessel));
-            TryBuildGroup(entry, "control", () => BuildControl(vessel, actionGroupsBackend));
+            TryBuildGroup(entry, "control", () => BuildControl(vessel, actionGroups));
             TryBuildGroup(entry, "physics", () => BuildPhysics(vessel));
             TryBuildGroup(entry, "comms", () => BuildComms(vessel, signalQuantity));
             PartsGroup("crew", () => BuildCrew(vessel));
@@ -1256,7 +1273,7 @@ namespace Gonogo.KSP
             // The full part tree the vessel.parts channel
             // (VesselPartsViewProvider) maps. Per-part reads are individually
             // guarded in BuildTopology so one bad part can't blank the list.
-            if (Samples(SnapshotGroups.Topology))
+            if (withParts)
             {
                 PartsGroup("topology", () => BuildTopology(vessel));
             }
@@ -2030,7 +2047,7 @@ namespace Gonogo.KSP
         /// <c>CaptureOnMain</c> rather than from its channel sources. See
         /// <see cref="IActionGroupsBackend"/>'s threading note.</para>
         /// </summary>
-        private static Dictionary<string, object?> BuildControl(Vessel vessel, IActionGroupsBackend? actionGroupsBackend)
+        private static Dictionary<string, object?> BuildControl(Vessel vessel, Func<IList<ActionGroupState>?>? customGroups)
         {
             var actionGroups = vessel.ActionGroups;
             var autopilot = vessel.Autopilot;
@@ -2084,7 +2101,7 @@ namespace Gonogo.KSP
             // Null backend / null Groups() => no "actionGroups" key at all,
             // which VesselViewProvider maps to the contract's documented "not
             // available this tick". Deliberately not an empty list.
-            var groups = actionGroupsBackend?.Groups();
+            var groups = customGroups?.Invoke();
             if (groups != null)
             {
                 var wire = new List<object?>(groups.Count);
@@ -2216,6 +2233,52 @@ namespace Gonogo.KSP
             return new Dictionary<string, object?> { ["stores"] = stores };
         }
 
+        /// <summary>
+        /// The holds of a craft that is not loaded, as it was saved: each saved part
+        /// whose prefab has an inventory, with that prefab's slots and limits. Null when
+        /// any of them cannot be read, since a list missing one reads as a craft without it.
+        /// </summary>
+        private static Dictionary<string, object?>? BuildSavedInventories(Vessel vessel)
+        {
+            var parts = vessel.protoVessel?.protoPartSnapshots;
+            if (parts == null)
+            {
+                return null;
+            }
+
+            var stores = new List<object?>();
+            foreach (var part in parts)
+            {
+                var prefab = part?.partInfo?.partPrefab;
+                if (prefab == null)
+                {
+                    return null;
+                }
+
+                var inventory = prefab.FindModuleImplementing<ModuleInventoryPart>();
+                if (inventory == null)
+                {
+                    continue;
+                }
+
+                var stored = SavedPartReads.StoredParts(part!.modules?.Find(m => m?.moduleName == inventory.moduleName)?.moduleValues);
+                if (stored == null)
+                {
+                    return null;
+                }
+
+                var row = new Dictionary<string, object?>
+                {
+                    ["partId"] = part.flightID.ToString(),
+                    ["partName"] = GameWords.PartTitle(part.partInfo),
+                };
+                AddInventoryFields(row, inventory, stored, null);
+                stores.Add(row);
+            }
+
+            return new Dictionary<string, object?> { ["stores"] = stores };
+        }
+
         private static Dictionary<string, object?> BuildCrew(Vessel vessel)
         {
             var members = new List<object?>();
@@ -2332,39 +2395,54 @@ namespace Gonogo.KSP
                 return;
             }
 
-            var items = new List<object?>();
-            var slotsUsed = 0;
-            var stored = inventory.storedParts;
-            if (stored != null)
+            var held = new List<KeyValuePair<string, int>>();
+            if (inventory.storedParts != null)
             {
-                foreach (var entry in stored.Values)
+                foreach (var entry in inventory.storedParts.Values)
                 {
-                    if (entry == null || string.IsNullOrEmpty(entry.partName))
+                    if (entry != null && !string.IsNullOrEmpty(entry.partName))
                     {
-                        continue;
+                        held.Add(new KeyValuePair<string, int>(entry.partName, entry.quantity));
                     }
-
-                    slotsUsed++;
-                    var available = PartLoader.getPartInfoByName(entry.partName);
-                    items.Add(new Dictionary<string, object?>
-                    {
-                        ["name"] = entry.partName,
-                        ["title"] = GameWords.PartTitle(available),
-                        ["quantity"] = entry.quantity,
-                        ["packedVolume"] = available?.partPrefab
-                            ?.FindModuleImplementing<ModuleCargoPart>()
-                            ?.packedVolume,
-                    });
                 }
+            }
+
+            AddInventoryFields(row, inventory, held, inventory.volumeCapacity);
+        }
+
+        /// <summary>
+        /// The same fields for a hold known to store <paramref name="held"/>.
+        /// <paramref name="volumeUsed"/> is the module's own figure, or null to add it
+        /// up from the parts held, as the game does when it loads the hold.
+        /// </summary>
+        private static void AddInventoryFields(
+            IDictionary<string, object?> row, ModuleInventoryPart inventory, List<KeyValuePair<string, int>> held, float? volumeUsed)
+        {
+            var items = new List<object?>();
+            var volume = 0f;
+            foreach (var entry in held)
+            {
+                var available = PartLoader.getPartInfoByName(entry.Key);
+                var packedVolume = available?.partPrefab
+                    ?.FindModuleImplementing<ModuleCargoPart>()
+                    ?.packedVolume;
+                volume += (packedVolume ?? 0f) * entry.Value;
+                items.Add(new Dictionary<string, object?>
+                {
+                    ["name"] = entry.Key,
+                    ["title"] = GameWords.PartTitle(available),
+                    ["quantity"] = entry.Value,
+                    ["packedVolume"] = packedVolume,
+                });
             }
 
             row["carrying"] = items;
             row["slots"] = inventory.InventorySlots;
-            row["slotsUsed"] = slotsUsed;
+            row["slotsUsed"] = held.Count;
             row["packedVolumeLimit"] = inventory.HasPackedVolumeLimit
                 ? (object?)inventory.packedVolumeLimit
                 : null;
-            row["packedVolumeUsed"] = inventory.volumeCapacity;
+            row["packedVolumeUsed"] = volumeUsed ?? volume;
             row["massLimit"] = inventory.HasMassLimit ? (object?)inventory.massLimit : null;
         }
 
@@ -9366,29 +9444,6 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// The named <see cref="KSPActionGroup"/> members a part action can be
-        /// bound to, derived from the enum rather than written out.
-        ///
-        /// <para>This was a hand-written list of seventeen, which is a
-        /// transcription of somebody else's declaration and drifts the moment
-        /// they append to it: a group KSP adds is dropped before it reaches the
-        /// wire, and the client cannot tell a group it was never sent from a
-        /// group nothing is bound to. That is the ServoCapture failure from
-        /// contract Minor 20 in a different domain, so it gets the same fix.</para>
-        ///
-        /// <para><c>None</c> (0) and <c>REPLACEWITHDEFAULT</c> (-1) are excluded
-        /// because neither is a group: 0 matches every mask under <c>&amp;</c>
-        /// and -1 matches any bit set at all, so including either would report a
-        /// group on every action. Ordered by value, which reproduces the previous
-        /// list's order for every member it had.</para>
-        /// </summary>
-        private static readonly KSPActionGroup[] NamedActionGroups =
-            ((KSPActionGroup[])Enum.GetValues(typeof(KSPActionGroup)))
-            .Where(g => (int)g > 0)
-            .OrderBy(g => (int)g)
-            .ToArray();
-
-        /// <summary>
         /// Per-action action-group bindings for the parts tree, one entry per
         /// action bound to at least one action group: the part's own actions,
         /// then each module's, in module order, each named by its module's class.
@@ -9440,29 +9495,10 @@ namespace Gonogo.KSP
                     continue;
                 }
 
-                var groups = new List<object?>();
-                foreach (var group in NamedActionGroups)
+                if (SavedPartReads.BindingRow(action.guiName, module, action.actionGroup) is { } row)
                 {
-                    if ((action.actionGroup & group) == group)
-                    {
-                        groups.Add(group.ToString());
-                    }
+                    result.Add(row);
                 }
-
-                if (groups.Count == 0)
-                {
-                    continue;
-                }
-
-                result.Add(new Dictionary<string, object?>
-                {
-                    ["action"] = action.guiName ?? "",
-                    ["module"] = module,
-                    ["groups"] = groups,
-                    // The whole bitmask, so a client is never limited to the
-                    // groups this capture happened to name.
-                    ["groupsMask"] = (int)action.actionGroup,
-                });
             }
         }
 
@@ -10624,6 +10660,27 @@ namespace Gonogo.KSP
         /// </summary>
         private static bool IsPowerRelated(Part part)
         {
+            if (MakesPower(part))
+            {
+                return true;
+            }
+
+            var resources = part.Resources;
+            if (resources != null && resources.Contains("ElectricCharge"))
+            {
+                var ec = resources["ElectricCharge"];
+                if (ec != null && ec.maxAmount > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether a module of the part makes ElectricCharge. A prefab answers for every copy of it.</summary>
+        internal static bool MakesPower(Part part)
+        {
             if (part.Modules != null)
             {
                 var panels = part.Modules.GetModules<ModuleDeployableSolarPanel>();
@@ -10655,16 +10712,6 @@ namespace Gonogo.KSP
                             }
                         }
                     }
-                }
-            }
-
-            var resources = part.Resources;
-            if (resources != null && resources.Contains("ElectricCharge"))
-            {
-                var ec = resources["ElectricCharge"];
-                if (ec != null && ec.maxAmount > 0)
-                {
-                    return true;
                 }
             }
 

@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace Gonogo.KSP
+{
+    /// <summary>
+    /// What a saved part says where a loaded one would be asked: the action groups
+    /// its actions are in, the part its fuel line feeds and the parts it stores.
+    /// Reads only the save's nodes, so it needs no scene.
+    /// </summary>
+    internal static class SavedPartReads
+    {
+        /*
+         * Every group the enum declares, in value order, so one the game adds reaches
+         * the wire. None (0) and REPLACEWITHDEFAULT (-1) are left out: neither is a
+         * group, and as masks they match every action.
+         */
+        private static readonly KSPActionGroup[] NamedActionGroups =
+            ((KSPActionGroup[])Enum.GetValues(typeof(KSPActionGroup)))
+            .Where(g => (int)g > 0)
+            .OrderBy(g => (int)g)
+            .ToArray();
+
+        /// <summary>
+        /// The groups the action named <paramref name="name"/> loads into from the
+        /// <c>ACTIONS</c> node <paramref name="saved"/>: those saved, or its default
+        /// when the save names the action and no readable group, or what the prefab
+        /// has when the save does not name the action.
+        /// </summary>
+        public static KSPActionGroup ActionGroups(ConfigNode? saved, string name, KSPActionGroup prefab, KSPActionGroup byDefault)
+        {
+            var action = saved?.GetNode(name);
+            if (action == null)
+            {
+                return prefab;
+            }
+            return Enum.TryParse<KSPActionGroup>(action.GetValue("actionGroup"), out var groups) ? groups : byDefault;
+        }
+
+        /// <summary>The wire row of an action bound to <paramref name="groups"/>, or null when it is in none.</summary>
+        public static Dictionary<string, object?>? BindingRow(string? action, string? module, KSPActionGroup groups)
+        {
+            var named = new List<object?>();
+            foreach (var group in NamedActionGroups)
+            {
+                if ((groups & group) == group)
+                {
+                    named.Add(group.ToString());
+                }
+            }
+
+            if (named.Count == 0)
+            {
+                return null;
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["action"] = action ?? "",
+                ["module"] = module,
+                ["groups"] = named,
+                // The whole bitmask, so a client is never limited to the
+                // groups this capture happened to name.
+                ["groupsMask"] = (int)groups,
+            };
+        }
+
+        /// <summary>
+        /// The flight id of the part a fuel line feeds, from the <c>PARTDATA</c> node
+        /// it was saved with, which names that part by its craft id. Null when it is
+        /// attached to nothing, or to a part no longer aboard.
+        /// </summary>
+        public static string? FuelLineTarget(ConfigNode? partData, IEnumerable<KeyValuePair<uint, uint>> flightIdByCraftId)
+        {
+            if (!uint.TryParse(partData?.GetValue("tgt"), NumberStyles.None, CultureInfo.InvariantCulture, out var target) || target == 0)
+            {
+                return null;
+            }
+
+            foreach (var part in flightIdByCraftId)
+            {
+                if (part.Key == target && part.Value != 0)
+                {
+                    return part.Value.ToString(CultureInfo.InvariantCulture);
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The parts a <c>ModuleInventoryPart</c> was saved holding, by part name with
+        /// how many are in the slot. Null when the save has no list of them, which is
+        /// not the same as an empty hold.
+        /// </summary>
+        public static List<KeyValuePair<string, int>>? StoredParts(ConfigNode? module)
+        {
+            var stored = module?.GetNode("STOREDPARTS");
+            if (stored == null)
+            {
+                return null;
+            }
+
+            var parts = new List<KeyValuePair<string, int>>();
+            foreach (var part in stored.GetNodes("STOREDPART"))
+            {
+                var name = part.GetValue("partName");
+                if (!string.IsNullOrEmpty(name))
+                {
+                    var counted = int.TryParse(part.GetValue("quantity"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var quantity);
+                    parts.Add(new KeyValuePair<string, int>(name, counted ? quantity : 1));
+                }
+            }
+
+            return parts;
+        }
+    }
+}

@@ -8,14 +8,17 @@ namespace Sitrep.Host.Tests
 {
     public class VesselPartsHoldTests
     {
-        private static KspSnapshot Craft(double temp, double charge, double flow = -0.05, string state = "off") => new KspSnapshot
+        private const string OneCraft = "11111111-2222-3333-4444-555555555555";
+        private const string AnotherCraft = "66666666-7777-8888-9999-000000000000";
+
+        private static KspSnapshot Craft(double temp, double charge, double flow = -0.05, string state = "off", string id = OneCraft, double ut = 0.0) => new KspSnapshot
         {
-            Ut = 0.0,
+            Ut = ut,
             Values = new Dictionary<string, object?>
             {
                 ["vessel"] = new Dictionary<string, object?>
                 {
-                    ["identity"] = new Dictionary<string, object?> { ["id"] = "11111111-2222-3333-4444-555555555555" },
+                    ["identity"] = new Dictionary<string, object?> { ["id"] = id },
                     ["topology"] = new List<object?>
                     {
                         new Dictionary<string, object?>
@@ -162,5 +165,71 @@ namespace Sitrep.Host.Tests
             Assert.NotNull(hold.BuildWire(Craft(290, 150)));
             Assert.Null(hold.BuildWire(null));
         }
+
+        [Fact]
+        public void TwoCraftReadInTurnEachKeepTheirOwnPayload()
+        {
+            var hold = new VesselPartsHold();
+            var one = hold.BuildWire(Craft(290, 150));
+            var another = hold.BuildWire(Craft(400, 20, id: AnotherCraft));
+
+            Assert.NotSame(one, another);
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.Same(one, hold.BuildWire(Craft(290.1, 150, ut: i)));
+                Assert.Same(another, hold.BuildWire(Craft(400.1, 20, id: AnotherCraft, ut: i)));
+            }
+        }
+
+        [Fact]
+        public void ATurnThatDidNotReadThePartsLeavesTheLastPayloadHeld()
+        {
+            var hold = new VesselPartsHold();
+            var before = FirstPart(hold.BuildWire(Craft(290, 150)));
+
+            var unread = Craft(290, 150, ut: 2);
+            ((Dictionary<string, object?>)unread.Values["vessel"]!).Remove("topology");
+            Assert.Null(hold.BuildWire(unread));
+
+            Assert.Same(before["resources"], FirstPart(hold.BuildWire(Craft(300, 150, ut: 30)))["resources"]);
+        }
+
+        [Fact]
+        public void ACraftNotReadForLongerThanTheHoldKeepsIsLetGo()
+        {
+            var hold = new VesselPartsHold();
+            var one = hold.BuildWire(Craft(290, 150));
+            hold.BuildWire(Craft(400, 20, id: AnotherCraft, ut: VesselPartsHold.ForgetAfterUt + 1));
+
+            Assert.NotSame(one, hold.BuildWire(Craft(290, 150, ut: VesselPartsHold.ForgetAfterUt + 2)));
+        }
+
+        [Fact]
+        public void ANewPayloadSharesWhatDidNotChangeWithTheOneBefore()
+        {
+            var hold = new VesselPartsHold();
+            var before = FirstPart(hold.BuildWire(Craft(290, 150)));
+            var after = FirstPart(hold.BuildWire(Craft(300, 150)));
+
+            Assert.NotSame(before, after);
+            Assert.Equal(290.0, before["currentTemp"]);
+            Assert.Equal(300.0, after["currentTemp"]);
+            Assert.Same(before["position"], after["position"]);
+            Assert.Same(before["resources"], after["resources"]);
+        }
+
+        [Fact]
+        public void AChangeTooSmallToSendAloneIsStillGivenExactlyWithOneThatIsSent()
+        {
+            var hold = new VesselPartsHold();
+            hold.BuildWire(Craft(290, 150));
+            var after = FirstPart(hold.BuildWire(Craft(300, 150.001)));
+
+            var resources = (IDictionary<string, object?>)after["resources"]!;
+            Assert.Contains(resources.Values, r => Equals(((IDictionary<string, object?>)r!)["amount"], 150.001));
+        }
+
+        private static IDictionary<string, object?> FirstPart(object? wire) =>
+            (IDictionary<string, object?>)((IList<object?>)((IDictionary<string, object?>)wire!)["parts"]!)[0]!;
     }
 }

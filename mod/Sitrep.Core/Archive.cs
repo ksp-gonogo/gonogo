@@ -175,6 +175,44 @@ namespace Sitrep.Core
             }
         }
 
+        /// <summary>
+        /// Space out the samples of <paramref name="topic"/> made before
+        /// <paramref name="beforeUt"/>, keeping the first at each
+        /// <paramref name="spacingUt"/> and the newest one before it, for a topic whose
+        /// samples are too large to keep every one of once they have been shown.
+        ///
+        /// <para>Nothing still crossing at <paramref name="nowUt"/> under the delay it
+        /// was sent with is dropped, nor the sample before the oldest of those, which is
+        /// the one a reader is shown now. A kept instant keeps every copy of it, since
+        /// each may be stamped for a different vantage.</para>
+        /// </summary>
+        public void ThinTopic(string topic, double beforeUt, double spacingUt, double nowUt = double.PositiveInfinity)
+        {
+            if (!(spacingUt > 0) || !_samplesByTopic.TryGetValue(topic, out var list) || list.Count < 3)
+            {
+                return;
+            }
+            var shownNow = IndexAtOrBefore(list, Math.Min(beforeUt, CurrentBeforeTheOldestCrossing(list, nowUt)));
+            if (shownNow < 0)
+            {
+                return;
+            }
+            var newest = list[shownNow].ValidAt;
+            var kept = list[0].ValidAt;
+            var write = 1;
+            for (var read = 1; read < list.Count; read++)
+            {
+                var ut = list[read].ValidAt;
+                if (ut < newest && ut != kept && ut - kept < spacingUt)
+                {
+                    continue;
+                }
+                kept = ut;
+                list[write++] = list[read];
+            }
+            list.RemoveRange(write, list.Count - write);
+        }
+
         /// <summary>Whether anything recorded for <paramref name="topic"/> has yet, at <paramref name="nowUt"/>, to reach everywhere it was sent.</summary>
         public bool IsCrossing(string topic, double nowUt) =>
             _samplesByTopic.TryGetValue(topic, out var list) && OldestCrossing(list, nowUt) >= 0;

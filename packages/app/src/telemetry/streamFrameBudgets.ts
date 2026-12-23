@@ -38,13 +38,14 @@ export const SITREP_STREAM_BUDGET = new PerfBudget({
  * thinned away. Measured on the mod: a screen joining a craft someone is
  * already reading is sent 52 frames per Topic, and the first view of a craft
  * nobody was reading is about 300 per Topic (the 600 UT first-view span at one
- * reading per 2 UT). The Topics that follow the active craft are the 11 in
- * `VesselViewProvider.LaneTopics` and the comms link, 12 in all (the parts and
- * stage delta-v Topics are not lanes).
+ * reading per 2 UT). The Topics that follow the active craft are the 12 in
+ * `VesselViewProvider.LaneTopics` and the comms link, 13 in all (the stage
+ * delta-v Topics are not lanes). The parts are read far less often than the
+ * rest, so counting them at the same rate overstates the burst.
  *
- * Worst case, the first view of a background craft: 12 Topics x 300 frames =
- * 3600 in one burst. The threshold is 3 times that, 10800, so one correct
- * burst never trips it, and a replay sent more than three times inside a
+ * Worst case, the first view of a background craft: 13 Topics x 300 frames =
+ * 3900 in one burst. The threshold is 2.7 times that, so one correct burst
+ * never trips it, and a replay sent three times inside a
  * second (a resubscribe loop, the same history sent again and again) does.
  */
 export const SITREP_REPLAY_BUDGET = new PerfBudget({

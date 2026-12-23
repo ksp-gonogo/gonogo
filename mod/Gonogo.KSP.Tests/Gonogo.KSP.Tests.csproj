@@ -99,6 +99,10 @@
     <Compile Include="..\Gonogo.KSP\SceneFrame.cs" />
     <Compile Include="..\Gonogo.KSP\OrbitEpochStamp.cs" />
     <Compile Include="..\Gonogo.KSP\SavedPartRules.cs" />
+    <!-- SavedPartReads.cs reads a saved part's own nodes, and ConfigNode runs with no scene but is the game's type. -->
+    <Compile Include="..\Gonogo.KSP\SavedPartReads.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
+    <Compile Remove="SavedPartReadsTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
+    <Compile Include="..\Gonogo.KSP\CraftLaneReads.cs" />
     <Compile Include="..\Gonogo.KSP\ExpansionHealth.cs" />
     <Compile Include="..\Gonogo.KSP\LogTail.cs" />
     <Compile Include="..\Gonogo.KSP\MainThreadLog.cs" />

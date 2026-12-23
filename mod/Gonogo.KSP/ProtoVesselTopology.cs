@@ -14,9 +14,9 @@ namespace Gonogo.KSP
     /// <para>A snapshot's <c>position</c> and <c>rotation</c> are the part's
     /// <c>orgPos</c> and <c>orgRot</c>, saved as-is, so placement and axes are
     /// exact. The box is not: an unloaded part has no model of its own, so it is
-    /// measured on the part's prefab, of the saved variant. Temperatures,
-    /// flow rates, other module states, action bindings and fuel-line targets need the
-    /// live part and are left out.</para>
+    /// measured on the part's prefab, of the saved variant. What kind of part it
+    /// is, and an action's name, are the prefab's too. Temperatures, flow rates,
+    /// seats and other module states need the live part and are left out.</para>
     /// </summary>
     internal static class ProtoVesselTopology
     {
@@ -145,9 +145,93 @@ namespace Gonogo.KSP
                 ["category"] = info != null ? info.category.ToString() : null,
                 ["categoryOrdinal"] = info != null ? (int)info.category : (int?)null,
                 ["modules"] = modules,
+                ["isRobotics"] = prefab != null && prefab.isRobotic(),
+                ["isPowerRelated"] = StoresCharge(pps) || (prefab != null && KspHost.MakesPower(prefab)),
+                ["fuelLineTargetId"] = prefab != null && IsFuelLine(prefab) ? SavedPartReads.FuelLineTarget(pps.partData, CraftIds(snapshots)) : null,
+                ["actionBindings"] = prefab != null ? ActionBindings(pps, prefab) : null,
                 ["moduleStates"] = moduleStates,
                 ["resources"] = resources,
             };
+        }
+
+        private static bool StoresCharge(ProtoPartSnapshot pps)
+        {
+            if (pps.resources != null)
+            {
+                foreach (var resource in pps.resources)
+                {
+                    if (resource?.resourceName == "ElectricCharge" && resource.maxAmount > 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool IsFuelLine(Part prefab) =>
+            prefab.Modules?.GetModules<CompoundParts.CModuleFuelLine>() is { Count: > 0 };
+
+        private static IEnumerable<KeyValuePair<uint, uint>> CraftIds(List<ProtoPartSnapshot> snapshots)
+        {
+            foreach (var part in snapshots)
+            {
+                if (part != null)
+                {
+                    yield return new KeyValuePair<uint, uint>(part.craftID, part.flightID);
+                }
+            }
+        }
+
+        /// <summary>The part's action-group bindings as a loaded part reports them: its own actions, then each saved module's.</summary>
+        private static List<object?> ActionBindings(ProtoPartSnapshot pps, Part prefab)
+        {
+            var rows = new List<object?>();
+            AddBindings(rows, prefab.Actions, pps.partActions, null);
+            if (pps.modules == null || prefab.Modules == null)
+            {
+                return rows;
+            }
+
+            /* Several modules of one part can share a class, and the save keeps them in the prefab's order. */
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var saved in pps.modules)
+            {
+                if (saved?.moduleName == null)
+                {
+                    continue;
+                }
+
+                seen.TryGetValue(saved.moduleName, out var nth);
+                seen[saved.moduleName] = nth + 1;
+                foreach (PartModule module in prefab.Modules)
+                {
+                    if (module != null && module.moduleName == saved.moduleName && nth-- == 0)
+                    {
+                        AddBindings(rows, module.Actions, saved.moduleValues?.GetNode("ACTIONS"), saved.moduleName);
+                        break;
+                    }
+                }
+            }
+
+            return rows;
+        }
+
+        private static void AddBindings(List<object?> rows, BaseActionList? actions, ConfigNode? saved, string? module)
+        {
+            if (actions == null)
+            {
+                return;
+            }
+
+            foreach (var action in actions)
+            {
+                if (action != null
+                    && SavedPartReads.BindingRow(action.guiName, module, SavedPartReads.ActionGroups(saved, action.name, action.actionGroup, action.defaultActionGroup)) is { } row)
+                {
+                    rows.Add(row);
+                }
+            }
         }
 
         /// <summary>

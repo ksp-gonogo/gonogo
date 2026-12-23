@@ -43,7 +43,7 @@ namespace Gonogo.KSP.Tests
             var add = CurrencyDelaySourceText.MethodBody(
                 source,
                 "private static void AddActionBindings(List<object?> result, BaseActionList? actions, string? module)");
-            Assert.Contains("[\"module\"] = module", add);
+            Assert.Contains("SavedPartReads.BindingRow(action.guiName, module, action.actionGroup)", add);
         }
     }
 }

@@ -192,7 +192,7 @@ namespace Sitrep.Host.Tests
         /// own record of that collection: <c>GC.GetTotalMemory</c> counts roughly
         /// twice what a retained object occupies on this runtime.
         /// </summary>
-        private static long LiveBytes()
+        internal static long LiveBytes()
         {
             GC.Collect(2, GCCollectionMode.Forced, true, true);
             GC.WaitForPendingFinalizers();
@@ -202,7 +202,7 @@ namespace Sitrep.Host.Tests
 
         private static string Fresh(string text) => new string(text.ToCharArray());
 
-        private static object PartsWire(int parts, int seed)
+        internal static object PartsWire(int parts, int seed)
         {
             var rng = new Random(seed);
             var list = new List<object?>();

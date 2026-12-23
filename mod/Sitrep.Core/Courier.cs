@@ -2299,6 +2299,19 @@ namespace Sitrep.Core
         }
 
         /// <summary>
+        /// Spaces out what <paramref name="topic"/> on <paramref name="node"/> holds from
+        /// before <paramref name="beforeUt"/> to one reading each <paramref name="spacingUt"/>.
+        /// What is still crossing is kept whole.
+        /// </summary>
+        public void ThinTopic(string node, string topic, double beforeUt, double spacingUt)
+        {
+            if (_archives.TryGetValue(node, out var archive))
+            {
+                archive.ThinTopic(topic, beforeUt, spacingUt, _clock.Now());
+            }
+        }
+
+        /// <summary>
         /// Lets go of what is recorded for <paramref name="topic"/> on
         /// <paramref name="node"/>, including the keyframe a late subscriber is
         /// seeded from, so the next subscriber is handed nothing until the topic
