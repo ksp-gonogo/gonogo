@@ -317,6 +317,9 @@ const MEASURED = ["models", "stock", "aero"];
 /** The fields of what a run is flown against that, changed, leave the run that stands describing another flight. */
 const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
 
+/** Those of them that leave the run that stands describing no flight of this craft about this body, so it is taken away at once. A craft that lost or gained parts keeps its run until the one flown for the change is in. */
+const ANOTHER_CRAFT = /^(craft|body|aerodynamics|referenceBody)(\.|$)/;
+
 /** The most orbit readings an empty run waits before it is flown again. */
 /* Chosen, as the price of noticing a reason that goes away with no change in what the run is flown against, such as a provider that starts to answer: at about one orbit reading a second the run is flown again within about a minute, for no more than one flight in 64 readings. */
 const EMPTY_RETRY_MOST = 64;
@@ -2200,6 +2203,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   /** Whether readings heard while a flight was in the air are still to be looked at: a change to what the run is flown against, or the amounts of the stores. */
   let passedOver = false;
+  /** Whether the flight in the air took over from one flown for other parts of the same craft. */
+  let tookOver = false;
 
   const look = () => {
     const next = keyOf();
@@ -2241,10 +2246,20 @@ export function startLiveRun(context: LiveRunContext): () => void {
      * changes come faster than a flight lands, so the change is flown once
      * that flight is down.
      */
-    if (!another && inAir > 0) {
+    const gone =
+      changed === undefined || changed.some((path) => ANOTHER_CRAFT.test(path));
+    /*
+     * A change of parts takes over from a flight for the parts before it,
+     * since that flight would land a run of a craft that is no more. One that
+     * follows before its own flight is down waits for it instead: parts shed
+     * one after another faster than a flight lands would otherwise leave no
+     * flight to land until the last of them.
+     */
+    if ((!another || (!gone && tookOver)) && inAir > 0) {
       passedOver = true;
       return;
     }
+    tookOver = !gone && inAir > 0;
     passedOver = false;
     if (key === undefined || key.craft !== next.craft) envelope.clear();
     /* What the readings showed each store to move by holds across a change that leaves the craft as it was: where the change moves a store, the models state the move and the readings after it show the rest. */
@@ -2272,7 +2287,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     measuredIn = regime;
     key = next;
     clockStepMost = clockStep();
-    if (another) publish(undefined);
+    if (gone) publish(undefined);
     void fly("what the run is flown against changed", undefined, changed);
   };
 

@@ -5466,3 +5466,100 @@ describe("a craft coasting through blackouts under warp, as recorded", () => {
     expect(predictions).toBe(flown);
   }, 60_000);
 });
+
+/** The craft as the game reads it once `count` of its outermost parts have gone, in the parts list and the flight model alike. */
+function without(count: number) {
+  const wire: {
+    "vessel.parts": { parts: { id: string; parentId?: string | null }[] };
+    "vessel.flightModel": { parts: { id: string }[] };
+  } = JSON.parse(JSON.stringify(craft()));
+  for (let k = 0; k < count; k++) {
+    const rows = wire["vessel.parts"].parts;
+    const leaf = [...rows]
+      .reverse()
+      .find((p) => !rows.some((q) => q.parentId === p.id));
+    if (!leaf) throw new Error("the craft has no part left to lose");
+    wire["vessel.parts"].parts = rows.filter((p) => p.id !== leaf.id);
+    wire["vessel.flightModel"].parts = wire["vessel.flightModel"].parts.filter(
+      (p) => p.id !== leaf.id,
+    );
+  }
+  return wire;
+}
+
+/** Says the craft with `count` parts gone, the flight model ahead of the parts list as the game sends them. */
+function shed(count: number, at: number) {
+  const less = without(count);
+  h.say("vessel.orbit", craft()["vessel.orbit"], at);
+  h.say("vessel.flightModel", less["vessel.flightModel"], at);
+  h.say("vessel.parts", less["vessel.parts"], at);
+  return less["vessel.parts"].parts.length;
+}
+
+/** Lets what was said reach the workers, which hold each prediction they are sent. */
+const sent = () => new Promise((r) => setTimeout(r, 50));
+
+/** Lands the predictions that wait, and those the flights they belong to send after, until none is left in the air. */
+async function landEach() {
+  while (air.flights > 0 || (holding?.length ?? 0) > 0) {
+    for (const land of holding?.splice(0) ?? []) land();
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  await landed();
+}
+
+describe("a craft that sheds parts", () => {
+  it("keeps the run that stands until the run flown for the parts it has left is in", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const before = liveRunNow();
+    const from = given.length;
+    holding = [];
+    shed(1, UT + 1);
+    await sent();
+    expect(liveRunNow()).toBe(before);
+    await landEach();
+    expect(liveRunNow()?.startUt).toBe(UT + 1);
+    expect(given.slice(from)).not.toContain(undefined);
+  }, 60_000);
+
+  it("lands a run as soon as one can while three parts go one after another, each before the last one's flight is down", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const from = given.length;
+    holding = [];
+    shed(1, UT + 1);
+    await sent();
+    shed(2, UT + 2);
+    await sent();
+    const left = shed(3, UT + 3);
+    await sent();
+    /* The flight for the second part gone took over from the first's, and the third waits for it. */
+    for (const land of holding.splice(0)) land();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT + 2));
+    await landEach();
+    expect(liveRunNow()?.startUt).toBe(UT + 3);
+    expect(lastInput?.craft.parts).toHaveLength(left);
+    expect(given.slice(from)).not.toContain(undefined);
+  }, 60_000);
+
+  it("takes the run away at once for another craft", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    holding = [];
+    h.say(
+      "vessel.identity",
+      Object.assign({}, craft()["vessel.identity"], {
+        vesselId: "another-craft",
+      }),
+      UT + 1,
+    );
+    await sent();
+    expect(liveRunNow()).toBeUndefined();
+    landAll();
+    await landed();
+  }, 60_000);
+});
