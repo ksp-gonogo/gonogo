@@ -517,6 +517,8 @@ namespace Sitrep.Host.Tests
             public Task SendPong(byte[] message) => Task.CompletedTask;
             public void Close() { }
             public void Close(int code) { }
+            public bool HasSendRoom => false;
+
             public void Abort() { }
 
             private sealed class Info : IWebSocketConnectionInfo

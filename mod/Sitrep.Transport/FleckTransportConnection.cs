@@ -47,8 +47,8 @@ namespace Sitrep.Transport
         private const ushort OverflowCloseCode = 1013;
 
         /// <summary>
-        /// How long one write may stay unfinished before the peer is dropped. A path
-        /// that goes half-dead (a tunnel that lost the flow, a peer that vanished
+        /// How long one write may stay unfinished, with no room left in the socket,
+        /// before the peer is dropped. A path that goes half-dead (a tunnel that lost the flow, a peer that vanished
         /// without a reset) leaves the write pending with no error, and keepalive
         /// does not fire for data that is waiting to be acknowledged, so without
         /// this limit the stream stops for good while the client believes it is
@@ -61,6 +61,7 @@ namespace Sitrep.Transport
         private readonly Timer _stallTimer;
         private long _queuedBytes;
         private long _sendStartedTicks;
+        private int _sendingBytes;
 
         public FleckTransportConnection(IWebSocketConnection socket)
             : this(socket, DefaultMaxQueuedBytes)
@@ -383,6 +384,7 @@ namespace Sitrep.Transport
                 return;
             }
 
+            _sendingBytes = next.Length;
             Volatile.Write(ref _sendStartedTicks, System.Diagnostics.Stopwatch.GetTimestamp());
             _stallTimer.Change(_sendStallLimit, Timeout.InfiniteTimeSpan);
 
@@ -398,6 +400,8 @@ namespace Sitrep.Transport
         private void CheckSendStall()
         {
             long queued;
+            int writing;
+            bool hasRoom;
             lock (_sendLock)
             {
                 var elapsed = TimeSpan.FromSeconds(
@@ -416,13 +420,35 @@ namespace Sitrep.Transport
                     return;
                 }
 
+                /*
+                 * A socket with room would take the rest of the write now, so it is
+                 * this process that has not got round to it: thread pool starvation,
+                 * or a pause that held up the completion. The peer is not at fault.
+                 */
+                hasRoom = _socket.HasSendRoom;
                 queued = _queuedBytes;
-                ClearQueues();
+                writing = _sendingBytes;
+                if (hasRoom)
+                {
+                    _stallTimer.Change(_sendStallLimit, Timeout.InfiniteTimeSpan);
+                }
+                else
+                {
+                    ClearQueues();
+                }
+            }
+
+            if (hasRoom)
+            {
+                FleckLog.Warn(
+                    "keeping connection " + Id + ": a write of " + writing + " bytes has not completed in " + _sendStallLimit.TotalSeconds
+                    + " s, but the socket has room, so the game is what is holding it up");
+                return;
             }
 
             FleckLog.Warn(
                 "dropping connection " + Id + ": a write has not completed in " + _sendStallLimit.TotalSeconds + " s with "
-                + queued + " bytes queued behind it");
+                + queued + " bytes queued behind it (the write is " + writing + " bytes and the socket has no room)");
             try
             {
                 _socket.Abort();

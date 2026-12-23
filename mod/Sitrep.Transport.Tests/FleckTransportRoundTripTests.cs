@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Reflection;
 using System.Text;
@@ -336,6 +338,64 @@ namespace Sitrep.Transport.Tests
             Assert.True(fakeSocket.Aborted);
         }
 
+        /// <summary>
+        /// A write still pending on a socket that has room for more is not waiting
+        /// on the peer: this process has not got round to it.
+        /// </summary>
+        [Fact]
+        public async Task TrySend_AWritePendingOnASocketWithRoomIsNotDroppedAsStalled()
+        {
+            var fakeSocket = new ControllableWebSocketConnection { HasSendRoom = true };
+            var connection = CreateFleckTransportConnection(fakeSocket, sendStallLimit: TimeSpan.FromMilliseconds(100));
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            connection.Closed += () => closed.TrySetResult();
+
+            Assert.True(connection.TrySend(new ArraySegment<byte>(new byte[10]), SendClass.Telemetry));
+            await Task.Delay(500);
+
+            Assert.False(fakeSocket.Aborted);
+            Assert.False(closed.Task.IsCompleted);
+
+            // The peer then stops taking bytes, and the same write is dropped.
+            fakeSocket.HasSendRoom = false;
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+
+            Assert.True(fakeSocket.Aborted);
+        }
+
+        [Fact]
+        public void SocketWrapper_HasSendRoomUntilAPeerThatIsNotReadingHasFilledIt()
+        {
+            using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            listener.Listen(1);
+            using var peer = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            peer.Connect(listener.LocalEndPoint!);
+            using var server = listener.Accept();
+            var wrapper = new SocketWrapper(server);
+
+            Assert.True(wrapper.HasSendRoom);
+
+            server.Blocking = false;
+            var chunk = new byte[64 * 1024];
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            do
+            {
+                SocketError error;
+                do
+                {
+                    server.Send(chunk, 0, chunk.Length, SocketFlags.None, out error);
+                }
+                while (error == SocketError.Success && DateTime.UtcNow < deadline);
+
+                // The peer's receive window goes on taking bytes for a moment after a send would block.
+                Thread.Sleep(100);
+            }
+            while (wrapper.HasSendRoom && DateTime.UtcNow < deadline);
+
+            Assert.False(wrapper.HasSendRoom);
+        }
+
         [Fact]
         public async Task TrySend_WritesThatKeepCompletingAreNotDroppedAsStalled()
         {
@@ -541,6 +601,8 @@ namespace Sitrep.Transport.Tests
             public void Close(int code) { ClosedWith = code; }
 
             public void Abort() { }
+
+            public bool HasSendRoom => false;
         }
 
         private sealed class FakeWebSocketConnectionInfo : IWebSocketConnectionInfo
@@ -763,6 +825,8 @@ namespace Sitrep.Transport.Tests
             public bool Aborted { get; private set; }
 
             public void Abort() { Aborted = true; }
+
+            public bool HasSendRoom { get; set; }
         }
     }
 }

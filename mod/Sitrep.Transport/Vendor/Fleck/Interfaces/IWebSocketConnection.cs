@@ -20,6 +20,9 @@ namespace Sitrep.Vendor.Fleck
         void Close();
         void Close(int code);
         void Abort();
+
+        /// <summary>Whether the socket would take more bytes now, so a pending write is not waiting on the peer.</summary>
+        bool HasSendRoom { get; }
         IWebSocketConnectionInfo ConnectionInfo { get; }
         bool IsAvailable { get; }
     }

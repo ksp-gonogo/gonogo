@@ -139,6 +139,10 @@ namespace Sitrep.Vendor.Fleck
       CloseSocket();
     }
 
+    public bool HasSendRoom {
+      get { var wrapper = Socket as SocketWrapper; return wrapper != null && wrapper.HasSendRoom; }
+    }
+
     /// <summary>Counts one complete frame read from the peer, for the line that reports how the connection ended.</summary>
     public void NoteFrameReceived()
     {

@@ -164,6 +164,21 @@ namespace Sitrep.Vendor.Fleck
             set { _socket.SendBufferSize = value; }
         }
 
+        public bool HasSendRoom
+        {
+            get
+            {
+                try
+                {
+                    return _socket.Poll(0, SelectMode.SelectWrite);
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+        }
+
         public EndPoint LocalEndPoint
         {
             get { return _socket.LocalEndPoint; }
