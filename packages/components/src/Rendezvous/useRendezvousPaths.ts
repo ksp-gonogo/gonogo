@@ -128,11 +128,15 @@ const coastOf = (states: CoastPoints, body: string): SuppliedCoast => ({
   states: states.map((s) => ({ t: s.ut, pos: s.pos, vel: s.vel })),
 });
 
+/** Seconds an orbit's epoch may lie before now and the seed still stand for now, and that now may lie before the paths' start and they still stand. */
+const SAME_MOMENT_S = 1;
+
 /**
  * The chaser's and the target's paths from the elected propagation provider,
  * from now to at least `reachUt`, both about the body the chaser orbits.
  * Asked once for each pair of orbits, and again when either orbit's shape
- * changes or now comes within a margin of the paths' end. `waiting` until the
+ * changes, now comes within a margin of the paths' end, or now is before
+ * their start. `waiting` until the
  * provider answers, and the provider's own words when it will not.
  */
 export function useRendezvousPaths(
@@ -146,6 +150,7 @@ export function useRendezvousPaths(
   const source = useSyncExternalStore(subscribePathSource, getPathSource);
   const [held, setHeld] = useState<{
     key: string;
+    fromUt: number;
     toUt: number;
     paths: RendezvousPaths;
   }>();
@@ -173,7 +178,9 @@ export function useRendezvousPaths(
     wantedTo === undefined ||
     held === undefined ||
     held.key !== shapes ||
-    held.toUt < wantedTo;
+    held.toUt < wantedTo ||
+    /* A load can put now before the paths begin, on the same two orbits. */
+    (ut !== undefined && ut < held.fromUt - SAME_MOMENT_S);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change of retry asks a provider still working on the paths again
   useEffect(() => {
@@ -196,7 +203,7 @@ export function useRendezvousPaths(
               setTimeout(() => setRetry((n) => n + 1), STILL_WORKING_MS);
               return;
             }
-            setHeld({ key: shapes, toUt, paths });
+            setHeld({ key: shapes, fromUt: from, toUt, paths });
           },
         );
       },
@@ -219,9 +226,6 @@ export function useRendezvousPaths(
   if (held.key === shapes) return held.paths;
   return lapsed === held ? WAITING : held.paths;
 }
-
-/** Seconds an orbit's epoch may lie before now and the seed still stand for now. */
-const SAME_MOMENT_S = 1;
 
 /*
  * Each craft is carried by the provider from its orbit's epoch to now, and its
