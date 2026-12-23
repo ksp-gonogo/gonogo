@@ -60,7 +60,7 @@ function LabSwitch({
   if (lab.partId !== null && startCmd && stopCmd) {
     const args = { partId: lab.partId };
     return (
-      <Cluster justify="start" align="center" wrap={false}>
+      <Cluster justify="start" align="center" wrap>
         <Text level="muted" size="xs">
           Research
         </Text>
