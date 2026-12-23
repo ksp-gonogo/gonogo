@@ -599,6 +599,19 @@ namespace Sitrep.Core
             // ever match it again. Dropped whole rather than pruned by UT, the
             // same treatment the reveal buffer gets in ChannelEngine.ProcessTick.
             _gapOpeningSample.Clear();
+            /*
+             * A route lost on the abandoned timeline is still lost, but the instant
+             * it was lost at is later than anything the new timeline will record
+             * for a while. Left as it is, the route's return would send nothing of
+             * what was recorded in between.
+             */
+            foreach (var pair in _routeless.Keys.ToList())
+            {
+                if (_routeless[pair] > ut)
+                {
+                    _routeless[pair] = ut;
+                }
+            }
             // Its scheduled deliveries go with the clock below, so nothing is in flight.
             _addressed.Clear();
             // Same reasoning one layer over: a break is a statement about the

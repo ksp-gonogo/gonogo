@@ -218,6 +218,68 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>
+        /// A screen standing at a centre that lost its route to the craft late in a
+        /// flight is still without one when the flight is reverted and another craft
+        /// launched. When the route to the new craft comes, the screen is sent what
+        /// that craft has reported since the revert, as a reading of the timeline
+        /// the revert began.
+        /// </summary>
+        [Fact]
+        public async Task ACentreWhoseRouteWasLostBeforeARevertIsSentTheNewCraftsReadingWhenItsRouteComes()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new HomeLedgerTestUplink());
+            engine.RegisterCommandCentreSource(new FixedSource(Centres));
+            engine.Start();
+            try
+            {
+                engine.TickAndWait(0.0, null, Timeout);
+                await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await client.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = OtherGround }));
+                await SubscribeAsync(client, HomeLedgerTestUplink.CraftTopic, Timeout);
+
+                WriteRows(engine, G);
+                Tick(engine, 100.0, craft: 5.0);
+                Tick(engine, 1900.0, craft: 5.0);
+                var unroutable = new Dictionary<string, IReadOnlyCollection<string>> { [OtherGround] = new[] { ChannelEngine.NodeId } };
+                engine.SetUnroutable(unroutable);
+                Tick(engine, 2010.0, craft: 5.0);
+                Tick(engine, 2015.0, craft: 5.0);
+                await DrainAllStreamDataAsync(client, Quiet);
+
+                // The revert, with no craft in the editor.
+                engine.SetGameState(GamePhase.Loading, "EDITOR");
+                WriteRows(engine, null);
+                engine.TickAndWait(100.0, HomeLedgerTestUplink.Snapshot(100.0), Timeout);
+                engine.SetGameState(GamePhase.Ready, "EDITOR");
+                engine.TickAndWait(100.02, HomeLedgerTestUplink.Snapshot(100.02), Timeout);
+                engine.TickAndWait(100.04, HomeLedgerTestUplink.Snapshot(100.04), Timeout);
+
+                // Another craft on the pad, read before any route to it is known.
+                engine.SetGameState(GamePhase.Loading, "FLIGHT");
+                engine.TickAndWait(100.06, HomeLedgerTestUplink.Snapshot(100.06), Timeout);
+                engine.SetGameState(GamePhase.Ready, "FLIGHT");
+                Tick(engine, 100.1, craft: 7.0);
+                Tick(engine, 100.2, craft: 7.0);
+                await DrainAllStreamDataAsync(client, Quiet);
+
+                engine.SetUnroutable(new Dictionary<string, IReadOnlyCollection<string>>());
+                WriteRows(engine, H);
+                foreach (var ut in new[] { 100.3, 100.4, 104.0, 110.0 })
+                {
+                    Tick(engine, ut, craft: 7.0);
+                }
+
+                var frames = await DrainAllStreamDataAsync(client, Quiet);
+                Assert.Contains(frames, f => f.Topic == HomeLedgerTestUplink.CraftTopic && Convert.ToDouble(f.Payload) == 7.0 && f.Meta.TimelineEpoch == 1);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         private sealed class FixedSource : ICommandCentreSource
         {
             private readonly ICommandCentre[] _centres;

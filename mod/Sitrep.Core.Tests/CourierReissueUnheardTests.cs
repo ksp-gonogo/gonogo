@@ -54,6 +54,49 @@ namespace Sitrep.Core.Tests
             Assert.Empty(seen);
         }
 
+        /// <summary>
+        /// A centre that lost its route late in a flight is still without one when
+        /// the game goes back to an earlier instant. What is recorded on the new
+        /// timeline before the route returns is earlier than the instant the route
+        /// was lost at, and is sent all the same when it returns.
+        /// </summary>
+        [Fact]
+        public void AFactRecordedAfterAResetArrivesWhenARouteLostBeforeTheResetReturns()
+        {
+            var clock = new ManualClock();
+            var network = new StubNetwork(delay: 0);
+            var courier = new Courier(clock, network);
+            var seen = new List<object?>();
+            var epochs = new List<int>();
+            courier.SubscribeStream(Node, Topic, Centre, d =>
+            {
+                seen.Add(d.Payload);
+                epochs.Add(d.Meta.TimelineEpoch);
+            });
+            clock.AdvanceTo(100.0);
+            courier.Record(Node, Topic, "in flight", 100.0);
+            courier.ReissueWhereRoutesReturned();
+            clock.AdvanceTo(1900.0);
+            network.SetDelay(Centre, Node, double.PositiveInfinity);
+            courier.ReissueWhereRoutesReturned();
+            seen.Clear();
+            epochs.Clear();
+
+            courier.ResetTimeline(50.0);
+            clock.AdvanceTo(51.0);
+            courier.Record(Node, Topic, "on the pad", 51.0);
+            courier.ReissueWhereRoutesReturned();
+            Assert.Empty(seen);
+
+            network.SetDelay(Centre, Node, 0.0000015);
+            clock.AdvanceTo(52.0);
+            courier.ReissueWhereRoutesReturned();
+            clock.AdvanceTo(53.0);
+
+            Assert.Equal(new object?[] { "on the pad" }, seen);
+            Assert.Equal(new[] { courier.CurrentEpoch }, epochs);
+        }
+
         [Fact]
         public void AFactTheCentreAlreadyHasIsNotSentAgain()
         {
