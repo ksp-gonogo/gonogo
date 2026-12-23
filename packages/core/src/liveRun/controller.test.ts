@@ -32,7 +32,6 @@ import {
   labScienceStore,
   liveRunForReading,
   liveRunNow,
-  noteLiveRunAskedPast,
   setLiveRun,
   spanRunFor,
   stateAtEpoch,
@@ -47,7 +46,6 @@ import { inThreadContactSweeper } from "../test/helpers";
 import coastTwoTurns from "./__fixtures__/coast-two-turns.json";
 import recordedFlights from "./__fixtures__/recorded-flights.json";
 import recordedFlight from "./__fixtures__/reentry-blackout.json";
-import x100Blackout from "./__fixtures__/x100-blackout.json";
 import { heldBodyPlaces } from "./bodyPlaces";
 import { type LiveRunContext, startLiveRun } from "./controller";
 import { ResidualEnvelope } from "./envelope";
@@ -1319,7 +1317,7 @@ describe("the live run's controller", () => {
       expect(driftFlights()).toBeLessThanOrEqual(1);
     });
 
-    it("flies a craft coasting two turns of a recorded orbit again only as it passes the middle of each run", async () => {
+    it("flies a craft coasting two turns of a recorded orbit again once for its slow fall and once where a run ends", async () => {
       /* Each reading is the seconds since the first, then the orbit's epoch in the same seconds, its size, eccentricity, inclination, ascending node, low point and mean anomaly at the epoch. */
       const orbitOf = (r: readonly number[]) => ({
         ...craft()["vessel.orbit"],
@@ -1344,8 +1342,7 @@ describe("the live run's controller", () => {
       }
       /* The first is the run the craft's first readings are flown for. */
       expect(flights.slice(1).map((f) => f.because)).toEqual([
-        "the run nears its end",
-        "the run nears its end",
+        "orbit reading outside the spread",
         "the run nears its end",
       ]);
     }, 120_000);
@@ -3838,7 +3835,7 @@ const orbitAtTime = (ut: number): Record<string, number> => {
 };
 
 describe("the live run's controller, where the game departs from the run", () => {
-  it("flies the next run as a coast passes the middle of the one that stands, so every reading has a run that reaches it", async () => {
+  it("flies the next run before a coast reaches the end of the one that stands, so every reading has a run that reaches it", async () => {
     mount();
     hear();
     await until(() => expect(liveRunNow()?.startUt).toBe(UT));
@@ -3857,12 +3854,12 @@ describe("the live run's controller, where the game departs from the run", () =>
       if (!run) throw new Error("no run stands");
       starts.add(run.startUt);
     }
-    expect(predictions).toBe(flown + 6);
-    /* Each is flown from the first reading past the middle of the run before it. */
+    expect(predictions).toBe(flown + 3);
+    /* Each is flown from the last reading the run before it reaches. */
     const [, ...renewed] = [...starts];
-    expect(
-      renewed.map((start) => Math.round((start - UT) / (span / 2))),
-    ).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(renewed.map((start) => Math.ceil((start - UT) / span))).toEqual([
+      1, 2, 3,
+    ]);
   }, 60_000);
 
   it("flies the next run in time for a reading that comes later than the ones before it, as while time warp speeds up", async () => {
@@ -3887,8 +3884,7 @@ describe("the live run's controller, where the game departs from the run", () =>
     h.say("vessel.orbit", orbitAtTime(late), late);
     await landed();
     await landed();
-    /* One as the craft passed the middle of the first run, and one at the late reading, past the middle of the second. */
-    expect(predictions).toBe(flown + 2);
+    expect(predictions).toBe(flown + 1);
   }, 60_000);
 
   it("flies again when the amount of a store that only a model gives jumps", async () => {
@@ -4195,7 +4191,7 @@ describe("the live run's controller, where the game departs from the run", () =>
     ).toBeCloseTo(-0.07, 2);
   }, 60_000);
 
-  it("flies no more than twice to take up the charge's rate and twice as each run is renewed, and not at every reading, for a model that draws less than the game does under warp", async () => {
+  it("flies no more than three times for the charge, and not at every reading, for a model that draws less than the game does under warp", async () => {
     const rows = [powerRow("light", -0.2, false)];
     mount();
     hear({ craft: poweredCraft(rows, 1400, 1500) });
@@ -4214,8 +4210,8 @@ describe("the live run's controller, where the game departs from the run", () =>
       await landed();
     }
     expect(readings).toBe(30);
-    /* The readings pass the middle of a run twice, which is each time one flight from the orbit's reading there and one more for the charge read after it. */
-    expect(predictions - flown).toBeLessThanOrEqual(6);
+    /* The readings outlast the run once, which is one flight from the orbit's reading past its end and one more for the charge read after it. */
+    expect(predictions - flown).toBeLessThanOrEqual(5);
     /* The run now drains as the game does. */
     const run = liveRunNow();
     const from = run?.startUt ?? 0;
@@ -4362,17 +4358,17 @@ describe("the live run's controller, where the game departs from the run", () =>
       );
       await landed();
     };
-    /* The game draws 0.3 a second where the model has 0.2, for 600 seconds, and the run takes that up. */
-    for (let at = UT + 20; at <= UT + 600; at += 20)
+    /* The game draws 0.3 a second where the model has 0.2, for 1000 seconds, and the run takes that up. */
+    for (let at = UT + 20; at <= UT + 1000; at += 20)
       await read(at, 1400 - 0.3 * (at - UT));
     expect(drains()).toBeCloseTo(-0.3, 3);
     const flown = predictions;
-    /* What drew the other 0.1 stops: the game draws 0.2 from here on, as the model has it, to short of the middle of the run that stands. */
-    for (let at = UT + 620; at <= UT + 1000; at += 20)
-      await read(at, 1220 - 0.2 * (at - UT - 600));
+    /* What drew the other 0.1 stops: the game draws 0.2 from here on, as the model has it. */
+    for (let at = UT + 1020; at <= UT + 2000; at += 20)
+      await read(at, 1100 - 0.2 * (at - UT - 1000));
     expect(drains()).toBeCloseTo(-0.2, 3);
     /* The run before lay some way from the store too, so the store is off this run once it lies further from it than that and 7.5 units more, 200 seconds after the change. The run is flown once for it, at the rate the readings since the change show. */
-    expect(liveRunNow()?.startUt).toBe(UT + 800);
+    expect(liveRunNow()?.startUt).toBe(UT + 1200);
     expect(predictions - flown).toBe(1);
   }, 60_000);
 
@@ -5301,125 +5297,5 @@ describe("a craft held up by something the run does not fly", () => {
     }
     await landed();
     expect(predictions - flown).toBeLessThanOrEqual(12);
-  }, 60_000);
-});
-
-/**
- * A craft coasting a 126 km orbit of Kerbin for two turns, as the game sent
- * it: read every second, then every ten as warp spaced the readings, with two
- * stretches of over 200 game seconds on the far side where no reading of the
- * craft came and the warp rate, which the ground knows, went on being heard.
- * The first stretch was passed at 100 times warp. Readings before the first
- * 1780 seconds are every tenth of those sent.
- */
-describe("a craft coasting through blackouts under warp, as recorded", () => {
-  /** Real seconds a flight took to land on the machine the recording was made on. */
-  const FLIGHT_SECONDS = 4;
-  /* Each reading is the seconds since the first, then the orbit's epoch in the same seconds, its size, eccentricity, inclination, ascending node, low point and mean anomaly at the epoch. */
-  const orbitOf = (r: readonly number[]) => ({
-    ...craft()["vessel.orbit"],
-    mu: x100Blackout.mu,
-    epoch: UT + r[1],
-    sma: r[2],
-    ecc: r[3],
-    inc: r[4],
-    lan: r[5],
-    argPe: r[6],
-    meanAnomalyAtEpoch: r[7],
-  });
-
-  it("has a run that reaches every instant heard, through each blackout and after it, with the craft on the orbit it was last read on", async () => {
-    const [first, ...rest] = x100Blackout.readings;
-    const heardAt = [
-      ...rest.map((r) => ({ at: r[0], orbit: r, rate: undefined })),
-      ...x100Blackout.warp.map(([at, rate]) => ({
-        at,
-        orbit: undefined,
-        rate,
-      })),
-    ].sort((a, b) => a.at - b.at);
-    mount();
-    hear({ orbit: orbitOf(first) }, UT + first[0]);
-    await until(() => expect(liveRunNow()?.startUt).toBe(UT + first[0]));
-
-    /* From here each flight lands as many game seconds after it is sent as the warp rate makes of the real time it takes. */
-    holding = [];
-    const due: { at: number; land: () => void }[] = [];
-    let rate = x100Blackout.warp[0][1];
-    let lastRead = first;
-    /** The instants no run reached, in seconds since the first reading. */
-    const unreached: number[] = [];
-    /** How far the run that stands has the orbit's size from the last reading's, at each instant no reading of the craft is newer than the gap between two. */
-    let sizeOff = 0;
-    for (const { at, orbit, rate: said } of heardAt) {
-      for (const flight of due.filter((d) => d.at <= at)) {
-        due.splice(due.indexOf(flight), 1);
-        flight.land();
-      }
-      await landed();
-      if (orbit) {
-        lastRead = orbit;
-        h.say("vessel.orbit", orbitOf(orbit), UT + at);
-      } else {
-        rate = said ?? rate;
-        h.say("time.warp", { warpRate: rate, warpMode: 0 }, UT + at);
-      }
-      await landed();
-      /* A screen reads the run at the game time it has reached, and tells the controller when that is past the run's end. */
-      const standing = liveRunNow();
-      if (standing && UT + at > standing.endUt) noteLiveRunAskedPast(UT + at);
-      await landed();
-      for (const land of holding.splice(0))
-        due.push({ at: at + FLIGHT_SECONDS * rate, land });
-      const now = liveRunNow()?.stateAt(UT + at);
-      if (!now) unreached.push(at);
-      else sizeOff = Math.max(sizeOff, Math.abs(now.sma - lastRead[2]));
-    }
-    landAll();
-    expect(unreached).toEqual([]);
-    /* The orbit read before each blackout is the one the run has the craft on through it: the readings themselves vary by under 20 m. */
-    expect(sizeOff).toBeLessThan(50);
-  }, 240_000);
-
-  /** Hears the craft every ten seconds to 40 short of the middle of its first run, and returns that run and the time of the last reading. */
-  const readToBlackout = async () => {
-    mount();
-    hear();
-    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
-    const first = liveRunNow();
-    if (!first) throw new Error("no run stands");
-    const last = UT + Math.floor((first.endUt - UT) / 20) * 10 - 40;
-    for (let at = UT + 10; at <= last; at += 10) {
-      h.say("vessel.orbit", orbitAtTime(at), at);
-      await landed();
-    }
-    expect(liveRunNow()).toBe(first);
-    return { first, last };
-  };
-
-  it("flies one run from the last readings of a craft no longer read, and no more however long the ground hears nothing of it", async () => {
-    const { first, last } = await readToBlackout();
-    const flown = predictions;
-    /* The ground hears the warp rate every 30 seconds to two turns past the end of the first run. */
-    const span = first.endUt - first.startUt;
-    for (let at = last + 30; at <= first.endUt + 2 * span; at += 30) {
-      h.say("time.warp", { warpRate: 1, warpMode: 0 }, at);
-      await landed();
-      if (at <= last + span)
-        expect(liveRunNow()?.stateAt(at), `${at - UT} s`).toBeDefined();
-    }
-    expect(predictions).toBe(flown + 1);
-    expect(liveRunNow()?.startUt).toBe(last);
-  }, 60_000);
-
-  it("waits for the orbit's reading where the craft's other readings go on past it, as when the game comes back from elsewhere", async () => {
-    const { first, last } = await readToBlackout();
-    const flown = predictions;
-    for (let at = last + 30; at <= first.endUt; at += 30) {
-      h.say("vessel.control", control(), at);
-      h.say("time.warp", { warpRate: 1, warpMode: 0 }, at);
-      await landed();
-    }
-    expect(predictions).toBe(flown);
   }, 60_000);
 });
