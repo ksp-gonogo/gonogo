@@ -320,6 +320,10 @@ const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
 /** Those of them that leave the run that stands describing no flight of this craft about this body, so it is taken away at once. A craft that lost or gained parts keeps its run until the one flown for the change is in. */
 const ANOTHER_CRAFT = /^(craft|body|aerodynamics|referenceBody)(\.|$)/;
 
+/** The most orbit readings a flight waits, after the craft changes, for the orbit, parts and flight model of the new craft to be heard. */
+/* Chosen as twice the readings of the orbit that come between two of the parts list, the slowest of the three, so a craft whose readings all arrive is never flown early and one that is missing a reading waits about two seconds. */
+const CRAFT_WAIT_MOST = 8;
+
 /** The most orbit readings an empty run waits before it is flown again. */
 /* Chosen, as the price of noticing a reason that goes away with no change in what the run is flown against, such as a provider that starts to answer: at about one orbit reading a second the run is flown again within about a minute, for no more than one flight in 64 readings. */
 const EMPTY_RETRY_MOST = 64;
@@ -867,6 +871,33 @@ export function startLiveRun(context: LiveRunContext): () => void {
   /** Flights started and not yet ended, the ones a later flight took over from among them. */
   let inAir = 0;
 
+  /** The craft the readings were last of. */
+  let craftHeard: string | undefined;
+  /** The readings of a craft just changed to that are still to be heard, and the orbit readings heard since. Until they are in, what is held of them is the craft before's, and nothing is flown. */
+  let awaited: { fields: Set<string>; orbits: number } | undefined;
+
+  /** Holds the flight for a craft just changed to until its own readings have been heard, or enough orbit readings have passed that one of them is not coming. */
+  const awaitCraft = (field: string) => {
+    if (field === "identity") {
+      const id = heard.identity?.vesselId ?? undefined;
+      const changed =
+        craftHeard !== undefined && id !== undefined && id !== craftHeard;
+      craftHeard = id ?? craftHeard;
+      if (!changed) return;
+      awaited = { fields: new Set(["orbit", "parts", "model"]), orbits: 0 };
+      /* A flight in the air is of the craft before, and lands nowhere. */
+      flights++;
+      waiting = false;
+      if (current !== undefined) publish(undefined);
+      return;
+    }
+    if (!awaited) return;
+    awaited.fields.delete(field);
+    if (field === "orbit") awaited.orbits += 1;
+    if (awaited.fields.size === 0 || awaited.orbits >= CRAFT_WAIT_MOST)
+      awaited = undefined;
+  };
+
   /** A reading on this page has read the run, or found none, since the last flight began. */
   let read = false;
   /** Why a flight is due that was not flown for want of a reader. */
@@ -888,6 +919,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     changed?: readonly string[],
     ended?: string,
   ) => {
+    if (awaited) return;
     if (!isRead()) {
       owed = { because, ...(outside ? { outside } : {}) };
       if (current !== undefined) publish(undefined);
@@ -2243,6 +2275,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
   let tookOver = false;
 
   const look = () => {
+    if (awaited) return;
     const next = keyOf();
     if (next === undefined) return;
     const changed =
@@ -2344,6 +2377,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
           ? undefined
           : wrapTopicPayload(topic as never, payload as never);
       models.heard(topic, (heard as Record<string, unknown>)[field], validAt);
+      awaitCraft(field);
       if (!GROUND_FIELDS.has(field)) rested = undefined;
       const later = validAt !== undefined && validAt > newest;
       if (validAt !== undefined && later) newest = validAt;

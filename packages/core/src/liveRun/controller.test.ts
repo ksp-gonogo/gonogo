@@ -5685,3 +5685,39 @@ describe("an orbit reading that arrives out of order", () => {
     await until(() => expect(liveRunNow()?.startUt).toBe(UT - 600));
   }, 60_000);
 });
+
+describe("a switch to another craft", () => {
+  const other = () =>
+    Object.assign({}, craft()["vessel.identity"], {
+      vesselId: "another-craft",
+    });
+
+  it("flies nothing from the readings of the craft left behind, and flies once the new craft's own are in", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const flown = predictions;
+    h.say("vessel.identity", other(), UT + 1);
+    h.say("vessel.orbit", { ...craft()["vessel.orbit"], sma: 900_000 }, UT + 1);
+    await landed();
+    expect(liveRunNow()).toBeUndefined();
+    expect(predictions).toBe(flown);
+    const less = without(1);
+    h.say("vessel.flightModel", less["vessel.flightModel"], UT + 1);
+    h.say("vessel.parts", less["vessel.parts"], UT + 1);
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT + 1));
+    expect(lastInput?.craft.parts).toHaveLength(
+      less["vessel.parts"].parts.length,
+    );
+  }, 60_000);
+
+  it("does not wait for ever for a reading of the new craft that never comes", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    h.say("vessel.identity", other(), UT + 1);
+    for (let k = 1; k <= 8; k++)
+      h.say("vessel.orbit", craft()["vessel.orbit"], UT + 1 + k / 4);
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT + 3));
+  }, 60_000);
+});
