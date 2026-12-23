@@ -94,9 +94,9 @@ describe("chargeOutlook", () => {
       ],
       { fullAt: [1517] },
     );
-    expect(chargeOutlook(run, 0, 150)?.trend).toMatchObject({
+    expect(chargeOutlook(run, 500, 150)?.trend).toMatchObject({
       direction: "charging",
-      secondsToFull: 1517,
+      secondsToFull: 1017,
     });
     const falling = chargeOutlook(run, 0, 150, undefined, 96.5, -0.17);
     expect(falling?.trend).toEqual({
@@ -125,6 +125,29 @@ describe("chargeOutlook", () => {
     expect(
       chargeOutlook(dying, 0, 150, undefined, 96.5, -0.17)?.trend,
     ).toMatchObject({ secondsToEmpty: 570 });
+  });
+
+  it("reads a held store the run has falling now as draining, though the run fills it after the shadow", () => {
+    /* 924 of 960 units in shadow during a blackout, with the store full 1020 s on. */
+    const run = chargeRun(
+      [
+        [1000, 924],
+        [1500, 844],
+        [2020, 960],
+      ],
+      { fullAt: [2020] },
+    );
+    const held = { caption: "held" };
+    expect(chargeOutlook(run, 1000, 960, held)?.trend).toMatchObject({
+      direction: "draining",
+      secondsToFull: undefined,
+      secondsToEmpty: undefined,
+    });
+    /* Once the run has it rising, the time to full is given. */
+    expect(chargeOutlook(run, 1600, 960, held)?.trend).toMatchObject({
+      direction: "charging",
+      secondsToFull: 420,
+    });
   });
 
   it("gives the time to full while the store fills and no loss is ahead", () => {

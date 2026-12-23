@@ -47,8 +47,9 @@ export interface ChargeOutlook {
  * it is behind the report, and nothing is said of the store from it.
  * `measuredNet` is the net flow a current report gives, in units a second:
  * while it is falling and the run has no loss of power ahead, the store reads
- * as draining with no time, never as filling or level. A store the report has
- * at capacity reads as full, with no time to full.
+ * as draining with no time, never as filling or level. With no current flow, a
+ * store the run has falling over the next second reads the same way. A store
+ * the report has at capacity reads as full, with no time to full.
  */
 export function chargeOutlook(
   run: LiveRun | undefined,
@@ -98,7 +99,13 @@ export function chargeOutlook(
       },
     };
   }
-  if (measuredNet !== undefined && measuredNet < -level) {
+  const soon = run.storeAt?.(Math.min(nowUt + 1, run.endUt), ELECTRIC_CHARGE);
+  /* A current report says which way the store is moving; with none, the run's next second does. */
+  const falling =
+    measuredNet !== undefined
+      ? measuredNet < -level
+      : soon !== undefined && soon < stored - level;
+  if (falling) {
     return {
       stored,
       runsOut: false,
