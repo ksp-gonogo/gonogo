@@ -114,6 +114,10 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>Ticks as the game does: the seat is read in the same frame as the snapshot.</summary>
+        private static void Ticks(ChannelEngine engine, ActiveCraftSeat seat, double from, double to, Func<double, KspSnapshot> at) =>
+            Ticks(engine, from, to, ut => seat.InTheSameFrameAs(at(ut)));
+
         private async Task<TestClient> Open(ChannelEngine engine, string? vantage = null)
         {
             var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
@@ -217,34 +221,28 @@ namespace Sitrep.Host.IntegrationTests
         public async Task TheOwnSeatAndACentreWithNoDelaySeeTheLossAtOnce()
         {
             using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
-            var seat = new Places("lost-seat-test", CommandCentreKind.CrewedVessel, "vessel:" + Craft);
+            var seat = new ActiveCraftSeat();
             engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far, Near));
             engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
             engine.RegisterUplink(new Up());
             engine.Start();
             try
             {
-                KspSnapshot Fly(double ut)
-                {
-                    engine.SetActiveVesselDelays(new Dictionary<string, double> { [Far] = Delay, [Near] = 0.0, ["vessel:" + Craft] = 0.0 });
-                    return Flying(ut);
-                }
-                Ticks(engine, Start, Start, Fly);
+                Ticks(engine, seat, Start, Start, Flying);
                 await using var pilot = await Open(engine, ChannelEngine.ActiveCraftVantage);
                 await using var chosenSeat = await Open(engine, "vessel:" + Craft);
                 await using var near = await Open(engine, Near);
                 await using var far = await Open(engine, Far);
-                Ticks(engine, Start + 1.0, LostAt - 1.0, Fly);
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
                 foreach (var client in new[] { pilot, chosenSeat, near, far })
                 {
                     await Drain(client);
                 }
 
-                seat.Present = false;
-                engine.SetActiveVesselDelays(new Dictionary<string, double>());
-                Ticks(engine, LostAt, LostAt + 10.0, ut => Gone(ut, After.FlightWithNoPath));
+                Ticks(engine, seat, LostAt, LostAt + 10.0, ut => Gone(ut, After.FlightWithNoPath));
                 await using var latePilot = await Open(engine, ChannelEngine.ActiveCraftVantage);
-                Ticks(engine, LostAt + 11.0, LostAt + 12.0, ut => Gone(ut, After.FlightWithNoPath));
+                Ticks(engine, seat, LostAt + 11.0, LostAt + 12.0, ut => Gone(ut, After.FlightWithNoPath));
 
                 foreach (var (name, client) in new[] { ("pilot", pilot), ("chosen seat", chosenSeat), ("near centre", near), ("late pilot", latePilot) })
                 {
@@ -259,7 +257,7 @@ namespace Sitrep.Host.IntegrationTests
                 NothingEarly(farSeen, "far centre");
                 Assert.All(CraftTopics, topic => Assert.NotNull(Newest(farSeen, topic)?.Payload ?? (topic == Identity ? "unchanged" : null)));
 
-                Ticks(engine, LostAt + 13.0, LostAt + Delay + 5.0, ut => Gone(ut, After.FlightWithNoPath));
+                Ticks(engine, seat, LostAt + 13.0, LostAt + Delay + 5.0, ut => Gone(ut, After.FlightWithNoPath));
                 foreach (var client in new[] { pilot, chosenSeat, near, latePilot })
                 {
                     Assert.DoesNotContain(await Drain(client), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
@@ -296,52 +294,46 @@ namespace Sitrep.Host.IntegrationTests
         public async Task AScreenThatChoseTheLostCraftIsMovedHomeOnlyOnceHomeHasHeard(Then then)
         {
             using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0) { CentreGoneAfter = TimeSpan.Zero };
-            var seat = new Places("lost-seat-test", CommandCentreKind.CrewedVessel, "vessel:" + Craft);
+            var seat = new ActiveCraftSeat();
             var up = new Up();
             engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far));
             engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
             engine.RegisterUplink(up);
             engine.Start();
             try
             {
-                KspSnapshot Fly(double ut)
-                {
-                    engine.SetActiveVesselDelays(new Dictionary<string, double> { [Far] = Delay, ["vessel:" + Craft] = 0.0 });
-                    return Flying(ut);
-                }
-                Ticks(engine, Start, Start, Fly);
+                Ticks(engine, seat, Start, Start, Flying);
                 await using var chosen = await Open(engine, "vessel:" + Craft);
                 await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
-                Ticks(engine, Start + 1.0, LostAt - 1.0, Fly);
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
                 await Drain(chosen);
                 await Drain(follower);
 
-                seat.Present = false;
-                engine.SetActiveVesselDelays(new Dictionary<string, double> { [Far] = Delay });
                 KspSnapshot NoCraft(double ut) => Gone(ut, After.FlightWithNoPath);
-                Ticks(engine, LostAt, LostAt + 2.0, NoCraft);
+                Ticks(engine, seat, LostAt, LostAt + 2.0, NoCraft);
                 // The follower is re-pointed in the tick of the loss, so readings made before it are sent beside the word of it.
                 await Drain(follower);
 
                 if (then == Then.ItWasRecovered)
                 {
                     up.Ended!.Publish(new FlightEnded { FlightId = "f1", VesselId = Craft, VesselName = "Probe", Reason = FlightEndReason.Recovered, Ut = LostAt + 2.0 }, LostAt + 2.0);
-                    Ticks(engine, LostAt + 3.0, LostAt + 8.0, NoCraft);
+                    Ticks(engine, seat, LostAt + 3.0, LostAt + 8.0, NoCraft);
                     Assert.Equal(1, (await DrainWithRefusals(chosen)).Refusals);
                     return;
                 }
                 if (then == Then.TheFlightIsReverted)
                 {
                     engine.SetGameState(GamePhase.Loading, "EDITOR");
-                    Ticks(engine, Start, Start, NoCraft);
+                    Ticks(engine, seat, Start, Start, NoCraft);
                     engine.SetGameState(GamePhase.Ready, "EDITOR");
-                    Ticks(engine, Start + 1.0, Start + 8.0, NoCraft);
+                    Ticks(engine, seat, Start + 1.0, Start + 8.0, NoCraft);
                     Assert.Equal(1, (await DrainWithRefusals(chosen)).Refusals);
                     return;
                 }
 
                 KspSnapshot Later(double ut) => then == Then.AnotherCraftIsFlown && ut >= LostAt + 5.0 ? Flying(ut, OtherCraft) : NoCraft(ut);
-                Ticks(engine, LostAt + 3.0, LostAt + Delay - 2.0, Later);
+                Ticks(engine, seat, LostAt + 3.0, LostAt + Delay - 2.0, Later);
                 var before = await DrainWithRefusals(chosen);
                 Assert.Equal(0, before.Refusals);
                 foreach (var topic in CraftTopics)
@@ -350,7 +342,7 @@ namespace Sitrep.Host.IntegrationTests
                     Assert.True(ofTopic.Count > 0 && ofTopic.All(f => f.Payload == null), "the screen was shown " + topic + " after it was told the craft was gone");
                 }
 
-                Ticks(engine, LostAt + Delay - 1.0, LostAt + Delay + 10.0, Later);
+                Ticks(engine, seat, LostAt + Delay - 1.0, LostAt + Delay + 10.0, Later);
                 var after = await DrainWithRefusals(chosen);
                 Assert.Equal(1, after.Refusals);
                 Assert.DoesNotContain(after.Frames, f => CraftTopics.Contains(f.Topic) && f.Payload != null && f.Meta.ValidAt < LostAt);
@@ -364,6 +356,242 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.All(CraftTopics, topic => Assert.Equal(Far, Newest(after.Frames, topic)!.Meta.Vantage));
                 // A screen that follows the active craft is told at once as well, and is never shown it again either.
                 Assert.DoesNotContain((await DrainWithRefusals(follower)).Frames, f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>How a screen that follows the active craft comes to have another to follow.</summary>
+        public enum Next
+        {
+            /// <summary>The craft is lost and an uncrewed one is flown five seconds later.</summary>
+            SoonAfterALoss,
+
+            /// <summary>The craft is lost and an uncrewed one is flown once home has long known.</summary>
+            LongAfterALoss,
+
+            /// <summary>The craft is left flying for the Space Center, and an uncrewed one is flown five seconds after it has loaded.</summary>
+            AfterTheSpaceCenter,
+
+            /// <summary>The craft is lost with no path home, so home never hears, and an uncrewed one is flown much later.</summary>
+            AfterALossOutOfContact,
+        }
+
+        /// <summary>
+        /// A screen that follows the active craft is told at once that the craft is gone and
+        /// is not shown it again. It reads the craft flown next live, crewed or not, while
+        /// home goes on being shown the first until word of it is due.
+        /// </summary>
+        [Theory]
+        [InlineData(Next.SoonAfterALoss)]
+        [InlineData(Next.LongAfterALoss)]
+        [InlineData(Next.AfterTheSpaceCenter)]
+        [InlineData(Next.AfterALossOutOfContact)]
+        public async Task AScreenThatFollowsIsNotShownTheCraftLeftAndReadsTheNextOneLive(Next how)
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var seat = new ActiveCraftSeat();
+            engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far));
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
+            engine.RegisterUplink(new Up());
+            engine.Start();
+            try
+            {
+                var homeHears = how != Next.AfterALossOutOfContact;
+                KspSnapshot Fly(double ut)
+                {
+                    seat.HomeInReach = homeHears || ut < LostAt - 10.0;
+                    return Flying(ut);
+                }
+                Ticks(engine, seat, Start, Start, Fly);
+                await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                await using var home = await Open(engine);
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
+                Assert.Equal(LostAt - 1.0, Convert.ToDouble(Newest(await Drain(follower), Plain)!.Payload), 3);
+                await Drain(home);
+
+                var after = how == Next.AfterTheSpaceCenter ? After.SpaceCenter : After.FlightWithNoPath;
+                var goneAt = LostAt;
+                if (how == Next.AfterTheSpaceCenter)
+                {
+                    engine.SetGameState(GamePhase.Loading, "SPACECENTER");
+                    Ticks(engine, seat, LostAt, LostAt + 2.0, ut => Gone(ut, after));
+                    // Until the scene has loaded the engine cannot say the craft is gone, and home's older view of it is not shown either.
+                    Assert.DoesNotContain(await Drain(follower), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+                    engine.SetGameState(GamePhase.Ready, "SPACECENTER");
+                    goneAt = LostAt + 3.0;
+                }
+                var flownAt = goneAt + (how == Next.LongAfterALoss || !homeHears ? Delay + 20.0 : 5.0);
+                Ticks(engine, seat, goneAt, goneAt, ut => Gone(ut, after));
+                var told = await Drain(follower);
+                Assert.All(CraftTopics, topic => Assert.Contains(told, f => f.Topic == topic && f.Payload == null));
+                Ticks(engine, seat, goneAt + 1.0, flownAt - 1.0, ut => Gone(ut, after));
+                Assert.DoesNotContain(told.Concat(await Drain(follower)), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+
+                seat.HomeInReach = true;
+                Ticks(engine, seat, flownAt, flownAt + 3.0, ut => Flying(ut, OtherCraft));
+                var seen = await Drain(follower);
+                Assert.DoesNotContain(seen, f => CraftTopics.Contains(f.Topic) && f.Payload != null && f.Meta.ValidAt < flownAt);
+                foreach (var topic in new[] { Plain, Following })
+                {
+                    Assert.Equal(flownAt + 3.0, Convert.ToDouble(Newest(seen, topic)!.Payload), 3);
+                }
+
+                var atHome = await Drain(home);
+                NothingEarly(atHome.Where(f => f.Payload != null), "home");
+                if (flownAt < LostAt + Delay)
+                {
+                    Assert.Equal(flownAt + 3.0 - Delay, Convert.ToDouble(Newest(atHome, Plain)!.Payload), 3);
+                }
+                Ticks(engine, seat, flownAt + 4.0, flownAt + Delay + 5.0, ut => Flying(ut, OtherCraft));
+                atHome = await Drain(home);
+                NothingEarly(atHome.Where(f => f.Payload != null), "home");
+                Assert.Equal(flownAt + 5.0, Convert.ToDouble(Newest(atHome, Plain)!.Payload), 3);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>
+        /// A command centre source that fails leaves the engine with the seats it last read, so
+        /// a craft can be active in a tick that lists no seat for it. A follower is not shown
+        /// the craft it was aboard then either, and reads the new one once its seat is listed.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ACraftWhoseSeatIsListedLateDoesNotSendAFollowerHomesViewOfTheLastOne(bool homeHears)
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var seat = new ActiveCraftSeat();
+            var ground = new Places("lost-ground-test", CommandCentreKind.GroundStation, Far);
+            engine.RegisterCommandCentreSource(ground);
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
+            engine.RegisterUplink(new Up());
+            engine.Start();
+            try
+            {
+                KspSnapshot Fly(double ut)
+                {
+                    seat.HomeInReach = homeHears || ut < LostAt - 10.0;
+                    return Flying(ut);
+                }
+                Ticks(engine, seat, Start, Start, Fly);
+                await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
+                await Drain(follower);
+
+                Ticks(engine, seat, LostAt, LostAt + 4.0, ut => Gone(ut, After.FlightWithNoPath));
+                ground.Fails = true;
+                Ticks(engine, seat, LostAt + 5.0, LostAt + 7.0, ut => Flying(ut, OtherCraft));
+                Assert.DoesNotContain(await Drain(follower), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+                ground.Fails = false;
+                Ticks(engine, seat, LostAt + 8.0, LostAt + 10.0, ut => Flying(ut, OtherCraft));
+                var seen = await Drain(follower);
+                Assert.DoesNotContain(seen, f => CraftTopics.Contains(f.Topic) && f.Payload != null && f.Meta.ValidAt < LostAt);
+                Assert.Equal(LostAt + 10.0, Convert.ToDouble(Newest(seen, Plain)!.Payload), 3);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>The events a flight ends in reach a screen that was aboard as they happen, every one of them, and so do those of the craft flown next.</summary>
+        [Fact]
+        public async Task AScreenThatWasAboardIsSentEveryEventOfTheLossAndOfTheNextCraftAtOnce()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var seat = new ActiveCraftSeat();
+            var up = new Up();
+            engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far));
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
+            engine.RegisterUplink(up);
+            engine.Start();
+            try
+            {
+                void Ended(string flight, string craft, double ut) =>
+                    up.Ended!.Publish(new FlightEnded { FlightId = flight, VesselId = craft, VesselName = "Probe", Reason = FlightEndReason.Crashed, Ut = ut }, ut);
+                static List<object?> Flights(IEnumerable<StreamData<object?>> frames) =>
+                    frames.Where(f => f.Topic == FlightTopics.EndedTopic && f.Payload != null).Select(f => ((IDictionary<string, object?>)f.Payload!)["flightId"]).ToList();
+
+                Ticks(engine, seat, Start, Start, Flying);
+                await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                await follower.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = FlightTopics.EndedTopic }));
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
+                await Drain(follower);
+
+                Ticks(engine, seat, LostAt, LostAt, ut => Gone(ut, After.FlightWithNoPath));
+                Ended("f1", Craft, LostAt);
+                Ended("f2", Craft, LostAt);
+                Ticks(engine, seat, LostAt + 1.0, LostAt + 4.0, ut => Gone(ut, After.FlightWithNoPath));
+                Assert.Equal(new object?[] { "f1", "f2" }, Flights(await Drain(follower)));
+
+                Ticks(engine, seat, LostAt + 5.0, LostAt + 6.0, ut => Flying(ut, OtherCraft));
+                Ended("f3", OtherCraft, LostAt + 6.0);
+                Ticks(engine, seat, LostAt + 7.0, LostAt + 8.0, ut => Flying(ut, OtherCraft));
+                Assert.Contains("f3", Flights(await Drain(follower)));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>
+        /// The Topics kept for each craft by its id describe the craft left as well: a screen
+        /// that was aboard is not sent home's older readings of it, nor, when it flies on, any
+        /// reading before home has it.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AScreenThatWasAboardIsNotSentHomesOlderReadingsOfTheCraftById(bool fliesOn)
+        {
+            const string byId = "trackingStation.vessel." + Craft + ".orbit";
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var seat = new ActiveCraftSeat();
+            engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far));
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
+            engine.RegisterUplink(new Up());
+            engine.RegisterUplink(new FleetDelayTestUplink());
+            engine.Start();
+            try
+            {
+                static KspSnapshot WithFleet(KspSnapshot snapshot, params (string Id, double Delay)[] craft)
+                {
+                    foreach (var group in FleetDelayTests.FleetFixture(snapshot.Ut, craft).Values)
+                    {
+                        snapshot.Values[group.Key] = group.Value;
+                    }
+                    return snapshot;
+                }
+                KspSnapshot Fly(double ut) => WithFleet(Flying(ut), (Craft, Delay));
+                KspSnapshot Left(double ut) => WithFleet(Gone(ut, After.FlightWithNoPath), (fliesOn ? Craft : OtherCraft, Delay));
+                Ticks(engine, seat, Start, Start, Fly);
+                await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                await follower.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = byId }));
+                await Drain(follower);
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
+                Assert.Equal(LostAt - 1.0, Newest(await Drain(follower), byId)!.Meta.ValidAt, 3);
+
+                seat.InOrbit = new[] { fliesOn ? Craft : OtherCraft };
+                Ticks(engine, seat, LostAt, LostAt + Delay + 10.0, Left);
+                var seen = (await Drain(follower)).Where(f => f.Topic == byId && f.Payload != null).ToList();
+                Assert.DoesNotContain(seen, f => f.Meta.ValidAt < LostAt - 1.0);
+                Assert.DoesNotContain(seen, f => f.Meta.DeliveredAt - f.Meta.ValidAt < Delay - 0.01);
+                if (fliesOn)
+                {
+                    Assert.Equal(LostAt + 10.0, seen[^1].Meta.ValidAt, 3);
+                }
             }
             finally
             {
@@ -491,14 +719,15 @@ namespace Sitrep.Host.IntegrationTests
                 _ids = ids;
             }
 
-            public bool Present { get; set; } = true;
+            /// <summary>Set while the source throws when it is read.</summary>
+            public bool Fails { get; set; }
 
             public string ProviderId { get; }
 
             public IEnumerable<ICommandCentre> Enumerate() =>
-                Present ? _ids.Select(id => (ICommandCentre)new Place(id, _kind)) : Enumerable.Empty<ICommandCentre>();
+                Fails ? throw new InvalidOperationException("the centres cannot be read") : _ids.Select(id => (ICommandCentre)new Place(id, _kind));
 
-            private sealed class Place : ICommandCentre
+            public sealed class Place : ICommandCentre
             {
                 public Place(string id, CommandCentreKind kind)
                 {
@@ -514,6 +743,63 @@ namespace Sitrep.Host.IntegrationTests
                 public double? Longitude => null;
                 public bool IsActiveNow() => true;
             }
+        }
+
+        /// <summary>
+        /// The seat the game lists: the active craft, whatever it carries, and nothing while
+        /// there is none. Writes the delay rows inside the tick, as the game's own ledger does.
+        /// </summary>
+        private sealed class ActiveCraftSeat : ICommandCentreSource, ISitrepUplink
+        {
+            private string? _craft;
+
+            /// <summary>Whether the active craft has a path home.</summary>
+            public bool HomeInReach { get; set; } = true;
+
+            /// <summary>The craft in the world while none is active.</summary>
+            public string[] InOrbit { get; set; } = Array.Empty<string>();
+
+            public string ProviderId => "active-craft-seat-test";
+
+            public UplinkManifest Manifest { get; } = new UplinkManifest { Id = "active-craft-seat-test", Version = "1.0.0" };
+
+            public UplinkHealth Health() => UplinkHealth.Healthy;
+
+            public KspSnapshot InTheSameFrameAs(KspSnapshot snapshot)
+            {
+                _craft = VesselViewProvider.TryGetActiveVesselId(snapshot);
+                return snapshot;
+            }
+
+            public IEnumerable<ICommandCentre> Enumerate()
+            {
+                if (_craft != null)
+                {
+                    yield return new Places.Place("vessel:" + _craft, CommandCentreKind.CrewedVessel);
+                }
+            }
+
+            public void Register(IUplinkHost host) => host.AddSampledSource(
+                _ => (Craft: _craft, HomeInReach, InOrbit),
+                captured =>
+                {
+                    var (craft, homeInReach, inOrbit) = ((string?, bool, string[]))captured!;
+                    var active = new Dictionary<string, double>();
+                    var fleet = inOrbit.Select(id => (Far, id, Delay)).ToList();
+                    if (craft != null)
+                    {
+                        active["vessel:" + craft] = 0.0;
+                        active[Near] = 0.0;
+                        fleet = new List<(string, string, double)> { ("vessel:" + craft, craft, 0.0) };
+                        if (homeInReach)
+                        {
+                            active[Far] = Delay;
+                            fleet.Add((Far, craft, Delay));
+                        }
+                    }
+                    host.SetActiveVesselDelays(active);
+                    ((ICommandReachWriter)host).SetAuthorityDelays(fleet);
+                });
         }
 
         private sealed class Up : ISitrepUplink

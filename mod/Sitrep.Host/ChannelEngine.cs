@@ -334,8 +334,8 @@ namespace Sitrep.Host
         private IReadOnlyList<ICommandCentre> _activeCentres = new ICommandCentre[0];
 
         /// <summary>
-        /// The ids of the seats at the last main-loop tick: the active craft while it
-        /// carries crew and is not itself a command centre. Published by
+        /// The ids of the seats at the last main-loop tick: the active craft, crewed
+        /// or not, while it is not itself a command centre. Published by
         /// <see cref="CaptureCommandCentresOnMain"/> the same way as
         /// <see cref="_activeCentreIds"/> and read by <see cref="IsSelectableVantage"/>.
         /// Deliberately a separate set, so a seat is selectable as a vantage without
@@ -4695,6 +4695,10 @@ namespace Sitrep.Host
         /// </summary>
         private void ProcessFreshConnectionVantageMoved(FreshConnectionVantageMovedJob moved)
         {
+            if (moved.ActiveCraft)
+            {
+                NoteFollowersSeatMoved();
+            }
             foreach (var session in _sessions.Values)
             {
                 if (session.ChosenVantage != null)
@@ -7336,24 +7340,16 @@ namespace Sitrep.Host
         }
 
         /*
-         * A connection that follows the active craft was aboard the craft that has
-         * just gone, so it knows at once. It falls back to a command centre, which
-         * will not hear for the craft's delay, and there it would be shown the
-         * craft's past as though it were still flying: it reads the craft's topics
-         * with no delay instead, which say there is no craft.
+         * A connection held back from home reads the craft's topics from the meta
+         * vantage, where the word that the craft is gone arrives at once. Every
+         * reading that arrives there with it is withheld, see WithheldFromFollower.
          */
         private string ObservationVantageFor(string topic, ClientSession session) =>
-            WasAboardTheDepartedCraft(session)
-            && _channelDeclarations.TryGetValue(topic, out var declaration)
-            && (FollowsActiveCraft(topic) || IsActiveCraftTopic(topic, declaration))
+            _craftFollowersLeft != null
+            && FollowsWithoutASeat(session)
+            && IsOfTheCraftFollowed(topic)
                 ? MetaVantage
                 : ObservationVantageFor(topic, VantageOf(session));
-
-        private bool WasAboardTheDepartedCraft(ClientSession session) =>
-            _departedCraft != null
-            && session.ChosenVantage == null
-            && session.FollowsActiveCraft
-            && _activeCraftVantage == null;
 
         /// <summary>
         /// Answer <see cref="BodyStatesAtCommand"/> from the elected propagation
@@ -10129,6 +10125,7 @@ namespace Sitrep.Host
                 // The craft left before its recovery was announced, so its withdrawal is on its way at the craft's delay. The ground made this one itself.
                 _departedCraft = null;
                 ForgetLossesOnTheirWayHome();
+                ForgetTheLossFollowersWereTold();
                 WithdrawTheCraftSwitchedAwayFrom(_clock.Now(), leftFlight: true);
             }
         }
@@ -12213,6 +12210,7 @@ namespace Sitrep.Host
                 _unmeasuredSinceUt = null;
                 _awaitingFirstMeasuredPath = false;
                 _missingCentres.Clear();
+                ForgetTheLossFollowersWereTold();
                 foreach (var session in _sessions.Values)
                 {
                     session.LaneShownThrough.Clear();
@@ -12294,6 +12292,8 @@ namespace Sitrep.Host
                 _lastActiveVesselId = activeVesselId;
                 ModeBoard.SetActiveCraft(activeVesselId);
             }
+
+            NoteCraftFollowersLeft(noActiveVessel);
 
             if (tick.Snapshot != null)
             {
@@ -12437,10 +12437,6 @@ namespace Sitrep.Host
             if (_activeVesselSwitched || _activeVesselLeft)
             {
                 WithdrawTheCraftSwitchedAwayFrom(tick.Ut, leftFlight: _activeVesselLeft && !_activeVesselSwitched);
-            }
-            if (_activeVesselLeft)
-            {
-                RepointFollowersWithNoSeat();
             }
             _activeVesselSwitched = false;
             _activeVesselLeft = false;
@@ -12668,6 +12664,7 @@ namespace Sitrep.Host
         private void FinishTick(TickJob tick, ref TickTiming timing)
         {
             // After the clock moves, so a screen re-pointed at a craft's lane is handed it at this tick's instant, as every other delivery of the tick is.
+            MoveFollowersHomeOnceItHasHeard();
             RepointLaneViews();
             ReleaseSessionsAtGoneCentres(tick);
             TrimLanes(tick.Ut);
@@ -14154,6 +14151,10 @@ namespace Sitrep.Host
                 double? shownThroughBefore = fromALane && session.LaneShownThrough.TryGetValue(boundTopic, out var shown) ? shown : (double?)null;
                 Action<StreamData<object?>> deliver = fromLane =>
                 {
+                    if (WithheldFromFollower(session, topic, boundNode, fromLane))
+                    {
+                        return;
+                    }
                     // A lane's readings reach the screen under the topic it subscribed to.
                     var delivered = fromLane;
                     if (fromALane)

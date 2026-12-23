@@ -275,23 +275,6 @@ namespace Sitrep.Host
         private double LossDueAt(DepartedCraft departed, string vantage) =>
             _courier.ArrivalUt(departed.WithdrawnUt, departed.Stamp.For(vantage));
 
-        /// <summary>Courier thread, when a craft leaves with no other to fly: re-points every connection that was aboard it, so it is told at once there is no craft.</summary>
-        private void RepointFollowersWithNoSeat()
-        {
-            foreach (var session in _sessions.Values.Where(WasAboardTheDepartedCraft).ToList())
-            {
-                foreach (var topic in session.Unsubscribers.Keys.ToArray())
-                {
-                    if (!_channelDeclarations.TryGetValue(topic, out var declaration)
-                        || !(FollowsActiveCraft(topic) || IsActiveCraftTopic(topic, declaration)))
-                    {
-                        continue;
-                    }
-                    Resubscribe(session, topic);
-                }
-            }
-        }
-
         /// <summary>
         /// Courier thread, inside the channel loop: keeps a reading of a following
         /// topic in the lane of the craft this tick's snapshot was taken of.

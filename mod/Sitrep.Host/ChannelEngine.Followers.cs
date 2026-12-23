@@ -1,0 +1,149 @@
+using System;
+using System.Linq;
+using Sitrep.Contract;
+
+namespace Sitrep.Host
+{
+    /// <summary>
+    /// Connections that follow the active craft while there is none, because the craft
+    /// they were aboard is gone or was left for the Space Center. Such a connection falls
+    /// back to home, which is still being shown that craft in flight and is not told
+    /// otherwise until the craft's delay has passed. It is told at once that there is no
+    /// craft and is sent nothing more of that craft until home has heard, and from then on
+    /// it reads what home reads. The craft flown next, crewed or not, has a seat of its
+    /// own: the connection stands there from that moment and reads it with no delay.
+    /// </summary>
+    public sealed partial class ChannelEngine
+    {
+        /// <summary>The craft whose seat the followers lost. Courier-thread-only.</summary>
+        private sealed class CraftLeft
+        {
+            public CraftLeft(string vesselId)
+            {
+                VesselId = vesselId;
+            }
+
+            public string VesselId { get; }
+
+            /// <summary>The word of its leaving, once the game has said there is no active craft. Null before that, as while a scene loads, and when home knew at once.</summary>
+            public DepartedCraft? Loss { get; set; }
+        }
+
+        /// <summary>Set while followers without a seat are held back from home. Courier-thread-only.</summary>
+        private CraftLeft? _craftFollowersLeft;
+
+        /// <summary>The seat followers stood at when it last moved. Courier-thread-only.</summary>
+        private string? _followersSeat;
+
+        private bool _noActiveVesselThisTick;
+
+        private bool FollowsWithoutASeat(ClientSession session) =>
+            session.ChosenVantage == null
+            && session.FollowsActiveCraft
+            && _activeCraftVantage == null;
+
+        /// <summary>Whether <paramref name="topic"/> describes whichever craft is active.</summary>
+        private bool IsOfTheCraftFollowed(string topic) =>
+            _channelDeclarations.TryGetValue(topic, out var declaration)
+            && (FollowsActiveCraft(topic) || IsActiveCraftTopic(topic, declaration));
+
+        /// <summary>Courier thread, before the followers are bound again: holds them back when their seat went, and lets them go when there is a new one.</summary>
+        private void NoteFollowersSeatMoved()
+        {
+            var left = _followersSeat;
+            _followersSeat = _activeCraftVantage;
+            if (_followersSeat != null)
+            {
+                _craftFollowersLeft = null;
+                return;
+            }
+            if (left != null && left.StartsWith(VesselCentrePrefix, StringComparison.Ordinal))
+            {
+                _craftFollowersLeft = new CraftLeft(left.Substring(VesselCentrePrefix.Length));
+            }
+        }
+
+        /// <summary>
+        /// Courier thread, once a tick has settled whether a craft is active and before any of
+        /// its readings are recorded.
+        /// </summary>
+        private void NoteCraftFollowersLeft(bool noActiveVessel)
+        {
+            _noActiveVesselThisTick = noActiveVessel;
+            var left = _craftFollowersLeft;
+            if (left != null && _departedCraft != null && SameCraft(_departedCraft.VesselId, left.VesselId))
+            {
+                left.Loss = _departedCraft;
+            }
+        }
+
+        /// <summary>
+        /// Courier thread, after the clock has moved: binds the followers to home once the
+        /// word has arrived there. A loss home never hears of leaves it showing the craft,
+        /// so they are held back until another is flown and they stand at its seat.
+        /// </summary>
+        private void MoveFollowersHomeOnceItHasHeard()
+        {
+            var left = _craftFollowersLeft;
+            if (left == null)
+            {
+                return;
+            }
+            var heard = left.Loss == null
+                ? _noActiveVesselThisTick
+                : _clock.Now() >= LossDueAt(left.Loss, _freshConnectionVantage);
+            if (heard)
+            {
+                MoveFollowersHome();
+            }
+        }
+
+        private void MoveFollowersHome()
+        {
+            var node = FleetNodePrefix + _craftFollowersLeft!.VesselId;
+            _craftFollowersLeft = null;
+            foreach (var session in _sessions.Values.Where(FollowsWithoutASeat).ToList())
+            {
+                foreach (var topic in session.Unsubscribers.Keys.ToArray())
+                {
+                    if (IsOfTheCraftFollowed(topic) || SameCraft(NodeFor(topic), node))
+                    {
+                        Resubscribe(session, topic);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Courier thread, when home turns out to know already, or the flight was undone: the followers go home at the next tick with no craft.</summary>
+        private void ForgetTheLossFollowersWereTold()
+        {
+            if (_craftFollowersLeft != null)
+            {
+                _craftFollowersLeft.Loss = null;
+            }
+        }
+
+        /// <summary>
+        /// Whether a reading that has arrived is kept from a follower held back from home.
+        /// It is still sent the word that the craft it was aboard is gone, which is an empty
+        /// reading, and the events the flight ended in: binding a stream again replays only
+        /// the newest, so any other would be lost.
+        /// </summary>
+        private bool WithheldFromFollower(ClientSession session, string topic, string boundNode, StreamData<object?> reading)
+        {
+            var left = _craftFollowersLeft;
+            if (left == null || !FollowsWithoutASeat(session))
+            {
+                return false;
+            }
+            if (IsOfTheCraftFollowed(topic))
+            {
+                return _channelDeclarations[topic].Delivery != Delivery.ReliableOrdered
+                    && (reading.Payload != null || left.Loss == null);
+            }
+            return SameCraft(boundNode, FleetNodePrefix + left.VesselId);
+        }
+
+        private static bool SameCraft(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+    }
+}
