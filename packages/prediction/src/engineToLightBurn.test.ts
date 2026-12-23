@@ -49,4 +49,18 @@ describe("a burn whose engine is still to light", () => {
       Math.abs(apoapsis(unlit.run.outcome) - apoapsis(lit.run.outcome)),
     ).toBeLessThan(1_000);
   });
+
+  it("fires the stage that lights it shortly before the burn, not when the node comes up", async () => {
+    const far: PlanStep = {
+      ...NODE,
+      inputs: { ...NODE.inputs, at: value("s", 3_600) },
+    };
+    const lit = await flown(staged(inOrbit([far]), true));
+    const unlit = await flown(staged(inOrbit([far]), false));
+    if (!lit.first || !unlit.first) throw new Error("no burn");
+    const stagedAt = unlit.run.events.find((e) => e.text === "Stage")?.t;
+    expect(stagedAt).toBeGreaterThan(unlit.first.t - 60);
+    expect(stagedAt).toBeLessThan(unlit.first.t);
+    expect(Math.abs(unlit.first.t - lit.first.t)).toBeLessThan(0.1);
+  });
 });

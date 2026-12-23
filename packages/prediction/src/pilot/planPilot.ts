@@ -4,7 +4,11 @@ import {
   type WaitEndAnswer,
   type WaitEndRun,
 } from "@ksp-gonogo/sitrep-sdk";
-import { circularSpeed, orbitSpeedAt } from "@ksp-gonogo/sitrep-sdk/maths";
+import {
+  circularSpeed,
+  orbitSpeedAt,
+  STANDARD_GRAVITY,
+} from "@ksp-gonogo/sitrep-sdk/maths";
 import { periapsisRadius, SolarSystem, type State } from "../conic";
 import {
   FIRST_LOOK,
@@ -102,6 +106,8 @@ import {
 const OFF_PATH = 5;
 /** Seconds the game makes a pilot wait between two stagings. */
 const STAGING_COOLDOWN = 0.5625;
+/** Seconds before a burn is to light that the pilot fires the stage its engine is in. */
+const LIGHT_AHEAD = 5;
 /** Seconds a pilot takes over the last of a burn, easing the throttle down so it ends where it should. */
 const EASE = 1;
 /** The least throttle a pilot eases down to. */
@@ -1121,6 +1127,32 @@ class PlanRun implements PilotRun, HearsTouchdown {
     return true;
   }
 
+  /**
+   * Seconds the engines of the next stage to burn would take over `dv` m/s at
+   * the acceleration they start with, which is how a burn is timed once they
+   * are lit. From the stage's own Δv and burn time and its engines' specific
+   * impulse; no shorter than the true figure where the impulse is not known.
+   * `undefined` for a craft with no stage left to burn.
+   */
+  private spanAhead(s: PilotState, dv: number): number | undefined {
+    const next = [...(s.stageDeltaV ?? [])]
+      .filter((r) => r.stage < s.stage && r.duration > 0 && r.vacuum > 0)
+      .sort((a, b) => b.stage - a.stage)[0];
+    if (!next) return undefined;
+    const impulses = (s.parts ?? []).flatMap((p) =>
+      p.engine && p.stage >= next.stage && p.stage < s.stage
+        ? [p.engine.ispVacuum]
+        : [],
+    );
+    const exhaust =
+      (STANDARD_GRAVITY * impulses.reduce((sum, isp) => sum + isp, 0)) /
+      Math.max(impulses.length, 1);
+    if (!(exhaust > 0)) return next.duration * Math.max(1, dv / next.vacuum);
+    return (
+      (next.duration * (dv / exhaust)) / (1 - Math.exp(-next.vacuum / exhaust))
+    );
+  }
+
   /** Reads where the craft will be when a node's burn lights, from the provider, and flies this look again. */
   private aimAhead(s: PilotState, burn: NodeBurn): Promise<PilotCommand> {
     const lights = qty(burn.step, BURN_STEP, "ignition", "s") ?? burn.at;
@@ -1204,8 +1236,16 @@ class PlanRun implements PilotRun, HearsTouchdown {
     )
       return done();
     const start = burn.start;
-    if (start === undefined)
+    if (start === undefined) {
+      /* The stage that lights the engine is kept until the burn is nearly due, so the craft coasts to the node whole, as a player flies it. */
+      const fireAt =
+        burn.at -
+        (this.spanAhead(s, total) ?? 0) / 2 -
+        LIGHT_AHEAD -
+        this.hand.stageDelay;
+      if (s.t < fireAt) return { throttle: 0, attitude, holdFor: fireAt - s.t };
       return { throttle: 0, attitude, stage: this.spentStage(s) };
+    }
     const accel = s.availableThrust / Math.max(s.mass, 1e-9);
     if (!burn.lit && s.t < start)
       return { throttle: 0, attitude, holdFor: start - s.t };
