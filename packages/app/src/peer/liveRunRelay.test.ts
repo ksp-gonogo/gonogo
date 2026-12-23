@@ -491,4 +491,18 @@ describe("the host sending the live run to a station", () => {
       expect(wholeBeforeNext).toEqual([true, true, true, true]);
     }, 60_000);
   });
+
+  it("takes away the run a station held from before when it joins a host that has none", async () => {
+    const { host, connection } = joinedUp();
+    host.setLiveRun(descent());
+    await vi.waitFor(() => expect(liveRunNow()?.endUt).toBe(50_215));
+    const restarted = new PeerHostService();
+    restarted.layerNow = () => 0;
+    restarted.layerPause = async () => {};
+    /* biome-ignore-start lint/complexity/useLiteralKeys: the host's waiting room and admission are private, and a string key is how a test reaches them */
+    restarted["waiting"].add(connection);
+    restarted["admit"](connection);
+    /* biome-ignore-end lint/complexity/useLiteralKeys: as above */
+    await vi.waitFor(() => expect(liveRunNow()).toBeUndefined());
+  });
 });

@@ -2199,17 +2199,17 @@ export class PeerHostService {
   private sendHeldRun(conn: StationLink): void {
     this.runQueue = this.runQueue.then(async () => {
       const run = this.sentRun;
-      if (!run) return;
-      await this.streamRun(
-        run,
-        {
-          send: (msg) => conn.send(msg),
-          recipients: () => 1,
-          counted: false,
-        },
-        0,
-        true,
-      );
+      const to = {
+        send: (msg: PeerMessage) => conn.send(msg),
+        recipients: () => 1,
+        counted: false,
+      };
+      /* A station that joins may hold a run from a host it was joined to before, which is not this host's. */
+      if (!run) {
+        await this.sendRunMessage(null, { type: "live-run", run: null }, to);
+        return;
+      }
+      await this.streamRun(run, to, 0, true);
     });
   }
 
