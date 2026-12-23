@@ -1,5 +1,6 @@
 import { logger } from "@ksp-gonogo/logger";
 import {
+  type FlightOrbit,
   levelStoreOf,
   loadOrientations,
   loadVesselPaths,
@@ -8,6 +9,7 @@ import {
   type PredictionInput,
   type PredictionRun,
   SolarSystem,
+  stateAtEpoch,
 } from "@ksp-gonogo/prediction";
 import {
   type CommsContacts,
@@ -80,6 +82,7 @@ import {
   type LiveRunFlown,
   liveRunOf,
   noRun,
+  type Place,
   placeOn,
   placesApart,
   type RunMade,
@@ -529,6 +532,43 @@ export function startLiveRun(context: LiveRunContext): () => void {
 
   /** The aero model a craft the game flies with `aerodynamics` is flown by, chosen as Planning chooses it. A flight has no editor revision for the model's data to match. */
   const aeroOf = (aerodynamics: string) => models.aero(aerodynamics, undefined);
+
+  /** The game time of the last orbit reading the provider was asked to carry. */
+  let carriedTo = Number.NEGATIVE_INFINITY;
+
+  /**
+   * Where the provider has a craft read on `orbit` at the game time `ut`, or
+   * `undefined` where it gives no path that far, or a later reading was asked
+   * about before it answered.
+   */
+  const placeRead = async (
+    orbit: FlightOrbit,
+    bodyIndex: number,
+    ut: number,
+  ): Promise<Place | undefined> => {
+    carriedTo = ut;
+    const seed = stateAtEpoch(orbit);
+    try {
+      const [answer] =
+        (await context.paths()?.paths([
+          {
+            bodyIndex,
+            mu: orbit.mu,
+            ut: orbit.epoch,
+            toUt: ut,
+            pos: seed.pos,
+            vel: seed.vel,
+            maxPoints: 16,
+          },
+        ])) ?? [];
+      if (!answer || answer.kind === "refused" || carriedTo !== ut)
+        return undefined;
+      const last = answer.states.at(-1);
+      return last && Math.abs(last.ut - ut) < 1e-3 ? last.pos : undefined;
+    } catch {
+      return undefined;
+    }
+  };
 
   /** The seconds of game time between two steps of the game's physics now, which physics warp lengthens by its rate. */
   const physicsStep = () => {
@@ -2349,44 +2389,57 @@ export function startLiveRun(context: LiveRunContext): () => void {
           inc !== undefined &&
           validAt !== undefined
         ) {
-          const rate = Math.sqrt(mu / Math.abs(sma) ** 3);
-          const readAt = placeOn(
-            {
-              sma,
-              ecc,
-              inc,
-              lan,
-              argPe,
-              meanAnomalyAtEpoch: m + rate * (validAt - epoch),
-              mu,
-            },
-            validAt,
-          );
-          /* The places are compared as the angle between them at the body's centre, which a distance along the path is over the craft's distance from that centre. */
-          const out = readAt ? Math.hypot(...readAt) : Math.abs(sma);
-          const missed = measure(
-            validAt,
-            (s, at) => {
-              /* Each place is the one its own elements give at that instant, so two orbits that count the craft's anomaly from different low points, or give the same low point a different eccentricity, are apart only by how far apart they put the craft. */
-              const apart = placesApart(readAt, placeOn(s, at));
-              return (
-                apart === undefined ? {} : { meanAnomalyAtEpoch: apart }
-              ) satisfies Partial<Record<Figure, number>>;
-            },
-            regime,
-            {
-              ...LEAST_MISS,
-              meanAnomalyAtEpoch:
-                Math.max(
-                  LEAST_PLACE_MISS,
-                  regime === "rest"
-                    ? 0
-                    : Math.sqrt(Math.max(0, mu * (2 / out - 1 / sma))) *
-                        physicsStep(),
-                ) / out,
-            },
-          );
-          if (missed) want("orbit reading outside the spread", missed);
+          const elements = {
+            sma,
+            ecc,
+            inc,
+            lan,
+            argPe,
+            meanAnomalyAtEpoch: m,
+            mu,
+          };
+          const step = physicsStep();
+          /** Judges the run by the craft's place `lag` seconds before a reading says it was taken. */
+          const judge = (readAt: Place | undefined, lag: number) => {
+            /* The places are compared as the angle between them at the body's centre, which a distance along the path is over the craft's distance from that centre. */
+            const out = readAt ? Math.hypot(...readAt) : Math.abs(sma);
+            const missed = measure(
+              validAt,
+              (s, at) => {
+                const then = lag === 0 ? s : current?.stateAt(at - lag);
+                /* Each place is the one its own elements give at that instant, so two orbits that count the craft's anomaly from different low points, or give the same low point a different eccentricity, are apart only by how far apart they put the craft. */
+                const apart =
+                  then && placesApart(readAt, placeOn(then, at - lag));
+                return (
+                  apart === undefined ? {} : { meanAnomalyAtEpoch: apart }
+                ) satisfies Partial<Record<Figure, number>>;
+              },
+              regime,
+              {
+                ...LEAST_MISS,
+                meanAnomalyAtEpoch:
+                  Math.max(
+                    LEAST_PLACE_MISS,
+                    regime === "rest"
+                      ? 0
+                      : Math.sqrt(Math.max(0, mu * (2 / out - 1 / sma))) * step,
+                  ) / out,
+              },
+            );
+            if (missed) want("orbit reading outside the spread", missed);
+          };
+          const age = validAt - epoch;
+          /* A craft in physics is read with its orbit a step old, and the run is judged by where it had the craft then. An older orbit is carried to the reading by the provider. */
+          const justRead = age <= step * 1.5;
+          if (justRead) judge(placeOn(elements, epoch), age);
+          if (!justRead && current)
+            void placeRead(
+              { ...elements, epoch },
+              orbit.referenceBodyIndex,
+              validAt,
+            ).then((place) => {
+              if (place && !stopped) judge(place, 0);
+            });
         }
         if (waiting && inAir === 0)
           void fly("a newer orbit reading", waitingFor);

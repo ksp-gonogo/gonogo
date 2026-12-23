@@ -38,6 +38,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PullingBodies } from "../../../prediction/src/test/pullingBodies";
 import { editorWire } from "../planning/editorFixture";
 import { flightWire } from "../planning/flightFixture";
 import { watchModels } from "../planning/planningRun";
@@ -2283,6 +2284,80 @@ describe("the live run's controller", () => {
     h.say("vessel.orbit", reading(2.08), UT + 2.08);
     await landed();
     expect(predictions).toBe(flown);
+  });
+
+  /*
+   * A craft high over Kerbin with the Mun pulling on it, whose orbit is read
+   * at `lag` seconds after the instant its elements describe. `put` turns each
+   * later reading that many radians round the orbit from where the craft is.
+   */
+  const heardUnderPull = async (lag: number, put = 0) => {
+    const pulling = await PullingBodies.from(UT);
+    predictions = 0;
+    given = [];
+    stop = startLiveRun({
+      readElsewhere: () => readElsewhere,
+      onRun: (run) => given.push(run),
+      watch: h.watch,
+      paths: () => pulling,
+      client: {
+        predict: async (request) => {
+          predictions += 1;
+          return predict(request.input, {
+            paths: request.paths,
+            batches: request.batches,
+            maxTime: request.maxTime,
+          });
+        },
+      },
+    });
+    const orbit = craft()["vessel.orbit"];
+    const mu = Number(orbit.mu);
+    const high = { ...orbit, sma: 7_000_000, ecc: 0.01 };
+    const degrees = 180 / Math.PI;
+    const start = stateAtEpoch({ ...high, epoch: UT } as never);
+    if (!start) throw new Error("the orbit places the craft nowhere");
+    /** The orbit the craft is on at `at`, on the path the pulling bodies give it. */
+    const describedAt = async (at: number) => {
+      const there = at > UT ? await pulling.carry(start, UT, at) : start;
+      const read = elementsFromState(
+        { position: there.pos, velocity: there.vel },
+        mu,
+        at,
+      );
+      return {
+        ...high,
+        sma: read.sma,
+        ecc: read.ecc,
+        inc: read.inc * degrees,
+        lan: read.lan * degrees,
+        argPe: read.argPe * degrees,
+        meanAnomalyAtEpoch: read.meanAnomalyAtEpoch + (at > UT ? put : 0),
+        epoch: at,
+      };
+    };
+    hear({ orbit: await describedAt(UT) });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const flown = predictions;
+    for (const at of [UT + 20, UT + 40, UT + 60]) {
+      h.say("vessel.orbit", await describedAt(at), at + lag);
+      await landed();
+    }
+    return predictions - flown;
+  };
+
+  it("does not fly again for orbit readings heard long after the instant they describe, of a craft the Mun is pulling", async () => {
+    expect(await heardUnderPull(3_600)).toBe(0);
+  });
+
+  it("flies again for orbit readings heard long after the instant they describe that put the craft off its path", async () => {
+    expect(await heardUnderPull(3_600, 0.001)).toBeGreaterThan(0);
+  });
+
+  it("holds the run for orbit readings a physics step old of a craft the Mun is pulling, and flies again where they put it off its path", async () => {
+    expect(await heardUnderPull(0.02)).toBe(0);
+    stop?.();
+    expect(await heardUnderPull(0.02, 0.001)).toBeGreaterThan(0);
   });
 
   it("lets a flight in the air land when a reading misses the run that stands by more than before", async () => {

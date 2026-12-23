@@ -74,7 +74,7 @@ export type RunUnsure = Readonly<{
   meanAnomalyAtEpoch?: number;
 }>;
 
-type Place = readonly [number, number, number];
+export type Place = readonly [number, number, number];
 
 /**
  * The angle in radians between two places of a craft about its body at one
