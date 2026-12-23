@@ -554,6 +554,35 @@ const UNNAMED_ACTIVE_CRAFT_FIGURES: ReadonlySet<string> = new Set([
   "commandCentre.activeVesselDelay",
 ]);
 
+/**
+ * The active craft's own telemetry whose payloads do not name the craft. A
+ * reading of one made before a switch is the craft left behind's, so it is
+ * withheld from the current view until the new craft's first arrives.
+ */
+const UNNAMED_CRAFT_TELEMETRY: ReadonlySet<string> = new Set([
+  "comms.connectivity",
+  "comms.control",
+  "dv.stages",
+  "dv.summary",
+  "isru.converters",
+  "isru.drills",
+  "parts.power",
+  "robotics.available",
+  "robotics.servos",
+  "science.experimentBreakdown",
+  "science.experiments",
+  "science.instruments",
+  "science.lab",
+  "science.sensors",
+  "science.transmissions",
+  "vessel.gameWindows",
+  "vessel.inventory",
+  "vessel.light",
+]);
+
+/** The game's list of the other craft it offers to switch to, read with no delay. */
+const SWITCHABLE_VESSELS_TOPIC = "ksp.switchableVessels";
+
 const CORE_TOPIC_IDS: ReadonlySet<string> = new Set(GENERATED_TOPIC_IDS);
 
 /** The reports of the active craft's link, which the mod sends through a blackout. */
@@ -581,6 +610,19 @@ function statedVesselId(payload: unknown): string | undefined {
   if (!("vesselId" in payload)) return undefined;
   const id = payload.vesselId;
   return typeof id === "string" && id !== "" ? id : undefined;
+}
+
+/** Whether a `ksp.switchableVessels` payload offers the craft `id`, or `undefined` for a withdrawn list. */
+function offersCraft(payload: unknown, id: string): boolean | undefined {
+  if (typeof payload !== "object" || payload === null) return undefined;
+  const entries = (payload as { entries?: unknown }).entries;
+  if (!Array.isArray(entries)) return undefined;
+  const wanted = id.toLowerCase();
+  return entries.some(
+    (entry: { vesselId?: unknown } | null) =>
+      typeof entry?.vesselId === "string" &&
+      entry.vesselId.toLowerCase() === wanted,
+  );
 }
 
 /** The node a craft's own readings are delivered from, as the envelope's `meta.source` names it. */
@@ -1173,6 +1215,18 @@ export class TimelineStore {
   private activeCraftStated = false;
   /** When the game last named a craft other than the one before it as active on this timeline, or negative infinity before any change. */
   private activeCraftSinceUt = Number.NEGATIVE_INFINITY;
+  /**
+   * When the operator last switched to another craft on this timeline, or
+   * negative infinity before any switch. Unlike `activeCraftSinceUt` it stays
+   * put when a docking or an undocking gives the craft being flown another id.
+   */
+  private craftSwitchedAtUt = Number.NEGATIVE_INFINITY;
+  /** Whether the newest statement of the active craft named one, rather than withdrawing it. */
+  private activeCraftNamed = false;
+  /** The newest change of the active craft's id, until the game's list of other craft says whether it was a switch. */
+  private unsettledCraftChange:
+    | { from: string; to: string; ut: number; priorSwitchUt: number }
+    | undefined;
 
   /** The sample kinds the mod stated on the newest `system.uplinks`, captured at ingest for the same reason the roles are. */
   private declaredKinds: DeclaredSampleKinds | undefined;
@@ -1419,6 +1473,8 @@ export class TimelineStore {
       this.heartbeats.reset();
       /* A switch of craft happened on the timeline it was seen on, and a load can take the game back to before it. */
       this.activeCraftSinceUt = Number.NEGATIVE_INFINITY;
+      this.craftSwitchedAtUt = Number.NEGATIVE_INFINITY;
+      this.unsettledCraftChange = undefined;
       if (this.lastRunningUt !== undefined) {
         this.resetFrom = { epoch: point.epoch, ut: this.lastRunningUt };
         this.lastRunningUt = undefined;
@@ -1441,10 +1497,26 @@ export class TimelineStore {
         const source = `${CRAFT_SOURCE_PREFIX}${id}`;
         if (this.activeCraftStated && source !== this.activeCraftSource) {
           this.activeCraftSinceUt = point.validAt;
+          this.unsettledCraftChange =
+            this.activeCraftNamed && this.activeCraftSource !== undefined
+              ? {
+                  from: this.activeCraftSource.slice(
+                    CRAFT_SOURCE_PREFIX.length,
+                  ),
+                  to: id,
+                  ut: point.validAt,
+                  priorSwitchUt: this.craftSwitchedAtUt,
+                }
+              : undefined;
+          this.craftSwitchedAtUt = point.validAt;
         }
         this.activeCraftSource = source;
         this.activeCraftStated = true;
       }
+      this.activeCraftNamed = id !== undefined;
+    }
+    if (topic === ACTIVE_VESSEL_TOPIC || topic === SWITCHABLE_VESSELS_TOPIC) {
+      this.settleCraftChange();
     }
     if (topic === UPLINK_ROSTER_TOPIC) {
       this.declaredRoles = readDeclaredDelayRoles(point.payload);
@@ -1939,12 +2011,17 @@ export class TimelineStore {
   /**
    * The topics a read of the active craft's figures needs besides its own: the
    * game's statement of which craft is active, which tells a craft's own
-   * samples from the previous craft's, and for the orbit and identity the
-   * catalog and bodies they fall back to until the craft's own arrive.
+   * samples from the previous craft's, for a figure that names no craft the
+   * game's list of other craft, which tells a switch from a docking, and for
+   * the orbit and identity the catalog and bodies they fall back to until the
+   * craft's own arrive.
    */
   private vesselInputTopics(raw: string): string[] {
     if (this.resolvePublishedTopic(raw)) return [];
     if (this.laneForTopic(raw) === "true-now") return [];
+    if (UNNAMED_CRAFT_TELEMETRY.has(raw)) {
+      return [ACTIVE_VESSEL_TOPIC, SWITCHABLE_VESSELS_TOPIC];
+    }
     return CATALOG_FALLBACK_TOPICS.includes(raw)
       ? [ACTIVE_VESSEL_TOPIC, ...CATALOG_FALLBACK_INPUTS]
       : [ACTIVE_VESSEL_TOPIC];
@@ -2804,7 +2881,11 @@ export class TimelineStore {
       laneOverride,
     );
     const own =
-      raw && !this.isReportedByOtherVessel(topic, raw, token) ? raw : undefined;
+      raw &&
+      !this.isReportedByOtherVessel(topic, raw, token) &&
+      !this.predatesCraftSwitch(topic, raw, token)
+        ? raw
+        : undefined;
     if (own && own.payload !== null) return own;
     return (this.catalogFallback<Payload>(topic, token, modelled) ?? own) as
       | TimelinePoint<Payload>
@@ -4001,6 +4082,55 @@ export class TimelineStore {
     return (
       source.slice("vessel:".length).toLowerCase() !== activeId.toLowerCase()
     );
+  }
+
+  /**
+   * Whether `point` is active-craft telemetry that names no craft and was made
+   * before the operator switched to the craft now active, which makes it the
+   * craft left behind's. A reading made at the switch itself is the new craft's,
+   * so with no signal delay nothing is withheld. The mod's withdrawal, a null,
+   * is left to read as it does.
+   */
+  private predatesCraftSwitch(
+    topic: string,
+    point: TimelinePoint<unknown>,
+    token: FrameToken,
+  ): boolean {
+    if (point.payload === null) return false;
+    if (point.validAt >= this.craftSwitchedAtUt) return false;
+    const wireTopic = this.resolveRawFieldSubtopic(topic)?.rawTopic ?? topic;
+    if (!UNNAMED_CRAFT_TELEMETRY.has(wireTopic)) return false;
+    if (this.holdsWholeFlight()) return false;
+    const subject = craftOfPoint(point);
+    return subject === undefined || subject !== this.activeCraftSourceAt(token);
+  }
+
+  /**
+   * Decides whether the newest change of the active craft's id was a switch,
+   * once the game's list of other craft covers the moment of it. The list never
+   * holds the craft being flown. In a docking that leaves the craft with the
+   * other's id, that id was on the list and the old one does not join it. In an
+   * undocking or a stage that gives the part flown on a new id, that id was
+   * never on the list and the old one joins it. Anything else is a switch, and
+   * so is a change the list has not spoken for.
+   */
+  private settleCraftChange(): void {
+    const change = this.unsettledCraftChange;
+    if (change === undefined) return;
+    const lists = this.timelineFor<unknown>(SWITCHABLE_VESSELS_TOPIC);
+    const after = lists.latest();
+    if (after === undefined || after.validAt < change.ut) return;
+    this.unsettledCraftChange = undefined;
+    const before = lists.lastMatchingAt(
+      change.ut,
+      (point) => point.validAt < change.ut,
+    );
+    const newWasOffered = offersCraft(before?.payload, change.to);
+    const oldIsOffered = offersCraft(after.payload, change.from);
+    if (newWasOffered === undefined || oldIsOffered === undefined) return;
+    if (newWasOffered !== oldIsOffered) {
+      this.craftSwitchedAtUt = change.priorSwitchUt;
+    }
   }
 
   /**

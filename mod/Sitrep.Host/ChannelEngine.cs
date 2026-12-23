@@ -11390,12 +11390,20 @@ namespace Sitrep.Host
         /// A channel that declared <see cref="ChannelDeclaration.KeptAtHome"/> is left
         /// standing: its value is not about the craft on screen, and its source may
         /// publish only a change, which would never put a withdrawn value back.
+        /// Every topic about the active craft, its link reports included, is sent
+        /// again from the new craft's first sample, even one equal to the old craft's.
         /// </summary>
         private void WithdrawTheCraftSwitchedAwayFrom(double ut, bool leftFlight = false)
         {
             foreach (var entry in _channelDeclarations.ToList())
             {
                 var topic = entry.Key;
+                if (!leftFlight && ActiveLinkReports.Contains(topic))
+                {
+                    // Not withdrawn, since a link report stands through a blackout, but said again: these payloads need not name their craft, so an equal one is still news of the new craft.
+                    _emitter.Rebaseline(topic);
+                    continue;
+                }
                 if (!IsActiveCraftTopic(topic, entry.Value))
                 {
                     continue;
