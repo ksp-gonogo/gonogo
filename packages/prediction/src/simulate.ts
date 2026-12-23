@@ -86,6 +86,7 @@ import {
   ZERO,
 } from "./math";
 import { ModelRun, type ModelStep, type UnheardDevice } from "./models";
+import { alongNavball, type Navball, navballAt } from "./navball";
 import { fallFor, type Orbit, orbitOf } from "./orbit";
 import {
   ACTION_GROUP_KIND,
@@ -1462,6 +1463,8 @@ async function flyOnce(
   };
   let departedAt: number | undefined;
   let maxAngleOfAttack = 0;
+  /* What the navball shows, for a craft whose SAS follows it. */
+  let navball: Navball | undefined;
   let outcome: RunOutcome | undefined;
   let dvCache: { key: string; rows: PredictedStageDv[] } | undefined;
   /* A pilot's figures are the same from look to look while the craft coasts, so each is kept against what it is worked out from. */
@@ -1560,6 +1563,7 @@ async function flyOnce(
     },
     ...{ nextAsk, nextSample, nextTrack, body, depth, airKnown },
     ...{ spinRate, spin },
+    ...{ navball },
     ...{
       lastFelt,
       lastFeltBody,
@@ -1638,6 +1642,7 @@ async function flyOnce(
     ({ config, shape, periapsisDue, approach } = saved);
     ({ departedAt, maxAngleOfAttack } = saved);
     ({ outcome, error, dvCache, effects, run, thrusting, turns } = saved);
+    navball = saved.navball;
     aims.clear();
     for (const [id, aim] of saved.aims) aims.set(id, aim);
     dvLeftAt.clear();
@@ -2476,6 +2481,10 @@ async function flyOnce(
     const thrustNow = burns.reduce((s, b) => s + b.thrust, 0);
     const flowNow = burns.reduce((s, b) => s + b.massFlow, 0);
 
+    const firstShown = (command as ScriptSteered).navball;
+    navball = firstShown
+      ? navballAt(navball, firstShown, here.altitude, body.radius)
+      : undefined;
     const inAir = air.density > 0 && airSpeed > 0.01;
     const coasting = !inAir && burns.length === 0;
     const steady = (command as ScriptSteered).steady === true;
@@ -2483,7 +2492,7 @@ async function flyOnce(
     const aim: PilotAttitude | undefined =
       steadied && command.attitude
         ? { kind: "heading", ...steadied }
-        : command.attitude;
+        : command.attitude && alongNavball(command.attitude, navball);
     const steered =
       !run.error && controlled && !effects.has("no-steering") ? aim : undefined;
     const steadyCoast = steered !== undefined && steady && coasting && !onPad;
