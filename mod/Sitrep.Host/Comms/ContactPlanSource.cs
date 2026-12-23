@@ -838,13 +838,7 @@ namespace Sitrep.Host.Comms
             var readStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             var batch = _craft.Capture(look, snapshot.Ut, _host.Kernel, RosterOf(snapshot, _host.Kernel));
             Sitrep.Host.SampleTiming.Add("cp.craft", System.Diagnostics.Stopwatch.GetTimestamp() - readStarted);
-            foreach (var state in batch.States)
-            {
-                if (PlacePrediction.DescribeBound(state, state.CapturedUt + 2.0) is string bound)
-                {
-                    _log("[BOUND] " + bound);
-                }
-            }
+            LogBounds(batch.States);
             ReportSlowLook(wall, lookedTicks, System.Diagnostics.Stopwatch.GetTimestamp() - readStarted, batch.States.Count, look.Nodes.Count);
             return new Looked(
                 snapshot.Ut,
@@ -879,6 +873,28 @@ namespace Sitrep.Host.Comms
 
         private float _slowLookReportedAt = float.NegativeInfinity;
 
+        /// <summary>Writes what each craft's radius in the air is made of. One that cannot be described is warned of and passed over, so it costs no other craft the look.</summary>
+        private void LogBounds(IReadOnlyList<CraftState> states)
+        {
+            foreach (var state in states)
+            {
+                try
+                {
+                    if (PlacePrediction.DescribeBound(state, state.CapturedUt + 2.0) is string bound)
+                    {
+                        _log("[BOUND] " + bound);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (_undescribed.ShouldLog(state.Id, out var held))
+                    {
+                        _warn(LogLimiter.Compose("craft " + state.Id + " could not be described: " + ex, held));
+                    }
+                }
+            }
+        }
+
         /// <summary>Main thread: says how a slow look divided between reading the scene and reading craft links, at most once per <see cref="SlowLookReportIntervalSeconds"/>.</summary>
         private void ReportSlowLook(float wall, long sceneTicks, long craftTicks, int craftRead, int nodes)
         {
@@ -893,6 +909,8 @@ namespace Sitrep.Host.Comms
                 + craftRead.ToString(culture) + " craft read against " + nodes.ToString(culture) + " nodes in "
                 + (craftTicks * 1000.0 / frequency).ToString("F0", culture) + " ms");
         }
+
+        private readonly LogLimiter _undescribed = new LogLimiter();
 
         /// <summary>Main thread: whether the log already says the game could not be read.</summary>
         private bool _noGameLogged;

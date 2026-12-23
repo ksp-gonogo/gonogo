@@ -346,6 +346,42 @@ namespace Sitrep.Host.Tests.Comms
             Assert.Null(PlacePrediction.DescribeBound(Chute(new CraftCapability(0.0, 0.0, 6.0, false, false)), 1002.0));
         }
 
+        /// <summary>A fall with no sideways speed, last heard at the top of it 100 km above the ground.</summary>
+        private static CraftState StraightDown(double eccentricity, CraftCapability capability)
+        {
+            var orbit = new OrbitElements(350_000.0, eccentricity, 0.0, 0.0, 0.0, Math.PI, 1000.0, KerbinMu);
+            return CraftState.Orbiting(Probe, 1000.0, 1, orbit, null, null, true, new Dictionary<string, CraftLink>()).WithCapability(capability);
+        }
+
+        [Theory]
+        [InlineData(1.0)]
+        [InlineData(1.0000000000000002)]
+        public void AFallThatReadsAsNoSolvableConicHasNoPlaceAndNoDescription(double eccentricity)
+        {
+            var inAir = StraightDown(eccentricity, Read(0.0, false, HoldingUp(), 0.0, 105.0, 690.0, CanopyReading.Opening(1.0, 2.0)));
+            var above = StraightDown(eccentricity, new CraftCapability(800.0, 10.0, null, false, false));
+            var unsure = StraightDown(eccentricity, new CraftCapability(800.0, 10.0, null, false));
+
+            Assert.Null(PlacePrediction.PlaceAt(inAir, 1002.0, 600_000.0));
+            Assert.Null(PlacePrediction.DescribeBound(inAir, 1002.0));
+            Assert.Null(PlacePrediction.PlaceAt(above, 1002.0, 600_000.0));
+            Assert.Null(PositionUncertainty.Bound(unsure, 1000.0, 1060.0, 600_000.0));
+        }
+
+        [Fact]
+        public void AFallJustShortOfStraightDownIsPlacedAndDescribedInNumbers()
+        {
+            var inAir = StraightDown(0.9999999999999999, Read(0.0, false, HoldingUp(), 0.0, 105.0, 690.0, CanopyReading.Opening(1.0, 2.0)));
+            var unsure = StraightDown(0.9999999999999999, new CraftCapability(800.0, 10.0, null, false));
+
+            var place = PlacePrediction.PlaceAt(inAir, 1002.0, 600_000.0)!.Value;
+
+            Assert.True(double.IsFinite(place.Place.Position.Magnitude()) && double.IsFinite(place.RadiusM));
+            Assert.DoesNotContain("NaN", PlacePrediction.DescribeBound(inAir, 1002.0)!);
+            var bound = PositionUncertainty.Bound(unsure, 1000.0, 1060.0, 600_000.0);
+            Assert.True(bound is null || double.IsFinite(bound.Value));
+        }
+
         [Fact]
         public void ACanopyWhoseFullOpeningHasStartedIsFramedByItsDragClimbingToFullBeforeTheRecordEnds()
         {
