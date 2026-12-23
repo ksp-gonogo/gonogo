@@ -1171,7 +1171,7 @@ export class TimelineStore {
 
   /** Whether the game's statement of the active craft has been heard, which then outranks the delay report. */
   private activeCraftStated = false;
-  /** When the game last named a craft other than the one before it as active, or negative infinity before any change. */
+  /** When the game last named a craft other than the one before it as active on this timeline, or negative infinity before any change. */
   private activeCraftSinceUt = Number.NEGATIVE_INFINITY;
 
   /** The sample kinds the mod stated on the newest `system.uplinks`, captured at ingest for the same reason the roles are. */
@@ -1417,6 +1417,8 @@ export class TimelineStore {
       // resynchronizing period that follows. This point's own arrival still
       // counts as a fresh heartbeat for its topic once the clear has run.
       this.heartbeats.reset();
+      /* A switch of craft happened on the timeline it was seen on, and a load can take the game back to before it. */
+      this.activeCraftSinceUt = Number.NEGATIVE_INFINITY;
       if (this.lastRunningUt !== undefined) {
         this.resetFrom = { epoch: point.epoch, ut: this.lastRunningUt };
         this.lastRunningUt = undefined;
@@ -4381,8 +4383,9 @@ export class TimelineStore {
   /**
    * The craft that is the active one for a read, and when it became so.
    *
-   * On the live game that is what ingest last heard: time only runs forward,
-   * so the newest statement is the one in force. A store that holds a whole
+   * On the live game that is what ingest last heard: within a timeline time
+   * only runs forward, so the newest statement is the one in force, and a new
+   * timeline forgets when the craft became active. A store that holds a whole
    * flight and is moved about on it, as a mode's store is, has heard every
    * change of craft the flight made, and the newest is the one in force only
    * at the flight's end. Read anywhere earlier, it would call every sample of
