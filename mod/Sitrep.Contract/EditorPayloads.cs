@@ -410,13 +410,6 @@ public class EditorPartPhysics
     /// <summary>The part's parachute, or <c>null</c> when it has none.</summary>
     public EditorParachute? Parachute { get; set; }
 
-    /// <summary>
-    /// The part's canopies that drag by their own area rather than by a drag
-    /// cube of the part, one entry each. <c>null</c> when the part has none. A
-    /// part with these has no <see cref="Parachute"/>.
-    /// </summary>
-    public List<EditorCanopy>? Canopies { get; set; }
-
     /// <summary>The part's wheel, or <c>null</c> when it has none.</summary>
     public EditorWheel? Wheel { get; set; }
 
@@ -1044,70 +1037,6 @@ public class EditorParachute
 
     /// <summary>How the canopy's drag grows as it opens. <c>null</c> when the game could not say how long it takes.</summary>
     public EditorCanopyOpening? Opening { get; set; }
-}
-
-/// <summary>
-/// One canopy whose drag is its own area's, as it is set up on its part. Useful
-/// for predicting how fast the craft comes down under it. Used by the flight
-/// prediction in planning mode.
-///
-/// <para>Every figure is <c>null</c> when the canopy could not be read, so a
-/// craft that carries one is never mistaken for a craft without.</para>
-/// <internal>
-/// RealChute's canopies: its module is no <c>ModuleParachute</c> and pushes on
-/// the craft directly, so the part carries no deployed drag cube to read.
-/// </internal>
-/// </summary>
-/// <category>Editor</category>
-[SitrepContract]
-#if SITREP_CODEGEN
-[TsInterface]
-#endif
-public class EditorCanopy
-{
-    /// <summary>The canopy's drag coefficient, by its area.</summary>
-    [SitrepUnit(Units.Dimensionless)]
-    public double? DragCoefficient { get; set; }
-
-    /// <summary>The canopy's area part open (m²).</summary>
-    [SitrepUnit(Units.SquareMetres)]
-    public double? PartOpenArea { get; set; }
-
-    /// <summary>The canopy's area fully open (m²).</summary>
-    [SitrepUnit(Units.SquareMetres)]
-    public double? OpenArea { get; set; }
-
-    /// <summary>How long the canopy takes to open part way (seconds).</summary>
-    [SitrepUnit(Units.Seconds)]
-    public double? PartOpenSeconds { get; set; }
-
-    /// <summary>How long the canopy takes from part open to fully open (seconds).</summary>
-    [SitrepUnit(Units.Seconds)]
-    public double? OpenSeconds { get; set; }
-
-    /// <summary>The lowest air pressure the canopy opens in (atmospheres). <c>null</c> for one that opens below a height instead.</summary>
-    [SitrepUnit(Units.Ratio)]
-    public double? MinAirPressureToOpen { get; set; }
-
-    /// <summary>The height above the ground the canopy may open below (metres). <c>null</c> for one that opens by air pressure instead.</summary>
-    [SitrepUnit(Units.Metres)]
-    public double? OpensBelow { get; set; }
-
-    /// <summary>The height above the ground the canopy opens fully at (metres).</summary>
-    [SitrepUnit(Units.Metres)]
-    public double? DeployAltitude { get; set; }
-
-    /// <summary>The height above the ground the canopy is cut away at (metres). <c>null</c> for one that is never cut.</summary>
-    [SitrepUnit(Units.Metres)]
-    public double? CutAltitude { get; set; }
-
-    /// <summary>How long the canopy stays packed after it is armed (seconds).</summary>
-    [SitrepUnit(Units.Seconds)]
-    public double? DelaySeconds { get; set; }
-
-    /// <summary>Whether the canopy stays packed while the craft climbs.</summary>
-    [SitrepUnit(Units.Flag)]
-    public bool? DescendingOnly { get; set; }
 }
 
 /// <summary>

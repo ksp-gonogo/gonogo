@@ -6,7 +6,7 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { predictionInput } from "./editorAdapter";
 import { editorReadings } from "./editorFixture";
-import { parachuteCount, summariseLanding } from "./planningLanding";
+import { summariseLanding } from "./planningLanding";
 
 const steps: PlanStep[] = [
   {
@@ -94,65 +94,5 @@ describe("a plan flown from the vehicle editor, on the way down", () => {
     expect(chutes?.semiDeployed?.t).toBeGreaterThanOrEqual(29);
     expect(chutes?.deployed?.t).toBeGreaterThan(chutes?.semiDeployed?.t ?? 0);
     expect(chutes?.deployed?.altitude).toBeLessThan(1_500);
-  }, 60_000);
-
-  it("comes down under a canopy that drags by its own area, and counts it as a parachute", async () => {
-    const flownWith = async (canopies: unknown) => {
-      const { craft, parts, physics, launch, body } = editorReadings(
-        "editor-scripted-launch",
-      );
-      const own = physics.parts.map((p) =>
-        p.parachute ? { ...p, parachute: null, canopies } : p,
-      ) as typeof physics.parts;
-      const input = predictionInput(
-        craft,
-        parts,
-        { ...physics, parts: own },
-        launch,
-        body,
-        steps,
-      );
-      if (typeof input === "string") throw new Error(input);
-      const prediction = await predict(input, {
-        paths: keplerSource,
-        batches: 0,
-      });
-      if (!prediction) throw new Error("cancelled");
-      const run = prediction.runs[prediction.centre];
-      if (run.outcome.kind !== "impact") throw new Error(run.outcome.kind);
-      const count = parachuteCount(input.craft.parts);
-      return { count, run, speed: run.outcome.speed };
-    };
-
-    const none = await flownWith(null);
-    expect(none.count).toBe(0);
-    expect(none.speed).toBeGreaterThan(100);
-
-    const openArea = 336.54;
-    const under = await flownWith([
-      {
-        dragCoefficient: 1,
-        partOpenArea: 0.5027,
-        openArea,
-        partOpenSeconds: 2,
-        openSeconds: 6,
-        minAirPressureToOpen: 0.04,
-        opensBelow: null,
-        deployAltitude: 2_500,
-        cutAltitude: null,
-        delaySeconds: 0,
-        descendingOnly: false,
-      },
-    ]);
-    expect(under.count).toBe(1);
-    const end = under.run.samples.at(-1);
-    if (!end) throw new Error("no samples");
-    const weight = end.propulsion.totalMass * 1_000 * 9.81;
-    const settled = Math.sqrt(
-      (2 * weight) / (end.flight.atmDensity * openArea),
-    );
-    expect(under.speed / settled).toBeCloseTo(1, 1);
-    const landing = summariseLanding(under.run, [], under.count);
-    expect(landing.chutes?.deployed?.altitude).toBeLessThanOrEqual(2_500);
   }, 60_000);
 });

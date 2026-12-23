@@ -1,6 +1,5 @@
 import type { PilotPart } from "@ksp-gonogo/sitrep-sdk";
 import { STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
-import { AreaCanopy } from "./areaCanopy";
 import { type Curve, evaluate, makeCurve } from "./curve";
 import { add, type Mat3, rotate, scale, type Vec3 } from "./math";
 import type { AeroPartState } from "./providers";
@@ -45,8 +44,6 @@ interface LivePart {
   canopyOpen: number;
   /** When the part's parachute opens: the part's own, or the one the aero model names for it. Absent for a part with no parachute. */
   spec?: { minPressure: number; deployAltitude: number };
-  /** The part's canopies that drag by their own area. */
-  canopies: readonly AreaCanopy[];
   /** The stage this part leaves the craft at, or -1. */
   dropStage: number;
   isp: Curve | undefined;
@@ -188,21 +185,6 @@ function tanksOf(pool: LivePart[], resource: string): Tank[] {
   return tanks;
 }
 
-const carriesChute = (l: LivePart): boolean =>
-  !!l.spec || l.canopies.length > 0;
-
-/** How far a part's armed canopies are open between them: stowed once every one has been cut away. */
-function furthestOpen(canopies: readonly AreaCanopy[]): ChuteState {
-  const states = canopies.map((c) => c.state);
-  if (states.includes("deployed")) return "deployed";
-  if (states.includes("semi-deployed")) return "semi-deployed";
-  return canopies.some((c) => c.packed) ? "armed" : "stowed";
-}
-
-/** True for a stowed parachute that arming would do something to: one whose canopies were all cut away has nothing left to open. */
-const canArm = (l: LivePart): boolean =>
-  l.chute === "stowed" && (!!l.spec || l.canopies.some((c) => c.packed));
-
 /** The craft as it changes through a run: what is still attached, lit and stocked. */
 export class LiveCraft {
   private readonly parts: LivePart[];
@@ -269,12 +251,7 @@ export class LiveCraft {
         this.stores.set(name, { ...store });
       const copies = new Map<LivePart, LivePart>();
       this.parts = source.parts.map((l) => {
-        const copy = {
-          ...l,
-          amounts: [...l.amounts],
-          canopies: l.canopies.map((c) => c.copy()),
-          pool: [],
-        };
+        const copy = { ...l, amounts: [...l.amounts], pool: [] };
         copies.set(l, copy);
         return copy;
       });
@@ -302,7 +279,6 @@ export class LiveCraft {
         chuteSince: 0,
         canopyOpen: 1,
         spec: part.parachute ?? chutes?.get(part.id),
-        canopies: (part.canopies ?? []).map((c) => new AreaCanopy(c)),
         dropStage: -1,
         isp,
         ispVac: isp ? evaluate(isp, 0) : 0,
@@ -492,7 +468,8 @@ export class LiveCraft {
     return this.parts.some(
       (l) =>
         l.attached &&
-        canArm(l) &&
+        !!l.spec &&
+        l.chute === "stowed" &&
         l.part.stage >= 0 &&
         l.part.stage < this.stage &&
         (l.dropStage < 0 || l.dropStage < l.part.stage),
@@ -503,7 +480,8 @@ export class LiveCraft {
   get parachutesNext(): boolean {
     const next = this.stage - 1;
     return this.parts.some(
-      (l) => l.attached && canArm(l) && l.part.stage === next,
+      (l) =>
+        l.attached && !!l.spec && l.chute === "stowed" && l.part.stage === next,
     );
   }
 
@@ -931,7 +909,7 @@ export class LiveCraft {
               : "active";
         key += `${id}:${engines[id]};`;
       }
-      if (carriesChute(l)) {
+      if (l.spec) {
         parachutes[id] = l.chute;
         key += `${id}:${l.chute};`;
       }
@@ -1093,7 +1071,7 @@ export class LiveCraft {
         l.lit = true;
         activated.push(l.part.id);
       }
-      if (canArm(l)) {
+      if (l.spec && l.chute === "stowed") {
         l.chute = "armed";
         activated.push(l.part.id);
       }
@@ -1118,7 +1096,7 @@ export class LiveCraft {
     for (const l of this.parts) {
       if (!l.attached || l.part.stage < this.stage) continue;
       if (l.part.engine) l.lit = true;
-      if (canArm(l)) {
+      if (l.spec && l.chute === "stowed") {
         l.chute = "armed";
         l.armedBefore = true;
       }
@@ -1131,7 +1109,8 @@ export class LiveCraft {
   }
 
   armParachutes(): void {
-    for (const l of this.parts) if (l.attached && canArm(l)) l.chute = "armed";
+    for (const l of this.parts)
+      if (l.attached && l.spec && l.chute === "stowed") l.chute = "armed";
   }
 
   /**
@@ -1152,17 +1131,6 @@ export class LiveCraft {
   ): { partId: string; state: ParachuteMark["state"] }[] {
     const opened: { partId: string; state: ParachuteMark["state"] }[] = [];
     for (const l of this.parts) {
-      if (l.attached && l.canopies.length > 0) {
-        const state = this.updateCanopies(
-          l,
-          pressureAtm,
-          altitude,
-          descending,
-          t,
-        );
-        if (state) opened.push({ partId: l.part.id, state });
-        continue;
-      }
       const chute = l.spec;
       if (!chute || !l.attached || l.chute === "stowed") continue;
       const before = l.chute;
@@ -1200,40 +1168,6 @@ export class LiveCraft {
       if (l.chute !== before || l.canopyOpen !== share) this.shapeVersion += 1;
     }
     return opened;
-  }
-
-  /** Takes a part's canopies on to `t`, and answers with how far the part's parachutes are open when that is further than before. */
-  private updateCanopies(
-    l: LivePart,
-    pressureAtm: number,
-    altitude: number,
-    descending: boolean,
-    t: number,
-  ): ParachuteMark["state"] | undefined {
-    /* A part whose canopies were all cut away is stowed again, and is updated no more. */
-    if (l.chute === "stowed") return undefined;
-    const before = l.chute;
-    for (const c of l.canopies)
-      c.update(t, pressureAtm, altitude, descending, l.armedBefore);
-    l.armedBefore = false;
-    l.chute = furthestOpen(l.canopies);
-    if (l.chute === before) return undefined;
-    this.shapeVersion += 1;
-    if (l.chute === "deployed") return "deployed";
-    return l.chute === "semi-deployed" && before === "armed"
-      ? "semi-deployed"
-      : undefined;
-  }
-
-  /** The canopies open on the craft that drag by their own area, each with its drag coefficient times its area at `t`, in m². One inside a closed fairing or cargo bay meets no air. */
-  canopyDrag(t: number): { part: CraftPart; area: number }[] {
-    const shut = this.anyShielded ? this.shields() : NONE;
-    return this.parts.flatMap((l) => {
-      if (!l.attached || l.canopies.length === 0) return [];
-      if (l.part.shieldedBy?.some((id) => shut.has(id))) return [];
-      const area = l.canopies.reduce((sum, c) => sum + c.dragArea(t), 0);
-      return area > 0 ? [{ part: l.part, area }] : [];
-    });
   }
 
   /**

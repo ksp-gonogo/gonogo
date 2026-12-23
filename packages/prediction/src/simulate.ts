@@ -846,16 +846,9 @@ async function flyOnce(
   if (typeof geometry === "string")
     error =
       "the craft has no wheels to roll on, fore and aft of its centre of mass";
-  const elevators = config.pitchControl === true;
-  /*
-   * Elevators turn a craft about the line across it. A launch from a pad holds
-   * its nose about any line square to it, which gives a craft with elevators on
-   * one side only less pitch than it has.
-   */
-  const across =
-    flying && elevators ? cross(forward, top) : perpendicular(forward);
-  const axisA = roll ? roll.lateral : across;
+  const axisA = roll ? roll.lateral : perpendicular(forward);
   const axisB = cross(forward, axisA);
+  const elevators = config.pitchControl === true;
 
   const frameAt = (p: Vec3) => {
     const up = normalize(p);
@@ -2678,23 +2671,11 @@ async function flyOnce(
         if (await rewound()) continue;
         break;
       }
-      let airForce = loads.force;
-      let airTorque = loads.torque;
-      for (const { part, area } of live.canopyDrag(t)) {
-        const drag = scale(
-          airFlow.velocity,
-          (-air.density * area * airSpeed) / 2_000,
-        );
-        airForce = add(airForce, drag);
-        airTorque = add(
-          airTorque,
-          cross(sub(part.position, mass.centreOfMass), drag),
-        );
-      }
-      force = add(force, scale(airForce, aeroScale));
-      torque = add(torque, scale(airTorque, aeroScale));
+      force = add(force, scale(loads.force, aeroScale));
+      torque = add(torque, scale(loads.torque, aeroScale));
       slowing =
-        (-dot(airForce, airFlow.velocity) * aeroScale) / (airSpeed * mass.mass);
+        (-dot(loads.force, airFlow.velocity) * aeroScale) /
+        (airSpeed * mass.mass);
       if (!onPad && q > PRESSING) {
         if (angleOfAttack > maxAngleOfAttack) maxAngleOfAttack = angleOfAttack;
         /* A craft nobody is steering follows its aerodynamics, which is what its model says, so only a craft the pilot is holding to an attitude can lose control of it. */

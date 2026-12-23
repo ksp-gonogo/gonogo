@@ -117,7 +117,7 @@ namespace Gonogo.KSP
         /// scales drag-cube drag by is above zero. A mod that replaces the game's aerodynamics
         /// zeroes the multiplier, whichever mod it is.
         /// </summary>
-        internal static bool StockDragApplies() => PhysicsGlobals.ApplyDrag && PhysicsGlobals.DragCubeMultiplier > 0f;
+        private static bool StockDragApplies() => PhysicsGlobals.ApplyDrag && PhysicsGlobals.DragCubeMultiplier > 0f;
 
         /// <summary>MAIN-THREAD: the craft on the editor floor when an edit is due, the withdrawal when the editor was left, or otherwise the instant at which what was last published still stands.</summary>
         internal object? CaptureOnMain(KspSnapshot? snapshot)

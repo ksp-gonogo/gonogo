@@ -9,7 +9,7 @@ namespace Sitrep.Host.Comms
     /// </summary>
     public sealed class CanopyReading
     {
-        public CanopyReading(double semiPerPressure, double fullPerPressure, double deployAltitudeM, double? safeSpeedMs, double openAfterSeconds = 0.0, double rampSeconds = 0.0, double rampStart = 0.0, double rampCurve = 1.0, Func<double, double>? rampShape = null, double? cutAltitudeM = null)
+        public CanopyReading(double semiPerPressure, double fullPerPressure, double deployAltitudeM, double? safeSpeedMs, double openAfterSeconds = 0.0, double rampSeconds = 0.0, double rampStart = 0.0, double rampCurve = 1.0)
         {
             SemiPerPressure = semiPerPressure;
             FullPerPressure = fullPerPressure;
@@ -19,8 +19,6 @@ namespace Sitrep.Host.Comms
             RampSeconds = rampSeconds;
             RampStart = rampStart;
             RampCurve = rampCurve;
-            RampShape = rampShape;
-            CutAltitudeM = cutAltitudeM;
         }
 
         /// <summary>
@@ -55,12 +53,6 @@ namespace Sitrep.Host.Comms
         /// <summary>The power the game raises the animation's progress to for the drag it gives.</summary>
         public double RampCurve { get; }
 
-        /// <summary>The share of its drag at each progress of the animation, from 0 to 1, for a canopy whose climb is no power of it; null for one that follows <see cref="RampCurve"/>.</summary>
-        public Func<double, double>? RampShape { get; }
-
-        /// <summary>The height above the ground, in metres, at which it is cut away; null for one that stays to the ground.</summary>
-        public double? CutAltitudeM { get; }
-
         /// <summary>
         /// The share of its drag, from part open (0) to fully open (1), the canopy can have
         /// reached <paramref name="elapsed"/> seconds on: nothing until its part-open
@@ -73,7 +65,7 @@ namespace Sitrep.Host.Comms
                 return 1.0;
             }
             var progress = Math.Min(1.0, RampStart + Math.Max(0.0, elapsed - OpenAfterSeconds) / RampSeconds);
-            return RampShape != null ? RampShape(progress) : Math.Pow(progress, RampCurve);
+            return Math.Pow(progress, RampCurve);
         }
     }
 }

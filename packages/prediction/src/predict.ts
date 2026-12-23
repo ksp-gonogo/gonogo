@@ -551,7 +551,7 @@ async function predicted(
   if (stock && input.craft.parts.some((p) => p.liftingSurface?.controlRange))
     gaps.push("control-surfaces");
   if (
-    input.craft.parts.some((p) => p.parachute || p.canopies?.length) ||
+    input.craft.parts.some((p) => p.parachute) ||
     (aero.parachutes?.(aeroData).length ?? 0) > 0
   )
     gaps.push("parachute-safety");

@@ -26,10 +26,6 @@ namespace Sitrep.Host
                 reading,
                 reading.SemiPerPressure + (reading.FullPerPressure - reading.SemiPerPressure) * StartedShare(reading));
 
-        /// <summary>A canopy open to any extent whose drag now was read directly.</summary>
-        public static OpeningCanopy PartOpen(CanopyReading reading, double measuredPerPressure) =>
-            new OpeningCanopy(reading, measuredPerPressure);
-
         private static double StartedShare(CanopyReading reading) =>
             reading.RampStart > 0.0 ? System.Math.Pow(reading.RampStart, reading.RampCurve) : 0.0;
     }

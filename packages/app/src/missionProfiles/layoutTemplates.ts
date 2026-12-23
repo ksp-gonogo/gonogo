@@ -1,5 +1,4 @@
-import "@ksp-gonogo/components";
-import { getComponent, safeRandomUuid } from "@ksp-gonogo/core";
+import { safeRandomUuid } from "@ksp-gonogo/core";
 import type { LayoutItem } from "react-grid-layout";
 import type { DashboardItem } from "../components/Dashboard";
 import type { BindableScene } from "./MissionProfilesService";
@@ -9,8 +8,7 @@ interface TemplateTile {
   componentId: string;
   x: number;
   y: number;
-  /** Left out, the tile takes the widget's own default width. */
-  w?: number;
+  w: number;
   h: number;
   /** Builds the tile's config, so ids inside it are fresh for every layout made. */
   config?: () => Record<string, unknown>;
@@ -145,14 +143,14 @@ export const PLANNING_TEMPLATE: LayoutTemplate = {
       componentId: "ground-track",
       x: 0,
       y: 0,
-      w: 12,
+      w: 13,
       h: 14,
       config: groundTrack,
     },
-    { componentId: "flight-plan", x: 12, y: 0, h: 14 },
-    { componentId: "twr", x: 24, y: 0, w: 4, h: 14 },
-    { componentId: "orbital-ascent", x: 28, y: 0, w: 8, h: 7 },
-    { componentId: "atmosphere-profile", x: 28, y: 7, w: 8, h: 7 },
+    { componentId: "flight-plan", x: 13, y: 0, w: 9, h: 14 },
+    { componentId: "twr", x: 22, y: 0, w: 5, h: 14 },
+    { componentId: "orbital-ascent", x: 27, y: 0, w: 9, h: 7 },
+    { componentId: "atmosphere-profile", x: 27, y: 7, w: 9, h: 7 },
     {
       componentId: "graph",
       x: 0,
@@ -239,10 +237,7 @@ export const DEFAULT_TEMPLATES: readonly LayoutTemplate[] = [
 export function snapshotOf(template: LayoutTemplate): DashboardSnapshot {
   const items: DashboardItem[] = [];
   const layout: LayoutItem[] = [];
-  for (const { componentId, config, w: placed, ...rest } of template.tiles) {
-    const w = placed ?? getComponent(componentId)?.defaultSize?.w;
-    if (w === undefined) throw new Error(`${componentId} has no width`);
-    const place = { ...rest, w };
+  for (const { componentId, config, ...place } of template.tiles) {
     const i = safeRandomUuid();
     items.push(
       config ? { i, componentId, config: config() } : { i, componentId },

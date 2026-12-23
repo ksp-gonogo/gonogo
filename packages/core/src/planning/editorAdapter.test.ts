@@ -276,86 +276,6 @@ describe("the editor Topics as the flight model's input", () => {
     ).toBe("no-wheels");
   });
 
-  const canopy = {
-    dragCoefficient: 1.25,
-    partOpenArea: 0.5,
-    openArea: 336.5,
-    partOpenSeconds: 2,
-    openSeconds: 6,
-    minAirPressureToOpen: 0.04,
-    opensBelow: null,
-    deployAltitude: 1_000,
-    cutAltitude: null,
-    delaySeconds: 3,
-    descendingOnly: true,
-  };
-  const withCanopies = (canopies: unknown) => {
-    const { parts, physics } = editorReadings();
-    const [first, ...rest] = physics.parts;
-    return craftParts(parts.parts, [
-      { ...first, parachute: null, canopies } as never,
-      ...rest,
-    ]);
-  };
-
-  it("reads the canopies that drag by their own area", () => {
-    const out = withCanopies([
-      canopy,
-      {
-        ...canopy,
-        minAirPressureToOpen: null,
-        opensBelow: 3_000,
-        cutAltitude: 200,
-        delaySeconds: 0,
-        descendingOnly: false,
-      },
-    ]);
-    if (typeof out === "string") throw new Error(out);
-    expect(out[0].parachute).toBeUndefined();
-    expect(out[0].canopies).toEqual([
-      {
-        dragCoefficient: 1.25,
-        partOpenArea: 0.5,
-        openArea: 336.5,
-        partOpenSeconds: 2,
-        openSeconds: 6,
-        minPressure: 0.04,
-        opensFullyBelow: 1_000,
-        delaySeconds: 3,
-        descendingOnly: true,
-      },
-      {
-        dragCoefficient: 1.25,
-        partOpenArea: 0.5,
-        openArea: 336.5,
-        partOpenSeconds: 2,
-        openSeconds: 6,
-        opensBelow: 3_000,
-        opensFullyBelow: 1_000,
-        cutsBelow: 200,
-        delaySeconds: 0,
-      },
-    ]);
-  });
-
-  it("does not fly a craft whose canopy could not be read as one without it", () => {
-    const unread = Object.fromEntries(
-      Object.keys(canopy).map((key) => [key, null]),
-    );
-    expect(withCanopies([unread])).toBe("part-unread");
-    expect(withCanopies([{ ...canopy, minAirPressureToOpen: null }])).toBe(
-      "part-unread",
-    );
-  });
-
-  it("gives a part with no such canopies none, whether the stream says so or leaves it out", () => {
-    for (const none of [null, undefined]) {
-      const out = withCanopies(none);
-      if (typeof out === "string") throw new Error(out);
-      expect(out[0]).not.toHaveProperty("canopies");
-    }
-  });
-
   it("reads a part's wheel, and a jet's curves and spool, off the physics Topic", () => {
     const { parts, physics } = editorReadings();
     const [first, ...rest] = physics.parts;
@@ -383,7 +303,7 @@ describe("the editor Topics as the flight model's input", () => {
       ],
     } as never;
     const out = craftParts(parts.parts, [edited, ...rest]);
-    if (typeof out === "string") throw new Error(out);
+    if (out === "part-missing") throw new Error(out);
     expect(out[0].wheel).toEqual({
       radius: 0.3,
       centre: [0, -0.2, 0],
@@ -407,7 +327,7 @@ describe("the editor Topics as the flight model's input", () => {
       { ...second, crashTolerance: null },
       ...rest,
     ] as never);
-    if (typeof out === "string") throw new Error(out);
+    if (out === "part-missing") throw new Error(out);
     expect(out[0].crashTolerance).toBe(45);
     expect(out[1].crashTolerance).toBeUndefined();
     expect("crashTolerance" in out[1]).toBe(false);
@@ -430,7 +350,7 @@ describe("the editor Topics as the flight model's input", () => {
       { ...third, shieldedBy: null, fairingPanels: null },
       ...rest,
     ] as never);
-    if (typeof out === "string") throw new Error(out);
+    if (out === "part-missing") throw new Error(out);
     expect(out[0].shieldedBy).toEqual([second.id]);
     expect(out[0].fairingPanels).toBeUndefined();
     expect(out[1].shieldedBy).toEqual([]);
@@ -461,7 +381,7 @@ describe("the editor Topics as the flight model's input", () => {
       { ...second, parachute: { ...canopy, opening: null } },
       ...rest,
     ] as never);
-    if (typeof out === "string") throw new Error(out);
+    if (out === "part-missing") throw new Error(out);
     expect(out[0].parachute?.opening).toEqual({
       semiSeconds: 1.97,
       fullSeconds: 8.47,
@@ -505,7 +425,7 @@ describe("the editor Topics as the flight model's input", () => {
     ] as never;
 
     const flying = craftParts(rows, edited);
-    if (typeof flying === "string") throw new Error(flying);
+    if (flying === "part-missing") throw new Error(flying);
     expect(flying[0].thermal).toEqual({
       ...thermal,
       ablator: undefined,
@@ -517,7 +437,7 @@ describe("the editor Topics as the flight model's input", () => {
     expect(flying[1].thermal).toBeUndefined();
 
     const editing = craftParts(rows, edited, false);
-    if (typeof editing === "string") throw new Error(editing);
+    if (editing === "part-missing") throw new Error(editing);
     expect(editing[0].thermal?.temperature).toBeUndefined();
     expect(editing[0].thermal?.skinTemperature).toBeUndefined();
   });

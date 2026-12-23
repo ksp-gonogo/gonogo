@@ -120,24 +120,6 @@ namespace Sitrep.Host.Tests
                 ["deployed"] = Cube(),
                 ["opening"] = new Dictionary<string, object?> { ["semiDeploySeconds"] = 1.97, ["deploySeconds"] = 8.47, ["curve"] = 2.5 },
             },
-            ["canopies"] = new List<object?>
-            {
-                new Dictionary<string, object?>
-                {
-                    ["dragCoefficient"] = 1.25,
-                    ["partOpenArea"] = 0.5,
-                    ["openArea"] = 336.5,
-                    ["partOpenSeconds"] = 2.0,
-                    ["openSeconds"] = 6.0,
-                    ["minAirPressureToOpen"] = 0.04,
-                    ["opensBelow"] = null,
-                    ["deployAltitude"] = 1000.0,
-                    ["cutAltitude"] = null,
-                    ["delaySeconds"] = 3.0,
-                    ["descendingOnly"] = true,
-                },
-                new Dictionary<string, object?>(),
-            },
             ["power"] = new List<object?>
             {
                 new Dictionary<string, object?>
@@ -297,15 +279,6 @@ namespace Sitrep.Host.Tests
             Assert.Equal(1.97, opening["semiDeploySeconds"]);
             Assert.Equal(8.47, opening["deploySeconds"]);
             Assert.Equal(2.5, opening["curve"]);
-            var canopies = (List<object?>)part["canopies"]!;
-            Assert.Equal(2, canopies.Count);
-            var canopy = Dict(canopies[0]);
-            AssertKeys(typeof(EditorCanopy), canopy);
-            Assert.Equal(336.5, canopy["openArea"]);
-            Assert.Null(canopy["opensBelow"]);
-            Assert.Equal(true, canopy["descendingOnly"]);
-            /* One the game would not give figures for is still listed, with none. */
-            Assert.All(Dict(canopies[1]).Values, Assert.Null);
         }
 
         [Fact]
@@ -611,7 +584,6 @@ namespace Sitrep.Host.Tests
             Assert.Null(part.LiftingSurface);
             Assert.Null(part.ReactionWheel);
             Assert.Null(part.Parachute);
-            Assert.Null(part.Canopies);
             Assert.Empty(part.Engines);
             Assert.Empty(part.Power);
             Assert.Empty(part.Rcs);

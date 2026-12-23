@@ -4679,12 +4679,6 @@ export interface EditorPartPhysics
 	rcs: EditorRcs[];
 	/** The part's parachute, or `null` when it has none. */
 	parachute?: EditorParachute | null;
-	/**
-	* The part's canopies that drag by their own area rather than by a drag cube
-	* of the part, one entry each. `null` when the part has none. A part with
-	* these has no `EditorPartPhysics.parachute`.
-	*/
-	canopies?: EditorCanopy[] | null;
 	/** The part's wheel, or `null` when it has none. */
 	wheel?: EditorWheel | null;
 	/**
@@ -5212,50 +5206,6 @@ export interface EditorParachute
 	* how long it takes.
 	*/
 	opening?: EditorCanopyOpening | null;
-}
-/**
-* One canopy whose drag is its own area's, as it is set up on its part. Useful
-* for predicting how fast the craft comes down under it. Used by the flight
-* prediction in planning mode.
-*
-* Every figure is `null` when the canopy could not be read, so a craft that
-* carries one is never mistaken for a craft without.
-*
-* @category Editor
-*/
-export interface EditorCanopy
-{
-	/** The canopy's drag coefficient, by its area. */
-	dragCoefficient?: Value<"1"> | null;
-	/** The canopy's area part open (m²). */
-	partOpenArea?: Value<"m²"> | null;
-	/** The canopy's area fully open (m²). */
-	openArea?: Value<"m²"> | null;
-	/** How long the canopy takes to open part way (seconds). */
-	partOpenSeconds?: Value<"s"> | null;
-	/** How long the canopy takes from part open to fully open (seconds). */
-	openSeconds?: Value<"s"> | null;
-	/**
-	* The lowest air pressure the canopy opens in (atmospheres). `null` for one
-	* that opens below a height instead.
-	*/
-	minAirPressureToOpen?: Value<"ratio"> | null;
-	/**
-	* The height above the ground the canopy may open below (metres). `null` for
-	* one that opens by air pressure instead.
-	*/
-	opensBelow?: Value<"m"> | null;
-	/** The height above the ground the canopy opens fully at (metres). */
-	deployAltitude?: Value<"m"> | null;
-	/**
-	* The height above the ground the canopy is cut away at (metres). `null` for
-	* one that is never cut.
-	*/
-	cutAltitude?: Value<"m"> | null;
-	/** How long the canopy stays packed after it is armed (seconds). */
-	delaySeconds?: Value<"s"> | null;
-	/** Whether the canopy stays packed while the craft climbs. */
-	descendingOnly?: boolean | null;
 }
 /**
 * One module of a part that draws or makes electric charge, at its rated

@@ -1,8 +1,4 @@
-import type {
-  CraftPart,
-  FramedRun,
-  ParachuteMark,
-} from "@ksp-gonogo/prediction";
+import type { FramedRun, ParachuteMark } from "@ksp-gonogo/prediction";
 
 /** One moment of a run's descent, in seconds from lift-off and metres above the datum. */
 export interface DescentMoment {
@@ -84,10 +80,6 @@ export interface PlanningLanding {
   /** Absent when the craft carries no parachute. */
   chutes?: ChuteEvents;
 }
-
-/** How many parachutes the craft carries. A part packed with several canopies is one. */
-export const parachuteCount = (parts: readonly CraftPart[]): number =>
-  parts.filter((p) => p.parachute || p.canopies?.length).length;
 
 /** Seconds from the run's first stage firing, or from the pad when none has fired. */
 const sinceLiftOff = (run: FramedRun, t: number) => t - (run.stages[0]?.t ?? 0);

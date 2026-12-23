@@ -3,7 +3,6 @@ import { CommandErrorCode, FaultCode } from "../__generated__/error-codes";
 import { COMMAND_LOST, COMMAND_REFUSED } from "../api/command-rejection";
 import type { Transport } from "../api/transport";
 import { wrapCommandReply } from "../command-reply-units";
-import { commandRail } from "../commands";
 import {
   type DataRateTier,
   fieldsSentOnChange,
@@ -56,28 +55,6 @@ type StoreListener = () => void;
  * classification and the commcast reveal logic.
  */
 export const LOSS_MARGIN = 3;
-
-/**
- * How long a command the mod runs at once waits for its answer before it is
- * called lost, in seconds on the client's clock. No signal delay applies to it,
- * so this is all the time the game has: the mod gives up on a command its main
- * thread has not started in 4 s, or not finished 30 s after starting, and says
- * so, which leaves 1 s for the reply to travel.
- */
-const ANSWER_ALLOWANCE_SECONDS = 35;
-
-/**
- * Whether the mod answers this command at once: one declared as not delayed, or
- * one sent from the meta vantage. A meta command read back after a reload has no
- * vantage, so its declaration says it.
- */
-function answeredAtOnce(command: string, vantage?: string): boolean {
-  const rail = commandRail(command);
-  return (
-    rail?.delayed === false ||
-    (vantage === undefined ? rail?.meta === true : vantage === META_VANTAGE)
-  );
-}
 
 /** How long a command sent while the delay is unknown waits for any answer before it is called lost, in seconds on the client's clock. */
 const UNKNOWN_DELAY_LOSS_SECONDS = 120;
@@ -815,9 +792,7 @@ export class TelemetryClient {
           cancelLossTimer: null,
           etaConfirm: this.clock.now(),
           replyDueUt: held.replyDueUt,
-          gameDeadlineUt: answeredAtOnce(held.command)
-            ? undefined
-            : held.replyDueUt,
+          gameDeadlineUt: held.replyDueUt,
           restored: true,
           taken: false,
           unclaimable: false,
@@ -834,11 +809,8 @@ export class TelemetryClient {
        * gets the time the claim's answer needs to travel.
        */
       if (pending.gameDeadlineUt !== undefined) continue;
-      const wait = answeredAtOnce(held.command)
-        ? ANSWER_ALLOWANCE_SECONDS
-        : LOSS_MARGIN;
       pending.cancelLossTimer = this.clock.schedule(
-        this.clock.now() + wait,
+        this.clock.now() + LOSS_MARGIN,
         () => this.handleLoss(held.requestId),
       );
     }
@@ -1599,17 +1571,12 @@ export class TelemetryClient {
     // They are alternatives, never both: one source per deployment rather than two
     // competing ones. See `Transport.predictConfirmEta` for the rule a new transport
     // must follow.
-    const transportEta = this.transport.predictConfirmEta?.();
-    /* A command the mod runs at once crosses no signal delay, so the craft's says nothing about its reply, and neither does the game's clock under warp. */
-    const atOnce =
-      transportEta === undefined && answeredAtOnce(command, vantage ?? "");
-    const sourceDelay = atOnce ? undefined : this.knownSourceDelay();
-    const predictedEta = atOnce
-      ? this.clock.now()
-      : (transportEta ??
-        (sourceDelay !== undefined
-          ? this.clock.now() + 2 * sourceDelay
-          : undefined));
+    const sourceDelay = this.knownSourceDelay();
+    const predictedEta =
+      this.transport.predictConfirmEta?.() ??
+      (sourceDelay !== undefined
+        ? this.clock.now() + 2 * sourceDelay
+        : undefined);
     const etaConfirm = predictedEta ?? this.clock.now();
     /*
      * The authority's delay is in game seconds, so once a frame has said what UT
@@ -1618,17 +1585,14 @@ export class TelemetryClient {
      */
     const dispatchUt = this.gameUtNow();
     const delayDeadlineUt =
-      transportEta === undefined &&
+      this.transport.predictConfirmEta?.() === undefined &&
       sourceDelay !== undefined &&
       dispatchUt !== undefined
         ? dispatchUt + 2 * sourceDelay
         : undefined;
     if (predictedEta === undefined) this.warnNoLossDeadlineOnce();
-    /* A reload reads this as a game deadline, which a command run at once does not have. */
     const replyDueUt =
-      atOnce || predictedEta === undefined
-        ? undefined
-        : this.gameUtAt(predictedEta);
+      predictedEta === undefined ? undefined : this.gameUtAt(predictedEta);
 
     const result = new Promise<unknown>((resolve, reject) => {
       this.commandsRevision += 1;
@@ -1659,7 +1623,7 @@ export class TelemetryClient {
         this.placeGameDeadline(requestId, pendingNow);
       } else {
         pendingNow.cancelLossTimer = this.clock.schedule(
-          predictedEta + (atOnce ? ANSWER_ALLOWANCE_SECONDS : LOSS_MARGIN),
+          predictedEta + LOSS_MARGIN,
           () => this.handleLoss(requestId),
         );
       }

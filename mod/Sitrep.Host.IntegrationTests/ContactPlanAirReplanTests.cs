@@ -43,67 +43,6 @@ namespace Sitrep.Host.IntegrationTests
             Assert.True(plans <= 3, "the centre planned " + plans + " times in 20 s of a craft whose orbit only drifts");
         }
 
-        [Theory]
-        [InlineData(1.0)]
-        [InlineData(1.0000000000000002)]
-        [InlineData(0.9999999999999999)]
-        public void ACraftFallingStraightDownCostsNoOtherCraftItsLook(double eccentricity)
-        {
-            var straight = new OrbitElements(600_000.0, eccentricity, 0.0, 0.0, 0.0, Math.PI, 0.0, 3.5316e12);
-
-            var (log, warnings) = OneLookAt(new FallingGame(InTheAir(new CanopyReading[0])) { First = (straight, InTheAir(new CanopyReading[0])) });
-
-            Assert.Contains(log, line => line.StartsWith("[BOUND] craft=vessel:" + FallingGame.CraftGuid + " ", StringComparison.Ordinal));
-            Assert.DoesNotContain(warnings, line => line.Contains("could not be described"));
-        }
-
-        [Fact]
-        public void ACraftWhoseBoundCannotBeDescribedCostsNoOtherCraftItsLook()
-        {
-            var orbit = new OrbitElements(700_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.5316e12);
-
-            var (log, warnings) = OneLookAt(new FallingGame(InTheAir(new CanopyReading[0])) { First = (orbit, InTheAir(new Unreadable())) });
-
-            Assert.Contains(log, line => line.StartsWith("[BOUND] craft=vessel:" + FallingGame.CraftGuid + " ", StringComparison.Ordinal));
-            Assert.Contains(warnings, line => line.Contains("vessel:" + FallingGame.FirstGuid + " could not be described"));
-        }
-
-        private static CraftCapability InTheAir(IReadOnlyList<CanopyReading> canopies) =>
-            new CraftCapability(0.0, 0.0, 100.0, false, false, null, new ThrustAcceleration(0.0, 9.8, 0.0), 0.0, canopies, 1.0);
-
-        /// <summary>One look at the game through the production source, and what it logged and warned of.</summary>
-        private static (List<string> Log, List<string> Warnings) OneLookAt(FallingGame game)
-        {
-            var log = new List<string>();
-            var warnings = new List<string>();
-            var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
-            engine.RegisterCommandCentreSource(new Station());
-            engine.RegisterUplink(new FallingUplink(game, engine, warnings.Add, log.Add));
-            engine.Start();
-            try
-            {
-                engine.TickAndWait(0.0, game.Snapshot(0.0), TestBudgets.Op);
-                return (log, warnings);
-            }
-            finally
-            {
-                engine.Stop();
-                engine.Dispose();
-            }
-        }
-
-        /// <summary>A craft's parachutes as a reading that fails when it is used.</summary>
-        private sealed class Unreadable : IReadOnlyList<CanopyReading>
-        {
-            public int Count => throw new InvalidOperationException("no canopies");
-
-            public CanopyReading this[int index] => throw new InvalidOperationException("no canopies");
-
-            public IEnumerator<CanopyReading> GetEnumerator() => throw new InvalidOperationException("no canopies");
-
-            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-        }
-
         /// <summary>How many plans the station's centre started from UT 11 to UT 30, once its first plans are made.</summary>
         private async Task<long> PlansOverTwentySecondsAsync(CraftCapability capability)
         {
@@ -154,7 +93,6 @@ namespace Sitrep.Host.IntegrationTests
         {
             public const string StationId = "ground:S00";
             public const string CraftGuid = "pod";
-            public const string FirstGuid = "first";
             private const double KerbinMu = 3.5316e12;
             private const double KerbinRadius = 600_000.0;
             private const double KerbinSiderealDay = 21_549.425;
@@ -171,9 +109,6 @@ namespace Sitrep.Host.IntegrationTests
             public FallingGame(CraftCapability capability) => _capability = capability;
 
             public double Ut { get; private set; }
-
-            /// <summary>A second craft the game lists ahead of the falling one.</summary>
-            public (OrbitElements Orbit, CraftCapability Capability)? First { get; set; }
 
             public IReadOnlyList<string> Centres() => new[] { StationId };
 
@@ -204,14 +139,7 @@ namespace Sitrep.Host.IntegrationTests
                 craft.Capability = _capability;
                 var station = ContactGameNode.GroundStation(
                     StationId, Kerbin, RotatingGroundStation.FromLatitudeLongitude(0.0, 0.0, 0.0, KerbinSiderealDay, KerbinRadius, 0.0), null, StationId);
-                var nodes = new List<ContactGameNode> { craft, station };
-                if (First is { } first)
-                {
-                    var ahead = ContactGameNode.OrbitingCraft("vessel:" + FirstGuid, Kerbin, first.Orbit, null, "First");
-                    ahead.Capability = first.Capability;
-                    nodes.Insert(0, ahead);
-                }
-                return new ContactGameLook(nodes, Bodies, Kerbin, (_, index) => index == Kerbin ? KerbinRadius : 0.0)
+                return new ContactGameLook(new List<ContactGameNode> { craft, station }, Bodies, Kerbin, (_, index) => index == Kerbin ? KerbinRadius : 0.0)
                 {
                     Roster = new List<CommandCentreEntry>
                     {
@@ -258,11 +186,11 @@ namespace Sitrep.Host.IntegrationTests
             private readonly DeliveryInputs _inputs = new DeliveryInputs();
             private float _wall;
 
-            public FallingUplink(FallingGame game, ChannelEngine engine, Action<string>? warn = null, Action<string>? log = null)
+            public FallingUplink(FallingGame game, ChannelEngine engine)
             {
                 _game = game;
                 _engine = engine;
-                _source = new ContactPlanSource(game, () => _wall += 1f, warn, planInline: true, log: log);
+                _source = new ContactPlanSource(game, () => _wall += 1f, planInline: true);
                 _inputs.SetLightFactor(1.0);
                 engine.SetDeliveryInputs(_inputs);
                 Manifest = new UplinkManifest

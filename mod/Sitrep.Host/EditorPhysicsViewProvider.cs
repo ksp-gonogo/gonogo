@@ -117,7 +117,6 @@ namespace Sitrep.Host
             ReactionWheel = Row(raw, "reactionWheel") is { } wheel ? ReadWheel(wheel) : null,
             Rcs = Rows(raw, "rcs").Select(ReadRcs).ToList(),
             Parachute = Row(raw, "parachute") is { } chute ? ReadParachute(chute) : null,
-            Canopies = raw.TryGetValue("canopies", out var canopies) && canopies != null ? Rows(raw, "canopies").Select(ReadCanopy).ToList() : null,
             Wheel = Row(raw, "wheel") is { } ground ? ReadGroundWheel(ground) : null,
             Power = Rows(raw, "power").Select(ReadPowerFlow).ToList(),
             Decoupler = SnapshotDict.GetBool(raw, "decoupler") ?? false,
@@ -357,21 +356,6 @@ namespace Sitrep.Host
                 ? new EditorCanopyOpening { SemiDeploySeconds = semi, DeploySeconds = full, Curve = curve }
                 : null;
 
-        private static EditorCanopy ReadCanopy(IDictionary<string, object?> raw) => new EditorCanopy
-        {
-            DragCoefficient = SnapshotDict.GetDouble(raw, "dragCoefficient"),
-            PartOpenArea = SnapshotDict.GetDouble(raw, "partOpenArea"),
-            OpenArea = SnapshotDict.GetDouble(raw, "openArea"),
-            PartOpenSeconds = SnapshotDict.GetDouble(raw, "partOpenSeconds"),
-            OpenSeconds = SnapshotDict.GetDouble(raw, "openSeconds"),
-            MinAirPressureToOpen = SnapshotDict.GetDouble(raw, "minAirPressureToOpen"),
-            OpensBelow = SnapshotDict.GetDouble(raw, "opensBelow"),
-            DeployAltitude = SnapshotDict.GetDouble(raw, "deployAltitude"),
-            CutAltitude = SnapshotDict.GetDouble(raw, "cutAltitude"),
-            DelaySeconds = SnapshotDict.GetDouble(raw, "delaySeconds"),
-            DescendingOnly = SnapshotDict.GetBool(raw, "descendingOnly"),
-        };
-
         /// <summary>
         /// The altitude, pressure and temperature rows travel as three lists of one
         /// length. Rows past the shortest list are dropped so the three always line up.
@@ -457,7 +441,6 @@ namespace Sitrep.Host
             ["reactionWheel"] = part.ReactionWheel != null ? ToWire(part.ReactionWheel) : null,
             ["rcs"] = part.Rcs.Select(r => (object?)ToWire(r)).ToList(),
             ["parachute"] = part.Parachute != null ? ToWire(part.Parachute) : null,
-            ["canopies"] = part.Canopies?.Select(c => (object?)ToWire(c)).ToList(),
             ["wheel"] = part.Wheel != null ? ToWire(part.Wheel) : null,
             ["power"] = part.Power.Select(p => (object?)ToWire(p)).ToList(),
             ["decoupler"] = part.Decoupler,
@@ -647,21 +630,6 @@ namespace Sitrep.Host
             ["semiDeploySeconds"] = opening.SemiDeploySeconds,
             ["deploySeconds"] = opening.DeploySeconds,
             ["curve"] = opening.Curve,
-        };
-
-        private static Dictionary<string, object?> ToWire(EditorCanopy canopy) => new Dictionary<string, object?>
-        {
-            ["dragCoefficient"] = canopy.DragCoefficient,
-            ["partOpenArea"] = canopy.PartOpenArea,
-            ["openArea"] = canopy.OpenArea,
-            ["partOpenSeconds"] = canopy.PartOpenSeconds,
-            ["openSeconds"] = canopy.OpenSeconds,
-            ["minAirPressureToOpen"] = canopy.MinAirPressureToOpen,
-            ["opensBelow"] = canopy.OpensBelow,
-            ["deployAltitude"] = canopy.DeployAltitude,
-            ["cutAltitude"] = canopy.CutAltitude,
-            ["delaySeconds"] = canopy.DelaySeconds,
-            ["descendingOnly"] = canopy.DescendingOnly,
         };
 
         private static Dictionary<string, object?> ToWire(EditorLaunch launch) => new Dictionary<string, object?>

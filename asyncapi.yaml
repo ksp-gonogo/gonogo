@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.22.0
+  version: 52.21.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 104 commands it sends, each with its payload and what it
@@ -19322,88 +19322,6 @@ components:
           description: |-
             The save's re-entry heating setting as a multiplier (1 at 100%), which
             scales the heat the air carries in. `null` when the capture carried none.
-    EditorCanopy:
-      type: object
-      description: |-
-        One canopy whose drag is its own area's, as it is set up on its part. Useful
-        for predicting how fast the craft comes down under it. Used by the flight
-        prediction in planning mode.
-
-        Every figure is `null` when the canopy could not be read, so a craft that
-        carries one is never mistaken for a craft without.
-      properties:
-        dragCoefficient:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: "1"
-          description: The canopy's drag coefficient, by its area.
-        partOpenArea:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: m²
-          description: The canopy's area part open (m²).
-        openArea:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: m²
-          description: The canopy's area fully open (m²).
-        partOpenSeconds:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: s
-          description: How long the canopy takes to open part way (seconds).
-        openSeconds:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: s
-          description: How long the canopy takes from part open to fully open (seconds).
-        minAirPressureToOpen:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: ratio
-          description: |-
-            The lowest air pressure the canopy opens in (atmospheres). `null` for one
-            that opens below a height instead.
-        opensBelow:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: m
-          description: |-
-            The height above the ground the canopy may open below (metres). `null` for
-            one that opens by air pressure instead.
-        deployAltitude:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: m
-          description: The height above the ground the canopy opens fully at (metres).
-        cutAltitude:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: m
-          description: |-
-            The height above the ground the canopy is cut away at (metres). `null` for
-            one that is never cut.
-        delaySeconds:
-          type:
-            - number
-            - "null"
-          x-sitrep-unit: s
-          description: How long the canopy stays packed after it is armed (seconds).
-        descendingOnly:
-          type:
-            - boolean
-            - "null"
-          x-sitrep-unit: flag
-          description: Whether the canopy stays packed while the craft climbs.
     EditorCanopyOpening:
       type: object
       description: |-
@@ -20421,16 +20339,6 @@ components:
           anyOf:
             - $ref: "#/components/schemas/EditorParachute"
             - type: "null"
-        canopies:
-          type:
-            - array
-            - "null"
-          items:
-            $ref: "#/components/schemas/EditorCanopy"
-          description: |-
-            The part's canopies that drag by their own area rather than by a drag cube
-            of the part, one entry each. `null` when the part has none. A part with
-            these has no `EditorPartPhysics.parachute`.
         wheel:
           description: The part's wheel, or `null` when it has none.
           anyOf:
