@@ -120,15 +120,6 @@ describe("the controls a live run holds", () => {
     });
   });
 
-  it("states what the navball shows, which the game switches as the craft descends", () => {
-    const shown = (speedMode: SpeedDisplayMode) => {
-      const answer = read({ control: control({ speedMode }) });
-      return "notKnown" in answer ? answer.notKnown : answer.hold.navball;
-    };
-    expect(shown(SpeedDisplayMode.Orbit)).toBe("orbit");
-    expect(shown(SpeedDisplayMode.Surface)).toBe("surface");
-  });
-
   it.each([
     ["the throttle is not read", { control: control({ throttle: undefined }) }],
     ["a fly-by-wire override", { control: control({ flyByWire: true }) }],

@@ -65,12 +65,6 @@ const SAS_NAMES: Record<number, string> = {
   [SasMode.Unknown]: "an unknown",
 };
 
-/** The velocity the navball shows in each speed mode the run follows. */
-const NAVBALL: Partial<Record<number, LiveHold["navball"]>> = {
-  [SpeedDisplayMode.Orbit]: "orbit",
-  [SpeedDisplayMode.Surface]: "surface",
-};
-
 /** Where SAS in `mode` points the craft, or why it cannot be said. */
 function pointing(
   mode: number,
@@ -135,7 +129,6 @@ export function liveHoldOf({
     return { notKnown: reasons.pointingUnread };
 
   const speedMode = num(control.speedMode);
-  const shown = speedMode === undefined ? undefined : NAVBALL[speedMode];
   let sasOn = control.sas;
   let mode: number = num(control.sasMode) ?? SasMode.Unknown;
   let start: Pick<LiveHold, "attitude" | "steady"> = {};
@@ -215,7 +208,7 @@ export function liveHoldOf({
   }
 
   return {
-    hold: { ...start, ...(shown ? { navball: shown } : {}), changes },
+    hold: { ...start, changes },
     throttle,
     ...(cap ? { cap } : {}),
   };

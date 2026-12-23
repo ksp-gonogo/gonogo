@@ -18,7 +18,6 @@ class Hold implements PilotRun {
   private attitude: PilotAttitude | undefined;
   private steady: boolean;
   private readonly changes: LiveHold["changes"];
-  private readonly navball: LiveHold["navball"];
 
   constructor(
     hold: LiveHold,
@@ -26,7 +25,6 @@ class Hold implements PilotRun {
   ) {
     this.attitude = hold.attitude;
     this.steady = hold.steady === true;
-    this.navball = hold.navball;
     this.changes = [...hold.changes].sort((a, b) => a.t - b.t);
   }
 
@@ -51,7 +49,6 @@ class Hold implements PilotRun {
       steeredByScript: false,
       ...(this.attitude ? { attitude: this.attitude } : {}),
       ...(this.attitude && this.steady ? { steady: true } : {}),
-      ...(this.navball ? { navball: this.navball } : {}),
       ...(stage > 0 ? { stage } : {}),
       /* Nothing changes until the next command arrives, so the run may coast on the provider's path until then. */
       holdFor: next === undefined ? Number.POSITIVE_INFINITY : next.t - s.t,

@@ -1,6 +1,5 @@
 import { SolarSystem } from "../conic";
 import { deepCopy } from "../copy";
-import type { NavballSpeed } from "../navball";
 import type {
   HandSlack,
   Pilot,
@@ -65,8 +64,6 @@ export type ScriptSteered = PilotCommand & {
   steeredByScript?: boolean;
   /** True where the attitude is SAS in Stability Assist, which a coast holds against the game's scene and not the horizon. */
   steady?: boolean;
-  /** As `LiveHold.navball` has it. */
-  navball?: NavballSpeed;
 };
 
 /** The command of a pilot that stands off: nothing asked of the craft. */

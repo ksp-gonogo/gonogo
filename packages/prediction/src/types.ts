@@ -10,7 +10,6 @@ import type {
 import type { BiomeMap } from "./biomeMap";
 import type { CurveKey } from "./curve";
 import type { Quat, Vec3 } from "./math";
-import type { NavballSpeed } from "./navball";
 import type { BodyThermalFigures } from "./thermal";
 
 /** Six numbers, one per face of a part's drag cube, in the game's order: +X, -X, +Y, -Y, +Z, -Z. */
@@ -543,13 +542,6 @@ export interface LiveHold {
    * it is turned while the horizon passes under it.
    */
   steady?: boolean;
-  /**
-   * The velocity the navball shows now. SAS's prograde and retrograde follow
-   * it, and the game switches it as the craft climbs or falls past a height
-   * over the body, so with it the run points along whichever the navball shows
-   * then. Absent keeps each attitude to its own `frame`.
-   */
-  navball?: NavballSpeed;
   /** The changes still to arrive, in any order. */
   changes: readonly LiveChange[];
 }

@@ -24,16 +24,7 @@ function lateGame() {
   const transport = new StubTransport();
   transport.setCommandHandler(() => REPLY);
   transport.holdCommands();
-  let now = 0;
-  const timers = new Set<{ at: number; fn: () => void }>();
-  const client = new TelemetryClient(transport, {
-    now: () => now,
-    schedule: (at, fn) => {
-      const timer = { at, fn };
-      timers.add(timer);
-      return () => timers.delete(timer);
-    },
-  });
+  const client = new TelemetryClient(transport);
   client.setDelaySource(() => 0);
   const handle: { current?: ReturnType<typeof useStatesAt> } = {};
   function Asker() {
@@ -51,13 +42,7 @@ function lateGame() {
     handle.current ?? { founds: [], dismiss: () => {} };
   const answerAfterTheMargin = () =>
     act(async () => {
-      /* Past the client's wait for a command the game answers at once. */
-      now = 36;
-      for (const timer of [...timers]) {
-        if (timer.at > now) continue;
-        timers.delete(timer);
-        timer.fn();
-      }
+      await new Promise((resolve) => setTimeout(resolve, 3_500));
       transport.answerHeldCommands();
     });
   return { transport, send, late, answerAfterTheMargin };
@@ -91,7 +76,7 @@ describe("a read the game answers after the client gave up on it", () => {
     });
     expect(await read).toMatchObject({ solved: true });
     expect(game.transport.sentCommands).toHaveLength(1);
-  });
+  }, 20_000);
 
   it("is lost when sent on its own", async () => {
     const game = lateGame();
@@ -104,7 +89,7 @@ describe("a read the game answers after the client gave up on it", () => {
       await sent;
     });
     expect(await sent).toBe("E_LOST");
-  });
+  }, 20_000);
 });
 
 describe("a read the game refuses", () => {
