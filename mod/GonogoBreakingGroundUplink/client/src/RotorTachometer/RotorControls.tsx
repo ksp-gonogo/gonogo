@@ -3,10 +3,8 @@ import {
   CommandedPaddle,
   ControlLine,
   ControlLineGroup,
-  ReadoutCaption,
   type ReckoningMarking,
   Section,
-  Stack,
   Stepper,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
@@ -149,9 +147,7 @@ export function RotorControls({
             aria-label="Toggle Brake"
           />
         </ControlLine>
-        {/* Forward and Reverse are longer words than On and Off, so beside its label this switch is wider than a 6-column tile. */}
-        <Stack gap="related-dense" style={{ alignItems: "flex-start" }}>
-          <ReadoutCaption>Direction</ReadoutCaption>
+        <ControlLine label="Direction">
           <CommandedPaddle
             command={directionCommand}
             state={
@@ -170,7 +166,7 @@ export function RotorControls({
             marking={flagsMarked}
             aria-label="Direction"
           />
-        </Stack>
+        </ControlLine>
       </ControlLineGroup>
     </Section>
   );
