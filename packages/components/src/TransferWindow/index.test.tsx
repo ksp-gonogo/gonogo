@@ -221,8 +221,33 @@ const renderedTrees: Array<() => void> = [];
 afterEach(() => {
   for (const unmount of renderedTrees) unmount();
   renderedTrees.length = 0;
+  // After the unmount, which cancels any solve still queued on a fake clock.
+  vi.useRealTimers();
   clearRegistry();
 });
+
+/** Puts the widget's pauses and its one-solve-per-task queue on a clock the test moves. Call before `setup`. */
+function useWidgetClock() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+}
+
+/**
+ * Moves that clock on until `assertion` holds. The wait is counted on the
+ * widget's clock, so a busy machine makes a solve slower without using any of it up.
+ */
+async function onWidgetClock(assertion: () => void) {
+  for (let step = 0; step < 100; step++) {
+    try {
+      assertion();
+      break;
+    } catch {
+      await act(() => vi.advanceTimersByTimeAsync(50));
+    }
+  }
+  // A reply already on its way lands inside `act`.
+  await act(async () => {});
+  assertion();
+}
 
 function emittedFocusVisibleRule(el: Element): string {
   const sheet = Array.from(document.querySelectorAll("style"))
@@ -260,9 +285,10 @@ describe("TransferWindow widget", () => {
   });
 
   it("lists several upcoming windows to the target", async () => {
+    useWidgetClock();
     setup();
     // One selectable row per upcoming window, each dated once its grid answers.
-    await waitFor(() =>
+    await onWidgetClock(() =>
       expect(
         screen.getAllByRole("button", { name: /in |now/i }).length,
       ).toBeGreaterThanOrEqual(2),
@@ -416,8 +442,9 @@ describe("TransferWindow widget", () => {
   };
 
   it("dates each reach row from the same porkchop as the window list", async () => {
+    useWidgetClock();
     setup();
-    await waitFor(() => {
+    await onWidgetClock(() => {
       for (const name of ["Mars", "Venus"]) {
         expect(reachCells(name).window).not.toBe(NULL_DISPLAY);
       }
@@ -425,13 +452,13 @@ describe("TransferWindow widget", () => {
     const venus = reachCells("Venus");
     const mars = reachCells("Mars");
     const listed = () => openRows()[0].textContent ?? "";
-    await waitFor(() => {
+    await onWidgetClock(() => {
       expect(listed().startsWith(mars.window)).toBe(true);
       expect(listed().endsWith(mars.transit)).toBe(true);
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Venus" }));
-    await waitFor(() => {
+    await onWidgetClock(() => {
       expect(listed().startsWith(venus.window)).toBe(true);
       expect(listed().endsWith(venus.transit)).toBe(true);
     });
@@ -679,13 +706,16 @@ describe("TransferWindow reach list", () => {
 
   // With a budget on the wire the verdict column must appear AND carry a real verdict.
   it("renders a verdict per destination once a budget is on the wire", async () => {
+    useWidgetClock();
     setup(undefined, { budgetDvVac: 6000 });
-    await waitFor(() =>
+    await onWidgetClock(() =>
       expect(screen.getByText("Affords")).toBeInTheDocument(),
     );
     // This budget straddles the band: Mars reads GO and Venus ONE WAY (reachable, but not with a capture burn).
-    expect(await screen.findByText("GO")).toBeInTheDocument();
-    expect(await screen.findByText("ONE WAY")).toBeInTheDocument();
+    await onWidgetClock(() => {
+      expect(screen.getByText("GO")).toBeInTheDocument();
+      expect(screen.getByText("ONE WAY")).toBeInTheDocument();
+    });
     expect(visibleText()).toMatch(/Budget/);
     expect(visibleText()).toMatch(/6,?000 m\/s/);
   });
