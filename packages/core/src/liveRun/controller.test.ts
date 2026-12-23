@@ -5609,3 +5609,44 @@ describe("a craft coasting with SAS on a direction the run does not model", () =
     );
   }, 60_000);
 });
+
+describe("a craft that gains a part", () => {
+  it("flies once the flight model catches up with a part the parts list gained", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const wire: {
+      "vessel.parts": { parts: { id: string; parentId?: string | null }[] };
+      "vessel.flightModel": { parts: { id: string; power?: unknown[] }[] };
+    } = JSON.parse(JSON.stringify(craft()));
+    const rows = wire["vessel.parts"].parts;
+    const leaf = [...rows]
+      .reverse()
+      .find((p) => !rows.some((q) => q.parentId === p.id));
+    if (!leaf) throw new Error("the craft has no outermost part");
+    const figures = wire["vessel.flightModel"].parts.find(
+      (p) => p.id === leaf.id,
+    );
+    const grown = {
+      ...wire["vessel.parts"],
+      parts: [...rows, { ...leaf, id: "gained-1" }],
+    };
+    /* The part gained draws and charges nothing, so its figures change nothing a run is flown against. */
+    const model = {
+      ...wire["vessel.flightModel"],
+      parts: [
+        ...wire["vessel.flightModel"].parts,
+        { ...figures, id: "gained-1", power: [] },
+      ],
+    };
+    h.say("vessel.orbit", craft()["vessel.orbit"], UT + 1);
+    h.say("vessel.parts", grown, UT + 1);
+    await landed();
+    const flown = predictions;
+    h.say("vessel.flightModel", model, UT + 1.25);
+    await landed();
+    expect(predictions).toBeGreaterThan(flown);
+    expect(liveRunNow()?.startUt).toBe(UT + 1);
+    expect(lastInput?.craft.parts).toHaveLength(grown.parts.length);
+  }, 60_000);
+});

@@ -996,6 +996,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
         stale,
       },
     );
+    /* A flight that could not be flown from the readings as they stood, as with a part listed before its flight model is heard, is flown from the next reading: nothing that changes later may be among what a run is flown against. */
+    if (answer === undefined && !stale()) lastBase = undefined;
     if (answer === undefined || stale()) return;
     if ("notKnown" in answer) return publish(none(base, answer.notKnown));
 
