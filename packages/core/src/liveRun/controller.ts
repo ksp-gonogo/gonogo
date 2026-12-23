@@ -198,6 +198,14 @@ const COMMS_FIELDS = new Set<string>([
   "catalog",
 ]);
 
+/** The fields of `Heard` the ground knows of itself, which go on being heard while no reading of the craft arrives. */
+const GROUND_FIELDS = new Set<string>([
+  ...COMMS_FIELDS,
+  "bodies",
+  "pending",
+  "warp",
+]);
+
 const AT_REST = new Set<number>([
   Situation.Landed,
   Situation.Splashed,
@@ -421,6 +429,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
   let waiting = false;
   /** The latest game time any reading has been of. */
   let newest = Number.NEGATIVE_INFINITY;
+  /** The latest game time any reading of the craft has been of. */
+  let craftNewest = Number.NEGATIVE_INFINITY;
   /** The game time between the last two readings of the orbit. */
   let orbitEvery: number | undefined;
   /** The reading that was outside the spread when the wait began, for the log. */
@@ -1933,6 +1943,39 @@ export function startLiveRun(context: LiveRunContext): () => void {
    */
   /** The game time that passed between the reading the last run was flown from and its landing. */
   let landsIn = 0;
+  /**
+   * Flies the next run once the craft is as near the end of `run` as a flight
+   * may take to land. That time is real time, so warp makes more game time of
+   * it, and the last flight's says little of the next: at 100 times warp one
+   * flight lands 254 game seconds after its reading and the next 392. So a
+   * run is flown again no later than half way along, which leaves a flight
+   * the other half to land in.
+   */
+  const nearsEnd = (run: LiveRunFlown, at: number) => {
+    const lead = 2 * (orbitEvery ?? 0) + landsIn;
+    const span = run.endUt - run.startUt;
+    const onRun = ![...lastRead.values()].some((read) => read.outside);
+    if (onRun && span > lead && at + Math.max(lead, span / 2) > run.endUt)
+      void fly("the run nears its end");
+  };
+  /**
+   * Keeps a run ahead of a craft that has stopped being read, as on the far
+   * side of the body it orbits, at each game time the ground goes on hearing.
+   * The flight starts from the last readings of the craft, which all stopped
+   * together, and one run is flown from them: a second would be the same run.
+   * Readings of the craft that go on past the orbit's are the game coming
+   * back from elsewhere, and the orbit's reading is waited for.
+   */
+  const heardWithoutCraft = (at: number) => {
+    const orbitAt = heard.orbitAt;
+    if (inAir > 0 || !current || current.terminal === true) return;
+    if (orbitAt === undefined || orbitEvery === undefined) return;
+    if (at - orbitAt <= 2 * orbitEvery) return;
+    if (craftNewest - orbitAt > orbitEvery) return;
+    if (lastBase !== undefined && orbitAt <= lastBase) return;
+    if (at > current.endUt) void fly("no reading before the run's end");
+    else nearsEnd(current, at);
+  };
   let emptyWhy: string | undefined;
   let emptyWait = 1;
   let emptyHeard = 0;
@@ -1957,14 +2000,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
        * next reading. A craft last read outside the run is not on it, and
        * what its next reading shows is what flies it.
        */
-      const lead = 2 * (orbitEvery ?? 0) + landsIn;
-      const onRun = ![...lastRead.values()].some((read) => read.outside);
-      if (
-        onRun &&
-        at + lead > current.endUt &&
-        current.endUt - current.startUt > lead
-      )
-        void fly("the run nears its end");
+      nearsEnd(current, at);
       return;
     }
     if (at <= current.endUt) return;
@@ -2060,6 +2096,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     flights++;
     lastBase = undefined;
     newest = orbitAt ?? Number.NEGATIVE_INFINITY;
+    craftNewest = newest;
     waiting = false;
     waitingFor = undefined;
     /* What the run taken away had missed by says nothing of the run flown from the earlier moment. */
@@ -2164,7 +2201,15 @@ export function startLiveRun(context: LiveRunContext): () => void {
           ? undefined
           : wrapTopicPayload(topic as never, payload as never);
       models.heard(topic, (heard as Record<string, unknown>)[field], validAt);
-      if (validAt !== undefined && validAt > newest) newest = validAt;
+      const later = validAt !== undefined && validAt > newest;
+      if (validAt !== undefined && later) newest = validAt;
+      if (
+        validAt !== undefined &&
+        !GROUND_FIELDS.has(field) &&
+        validAt > craftNewest
+      )
+        craftNewest = validAt;
+      if (later && GROUND_FIELDS.has(field)) heardWithoutCraft(newest);
       if (field === "orbit") {
         if (
           validAt !== undefined &&
