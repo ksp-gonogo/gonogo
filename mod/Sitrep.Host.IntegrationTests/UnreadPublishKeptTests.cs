@@ -30,7 +30,7 @@ namespace Sitrep.Host.IntegrationTests
         {
             for (var ut = from; ut <= to; ut += step)
             {
-                engine.TickAndWait(ut, UnreadPublishUplink.Snapshot(delay), Timeout);
+                TickAndWaitForOutboxes(engine, ut, UnreadPublishUplink.Snapshot(delay), Timeout);
             }
         }
 
