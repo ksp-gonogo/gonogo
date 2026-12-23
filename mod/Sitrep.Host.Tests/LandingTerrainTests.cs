@@ -79,5 +79,32 @@ namespace Sitrep.Host.Tests
                         new(1, 0, 1),
                     }));
         }
+
+        [Fact]
+        public void OverTheSeaTheSurfaceIsLevelWhateverTheFloorDoes()
+        {
+            var floor = Grid((e, n) => -40.0 + 0.5 * e + (n > 0 ? 3.0 : 0.0));
+            var fit = LandingTerrain.FitSurface(floor, hasOcean: true);
+            Assert.NotNull(fit);
+            Assert.Equal(0.0, fit!.Value.SlopeDeg, 6);
+            Assert.Equal(0.0, fit.Value.Roughness, 6);
+            Assert.Null(fit.Value.HeadingDeg);
+        }
+
+        [Fact]
+        public void GroundBelowZeroOnABodyWithNoOceanKeepsItsSlope()
+        {
+            var fit = LandingTerrain.FitSurface(Grid((_, n) => -40.0 + 0.5 * n), hasOcean: false);
+            Assert.Equal(26.57, fit!.Value.SlopeDeg, 2);
+        }
+
+        [Fact]
+        public void AShoreIsFittedToTheGroundAboveTheWater()
+        {
+            // Ground rising north through sea level: only the northern row stands above the water.
+            var fit = LandingTerrain.FitSurface(Grid((_, n) => 0.5 * n), hasOcean: true);
+            Assert.InRange(fit!.Value.SlopeDeg, 1.0, 26.0);
+            Assert.Equal(180.0, fit.Value.HeadingDeg!.Value, 2);
+        }
     }
 }

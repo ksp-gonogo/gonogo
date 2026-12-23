@@ -135,6 +135,22 @@ namespace Sitrep.Host
             };
         }
 
+        /// <summary>
+        /// <see cref="FitPlane"/> over the surface a craft would come down on: the
+        /// ground, or the sea's own surface at each sample the ground lies under the
+        /// sea at. <paramref name="samples"/> hold the ground's ASL heights,
+        /// negative under the sea.
+        /// </summary>
+        public static Fit? FitSurface(IReadOnlyList<Sample> samples, bool hasOcean)
+        {
+            var surface = new List<Sample>(samples.Count);
+            foreach (var p in samples)
+            {
+                surface.Add(LandingModel.IsOverSea(hasOcean, p.Height) ? new Sample(p.East, p.North, 0.0) : p);
+            }
+            return FitPlane(surface);
+        }
+
         private static double Det3(
             double a, double b, double c,
             double d, double e, double f,

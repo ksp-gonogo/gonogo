@@ -3899,7 +3899,7 @@ namespace Gonogo.KSP
             // roughness from a single plane fit.
             const double footprintMeters = 100.0;
             var samples = SampleTerrainRing(body, sampleLat, sampleLon, footprintMeters);
-            var fit = LandingTerrain.FitPlane(samples);
+            var fit = LandingTerrain.FitSurface(samples, body.ocean);
             if (fit.HasValue)
             {
                 result["predictedSlopeAngle"] = fit.Value.SlopeDeg;
