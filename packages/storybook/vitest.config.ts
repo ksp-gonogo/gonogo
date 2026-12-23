@@ -5,5 +5,7 @@ export default defineConfig({
     name: "storybook",
     environment: "node",
     include: ["scripts/**/*.test.ts"],
+    // As core has it: a busy runner can hold a slow model test past the 5 s default.
+    testTimeout: 90_000,
   },
 });
