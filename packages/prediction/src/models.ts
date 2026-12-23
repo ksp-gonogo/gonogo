@@ -78,6 +78,33 @@ export interface StarSight {
   light: number;
 }
 
+/** The share of a star's light the game takes air of the home body's sea-level density to stop, with the star overhead. */
+const HOME_AIR_STOPS = 0.15;
+/** The density of the home body's air at sea level, in kg/m³. */
+const HOME_AIR_DENSITY = 1.225;
+
+/**
+ * The share of the star's light that reaches a craft through the air above
+ * it, as the game dims the light a panel rated by distance is paid for: by
+ * the air's density at the craft and how much air the light crosses, which
+ * is once the air's depth with the star overhead and many times it with the
+ * star on the horizon. 1 out of the air, and where the air or the body is
+ * not known.
+ */
+function lightThroughAir(step: ModelStep, star: StarSight): number {
+  const { density, up, bodyRadius, atmosphereDepth } = step;
+  if (!density || !(density > 0) || !up || !bodyRadius || !atmosphereDepth)
+    return 1;
+  const reach = (bodyRadius / atmosphereDepth) * Math.log(1e6);
+  const toward = reach * dot(star.direction, up);
+  const airMass =
+    toward < 0
+      ? Math.sqrt(2 * reach + 1)
+      : Math.sqrt(toward * toward + 2 * reach + 1) - toward;
+  const through = (1 - HOME_AIR_STOPS) * HOME_AIR_DENSITY;
+  return through / (through + density * airMass * HOME_AIR_STOPS);
+}
+
 /** The light the body below reflects at the craft and the heat it gives off there, each in W/m², as the game works them out at a step. `undefined` where the body's figures are not known. */
 export type BodyHeatAt = (
   step: ModelStep,
@@ -2324,7 +2351,8 @@ export class ModelRun {
     const distance = this.panelFlux
       ? (this.panelFlux.referenceDistance / star.distance) ** 2
       : panel.ratedDistance !== undefined
-        ? (panel.ratedDistance / (star.distance - star.radius)) ** 2
+        ? (panel.ratedDistance / (star.distance - star.radius)) ** 2 *
+          lightThroughAir(step, star)
         : panel.distanceCurve
           ? interpolate(panel.distanceCurve, star.distance)
           : 1;
