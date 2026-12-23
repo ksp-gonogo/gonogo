@@ -407,51 +407,6 @@ afterEach(() => {
 });
 
 describe("the live run's controller", () => {
-  it("makes less of a panel the further the craft is from the star, as the game does", async () => {
-    const DUNA = 20_726_155_264;
-    const SUN_MU = 1_172_332_794_832_490_500;
-    const listed = bodies();
-    const starRadius = listed.bodies[0].radius;
-    const altitude = DUNA - starRadius;
-    mount();
-    hear({
-      craft: poweredCraft(
-        [powerRow("light", -1, false), powerRow("solarPanel", 1.64, true)],
-        50,
-        100,
-      ),
-      orbit: {
-        ...craft()["vessel.orbit"],
-        referenceBodyIndex: 0,
-        sma: DUNA,
-        mu: SUN_MU,
-      },
-      bodies: {
-        ...listed,
-        bodies: listed.bodies.map((b, i) =>
-          i === 0 ? { ...b, highestTerrain: 0 } : b,
-        ),
-      },
-      identity: Object.assign({}, craft()["vessel.identity"], {
-        parentBodyIndex: 0,
-      }),
-      flight: {
-        ...FLIGHT,
-        altitudeAsl: altitude,
-        altitudeAslCentreOfMass: altitude,
-        orbitalSpeed: Math.sqrt(SUN_MU / DUNA),
-      },
-    });
-    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
-    const run = liveRunNow();
-    /* The game measures the star's light from the star's surface. */
-    const made = 1.64 * (13_599_840_256 / (DUNA - starRadius)) ** 2;
-    const held = run?.storeAt?.(UT + 10, "ElectricCharge");
-    expect(((held ?? Number.NaN) - 50) / 10).toBeCloseTo(made - 1, 3);
-    const out = run?.events?.find((e) => e.condition === "out-of-power");
-    expect(out?.ut).toBeCloseTo(UT + 50 / (1 - made), 0);
-  }, 60_000);
-
   /* A game time years in is held no finer than about 6e-8 s, so a run's start plus its length, less its start, can come out longer than the run. */
   it.each([
     690_000, 700_000, 710_000, 720_000, 730_000, 740_000,
@@ -3725,25 +3680,37 @@ void value;
 
 describe("a flight from a stated state", () => {
   /** The craft as the controller hears it, typed as the stream hands it over. */
-  const stated = (over: { control?: unknown } = {}): HeardState => {
-    const wire = craft();
+  const stated = (
+    over: {
+      control?: unknown;
+      craft?: ReturnType<typeof craft>;
+      orbit?: unknown;
+      flight?: unknown;
+      identity?: unknown;
+      bodies?: unknown;
+    } = {},
+  ): HeardState => {
+    const wire = over.craft ?? craft();
     const typed = <Payload>(topic: TopicId, payload: unknown): Payload => {
       if (typeof payload !== "object" || payload === null)
         throw new Error(`the fixture has no ${topic}`);
       return wrapTopicPayload<Payload>(topic, payload as WireOf<Payload>);
     };
     return {
-      orbit: typed("vessel.orbit", wire["vessel.orbit"]),
+      orbit: typed("vessel.orbit", over.orbit ?? wire["vessel.orbit"]),
       orbitAt: UT,
-      flight: typed("vessel.flight", {
-        ...FLIGHT,
-        altitudeTerrain: FLIGHT.altitudeAsl,
-      }),
+      flight: typed(
+        "vessel.flight",
+        over.flight ?? { ...FLIGHT, altitudeTerrain: FLIGHT.altitudeAsl },
+      ),
       parts: typed("vessel.parts", wire["vessel.parts"]),
       model: typed("vessel.flightModel", wire["vessel.flightModel"]),
       structure: typed("vessel.structure", wire["vessel.structure"]),
-      identity: typed("vessel.identity", wire["vessel.identity"]),
-      bodies: typed("trackingStation.bodies", bodies()),
+      identity: typed(
+        "vessel.identity",
+        over.identity ?? wire["vessel.identity"],
+      ),
+      bodies: typed("trackingStation.bodies", over.bodies ?? bodies()),
       control: typed("vessel.control", over.control ?? control()),
       attitude: typed("vessel.attitude", { heading: 90, pitch: 0, roll: 0 }),
       pending: [],
@@ -3783,6 +3750,57 @@ describe("a flight from a stated state", () => {
       generation: 1,
     });
   };
+
+  it("makes less of a panel the further the craft is from the star, as the game does", async () => {
+    const DUNA = 20_726_155_264;
+    const SUN_MU = 1_172_332_794_832_490_500;
+    const listed = bodies();
+    const starRadius = listed.bodies[0].radius;
+    const altitude = DUNA - starRadius;
+    /* The game measures the star's light from the star's surface. */
+    const made = 1.64 * (13_599_840_256 / (DUNA - starRadius)) ** 2;
+    const emptyAt = UT + 50 / (1 - made);
+    /* Flown to a minute past the charge running out, and not round the star. */
+    const run = flownOf(
+      await flyFrom(
+        stated({
+          craft: poweredCraft(
+            [powerRow("light", -1, false), powerRow("solarPanel", 1.64, true)],
+            50,
+            100,
+          ),
+          orbit: {
+            ...craft()["vessel.orbit"],
+            referenceBodyIndex: 0,
+            sma: DUNA,
+            mu: SUN_MU,
+          },
+          bodies: {
+            ...listed,
+            bodies: listed.bodies.map((b, i) =>
+              i === 0 ? { ...b, highestTerrain: 0 } : b,
+            ),
+          },
+          identity: Object.assign({}, craft()["vessel.identity"], {
+            parentBodyIndex: 0,
+          }),
+          flight: {
+            ...FLIGHT,
+            altitudeAsl: altitude,
+            altitudeAslCentreOfMass: altitude,
+            altitudeTerrain: altitude,
+            orbitalSpeed: Math.sqrt(SUN_MU / DUNA),
+          },
+        }),
+        { until: emptyAt + 60 },
+        using(),
+      ),
+    );
+    const held = run.storeAt?.(UT + 10, "ElectricCharge");
+    expect(((held ?? Number.NaN) - 50) / 10).toBeCloseTo(made - 1, 3);
+    const out = run.events?.find((e) => e.condition === "out-of-power");
+    expect(out?.ut).toBeCloseTo(emptyAt, 0);
+  });
 
   it("is the live run, flown from the readings the live run was flown from", async () => {
     mount();
