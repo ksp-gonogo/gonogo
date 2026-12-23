@@ -302,6 +302,15 @@ export function figuresAtColumns(
   return out;
 }
 
+/**
+ * Whether `t` seconds into a run lies after the last of `samples`. A game time
+ * years in is held no finer than about 1e-7 s, so a run's own end asked for as
+ * a game time can come back as that much more than the run's length.
+ */
+function past(samples: readonly number[], t: number): boolean {
+  return t > samples[samples.length - 1] + 1e-6;
+}
+
 /** The amounts of the stores the models keep, at each sample of a run: one column of amounts for each store, by name. */
 export interface StoreColumns {
   /** Seconds since the run began. */
@@ -318,7 +327,7 @@ export function storeAtColumns(
   name: string,
 ): number | undefined {
   const index = c.names.indexOf(name);
-  if (index < 0 || c.t.length === 0 || t < c.t[0] || t > c.t[c.t.length - 1])
+  if (index < 0 || c.t.length === 0 || t < c.t[0] || past(c.t, t))
     return undefined;
   let lo = 0;
   let hi = c.t.length - 1;
@@ -367,8 +376,7 @@ export function delayAtColumns(
   c: DelayColumns,
   t: number,
 ): LiveRunDelay | undefined {
-  if (c.t.length === 0 || t < c.t[0] || t > c.t[c.t.length - 1])
-    return undefined;
+  if (c.t.length === 0 || t < c.t[0] || past(c.t, t)) return undefined;
   let lo = 0;
   let hi = c.t.length - 1;
   while (lo < hi) {
@@ -414,8 +422,7 @@ export function targetAtColumns(
   c: TargetColumns,
   t: number,
 ): LiveRunTarget | undefined {
-  if (c.t.length === 0 || t < c.t[0] || t > c.t[c.t.length - 1])
-    return undefined;
+  if (c.t.length === 0 || t < c.t[0] || past(c.t, t)) return undefined;
   let lo = 0;
   let hi = c.t.length - 1;
   while (lo < hi) {

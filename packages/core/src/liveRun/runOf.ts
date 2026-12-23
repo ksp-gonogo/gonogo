@@ -298,7 +298,7 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
     ),
   ];
   return events
-    .filter((event) => event.ut - baseUt <= span + 1e-9)
+    .filter((event) => event.ut <= baseUt + span)
     .sort((a, b) => a.ut - b.ut);
 }
 
@@ -327,9 +327,7 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
         ? reasons.reachesGround
         : made.spanReason;
   const stateAt = (ut: number) =>
-    ut - baseUt > span + 1e-9
-      ? undefined
-      : stateAtColumns(columns, ut - baseUt);
+    ut > baseUt + span ? undefined : stateAtColumns(columns, ut - baseUt);
   const aimed = made.target && "id" in made.target ? made.target : undefined;
   const targetNotKnown =
     made.target && "notKnown" in made.target ? made.target.notKnown : undefined;
@@ -345,7 +343,7 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     terminal,
     stateAt,
     figuresAt: (ut) => {
-      if (ut - baseUt > span + 1e-9) return undefined;
+      if (ut > baseUt + span) return undefined;
       const figures = figuresAtColumns(columns, ut - baseUt);
       const under = made.ground
         ? groundAt(made.ground, ut - baseUt)
@@ -374,7 +372,7 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     ...(made.stores
       ? {
           storeAt: (ut: number, resource: string) =>
-            ut - baseUt > span + 1e-9
+            ut > baseUt + span
               ? undefined
               : storeAtColumns(
                   made.stores as StoreColumns,
@@ -386,7 +384,7 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     ...(made.delay
       ? {
           delayAt: (ut: number) =>
-            ut - baseUt > span + 1e-9
+            ut > baseUt + span
               ? undefined
               : timed
                 ? delayAtColumns(timed, ut - baseUt)
@@ -396,7 +394,7 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     ...(aimed
       ? {
           targetAt: (ut: number) =>
-            ut - baseUt > span + 1e-9
+            ut > baseUt + span
               ? undefined
               : targetAtColumns(aimed, ut - baseUt),
         }

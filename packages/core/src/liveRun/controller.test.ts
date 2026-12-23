@@ -450,6 +450,31 @@ describe("the live run's controller", () => {
     expect(out?.ut).toBeCloseTo(UT + 50 / (1 - made), 0);
   }, 60_000);
 
+  /* A game time years in is held no finer than about 6e-8 s, so a run's start plus its length, less its start, can come out longer than the run. */
+  it.each([
+    690_000, 700_000, 710_000, 720_000, 730_000, 740_000,
+  ])("gives a store's amount at the run's own end, years in, on an orbit %d m across its half", async (sma) => {
+    const at = 350_004_211.096498;
+    mount();
+    hear(
+      {
+        craft: poweredCraft([powerRow("light", -0.01, false)], 839, 960),
+        orbit: { ...craft()["vessel.orbit"], epoch: at, sma },
+      },
+      at,
+    );
+    await until(() => expect(liveRunNow()?.startUt).toBe(at));
+    const run = liveRunNow();
+    const end = run?.endUt ?? Number.NaN;
+    expect(run?.storeAt?.(end, "ElectricCharge")).toBeLessThan(839);
+    expect(run?.stateAt(end)).toBeDefined();
+    expect(
+      runFromRelay(
+        JSON.parse(JSON.stringify(given.at(-1)?.relayed())),
+      ).storeAt?.(end, "ElectricCharge"),
+    ).toBeLessThan(839);
+  }, 60_000);
+
   it("flies a run from the readings and gives it to the store", async () => {
     mount();
     hear();
