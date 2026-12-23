@@ -49,6 +49,7 @@ import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
 import { terrainAheadOf } from "./terrainAhead";
 import { widenTrendDomain } from "./trendDomain";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
+import { useRunImpactUt } from "./useRunImpact";
 
 const DESCENT_HISTORY_MAX = 60;
 
@@ -359,10 +360,22 @@ export function useLandingModel(): LandingModel {
       : solved;
 
   // The provider's coast has no drag, so once the craft is falling through the air only the game's atmospheric figure stands.
-  const impactSeconds =
+  const pathImpact =
     inAtmosphere && solution.state !== "not-descending"
       ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
       : orbitImpact;
+  /*
+   * A path that dips into the air without reaching sea level comes down all
+   * the same, and neither figure above says when: the coast has no drag and
+   * the game's atmospheric figure starts lower down. The live run flies the
+   * craft through the air to the ground, so its landing is the time left.
+   */
+  const runImpactUt = useRunImpactUt();
+  const runImpact =
+    !landed && !inOrbit && runImpactUt !== undefined && runImpactUt >= viewUt
+      ? runImpactUt - viewUt
+      : null;
+  const impactSeconds = pathImpact ?? runImpact;
 
   const oneWaySeconds = readOneWaySeconds(commsDelay);
   const clocks = deriveDelayClocks({
