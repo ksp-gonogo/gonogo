@@ -31,7 +31,7 @@ import {
 import { craftControl } from "./controlFigures";
 import { deepCopy, sharedWith } from "./copy";
 import {
-  type ApsisTimes,
+  type ApsisTurns,
   type CoastSource,
   FlightPaths,
   type FlownPath,
@@ -487,14 +487,14 @@ function lastOrbitEnd(
   at: {
     t: number;
     orbit: ReturnType<typeof orbitOf>;
-    depth: number;
+    clearOfAir: boolean;
     mu: number;
   },
 ): number | undefined {
   if (!leftToScript) return undefined;
   if (set !== undefined) return set;
-  const { t, orbit, depth, mu } = at;
-  if (orbit.ecc >= 1 || orbit.periapsis <= depth) return undefined;
+  const { t, orbit, clearOfAir, mu } = at;
+  if (orbit.ecc >= 1 || !clearOfAir) return undefined;
   return t + 2 * Math.PI * Math.sqrt((orbit.sma * orbit.sma * orbit.sma) / mu);
 }
 
@@ -517,12 +517,12 @@ function scriptWaitAt(
     body: string;
     thrusting: boolean;
     orbit: ReturnType<typeof orbitOf>;
-    depth: number;
+    clearOfAir: boolean;
   },
 ): ScriptWait | undefined {
-  const { t, body, thrusting, orbit, depth } = at;
+  const { t, body, thrusting, orbit, clearOfAir } = at;
   if (step === undefined || thrusting) return undefined;
-  if (orbit.ecc >= 1 || orbit.periapsis <= depth) return undefined;
+  if (orbit.ecc >= 1 || !clearOfAir) return undefined;
   return was?.step === step && was.body === body
     ? was
     : { step, body, since: t };
@@ -1317,16 +1317,18 @@ async function flyOnce(
    * `undefined` while the orbit's own times are to be read: on a conic they
    * are exact, and under thrust or in air the orbit changes at every step.
    */
-  let turns: ApsisTimes | undefined;
+  let turns: ApsisTurns | undefined;
   /* A run that keeps no samples reads the times only for a plan that waits on one, or while it has an orbit still to reach. */
   const timesRead =
     full || plan.steps.some((s) => actionGroupOf(s)?.reading === TIME_TO_AP);
-  const readTurns = async (from: PathStart): Promise<void> => {
+  const readTurns = async (
+    from: PathStart,
+    apsides: readonly Apsis[],
+  ): Promise<void> => {
     if (!flightPaths) return;
     const known = turns;
-    const stale = APSIDES.filter((apsis) => {
-      if (!full && apsis === "periapsis") return false;
-      const at = known?.[apsis];
+    const stale = apsides.filter((apsis) => {
+      const at = known?.[apsis]?.t;
       return at === undefined || (at !== null && at <= from.t);
     });
     if (stale.length === 0) return;
@@ -1953,20 +1955,39 @@ async function flyOnce(
     const mach = air.soundSpeed > 0 ? airSpeed / air.soundSpeed : 0;
     const mass = live.massProperties();
     const orbit = orbitOf(pos, vel, body.mu, body.radius, t);
-    const fallingFree =
+    const fallsFree = () =>
       !onPad && !thrusting && lastFelt === 0 && air.density === 0;
+    const fallingFree = fallsFree();
     if (!fallingFree) turns = undefined;
     if (
       fallingFree &&
       orbit.timeToApoapsis !== undefined &&
       (timesRead || orbitSteps.some((id) => !run.reached.has(id)))
     )
-      await readTurns({ t, body: body.name, pos, vel });
+      await readTurns(
+        { t, body: body.name, pos, vel },
+        full ? APSIDES : ["apoapsis"],
+      );
     /* The time to an apsis on the path the craft flies, where that is not its conic. */
     const timeTo = (apsis: Apsis, onOrbit: number | undefined) => {
-      const at = turns?.[apsis];
+      const at = turns?.[apsis]?.t;
       if (at === undefined) return onOrbit;
       return at === null ? undefined : at - t;
+    };
+    /*
+     * Whether the craft, left to fall from here, stays above the air for as
+     * long as it is about this body: by the low point of the path the provider
+     * integrates, kept until the craft gets there, and by its orbit's own
+     * where the path is that conic. A path that stops short of a low point
+     * does not say, so the craft is flown on to where it stops. An orbit under
+     * thrust or in air is still being changed, and is read as it stands.
+     */
+    const staysClear = async (): Promise<boolean> => {
+      if (fallsFree())
+        await readTurns({ t, body: body.name, pos, vel }, ["periapsis"]);
+      const low = turns?.periapsis;
+      if (!low) return orbit.periapsis > depth;
+      return low.radius !== null && low.radius - body.radius > depth;
     };
     /*
      * A craft held on the ground has no speed up or down for as long as it is
@@ -2102,16 +2123,24 @@ async function flyOnce(
       uncontrolledLook = Math.min(uncontrolledLook * 2, UNCONTROLLED_LOOK_MOST);
     }
     /* A script that never ends is followed one orbit past the end of the plan, or past the moment the plan stalls on it. */
-    lastOrbitTo = lastOrbitEnd(
-      lastOrbitTo,
-      (run as Partial<LeftToScript>).leftToScript === true,
-      { t, orbit, depth, mu: body.mu },
-    );
-    scriptWait = scriptWaitAt(
-      scriptWait,
-      (run as Partial<LeftToScript>).heldOnScript,
-      { t, body: body.name, thrusting, orbit, depth },
-    );
+    const { leftToScript, heldOnScript } = run as Partial<LeftToScript>;
+    const clearOfAir =
+      leftToScript === true || heldOnScript !== undefined
+        ? await staysClear()
+        : false;
+    lastOrbitTo = lastOrbitEnd(lastOrbitTo, leftToScript === true, {
+      t,
+      orbit,
+      clearOfAir,
+      mu: body.mu,
+    });
+    scriptWait = scriptWaitAt(scriptWait, heldOnScript, {
+      t,
+      body: body.name,
+      thrusting,
+      orbit,
+      clearOfAir,
+    });
     if (scriptWait && waitedOut(scriptWait, t, orbit.sma, body.mu)) {
       outcome = { kind: "flying", t };
       if (await rewound()) continue;
@@ -2120,14 +2149,8 @@ async function flyOnce(
     let looked: PathedState | undefined;
     let stagedNow = false;
     if (t >= nextAsk && !run.finished && !run.error && controlled) {
-      if (
-        burnSteps.length > 0 &&
-        !(await readNodes(
-          pos,
-          vel,
-          !onPad && here.altitude >= depth && orbit.periapsis > depth,
-        ))
-      ) {
+      const orbiting = !onPad && here.altitude >= depth && (await staysClear());
+      if (burnSteps.length > 0 && !(await readNodes(pos, vel, orbiting))) {
         if (await rewound()) continue;
         break;
       }
@@ -2195,16 +2218,12 @@ async function flyOnce(
         ...(models.devices.any ? { devices: models.devices.snapshot() } : {}),
         ...(models.groupsNowOn() ? { actionGroups: models.groupsNowOn() } : {}),
         ...targetOf(pos, vel),
-        ...nodesOf(
-          pos,
-          vel,
-          !onPad && here.altitude >= depth && orbit.periapsis > depth,
-        ),
+        ...nodesOf(pos, vel, orbiting),
         status: onPad
           ? "prelaunch"
           : here.altitude < depth
             ? "flying"
-            : orbit.periapsis > depth
+            : orbiting
               ? "orbiting"
               : "sub-orbital",
       };
@@ -2732,12 +2751,12 @@ async function flyOnce(
     const inOrbit =
       !inAir &&
       here.altitude > depth &&
-      orbit.periapsis > depth &&
       (orbit.ecc < 1 || run.finished || run.error !== undefined) &&
       (run.finished ||
         run.error !== undefined ||
         (available <= 0 && !waiting && !engineToCome) ||
-        (lastOrbitTo !== undefined && t >= lastOrbitTo));
+        (lastOrbitTo !== undefined && t >= lastOrbitTo)) &&
+      (await staysClear());
     if (full && (t >= nextSample || inOrbit)) {
       nextSample = longCoast
         ? Math.min(t + coastEvery, nextAsk)
@@ -3819,7 +3838,7 @@ async function flyOnce(
         ? "conic"
         : await flightPaths?.turns(from, APSIDES);
     const after = (apsis: Apsis, onOrbit: number | undefined) => {
-      const turn = path === "conic" ? undefined : path?.[apsis];
+      const turn = path === "conic" ? undefined : path?.[apsis]?.t;
       if (turn === undefined) return onOrbit;
       return turn === null ? undefined : turn - at;
     };

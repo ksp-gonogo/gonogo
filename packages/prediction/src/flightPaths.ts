@@ -140,6 +140,28 @@ export async function turnAlong(
     ground,
   }: { held?: SuppliedCoast; heading?: boolean; ground?: number } = {},
 ): Promise<Turn | undefined> {
+  const found = await walkToTurn(ask, from, apsis, about, {
+    held,
+    heading,
+    ground,
+  });
+  return typeof found === "string" ? undefined : found;
+}
+
+/** Why a path was followed to no turn: it `ended` short, went under the `ground`, or `left` the body with no turn to come about it. */
+type NoTurn = "ended" | "ground" | "left";
+
+async function walkToTurn(
+  ask: (from: PathStart, until: number) => Promise<FlownPath>,
+  from: PathStart,
+  apsis: Apsis,
+  about: TurnAbout,
+  {
+    held,
+    heading,
+    ground,
+  }: { held?: SuppliedCoast; heading?: boolean; ground?: number },
+): Promise<Turn | NoTurn> {
   let start = from;
   let path = held;
   for (let n = 0; n < TURN_STRETCHES; n++) {
@@ -160,14 +182,13 @@ export async function turnAlong(
     const found = turnOnCoast(path, start.t, apsis, heading);
     const last = path.states.at(-1);
     if (found) return found;
-    if (!last || last.t <= start.t) return undefined;
-    if (about.soi !== undefined && length(last.pos) > about.soi)
-      return undefined;
-    if (ground !== undefined && length(last.pos) < ground) return undefined;
+    if (!last || last.t <= start.t) return "ended";
+    if (about.soi !== undefined && length(last.pos) > about.soi) return "left";
+    if (ground !== undefined && length(last.pos) < ground) return "ground";
     start = { t: last.t, body: from.body, pos: last.pos, vel: last.vel };
     path = undefined;
   }
-  return undefined;
+  return "left";
 }
 
 /** Seconds of path asked for to see whether the provider integrates it. */
@@ -595,8 +616,20 @@ export function rememberedPaths(source: CoastSource): CoastSource {
   };
 }
 
-/** The run times of the next apsides looked for, null for one the path does not come to. */
-export type ApsisTimes = Partial<Record<Apsis, number | null>>;
+/** Where a craft left to fall next turns at one apsis. */
+export interface ApsisTurn {
+  /** The run time it turns, or null where its path ends, meets the ground or leaves its body first, or was refused. */
+  t: number | null;
+  /**
+   * How far from the middle of its body it turns: the body's radius
+   * where the path meets the ground first, infinite where it leaves
+   * the body with no turn, and null where the path does not go far enough to say.
+   */
+  radius: number | null;
+}
+
+/** Where a craft left to fall next turns at each apsis that was asked for. */
+export type ApsisTurns = Partial<Record<Apsis, ApsisTurn>>;
 
 /** The flight's questions to the provider, on the run's axes and clock. */
 export class FlightPaths {
@@ -615,16 +648,15 @@ export class FlightPaths {
   }
 
   /**
-   * The run times a craft left to fall from `from` next turns at each of
-   * `apsides`, on the provider's path. An apsis the path ends or meets the
-   * ground before, or that the provider refuses to look for, is null.
-   * `"conic"` where the path is the conic of `from` itself, whose own times
+   * Where a craft left to fall from `from` next turns at each of `apsides`, on
+   * the provider's path.
+   * `"conic"` where the path is the conic of `from` itself, whose own figures
    * are then exact.
    */
   async turns(
     from: PathStart,
     apsides: readonly Apsis[],
-  ): Promise<ApsisTimes | "conic"> {
+  ): Promise<ApsisTurns | "conic"> {
     const body = this.system.body(from.body);
     if (!body || !this.integrates) return "conic";
     /* Both apsides are looked for along the same stretches, each asked once. */
@@ -635,16 +667,24 @@ export class FlightPaths {
       asked.set(key, answer);
       return answer;
     };
-    const found: ApsisTimes = {};
+    const found: ApsisTurns = {};
+    const withoutTurn: Record<NoTurn, number | null> = {
+      ended: null,
+      ground: body.radius,
+      left: Number.POSITIVE_INFINITY,
+    };
     for (const apsis of apsides) {
       try {
-        const turn = await turnAlong(ask, from, apsis, body, {
+        const turn = await walkToTurn(ask, from, apsis, body, {
           ground: body.radius,
         });
-        found[apsis] = turn?.t ?? null;
+        found[apsis] =
+          typeof turn === "string"
+            ? { t: null, radius: withoutTurn[turn] }
+            : { t: turn.t, radius: turn.radius };
       } catch (e) {
         if (!(e instanceof PathRefused)) throw e;
-        found[apsis] = null;
+        found[apsis] = { t: null, radius: null };
       }
     }
     if (!this.integrates) return "conic";
