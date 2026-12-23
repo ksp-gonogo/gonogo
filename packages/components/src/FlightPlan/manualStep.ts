@@ -82,6 +82,24 @@ export function markManualDone(
   for (const l of listeners) l();
 }
 
+/** Forgets every mark of this apply of a craft's plan, as when a revert or a load takes the flight back to before the presses. */
+export function forgetManualDone(
+  craftKey: string,
+  planId: string,
+  apply: number,
+): void {
+  const prefix = keyOf(craftKey, planId, apply, "");
+  const kept = Object.entries(read()).filter(([k]) => !k.startsWith(prefix));
+  if (kept.length === Object.keys(read()).length) return;
+  cache = Object.fromEntries(kept);
+  try {
+    globalThis.localStorage?.setItem(KEY, JSON.stringify(cache));
+  } catch {
+    // A refused write forgets the marks for this session.
+  }
+  for (const l of listeners) l();
+}
+
 /** For tests: forget the cached marks so the next read comes from storage. */
 export function resetManualDoneCache(): void {
   cache = undefined;

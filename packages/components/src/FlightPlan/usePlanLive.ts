@@ -45,7 +45,12 @@ import {
   toLatch,
   writeLatch,
 } from "./latchStore";
-import { MANUAL_KIND, markManualDone, useManualDone } from "./manualStep";
+import {
+  forgetManualDone,
+  MANUAL_KIND,
+  markManualDone,
+  useManualDone,
+} from "./manualStep";
 import { useContractObjectives } from "./objectiveChecks";
 import type { FlightPlan } from "./plan";
 import { usePlanStepsFired } from "./planFired";
@@ -301,6 +306,19 @@ export function usePlanLive(
     plan?.steps ?? NO_STEPS,
   );
 
+  /*
+   * The Done presses are kept apart from the latch and were made on the flight
+   * a revert or a load took back, so they go with it. They are read as gone
+   * from the render that sees the rewind, and taken out of the store once it
+   * has committed, since the store tells its readers as it changes.
+   */
+  const marksUndone = useRef(false);
+  const planId = plan?.id ?? "";
+  useEffect(() => {
+    if (!marksUndone.current) return;
+    marksUndone.current = false;
+    forgetManualDone(craftKey, planId, apply);
+  });
   /* A timeline newer than the one the latch was kept under is a revert or a load, and what it recorded no longer happened. The craft on the pad is a revert to launch. */
   const rewound =
     epoch !== undefined && l.epoch !== undefined && epoch > l.epoch;
@@ -308,6 +326,7 @@ export function usePlanLive(
     l = emptyLatch(epoch, apply);
     latch.current.latch = l;
     latch.current.hosts = false;
+    marksUndone.current = true;
   }
   /* A screen showing the main screen's record takes each step's end from it, and judges none itself. */
   const judges = !latch.current.hosts;
@@ -381,7 +400,7 @@ export function usePlanLive(
         continue;
       }
       if (step.kind === MANUAL_KIND) {
-        const pressed = manual.get(step.id);
+        const pressed = marksUndone.current ? undefined : manual.get(step.id);
         if (pressed === undefined) break;
         l.doneAt.set(step.id, value("s", pressed));
         ended(step);

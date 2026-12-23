@@ -194,6 +194,41 @@ describe("a manual step in flight", () => {
   });
 });
 
+describe("a manual step marked done, then a load to before the press", () => {
+  it("asks for Done again on the new timeline, and forgets the press", async () => {
+    savePlan(plan(manual({})));
+    applyHere("v1", "manual-plan");
+    const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
+    const view = renderPlan(fixture);
+    act(() => emitFlight(fixture));
+    await view.findByRole("button", { name: "Done" });
+    fireEvent.click(view.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(view.queryByRole("button", { name: "Done" })).toBeNull(),
+    );
+    expect(localStorage.getItem("gonogo.flightPlans.manualDone")).toContain(
+      "manual-plan",
+    );
+
+    /* The same flight again on the timeline a quickload or a revert starts. */
+    const loaded: typeof fixture = {
+      ...fixture,
+      emit: (topic, payload, meta) =>
+        fixture.emit(topic, payload, { ...meta, timelineEpoch: 1 }),
+    };
+    act(() => emitFlight(loaded));
+
+    expect(await view.findByRole("button", { name: "Done" })).toBeTruthy();
+    expect(localStorage.getItem("gonogo.flightPlans.manualDone")).toBe("{}");
+
+    /* Pressed again, it is done on the new timeline. */
+    fireEvent.click(view.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(view.queryByRole("button", { name: "Done" })).toBeNull(),
+    );
+  });
+});
+
 describe("a manual step's target time", () => {
   it("counts a duration from when the step started, and a game time from lift-off", () => {
     expect(manualDueAt(manual({ duration: value("s", 60) }), 112, 0)).toBe(172);
