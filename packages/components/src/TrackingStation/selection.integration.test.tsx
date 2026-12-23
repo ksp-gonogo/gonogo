@@ -313,7 +313,7 @@ describe("TrackingStation selection: brighten, CommNet path colour, info panel",
       return el as SVGLineElement;
     });
     expect(edge.getAttribute("stroke")).toBe("var(--color-go-mark)");
-    expect(screen.getByText("DIRECT · 1 HOP")).toBeInTheDocument();
+    expect(screen.getByText("DIRECT")).toBeInTheDocument();
   });
 
   it("selects a vessel with no CommNet route without highlighting any edge", async () => {

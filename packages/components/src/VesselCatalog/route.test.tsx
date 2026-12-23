@@ -51,7 +51,7 @@ describe("the Link row's route", () => {
       }),
     );
 
-    expect(await screen.findByText("DIRECT · 1 HOP")).toBeInTheDocument();
+    expect(await screen.findByText("DIRECT")).toBeInTheDocument();
     expect(screen.queryByText(/RELAY/)).toBeNull();
     await expectNoA11yViolations(container);
   });

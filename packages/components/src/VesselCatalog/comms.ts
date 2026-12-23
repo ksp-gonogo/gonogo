@@ -36,11 +36,11 @@ export const COMMS: Record<RouteLink, { label: string; aria: string }> = {
   unknown: { label: NULL_DISPLAY, aria: "Link state unknown" },
 };
 
-/** The Link row's words where it has room for the hop count. */
+/** The Link row's words where it has room for the hop count, which only a relayed route shows. */
 export function routeLabel(v: Pick<FleetVessel, "comms" | "hops">): string {
   const { label } = COMMS[v.comms];
-  if (v.hops == null) return label;
-  return `${label} · ${v.hops} ${v.hops === 1 ? "HOP" : "HOPS"}`;
+  if (v.comms !== "relay" || v.hops == null) return label;
+  return `${label} · ${v.hops} HOPS`;
 }
 
 function rollupVerdict(
