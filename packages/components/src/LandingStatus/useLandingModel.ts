@@ -185,7 +185,15 @@ export function useLandingModel(): LandingModel {
   // A situation does not decay the way a velocity does, so `describe` is the right read.
   const identity = describe(identityReading);
   const bodyName = useBodyName(identity?.parentBodyIndex);
-  const flight = describeReckonable(flightReading);
+  /* A run is flown from an older reading, and one that has a plane fall where its wings hold it up is seconds and tens of m/s out, so a current observation is never replaced by the run's figure for the same instant. */
+  const flight =
+    flightReading.state === "observed" &&
+    !(
+      flightReading.reckoning.status === "available" &&
+      flightReading.reckoning.beyondReceived
+    )
+      ? flightReading.value
+      : describeReckonable(flightReading);
   const surface = describe(surfaceReading);
   const propulsion = describe(propulsionReading);
   // The conic moves the phase only, so this overlays like `vessel.flight`.
