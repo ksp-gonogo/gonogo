@@ -1111,11 +1111,12 @@ class PlanRun implements PilotRun, HearsTouchdown {
       const accel = s.availableThrust / Math.max(s.mass, 1e-9);
       const span = accel > 0 ? length(burn.vector) / accel : 0;
       /* A burn whose planner states when it lights lights then; a constant-thrust burn at its own time; a node's is centred on it. */
-      burn.start =
+      const stated =
         qty(burn.step, BURN_STEP, "ignition", "s") ??
-        (num(burn.step, BURN_STEP, "constant") === 1
-          ? burn.at
-          : burn.at - span / 2);
+        (num(burn.step, BURN_STEP, "constant") === 1 ? burn.at : undefined);
+      /* A node's burn has no length until the engine that flies it is lit, so it is timed once the stage that lights one has fired. */
+      if (stated === undefined && this.engineToLight(s)) return true;
+      burn.start = stated ?? burn.at - span / 2;
     }
     return true;
   }
@@ -1202,8 +1203,10 @@ class PlanRun implements PilotRun, HearsTouchdown {
       total < FLOWN_SHARE * planned
     )
       return done();
+    const start = burn.start;
+    if (start === undefined)
+      return { throttle: 0, attitude, stage: this.spentStage(s) };
     const accel = s.availableThrust / Math.max(s.mass, 1e-9);
-    const start = burn.start ?? burn.at;
     if (!burn.lit && s.t < start)
       return { throttle: 0, attitude, holdFor: start - s.t };
     if (!burn.lit) {
@@ -1535,6 +1538,7 @@ class PlanRun implements PilotRun, HearsTouchdown {
         : Number.POSITIVE_INFINITY;
     if (
       !this.circularising &&
+      !this.engineToLight(s) &&
       s.altitude > depth &&
       s.timeToApoapsis !== undefined &&
       s.timeToApoapsis <= burnTime / 2
