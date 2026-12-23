@@ -7,6 +7,7 @@ import {
 } from "@ksp-gonogo/components";
 import { getComponent } from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
+import { gridFloor } from "@ksp-gonogo/ui-kit";
 import type { Layout } from "react-grid-layout";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardItem } from "../components/Dashboard";
@@ -14,6 +15,7 @@ import { applyMinSizes } from "../components/Dashboard/layoutNormalization";
 import {
   DEFAULT_TEMPLATES,
   FLIGHT_TEMPLATE,
+  PLANNING_TEMPLATE,
   snapshotOf,
 } from "./layoutTemplates";
 import { MissionProfilesService } from "./MissionProfilesService";
@@ -381,6 +383,34 @@ describe("ProfileDashboard new layouts", () => {
 
     expect(first).toHaveLength(2);
     expect(new Set([...first, ...second]).size).toBe(4);
+  });
+
+  it("never places a starter widget smaller than the dashboard lets it be resized to", () => {
+    const tooSmall: string[] = [];
+    for (const template of DEFAULT_TEMPLATES) {
+      const { items, layout } = snapshotOf(template);
+      for (const { i, componentId } of items) {
+        const def = getComponent(componentId);
+        const floor = def && gridFloor(def);
+        const placed = layout.find((l) => l.i === i);
+        if (!floor || !placed) continue;
+        if (!(placed.w >= floor.w && placed.h >= floor.h)) {
+          tooSmall.push(
+            `${template.name}: ${componentId} ${placed.w}x${placed.h} < ${floor.w}x${floor.h}`,
+          );
+        }
+      }
+    }
+    expect(tooSmall).toEqual([]);
+  });
+
+  it("gives Flight Plan its own default width in the Planning layout", () => {
+    const { items, layout } = snapshotOf(PLANNING_TEMPLATE);
+    const plan = items.find((it) => it.componentId === "flight-plan");
+
+    expect(layout.find((l) => l.i === plan?.i)?.w).toBe(
+      getComponent("flight-plan")?.defaultSize?.w,
+    );
   });
 
   it("places every starter widget on a registered component with unique ids and no overflow or overlap once minimum sizes apply", () => {
