@@ -3,11 +3,12 @@ import { LocalStorageStore } from "@ksp-gonogo/data";
 import { getActiveTelemetryClient } from "@ksp-gonogo/sitrep-client";
 import type { ClientMessage } from "@ksp-gonogo/sitrep-sdk";
 import { makeMeta, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
-import { render } from "@ksp-gonogo/test-utils";
+import { render, waitFor } from "@ksp-gonogo/test-utils";
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { ScetAlarmBridge } from "../alarms/ScetAlarmBridge";
 import type { Alarm } from "../alarms/types";
+import { peerHostService } from "../peer/PeerHostService";
 import { SitrepTelemetryProvider } from "../telemetry/SitrepTelemetryProvider";
 import { buildGonogoHost } from "../uplinks/host";
 import {
@@ -254,6 +255,48 @@ describe("the callers that mean the host's client", () => {
       CENTRE_B,
     ]);
     expect(jobsTransport.vantagesSet()).toEqual([]);
+    await act(async () => {});
+  });
+
+  it("leave a command at home once the mod has refused the centre the picker chose, and from the centre again when it returns", async () => {
+    const { display, jobs, jobsTransport, displayTransport } =
+      await mountHostingScreen();
+    const stage = () =>
+      act(() =>
+        buildGonogoHost()
+          .getActiveTelemetryClient()
+          ?.dispatch("vessel.control.stage", {}),
+      );
+    act(() => display.setVantage(CENTRE_B));
+    act(() =>
+      displayTransport.emitRaw({
+        type: "error",
+        code: "unknownVantage",
+        message: `'${CENTRE_B}' is not an active command centre`,
+      }),
+    );
+
+    stage();
+    expect(jobs.plainStationVantage()).toBe("");
+    expect(jobs.alarmVantage()).toBe("");
+    expect(peerHostService.getCommandCentre()).toBeNull();
+
+    act(() =>
+      displayTransport.emitRaw({
+        type: "stream-data",
+        topic: "commandCentre.roster",
+        payload: [{ id: CENTRE_B, displayName: "Outpost B", active: true }],
+        meta: makeMeta({}),
+      }),
+    );
+    await waitFor(() => expect(jobs.plainStationVantage()).toBe(CENTRE_B));
+    expect(peerHostService.getCommandCentre()).toBe(CENTRE_B);
+    stage();
+
+    expect(jobsTransport.sentCommands.map((c) => c.vantage)).toEqual([
+      "",
+      CENTRE_B,
+    ]);
     await act(async () => {});
   });
 

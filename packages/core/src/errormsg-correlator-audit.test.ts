@@ -35,8 +35,8 @@ const SCAN_ROOTS = ["mod"];
 const CONNECTION_LEVEL: Record<string, string> = {
   "RefuseInboundBinaryFrame/binaryFrameNotAccepted":
     "A binary frame sent UP the socket is refused before anything reads a request id out of it: there is none, the lane byte is the whole frame header. The fault is about the connection, not about any one command.",
-  "HandleSetVantage/unknownVantage":
-    "`SetVantage` carries no RequestId (Sitrep.Contract/Envelope.cs): it is a connection-wide directive, not a request. Its refusal is correspondingly connection-wide.",
+  "SendUnknownVantage/unknownVantage":
+    "Answers a `SetVantage`, which carries no RequestId (Sitrep.Contract/Envelope.cs): it is a connection-wide directive, not a request. Also sent unasked when the centre a connection stands at stops existing. Both are correspondingly connection-wide.",
 };
 
 /**

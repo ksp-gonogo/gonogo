@@ -36,6 +36,10 @@ import {
   subscribeSitrepHostConfig,
   subscribeSitrepReconnectNonce,
 } from "../telemetry/sitrepRuntime";
+import {
+  useVantageRefused,
+  withoutRefusedCentre,
+} from "../telemetry/vantageRefused";
 import { HostUplinksAnnouncer } from "../uplinks/HostUplinksAnnouncer";
 import { HostJobs, registerHostJobs } from "./HostJobs";
 import { LiveRunRelay } from "./LiveRunRelay";
@@ -304,11 +308,14 @@ export function PlainStationFeed({
   const jobs = useContext(HostingContext)?.jobs;
   const client = useTelemetryClientOptional();
   const servesPlainStations = ownsMesh && seat === "main";
+  const refused = useVantageRefused();
 
   useEffect(() => {
     if (!jobs || !client || !servesPlainStations) return;
-    return jobs.attachPlainStationSession(client);
-  }, [jobs, client, servesPlainStations]);
+    return jobs.attachPlainStationSession(
+      refused ? withoutRefusedCentre(client) : client,
+    );
+  }, [jobs, client, servesPlainStations, refused]);
 
   /*
    * A station's command is dispatched on the jobs connection, so its answer

@@ -82,6 +82,7 @@ namespace Sitrep.Host.CommandCentres
             }
 
             var keptBy = new Dictionary<string, string>(StringComparer.Ordinal);
+            var inactive = new List<string>();
             var result = new List<ICommandCentre>();
             List<CommandCentreIdCollision>? collisions = null;
             foreach (var source in _sources)
@@ -90,6 +91,7 @@ namespace Sitrep.Host.CommandCentres
                 {
                     if (!centre.IsActiveNow())
                     {
+                        inactive.Add(centre.Id);
                         continue;
                     }
 
@@ -105,6 +107,7 @@ namespace Sitrep.Host.CommandCentres
                 }
             }
 
+            _inactiveIds = inactive;
             _collisions = collisions ?? NoCollisions;
             if (collisions != null)
             {
@@ -205,6 +208,31 @@ namespace Sitrep.Host.CommandCentres
             return seats.Count == 0 ? null : seats[0].Id;
         }
 
+        /// <summary>
+        /// The id of every centre, seat and listener the sources name now, whether or not
+        /// it is active. An id missing here names a place that does not exist, where one
+        /// missing from <see cref="EnumerateActive"/> may only be out of action.
+        /// </summary>
+        internal HashSet<string> ListedIds()
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var centre in EnumerateActive())
+            {
+                ids.Add(centre.Id);
+            }
+            foreach (var seat in ReadSeats())
+            {
+                ids.Add(seat.Id);
+            }
+            foreach (var listener in EnumerateListeners())
+            {
+                ids.Add(listener.Id);
+            }
+            ids.UnionWith(_inactiveIds);
+            ids.UnionWith(_inactiveSeatIds);
+            return ids;
+        }
+
         private IReadOnlyList<ICommandCentre> ReadSeats()
         {
             var held = _rawSeatPassResult;
@@ -214,17 +242,24 @@ namespace Sitrep.Host.CommandCentres
             }
 
             var seen = new HashSet<string>(StringComparer.Ordinal);
+            var inactive = new List<string>();
             var result = new List<ICommandCentre>();
             foreach (var source in _seatSources)
             {
                 foreach (var seat in source.Enumerate())
                 {
-                    if (seat.IsActiveNow() && seen.Add(seat.Id))
+                    if (!seat.IsActiveNow())
+                    {
+                        inactive.Add(seat.Id);
+                        continue;
+                    }
+                    if (seen.Add(seat.Id))
                     {
                         result.Add(seat);
                     }
                 }
             }
+            _inactiveSeatIds = inactive;
 
             if (_passOpen)
             {
@@ -234,6 +269,9 @@ namespace Sitrep.Host.CommandCentres
             return result;
         }
 
+        /// <summary>What the last walk of the centre sources and of the seat sources passed over as not active.</summary>
+        private volatile IReadOnlyList<string> _inactiveIds = new string[0];
+        private volatile IReadOnlyList<string> _inactiveSeatIds = new string[0];
         private volatile IReadOnlyList<ICommandCentre>? _passResult;
         private volatile IReadOnlyList<ICommandCentre>? _seatPassResult;
         private volatile IReadOnlyList<ICommandCentre>? _rawSeatPassResult;

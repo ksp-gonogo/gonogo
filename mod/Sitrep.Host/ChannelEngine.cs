@@ -4713,10 +4713,16 @@ namespace Sitrep.Host
                     continue;
                 }
 
-                foreach (var topic in session.Unsubscribers.Keys.ToArray())
-                {
-                    Resubscribe(session, topic);
-                }
+                ResubscribeAll(session);
+            }
+        }
+
+        /// <summary>Courier-thread-only: re-subscribe every topic of one connection, so each is read from the vantage it stands at now.</summary>
+        private void ResubscribeAll(ClientSession session)
+        {
+            foreach (var topic in session.Unsubscribers.Keys.ToArray())
+            {
+                Resubscribe(session, topic);
             }
         }
 
@@ -4795,12 +4801,7 @@ namespace Sitrep.Host
 
             if (!IsSelectableVantage(sv.CentreId))
             {
-                var error = new ErrorMsg
-                {
-                    Code = FaultCode.UnknownVantage,
-                    Message = $"'{sv.CentreId}' is not an active command centre",
-                };
-                session.Outbox.PublishReliable(Encoding.UTF8.GetBytes(EnvelopeCodec.WriteErrorMsg(error)));
+                SendUnknownVantage(session, sv.CentreId);
                 return;
             }
 
@@ -9291,6 +9292,7 @@ namespace Sitrep.Host
         private TickJob CaptureTickInPass(double ut, KspSnapshot? snapshot, ManualResetEventSlim? done, CaptureTiming timing, long started, long mark)
         {
             CaptureCommandCentresOnMain();
+            var listedCentreIds = CaptureListedCentresOnMain();
             timing.CommandCentres = Lap(ref mark);
             var captures = RunCaptures(snapshot, ref timing);
             timing.Sources = Lap(ref mark);
@@ -9321,6 +9323,7 @@ namespace Sitrep.Host
             {
                 Save = _saveOnMain,
                 GameLoading = _gameLoading,
+                ListedCentreIds = listedCentreIds,
                 CaptureStopwatchTicks = mark - started,
                 CaptureTiming = timing,
             };
@@ -12420,7 +12423,7 @@ namespace Sitrep.Host
             // above run before it is known. See RefreshLedgerDelays.
             RefreshLedgerDelays();
             RememberUplinkDelays(tick.Ut);
-            _courier.ReissueWhereRoutesReturned();
+            _courier.ReissueWhereRoutesReturned(tick.Ut);
             RepointKeyRoutedStreams();
             AdvanceLensDelivery(tick.Ut);
             ReleaseReadingsNowTimed(tick.Ut);
@@ -12664,6 +12667,7 @@ namespace Sitrep.Host
         {
             // After the clock moves, so a screen re-pointed at a craft's lane is handed it at this tick's instant, as every other delivery of the tick is.
             RepointLaneViews();
+            ReleaseSessionsAtGoneCentres(tick);
             TrimLanes(tick.Ut);
             TrimUnwatched(tick.Ut);
             timing.End(ref timing.Deliveries);
@@ -15069,6 +15073,9 @@ namespace Sitrep.Host
 
             /// <summary>Whether the game said it was loading a scene when this tick was captured, so its snapshot is of a world still being built.</summary>
             public bool GameLoading;
+
+            /// <summary>Every place the game listed when this tick was captured, active or not, or null when that could not be known.</summary>
+            public HashSet<string>? ListedCentreIds;
 
             /// <summary>Real time the main-thread captures above took, in stopwatch ticks.</summary>
             public long CaptureStopwatchTicks;

@@ -2109,7 +2109,12 @@ namespace Sitrep.Core
         /// <see cref="ReissueUnheard"/>). Run once per tick after the delay ledger is
         /// written, so every vantage and node is covered, not only one.
         /// </summary>
-        public void ReissueWhereRoutesReturned()
+        /// <param name="tickUt">
+        /// The time of the tick making the call. The clock can stand ahead of it, and what
+        /// that tick then records was still missed, so a route found gone counts as gone
+        /// from the earlier of the two.
+        /// </param>
+        public void ReissueWhereRoutesReturned(double tickUt = double.PositiveInfinity)
         {
             _routeSeen.Clear();
             _routeReturned.Clear();
@@ -2128,7 +2133,7 @@ namespace Sitrep.Core
                         {
                             if (!_routeless.ContainsKey(pair))
                             {
-                                _routeless[pair] = _clock.Now();
+                                _routeless[pair] = Math.Min(_clock.Now(), tickUt);
                             }
                             continue;
                         }

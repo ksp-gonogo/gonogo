@@ -7,6 +7,25 @@ namespace Sitrep.Host.Tests.CommandCentres
 {
     public class CommandCentreRegistryTests
     {
+        /// <summary>An inactive place still exists, so it is listed by id though no enumeration returns it.</summary>
+        [Fact]
+        public void ListedIds_NamesEveryPlace_ActiveOrNot()
+        {
+            var reg = new CommandCentreRegistry();
+            reg.RegisterSource(new FakeCommandCentreSource(
+                "centres",
+                new FakeCommandCentre("ground:a", CommandCentreKind.GroundStation, active: true),
+                new FakeCommandCentre("ground:shut", CommandCentreKind.GroundStation, active: false)));
+            reg.RegisterSeatSource(new FakeCommandCentreSource(
+                "seats", new FakeCommandCentre("vessel:seat", CommandCentreKind.CrewedVessel, active: false)));
+            reg.RegisterListenerSource(new FakeCommandCentreSource(
+                "listeners", new FakeCommandCentre("vessel:pod", CommandCentreKind.CrewedVessel, active: false)));
+
+            Assert.Equal(
+                new[] { "ground:a", "ground:shut", "vessel:pod", "vessel:seat" },
+                reg.ListedIds().OrderBy(id => id, System.StringComparer.Ordinal).ToArray());
+        }
+
         [Fact]
         public void EnumerateActive_FlattensSources_FiltersInactive_DedupesById()
         {
