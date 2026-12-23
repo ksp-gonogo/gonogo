@@ -2076,7 +2076,11 @@ export class TimelineStore {
    * which means "genuinely nothing landed in the window yet" and may fill
    * in on a later read as more samples arrive.
    *
-   * For a literal raw topic, returns its `ClientTimeline.range` verbatim.
+   * For a literal raw topic, returns the points of its `ClientTimeline.range`.
+   * A topic that follows the active craft gives only the active craft's own
+   * readings, and those that name no craft, as `sample()` does. A store that
+   * holds a whole recorded flight gives every craft's.
+   *
    * For a raw record field-subtopic, reads the parent raw topic's range and
    * extracts `fieldPath` from each point's payload: skipping (never
    * fabricating a value for) a tombstoned parent point or one whose payload
@@ -2100,7 +2104,7 @@ export class TimelineStore {
     if (!rawField) {
       const timeline = this.timelineFor<Payload>(topic);
       if (timeline.epoch < epoch && !timeline.bridging) return [];
-      return timeline.range(fromUt, toUt);
+      return this.activeCraftsOwnIn(topic, timeline, fromUt, toUt);
     }
 
     const parentTimeline = this.timelineFor<Record<string, unknown>>(
@@ -2109,7 +2113,12 @@ export class TimelineStore {
     if (parentTimeline.epoch < epoch && !parentTimeline.bridging) return [];
 
     const out: TimelinePoint<Payload>[] = [];
-    for (const point of parentTimeline.range(fromUt, toUt)) {
+    for (const point of this.activeCraftsOwnIn(
+      rawField.rawTopic,
+      parentTimeline,
+      fromUt,
+      toUt,
+    )) {
       if (point.payload === null) continue; // tombstone, nothing to extract
       let cursor: unknown = point.payload;
       let resolved = true;
@@ -3009,6 +3018,39 @@ export class TimelineStore {
     return timeline.lastMatchingAt(
       ut,
       (candidate) => craftOfPoint(candidate) === active,
+    );
+  }
+
+  /**
+   * The points an active-vessel topic holds in `[fromUt, toUt]` that are the
+   * active craft's own, by the rule `activeCraftsOwnAt` reads one point by. A
+   * point that names no craft stays. After a switch the mod sends the new
+   * craft's past readings at the times they were taken, so they lie among those
+   * of the craft flown at the time.
+   */
+  private activeCraftsOwnIn<Payload>(
+    topic: string,
+    timeline: ClientTimeline<Payload>,
+    fromUt: number,
+    toUt: number,
+  ): TimelinePoint<Payload>[] {
+    const points = timeline.range(fromUt, toUt);
+    if (this.holdsWholeFlight() || !this.followsActiveCraft(topic)) {
+      return points;
+    }
+    const active = this.activeCraftSourceAt(this.currentToken);
+    if (active === undefined) return points;
+    return points.filter((point) => {
+      const subject = craftOfPoint(point);
+      return subject === undefined || subject === active;
+    });
+  }
+
+  /** Whether this store is filled with a flight from end to end, which may have changed craft, so no one craft is the active one for all of it. */
+  private holdsWholeFlight(): boolean {
+    return (
+      this.options.mode !== undefined ||
+      this.options.timelineOptions?.maxPoints === Number.POSITIVE_INFINITY
     );
   }
 

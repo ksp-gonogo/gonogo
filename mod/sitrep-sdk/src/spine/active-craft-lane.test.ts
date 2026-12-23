@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Meta, Quality, Staleness } from "../__generated__/contract";
+import { DYNAMIC_WHOLE_TOPIC_PREFIXES } from "../runtime-topic-registry";
 import { TimelineStore } from "./timeline-store";
 import { ViewClock } from "./view-clock";
 
@@ -329,5 +330,95 @@ describe("a station's store when the switch arrives between two frames", () => {
       store.beginFrame(),
     )?.payload;
     expect(shown?.altitudeAsl).toBe(560);
+  });
+});
+
+describe("a window of readings", () => {
+  function windowed() {
+    const store = new TimelineStore(
+      new ViewClock({
+        nowWall: () => 0,
+        warpRate: () => 1,
+        delaySeconds: () => 0,
+      }),
+      { dynamicWholeTopicPrefixes: DYNAMIC_WHOLE_TOPIC_PREFIXES },
+    );
+    const put = (
+      topic: string,
+      payload: Record<string, unknown>,
+      validAt: number,
+      epoch = 0,
+    ) => {
+      store.ingest(topic, {
+        validAt,
+        payload,
+        meta: { ...meta(validAt, validAt), timelineEpoch: epoch },
+        epoch,
+      });
+      store.beginFrame();
+    };
+    return {
+      put,
+      activate: (vesselId: string, validAt: number, epoch = 0) =>
+        put("ksp.activeVessel", { vesselId, name: vesselId }, validAt, epoch),
+      reading: (topic: string, craft: string, validAt: number, epoch = 0) =>
+        put(
+          topic,
+          { altitudeAsl: validAt, meta: { source: `vessel:${craft}` } },
+          validAt,
+          epoch,
+        ),
+      uts: (topic: string) =>
+        store.sampleRange(topic, -Infinity, Infinity)?.map((p) => p.validAt),
+    };
+  }
+
+  it("holds the active craft's own, for the record and for a field of it", () => {
+    const { activate, reading, uts } = windowed();
+    activate("a", 0);
+    reading("vessel.flight", "a", 10);
+    reading("vessel.flight", "a", 30);
+    activate("b", 40);
+    reading("vessel.flight", "b", 20);
+    reading("vessel.flight", "b", 41);
+
+    expect(uts("vessel.flight")).toEqual([20, 41]);
+    expect(uts("vessel.flight.altitudeAsl")).toEqual([20, 41]);
+  });
+
+  it("holds every reading of a topic about a named craft, whichever craft is active", () => {
+    const { activate, reading, uts } = windowed();
+    activate("a", 0);
+    reading("trackingStation.vessel.b.link", "b", 10);
+    reading("trackingStation.vessel.a.link", "a", 10);
+    reading("trackingStation.vessel.b.link", "b", 20);
+
+    expect(uts("trackingStation.vessel.b.link")).toEqual([10, 20]);
+    expect(uts("trackingStation.vessel.a.link")).toEqual([10]);
+  });
+
+  it("holds readings that name no craft", () => {
+    const { activate, put, uts } = windowed();
+    activate("a", 0);
+    put("vessel.flight", { altitudeAsl: 1 }, 10);
+
+    expect(uts("vessel.flight")).toEqual([10]);
+  });
+
+  it.each([
+    ["a revert to launch", 5],
+    ["a quickload", 25],
+  ])("holds none of the same craft's readings from before %s", (_, backTo) => {
+    const { activate, reading, uts } = windowed();
+    activate("a", 0);
+    for (const ut of [10, 20, 30]) reading("vessel.flight", "a", ut);
+
+    activate("a", backTo, 1);
+    expect(uts("vessel.flight")).toEqual([]);
+
+    reading("vessel.flight", "a", backTo + 1, 1);
+    // One still queued from the timeline left behind.
+    reading("vessel.flight", "a", 31, 0);
+    expect(uts("vessel.flight")).toEqual([backTo + 1]);
   });
 });

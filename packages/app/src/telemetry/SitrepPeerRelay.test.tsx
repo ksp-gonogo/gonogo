@@ -355,6 +355,43 @@ describe("SitrepPeerRelay", () => {
     view.unmount();
   });
 
+  it("answers a station's history request with every craft's readings, for when the active craft changes", async () => {
+    const peerHost = makeFakeHost();
+    const { transport, view } = renderRelay(peerHost);
+
+    act(() => peerHost.connectPeer("station-a"));
+    act(() => {
+      peerHost.claim("vessel.flight");
+      peerHost.claim("ksp.activeVessel");
+    });
+    await waitFor(() =>
+      expect(transport.isSubscribed("vessel.flight")).toBe(true),
+    );
+    act(() => {
+      for (const [vesselId, validAt] of [
+        ["a", 1],
+        ["b", 10],
+      ] as const) {
+        transport.emit(
+          "ksp.activeVessel",
+          { vesselId, name: vesselId },
+          { validAt },
+        );
+        transport.emit(
+          "vessel.flight",
+          { altitudeAsl: validAt, meta: { source: `vessel:${vesselId}` } },
+          { validAt },
+        );
+      }
+    });
+
+    expect(
+      peerHost.history("vessel.flight", 0, 20).map((f) => f.meta.validAt),
+    ).toEqual([1, 10]);
+
+    view.unmount();
+  });
+
   it("keeps nothing in a topic's replay run from before a quickload", async () => {
     const peerHost = makeFakeHost();
     const { transport, view } = renderRelay(peerHost);

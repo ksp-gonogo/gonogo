@@ -122,6 +122,53 @@ describe("the flown trail on a map mounted after the craft took off", () => {
     expect(lons.at(-1)).toBe(-70 + FLOWN);
   });
 
+  it("starts at the switch to the craft, whatever earlier readings of it are held", () => {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(<fixture.Provider>{null}</fixture.Provider>);
+    for (const topic of [
+      "vessel.flight",
+      "vessel.identity",
+      "ksp.activeVessel",
+      "trackingStation.bodies",
+    ]) {
+      fixture.client.subscribe(topic, () => {});
+    }
+    act(() => {
+      emitAt(fixture, KERBIN);
+      const legs = [
+        ["a", 1],
+        ["b", 11],
+        ["a", 21],
+      ] as const;
+      for (const [vesselId, from] of legs) {
+        const at = (ut: number) => ({ validAt: ut, deliveredAt: ut * 1000 });
+        const meta = { source: `vessel:${vesselId}` };
+        fixture.emit(
+          "ksp.activeVessel",
+          { vesselId, name: vesselId },
+          at(from),
+        );
+        fixture.emit(
+          "vessel.identity",
+          { vesselId, name: vesselId, parentBodyIndex: KERBIN.index, meta },
+          at(from),
+        );
+        for (let i = from; i < from + 10; i++) {
+          fixture.emit("vessel.flight", { ...flightPayload(i), meta }, at(i));
+        }
+      }
+      fixture.scrubTo(30);
+    });
+
+    const { result } = renderHook(() => useWidgetTrail(2000), {
+      wrapper: fixture.Provider,
+    });
+
+    const lons = result.current.trajectoryRef.current.map((p) => p.lon);
+    expect(lons.at(0)).toBe(-70 + 21);
+    expect(lons.at(-1)).toBe(-70 + 30);
+  });
+
   it("extends the trail with the older positions a station's history source answers", async () => {
     const main = flownFor(FLOWN);
     const station = flownFor(FLOWN, KERBIN, 31);

@@ -349,7 +349,12 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
       sampleKind: (topic) => store?.tagsOf(topic).kind,
       command: client,
       history: (topic, fromUt, toUt) => {
-        const points = store?.sampleRange<unknown>(topic, fromUt, toUt) ?? [];
+        /*
+         * Every craft's readings, not only the active one's: a station asks for
+         * a span once, and has to have them when the active craft changes.
+         */
+        const points =
+          store?.getTimeline<unknown>(topic).range(fromUt, toUt) ?? [];
         const frames = points.slice(-HISTORY_FRAMES_PER_REQUEST).map(
           (point): StreamData<unknown> => ({
             type: "stream-data",

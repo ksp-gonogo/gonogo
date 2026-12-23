@@ -10,12 +10,11 @@ export const TRAIL_BACKFILL_SECONDS = 600;
 
 /** The UT the current craft's current stretch over its current body began, or -Infinity when the held identities never changed. */
 function currentTrackStart(store: TimelineStore, viewUt: number): number {
-  const identities = store.sampleRange<Identity>(
-    "vessel.identity",
-    Number.NEGATIVE_INFINITY,
-    viewUt,
-  );
-  if (!identities || identities.length === 0) return Number.NEGATIVE_INFINITY;
+  // Every craft's identities, since a switch shows only as another craft's among them.
+  const identities = store
+    .getTimeline<Identity>("vessel.identity")
+    .range(Number.NEGATIVE_INFINITY, viewUt);
+  if (identities.length === 0) return Number.NEGATIVE_INFINITY;
   const key = (p: { payload: Identity | null }) =>
     `${p.payload?.vesselId}|${p.payload?.parentBodyIndex}`;
   const now = key(identities[identities.length - 1]);

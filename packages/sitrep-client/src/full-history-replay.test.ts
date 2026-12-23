@@ -261,6 +261,30 @@ describe("buildFullHistoryAsync", () => {
   });
 });
 
+describe("a recording of a flight that changed craft", () => {
+  it("keeps every craft's readings, not only those of the craft active at the end", () => {
+    const flight = (craft: string, altitudeAsl: number, ut: number) =>
+      frame(
+        "vessel.flight",
+        { altitudeAsl, meta: { source: `vessel:${craft}` } },
+        ut,
+      );
+    const store = buildFullHistoryStore({
+      subscribedTopics: ["ksp.activeVessel", "vessel.flight"],
+      frames: [
+        frame("ksp.activeVessel", { vesselId: "a", name: "A" }, 0),
+        flight("a", 100, 1),
+        frame("ksp.activeVessel", { vesselId: "b", name: "B" }, 10),
+        flight("b", 200, 11),
+      ],
+    });
+
+    expect(
+      store.sampleRange("vessel.flight", 0, 20)?.map((p) => p.validAt),
+    ).toEqual([1, 11]);
+  });
+});
+
 describe("InstantClock", () => {
   it("defers scheduled callbacks until drain(), firing them in scheduling order", () => {
     const clock = new InstantClock();
