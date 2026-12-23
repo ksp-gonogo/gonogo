@@ -1,7 +1,11 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { renderHook } from "@ksp-gonogo/sitrep-sdk/testing";
 import { describe, expect, it } from "vitest";
-import { figureAfterEdit, withFlownCosts } from "./flownCost";
+import {
+  figureAfterEdit,
+  withFlownCosts,
+  withFlownCostsInFlight,
+} from "./flownCost";
 import type { PlanStep } from "./plan";
 import { resetPlanStoreCache, savePlan, useFlightPlans } from "./planStore";
 import type { PredictedStep } from "./scoring";
@@ -136,5 +140,93 @@ describe("a stored plan", () => {
 
   it("keeps a figure typed on a step by hand", () => {
     expect(read(manual)).toEqual([40]);
+  });
+});
+
+describe("withFlownCostsInFlight", () => {
+  const transfer: PlanStep = {
+    id: "mun",
+    kind: "transfer",
+    inputs: { to: "Mun" },
+  };
+  const held = (step: PlanStep, dv: number): PlanStep => ({
+    ...step,
+    needsDv: value("m/s", dv),
+    flown: true,
+  });
+  const measured = new Map([
+    ["orbit", runs(3, 700)],
+    ["mun", runs(3, 850)],
+  ]);
+
+  it("gives a step not yet begun what the runs used on it", () => {
+    const next = withFlownCostsInFlight(
+      [held(launch, 900), held(orbit, 2_300), transfer],
+      measured,
+      { from: 1 },
+    );
+    expect(figures(next)).toEqual([900, 2_300, 850]);
+  });
+
+  it("leaves the figure of the step being flown, which the runs measure only the rest of", () => {
+    expect(
+      withFlownCostsInFlight(
+        [held(launch, 900), held(orbit, 2_300)],
+        measured,
+        { from: 1, spent: value("m/s", 2_500) },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("gives the step being flown what is left to use where the pad's Δv is not known", () => {
+    const next = withFlownCostsInFlight([transfer], measured, { from: 0 });
+    expect(figures(next)).toEqual([850]);
+  });
+
+  it("counts on the step being flown the Δv already spent beyond the steps before it", () => {
+    const next = withFlownCostsInFlight(
+      [held(launch, 900), held(orbit, 2_300), transfer],
+      measured,
+      { from: 2, spent: value("m/s", 3_300) },
+    );
+    expect(figures(next)).toEqual([900, 2_300, 950]);
+  });
+
+  it("counts nothing extra where the steps before it took less than their figures", () => {
+    const next = withFlownCostsInFlight(
+      [held(launch, 900), held(orbit, 2_300), transfer],
+      measured,
+      { from: 2, spent: value("m/s", 3_000) },
+    );
+    expect(figures(next)).toEqual([900, 2_300, 850]);
+  });
+
+  it("keeps the figure of a step no run got to", () => {
+    expect(
+      withFlownCostsInFlight(
+        [held(orbit, 2_300), held(transfer, 850)],
+        new Map([["mun", runs(0)]]),
+        { from: 0 },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("leaves a step flown as burns of its own, whose runs are of its last burn alone", () => {
+    expect(
+      withFlownCostsInFlight([orbit], measured, {
+        from: 0,
+        burns: new Set(["orbit"]),
+      }),
+    ).toBeUndefined();
+  });
+
+  it("leaves a transfer already part flown, whose spent Δv is counted on the step", () => {
+    expect(
+      withFlownCostsInFlight(
+        [{ ...transfer, inputs: { to: "Mun", dvFlown: value("m/s", 200) } }],
+        measured,
+        { from: 0 },
+      ),
+    ).toBeUndefined();
   });
 });

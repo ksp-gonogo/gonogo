@@ -82,6 +82,10 @@ export function usePlanLive(
   progress: PlanProgress;
   /** When each step the craft itself has done finished, as kept for this craft and plan: empty in the editor and for a preview. */
   latched: ReadonlyMap<string, Value<"s">>;
+  /** Whether the craft itself stands on the pad, whatever moment of a predicted flight is on screen. */
+  onPad: boolean;
+  /** The Δv the craft itself has spent since lift-off. `undefined` where its Δv on the pad or now is not known. */
+  spent: Value<"m/s"> | undefined;
   /** Marks a manual step of the plan done at the mission time now. */
   markDone: (stepId: string) => void;
 } {
@@ -163,6 +167,9 @@ export function usePlanLive(
   const gameIdentity =
     useGameValue<NonNullable<typeof identity>>("vessel.identity");
   const gameOrbit = useGameValue<NonNullable<typeof orbit>>("vessel.orbit");
+  const gameDv = useGameValue<{ totalDvVac?: Value<"m/s"> | null }>(
+    "dv.summary",
+  )?.totalDvVac;
   const gameBody = useBodyName(gameIdentity?.parentBodyIndex) ?? undefined;
   const scene = useGameContext().scene;
   const inPlanning = overlay?.mode === "planning";
@@ -407,6 +414,15 @@ export function usePlanLive(
     }
   }
 
+  const dvNow = inPlanning ? (gameDv ?? undefined) : live.dvVacuum;
+  const craft = {
+    onPad: flownIdentity?.situation === Situation.PreLaunch,
+    spent:
+      kept && l.vacuumDvAtLaunch !== undefined && dvNow !== undefined
+        ? l.vacuumDvAtLaunch.minus(dvNow).max(0)
+        : undefined,
+  };
+
   const saved = useRef<string | undefined>(undefined);
   const stamp = JSON.stringify([
     key,
@@ -450,6 +466,7 @@ export function usePlanLive(
     live.firedAt = read.firedAt;
     return {
       live,
+      ...craft,
       markDone,
       latched: kept ? l.doneAt : NO_DONE,
       progress: {
@@ -458,13 +475,17 @@ export function usePlanLive(
         fromPad: true,
         notKnown: read.notKnown,
         notFlown: read.notKnown,
-        vacuumDvAtLaunch: padDv(overlay.store, zeroUt),
+        /* A prediction begun in flight has no moment on the pad of its own. */
+        vacuumDvAtLaunch:
+          padDv(overlay.store, zeroUt) ??
+          (kept ? l.vacuumDvAtLaunch : undefined),
       },
     };
   }
 
   return {
     live,
+    ...craft,
     markDone,
     latched: kept ? l.doneAt : NO_DONE,
     progress: {

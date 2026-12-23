@@ -22,9 +22,15 @@ import { flightWire } from "../../../core/src/planning/flightFixture";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import "../FlightPlan";
 import { FlightPlanComponent } from "./index";
-import type { FlightPlan } from "./plan";
-import { resetPlanStoreCache, savePlan } from "./planStore";
-import { applyHere, loadSave } from "./saveScene";
+import type { FlightPlan, PlanStep } from "./plan";
+import {
+  readFlightPlanSet,
+  resetPlanStoreCache,
+  savePlan,
+  setFlightPlanWriter,
+  setRemoteFlightPlans,
+} from "./planStore";
+import { applyHere, loadSave, SAVE } from "./saveScene";
 import { FlightPlanSection } from "./section";
 
 const UT = 50_000;
@@ -296,4 +302,90 @@ describe("a Transfer step's verdict beside a prediction in flight", () => {
     expect(screen.getAllByText("Short")).toHaveLength(2);
     await act(async () => {});
   }, 30_000);
+
+  describe("the Δv each step has to be judged by", () => {
+    const [OUT] = TRANSFER_ONLY.steps;
+    const { needsDv: _, ...UNMEASURED } = OUT;
+    const LAND: PlanStep = { id: "down", kind: "land", inputs: { on: "Mun" } };
+
+    /** A prediction whose one run meets every step, using on each what `used` gives it. */
+    const using =
+      (used: Record<string, number>): Fly =>
+      async (request) => {
+        const prediction = await missing(request);
+        if (!prediction) return prediction;
+        return {
+          ...prediction,
+          feasibility: Object.entries(used).map(([stepId, dv]) => ({
+            stepId,
+            met: 1,
+            of: 1,
+            dvUsed: { median: dv, min: dv, max: dv },
+          })),
+        };
+      };
+
+    const kept = () =>
+      readFlightPlanSet().plans[0].steps.map((s) =>
+        s.needsDv?.in("m/s").valueOf(),
+      );
+    const shows = (text: string) =>
+      waitFor(() => expect(document.body).toHaveTextContent(text));
+
+    it("is what the run used, on a plan made for a craft already in orbit", async () => {
+      await open(using({ out: 850, down: 600 }), {
+        ...TRANSFER_ONLY,
+        steps: [UNMEASURED, LAND],
+      });
+      await shows("Margin+3550 m/s");
+      expect(kept()).toEqual([850, 600]);
+      expect(screen.queryByText("Not known")).toBeNull();
+    });
+
+    it("stays as it was on the step being flown, which a run in flight measures only the rest of", async () => {
+      await open(using({ out: 400, down: 600 }), {
+        ...TRANSFER_ONLY,
+        steps: [OUT, LAND],
+      });
+      await shows("Margin+3540 m/s");
+      expect(kept()).toEqual([860, 600]);
+    });
+
+    it("is read from the run on a joined screen that may not change the plan, which saves nothing", async () => {
+      let saves = 0;
+      const plan = { ...TRANSFER_ONLY, steps: [UNMEASURED, LAND] };
+      setRemoteFlightPlans({
+        plans: [plan],
+        applied: { [`${SAVE}/fixture`]: plan.id },
+        applies: {},
+        fired: {},
+      });
+      setFlightPlanWriter({
+        save: () => {
+          saves += 1;
+        },
+        remove: () => {},
+        apply: () => {},
+        send: () => {},
+        carry: () => {},
+        launch: () => {},
+        blocked: () => "Only the main screen changes plans",
+        onBlockedChange: () => () => {},
+      });
+      try {
+        await open(using({ out: 850, down: 600 }), plan);
+        await shows("Margin+3550 m/s");
+        await act(async () => new Promise((r) => setTimeout(r, 100)));
+        /* The one save is the test putting the plan there. */
+        expect(saves).toBe(1);
+        expect(kept()).toEqual([undefined, undefined]);
+        expect(screen.queryByText("Not known")).toBeNull();
+      } finally {
+        act(() => {
+          setFlightPlanWriter(undefined);
+          setRemoteFlightPlans(undefined);
+        });
+      }
+    });
+  });
 });

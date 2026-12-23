@@ -369,6 +369,15 @@ export function stepReached(
   }
 }
 
+/** The index of the first of `steps` the craft has not done, or the length of the plan when it has done them all. */
+export function firstNotDone(
+  steps: readonly PlanStep[] | undefined,
+  done: ReadonlyMap<string, unknown>,
+): number {
+  const index = (steps ?? []).findIndex((s) => !done.has(s.id));
+  return index < 0 ? (steps?.length ?? 0) : index;
+}
+
 /** The index of the first step the flight has not reached, or `undefined` when every step is done. */
 export function currentStepIndex(
   plan: FlightPlan,

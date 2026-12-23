@@ -13,8 +13,11 @@ import {
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { stillTrue, type Value } from "@ksp-gonogo/sitrep-sdk";
-import type { FlightPlan } from "./plan";
+import { useMemo } from "react";
+import { withFlownCosts, withFlownCostsInFlight } from "./flownCost";
+import type { FlightPlan, PlanStep } from "./plan";
 import {
+  firstNotDone,
   type PlanLive,
   type PlanProgress,
   type ScoredPlan,
@@ -52,6 +55,11 @@ export interface PlanScore {
    * is not known in place of on plan or marginal. `undefined` without a plan.
    */
   scored: ScoredPlan | undefined;
+  /**
+   * The plan's steps with the Δv the prediction measured on them, which the
+   * score is made from. `undefined` where it changes none of their figures.
+   */
+  measured: readonly PlanStep[] | undefined;
   /** When each step the craft itself has done finished: empty in the editor. */
   latched: ReadonlyMap<string, Value<"s">>;
   /** Marks a manual step of the plan done now. */
@@ -64,11 +72,14 @@ export interface PlanScore {
  * to the craft.
  */
 export function usePlanScore(
-  plan: FlightPlan | undefined,
+  held: FlightPlan | undefined,
   predicted: boolean,
 ): PlanScore {
   const planning = useGameContext().scene === "Editor";
-  const { live, progress, latched, markDone } = usePlanLive(plan, predicted);
+  const { live, progress, latched, markDone, onPad, spent } = usePlanLive(
+    held,
+    predicted,
+  );
   const runs = usePlanningFeasibility();
   const unflown = usePlanningUnflown();
   const reachedBeforeRefusal = usePlanningRefusedMainRun();
@@ -81,6 +92,32 @@ export function usePlanScore(
   const predicting = usePlanningActive();
   const expected = usePlanningPredicts();
   const running = usePlanningRun().status === "running";
+  const steps = held?.steps;
+  const { reachBurns } = live;
+  /* A plan is scored with the figures of the prediction on show, saved or not: a joined screen saves none. Before flight a run measures each step whole. */
+  const measured = useMemo(() => {
+    if (!predicted || !steps || !runs || outOfDate) return undefined;
+    if (planning) return withFlownCosts(steps, runs);
+    if (!predicting) return undefined;
+    if (onPad) return withFlownCosts(steps, runs);
+    return withFlownCostsInFlight(steps, runs, {
+      from: firstNotDone(steps, latched),
+      spent,
+      burns: new Set(reachBurns?.keys()),
+    });
+  }, [
+    predicted,
+    steps,
+    runs,
+    outOfDate,
+    planning,
+    predicting,
+    onPad,
+    latched,
+    spent,
+    reachBurns,
+  ]);
+  const plan = held && measured ? { ...held, steps: measured } : held;
   /*
    * The runs a step's verdict is held to: those flown so far, or none while a
    * prediction is on its way and has flown nothing, so a step the Δv alone
@@ -100,6 +137,7 @@ export function usePlanScore(
       basis: { live, progress },
       forecast: undefined,
       scored: plan ? scorePlan(plan, live, progress, flown) : undefined,
+      measured,
       latched,
       markDone,
     };
@@ -127,6 +165,7 @@ export function usePlanScore(
       basis,
       forecast: undefined,
       scored: undefined,
+      measured,
       latched,
       markDone,
     };
@@ -192,5 +231,14 @@ export function usePlanScore(
       return { ...ahead, flagged: step.flagged };
     }),
   };
-  return { planning, live, basis, forecast, scored, latched, markDone };
+  return {
+    planning,
+    live,
+    basis,
+    forecast,
+    scored,
+    measured,
+    latched,
+    markDone,
+  };
 }

@@ -8,7 +8,6 @@ import {
   usePlanningActive,
   usePlanningContacts,
   usePlanningControlLoss,
-  usePlanningFeasibility,
   usePlanningModelGaps,
   usePlanningNeverEnds,
   usePlanningOutOfDate,
@@ -41,7 +40,6 @@ import {
   useModal,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect } from "react";
-import { withFlownCosts } from "./flownCost";
 import {
   controlLossLabel,
   forecastDvDetail,
@@ -81,7 +79,12 @@ import {
   useUnreadablePlans,
 } from "./planStore";
 import { MoveStep, moveStep, StepList } from "./reorder";
-import { type PlanLive, type ScoredPlan, underHalf } from "./scoring";
+import {
+  firstNotDone,
+  type PlanLive,
+  type ScoredPlan,
+  underHalf,
+} from "./scoring";
 import { stepKind } from "./stepKinds";
 import { isTransfer, useTransferBurn } from "./transferNode";
 import { UnsupportedRun, useNoPredictionLabel } from "./unsupported";
@@ -117,15 +120,6 @@ export function asFlown(planned: PlanStep): PlanStep {
   };
 }
 
-/** The index of the first of `steps` the craft has not done, or the length of the plan when it has done them all. */
-export function firstNotDone(
-  steps: readonly PlanStep[] | undefined,
-  done: ReadonlyMap<string, unknown>,
-): number {
-  const index = (steps ?? []).findIndex((s) => !done.has(s.id));
-  return index < 0 ? (steps?.length ?? 0) : index;
-}
-
 /** The plan applied to the craft, scored against it: before flight for the whole flight ahead, in flight against the live flight. */
 export function useAppliedPlan(): {
   plan: FlightPlan | undefined;
@@ -144,14 +138,16 @@ export function useAppliedPlan(): {
   const score = usePlanScore(shown, true);
   const { planning } = score;
   const steps = shown?.steps;
-  /* What the run of a craft being built used on each step is that step's figure, and is kept with the plan. */
-  const runs = usePlanningFeasibility();
-  const outOfDate = usePlanningOutOfDate();
+  /* What the prediction measured on each step is that step's figure, and is kept with the plan. */
+  const { measured } = score;
   useEffect(() => {
-    if (!planning || !plan || !runs || outOfDate) return;
-    const measured = withFlownCosts(plan.steps, runs);
-    if (measured) savePredictedPlan({ ...plan, steps: measured });
-  }, [planning, plan, runs, outOfDate]);
+    if (!plan || !measured) return;
+    const figures = new Map(measured.map((m) => [m.id, m]));
+    savePredictedPlan({
+      ...plan,
+      steps: plan.steps.map((s) => figures.get(s.id) ?? s),
+    });
+  }, [plan, measured]);
   const { reachBurns } = score.live;
   /* In flight the prediction starts from now, so it flies the plan from the first step the craft has not done. */
   const from = planning ? 0 : firstNotDone(steps, score.latched);
