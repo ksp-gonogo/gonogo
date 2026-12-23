@@ -42,15 +42,20 @@ namespace Sitrep.Host
         /// <summary>The stopwatch timestamp the game last stopped loading at, or 0 when it has not since this run began.</summary>
         private long _loadEndedAt;
 
-        /// <summary>Main thread, from <see cref="SetGameState"/>: notes the moment a load ends.</summary>
+        /// <summary>
+        /// Main thread, from <see cref="SetGameState"/>: notes the moment a load ends.
+        /// The moment is written before the load is called over, because the courier
+        /// thread reads them in the other order. Read in between, an earlier load's
+        /// moment would release a held command before the tick that says which craft
+        /// the load ended on.
+        /// </summary>
         private void NoteLoading(bool loading)
         {
-            var was = _gameLoading;
-            _gameLoading = loading;
-            if (was && !loading)
+            if (_gameLoading && !loading)
             {
                 Volatile.Write(ref _loadEndedAt, Stopwatch.GetTimestamp());
             }
+            _gameLoading = loading;
         }
 
         /// <summary>
