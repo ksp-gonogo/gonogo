@@ -44,6 +44,12 @@ import {
   rememberedPaths,
 } from "./flightPaths";
 import { flipped, flippedTurn, inRunFrame } from "./frame";
+import {
+  type GimbalSwings,
+  gimbalAuthority,
+  steeredEngine,
+  steeredThrust,
+} from "./gimbal";
 import { type RollGeometry, rollGeometry } from "./ground";
 import {
   HEATING,
@@ -1444,6 +1450,7 @@ async function flyOnce(
   let approach: PathedState["approach"];
   let hold = newHold();
   let scriptHold = newScriptHold();
+  let swings: GimbalSwings = {};
   let control: Vec3 = ZERO;
 
   const samples: PredictedSample[] = [];
@@ -1603,6 +1610,7 @@ async function flyOnce(
         models,
         hold,
         scriptHold,
+        swings,
         coast,
         burnFlown,
         coastSeeds,
@@ -1648,7 +1656,7 @@ async function flyOnce(
     ({ pushedSoFar, offPathAt } = saved);
     midCoast = undefined;
     ({ live, models, hold, coast, burnFlown, heating } = saved.state);
-    scriptHold = saved.state.scriptHold;
+    ({ scriptHold, swings } = saved.state);
     coastSeeds.splice(0, coastSeeds.length, ...saved.state.coastSeeds);
     burnSeeds.splice(0, burnSeeds.length, ...saved.state.burnSeeds);
     const [tracked, sampled, staged, met, grounded, profiled, opened, dvKept] =
@@ -2495,19 +2503,17 @@ async function flyOnce(
     let gimbalA = 0;
     let gimbalB = 0;
     const engines = burns.map((burn) => {
-      const e = burn.part.engine;
-      const at = add(
-        burn.part.position,
-        rotate(burn.part.rotation, e?.thrustPosition ?? ZERO),
+      const engine = steeredEngine(
+        burn.part,
+        burn.thrust,
+        mass.centreOfMass,
+        forward,
+        axisA,
+        axisB,
       );
-      const pivot = e?.gimbalPosition
-        ? add(burn.part.position, rotate(burn.part.rotation, e.gimbalPosition))
-        : at;
-      const lever = dot(sub(pivot, mass.centreOfMass), forward);
-      const swing = Math.sin((e?.gimbalRange ?? 0) * DEG);
-      gimbalA += burn.thrust * swing * Math.abs(lever);
-      gimbalB += burn.thrust * swing * Math.abs(lever);
-      return { burn, at, pivot, lever, swing };
+      gimbalA += gimbalAuthority(engine, axisA);
+      gimbalB += gimbalAuthority(engine, axisB);
+      return engine;
     });
     let wheelA = 0;
     let wheelB = 0;
@@ -2624,30 +2630,16 @@ async function flyOnce(
       add(scale(axisA, control[0] * wheelA), scale(axisB, control[1] * wheelB)),
       scale(forward, control[2] * wheelRoll),
     );
-    for (const { burn, at, pivot, lever, swing } of engines) {
-      const straight = rotate(
-        burn.part.rotation,
-        burn.part.engine?.thrustDirection ?? [0, 1, 0],
-      );
-      const side = lever < 0 ? swing : -swing;
-      const pushed = scale(
-        normalize(
-          add(
-            straight,
-            add(
-              scale(cross(forward, axisA), control[0] * side),
-              scale(cross(forward, axisB), control[1] * side),
-            ),
-          ),
-        ),
-        burn.thrust,
-      );
+    const turnAsked = add(scale(axisA, control[0]), scale(axisB, control[1]));
+    for (const engine of engines) {
+      const pushed = steeredThrust(engine, turnAsked, swings, dtFlight);
       force = add(force, pushed);
       /* The nozzle swings round its pivot with the thrust, so the thrust keeps the moment about the pivot it has undeflected. */
-      torque = add(torque, cross(sub(pivot, mass.centreOfMass), pushed));
+      const nozzle = sub(sub(engine.at, mass.centreOfMass), engine.arm);
+      torque = add(torque, cross(engine.arm, pushed));
       torque = add(
         torque,
-        cross(sub(at, pivot), scale(normalize(straight), burn.thrust)),
+        cross(nozzle, scale(engine.straight, engine.thrust)),
       );
     }
     const angleOfAttack =

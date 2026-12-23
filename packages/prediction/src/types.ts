@@ -90,6 +90,28 @@ export interface PartAblator {
   nodeDirection?: Vec3;
 }
 
+/** How far a gimbal turns about one of its axes each way, in degrees. */
+export interface GimbalRange {
+  positive: number;
+  negative: number;
+}
+
+/** How an engine's gimbal turns its thrust. */
+export interface PartGimbal {
+  /** The first axis it turns the thrust about, as a unit vector in the part's frame. */
+  axisX: Vec3;
+  /** The second axis, across the first. */
+  axisY: Vec3;
+  rangeX: GimbalRange;
+  rangeY: GimbalRange;
+  /** The share of its range the player lets it use, 0 to 1. */
+  limiter: number;
+  /** True when the player has locked it, which holds it centred. */
+  locked: boolean;
+  /** The fraction of the swing asked of it that it closes a second. Absent for one that answers at once. */
+  responseSpeed?: number;
+}
+
 export interface PartEngine {
   /** Thrust in vacuum at full throttle, in kN. */
   maxThrust: number;
@@ -104,9 +126,11 @@ export interface PartEngine {
   gimbalRange: number;
   /** The point the gimbal turns the thrust about, in the part's frame. Absent when it is not known, and the thrust then swings about `thrustPosition`. */
   gimbalPosition?: Vec3;
-  /** Where the thrust acts, in the part's frame. */
+  /** How the gimbal is set and which ways it turns. Absent when it is not known, and the thrust then swings `gimbalRange` each way about any axis, at once. */
+  gimbal?: PartGimbal;
+  /** Where the thrust acts with the gimbal centred, in the part's frame. */
   thrustPosition: Vec3;
-  /** The way the thrust pushes the craft, as a unit vector in the part's frame. */
+  /** The way the thrust pushes the craft with the gimbal centred, as a unit vector in the part's frame. */
   thrustDirection: Vec3;
   /** An air-breathing engine's fuel flow against the air's density as a fraction of sea level at Kerbin. Absent for an engine that does not follow the air. */
   atmCurve?: readonly CurveKey[];

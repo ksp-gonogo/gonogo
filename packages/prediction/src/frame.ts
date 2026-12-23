@@ -41,6 +41,15 @@ function flippedPart(p: CraftPart): CraftPart {
             ...(engine.gimbalPosition
               ? { gimbalPosition: flipped(engine.gimbalPosition) }
               : {}),
+            ...(engine.gimbal
+              ? {
+                  gimbal: {
+                    ...engine.gimbal,
+                    axisX: flippedTurn(engine.gimbal.axisX),
+                    axisY: flippedTurn(engine.gimbal.axisY),
+                  },
+                }
+              : {}),
             thrustPosition: flipped(engine.thrustPosition),
             thrustDirection: flipped(engine.thrustDirection),
           },

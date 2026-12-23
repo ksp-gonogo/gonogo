@@ -571,6 +571,10 @@ namespace Gonogo.KSP
         {
             var position = Vector3.zero;
             var direction = Vector3.zero;
+            var restPosition = Vector3.zero;
+            var restDirection = Vector3.zero;
+            var gimballed = false;
+            var rests = GimbalRests(part);
             var count = 0;
             foreach (var thrust in engine.thrustTransforms)
             {
@@ -581,6 +585,13 @@ namespace Gonogo.KSP
 
                 position += part.transform.InverseTransformPoint(thrust.position);
                 direction += part.transform.InverseTransformDirection(-thrust.forward);
+                var joints = GimbalJoints(part, thrust, rests);
+                gimballed |= joints.Count > 0;
+                var at = thrust.position;
+                var push = -thrust.forward;
+                GimbalRest.Centre(joints, ref at, ref push);
+                restPosition += part.transform.InverseTransformPoint(at);
+                restDirection += part.transform.InverseTransformDirection(push);
                 count++;
             }
 
@@ -588,6 +599,8 @@ namespace Gonogo.KSP
             {
                 position /= count;
                 direction = direction.normalized;
+                restPosition /= count;
+                restDirection = restDirection.normalized;
             }
 
             var curve = new List<object?>();
@@ -609,7 +622,7 @@ namespace Gonogo.KSP
             }
 
             var gimbal = part.FindModuleImplementing<ModuleGimbal>();
-            return new Dictionary<string, object?>
+            var row = new Dictionary<string, object?>
             {
                 ["atmCurve"] = engine.useAtmCurve ? CurveKeys(engine.atmCurve) : new List<object?>(),
                 ["velCurve"] = engine.useVelCurve ? CurveKeys(engine.velCurve) : new List<object?>(),
@@ -624,7 +637,100 @@ namespace Gonogo.KSP
                 ["gimbalPosition"] = GimbalPosition(part, engine, gimbal) is { } pivot ? Vec(pivot) : null,
                 ["thrustPosition"] = Vec(position),
                 ["thrustDirection"] = Vec(direction),
+                ["restThrustPosition"] = gimballed ? Vec(restPosition) : null,
+                ["restThrustDirection"] = gimballed ? Vec(restDirection) : null,
             };
+            AddGimbal(row, part, engine, rests);
+            return row;
+        }
+
+        /* The settings of the gimbal that turns the engine's first gimballed nozzle, and the axes it turns that nozzle about, centred. */
+        private static void AddGimbal(Dictionary<string, object?> row, Part part, ModuleEngines engine, Dictionary<Transform, Quaternion> rests)
+        {
+            foreach (var thrust in engine.thrustTransforms)
+            {
+                if (thrust == null)
+                {
+                    continue;
+                }
+
+                foreach (var gimbal in part.Modules.GetModules<ModuleGimbal>())
+                {
+                    var pivot = gimbal.gimbalTransforms?.Find(t => t != null && thrust.IsChildOf(t));
+                    if (pivot == null)
+                    {
+                        continue;
+                    }
+
+                    var joints = GimbalJoints(part, pivot, rests);
+                    row["gimbalAxisX"] = Vec(AtRest(part, pivot.right, joints));
+                    row["gimbalAxisY"] = Vec(AtRest(part, pivot.up, joints));
+                    row["gimbalRangeXPositive"] = GimbalSwing(gimbal, gimbal.gimbalRangeXP, gimbal.xMult);
+                    row["gimbalRangeXNegative"] = GimbalSwing(gimbal, gimbal.gimbalRangeXN, gimbal.xMult);
+                    row["gimbalRangeYPositive"] = GimbalSwing(gimbal, gimbal.gimbalRangeYP, gimbal.yMult);
+                    row["gimbalRangeYNegative"] = GimbalSwing(gimbal, gimbal.gimbalRangeYN, gimbal.yMult);
+                    row["gimbalLimiter"] = (double)gimbal.gimbalLimiter;
+                    row["gimbalLock"] = gimbal.gimbalLock;
+                    row["gimbalResponseSpeed"] = gimbal.useGimbalResponseSpeed ? (double)gimbal.gimbalResponseSpeed : (double?)null;
+                    return;
+                }
+            }
+        }
+
+        private static Vector3 AtRest(Part part, Vector3 axis, List<GimbalJoint> joints)
+        {
+            var origin = Vector3.zero;
+            GimbalRest.Centre(joints, ref origin, ref axis);
+            return part.transform.InverseTransformDirection(axis).normalized;
+        }
+
+        /* The game scales the axis it turns about, not the angle, so a multiplier of zero stops the turn and any other leaves it whole. A range the part does not state is the gimbal's plain one. */
+        private static double GimbalSwing(ModuleGimbal gimbal, float range, float axisMultiplier)
+        {
+            if (axisMultiplier == 0f)
+            {
+                return 0.0;
+            }
+
+            return range < 0f ? gimbal.gimbalRange : range;
+        }
+
+        /* The rotation the game sets each gimbal transform to before it adds the controls' swing, taken when the part started. */
+        private static Dictionary<Transform, Quaternion> GimbalRests(Part part)
+        {
+            var rests = new Dictionary<Transform, Quaternion>();
+            foreach (var gimbal in part.Modules.GetModules<ModuleGimbal>())
+            {
+                if (gimbal.gimbalTransforms == null || gimbal.initRots == null)
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < gimbal.gimbalTransforms.Count && i < gimbal.initRots.Count; i++)
+                {
+                    if (gimbal.gimbalTransforms[i] != null)
+                    {
+                        rests[gimbal.gimbalTransforms[i]] = gimbal.initRots[i];
+                    }
+                }
+            }
+
+            return rests;
+        }
+
+        /* The gimbal transforms a nozzle hangs from, itself included, nearest first. */
+        private static List<GimbalJoint> GimbalJoints(Part part, Transform nozzle, Dictionary<Transform, Quaternion> rests)
+        {
+            var joints = new List<GimbalJoint>();
+            for (var at = nozzle; at != null && at != part.transform && at.parent != null; at = at.parent)
+            {
+                if (rests.TryGetValue(at, out var rest))
+                {
+                    joints.Add(new GimbalJoint(at.position, at.parent.rotation, at.rotation, rest));
+                }
+            }
+
+            return joints;
         }
 
         /*

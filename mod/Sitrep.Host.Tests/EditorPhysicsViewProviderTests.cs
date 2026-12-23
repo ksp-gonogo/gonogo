@@ -52,8 +52,19 @@ namespace Sitrep.Host.Tests
                     ["ispCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 320.0, ["inTangent"] = -1.0, ["outTangent"] = -2.0 } },
                     ["gimbalRange"] = 3.0,
                     ["gimbalPosition"] = new double[] { 0, -0.5, 0 },
+                    ["gimbalAxisX"] = new double[] { 1, 0, 0 },
+                    ["gimbalAxisY"] = new double[] { 0, 0, 1 },
+                    ["gimbalRangeXPositive"] = 3.0,
+                    ["gimbalRangeXNegative"] = 2.5,
+                    ["gimbalRangeYPositive"] = 2.0,
+                    ["gimbalRangeYNegative"] = 1.5,
+                    ["gimbalLimiter"] = 50.0,
+                    ["gimbalLock"] = true,
+                    ["gimbalResponseSpeed"] = 30.0,
                     ["thrustPosition"] = new double[] { 0, -1, 0 },
                     ["thrustDirection"] = new double[] { 0, 1, 0 },
+                    ["restThrustPosition"] = new double[] { 0, -0.9, 0 },
+                    ["restThrustDirection"] = new double[] { 0, 0.8, 0.6 },
                     ["atmCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 0.0, ["inTangent"] = 0.0, ["outTangent"] = 1.0 } },
                     ["velCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 0.5, ["inTangent"] = 0.0, ["outTangent"] = 1.0 } },
                     ["accelerationSpeed"] = 0.3,
@@ -363,7 +374,7 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
-        public void AnEnginesGimbalPositionIsWritten_AndNullWhereNoGimbalTurnsIt()
+        public void AnEnginesGimbalPositionAndRestAreWritten_AndNullWhereNoGimbalTurnsIt()
         {
             Dictionary<string, object?> EngineOf(Dictionary<string, object?> part)
             {
@@ -377,13 +388,39 @@ namespace Sitrep.Host.Tests
                 return Dict(Assert.Single((List<object?>)Dict(Assert.Single((List<object?>)wire["parts"]!))["engines"]!));
             }
 
-            Assert.Equal(-0.5, Dict(EngineOf(FullPart())["gimbalPosition"])["y"]);
+            var turned = EngineOf(FullPart());
+            Assert.Equal(-0.5, Dict(turned["gimbalPosition"])["y"]);
+            Assert.Equal(-0.9, Dict(turned["restThrustPosition"])["y"]);
+            Assert.Equal(0.6, Dict(turned["restThrustDirection"])["z"]);
 
+            Assert.Equal(1.0, Dict(turned["gimbalAxisX"])["x"]);
+            Assert.Equal(1.0, Dict(turned["gimbalAxisY"])["z"]);
+            Assert.Equal(3.0, turned["gimbalRangeXPositive"]);
+            Assert.Equal(2.5, turned["gimbalRangeXNegative"]);
+            Assert.Equal(2.0, turned["gimbalRangeYPositive"]);
+            Assert.Equal(1.5, turned["gimbalRangeYNegative"]);
+            Assert.Equal(50.0, turned["gimbalLimiter"]);
+            Assert.Equal(true, turned["gimbalLock"]);
+            Assert.Equal(30.0, turned["gimbalResponseSpeed"]);
+
+            var fields = new[]
+            {
+                "gimbalPosition", "restThrustPosition", "restThrustDirection", "gimbalAxisX", "gimbalAxisY",
+                "gimbalRangeXPositive", "gimbalRangeXNegative", "gimbalRangeYPositive", "gimbalRangeYNegative",
+                "gimbalLimiter", "gimbalLock", "gimbalResponseSpeed",
+            };
             var unturned = FullPart();
-            Dict(Assert.Single((List<object?>)unturned["engines"]!))["gimbalPosition"] = null;
+            foreach (var field in fields)
+            {
+                Dict(Assert.Single((List<object?>)unturned["engines"]!))[field] = null;
+            }
+
             var engine = EngineOf(unturned);
-            Assert.True(engine.ContainsKey("gimbalPosition"));
-            Assert.Null(engine["gimbalPosition"]);
+            foreach (var field in fields)
+            {
+                Assert.True(engine.ContainsKey(field));
+                Assert.Null(engine[field]);
+            }
         }
 
         [Fact]

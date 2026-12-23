@@ -740,6 +740,7 @@ namespace Gonogo.KSP
          * that change in flight with no part added or lost: each engine's and
          * thruster's limiter, thrust, propellant mix and Isp at vacuum and at
          * sea level (an engine config switch rewrites these in place), each
+         * gimbal's limiter and lock, each
          * part's drag model and, where its drag is read from its cubes, their
          * weights (deploying a panel, gear, chute or fairing moves them; a
          * deflecting fin moves its own too, with no drag read from them),
@@ -789,6 +790,10 @@ namespace Gonogo.KSP
                                 key.Add(propellant.name);
                                 key.Add((double)propellant.ratio);
                             }
+                            break;
+                        case ModuleGimbal gimbal:
+                            key.Add((double)gimbal.gimbalLimiter);
+                            key.Add(gimbal.gimbalLock);
                             break;
                         case ModuleRCS rcs:
                             key.Add((double)rcs.thrustPercentage);

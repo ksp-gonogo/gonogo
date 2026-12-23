@@ -1,6 +1,7 @@
 import {
   type CraftPart,
   type DragCube,
+  type PartGimbal,
   type PartSolid,
   type PlanStep,
   type PredictionBody,
@@ -19,6 +20,7 @@ import {
   type EditorCraft,
   type EditorCurveKey,
   type EditorDragCube,
+  type EditorEngine,
   type EditorLaunch,
   type EditorPartPhysics,
   type EditorParts,
@@ -571,6 +573,47 @@ function heatScales(air: EditorAtmosphere) {
     : {};
 }
 
+/* How an engine's gimbal is set and turns, only when every figure of it was heard, as the flight model takes an engine's plain range otherwise. */
+function gimbalOf(engine: EditorEngine): { gimbal?: PartGimbal } {
+  const range = (positive: unknown, negative: unknown) => {
+    const [most, least] = [num(positive), num(negative)];
+    return most !== undefined && least !== undefined
+      ? { positive: most, negative: least }
+      : undefined;
+  };
+  const rangeX = range(
+    engine.gimbalRangeXPositive,
+    engine.gimbalRangeXNegative,
+  );
+  const rangeY = range(
+    engine.gimbalRangeYPositive,
+    engine.gimbalRangeYNegative,
+  );
+  const limiter = num(engine.gimbalLimiter);
+  const responseSpeed = num(engine.gimbalResponseSpeed);
+  const { gimbalAxisX, gimbalAxisY, gimbalLock } = engine;
+  if (
+    !gimbalAxisX ||
+    !gimbalAxisY ||
+    !rangeX ||
+    !rangeY ||
+    limiter === undefined ||
+    typeof gimbalLock !== "boolean"
+  )
+    return {};
+  return {
+    gimbal: {
+      axisX: vec(gimbalAxisX),
+      axisY: vec(gimbalAxisY),
+      rangeX,
+      rangeY,
+      limiter: limiter / 100,
+      locked: gimbalLock,
+      ...(responseSpeed !== undefined ? { responseSpeed } : {}),
+    },
+  };
+}
+
 /**
  * The flight model's parts from the part rows of `editor.parts` or
  * `vessel.parts` and the figures for each on `editor.physics` or
@@ -672,8 +715,14 @@ export function craftParts(
             ...(engine.gimbalPosition
               ? { gimbalPosition: vec(engine.gimbalPosition) }
               : {}),
-            thrustPosition: vec(engine.thrustPosition),
-            thrustDirection: vec(engine.thrustDirection),
+            ...gimbalOf(engine),
+            /* A run steers the gimbal from its centre, so a nozzle the controls had swung when the craft was read is taken back there. */
+            thrustPosition: vec(
+              engine.restThrustPosition ?? engine.thrustPosition,
+            ),
+            thrustDirection: vec(
+              engine.restThrustDirection ?? engine.thrustDirection,
+            ),
             ...((engine.atmCurve ?? []).length > 0
               ? { atmCurve: curveKeys(engine.atmCurve) }
               : {}),

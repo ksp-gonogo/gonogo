@@ -176,6 +176,7 @@ export type {
   MomentSample,
   ParachuteMark,
   PartEngine,
+  PartGimbal,
   PartLiftingSurface,
   PartParachute,
   PartResource,

@@ -4899,12 +4899,69 @@ export interface EditorEngine
 	*/
 	gimbalPosition?: Vec3Of<"m"> | null;
 	/**
+	* The first of the two axes the gimbal turns the thrust about, with the gimbal
+	* centred (a unit vector in the part's frame). Where the engine has several
+	* nozzles it is that of the first the gimbal turns. `null` for an engine no
+	* gimbal turns, as every gimbal figure after it is.
+	*/
+	gimbalAxisX?: Vec3Of<"1"> | null;
+	/**
+	* The second axis the gimbal turns the thrust about, across
+	* `EditorEngine.gimbalAxisX` (a unit vector in the part's frame).
+	*/
+	gimbalAxisY?: Vec3Of<"1"> | null;
+	/**
+	* How far the gimbal turns the positive way about `EditorEngine.gimbalAxisX`
+	* at a full limiter (degrees).
+	*/
+	gimbalRangeXPositive?: Value<"°"> | null;
+	/**
+	* How far the gimbal turns the negative way about `EditorEngine.gimbalAxisX`
+	* at a full limiter (degrees, not negative).
+	*/
+	gimbalRangeXNegative?: Value<"°"> | null;
+	/**
+	* How far the gimbal turns the positive way about `EditorEngine.gimbalAxisY`
+	* at a full limiter (degrees).
+	*/
+	gimbalRangeYPositive?: Value<"°"> | null;
+	/**
+	* How far the gimbal turns the negative way about `EditorEngine.gimbalAxisY`
+	* at a full limiter (degrees, not negative).
+	*/
+	gimbalRangeYNegative?: Value<"°"> | null;
+	/**
+	* The gimbal limiter the player set, 0 to 100: the share of its range the
+	* gimbal uses.
+	*/
+	gimbalLimiter?: Value<"%"> | null;
+	/** Whether the player has locked the gimbal, which holds it centred. */
+	gimbalLock?: boolean | null;
+	/**
+	* How fast the gimbal follows the controls, as the game's
+	* `gimbalResponseSpeed` (the fraction of the swing still to make, per second).
+	* `null` also for a gimbal that answers at once.
+	*/
+	gimbalResponseSpeed?: Value<"1"> | null;
+	/**
 	* Where the thrust acts, the mean of the engine's thrust transforms (metres,
 	* in the part's frame).
 	*/
 	thrustPosition: Vec3Of<"m">;
 	/** The way the thrust pushes the craft, as a unit vector in the part's frame. */
 	thrustDirection: Vec3Of<"1">;
+	/**
+	* Where the thrust acts with the gimbal centred, however far the controls have
+	* swung the nozzle when `EditorEngine.thrustPosition` is read (metres, in the
+	* part's frame). `null` for an engine no gimbal turns.
+	*/
+	restThrustPosition?: Vec3Of<"m"> | null;
+	/**
+	* The way the thrust pushes the craft with the gimbal centred, however far the
+	* controls have swung the nozzle when `EditorEngine.thrustDirection` is read
+	* (a unit vector in the part's frame). `null` for an engine no gimbal turns.
+	*/
+	restThrustDirection?: Vec3Of<"1"> | null;
 	/**
 	* How an air-breathing engine's fuel flow scales with the air's density, as
 	* the game's curve: the keys' `Time` is the density as a fraction of sea-level

@@ -672,6 +672,53 @@ public class EditorEngine
     [SitrepFrame(Frames.PartLocal)]
     public Vec3? GimbalPosition { get; set; }
 
+    /// <summary>
+    /// The first of the two axes the gimbal turns the thrust about, with the gimbal
+    /// centred (a unit vector in the part's frame). Where the engine has several
+    /// nozzles it is that of the first the gimbal turns. <c>null</c> for an engine no
+    /// gimbal turns, as every gimbal figure after it is.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3? GimbalAxisX { get; set; }
+
+    /// <summary>The second axis the gimbal turns the thrust about, across <see cref="GimbalAxisX"/> (a unit vector in the part's frame).</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3? GimbalAxisY { get; set; }
+
+    /// <summary>How far the gimbal turns the positive way about <see cref="GimbalAxisX"/> at a full limiter (degrees).</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? GimbalRangeXPositive { get; set; }
+
+    /// <summary>How far the gimbal turns the negative way about <see cref="GimbalAxisX"/> at a full limiter (degrees, not negative).</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? GimbalRangeXNegative { get; set; }
+
+    /// <summary>How far the gimbal turns the positive way about <see cref="GimbalAxisY"/> at a full limiter (degrees).</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? GimbalRangeYPositive { get; set; }
+
+    /// <summary>How far the gimbal turns the negative way about <see cref="GimbalAxisY"/> at a full limiter (degrees, not negative).</summary>
+    [SitrepUnit(Units.Degrees)]
+    public double? GimbalRangeYNegative { get; set; }
+
+    /// <summary>The gimbal limiter the player set, 0 to 100: the share of its range the gimbal uses.</summary>
+    [SitrepUnit(Units.Percent)]
+    public double? GimbalLimiter { get; set; }
+
+    /// <summary>Whether the player has locked the gimbal, which holds it centred.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? GimbalLock { get; set; }
+
+    /// <summary>
+    /// How fast the gimbal follows the controls, as the game's
+    /// <c>gimbalResponseSpeed</c> (the fraction of the swing still to make, per
+    /// second). <c>null</c> also for a gimbal that answers at once.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? GimbalResponseSpeed { get; set; }
+
     /// <summary>Where the thrust acts, the mean of the engine's thrust transforms (metres, in the part's frame).</summary>
     [SitrepUnit(Units.Metres)]
     [SitrepFrame(Frames.PartLocal)]
@@ -681,6 +728,24 @@ public class EditorEngine
     [SitrepUnit(Units.Dimensionless)]
     [SitrepFrame(Frames.PartLocal)]
     public Vec3 ThrustDirection { get; set; } = new();
+
+    /// <summary>
+    /// Where the thrust acts with the gimbal centred, however far the controls have
+    /// swung the nozzle when <see cref="ThrustPosition"/> is read (metres, in the
+    /// part's frame). <c>null</c> for an engine no gimbal turns.
+    /// </summary>
+    [SitrepUnit(Units.Metres)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3? RestThrustPosition { get; set; }
+
+    /// <summary>
+    /// The way the thrust pushes the craft with the gimbal centred, however far the
+    /// controls have swung the nozzle when <see cref="ThrustDirection"/> is read (a
+    /// unit vector in the part's frame). <c>null</c> for an engine no gimbal turns.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3? RestThrustDirection { get; set; }
 
     /// <summary>
     /// How an air-breathing engine's fuel flow scales with the air's density, as

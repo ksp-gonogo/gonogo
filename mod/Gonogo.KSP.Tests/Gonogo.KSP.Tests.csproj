@@ -380,6 +380,8 @@
          It compares Sitrep.Contract's KSP-enum mirrors against the real enums in
          Assembly-CSharp, so it is gated like every other KspManaged suite here. -->
     <Compile Remove="MeshExtentTests.cs" />
+    <Compile Remove="GimbalRestTests.cs" />
+    <Compile Remove="ControlSurfaceNormalIsThePartsOwnTests.cs" />
     <Compile Remove="BoundsPathReportTests.cs" />
     <Compile Remove="MeshPiecesTests.cs" />
     <Compile Remove="KspEnumMirrorTests.cs" />
@@ -468,6 +470,9 @@
     <Compile Include="..\Gonogo.KSP\OrbitTruthFrame.cs" />
     <Compile Include="..\Gonogo.KSP\MeshExtent.cs" />
     <Compile Include="MeshExtentTests.cs" />
+    <Compile Include="..\Gonogo.KSP\GimbalRest.cs" />
+    <Compile Include="GimbalRestTests.cs" />
+    <Compile Include="ControlSurfaceNormalIsThePartsOwnTests.cs" />
     <Compile Include="..\Gonogo.KSP\BoundsPathReport.cs" />
     <Compile Include="BoundsPathReportTests.cs" />
     <Compile Include="..\Gonogo.KSP\MeshPieces.cs" />

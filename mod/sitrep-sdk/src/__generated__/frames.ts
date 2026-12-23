@@ -57,7 +57,11 @@ export const GENERATED_TYPE_FRAMES = {
     centreOfMass: { frame: "vessel-local" },
   },
   "EditorEngine": {
+    gimbalAxisX: { frame: "part-local" },
+    gimbalAxisY: { frame: "part-local" },
     gimbalPosition: { frame: "part-local" },
+    restThrustDirection: { frame: "part-local" },
+    restThrustPosition: { frame: "part-local" },
     thrustDirection: { frame: "part-local" },
     thrustPosition: { frame: "part-local" },
   },
