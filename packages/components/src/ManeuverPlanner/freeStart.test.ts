@@ -42,6 +42,16 @@ describe("holdFreeStart", () => {
     expect(starts(held)[0]).toBe(NOW - 10 + PERIOD);
   });
 
+  it("carries a start more than a period ahead back to within one period of now", () => {
+    const held = holdFreeStart(
+      sequence(500),
+      NOW + 700 + 40 * PERIOD,
+      NOW,
+      PERIOD,
+    );
+    expect(starts(held)[0]).toBe(NOW + 700);
+  });
+
   it("leaves the sequence alone with no period to carry it by", () => {
     const live = sequence(500);
     expect(holdFreeStart(live, NOW - 10, NOW, Number.NaN)).toBe(live);
