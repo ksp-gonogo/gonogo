@@ -44,6 +44,8 @@ interface Drop {
   chute?: Partial<CraftPart>;
   /** True for a pilot who goes on pressing for parachutes all the way down. */
   pressing?: boolean;
+  /** Parts fitted to the pod besides its parachutes. */
+  fitted?: readonly Omit<CraftPart, "parentId" | "rotation">[];
 }
 
 /** A pod with a packed parachute part on top for each canopy, let go falling with its parachutes armed. */
@@ -55,6 +57,7 @@ async function drop({
   across = 0,
   chute = {},
   pressing = false,
+  fitted = [],
 }: Drop) {
   let armed = false;
   const base = parachuteHopCraft();
@@ -81,6 +84,11 @@ async function drop({
           stackAttachments: [],
           canopies: [c],
           ...chute,
+        })),
+        ...fitted.map((part) => ({
+          ...part,
+          parentId: capsule.id,
+          rotation: capsule.rotation,
         })),
       ],
     },
@@ -217,6 +225,54 @@ describe("a craft falling under canopies that drag by their area", () => {
     });
     expect(parachutes[0]?.t).toBeGreaterThanOrEqual(20);
     expect(parachutes[0]?.t).toBeLessThan(21);
+  });
+});
+
+describe("a craft falling under a canopy with an airbrake fitted", () => {
+  const brake = (deployed: boolean): Drop["fitted"] => [
+    {
+      id: "brake",
+      name: "airbrake1",
+      title: "A.I.R.B.R.A.K.E.S",
+      position: [0, 0, 0.7],
+      dryMass: 0.05,
+      size: [0.6, 1.2, 0.1],
+      centreOfMassOffset: [0, 0, 0],
+      stage: -1,
+      resources: [],
+      angularDrag: 0,
+      stackAttachments: [],
+      liftingSurface: {
+        liftCoefficient: 0.38,
+        normal: [0, 0, 1],
+        internalDrag: true,
+        curve: "SpeedBrake",
+        controlRange: 70,
+        controlArea: 1,
+        ignorePitch: true,
+        airbrake: {
+          retractedNormal: [0, 0, 1],
+          deployedNormal: [0, Math.SQRT1_2, Math.SQRT1_2],
+          deployed,
+        },
+      },
+    },
+  ];
+
+  it("is slowed by the open airbrake before the canopy opens and lands on the canopy all the same", async () => {
+    const fall = { pod: 1.2, canopies: [MK16], height: 30_000 };
+    const closed = await drop({ ...fall, fitted: brake(false) });
+    const open = await drop({ ...fall, fitted: brake(true) });
+    expect(open.parachutes[0].speed).toBeLessThan(
+      closed.parachutes[0].speed - 50,
+    );
+    expect(open.outcome.t).toBeGreaterThan(closed.outcome.t + 10);
+    expect(Math.abs(open.outcome.speed - closed.outcome.speed)).toBeLessThan(
+      0.1,
+    );
+    expect(open.parachutes.map((p) => p.state)).toEqual(
+      closed.parachutes.map((p) => p.state),
+    );
   });
 });
 

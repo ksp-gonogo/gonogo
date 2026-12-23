@@ -27,6 +27,8 @@ interface Descent {
 interface Craft {
   thrust: number;
   mass: number;
+  /** How fast the engine's throttle opens once lit; thrust is full at once when left out. */
+  responseRate?: number;
 }
 
 type Flight = readonly [position: Vec3, velocity: Vec3];
@@ -92,6 +94,17 @@ function advance(
 
 const COAST_STEP = 0.05;
 const BURN_STEP = 0.01;
+const FRAME = 2 * BURN_STEP;
+
+/** One physics frame of a pressure-fed engine's throttle opening, written out here rather than shared with the solve. */
+function openNext(open: number, rate: number): number {
+  const gap = 1 - open;
+  const tick =
+    rate *
+    FRAME *
+    (open > 0.01 ? (1 - open * open) * 5 : 0.0005 + 4.05 * open * 5);
+  return gap > tick && gap > 0.005 ? open + tick : 1;
+}
 
 /** The whole fall, a flight every `COAST_STEP`, and when and how fast it meets the ground. */
 function fall(body: Body, descent: Descent) {
@@ -130,6 +143,25 @@ function solveAt(body: Body, craft: Craft, flight: Flight) {
     totalMass: craft.mass,
     exhaustVelocity: EXHAUST,
     burnoutMass: craft.mass / 4,
+    ...(craft.responseRate === undefined
+      ? {}
+      : {
+          thrustBuildUp: [
+            {
+              thrustShare: 1,
+              response: {
+                responseRate: craft.responseRate,
+                igniteLevelMultiplier: 1,
+                startupMultiplier: 1,
+                startedMultiplier: 1,
+                clamp: 0.005,
+                pressureFedStartupMultiplier: 5,
+                pressureFed: true,
+                instant: false,
+              },
+            },
+          ],
+        }),
     rotation: {
       period: body.period,
       latitude: Math.asin(up[2]) / DEG,
@@ -139,21 +171,33 @@ function solveAt(body: Body, craft: Craft, flight: Flight) {
 }
 
 /** Lights the engine at the countdown's zero, the countdown solved again every half second on the way down. */
-function flyTheCountdown(body: Body, craft: Craft, descent: Descent) {
+function flyTheCountdown(
+  body: Body,
+  craft: Craft,
+  descent: Descent,
+  timedAs: Craft = craft,
+) {
   const { flights } = fall(body, descent);
   let flight = flights[0];
   for (let i = 0; i < flights.length; i += 10) {
     flight = flights[i];
-    const countdown = solveAt(body, craft, flight).suicideBurnCountdown;
+    const countdown = solveAt(body, timedAs, flight).suicideBurnCountdown;
     if (countdown === null) throw new Error("no countdown");
     if (countdown > 0.5) continue;
     if (countdown > 0) flight = advance(body, flight, countdown, () => 0);
     break;
   }
   const flow = craft.thrust / EXHAUST;
+  let open = craft.responseRate === undefined ? 1 : 0;
+  let burnt = 0;
   for (let t = 0; ; t += BURN_STEP) {
+    if (craft.responseRate !== undefined && Math.round(t / BURN_STEP) % 2 === 0)
+      open = openNext(open, craft.responseRate);
+    const share = open;
+    const before = burnt;
     const accel = (after: number) =>
-      craft.thrust / (craft.mass - flow * (t + after));
+      (craft.thrust * share) / (craft.mass - before - flow * share * after);
+    burnt += flow * share * BURN_STEP;
     const speed = length(overGround(body, flight));
     const height = length(flight[0]) - body.radius;
     if (speed <= accel(0) * BURN_STEP) return { impactSpeed: 0, height };
@@ -217,6 +261,38 @@ const cases: [string, Body, Craft, Descent][] = [
 
 /** The solve's step size leaves its stop up to half a metre off the ground's height, which a burn at full thrust can meet at a few m/s. */
 const TOUCH = 5;
+
+/** A lander on a pressure-fed engine, whose response rate falls with the log of its thrust and mass. */
+const BUILDING = {
+  thrust: 45,
+  mass: 8,
+  responseRate: 3 / Math.log(Math.sqrt(0.18 * 45 * 45)),
+};
+
+describe("solveSuicideBurn: thrust that builds, over ground that turns with the body", () => {
+  it.each([
+    ["east", EAST],
+    ["west", WEST],
+  ])("heading %s on the Mun, the burn lit at zero stops just above the ground", (_, course) => {
+    const descent = { ...MUN_DESCENT, course };
+    const flown = flyTheCountdown(MUN, BUILDING, descent);
+    expect(flown.impactSpeed).toBeLessThan(TOUCH);
+    expect(flown.height).toBeLessThan(1);
+  });
+
+  it.each([
+    ["east", EAST],
+    ["west", WEST],
+  ])("heading %s on the Mun, the burn timed as if thrust were instant meets the ground hard", (_, course) => {
+    const late = flyTheCountdown(
+      MUN,
+      BUILDING,
+      { ...MUN_DESCENT, course },
+      { ...BUILDING, responseRate: undefined },
+    );
+    expect(late.impactSpeed).toBeGreaterThan(15);
+  });
+});
 
 describe("solveSuicideBurn: over ground that turns with the body", () => {
   it.each(

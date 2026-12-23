@@ -345,6 +345,37 @@ describe("the editor Topics as the flight model's input", () => {
     ]);
   });
 
+  it("reads a craft that carries both such a canopy and an airbrake", () => {
+    const { parts, physics } = editorReadings();
+    const [first, second, ...rest] = physics.parts;
+    const normal = { x: value("1", 0), y: value("1", 0), z: value("1", 1) };
+    const out = craftParts(parts.parts, [
+      { ...first, parachute: null, canopies: [canopy] },
+      {
+        ...second,
+        liftingSurface: {
+          deflectionLiftCoeff: value("1", 0.38),
+          normal,
+          useInternalDragModel: true,
+          liftCurve: "SpeedBrake",
+          airbrake: {
+            retractedNormal: normal,
+            deployedNormal: { ...normal, y: value("1", 1) },
+            deployed: true,
+          },
+        },
+      },
+      ...rest,
+    ] as never);
+    if (typeof out === "string") throw new Error(out);
+    expect(out[0].canopies).toHaveLength(1);
+    expect(out[1].liftingSurface?.airbrake).toEqual({
+      retractedNormal: [0, 0, 1],
+      deployedNormal: [0, 1, 1],
+      deployed: true,
+    });
+  });
+
   it("does not fly a craft whose canopy could not be read as one without it", () => {
     const unread = Object.fromEntries(
       Object.keys(canopy).map((key) => [key, null]),

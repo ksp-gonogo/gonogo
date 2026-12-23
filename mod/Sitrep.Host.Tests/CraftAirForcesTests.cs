@@ -232,6 +232,30 @@ namespace Sitrep.Host.Tests
             Assert.InRange(Assert.IsType<double>(fields["fullDeployTimeToImpact"]), height > 700.0 ? seconds * 0.9 : seconds - 5.0, seconds + 5.0);
         }
 
+        [Fact]
+        public void ACraftOnWheelsUnderAMeasuredCanopyIsJudgedByTheSpeedTheCanopyLandsItAt()
+        {
+            const double speed = 120.0;
+            const double height = 500.0;
+            var model = new Model { Drag = 0.6 * PressureKpa(speed), Listed = new[] { Canopy(CraftCanopyStage.Stowed) } };
+            var read = CraftAirForces.Read(0.0, 0.0, false, model, new object());
+            var opening = new List<OpeningCanopy>();
+            foreach (var area in read.Canopies!)
+            {
+                Assert.True(area.TryOpening(PodMass, height, _ => 1.0, out var one));
+                opening.Add(Assert.NotNull(one));
+            }
+
+            var fields = LandingModel.FullDeployFields(
+                read.WholeDragKn(Array.Empty<AreaCanopy>(), Density, speed), PodMass, Gravity, speed, Density,
+                new[] { height, 0.0 }, new[] { Density, Density }, opening);
+
+            var sink = Assert.IsType<double>(fields["touchdownSinkSpeed"]);
+            Assert.Equal(fields["fullDeployTouchdownSpeed"], sink);
+            var onWheels = new (double, bool, double?)[] { (-1.5, true, null), (-0.4, false, 15.0) };
+            Assert.True(sink < LandingModel.TouchdownSinkLimit(onWheels));
+        }
+
         private static double AreaAt(CraftCanopyStage stage, double into)
         {
             switch (stage)
