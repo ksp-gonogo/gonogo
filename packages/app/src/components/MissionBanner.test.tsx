@@ -789,6 +789,47 @@ describe("MissionBanner signal delay", () => {
       expect(screen.queryByText("not known")).toBeNull();
     });
 
+    it.each([
+      "Flight",
+      "SpaceCenter",
+    ])("names the craft on a page opened after the crash and before its signal, with the game at %s, and stops once the loss arrives", async (scene) => {
+      const fixture = setupDelayedStream();
+      render(
+        <fixture.Provider>
+          <MissionBanner />
+        </fixture.Provider>,
+      );
+      await waitFor(() =>
+        expect(fixture.transport.isSubscribed("vessel.identity")).toBe(true),
+      );
+      const said = (payload: unknown, validAt: number, deliveredAt: number) =>
+        act(() => {
+          fixture.transport.emit("vessel.identity", payload, {
+            vantage: KSC,
+            validAt,
+            deliveredAt,
+            source: "vessel:probe",
+          });
+        });
+      fixture.emit("commandCentre.roster", MULTI_ROSTER, KSC, CRASH_UT + 20);
+      fixture.emit("spaceCenter.scene", { scene }, KSC, CRASH_UT + 20);
+      fixture.emit("ksp.activeVessel", null, KSC, CRASH_UT + 20);
+      fixture.emit(
+        "comms.delay",
+        { source: CommsDelaySource.None },
+        KSC,
+        CRASH_UT + 20,
+      );
+      said({ vesselId: "probe", name: "Mun Probe" }, 174, CRASH_UT + 20);
+      await settleFrames();
+      expect(screen.getByText("Mun Probe")).toBeInTheDocument();
+      expect(screen.queryByText("not known")).toBeNull();
+
+      said(null, CRASH_UT, CRASH_UT + 146);
+      await settleFrames();
+      await waitFor(() => expect(screen.queryByText("Mun Probe")).toBeNull());
+    });
+
     it("says not known when the crash on record is another craft's, from before this one was last seen", async () => {
       const { seeEnd } = await flown({ vesselId: "earlier", ut: 20 });
       await seeEnd();

@@ -319,6 +319,39 @@ describe("RequiresGuard: gated by the Topics a widget reads", () => {
     expect(screen.queryByText("widget content")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["reads a craft Topic with no value", { channels: ["vessel.target"] }],
+    [
+      "only sends a craft command",
+      { commands: ["vessel.control.setThrottle"] },
+    ],
+  ])("stays open for a lost craft whose loss has not reached the view, for a widget that %s, and closes once it has", async (_, props) => {
+    const { transport } = renderGuard(<div>widget content</div>, props);
+    await waitFor(() =>
+      expect(transport.isSubscribed("vessel.identity")).toBe(true),
+    );
+    act(() => {
+      transport.emit("system.uplink.delays", {
+        activeVessel: ["vessel.control.setThrottle"],
+      } as never);
+      transport.emit("spaceCenter.scene", { scene: "SpaceCenter" });
+      transport.emit("ksp.activeVessel", null as never);
+      transport.emit("vessel.target", null as never);
+      transport.emit("vessel.identity", {
+        vesselId: "probe",
+        name: "Probe",
+      } as never);
+    });
+    await act(async () => {});
+    expect(screen.getByText("widget content")).toBeInTheDocument();
+    expect(screen.queryByText("No active vessel")).not.toBeInTheDocument();
+
+    act(() => transport.emit("vessel.identity", null as never));
+    await waitFor(() =>
+      expect(screen.getByText("No active vessel")).toBeInTheDocument(),
+    );
+  });
+
   it("keeps the widget's name as the panel heading while the body is refused", async () => {
     const { transport } = renderGuard(<div>widget content</div>, {
       channels: ["vessel.flight"],

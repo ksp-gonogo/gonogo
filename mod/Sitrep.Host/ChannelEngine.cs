@@ -1058,6 +1058,31 @@ namespace Sitrep.Host
         private bool _activeVesselLeft;
         private string? _craftLeftFor;
 
+        /*
+         * The craft the game stopped flying, the instant its topics were withdrawn
+         * at and the delay it was last measured at. The game has no active vessel
+         * from that instant, but a command centre has not heard so until the
+         * craft's delay has passed, and until then it reads the craft as its light
+         * goes on arriving. Null while a craft is active, and when the craft left
+         * with no measured delay or by a recovery, which the ground knows at once.
+         * Courier-thread-only.
+         */
+        private sealed class DepartedCraft
+        {
+            public DepartedCraft(string vesselId, double withdrawnUt, DelayStamp stamp)
+            {
+                VesselId = vesselId;
+                WithdrawnUt = withdrawnUt;
+                Stamp = stamp;
+            }
+
+            public string VesselId { get; }
+            public double WithdrawnUt { get; }
+            public DelayStamp Stamp { get; }
+        }
+
+        private DepartedCraft? _departedCraft;
+
         // Per-subject last-connected delay, keyed by NodeForTopic: what
         // RefreshLedgerDelays holds a dark subject's node default at.
         private readonly Dictionary<string, double> _subjectLastConnectedDelay =
@@ -4690,17 +4715,21 @@ namespace Sitrep.Host
 
                 foreach (var topic in session.Unsubscribers.Keys.ToArray())
                 {
-                    // The connection never asked to drop its rate tier, so it rides
-                    // through the host's own re-subscribe.
-                    session.RateTiers.TryGetValue(topic, out var tier);
-                    ProcessUnsubscribe(session, topic);
-                    ProcessSubscribe(session, topic);
-                    if (tier != null)
-                    {
-                        session.RateTiers[topic] = tier;
-                        RecomputeRateDemand(topic);
-                    }
+                    Resubscribe(session, topic);
                 }
+            }
+        }
+
+        /// <summary>Courier thread: binds a connection's stream again. The connection never asked to drop its rate tier, so it rides through.</summary>
+        private void Resubscribe(ClientSession session, string topic)
+        {
+            session.RateTiers.TryGetValue(topic, out var tier);
+            ProcessUnsubscribe(session, topic);
+            ProcessSubscribe(session, topic);
+            if (tier != null)
+            {
+                session.RateTiers[topic] = tier;
+                RecomputeRateDemand(topic);
             }
         }
 
@@ -7304,6 +7333,26 @@ namespace Sitrep.Host
             }
             return MetaVantage;
         }
+
+        /*
+         * A connection that follows the active craft was aboard the craft that has
+         * just gone, so it knows at once. It falls back to a command centre, which
+         * will not hear for the craft's delay, and there it would be shown the
+         * craft's past as though it were still flying: it reads the craft's topics
+         * with no delay instead, which say there is no craft.
+         */
+        private string ObservationVantageFor(string topic, ClientSession session) =>
+            WasAboardTheDepartedCraft(session)
+            && _channelDeclarations.TryGetValue(topic, out var declaration)
+            && (FollowsActiveCraft(topic) || IsActiveCraftTopic(topic, declaration))
+                ? MetaVantage
+                : ObservationVantageFor(topic, VantageOf(session));
+
+        private bool WasAboardTheDepartedCraft(ClientSession session) =>
+            _departedCraft != null
+            && session.ChosenVantage == null
+            && session.FollowsActiveCraft
+            && _activeCraftVantage == null;
 
         /// <summary>
         /// Answer <see cref="BodyStatesAtCommand"/> from the elected propagation
@@ -10067,9 +10116,16 @@ namespace Sitrep.Host
         /// </summary>
         private void NoteRecoveryAnnounced(PublishJob publish)
         {
-            if (publish.Topic == Sitrep.Host.Flight.FlightTopics.EndedTopic && IsRecoveryNews(publish.Topic, publish.Payload))
+            if (publish.Topic != Sitrep.Host.Flight.FlightTopics.EndedTopic || !IsRecoveryNews(publish.Topic, publish.Payload))
             {
-                _recoveryWithdrawalPending = true;
+                return;
+            }
+            _recoveryWithdrawalPending = true;
+            if (_departedCraft != null)
+            {
+                // The craft left before its recovery was announced, so its withdrawal is on its way at the craft's delay. The ground made this one itself.
+                _departedCraft = null;
+                WithdrawTheCraftSwitchedAwayFrom(_clock.Now(), leftFlight: true);
             }
         }
 
@@ -10164,7 +10220,7 @@ namespace Sitrep.Host
             var delay = RevealDelayFor(topic, stampedAtPublish ? ut : (double?)null);
             if (delay <= 0.0)
             {
-                RecordThrough(topic, value, ut, MeasuredStampFor(topic, ut));
+                RecordThrough(topic, value, ut, MeasuredStampFor(topic, ut) ?? StampForNoCraft(topic, value));
                 return;
             }
 
@@ -10278,6 +10334,27 @@ namespace Sitrep.Host
             return _channelDeclarations.TryGetValue(topic, out var declaration) && declaration.Delay == DelayRole.Delayed
                 ? _lastMeasuredStamp
                 : null;
+        }
+
+        /// <summary>
+        /// The rows an active craft's topic says it holds nothing under while the
+        /// game has no active vessel: those of the craft's last measured path. The
+        /// ledger reads 0 with no craft to measure, and an absence sent under that
+        /// would reach a command centre ahead of the craft's own last readings.
+        /// Null for a value, and while a craft is active.
+        /// </summary>
+        private DelayStamp? StampForNoCraft(string topic, object? value)
+        {
+            if (value != null || _laneCraftThisTick != null || _recoveryWithdrawalPending)
+            {
+                return null;
+            }
+            var stamp = _departedCraft?.Stamp ?? (_craftLeftFor == null ? _lastMeasuredStamp : null);
+            return stamp != null
+                && _channelDeclarations.TryGetValue(topic, out var declaration)
+                && IsActiveCraftTopic(topic, declaration)
+                    ? stamp
+                    : null;
         }
 
         /// <summary>
@@ -11305,7 +11382,10 @@ namespace Sitrep.Host
         /// belongs to the craft left behind. Each one that holds a reading is withdrawn
         /// at once, since the switch is the ground's own act and no signal carries it, so a
         /// subscriber reads no reading instead of another craft's. The new craft's own
-        /// samples reach the ground after its delay, or when its link comes up.
+        /// samples reach the ground after its delay, or when its link comes up. With no
+        /// craft left to fly, the withdrawal travels at the departed craft's own delay
+        /// (see <see cref="_departedCraft"/>), so a command centre reads the craft until
+        /// the light of its last instant has arrived.
         /// A channel that declared <see cref="ChannelDeclaration.KeptAtHome"/> is left
         /// standing: its value is not about the craft on screen, and its source may
         /// publish only a change, which would never put a withdrawn value back.
@@ -11350,7 +11430,7 @@ namespace Sitrep.Host
                      */
                     var recordedBefore = _lastRecordedUt.TryGetValue(topic, out var lastUt) ? lastUt : (double?)null;
                     var before = InstantBefore(ut);
-                    RecordThrough(topic, null, before, new DelayStamp(0.0));
+                    RecordThrough(topic, null, before, (leftFlight ? _departedCraft?.Stamp : null) ?? new DelayStamp(0.0));
                     if (recordedBefore.HasValue && recordedBefore.Value > before)
                     {
                         _lastRecordedUt[topic] = recordedBefore.Value;
@@ -12179,11 +12259,18 @@ namespace Sitrep.Host
                 && _worldWait != WorldWait.Loading
                 && !VesselViewProvider.IsVesselPresentButUnidentified(tick.Snapshot);
             _laneCraftThisTick = activeVesselId;
+            if (activeVesselId != null || _lastMeasuredStamp == null)
+            {
+                _departedCraft = null;
+            }
             NoteLaneViewCraft(tick.Snapshot, activeVesselId, noActiveVessel);
             if (noActiveVessel && _lastActiveVesselId != null && _craftLeftFor != _lastActiveVesselId)
             {
                 _craftLeftFor = _lastActiveVesselId;
                 _activeVesselLeft = true;
+                _departedCraft = _lastMeasuredStamp != null && !_recoveryWithdrawalPending
+                    ? new DepartedCraft(_lastActiveVesselId, InstantBefore(tick.Ut), _lastMeasuredStamp)
+                    : null;
                 ModeBoard.SetActiveCraft(null);
             }
             if (activeVesselId != null)
@@ -12345,6 +12432,10 @@ namespace Sitrep.Host
             if (_activeVesselSwitched || _activeVesselLeft)
             {
                 WithdrawTheCraftSwitchedAwayFrom(tick.Ut, leftFlight: _activeVesselLeft && !_activeVesselSwitched);
+            }
+            if (_activeVesselLeft)
+            {
+                RepointFollowersWithNoSeat();
             }
             _activeVesselSwitched = false;
             _activeVesselLeft = false;
@@ -14031,7 +14122,7 @@ namespace Sitrep.Host
                 (session.Connection as IPromptSends)?.SendPromptly();
             }
 
-            var vantage = ObservationVantageFor(topic, VantageOf(session));
+            var vantage = ObservationVantageFor(topic, session);
             var delivery = _channelDeclarations[topic].Delivery;
             var opaque = _channelDeclarations[topic].OpaquePayload;
             var viewerFilter = _channelDeclarations[topic].ViewerFilter;
@@ -14046,7 +14137,7 @@ namespace Sitrep.Host
             {
                 var boundNode = NodeFor(topic);
                 var boundTopic = topic;
-                if (LaneViewFor(topic) is { } laneView)
+                if (LaneViewFor(topic, vantage) is { } laneView)
                 {
                     boundNode = laneView.Node;
                     boundTopic = laneView.Topic;

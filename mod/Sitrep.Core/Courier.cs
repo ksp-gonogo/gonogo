@@ -2582,6 +2582,10 @@ namespace Sitrep.Core
             }
             return arrival;
         }
+
+        /// <summary>When a reading made at <paramref name="validAt"/> and sent <paramref name="delaySeconds"/> away arrives, allowing for any shortening of the delay since.</summary>
+        public double ArrivalUt(double validAt, double delaySeconds) => ArrivalOf(validAt, validAt + delaySeconds);
+
         private long _deliverySeq;
         private int _deliveriesFired;
 

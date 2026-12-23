@@ -224,8 +224,9 @@ namespace Sitrep.Host
         /*
          * With no active vessel at all, a screen reads the active-vessel topic itself
          * rather than the last craft's lane, so it is shown that topic's withdrawal and
-         * not the craft's last readings. The lane keeps those readings for when the
-         * craft is flown again.
+         * not the craft's last readings, once that withdrawal has reached it (see
+         * DepartedCraftStillShownAt). The lane keeps those readings for when the craft
+         * is flown again.
          */
         private void NoteLaneViewCraft(KspSnapshot? snapshot, string? vesselEntryId, bool noActiveVessel)
         {
@@ -242,18 +243,49 @@ namespace Sitrep.Host
         }
 
         /// <summary>
-        /// The lane a screen subscribed to <paramref name="topic"/> reads now: the
-        /// active craft's node and lane topic, or null for a topic that follows no
-        /// craft or while no craft has been active.
+        /// The lane a screen at <paramref name="vantage"/> subscribed to
+        /// <paramref name="topic"/> reads now: the active craft's node and lane topic,
+        /// or those of the craft just lost while the loss has still to reach that
+        /// vantage. Null for a topic that follows no craft or while there is no craft
+        /// to show.
         /// </summary>
-        private (string Node, string Topic)? LaneViewFor(string topic)
+        private (string Node, string Topic)? LaneViewFor(string topic, string vantage)
         {
-            if (!_followsActiveCraft.Contains(topic) || _laneViewCraft == null)
+            if (!_followsActiveCraft.Contains(topic))
             {
                 return null;
             }
-            var lane = LaneTopic(_laneViewCraft, topic);
+            var craft = _laneViewCraft ?? DepartedCraftStillShownAt(vantage);
+            if (craft == null)
+            {
+                return null;
+            }
+            var lane = LaneTopic(craft, topic);
             return (NodeFor(lane), lane);
+        }
+
+        /// <summary>The craft the game no longer flies, while the word of that is still on its way to <paramref name="vantage"/>. Null once it has arrived.</summary>
+        private string? DepartedCraftStillShownAt(string vantage) =>
+            _departedCraft is { } departed
+            && _clock.Now() < _courier.ArrivalUt(departed.WithdrawnUt, departed.Stamp.For(vantage))
+                ? departed.VesselId
+                : null;
+
+        /// <summary>Courier thread, when a craft leaves with no other to fly: re-points every connection that was aboard it, so it is told at once there is no craft.</summary>
+        private void RepointFollowersWithNoSeat()
+        {
+            foreach (var session in _sessions.Values.Where(WasAboardTheDepartedCraft).ToList())
+            {
+                foreach (var topic in session.Unsubscribers.Keys.ToArray())
+                {
+                    if (!_channelDeclarations.TryGetValue(topic, out var declaration)
+                        || !(FollowsActiveCraft(topic) || IsActiveCraftTopic(topic, declaration)))
+                    {
+                        continue;
+                    }
+                    Resubscribe(session, topic);
+                }
+            }
         }
 
         /// <summary>
@@ -367,7 +399,7 @@ namespace Sitrep.Host
                 }
                 foreach (var bound in session.LaneViews.ToArray())
                 {
-                    if ((LaneViewFor(bound.Key)?.Topic ?? bound.Key) == bound.Value)
+                    if ((LaneViewFor(bound.Key, ObservationVantageFor(bound.Key, session))?.Topic ?? bound.Key) == bound.Value)
                     {
                         continue;
                     }

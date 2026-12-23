@@ -1,0 +1,462 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Sitrep.Contract;
+using Sitrep.Contract.Serialization;
+using Sitrep.Host;
+using Sitrep.Host.CommandCentres;
+using Sitrep.Host.Flight;
+using Xunit;
+
+using static Sitrep.Host.IntegrationTests.WsTestHarness;
+
+namespace Sitrep.Host.IntegrationTests
+{
+    /// <summary>
+    /// The active craft is lost while its signal takes time to arrive. The game
+    /// has no active vessel at once, and a command centre goes on being sent the
+    /// craft's readings as they arrive, each at its own delay, until the loss
+    /// itself is due. Holds for a screen already open and for one opened after
+    /// the loss, for a topic kept in the craft's lane and for one that is not,
+    /// and whatever the game does next.
+    /// </summary>
+    public class DelayedCraftLostTests
+    {
+        private static readonly TimeSpan Timeout = TestBudgets.Op;
+        private static readonly TimeSpan Quiet = TestBudgets.Quiet;
+        private const string Craft = "aaaaaaaa-0000-0000-0000-000000000000";
+        private const string OtherCraft = "bbbbbbbb-0000-0000-0000-000000000000";
+        private const string Far = "ground:far";
+        private const string Near = "ground:near";
+        private const string Following = "delayed-loss-test.flight";
+        private const string Identity = "delayed-loss-test.identity";
+        private const string Plain = "delayed-loss-test.plain";
+        private const string ActiveVessel = SystemViewProvider.ActiveVesselTopic;
+        private const double Delay = 30.0;
+        private const double Start = 1000.0;
+        private const double LostAt = 1101.0;
+
+        private static readonly string[] CraftTopics = { Following, Identity, Plain };
+
+        /// <summary>What the game reports once the craft is gone.</summary>
+        public enum After
+        {
+            /// <summary>Still in the flight scene, the path still measured.</summary>
+            FlightWithPath,
+
+            /// <summary>Still in the flight scene, with no path to measure.</summary>
+            FlightWithNoPath,
+
+            /// <summary>At the Space Center at once.</summary>
+            SpaceCenter,
+
+            /// <summary>In the flight scene for ten seconds, then at the Space Center.</summary>
+            FlightThenSpaceCenter,
+
+            /// <summary>The craft is still flying: the game loads the Space Center for three seconds, then stands there.</summary>
+            LeftAliveForSpaceCenter,
+        }
+
+        private static KspSnapshot Flying(double ut) => Flying(ut, Craft);
+
+        private static KspSnapshot Flying(double ut, string craft) => new KspSnapshot
+        {
+            Ut = ut,
+            Values = new Dictionary<string, object?>
+            {
+                ["vessel"] = new Dictionary<string, object?>
+                {
+                    ["identity"] = new Dictionary<string, object?> { ["id"] = craft, ["name"] = "Probe" },
+                    ["reading"] = ut,
+                },
+                ["activeVessel"] = new Dictionary<string, object?> { ["vesselId"] = craft, ["name"] = "Probe" },
+                ["delay"] = Delay,
+                ["connected"] = true,
+                ["scene"] = "FLIGHT",
+            },
+        };
+
+        private static KspSnapshot Gone(double ut, After after)
+        {
+            var atSpaceCenter = after == After.SpaceCenter || after == After.LeftAliveForSpaceCenter || (after == After.FlightThenSpaceCenter && ut >= LostAt + 10.0);
+            var path = !atSpaceCenter && after != After.FlightWithNoPath;
+            return new KspSnapshot
+            {
+                Ut = ut,
+                Values = new Dictionary<string, object?>
+                {
+                    ["delay"] = path ? Delay : (double?)null,
+                    ["connected"] = path ? true : (bool?)null,
+                    ["scene"] = atSpaceCenter ? "SPACECENTER" : "FLIGHT",
+                },
+            };
+        }
+
+        /// <summary>What each screen was sent on opening, before its first drain.</summary>
+        private readonly Dictionary<TestClient, List<StreamData<object?>>> _sentOnOpening = new();
+
+        private async Task<List<StreamData<object?>>> Drain(TestClient client)
+        {
+            var frames = await DrainAllStreamDataAsync(client, Quiet);
+            if (_sentOnOpening.Remove(client, out var first))
+            {
+                frames.InsertRange(0, first);
+            }
+            return frames;
+        }
+
+        private static void Ticks(ChannelEngine engine, double from, double to, Func<double, KspSnapshot> at)
+        {
+            for (var ut = from; ut <= to; ut += 1.0)
+            {
+                TickAndWaitForOutboxes(engine, ut, at(ut), Timeout);
+            }
+        }
+
+        private async Task<TestClient> Open(ChannelEngine engine, string? vantage = null)
+        {
+            var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+            if (vantage != null)
+            {
+                await client.SendAsync(EnvelopeCodec.WriteSetVantage(new SetVantage { CentreId = vantage }));
+            }
+            foreach (var topic in CraftTopics.Append(ActiveVessel))
+            {
+                await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
+            }
+            // Waiting for each acknowledgement would drop the readings sent with it.
+            _sentOnOpening[client] = await DrainAllStreamDataAsync(client, Quiet);
+            return client;
+        }
+
+        private static void NothingEarly(IEnumerable<StreamData<object?>> frames, string screen)
+        {
+            foreach (var f in frames.Where(f => CraftTopics.Contains(f.Topic)))
+            {
+                Assert.True(
+                    f.Meta.DeliveredAt - f.Meta.ValidAt >= Delay - 0.01,
+                    screen + ": " + f.Topic + " (" + (f.Payload ?? "null") + ") of UT " + f.Meta.ValidAt + " from " + f.Meta.Source
+                    + " arrived at " + f.Meta.DeliveredAt);
+            }
+        }
+
+        private static StreamData<object?>? Newest(IEnumerable<StreamData<object?>> frames, string topic) =>
+            frames.LastOrDefault(f => f.Topic == topic);
+
+        [Theory]
+        [InlineData(After.FlightWithPath)]
+        [InlineData(After.FlightWithNoPath)]
+        [InlineData(After.SpaceCenter)]
+        [InlineData(After.FlightThenSpaceCenter)]
+        [InlineData(After.LeftAliveForSpaceCenter)]
+        public async Task EveryScreenGoesOnSeeingTheDelayedCraftUntilItsLossIsDue(After after)
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new Up());
+            engine.Start();
+            try
+            {
+                await using var open = await Open(engine);
+                Ticks(engine, Start, LostAt - 1.0, Flying);
+                await Drain(open);
+
+                if (after == After.LeftAliveForSpaceCenter)
+                {
+                    engine.SetGameState(GamePhase.Loading, "SPACECENTER");
+                    Ticks(engine, LostAt, LostAt + 3.0, ut => Gone(ut, after));
+                    engine.SetGameState(GamePhase.Ready, "SPACECENTER");
+                }
+                Ticks(engine, after == After.LeftAliveForSpaceCenter ? LostAt + 4.0 : LostAt, LostAt + 15.0, ut => Gone(ut, after));
+                var seen = await Drain(open);
+                Assert.Null(Newest(seen, ActiveVessel)!.Payload);
+                NothingEarly(seen, "open screen");
+                Assert.Equal(LostAt + 15.0 - Delay, Convert.ToDouble(Newest(seen, Following)!.Payload), 3);
+                Assert.Equal(LostAt + 15.0 - Delay, Convert.ToDouble(Newest(seen, Plain)!.Payload), 3);
+
+                await using var late = await Open(engine);
+                Ticks(engine, LostAt + 16.0, LostAt + 25.0, ut => Gone(ut, after));
+                var lateSeen = await Drain(late);
+                NothingEarly(lateSeen, "late screen");
+                foreach (var topic in CraftTopics)
+                {
+                    Assert.True(Newest(lateSeen, topic)?.Payload != null, "the late screen was shown no value of " + topic);
+                }
+                seen = await Drain(open);
+                NothingEarly(seen, "open screen");
+                Assert.DoesNotContain(seen, f => CraftTopics.Contains(f.Topic) && f.Payload == null);
+
+                Ticks(engine, LostAt + 26.0, LostAt + Delay + 5.0, ut => Gone(ut, after));
+                foreach (var (name, screen) in new[] { ("open screen", open), ("late screen", late) })
+                {
+                    var end = await Drain(screen);
+                    NothingEarly(end, name);
+                    foreach (var topic in CraftTopics)
+                    {
+                        var last = Newest(end, topic);
+                        Assert.True(last != null && last.Payload == null, name + " was never told " + topic + " is gone");
+                    }
+                }
+
+                await using var afterwards = await Open(engine);
+                Ticks(engine, LostAt + Delay + 6.0, LostAt + Delay + 7.0, ut => Gone(ut, after));
+                var told = await Drain(afterwards);
+                foreach (var topic in CraftTopics)
+                {
+                    Assert.Null(Newest(told, topic)?.Payload);
+                }
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>The crew aboard and a command centre with no delay to the craft are told the instant it is gone, and are not sent its past afterwards, while a far centre is still shown it flying.</summary>
+        [Fact]
+        public async Task TheOwnSeatAndACentreWithNoDelaySeeTheLossAtOnce()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var seat = new Places("lost-seat-test", CommandCentreKind.CrewedVessel, "vessel:" + Craft);
+            engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far, Near));
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(new Up());
+            engine.Start();
+            try
+            {
+                KspSnapshot Fly(double ut)
+                {
+                    engine.SetActiveVesselDelays(new Dictionary<string, double> { [Far] = Delay, [Near] = 0.0, ["vessel:" + Craft] = 0.0 });
+                    return Flying(ut);
+                }
+                Ticks(engine, Start, Start, Fly);
+                await using var pilot = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                await using var chosenSeat = await Open(engine, "vessel:" + Craft);
+                await using var near = await Open(engine, Near);
+                await using var far = await Open(engine, Far);
+                Ticks(engine, Start + 1.0, LostAt - 1.0, Fly);
+                foreach (var client in new[] { pilot, chosenSeat, near, far })
+                {
+                    await Drain(client);
+                }
+
+                seat.Present = false;
+                engine.SetActiveVesselDelays(new Dictionary<string, double>());
+                Ticks(engine, LostAt, LostAt + 10.0, ut => Gone(ut, After.FlightWithNoPath));
+                await using var latePilot = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                Ticks(engine, LostAt + 11.0, LostAt + 12.0, ut => Gone(ut, After.FlightWithNoPath));
+
+                foreach (var (name, client) in new[] { ("pilot", pilot), ("chosen seat", chosenSeat), ("near centre", near), ("late pilot", latePilot) })
+                {
+                    var frames = await Drain(client);
+                    foreach (var topic in CraftTopics)
+                    {
+                        var ofTopic = frames.Where(f => f.Topic == topic).ToList();
+                        Assert.True(ofTopic.Count > 0 && ofTopic[^1].Payload == null, name + " was not told at once that " + topic + " is gone");
+                    }
+                }
+                var farSeen = await Drain(far);
+                NothingEarly(farSeen, "far centre");
+                Assert.All(CraftTopics, topic => Assert.NotNull(Newest(farSeen, topic)?.Payload ?? (topic == Identity ? "unchanged" : null)));
+
+                Ticks(engine, LostAt + 13.0, LostAt + Delay + 5.0, ut => Gone(ut, After.FlightWithNoPath));
+                foreach (var client in new[] { pilot, chosenSeat, near, latePilot })
+                {
+                    Assert.DoesNotContain(await Drain(client), f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+                }
+                var end = await Drain(far);
+                Assert.All(CraftTopics, topic => Assert.Null(Newest(end, topic)!.Payload));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>A recovery is made on the ground, so it is known at once, whether it is announced before the craft is gone, with it or after.</summary>
+        [Theory]
+        [InlineData(-0.5)]
+        [InlineData(0.0)]
+        [InlineData(2.5)]
+        public async Task ARecoveredCraftIsGoneAtOnce(double announcedAfter)
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var up = new Up();
+            engine.RegisterUplink(up);
+            engine.Start();
+            try
+            {
+                await using var open = await Open(engine);
+                Ticks(engine, Start, LostAt - 1.0, Flying);
+                await Drain(open);
+                KspSnapshot After(double ut) => Gone(ut, DelayedCraftLostTests.After.SpaceCenter);
+                var announcedUt = LostAt + announcedAfter;
+                Ticks(engine, LostAt, announcedUt, After);
+                up.Ended!.Publish(new FlightEnded { FlightId = "f1", VesselId = Craft, VesselName = "Probe", Reason = FlightEndReason.Recovered, Ut = announcedUt }, announcedUt);
+                Ticks(engine, Math.Max(LostAt, Math.Floor(announcedUt) + 1.0), LostAt + 5.0, After);
+                var seen = await Drain(open);
+                Assert.All(CraftTopics, topic => Assert.Contains(seen, f => f.Topic == topic && f.Payload == null));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>
+        /// The game's active craft changing from one to another, as a switch does and
+        /// as a docking that merges the active craft into the other does. The craft
+        /// shown is the new one, and each of its readings comes at its own delay.
+        /// </summary>
+        [Fact]
+        public async Task ChangingToAnotherCraftShowsNoReadingEarly()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new Up());
+            engine.Start();
+            try
+            {
+                await using var open = await Open(engine);
+                Ticks(engine, Start, LostAt - 1.0, Flying);
+                await Drain(open);
+                Ticks(engine, LostAt, LostAt + Delay + 5.0, ut => Flying(ut, OtherCraft));
+                var seen = await Drain(open);
+                NothingEarly(seen.Where(f => f.Payload != null), "open screen");
+                Assert.Equal(LostAt + 5.0, Convert.ToDouble(Newest(seen, Following)!.Payload), 3);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>A craft lost and another flown before the word of it is due: the screen shows the new craft, and the old one's withdrawal does not blank it.</summary>
+        [Fact]
+        public async Task ACraftFlownBeforeTheLossIsDueIsNotBlankedByIt()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new Up());
+            engine.Start();
+            try
+            {
+                await using var open = await Open(engine);
+                Ticks(engine, Start, LostAt - 1.0, Flying);
+                Ticks(engine, LostAt, LostAt + 4.0, ut => Gone(ut, After.SpaceCenter));
+                Ticks(engine, LostAt + 5.0, LostAt + 45.0, ut => Flying(ut, OtherCraft));
+                var seen = await Drain(open);
+                NothingEarly(seen.Where(f => f.Payload != null), "open screen");
+                Assert.All(CraftTopics, topic => Assert.NotNull(Newest(seen, topic)!.Payload));
+                Assert.Equal(LostAt + 45.0 - Delay, Convert.ToDouble(Newest(seen, Plain)!.Payload), 3);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        private sealed class Places : ICommandCentreSource
+        {
+            private readonly CommandCentreKind _kind;
+            private readonly string[] _ids;
+
+            public Places(string providerId, CommandCentreKind kind, params string[] ids)
+            {
+                ProviderId = providerId;
+                _kind = kind;
+                _ids = ids;
+            }
+
+            public bool Present { get; set; } = true;
+
+            public string ProviderId { get; }
+
+            public IEnumerable<ICommandCentre> Enumerate() =>
+                Present ? _ids.Select(id => (ICommandCentre)new Place(id, _kind)) : Enumerable.Empty<ICommandCentre>();
+
+            private sealed class Place : ICommandCentre
+            {
+                public Place(string id, CommandCentreKind kind)
+                {
+                    Id = id;
+                    Kind = kind;
+                }
+
+                public string Id { get; }
+                public string DisplayName => Id;
+                public CommandCentreKind Kind { get; }
+                public int? BodyIndex => null;
+                public double? Latitude => null;
+                public double? Longitude => null;
+                public bool IsActiveNow() => true;
+            }
+        }
+
+        private sealed class Up : ISitrepUplink
+        {
+            public IChannelPublisher? Ended { get; private set; }
+
+            public UplinkHealth Health() => UplinkHealth.Healthy;
+
+            private static ChannelDeclaration Channel(string topic, double keyframe) => new ChannelDeclaration
+            {
+                Kind = SampleKind.Continuous,
+                Topic = topic,
+                Delivery = Delivery.LossyLatest,
+                Emission = new EmissionPolicy(keyframeIntervalUt: keyframe, quantum: EmissionQuantum.Absolute(0)),
+                Delay = DelayRole.Delayed,
+                Recordable = true,
+            };
+
+            public UplinkManifest Manifest { get; } = new UplinkManifest
+            {
+                Id = "delayed-loss-test",
+                Version = "1.0.0",
+                Channels = new List<ChannelDeclaration>
+                {
+                    Channel(Following, 1000), Channel(Identity, 1000), Channel(Plain, 1000),
+                    new ChannelDeclaration
+                    {
+                        Kind = SampleKind.Event,
+                        Topic = FlightTopics.EndedTopic,
+                        Delivery = Delivery.ReliableOrdered,
+                        Emission = new EmissionPolicy(keyframeIntervalUt: 3600, quantum: EmissionQuantum.Absolute(0)),
+                        Delay = DelayRole.Delayed,
+                    },
+                    new ChannelDeclaration
+                    {
+                        Kind = SampleKind.Discrete,
+                        Topic = ActiveVessel,
+                        Delivery = Delivery.LossyLatest,
+                        Emission = new EmissionPolicy(keyframeIntervalUt: 1000, quantum: EmissionQuantum.Absolute(0)),
+                        Delay = DelayRole.TrueNow,
+                    },
+                },
+            };
+
+            private static object? Vessel(KspSnapshot? snapshot, string key) =>
+                snapshot != null
+                && snapshot.Values.TryGetValue("vessel", out var vessel)
+                && vessel is Dictionary<string, object?> entry
+                && entry.TryGetValue(key, out var value)
+                    ? value
+                    : null;
+
+            public void Register(IUplinkHost host)
+            {
+                Ended = host.Publisher(FlightTopics.EndedTopic);
+                host.AddChannelSource(Following, s => Vessel(s, "reading"));
+                host.AddChannelSource(Plain, s => Vessel(s, "reading"));
+                host.AddChannelSource(Identity, s => Vessel(s, "identity") is Dictionary<string, object?> id ? id["name"] : null);
+                host.AddChannelSource(ActiveVessel, s => s != null && s.Values.TryGetValue("activeVessel", out var active) && active != null ? Craft : null);
+                ((ICraftLaneHost)host).FollowActiveCraft(Following);
+                ((ICraftLaneHost)host).FollowActiveCraft(Identity);
+                host.SetSignalDelaySource(s => new CommsDelay
+                {
+                    OneWaySeconds = s != null && s.Values.TryGetValue("delay", out var raw) && raw != null ? Convert.ToDouble(raw) : (double?)null,
+                    Source = CommsDelaySource.SignalDelay,
+                });
+                host.SetConnectivitySource(s => s != null && s.Values.TryGetValue("connected", out var raw) && raw != null ? Convert.ToBoolean(raw) : (bool?)null);
+            }
+        }
+    }
+}

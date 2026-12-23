@@ -105,6 +105,10 @@ export function RequiresGuard({
   children,
 }: RequiresGuardProps) {
   const hostDown = useTelemetryHostDown();
+  // Read out here because a read inside the lock scope would lock every widget on the identity.
+  const identity = useTelemetry("vessel.identity");
+  const craftOnView =
+    identity.state === "observed" || identity.state === "held";
   // A widget that declares nothing has nothing a missing host can block.
   const readsTopics =
     (channels?.length ?? 0) +
@@ -153,6 +157,7 @@ export function RequiresGuard({
         dataRequirements={dataRequirements}
         commands={commands}
         title={title}
+        craftOnView={craftOnView}
       >
         {awaitsFirstSignal !== undefined && awaitsFirstSignal !== false ? (
           <AwaitingFirstSignalGate
@@ -335,7 +340,7 @@ function ClaimedCommands({
 }
 
 /** The health and game-context half of {@link RequiresGuard}, inside its lock scope. */
-function ReadinessGate(props: RequiresGuardProps) {
+function ReadinessGate(props: RequiresGuardProps & { craftOnView: boolean }) {
   const { vesselTopics, careerTopics, craftOptional } = gateTopicsOf(
     props,
     useDeclaredDelayRoles(),
@@ -376,6 +381,8 @@ interface TopicGateProps extends RequiresGuardProps {
   vesselTopics: readonly string[];
   careerTopics: readonly string[];
   craftOptional: boolean;
+  /** Whether the view still reads a craft's identity, which outlives `ksp.activeVessel` by the craft's delay. */
+  craftOnView: boolean;
 }
 
 interface CommandGateProps extends TopicGateProps {
@@ -404,12 +411,18 @@ function useAnyAbsent(topics: readonly string[]): boolean {
  * answered draws what it reads, as it does of a predicted craft, whatever it
  * can also send. `ksp.activeVessel` tells "no vessel" from a vessel Topic that
  * has no value while a craft is flying, such as no target set or a craft that
- * is comms-dark.
+ * is comms-dark. It is not delayed, so it goes empty the instant a craft is
+ * lost: while the craft's own identity still reads, the view has not reached
+ * the loss, and the widget draws the craft as it was.
  */
-function useNoVessel(topics: readonly string[], sendsCraftCommand: boolean) {
+function useNoVessel(
+  topics: readonly string[],
+  sendsCraftCommand: boolean,
+  craftOnView: boolean,
+) {
   const active = useTelemetry("ksp.activeVessel");
   const anyAbsent = useAnyAbsent(topics);
-  if (active.state !== "absent") return false;
+  if (active.state !== "absent" || craftOnView) return false;
   return topics.length > 0 ? anyAbsent : sendsCraftCommand;
 }
 
@@ -419,6 +432,7 @@ function GameGate({
   careerTopics,
   craftOptional,
   craftCommands,
+  craftOnView,
   title,
   heldOpen,
   children,
@@ -428,6 +442,7 @@ function GameGate({
   const noVessel = useNoVessel(
     vesselTopics,
     !craftOptional && craftCommands.length > 0,
+    craftOnView,
   );
   const noCareer = useAnyAbsent(careerTopics);
 
