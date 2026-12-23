@@ -509,6 +509,43 @@ describe("the editor Topics as the flight model's input", () => {
     expect(out[1].parachute?.opening).toBeUndefined();
   });
 
+  it("carries the game's figures for when an armed parachute may open, and none where one is missing", () => {
+    const { parts, physics } = editorReadings();
+    const [first, second, third, ...rest] = physics.parts;
+    const canopy = {
+      minAirPressureToOpen: 0.04,
+      deployAltitude: 1000,
+      semiDeployed: first.dragCube,
+      deployed: first.dragCube,
+      opening: null,
+    };
+    const safe = {
+      chuteMaxTemp: 650,
+      safeMult: 0.95,
+      machHeatMultBase: 1,
+      machHeatMultScalar: 1.75,
+      machHeatMultPow: 1.5,
+    };
+    const out = craftParts(parts.parts, [
+      { ...first, parachute: { ...canopy, ...safe, automateSafeDeploy: 2 } },
+      { ...second, parachute: { ...canopy, ...safe } },
+      { ...third, parachute: { ...canopy, ...safe, safeMult: null } },
+      ...rest,
+    ] as never);
+    if (typeof out === "string") throw new Error(out);
+    const figures = {
+      maxTemperature: 650,
+      safeShare: 0.95,
+      machBase: 1,
+      machScalar: 1.75,
+      machPower: 1.5,
+    };
+    expect(out[0].parachute?.safeDeploy).toEqual({ ...figures, automatic: 2 });
+    expect(out[1].parachute?.safeDeploy).toEqual({ ...figures, automatic: 0 });
+    expect(out[2].parachute).toBeDefined();
+    expect(out[2].parachute?.safeDeploy).toBeUndefined();
+  });
+
   it("carries a part's heating figures, and none for a part missing any of them", () => {
     const { parts, physics } = editorReadings();
     const [first, second, ...rest] = physics.parts;

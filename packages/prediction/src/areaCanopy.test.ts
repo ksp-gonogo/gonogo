@@ -6,6 +6,9 @@ import { stockSystem } from "./test/system";
 import { keplerPaths } from "./testing/keplerPaths";
 import type { CraftPart, PartCanopy, PredictionInput } from "./types";
 
+/** Still air a craft falls through, in which a canopy that drags by its own area may open. */
+const FALLING = { speed: 0, mach: 0, density: 0, descending: true };
+
 const circle = (diameter: number) => (Math.PI * diameter * diameter) / 4;
 
 const canopy = (
@@ -308,20 +311,20 @@ describe("a canopy's drag area on a craft", () => {
   it("is whole at once where a craft taken up in flight has it open already", () => {
     const live = craftWith({});
     live.resumeAt(0);
-    live.updateParachutes(0.9, 3_000, true, 0);
+    live.updateParachutes(0.9, 3_000, FALLING, 0);
     expect(live.canopyDrag(0)[0].area).toBeCloseTo(MK16.partOpenArea, 9);
 
     const low = craftWith({});
     low.resumeAt(0);
-    low.updateParachutes(0.9, 400, true, 0);
+    low.updateParachutes(0.9, 400, FALLING, 0);
     expect(low.canopyDrag(0)[0].area).toBeCloseTo(MK16.openArea, 9);
   });
 
   it("still opens over its own time where the craft taken up was too high for it", () => {
     const live = craftWith({});
     live.resumeAt(0);
-    live.updateParachutes(0.001, 40_000, true, 0);
-    live.updateParachutes(0.9, 3_000, true, 5);
+    live.updateParachutes(0.001, 40_000, FALLING, 0);
+    live.updateParachutes(0.9, 3_000, FALLING, 5);
     expect(live.canopyDrag(6)[0].area).toBeLessThan(MK16.partOpenArea / 2);
   });
 
@@ -330,7 +333,7 @@ describe("a canopy's drag area on a craft", () => {
     const pod = craft.parts.find((p) => !p.parachute)?.id ?? "";
     const live = craftWith({ shieldedBy: [pod] });
     live.armParachutes();
-    live.updateParachutes(0.9, 400, true, 0);
+    live.updateParachutes(0.9, 400, FALLING, 0);
     expect(live.canopyDrag(20)).toEqual([]);
   });
 });

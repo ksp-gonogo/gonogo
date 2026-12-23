@@ -2,11 +2,13 @@ import type { PilotPart } from "@ksp-gonogo/sitrep-sdk";
 import { STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
 import { AreaCanopy } from "./areaCanopy";
 import { type Curve, evaluate, makeCurve } from "./curve";
+import { HEATING } from "./heating";
 import { add, type Mat3, rotate, scale, type Vec3 } from "./math";
 import type { AeroPartState } from "./providers";
 import type {
   CraftPart,
   ParachuteMark,
+  PartParachute,
   PredictedModules,
   PredictedStageDv,
   PredictionCraft,
@@ -21,6 +23,49 @@ export interface IntakeAir {
 
 /** Density of sea-level air at Kerbin, in kg/m³, against which a jet's flow curve is read. */
 const SEA_LEVEL_DENSITY = 1.225;
+/** The speed in m/s an armed canopy is held shut above where the game's own figures for it are not known. */
+const SAFE_SPEED = 250;
+
+/** The air a canopy would open into. */
+export interface CanopyAir {
+  /** The craft's speed through the air, in m/s. */
+  speed: number;
+  mach: number;
+  /** In kg/m³. */
+  density: number;
+  /** The larger of the air's temperature and the temperature the craft's speed heats it to, in kelvin, as the game works it out. Absent where the body's heating figures are not known. */
+  externalTemperature?: number;
+  /** False while the craft climbs, which holds shut a canopy that drags by its own area. Absent reads as falling. */
+  descending?: boolean;
+}
+
+const STILL_AIR: CanopyAir = { speed: 0, mach: 0, density: 0 };
+
+/**
+ * Whether the game lets an armed canopy open in this air: its safe-deploy
+ * check, which holds the canopy shut until the air ahead of the craft is cool
+ * enough for it. A canopy the player lets open when the game calls it risky
+ * is held to the safe rule too, since the canopy's own temperature, which
+ * that state is worked from, is not flown.
+ */
+function safeToOpen(
+  rule: PartParachute["safeDeploy"],
+  air: CanopyAir,
+): boolean {
+  if (!rule || air.externalTemperature === undefined)
+    return air.speed <= SAFE_SPEED;
+  if (rule.automatic >= 2) return true;
+  const blend = (to: number, share: number) =>
+    1 + (to - 1) * Math.min(1, Math.max(0, share));
+  const { fullToCrossSectionLerpStart: start, fullToCrossSectionLerpEnd: end } =
+    HEATING;
+  const byMach = blend(
+    (rule.machBase + air.mach) ** rule.machPower,
+    (air.mach * rule.machScalar - start) / (end - start),
+  );
+  const heated = air.externalTemperature * blend(byMach, air.density);
+  return heated <= rule.maxTemperature * rule.safeShare;
+}
 
 /** The propellant a jet draws from its intakes, which the craft never runs out of. */
 const INTAKE_AIR = "IntakeAir";
@@ -1138,8 +1183,8 @@ export class LiveCraft {
    * Opens each armed parachute as the air and the height allow, and answers
    * with each opening this made, in the order it happened. One opens part way
    * in air as thick as its own setting, or in any air below the height it
-   * opens fully at. An armed parachute stays shut while `descending` is false, which stands in for the game's
-   * safe-deploy check holding a canopy closed at climbing speed. `t` is
+   * opens fully at. An armed parachute stays shut while the game's safe-deploy
+   * check holds it, in the `air` the craft flies through. `t` is
    * seconds into the run, by which a canopy that takes its time to open is
    * part way there. On a craft taken up in flight, a canopy the air and the
    * height already allow is taken as open, since when it began is not known.
@@ -1147,7 +1192,7 @@ export class LiveCraft {
   updateParachutes(
     pressureAtm: number,
     altitude: number,
-    descending = true,
+    air: CanopyAir = STILL_AIR,
     t = 0,
   ): { partId: string; state: ParachuteMark["state"] }[] {
     const opened: { partId: string; state: ParachuteMark["state"] }[] = [];
@@ -1157,7 +1202,7 @@ export class LiveCraft {
           l,
           pressureAtm,
           altitude,
-          descending,
+          air.descending !== false,
           t,
         );
         if (state) opened.push({ partId: l.part.id, state });
@@ -1179,8 +1224,8 @@ export class LiveCraft {
         seconds > 0 ? Math.min(1, (t - l.chuteSince) / seconds) : 1;
       if (
         l.chute === "armed" &&
-        descending &&
         pressureAtm > 0 &&
+        safeToOpen(l.part.parachute?.safeDeploy, air) &&
         (pressureAtm >= chute.minPressure || altitude <= chute.deployAltitude)
       ) {
         open("semi-deployed");

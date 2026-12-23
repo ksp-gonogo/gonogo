@@ -1014,8 +1014,14 @@
       "pivotOrigin.z": "m"
     },
     "EditorParachute": {
+      "automateSafeDeploy": "count",
+      "chuteMaxTemp": "K",
       "deployAltitude": "m",
-      "minAirPressureToOpen": "ratio"
+      "machHeatMultBase": "ratio",
+      "machHeatMultPow": "ratio",
+      "machHeatMultScalar": "ratio",
+      "minAirPressureToOpen": "ratio",
+      "safeMult": "ratio"
     },
     "EditorPartPhysics": {
       "angularDrag": "1",

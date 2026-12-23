@@ -5234,6 +5234,39 @@ export interface EditorParachute
 	* how long it takes.
 	*/
 	opening?: EditorCanopyOpening | null;
+	/**
+	* The temperature the canopy survives (kelvin). An armed canopy opens only
+	* once the air ahead of the craft is no hotter than this times
+	* `EditorParachute.safeMult`. `null` when the game did not say.
+	*/
+	chuteMaxTemp?: Value<"K"> | null;
+	/**
+	* The share of `EditorParachute.chuteMaxTemp` the air ahead of the craft must
+	* be under for the game to call opening safe. `null` when the game did not
+	* say.
+	*/
+	safeMult?: Value<"ratio"> | null;
+	/**
+	* The air ahead of the craft is taken as hotter than the air around it by this
+	* plus the Mach number, to the power `EditorParachute.machHeatMultPow`. `null`
+	* when the game did not say.
+	*/
+	machHeatMultBase?: Value<"ratio"> | null;
+	/**
+	* What the Mach number is multiplied by to bring that heating in: none of it
+	* at 0.8, all of it from 1.5. `null` when the game did not say.
+	*/
+	machHeatMultScalar?: Value<"ratio"> | null;
+	/**
+	* The power in `EditorParachute.machHeatMultBase`'s rule. `null` when the game
+	* did not say.
+	*/
+	machHeatMultPow?: Value<"ratio"> | null;
+	/**
+	* The risk the player lets an armed canopy open at: 0 only when the game calls
+	* it safe, 1 when risky too, 2 at any speed. `null` when the game did not say.
+	*/
+	automateSafeDeploy?: Value<"count"> | null;
 }
 /**
 * One canopy whose drag is its own area's, as it is set up on its part. Useful

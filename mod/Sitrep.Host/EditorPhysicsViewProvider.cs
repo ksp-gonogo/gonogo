@@ -356,6 +356,12 @@ namespace Sitrep.Host
             SemiDeployed = Row(raw, "semiDeployed") is { } semi ? ReadCube(semi) : null,
             Deployed = Row(raw, "deployed") is { } full ? ReadCube(full) : null,
             Opening = Row(raw, "opening") is { } opening ? ReadOpening(opening) : null,
+            ChuteMaxTemp = SnapshotDict.GetDouble(raw, "chuteMaxTemp"),
+            SafeMult = SnapshotDict.GetDouble(raw, "safeMult"),
+            MachHeatMultBase = SnapshotDict.GetDouble(raw, "machHeatMultBase"),
+            MachHeatMultScalar = SnapshotDict.GetDouble(raw, "machHeatMultScalar"),
+            MachHeatMultPow = SnapshotDict.GetDouble(raw, "machHeatMultPow"),
+            AutomateSafeDeploy = SnapshotDict.GetDouble(raw, "automateSafeDeploy"),
         };
 
         private static EditorCanopyOpening? ReadOpening(IDictionary<string, object?> raw) =>
@@ -656,6 +662,12 @@ namespace Sitrep.Host
             ["semiDeployed"] = chute.SemiDeployed != null ? ToWire(chute.SemiDeployed) : null,
             ["deployed"] = chute.Deployed != null ? ToWire(chute.Deployed) : null,
             ["opening"] = chute.Opening != null ? ToWire(chute.Opening) : null,
+            ["chuteMaxTemp"] = chute.ChuteMaxTemp,
+            ["safeMult"] = chute.SafeMult,
+            ["machHeatMultBase"] = chute.MachHeatMultBase,
+            ["machHeatMultScalar"] = chute.MachHeatMultScalar,
+            ["machHeatMultPow"] = chute.MachHeatMultPow,
+            ["automateSafeDeploy"] = chute.AutomateSafeDeploy,
         };
 
         private static Dictionary<string, object?> ToWire(EditorCanopyOpening opening) => new Dictionary<string, object?>

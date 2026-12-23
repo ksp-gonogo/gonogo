@@ -15,6 +15,9 @@ const named = (name: string): CraftPart => {
   return part;
 };
 
+/** Air a craft falls through slowly enough for any canopy to open. */
+const SLOW = { speed: 10, mach: 0.03, density: 1 };
+
 /* The Mk16's two animations at the speeds its part file plays them at. */
 const OPENING = {
   semiSeconds: 0.98333 / 0.5,
@@ -49,6 +52,15 @@ const XL: Partial<PartParachute> = {
     semiSeconds: 0.61667 / 0.5,
     fullSeconds: 0.36667 / 0.12,
     curve: 2.5,
+  },
+  /* The game's safe-deploy figures for it, by which thin air lets it open at a speed thick air would not. */
+  safeDeploy: {
+    maxTemperature: 650,
+    safeShare: 0.95,
+    machBase: 1,
+    machScalar: 1.75,
+    machPower: 1.5,
+    automatic: 0,
   },
 };
 
@@ -171,6 +183,9 @@ describe("a canopy that takes its time to open", () => {
         depth: 50_000,
         molarMass: 0.04401,
         adiabaticIndex: 1.2,
+        convectionMultiplier: 1,
+        shockTemperatureMultiplier: 1,
+        reentryHeatScale: 1,
         table: {
           altitude,
           pressure: altitude.map((h) =>
@@ -208,15 +223,15 @@ describe("a canopy that takes its time to open", () => {
   it("stays shut below its deploy altitude where there is no air", () => {
     const live = new LiveCraft(podUnderChute(1.5));
     live.armParachutes();
-    expect(live.updateParachutes(0, 400, true, 0)).toEqual([]);
-    expect(live.updateParachutes(0.001, 400, true, 0)).toHaveLength(1);
+    expect(live.updateParachutes(0, 400, SLOW, 0)).toEqual([]);
+    expect(live.updateParachutes(0.001, 400, SLOW, 0)).toHaveLength(1);
   });
 
   it("does not open fully until it has finished opening part way", () => {
     const live = new LiveCraft(podUnderChute(1.5));
     live.armParachutes();
     const at = (t: number) =>
-      live.updateParachutes(0.9, 400, true, t).map((o) => o.state);
+      live.updateParachutes(0.9, 400, SLOW, t).map((o) => o.state);
     expect(at(10)).toEqual(["semi-deployed"]);
     expect(at(11.9)).toEqual([]);
     expect(at(12)).toEqual(["deployed"]);
@@ -236,15 +251,15 @@ describe("a canopy that takes its time to open", () => {
   it("takes the canopy of a craft already flying as open where it would be, rather than opening it again", () => {
     const live = new LiveCraft(podUnderChute(1.5));
     live.resumeAt(0);
-    expect(live.updateParachutes(0.9, 400, true, 0)).toHaveLength(2);
+    expect(live.updateParachutes(0.9, 400, SLOW, 0)).toHaveLength(2);
     expect(live.aeroParts()[1]).toMatchObject({
       parachute: "deployed",
       canopyOpen: 1,
     });
     const high = new LiveCraft(podUnderChute(1.5));
     high.resumeAt(0);
-    high.updateParachutes(0.9, 3_000, true, 0);
-    high.updateParachutes(0.9, 900, true, 5);
+    high.updateParachutes(0.9, 3_000, SLOW, 0);
+    high.updateParachutes(0.9, 900, SLOW, 5);
     expect(high.aeroParts()[1]).toMatchObject({
       parachute: "deployed",
       canopyOpen: 0,

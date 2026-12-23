@@ -204,6 +204,25 @@ export interface PartParachute {
    * a canopy taken to open at once.
    */
   opening?: { semiSeconds: number; fullSeconds: number; curve: number };
+  /**
+   * What the game holds an armed canopy shut by. The air ahead of the craft
+   * is taken as hotter than the air it flies through by `machBase` plus the
+   * Mach number, to the power `machPower`, brought in from 1 as the Mach
+   * number times `machScalar` goes from 0.8 to 1.5 and by the air's density,
+   * and the canopy opens once that is no hotter than `maxTemperature` times
+   * `safeShare`. Absent for a canopy whose figures are not known, which is
+   * held shut above 250 m/s.
+   */
+  safeDeploy?: {
+    /** The temperature the canopy survives, in kelvin. */
+    maxTemperature: number;
+    safeShare: number;
+    machBase: number;
+    machScalar: number;
+    machPower: number;
+    /** The risk the player lets it open at: 0 only when the game calls it safe, 1 when risky too, 2 at any speed. */
+    automatic: number;
+  };
 }
 
 /**

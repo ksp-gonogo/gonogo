@@ -1014,6 +1014,12 @@ namespace Gonogo.KSP
                 ["semiDeployed"] = NamedCube(part, "SEMIDEPLOYED"),
                 ["deployed"] = NamedCube(part, "DEPLOYED"),
                 ["opening"] = CanopyOpening(chute),
+                ["chuteMaxTemp"] = chute.chuteMaxTemp,
+                ["safeMult"] = chute.safeMult,
+                ["machHeatMultBase"] = chute.machHeatMultBase,
+                ["machHeatMultScalar"] = chute.machHeatMultScalar,
+                ["machHeatMultPow"] = chute.machHeatMultPow,
+                ["automateSafeDeploy"] = (double)chute.automateSafeDeploy,
             };
         }
 

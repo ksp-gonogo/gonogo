@@ -1054,8 +1054,14 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     "pivotOrigin.z": "m",
   },
   "EditorParachute": {
+    automateSafeDeploy: "count",
+    chuteMaxTemp: "K",
     deployAltitude: "m",
+    machHeatMultBase: "ratio",
+    machHeatMultPow: "ratio",
+    machHeatMultScalar: "ratio",
     minAirPressureToOpen: "ratio",
+    safeMult: "ratio",
   },
   "EditorPartPhysics": {
     angularDrag: "1",

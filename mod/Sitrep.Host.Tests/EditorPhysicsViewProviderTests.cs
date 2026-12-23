@@ -125,6 +125,12 @@ namespace Sitrep.Host.Tests
                 ["semiDeployed"] = Cube(),
                 ["deployed"] = Cube(),
                 ["opening"] = new Dictionary<string, object?> { ["semiDeploySeconds"] = 1.97, ["deploySeconds"] = 8.47, ["curve"] = 2.5 },
+                ["chuteMaxTemp"] = 650.0,
+                ["safeMult"] = 0.95,
+                ["machHeatMultBase"] = 1.0,
+                ["machHeatMultScalar"] = 1.75,
+                ["machHeatMultPow"] = 1.5,
+                ["automateSafeDeploy"] = 1.0,
             },
             ["canopies"] = new List<object?>
             {
@@ -298,6 +304,12 @@ namespace Sitrep.Host.Tests
             Assert.Null(Dict(flows[1])["panel"]);
             var chute = Dict(part["parachute"]);
             AssertKeys(typeof(EditorParachute), chute);
+            Assert.Equal(650.0, chute["chuteMaxTemp"]);
+            Assert.Equal(0.95, chute["safeMult"]);
+            Assert.Equal(1.0, chute["machHeatMultBase"]);
+            Assert.Equal(1.75, chute["machHeatMultScalar"]);
+            Assert.Equal(1.5, chute["machHeatMultPow"]);
+            Assert.Equal(1.0, chute["automateSafeDeploy"]);
             AssertKeys(typeof(EditorDragCube), Dict(chute["deployed"]));
             var opening = Dict(chute["opening"]);
             AssertKeys(typeof(EditorCanopyOpening), opening);

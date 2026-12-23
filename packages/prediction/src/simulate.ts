@@ -52,6 +52,7 @@ import {
 } from "./gimbal";
 import { type RollGeometry, rollGeometry } from "./ground";
 import {
+  airHeating,
   HEATING,
   HeatingModel,
   type HeatingMoment,
@@ -2428,10 +2429,33 @@ async function flyOnce(
       break;
     }
 
+    const heats = body.atmosphere;
     for (const opened of live.updateParachutes(
       pressureAtm,
       here.altitude - floor(),
-      verticalSpeed <= 0,
+      {
+        speed: airSpeed,
+        mach,
+        density: air.density,
+        descending: verticalSpeed <= 0,
+        ...(heats &&
+        heats.shockTemperatureMultiplier !== undefined &&
+        heats.reentryHeatScale !== undefined &&
+        air.density > 0
+          ? {
+              externalTemperature: airHeating({
+                speed: airSpeed,
+                mach,
+                density: air.density,
+                temperature: air.temperature,
+                adiabaticIndex: heats.adiabaticIndex,
+                convectionMultiplier: heats.convectionMultiplier ?? 1,
+                shockTemperatureMultiplier: heats.shockTemperatureMultiplier,
+                reentryHeatScale: heats.reentryHeatScale,
+              }).externalTemperature,
+            }
+          : {}),
+      },
       t,
     ))
       parachutes.push({

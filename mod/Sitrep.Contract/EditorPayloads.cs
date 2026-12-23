@@ -1079,6 +1079,38 @@ public class EditorParachute
 
     /// <summary>How the canopy's drag grows as it opens. <c>null</c> when the game could not say how long it takes.</summary>
     public EditorCanopyOpening? Opening { get; set; }
+
+    /// <summary>
+    /// The temperature the canopy survives (kelvin). An armed canopy opens only
+    /// once the air ahead of the craft is no hotter than this times
+    /// <see cref="SafeMult"/>. <c>null</c> when the game did not say.
+    /// </summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double? ChuteMaxTemp { get; set; }
+
+    /// <summary>The share of <see cref="ChuteMaxTemp"/> the air ahead of the craft must be under for the game to call opening safe. <c>null</c> when the game did not say.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? SafeMult { get; set; }
+
+    /// <summary>
+    /// The air ahead of the craft is taken as hotter than the air around it by
+    /// this plus the Mach number, to the power <see cref="MachHeatMultPow"/>.
+    /// <c>null</c> when the game did not say.
+    /// </summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? MachHeatMultBase { get; set; }
+
+    /// <summary>What the Mach number is multiplied by to bring that heating in: none of it at 0.8, all of it from 1.5. <c>null</c> when the game did not say.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? MachHeatMultScalar { get; set; }
+
+    /// <summary>The power in <see cref="MachHeatMultBase"/>'s rule. <c>null</c> when the game did not say.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? MachHeatMultPow { get; set; }
+
+    /// <summary>The risk the player lets an armed canopy open at: 0 only when the game calls it safe, 1 when risky too, 2 at any speed. <c>null</c> when the game did not say.</summary>
+    [SitrepUnit(Units.Count)]
+    public double? AutomateSafeDeploy { get; set; }
 }
 
 /// <summary>

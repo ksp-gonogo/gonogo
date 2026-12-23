@@ -59,7 +59,7 @@ function lightCraft() {
 }
 
 describe("a parachute armed on the climb", () => {
-  it("stays shut until the craft falls, so the apex is the one flown without it", async () => {
+  it("stays shut while the craft is faster than a canopy may open at, and opens once it has slowed, as the game opens it", async () => {
     const input = lightCraft();
     const without = await simulate(input, {
       aero: stockAero,
@@ -70,11 +70,15 @@ describe("a parachute armed on the climb", () => {
       pilot: climbing(true),
     });
 
-    expect(armed.apex.altitude).toBeGreaterThan(3_000);
-    expect(armed.apex.altitude).toBeCloseTo(without.apex.altitude, -1);
+    const fastest = Math.max(
+      ...armed.samples.map((s) => s.flight.surfaceSpeed),
+    );
+    expect(fastest).toBeGreaterThan(250);
     const marks = armed.parachutes ?? [];
     expect(marks.length).toBeGreaterThan(0);
-    for (const mark of marks)
-      expect(mark.t).toBeGreaterThanOrEqual(armed.apex.t);
+    for (const mark of marks) expect(mark.speed).toBeLessThanOrEqual(250);
+    expect(marks[0].t).toBeLessThan(armed.apex.t);
+    expect(armed.apex.altitude).toBeGreaterThan(3_000);
+    expect(armed.apex.altitude).toBeLessThan(without.apex.altitude);
   });
 });

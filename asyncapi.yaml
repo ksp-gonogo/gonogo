@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.26.0
+  version: 52.27.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 104 commands it sends, each with its payload and what it
@@ -20254,6 +20254,57 @@ components:
           anyOf:
             - $ref: "#/components/schemas/EditorCanopyOpening"
             - type: "null"
+        chuteMaxTemp:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: K
+          description: |-
+            The temperature the canopy survives (kelvin). An armed canopy opens only
+            once the air ahead of the craft is no hotter than this times
+            `EditorParachute.safeMult`. `null` when the game did not say.
+        safeMult:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ratio
+          description: |-
+            The share of `EditorParachute.chuteMaxTemp` the air ahead of the craft must
+            be under for the game to call opening safe. `null` when the game did not
+            say.
+        machHeatMultBase:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ratio
+          description: |-
+            The air ahead of the craft is taken as hotter than the air around it by this
+            plus the Mach number, to the power `EditorParachute.machHeatMultPow`. `null`
+            when the game did not say.
+        machHeatMultScalar:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ratio
+          description: |-
+            What the Mach number is multiplied by to bring that heating in: none of it
+            at 0.8, all of it from 1.5. `null` when the game did not say.
+        machHeatMultPow:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ratio
+          description: |-
+            The power in `EditorParachute.machHeatMultBase`'s rule. `null` when the game
+            did not say.
+        automateSafeDeploy:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: count
+          description: |-
+            The risk the player lets an armed canopy open at: 0 only when the game calls
+            it safe, 1 when risky too, 2 at any speed. `null` when the game did not say.
     EditorPartPhysics:
       type: object
       description: |-

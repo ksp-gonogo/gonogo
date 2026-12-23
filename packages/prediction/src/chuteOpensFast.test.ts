@@ -40,9 +40,38 @@ describe("a parachute that opens while the craft is still fast", () => {
     },
   });
 
+  /** The hop craft with each parachute set to open whatever the risk, the setting under which the game opens one this fast. */
+  const openAtAnySpeed = () => {
+    const input = parachuteHopCraft();
+    return {
+      ...input,
+      craft: {
+        ...input.craft,
+        parts: input.craft.parts.map((part) =>
+          part.parachute
+            ? {
+                ...part,
+                parachute: {
+                  ...part.parachute,
+                  safeDeploy: {
+                    maxTemperature: 650,
+                    safeShare: 0.95,
+                    machBase: 1,
+                    machScalar: 1.75,
+                    machPower: 1.5,
+                    automatic: 2,
+                  },
+                },
+              }
+            : part,
+        ),
+      },
+    };
+  };
+
   it("slows the craft to its parachutes' speed and lands it", async () => {
     const run = await simulate(
-      { ...parachuteHopCraft(), plan: { steps: [] } },
+      { ...openAtAnySpeed(), plan: { steps: [] } },
       { aero: stockAero, pilot: lateChutes(14_000, 900) },
     );
     const opened = run.parachutes?.find((p) => p.state === "deployed");

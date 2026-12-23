@@ -814,12 +814,46 @@ export function craftParts(
               semiDeployed: cube(chute.semiDeployed),
               deployed: cube(chute.deployed),
               ...openingOf(chute.opening),
+              ...safeDeployOf(chute),
             }
           : undefined,
       ...(canopies ? { canopies } : {}),
     });
   }
   return out;
+}
+
+/** The game's figures for when an armed canopy may open, or nothing where any of them is missing, which the flight model reads as held shut above a set speed. A canopy that does not say how much risk it opens at opens only when safe, as the game's own default has it. */
+function safeDeployOf(
+  chute: NonNullable<EditorPartPhysics["parachute"]>,
+): Pick<NonNullable<CraftPart["parachute"]>, "safeDeploy"> {
+  const figures = {
+    maxTemperature: num(chute.chuteMaxTemp),
+    safeShare: num(chute.safeMult),
+    machBase: num(chute.machHeatMultBase),
+    machScalar: num(chute.machHeatMultScalar),
+    machPower: num(chute.machHeatMultPow),
+  };
+  const { maxTemperature, safeShare, machBase, machScalar, machPower } =
+    figures;
+  if (
+    maxTemperature === undefined ||
+    safeShare === undefined ||
+    machBase === undefined ||
+    machScalar === undefined ||
+    machPower === undefined
+  )
+    return {};
+  return {
+    safeDeploy: {
+      maxTemperature,
+      safeShare,
+      machBase,
+      machScalar,
+      machPower,
+      automatic: num(chute.automateSafeDeploy) ?? 0,
+    },
+  };
 }
 
 /** How a canopy opens, or nothing where the game gave no times, which the flight model reads as opening at once. */
