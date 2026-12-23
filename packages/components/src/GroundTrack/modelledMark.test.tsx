@@ -1,6 +1,6 @@
 import { liveRunNow } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, render } from "@ksp-gonogo/test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installRecordedRun } from "../test/recordedRun";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { type MapTelemetry, useMapTelemetry } from "./useMapTelemetry";
@@ -101,8 +101,9 @@ describe("Ground Track's modelled mark under signal delay", () => {
   });
   afterEach(() => {
     telemetry = undefined;
-    removeRun();
   });
+  // Taken away once every widget is unmounted: one still mounted redraws a frame later without it.
+  afterAll(() => removeRun());
 
   it("stands where the prediction puts the craft at the instant shown", () => {
     mountDelayed();

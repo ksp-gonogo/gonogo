@@ -11,7 +11,7 @@ import {
   DomainAvailabilityContext,
 } from "@ksp-gonogo/ui-kit";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGroundRun } from "../test/groundRun";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { GroundTrackComponent } from "./index";
@@ -213,7 +213,8 @@ describe("GroundTrack's vessel marker under signal delay", () => {
   }
 
   let removeRun = () => {};
-  afterEach(() => removeRun());
+  // Taken away once every widget is unmounted: one still mounted redraws a frame later without it.
+  afterAll(() => removeRun());
 
   function mountDelayed(owlt: number) {
     removeRun = installGroundRun({

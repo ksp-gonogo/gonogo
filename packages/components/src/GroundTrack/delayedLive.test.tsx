@@ -3,7 +3,7 @@ import { DelayAuthority } from "@ksp-gonogo/sitrep-client";
 import { CommsDelaySource, value } from "@ksp-gonogo/sitrep-sdk";
 import { act, render } from "@ksp-gonogo/test-utils";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGroundRun } from "../test/groundRun";
 import { startRigReplay } from "../test/replayRig";
 import { GroundTrackComponent } from "./index";
@@ -233,8 +233,9 @@ describe("GroundTrack with live data at a one-way delay of 2.4 s", () => {
   });
   afterEach(() => {
     restoreResizeObserver();
-    removeRun();
   });
+  // Taken away once every widget is unmounted: one still mounted redraws a frame later without it.
+  afterAll(() => removeRun());
 
   it("keeps the modelled position on every frame, never dropping back to a lone marker between samples", () => {
     const authority = new DelayAuthority();

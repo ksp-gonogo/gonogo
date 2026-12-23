@@ -16,7 +16,7 @@ import {
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGroundRun } from "../test/groundRun";
 import launchpad from "./__fixtures__/kerbin-launchpad.json";
 import orbiting from "./__fixtures__/kerbin-lko-equator.json";
@@ -266,9 +266,10 @@ describe("GroundTrack's ground track prediction", () => {
     });
   });
   afterEach(() => {
-    removeRun();
     act(() => setPathSource(undefined));
   });
+  // Taken away once every widget is unmounted: one still mounted redraws a frame later without it.
+  afterAll(() => removeRun());
 
   it("is not asked for again on a frame whose inputs have not changed", async () => {
     // Thirty frames is half a second: the one-second bucket can turn over once, and nothing else has moved.
