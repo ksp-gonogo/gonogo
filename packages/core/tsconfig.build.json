@@ -17,6 +17,8 @@
     "src/unknown-cast.debt.ts",
     "src/primitive-reading-feed.scan.ts",
     "src/prediction-only.scan.ts",
-    "src/prediction-only.runtime.ts"
+    "src/prediction-only.runtime.ts",
+    "src/conic-in-engine.scan.ts",
+    "src/conic-in-engine.allowed.ts"
   ]
 }
