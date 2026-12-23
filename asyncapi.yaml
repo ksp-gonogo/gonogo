@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.21.0
+  version: 52.22.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 104 commands it sends, each with its payload and what it
@@ -32286,6 +32286,33 @@ components:
             faster than its own tolerance is destroyed. It follows the craft as it
             turns, extends its landing legs or drops a stage. Null when the craft's
             geometry could not be read.
+        touchdownSinkSpeed:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m/s
+          description: |-
+            The speed into the ground, in m/s, at the touchdown the other fields
+            describe: the downward part of `VesselLanding.poweredTouchdownSpeed` while
+            the engines burn, else of `VesselLanding.fullDeployTouchdownSpeed` where a
+            parachute has still to open, else of
+            `VesselLanding.projectedTouchdownSpeed`. Null whenever that speed is null,
+            and outside an atmosphere.
+        touchdownSinkLimit:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m/s
+          description: |-
+            The speed into the ground, in m/s, that a craft about to touch down on its
+            wheels survives. Wheels roll at any speed over the ground, so while this is
+            present a landing is judged by comparing `VesselLanding.touchdownSinkSpeed`
+            with it, rather than the whole speed with `VesselLanding.touchdownLimit`. It
+            is an estimate on the safe side: the smallest crash tolerance of the parts
+            the wheels hold off the ground, or the speed that damages the wheels where
+            that is less. Null when anything other than a wheel would meet the ground
+            first, landing legs included, and when the craft's geometry could not be
+            read.
         upwardThrustToWeight:
           type:
             - number

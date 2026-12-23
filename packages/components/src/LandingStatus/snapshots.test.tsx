@@ -3,6 +3,7 @@ import { getWidget } from "../../scripts/widgets";
 import { snapshotWidgetMode } from "../test/widgetDomSnapshot";
 import highSpeed from "./__fixtures__/descending-too-fast-to-stop.json";
 import finalApproach from "./__fixtures__/final-approach-mun.json";
+import onWheels from "./__fixtures__/kerbin-landing-on-wheels.json";
 import powered from "./__fixtures__/kerbin-powered-descent.json";
 import reentry from "./__fixtures__/kerbin-reentry-atmospheric.json";
 import landed from "./__fixtures__/landed-mun.json";
@@ -21,6 +22,7 @@ const FIXTURES: Record<string, Record<string, unknown>> = {
   "splashed-ocean": splashed,
   "kerbin-reentry-atmospheric": reentry,
   "kerbin-powered-descent": powered,
+  "kerbin-landing-on-wheels": onWheels,
   "descending-too-fast-to-stop": highSpeed,
 };
 

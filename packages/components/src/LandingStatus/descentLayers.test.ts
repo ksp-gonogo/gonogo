@@ -393,6 +393,32 @@ describe("a parachute still to open", () => {
   });
 });
 
+describe("a landing on wheels", () => {
+  const plane = (sinkSpeed: number | null): DescentProfileInputs => ({
+    currentSpeed: 73,
+    currentAltitude: 40,
+    terminalVelocity: 73,
+    projectedTouchdownSpeed: 73,
+    surfaceGravity: KERBIN_G,
+    touchdownLimit: value("m/s", 12),
+    sinkSpeed,
+  });
+  const urgencyOf = (inputs: DescentProfileInputs) =>
+    byId(buildDescentLayers(inputs), "urgency");
+
+  it("is urgent by the speed into the ground, not the speed over it", () => {
+    expect(urgencyOf(plane(2))).toMatchObject({ text: "SAFE" });
+    expect(urgencyOf(plane(25))).toMatchObject({ text: "URGENT" });
+    expect(urgencyOf(plane(null))).toMatchObject({ text: "URGENT" });
+  });
+
+  it("still states the whole touchdown speed", () => {
+    expect(byId(buildDescentLayers(plane(2)), "touchdown")).toMatchObject({
+      text: expect.stringMatching(/^73\sm\/s$/),
+    });
+  });
+});
+
 describe("a descent on the engines", () => {
   const POWERED: DescentProfileInputs = {
     currentSpeed: 10,

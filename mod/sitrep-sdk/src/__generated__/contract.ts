@@ -15687,6 +15687,27 @@ export interface VesselLanding
 	*/
 	touchdownLimit?: Value<"m/s"> | null;
 	/**
+	* The speed into the ground, in m/s, at the touchdown the other fields
+	* describe: the downward part of `VesselLanding.poweredTouchdownSpeed` while
+	* the engines burn, else of `VesselLanding.fullDeployTouchdownSpeed` where a
+	* parachute has still to open, else of
+	* `VesselLanding.projectedTouchdownSpeed`. Null whenever that speed is null,
+	* and outside an atmosphere.
+	*/
+	touchdownSinkSpeed?: Value<"m/s"> | null;
+	/**
+	* The speed into the ground, in m/s, that a craft about to touch down on its
+	* wheels survives. Wheels roll at any speed over the ground, so while this is
+	* present a landing is judged by comparing `VesselLanding.touchdownSinkSpeed`
+	* with it, rather than the whole speed with `VesselLanding.touchdownLimit`. It
+	* is an estimate on the safe side: the smallest crash tolerance of the parts
+	* the wheels hold off the ground, or the speed that damages the wheels where
+	* that is less. Null when anything other than a wheel would meet the ground
+	* first, landing legs included, and when the craft's geometry could not be
+	* read.
+	*/
+	touchdownSinkLimit?: Value<"m/s"> | null;
+	/**
 	* The upward part of the thrust the engines are giving now, divided by the
 	* vessel's weight: above 1 the engines slow the descent, at 1 they hold its
 	* speed, below 1 it still gains speed until drag makes up the rest. Negative

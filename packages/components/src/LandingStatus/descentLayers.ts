@@ -10,7 +10,7 @@ import {
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { drawnFrom, lastValue } from "../shared/drawnFrom";
 import { parentBodyFromTopics } from "../shared/streamBody";
-import { isPowered, touchdownSpeedOf } from "./fullDeployFall";
+import { isPowered, judgedTouchdown, touchdownSpeedOf } from "./fullDeployFall";
 import { touchdownBand } from "./hazardVerdict";
 
 /**
@@ -148,6 +148,8 @@ export interface DescentProfileInputs {
   atmosphereColor?: string | null;
   /** The speed the craft survives touching down at; the verdict's fixed bands are used when absent. */
   touchdownLimit?: Value<"m/s"> | null;
+  /** The speed the touchdown is judged by where that is not the whole speed: the speed into the ground, m/s, of a craft arriving on its wheels. `touchdownLimit` is then the limit on it. */
+  sinkSpeed?: number | null;
   /** Aggregate drag force divided by vessel weight: >1 decelerating. */
   dragToWeight?: number | null;
   /** Surface gravity, m/s^2; without it there is no predicted trace at all rather than one against a guessed body. */
@@ -279,7 +281,12 @@ export function buildDescentLayers(
 
   const urgency =
     inputs.urgency ??
-    classifyUrgency(vtGround ?? 0, altitude, false, inputs.touchdownLimit);
+    classifyUrgency(
+      inputs.sinkSpeed ?? vtGround ?? 0,
+      altitude,
+      false,
+      inputs.touchdownLimit,
+    );
   const tone = URGENCY_TONE[urgency];
   const layers: PlotLayer[] = [];
 
@@ -573,6 +580,7 @@ CORE_UPLINK_CLIENT.registerContribution({
     };
     // The burn datum as the widget derives it: the lowest point above terrain, falling back to CoM radar altitude when `vessel.surface` is null.
     const height = plain(surface?.heightFromTerrain ?? flight?.altitudeTerrain);
+    const judged = judgedTouchdown(landing);
     const inputs: DescentProfileInputs = {
       currentSpeed: plain(flight?.surfaceSpeed),
       currentAltitude: height,
@@ -589,7 +597,9 @@ CORE_UPLINK_CLIENT.registerContribution({
         ? { touchdownSpeed: plain(touchdownSpeedOf(landing)) }
         : null,
       atmosphereColor: body?.atmosphereColor ?? null,
-      touchdownLimit: landing?.touchdownLimit,
+      touchdownLimit: judged.limit,
+      sinkSpeed:
+        landing?.touchdownSinkLimit == null ? null : plain(judged.speed),
       dragToWeight: plain(landing?.dragToWeightRatio),
       // The reported gravity first, then the one the elements imply, both off `trackingStation.bodies` so planet packs resolve.
       surfaceGravity:
@@ -607,7 +617,7 @@ CORE_UPLINK_CLIENT.registerContribution({
     shownUrgency = nextShownUrgency(
       shownUrgency,
       sample,
-      frame.touchdownSpeed ?? 0,
+      inputs.sinkSpeed ?? frame.touchdownSpeed ?? 0,
       frame.altitude,
       landing?.descentRegime === "at-terminal" &&
         landing?.parachuteDeployment === "deployed",

@@ -56,6 +56,7 @@ describe("generated Landing Status scenes", () => {
     expect(scenes.map((s) => s.path).sort()).toEqual([
       "__fixtures__/descending-too-fast-to-stop.json",
       "__fixtures__/final-approach-mun.json",
+      "__fixtures__/kerbin-landing-on-wheels.json",
       "__fixtures__/kerbin-powered-descent.json",
       "__fixtures__/kerbin-reentry-atmospheric.json",
       "__fixtures__/landed-mun.json",

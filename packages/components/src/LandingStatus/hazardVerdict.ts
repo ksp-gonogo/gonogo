@@ -1,5 +1,5 @@
 /**
- * The landing-site hazard verdict: safe / marginal / divert, telemetry alerting and never GO/NO-GO. Worst band wins across three axes. It judges every descent by the speed it will touch down at against the speed the craft survives, and knows nothing else of what the craft is (an engine, a parachute, whether it floats) or of what the surface is made of:
+ * The landing-site hazard verdict: safe / marginal / divert, telemetry alerting and never GO/NO-GO. Worst band wins across three axes. It judges every descent by the speed it will touch down at against the speed the craft survives, which for a craft arriving on its wheels are both speeds into the ground, and knows nothing else of what the craft is (an engine, a parachute, whether it floats) or of what the surface is made of:
  *
  * | axis              | `SAFE` | marginal | `DIVERT` | anchor                       |
  * | ----------------- | ------ | -------- | -------- | ---------------------------- |
@@ -37,9 +37,9 @@ export interface HazardInputs {
   slopeDeg?: number | null;
   /** Terrain-height standard deviation at the site, metres. */
   roughnessSigma?: number | null;
-  /** The speed the craft will touch down at, m/s: the best the descent can do from here. */
+  /** The speed the craft will touch down at, m/s: the best the descent can do from here. For a craft arriving on its wheels, the part of it into the ground. */
   touchdownSpeed?: number | null;
-  /** The speed the craft survives touching down at, from the parts that meet the ground first. The fixed bands are used when it is not known. */
+  /** The speed the craft survives touching down at, from the parts that meet the ground first, in the same terms as `touchdownSpeed`. The fixed bands are used when it is not known. */
   touchdownLimit?: Value<"m/s"> | null;
 }
 

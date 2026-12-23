@@ -293,6 +293,34 @@ public class VesselLanding
     [SitrepUnit(Units.MetresPerSecond)]
     public double? TouchdownLimit { get; set; }
 
+    /// <summary>The speed into the ground, in m/s, at the touchdown the other
+    /// fields describe: the downward part of <see cref="PoweredTouchdownSpeed"/>
+    /// while the engines burn, else of <see cref="FullDeployTouchdownSpeed"/> where
+    /// a parachute has still to open, else of
+    /// <see cref="ProjectedTouchdownSpeed"/>. Null whenever that speed is null, and
+    /// outside an atmosphere.</summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? TouchdownSinkSpeed { get; set; }
+
+    /// <summary>The speed into the ground, in m/s, that a craft about to touch
+    /// down on its wheels survives. Wheels roll at any speed over the ground, so
+    /// while this is present a landing is judged by comparing
+    /// <see cref="TouchdownSinkSpeed"/> with it, rather than the whole speed with
+    /// <see cref="TouchdownLimit"/>. It is an estimate on the safe side: the
+    /// smallest crash tolerance of the parts the wheels hold off the ground, or
+    /// the speed that damages the wheels where that is less. Null when anything
+    /// other than a wheel would meet the ground first, landing legs included, and
+    /// when the craft's geometry could not be read.
+    /// <internal>
+    /// KSP tests Part.crashTolerance against the whole relative speed, but only
+    /// for solid colliders; a tyre is a WheelCollider, which raises no collision.
+    /// ModuleWheelDamage tests the speed along the contact normal, and only for
+    /// wheels with an impactDamageVelocity, which stock landing gear has not.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? TouchdownSinkLimit { get; set; }
+
     /// <summary>The upward part of the thrust the engines are giving now,
     /// divided by the vessel's weight: above 1 the engines slow the descent, at 1
     /// they hold its speed, below 1 it still gains speed until drag makes up the

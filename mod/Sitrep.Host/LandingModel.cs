@@ -122,6 +122,47 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// The sink rate a vessel survives touching down at when its tyres meet the
+        /// ground before anything solid does. A tyre is not a collider that KSP
+        /// tests against a crash tolerance: it rolls whatever the speed over the
+        /// ground, and only the speed into the ground loads it. Null when a solid
+        /// piece is as low as the lowest tyre, which is a landing
+        /// <see cref="TouchdownLimit"/> describes.
+        ///
+        /// <para>An estimate on the safe side. KSP states no sink rate at which a
+        /// sprung wheel gives way, so the limit is the smallest crash tolerance of
+        /// the airframe the wheels hold off the ground, or the speed that damages
+        /// the tyres that touch, whichever is less.</para>
+        /// </summary>
+        /// <param name="pieces">Each solid piece and tyre: its lowest point along the local up, as in <see cref="LowestPointHeight"/>, whether it is a tyre, and the speed in m/s it survives: an airframe part's crash tolerance, the speed into the ground that damages a tyre, or null where the piece sets no limit.</param>
+        public static double? TouchdownSinkLimit(IReadOnlyList<(double lowestOffset, bool tyre, double? limit)> pieces)
+        {
+            double floor = double.PositiveInfinity;
+            foreach (var piece in pieces)
+            {
+                floor = Math.Min(floor, piece.lowestOffset);
+            }
+            if (double.IsNaN(floor) || double.IsInfinity(floor))
+            {
+                return null;
+            }
+            double limit = double.PositiveInfinity;
+            foreach (var piece in pieces)
+            {
+                bool touches = piece.lowestOffset <= floor + SameHeight;
+                if (touches && !piece.tyre)
+                {
+                    return null;
+                }
+                if (piece.limit.HasValue && (touches || !piece.tyre))
+                {
+                    limit = Math.Min(limit, piece.limit.Value);
+                }
+            }
+            return double.IsNaN(limit) || double.IsInfinity(limit) ? (double?)null : limit;
+        }
+
+        /// <summary>
         /// Source-side relevance gate: emit the channel only when descending
         /// toward a solid, PQS-backed surface within the closure horizon. When
         /// false the whole channel is absent ("not descending"), so the
@@ -278,10 +319,12 @@ namespace Sitrep.Host
                 ? Math.Sqrt(dragForce.Value * dragForce.Value + liftForce * liftForce)
                 : dragForce.Value;
             var sinkShare = gliding && vNow > 0 ? Math.Min(1.0, -verticalSpeed / vNow) : 1.0;
+            var touchdown = TerminalVelocityAt(drag, weight, vNow, rhoNow, rhoGround);
             return new Dictionary<string, object?>
             {
                 ["terminalVelocity"] = TerminalVelocityAt(drag, weight, vNow, rhoNow, rhoNow),
-                ["projectedTouchdownSpeed"] = TerminalVelocityAt(drag, weight, vNow, rhoNow, rhoGround),
+                ["projectedTouchdownSpeed"] = touchdown,
+                ["touchdownSinkSpeed"] = sinkShare > 0 ? touchdown * sinkShare : null,
                 ["atmosphericTimeToImpact"] =
                     AtmosphericTimeToImpact(drag, weight, vNow, rhoNow, altitudes, densities, sinkShare),
                 ["descentRegime"] = ClassifyRegime(drag, weight),
@@ -327,11 +370,17 @@ namespace Sitrep.Host
             var fall = dragForce.HasValue
                 ? FullDeployFall(dragForce.Value, mass, gravity, vNow, rhoNow, altitudes, densities, canopies)
                 : null;
-            return new Dictionary<string, object?>
+            var fields = new Dictionary<string, object?>
             {
                 ["fullDeployTouchdownSpeed"] = fall?.speed,
                 ["fullDeployTimeToImpact"] = fall?.seconds,
             };
+            // Under a canopy the craft comes straight down, so all of its speed is sink.
+            if (fall != null)
+            {
+                fields["touchdownSinkSpeed"] = fall.Value.speed;
+            }
+            return fields;
         }
 
         private const double OpeningStepSeconds = 0.05;
@@ -522,18 +571,23 @@ namespace Sitrep.Host
                     dragForce!.Value, upThrust / mass, alongThrust / mass, mass, gravity,
                     -verticalSpeed, horizontalSpeed, rhoNow, altitudes, densities, canopies)
                 : null;
-            return new Dictionary<string, object?>
+            var fields = new Dictionary<string, object?>
             {
                 ["upwardThrustToWeight"] = powered ? upThrust / (mass * gravity) : (double?)null,
                 ["poweredTouchdownSpeed"] = fall?.speed,
                 ["poweredTimeToImpact"] = fall?.seconds,
             };
+            if (powered)
+            {
+                fields["touchdownSinkSpeed"] = fall?.sink;
+            }
+            return fields;
         }
 
         /// <summary>A craft still in the air after this long under its present thrust is as good as hovering.</summary>
         private const double HoverSeconds = 600.0;
 
-        private static (double speed, double seconds)? PoweredFall(
+        private static (double speed, double sink, double seconds)? PoweredFall(
             double dragForce,
             double upThrust,
             double alongThrust,
@@ -574,7 +628,7 @@ namespace Sitrep.Host
                     double part = (altitude - ground) / fallen;
                     double landingSink = sink + (nextSink - sink) * part;
                     double landingAlong = along + (nextAlong - along) * part;
-                    return (Math.Sqrt(landingSink * landingSink + landingAlong * landingAlong), seconds + step * part);
+                    return (Math.Sqrt(landingSink * landingSink + landingAlong * landingAlong), landingSink, seconds + step * part);
                 }
                 altitude -= fallen;
                 seconds += step;

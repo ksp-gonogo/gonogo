@@ -41,7 +41,7 @@ import {
   deriveDelayClocks,
   readOneWaySeconds,
 } from "./clocks";
-import { impactTimeOf, touchdownSpeedOf } from "./fullDeployFall";
+import { impactTimeOf, judgedTouchdown } from "./fullDeployFall";
 import { greatCircle } from "./geo";
 import { isGroundedSituation, isSplashedSituation } from "./grounded";
 import { groundRotationOf } from "./groundRotation";
@@ -427,13 +427,17 @@ export function useLandingModel(): LandingModel {
   // One craft's descent is not another's: switching vessels starts the trend, the domain and the held touchdown speed over.
   const vesselId = identity?.vesselId;
   const [heldSpeed, setHeldSpeed] = useState<number | null>(null);
+  const [heldSink, setHeldSink] = useState<number | null>(null);
   const [heldLimit, setHeldLimit] = useState<Value<"m/s"> | null>(null);
+  const [heldOnWheels, setHeldOnWheels] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the vessel changing is the whole trigger
   useEffect(() => {
     setDescentHistory([]);
     setDescentDomain(null);
     setHeldSpeed(null);
+    setHeldSink(null);
     setHeldLimit(null);
+    setHeldOnWheels(false);
   }, [vesselId]);
   useEffect(() => {
     if (currentVs == null || !Number.isFinite(currentVs)) return;
@@ -451,17 +455,26 @@ export function useLandingModel(): LandingModel {
     solution.verticalSpeed != null
       ? Math.hypot(solution.verticalSpeed, solution.horizontalSpeed ?? 0)
       : null;
+  const sinkNow =
+    solution.verticalSpeed != null ? Math.abs(solution.verticalSpeed) : null;
   useEffect(() => {
     if (!landed && speedNow != null && Number.isFinite(speedNow)) {
       setHeldSpeed(speedNow);
+      setHeldSink(sinkNow);
     }
-  }, [landed, speedNow]);
+  }, [landed, speedNow, sinkNow]);
 
   // Held with it, since `vessel.landing` ends at the touchdown: the speed the craft survived coming down at, as it was last read.
-  const limitNow = landing?.touchdownLimit ?? null;
+  // Outside an atmosphere the solver gives one speed, with no sink apart from it, so there the whole speed is judged.
+  const judged = judgedTouchdown(landing);
+  const onWheels = atmospheric && landing?.touchdownSinkLimit != null;
+  const limitNow = (onWheels ? judged.limit : landing?.touchdownLimit) ?? null;
   useEffect(() => {
-    if (!landed && limitNow != null) setHeldLimit(limitNow);
-  }, [landed, limitNow]);
+    if (!landed && limitNow != null) {
+      setHeldLimit(limitNow);
+      setHeldOnWheels(onWheels);
+    }
+  }, [landed, limitNow, onWheels]);
 
   // `no-path` is not live: with no comms telemetry at all the hero must not claim the loop is closed.
   const live = clocks.regime === "live";
@@ -470,9 +483,9 @@ export function useLandingModel(): LandingModel {
     roughnessSigma: landing?.predictedRoughness?.magnitude,
     // The speed it will touch down at: the atmosphere's own projection where there is one, else the best burn's (or, with no engine, the coast).
     touchdownSpeed: landed
-      ? (heldSpeed ?? undefined)
+      ? ((heldOnWheels ? heldSink : heldSpeed) ?? undefined)
       : atmospheric
-        ? touchdownSpeedOf(landing)?.magnitude
+        ? judged.speed?.magnitude
         : (solution.bestSpeedAtImpact ?? solution.speedAtImpact),
     touchdownLimit: landed ? heldLimit : limitNow,
   });

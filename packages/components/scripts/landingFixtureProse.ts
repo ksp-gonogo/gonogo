@@ -11,6 +11,8 @@ export const SHOWS: Readonly<Record<string, string>> = {
     "A lander about 180 m above the Mun descending at 8 m/s on a live link, with the ignition countdown urgent and the craft low over the landing site.",
   "kerbin-reentry-atmospheric":
     "A craft descending through Kerbin's atmosphere at 28 km and 210 m/s, so the board shows terminal velocity (220 m/s), projected touchdown (8.4 m/s), time to impact and the descent regime instead of a suicide-burn countdown. Its parachutes are armed, rated safe to open, and open fully at 1000 m.",
+  "kerbin-landing-on-wheels":
+    "A plane 40 m above Kerbin gliding in on its wheels at 73 m/s, sinking 2 m/s, so the touchdown is judged safe by its sink and not by its speed over the ground.",
   "kerbin-powered-descent":
     "A craft 100 m above Kerbin coming down at a steady 10 m/s on its engine, so touchdown reads 10 m/s in 10 seconds, not the 253 m/s its drag alone would let it reach.",
   "landed-mun":
@@ -61,6 +63,8 @@ export const SHOWS: Readonly<Record<string, string>> = {
 export const DERIVED_NOTES: Readonly<Record<string, string>> = {
   "kerbin-reentry-atmospheric":
     "SYNTHETIC (model-generated, NOT captured). Kerbin reentry (~28 km, 210 m/s down) in an atmosphere, the atmospheric board: terminal velocity, projected touchdown, aerobraking regime + the ambient (air density / temp) section, suicide-burn demoted. mach and dragToWeightRatio are derived from this scene's own numbers rather than picked: 220 m/s against a 240.15 K speed of sound is Mach 0.708, and a vessel sitting exactly at its terminal velocity has drag equal to weight, so the ratio is 1.0. Neither had ever been carried by a LandingStatus fixture, which left the descent profile's drag chevron undrawn and its supersonic (Mach > 1) dashing unexercised; the __render_atmospheric__ scenes are where those two are worth looking at, since this dir feeds the DOM snapshots and no render config.",
+  "kerbin-landing-on-wheels":
+    "SYNTHETIC (model-generated, NOT captured). A plane in a steady shallow glide close to the ground, its lift and drag together balancing its weight.",
   "kerbin-powered-descent":
     "SYNTHETIC (model-generated, NOT captured). A landing on engines in thick air: the thrust balances the weight less the drag, so the powered touchdown and time are the present speed and the height over it, beside the drag-only figures the board leaves aside.",
   "suicide-burn-approaching-link-lost":

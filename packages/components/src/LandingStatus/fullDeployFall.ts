@@ -9,6 +9,9 @@ interface LandingFall {
   upwardThrustToWeight?: Value<"1"> | null;
   poweredTouchdownSpeed?: Value<"m/s"> | null;
   poweredTimeToImpact?: Value<"s"> | null;
+  touchdownLimit?: Value<"m/s"> | null;
+  touchdownSinkSpeed?: Value<"m/s"> | null;
+  touchdownSinkLimit?: Value<"m/s"> | null;
 }
 
 /** Whether the craft is coming down on its engines, so the figures for a fall on drag alone do not describe it. */
@@ -49,4 +52,26 @@ export function impactTimeOf(
   return (
     landing?.fullDeployTimeToImpact ?? landing?.atmosphericTimeToImpact ?? null
   );
+}
+
+/** A speed the touchdown is judged by, and the one the craft survives. */
+export interface JudgedTouchdown {
+  speed: Value<"m/s"> | null;
+  limit: Value<"m/s"> | null;
+}
+
+/** What a touchdown is judged by: the speed into the ground for a craft arriving on its wheels, which roll at any speed over it, else the whole speed. */
+export function judgedTouchdown(
+  landing: LandingFall | null | undefined,
+): JudgedTouchdown {
+  if (landing?.touchdownSinkLimit != null) {
+    return {
+      speed: landing.touchdownSinkSpeed ?? null,
+      limit: landing.touchdownSinkLimit,
+    };
+  }
+  return {
+    speed: touchdownSpeedOf(landing),
+    limit: landing?.touchdownLimit ?? null,
+  };
 }

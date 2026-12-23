@@ -2587,6 +2587,8 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     slopeSampleRadiusMeters: "m",
     terminalVelocity: "m/s",
     touchdownLimit: "m/s",
+    touchdownSinkLimit: "m/s",
+    touchdownSinkSpeed: "m/s",
     upwardThrustToWeight: "1",
   },
   "VesselLight": {
@@ -3418,6 +3420,8 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     slopeSampleRadiusMeters: "m",
     terminalVelocity: "m/s",
     touchdownLimit: "m/s",
+    touchdownSinkLimit: "m/s",
+    touchdownSinkSpeed: "m/s",
     upwardThrustToWeight: "1",
   },
   "vessel.light": {

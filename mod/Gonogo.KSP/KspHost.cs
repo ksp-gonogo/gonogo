@@ -1226,14 +1226,15 @@ namespace Gonogo.KSP
             // One walk of every part's geometry serves both groups that read it.
             double? lowestPoint;
             double? touchdownLimit;
+            double? touchdownSinkLimit;
             using (SampleTiming.Part("lowestPoint"))
             {
-                (lowestPoint, touchdownLimit) = LowestPointOrNull(focused);
+                (lowestPoint, touchdownLimit, touchdownSinkLimit) = LowestPointOrNull(focused);
             }
             TryBuildGroup(entry, "surface", () => BuildSurface(focused, focusedOrbit, lowestPoint));
             if (Samples(SnapshotGroups.Landing))
             {
-                PartsGroup("landing", () => BuildLanding(focused, focusedOrbit, lowestPoint, touchdownLimit), focused);
+                PartsGroup("landing", () => BuildLanding(focused, focusedOrbit, lowestPoint, touchdownLimit, touchdownSinkLimit), focused);
             }
             // The full part tree the vessel.parts channel
             // (VesselPartsViewProvider) maps. Per-part reads are individually
@@ -3504,7 +3505,7 @@ namespace Gonogo.KSP
         /// <see cref="LowestPointFromTerrain"/> off the measured root height, or
         /// nulls when the geometry walk threw.
         /// </summary>
-        private static (double? height, double? touchdownLimit) LowestPointOrNull(Vessel vessel)
+        private static (double? height, double? touchdownLimit, double? sinkLimit) LowestPointOrNull(Vessel vessel)
         {
             try
             {
@@ -3513,7 +3514,7 @@ namespace Gonogo.KSP
             catch (Exception ex)
             {
                 GonogoLog.WarnLimited("lowest-point height read failed, omitting", ex);
-                return (null, null);
+                return (null, null, null);
             }
         }
 
@@ -3523,28 +3524,42 @@ namespace Gonogo.KSP
         /// reaches below that origin along the local up. With it, the speed the
         /// parts at that point survive meeting the ground at.
         /// </summary>
-        private static (double? height, double? touchdownLimit) LowestPointFromTerrain(Vessel vessel, double? rootHeight)
+        private static (double? height, double? touchdownLimit, double? sinkLimit) LowestPointFromTerrain(Vessel vessel, double? rootHeight)
         {
             if (rootHeight == null || vessel.parts == null || vessel.vesselTransform == null)
             {
-                return (null, null);
+                return (null, null, null);
             }
 
             var root = vessel.vesselTransform.position;
             Vector3 up = FlightGlobals.getUpAxis(vessel.mainBody, root);
             var offsets = new List<double>();
             var reaches = new List<(double lowestOffset, double crashTolerance)>();
+            var pieces = new List<(double lowestOffset, bool tyre, double? limit)>();
             for (int i = 0; i < vessel.parts.Count; i++)
             {
+                var part = vessel.parts[i];
                 int before = offsets.Count;
-                AddLowestOffsets(vessel.parts[i], root, up, offsets);
+                int tyres = AddLowestOffsets(part, root, up, offsets);
+                bool rolls = tyres > 0 && part.FindModuleImplementing<ModuleWheelBase>() is ModuleWheelBase wheel
+                    && wheel.wheelType != WheelType.LEG;
+                double? tyreLimit = rolls ? TyreDamageSpeed(part) : null;
                 for (int j = before; j < offsets.Count; j++)
                 {
-                    reaches.Add((offsets[j], vessel.parts[i].crashTolerance));
+                    reaches.Add((offsets[j], part.crashTolerance));
+                    bool tyre = rolls && j < before + tyres;
+                    pieces.Add((offsets[j], tyre, tyre ? tyreLimit : rolls ? (double?)null : part.crashTolerance));
                 }
             }
 
-            return (LandingModel.LowestPointHeight(rootHeight.Value, offsets), LandingModel.TouchdownLimit(reaches));
+            return (LandingModel.LowestPointHeight(rootHeight.Value, offsets), LandingModel.TouchdownLimit(reaches), LandingModel.TouchdownSinkLimit(pieces));
+        }
+
+        /// <summary>The speed into the ground, in m/s, that damages a part's tyre, or null where the game sets none.</summary>
+        private static double? TyreDamageSpeed(Part part)
+        {
+            var damage = part.FindModuleImplementing<ModuleWheelDamage>();
+            return damage != null && damage.IsImpactDamageEnable ? damage.impactDamageVelocity : (double?)null;
         }
 
         private const int KerbalsLayer = 16;
@@ -3555,15 +3570,17 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// Each solid piece of one part's geometry, as its lowest point's signed
-        /// offset along <paramref name="up"/> from <paramref name="root"/>.
+        /// offset along <paramref name="up"/> from <paramref name="root"/>, the tyres
+        /// first. Returns how many of them are tyres.
         /// </summary>
-        private static void AddLowestOffsets(Part part, Vector3 root, Vector3 up, List<double> offsets)
+        private static int AddLowestOffsets(Part part, Vector3 root, Vector3 up, List<double> offsets)
         {
             if (part == null)
             {
-                return;
+                return 0;
             }
 
+            int before = offsets.Count;
             // A tyre reaches its radius below the visual wheel; the wheel-collider layers hold the suspension's WheelColliders, not the tyre.
             foreach (var wheel in part.GetComponentsInChildren<VehiclePhysics.VPWheelCollider>())
             {
@@ -3574,6 +3591,7 @@ namespace Gonogo.KSP
                 offsets.Add(Vector3.Dot(wheel.wheelTransform.position - root, up) - wheel.radius);
             }
 
+            int tyres = offsets.Count - before;
             var farBelow = root - up * 1000f;
             foreach (var collider in part.GetComponentsInChildren<Collider>())
             {
@@ -3586,6 +3604,7 @@ namespace Gonogo.KSP
                 }
                 offsets.Add(LowestOffset(collider, root, up, farBelow));
             }
+            return tyres;
         }
 
         /// <summary>A part's transform children can include other parts, which own their own geometry.</summary>
@@ -3622,7 +3641,7 @@ namespace Gonogo.KSP
         /// never an unverified 0.0.
         /// </summary>
         private static Dictionary<string, object?>? BuildLanding(
-            Vessel vessel, Orbit? orbit, double? lowestPointHeight, double? touchdownLimit)
+            Vessel vessel, Orbit? orbit, double? lowestPointHeight, double? touchdownLimit, double? touchdownSinkLimit)
         {
             var body = orbit?.referenceBody;
             if (body == null)
@@ -3646,7 +3665,11 @@ namespace Gonogo.KSP
                 return null;
             }
 
-            var result = new Dictionary<string, object?> { ["touchdownLimit"] = touchdownLimit };
+            var result = new Dictionary<string, object?>
+            {
+                ["touchdownLimit"] = touchdownLimit,
+                ["touchdownSinkLimit"] = touchdownSinkLimit,
+            };
 
             // This method READS; whether the reading is publishable is
             // LandingModel.AtmosphericFields' decision, on the pure side where it

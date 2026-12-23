@@ -2547,6 +2547,8 @@
       "slopeSampleRadiusMeters": "m",
       "terminalVelocity": "m/s",
       "touchdownLimit": "m/s",
+      "touchdownSinkLimit": "m/s",
+      "touchdownSinkSpeed": "m/s",
       "upwardThrustToWeight": "1"
     },
     "VesselLight": {
@@ -3373,6 +3375,8 @@
       "slopeSampleRadiusMeters": "m",
       "terminalVelocity": "m/s",
       "touchdownLimit": "m/s",
+      "touchdownSinkLimit": "m/s",
+      "touchdownSinkSpeed": "m/s",
       "upwardThrustToWeight": "1"
     },
     "vessel.light": {

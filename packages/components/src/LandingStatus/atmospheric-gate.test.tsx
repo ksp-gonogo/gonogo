@@ -3,7 +3,7 @@ import {
   PerfBudget,
   registerStockBodies,
 } from "@ksp-gonogo/core";
-import { Quality } from "@ksp-gonogo/sitrep-sdk";
+import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -290,6 +290,84 @@ describe("LandingStatus atmospheric site gate", () => {
     );
     await waitFor(() => expect(visibleText()).toContain("Impact in"));
     expect(visibleText()).not.toContain("253");
+    expect(screen.queryByText("DIVERT")).toBeNull();
+  });
+
+  /** A plane on its wheels at 73 m/s, whose wheels' own crash tolerance is 50 m/s. */
+  const plane = (sink: number) => ({
+    projectedTouchdownSpeed: 73,
+    atmosphericTimeToImpact: 20,
+    touchdownLimit: 50,
+    touchdownSinkSpeed: sink,
+    touchdownSinkLimit: 12,
+  });
+
+  it("does not call a plane landing on its wheels at 73 m/s and a gentle sink a divert", async () => {
+    renderWidget();
+    await flushResizeObservers();
+    act(() => emitDescent(40, 0, 80, plane(2)));
+
+    await waitFor(() => expect(visibleText()).toContain("73.0"));
+    expect(screen.queryByText("DIVERT")).toBeNull();
+  });
+
+  it("calls the same plane flown into the ground at 20 degrees a divert", async () => {
+    renderWidget();
+    await flushResizeObservers();
+    act(() => emitDescent(40, 0, 80, plane(25)));
+
+    await waitFor(() => expect(visibleText()).toContain("73.0"));
+    expect(screen.getByText("DIVERT")).toBeInTheDocument();
+  });
+
+  it("judges a plane with its wheels up by its whole speed", async () => {
+    renderWidget();
+    await flushResizeObservers();
+    act(() =>
+      emitDescent(40, 0, 80, {
+        ...plane(2),
+        touchdownLimit: 20,
+        touchdownSinkLimit: null,
+      }),
+    );
+
+    await waitFor(() => expect(visibleText()).toContain("73.0"));
+    expect(screen.getByText("DIVERT")).toBeInTheDocument();
+  });
+
+  it("keeps to the sink it came down at once the plane is rolling", async () => {
+    const flight = {
+      latitude: -0.05,
+      longitude: -74.6,
+      altitudeAsl: 2,
+      altitudeTerrain: 2,
+      verticalSpeed: -2,
+      surfaceSpeed: 73,
+      atmDensity: 1.2,
+    };
+    renderWidget();
+    await flushResizeObservers();
+    act(() => {
+      emitDescent(2, 0, 80, plane(2));
+      stream.emit("vessel.flight", flight);
+    });
+    await waitFor(() =>
+      expect(screen.getAllByText("SAFE")).not.toHaveLength(0),
+    );
+
+    act(() => {
+      stream.emit("vessel.identity", {
+        vesselId: "gate",
+        name: "Gate Capsule",
+        vesselType: 0,
+        situation: Situation.Landed,
+        parentBodyIndex: 1,
+        launchUt: null,
+      });
+      stream.emit("vessel.flight", { ...flight, verticalSpeed: 0 });
+    });
+
+    expect(await screen.findByText("LANDED")).toBeInTheDocument();
     expect(screen.queryByText("DIVERT")).toBeNull();
   });
 });
