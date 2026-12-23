@@ -273,6 +273,131 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>What happens to the game after the craft a screen chose to stand at is lost.</summary>
+        public enum Then
+        {
+            NothingMore,
+            AnotherCraftIsFlown,
+            ItWasRecovered,
+            TheFlightIsReverted,
+        }
+
+        /// <summary>
+        /// A screen that chose the lost craft as its command centre is moved to home, which
+        /// has not heard of the loss for the craft's delay. It is moved when that is due, so
+        /// it is never shown the craft flying again. A recovery is known at home at once and
+        /// a revert undoes the flight, so neither waits.
+        /// </summary>
+        [Theory]
+        [InlineData(Then.NothingMore)]
+        [InlineData(Then.AnotherCraftIsFlown)]
+        [InlineData(Then.ItWasRecovered)]
+        [InlineData(Then.TheFlightIsReverted)]
+        public async Task AScreenThatChoseTheLostCraftIsMovedHomeOnlyOnceHomeHasHeard(Then then)
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0) { CentreGoneAfter = TimeSpan.Zero };
+            var seat = new Places("lost-seat-test", CommandCentreKind.CrewedVessel, "vessel:" + Craft);
+            var up = new Up();
+            engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far));
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(up);
+            engine.Start();
+            try
+            {
+                KspSnapshot Fly(double ut)
+                {
+                    engine.SetActiveVesselDelays(new Dictionary<string, double> { [Far] = Delay, ["vessel:" + Craft] = 0.0 });
+                    return Flying(ut);
+                }
+                Ticks(engine, Start, Start, Fly);
+                await using var chosen = await Open(engine, "vessel:" + Craft);
+                await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                Ticks(engine, Start + 1.0, LostAt - 1.0, Fly);
+                await Drain(chosen);
+                await Drain(follower);
+
+                seat.Present = false;
+                engine.SetActiveVesselDelays(new Dictionary<string, double> { [Far] = Delay });
+                KspSnapshot NoCraft(double ut) => Gone(ut, After.FlightWithNoPath);
+                Ticks(engine, LostAt, LostAt + 2.0, NoCraft);
+                // The follower is re-pointed in the tick of the loss, so readings made before it are sent beside the word of it.
+                await Drain(follower);
+
+                if (then == Then.ItWasRecovered)
+                {
+                    up.Ended!.Publish(new FlightEnded { FlightId = "f1", VesselId = Craft, VesselName = "Probe", Reason = FlightEndReason.Recovered, Ut = LostAt + 2.0 }, LostAt + 2.0);
+                    Ticks(engine, LostAt + 3.0, LostAt + 8.0, NoCraft);
+                    Assert.Equal(1, (await DrainWithRefusals(chosen)).Refusals);
+                    return;
+                }
+                if (then == Then.TheFlightIsReverted)
+                {
+                    engine.SetGameState(GamePhase.Loading, "EDITOR");
+                    Ticks(engine, Start, Start, NoCraft);
+                    engine.SetGameState(GamePhase.Ready, "EDITOR");
+                    Ticks(engine, Start + 1.0, Start + 8.0, NoCraft);
+                    Assert.Equal(1, (await DrainWithRefusals(chosen)).Refusals);
+                    return;
+                }
+
+                KspSnapshot Later(double ut) => then == Then.AnotherCraftIsFlown && ut >= LostAt + 5.0 ? Flying(ut, OtherCraft) : NoCraft(ut);
+                Ticks(engine, LostAt + 3.0, LostAt + Delay - 2.0, Later);
+                var before = await DrainWithRefusals(chosen);
+                Assert.Equal(0, before.Refusals);
+                foreach (var topic in CraftTopics)
+                {
+                    var ofTopic = before.Frames.Where(f => f.Topic == topic).ToList();
+                    Assert.True(ofTopic.Count > 0 && ofTopic.All(f => f.Payload == null), "the screen was shown " + topic + " after it was told the craft was gone");
+                }
+
+                Ticks(engine, LostAt + Delay - 1.0, LostAt + Delay + 10.0, Later);
+                var after = await DrainWithRefusals(chosen);
+                Assert.Equal(1, after.Refusals);
+                Assert.DoesNotContain(after.Frames, f => CraftTopics.Contains(f.Topic) && f.Payload != null && f.Meta.ValidAt < LostAt);
+                if (then == Then.AnotherCraftIsFlown)
+                {
+                    NothingEarly(after.Frames.Where(f => f.Payload != null), "the screen moved home");
+                    Assert.Equal(LostAt + 10.0, Convert.ToDouble(Newest(after.Frames, Plain)!.Payload), 3);
+                    return;
+                }
+                Assert.All(CraftTopics, topic => Assert.Null(Newest(after.Frames, topic)!.Payload));
+                Assert.All(CraftTopics, topic => Assert.Equal(Far, Newest(after.Frames, topic)!.Meta.Vantage));
+                // A screen that follows the active craft is told at once as well, and is never shown it again either.
+                Assert.DoesNotContain((await DrainWithRefusals(follower)).Frames, f => CraftTopics.Contains(f.Topic) && f.Payload != null);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        private static async Task<(int Refusals, List<StreamData<object?>> Frames)> DrainWithRefusals(TestClient client)
+        {
+            var refusals = 0;
+            var frames = new List<StreamData<object?>>();
+            while (true)
+            {
+                string raw;
+                try
+                {
+                    raw = await client.ReceiveAsync(Quiet);
+                }
+                catch (OperationCanceledException)
+                {
+                    return (refusals, frames);
+                }
+                switch (EnvelopeCodec.ParseServerMessage(raw))
+                {
+                    case ErrorMsg error when error.Code == FaultCode.UnknownVantage:
+                        refusals++;
+                        break;
+                    case StreamData<object?> frame:
+                        frames.Add(frame);
+                        break;
+                }
+            }
+        }
+
         /// <summary>A recovery is made on the ground, so it is known at once, whether it is announced before the craft is gone, with it or after.</summary>
         [Theory]
         [InlineData(-0.5)]

@@ -267,9 +267,13 @@ namespace Sitrep.Host
         /// <summary>The craft the game no longer flies, while the word of that is still on its way to <paramref name="vantage"/>. Null once it has arrived.</summary>
         private string? DepartedCraftStillShownAt(string vantage) =>
             _departedCraft is { } departed
-            && _clock.Now() < _courier.ArrivalUt(departed.WithdrawnUt, departed.Stamp.For(vantage))
+            && _clock.Now() < LossDueAt(departed, vantage)
                 ? departed.VesselId
                 : null;
+
+        /// <summary>When the word that <paramref name="departed"/> is gone reaches <paramref name="vantage"/>. Infinite for a vantage it never reaches.</summary>
+        private double LossDueAt(DepartedCraft departed, string vantage) =>
+            _courier.ArrivalUt(departed.WithdrawnUt, departed.Stamp.For(vantage));
 
         /// <summary>Courier thread, when a craft leaves with no other to fly: re-points every connection that was aboard it, so it is told at once there is no craft.</summary>
         private void RepointFollowersWithNoSeat()

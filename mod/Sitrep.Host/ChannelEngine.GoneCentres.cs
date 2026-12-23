@@ -31,8 +31,13 @@ namespace Sitrep.Host
         /// </summary>
         private const int CentreGoneAfterTicks = 5;
 
-        /// <summary>Courier thread: each chosen centre missing from the list, with the stopwatch timestamp and the count of ticks since it was first missed.</summary>
-        private readonly Dictionary<string, (long Since, int Ticks)> _missingCentres = new Dictionary<string, (long, int)>(StringComparer.Ordinal);
+        /// <summary>
+        /// Courier thread: each chosen centre missing from the list, with the stopwatch
+        /// timestamp and the count of ticks since it was first missed, and the loss of the
+        /// craft it was, where that is why it is missing. The loss is kept here because the
+        /// engine forgets it as soon as another craft is flown.
+        /// </summary>
+        private readonly Dictionary<string, (long Since, int Ticks, DepartedCraft? Lost)> _missingCentres = new Dictionary<string, (long, int, DepartedCraft?)>(StringComparer.Ordinal);
 
         /// <summary>
         /// Main thread: every place the game lists now, active or not, or null when that
@@ -55,6 +60,10 @@ namespace Sitrep.Host
         /// Courier thread, once per tick after the ledger is written: releases every
         /// connection whose chosen centre has gone. A centre that is listed but not active
         /// keeps its connections, whose commands still leave from it.
+        ///
+        /// <para>A connection aboard a craft that was lost has been told so already, and
+        /// home has not until the craft's delay has passed. Released before then it would
+        /// be shown the craft flying again, so it is released once the loss is due at home.</para>
         /// </summary>
         private void ReleaseSessionsAtGoneCentres(TickJob tick)
         {
@@ -97,15 +106,40 @@ namespace Sitrep.Host
             var now = Stopwatch.GetTimestamp();
             foreach (var centre in missing)
             {
-                var (since, ticks) = _missingCentres.TryGetValue(centre, out var held) ? held : (now, 0);
+                var (since, ticks, lost) = _missingCentres.TryGetValue(centre, out var held) ? held : (now, 0, null);
                 ticks++;
-                if (ticks < CentreGoneAfterTicks || Elapsed(since, now) < CentreGoneAfter)
+                if (_departedCraft != null && centre == "vessel:" + _departedCraft.VesselId)
                 {
-                    _missingCentres[centre] = (since, ticks);
+                    lost = _departedCraft;
+                }
+                if (ticks < CentreGoneAfterTicks || Elapsed(since, now) < CentreGoneAfter || IsLossOnItsWayHome(lost))
+                {
+                    _missingCentres[centre] = (since, ticks, lost);
                     continue;
                 }
                 _missingCentres.Remove(centre);
                 ReleaseSessionsAt(centre);
+            }
+        }
+
+        /// <summary>Whether home has still to hear of <paramref name="lost"/>. A home that was no centre when the craft was last measured never will, and is sent none of its readings either.</summary>
+        private bool IsLossOnItsWayHome(DepartedCraft? lost)
+        {
+            if (lost == null)
+            {
+                return false;
+            }
+            var due = LossDueAt(lost, _freshConnectionVantage);
+            return !double.IsInfinity(due) && _clock.Now() < due;
+        }
+
+        /// <summary>Courier thread, when the craft just gone turns out to have been recovered, which home knows at once.</summary>
+        private void ForgetLossesOnTheirWayHome()
+        {
+            foreach (var centre in _missingCentres.Keys.ToArray())
+            {
+                var (since, ticks, _) = _missingCentres[centre];
+                _missingCentres[centre] = (since, ticks, null);
             }
         }
 

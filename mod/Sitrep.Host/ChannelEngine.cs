@@ -10128,6 +10128,7 @@ namespace Sitrep.Host
             {
                 // The craft left before its recovery was announced, so its withdrawal is on its way at the craft's delay. The ground made this one itself.
                 _departedCraft = null;
+                ForgetLossesOnTheirWayHome();
                 WithdrawTheCraftSwitchedAwayFrom(_clock.Now(), leftFlight: true);
             }
         }
@@ -12211,6 +12212,7 @@ namespace Sitrep.Host
                 _lastMeasuredStamp = null;
                 _unmeasuredSinceUt = null;
                 _awaitingFirstMeasuredPath = false;
+                _missingCentres.Clear();
                 foreach (var session in _sessions.Values)
                 {
                     session.LaneShownThrough.Clear();
