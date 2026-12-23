@@ -2203,6 +2203,40 @@ export function startLiveRun(context: LiveRunContext): () => void {
     publish(undefined);
   };
 
+  /** The game time each reading of the craft was last heard at. */
+  const heardAt = new Map<string, number>();
+  /** Whether a reading of the craft other than its orbit has gone back in game time since the orbit last went forward. */
+  let othersBack = false;
+  /** Whether the last orbit reading was left out as one that arrived late. */
+  let orbitLeftOut = false;
+
+  /**
+   * Whether an orbit reading is one that arrived out of order, behind a newer
+   * one, and is left out. The game taken back to an earlier time sends every
+   * reading of the craft from that time and goes on from there, so an orbit
+   * reading that goes back is taken as that where another reading of the
+   * craft has gone back too, or the orbit reading before it did. One that
+   * goes back alone says nothing the newer reading did not.
+   */
+  const arrivedLate = (field: string, validAt: number | undefined) => {
+    if (validAt === undefined || GROUND_FIELDS.has(field)) return false;
+    const before = heardAt.get(field);
+    const back = before !== undefined && validAt < before;
+    if (field !== "orbit") {
+      heardAt.set(field, validAt);
+      if (back) othersBack = true;
+      return false;
+    }
+    if (back && !othersBack && !orbitLeftOut) {
+      orbitLeftOut = true;
+      return true;
+    }
+    heardAt.set(field, validAt);
+    orbitLeftOut = false;
+    othersBack = false;
+    return false;
+  };
+
   /** Whether readings heard while a flight was in the air are still to be looked at: a change to what the run is flown against, or the amounts of the stores. */
   let passedOver = false;
   /** Whether the flight in the air took over from one flown for other parts of the same craft. */
@@ -2296,6 +2330,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
   const releases = TOPICS.map(([topic, field]) =>
     context.watch(topic, (payload, validAt, isCurrent) => {
       if (stopped || !isCurrent) return;
+      if (arrivedLate(field, validAt)) return;
       if (field === "attitude") {
         const heading = num(heard.attitude?.heading);
         const pitch = num(heard.attitude?.pitch);

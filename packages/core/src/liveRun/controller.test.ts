@@ -5650,3 +5650,38 @@ describe("a craft that gains a part", () => {
     expect(lastInput?.craft.parts).toHaveLength(grown.parts.length);
   }, 60_000);
 });
+
+describe("an orbit reading that arrives out of order", () => {
+  it("keeps the run that stands when one orbit reading arrives behind a newer one", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    h.say("vessel.orbit", craft()["vessel.orbit"], UT + 2);
+    await landed();
+    const stands = liveRunNow();
+    const flown = predictions;
+    h.say("vessel.orbit", craft()["vessel.orbit"], UT - 5);
+    expect(liveRunNow()).toBe(stands);
+    h.say("vessel.orbit", craft()["vessel.orbit"], UT + 3);
+    await landed();
+    expect(liveRunNow()).toBe(stands);
+    expect(predictions).toBe(flown);
+  }, 60_000);
+
+  it("takes the game as gone back when the next orbit reading is behind too", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    h.say("vessel.orbit", craft()["vessel.orbit"], UT - 600);
+    h.say("vessel.orbit", craft()["vessel.orbit"], UT - 599);
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT - 599));
+  }, 60_000);
+
+  it("takes the game as gone back at the first orbit reading when the craft's other readings went back with it", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    hear({}, UT - 600);
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT - 600));
+  }, 60_000);
+});
