@@ -271,3 +271,101 @@ describe("a toggle whose reply arrives before the state frame", () => {
     }
   });
 });
+
+describe("a toggle pressed again, by what the craft has reported since the press before", () => {
+  const sentBy = (send: ReturnType<typeof vi.fn>) =>
+    send.mock.calls.map((c) => (c as unknown[])[0]);
+  const press = async () => {
+    await act(async () => {
+      screen.getByRole("button").click();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+  };
+  const inFlight = (
+    send: CommandButtonHandle["dangerouslySendWithoutInput"],
+    id: string,
+    rows: never[],
+  ) =>
+    handle(send, {
+      status: { phase: "in-flight", requestId: id, accepted: true } as never,
+      inFlight: rows,
+    });
+
+  it("asks for on when the craft is back off after the press that switched it on was answered", async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn(() => new Promise<CommandReplyLike>(() => {}));
+      const confirmed = handle(send, {
+        status: { phase: "confirmed", requestId: "r1" } as never,
+      });
+      const view = render(toggleButton(false, handle(send)));
+      await press();
+      view.rerender(toggleButton(false, confirmed));
+      view.rerender(toggleButton(true, confirmed));
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      /* A revert to launch, a load, another craft or the game's own key puts the reading back to off. */
+      view.rerender(toggleButton(false, confirmed));
+      expect(screen.getByRole("button")).toHaveTextContent("RCS OFF");
+      await press();
+      expect(sentBy(send)).toEqual([{ enabled: true }, { enabled: true }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for off on a second press while the first, for on, is still travelling", async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn(() => new Promise<CommandReplyLike>(() => {}));
+      const view = render(toggleButton(false, handle(send)));
+      await press();
+      view.rerender(
+        toggleButton(
+          false,
+          inFlight(send, "r1", [row("r1", { enabled: true })]),
+        ),
+      );
+      await press();
+      expect(sentBy(send)).toEqual([{ enabled: true }, { enabled: false }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for on at a third press when the first has reached the craft and the second, for off, is still travelling", async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn(() => new Promise<CommandReplyLike>(() => {}));
+      const view = render(toggleButton(false, handle(send)));
+      await press();
+      view.rerender(
+        toggleButton(
+          false,
+          inFlight(send, "r1", [row("r1", { enabled: true })]),
+        ),
+      );
+      await press();
+      /* The first command's state arrives: the craft reads on, with the second still on its way. */
+      view.rerender(
+        toggleButton(
+          true,
+          inFlight(send, "r2", [
+            row("r2", { enabled: false }, { dispatchedAt: 1 }),
+          ]),
+        ),
+      );
+      await press();
+      expect(sentBy(send)).toEqual([
+        { enabled: true },
+        { enabled: false },
+        { enabled: true },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

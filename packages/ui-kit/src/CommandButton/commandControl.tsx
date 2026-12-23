@@ -892,6 +892,22 @@ export function useCommandControl<Result = CommandReplyLike, Args = unknown>({
         row.predictedPhase !== "overdue" &&
         row.predictedPhase !== "lost",
     );
+  /*
+   * A press stands as the state asked for only until the reading is seen to
+   * move to it. Past that the reading is the craft's own word, and a later
+   * return to the reading the press was made against (a revert, a load, a
+   * switch of craft, the same control used in the game) is not that press
+   * still on its way.
+   */
+  if (
+    toggle !== undefined &&
+    askedRef.current !== undefined &&
+    toggle.state === askedRef.current &&
+    toggle.state !== askedFromRef.current
+  ) {
+    askedRef.current = undefined;
+    askedFromRef.current = undefined;
+  }
   const holdsAsked =
     toggle !== undefined &&
     confirmation !== "modelled" &&
