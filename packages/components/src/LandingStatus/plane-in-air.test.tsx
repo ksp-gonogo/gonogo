@@ -76,6 +76,26 @@ function fallingRun(impactIn: number): LiveRun {
   };
 }
 
+/** The game's propagation provider, answering with a straight drop through the surface ten seconds on. */
+function coastIntoTheGround() {
+  return {
+    solved: true,
+    path: {
+      solved: true,
+      centreBodyIndex: 1,
+      states: Array.from({ length: 21 }, (_, i) => ({
+        ut: UT + i,
+        x: APOAPSIS - (ALTITUDE / 10) * i,
+        y: 0,
+        z: 0,
+        vx: -ALTITUDE / 10,
+        vy: 0,
+        vz: 0,
+      })),
+    },
+  };
+}
+
 describe("LandingStatus on a plane flying in the air", () => {
   let stream: ReturnType<typeof setupStreamFixture>;
   let restoreResizeObserver: () => void;
@@ -97,6 +117,11 @@ describe("LandingStatus on a plane flying in the air", () => {
 
   async function mountAt(ut: number) {
     stream = setupStreamFixture({ pinnedUt: ut, suspendFrames: true });
+    stream.transport.setCommandHandler((command) =>
+      command === "vessel.trajectory.fromLastKnown"
+        ? coastIntoTheGround()
+        : undefined,
+    );
     render(
       <stream.Provider>
         <DashboardItemContext.Provider value={{ instanceId: "land-plane" }}>
@@ -179,5 +204,19 @@ describe("LandingStatus on a plane flying in the air", () => {
     await read(UT + 7, -2.6);
     expect(visibleText()).toMatch(/VERTICAL\s*2\.60/i);
     expect(visibleText()).not.toMatch(/68\.6/);
+  });
+
+  it.each([
+    ["with no run", undefined],
+    ["with a run that has it come down", fallingRun(11)],
+  ])("gives no time to impact while the plane is not coming down, %s", async (_case, run) => {
+    setLiveRun(run);
+    await mountAt(UT);
+    await read(UT, 0.5);
+    /* The provider's answer is taken up a frame after it lands. */
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(visibleText()).not.toMatch(/orbit meets the surface/i);
+    expect(visibleText()).not.toMatch(/impact/i);
+    expect(visibleText()).toMatch(/no landing prediction/i);
   });
 });

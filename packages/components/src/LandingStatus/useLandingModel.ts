@@ -113,7 +113,7 @@ export interface LandingModel {
   /** The body has an atmosphere and the craft is below its top, or its height or the craft's altitude is not reported. */
   inAtmosphere: boolean;
   /**
-   * Seconds until the craft reaches the surface, where the burn solve does not give the time: on a body with an atmosphere, or while the craft is not yet falling toward terrain or its height above terrain is not reported. Falling through the air it is the game's own atmospheric figure; otherwise it is where the coast, as the game's propagation provider integrates it, reaches the surface. Null when the source has not answered or refuses, the path stays above the surface, or the craft is down.
+   * Seconds until the craft reaches the surface, where the burn solve does not give the time: on a body with an atmosphere, or while the craft is not yet falling toward terrain or its height above terrain is not reported. Falling through the air it is the game's own atmospheric figure, above it where the coast, as the game's propagation provider integrates it, reaches the surface, and where neither gives a time the live run's landing. Null when the craft is in the air and not descending, the source has not answered or refuses, the path stays above the surface, or the craft is down.
    */
   orbitImpactSeconds: number | null;
   targetRange: number | undefined;
@@ -370,11 +370,10 @@ export function useLandingModel(): LandingModel {
         }
       : solved;
 
-  // The provider's coast has no drag, so once the craft is falling through the air only the game's atmospheric figure stands.
-  const pathImpact =
-    inAtmosphere && solution.state !== "not-descending"
-      ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
-      : orbitImpact;
+  // The provider's coast has neither drag nor lift, so inside the air only the game's atmospheric figure stands.
+  const pathImpact = inAtmosphere
+    ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
+    : orbitImpact;
   /*
    * A path that dips into the air without reaching sea level comes down all
    * the same, and neither figure above says when: the coast has no drag and
@@ -386,7 +385,11 @@ export function useLandingModel(): LandingModel {
     !landed && !inOrbit && runImpactUt !== undefined && runImpactUt >= viewUt
       ? runImpactUt - viewUt
       : null;
-  const impactSeconds = pathImpact ?? runImpact;
+  // A craft held up by the air, or climbing through it, is not coming down.
+  const impactSeconds =
+    inAtmosphere && solution.state === "not-descending"
+      ? null
+      : (pathImpact ?? runImpact);
 
   const oneWaySeconds = readOneWaySeconds(commsDelay);
   const clocks = deriveDelayClocks({
