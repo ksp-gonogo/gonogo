@@ -108,3 +108,35 @@ describe("valueCommandState", () => {
     ).toBe(0.1);
   });
 });
+
+describe("this screen's own value against the game time the press was made at", () => {
+  const SET_ANGLE = "robotics.servo.setAngle";
+  const commandedAt = (nowUt: number, oneWay: typeof ONE_WAY | null = null) =>
+    valueCommandState(
+      SET_ANGLE,
+      { received: 30, own: { value: 45, at: ut(1000) } },
+      undefined,
+      oneWay,
+      ut(nowUt),
+    ).commanded;
+
+  it("stands for the slack after the press, and gives way to the reading past it", () => {
+    expect(commandedAt(1001)).toBe(45);
+    expect(commandedAt(1003)).toBe(30);
+  });
+
+  it("stands when the estimate of the game time now reads a little before the press", () => {
+    expect(commandedAt(999)).toBe(45);
+  });
+
+  it("gives way to the reading once a revert or a load has taken the game back before the press", () => {
+    expect(commandedAt(400)).toBe(30);
+    expect(commandedAt(990)).toBe(30);
+  });
+
+  it("allows a round trip either side of the press under a signal delay", () => {
+    expect(commandedAt(1050, ONE_WAY)).toBe(45);
+    expect(commandedAt(950, ONE_WAY)).toBe(45);
+    expect(commandedAt(900, ONE_WAY)).toBe(30);
+  });
+});

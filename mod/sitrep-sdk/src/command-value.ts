@@ -126,8 +126,18 @@ function ownStillCounts(
   oneWay: Value<"s"> | null,
   now: Value<"ut">,
 ): boolean {
+  /*
+   * Either side of the press. The game time now is an estimate that each
+   * sample corrects, so just after a press it can read a little before the
+   * press. Further before it than the window, the game has been taken back by
+   * a revert or a load, and the command the value stood for is gone with the
+   * timeline it was sent on.
+   */
   const roundTrip = (oneWay ?? value("s", 0)).times(2);
-  return now.minus(own.at).lessThanOrEqual(roundTrip.plus(OWN_VALUE_SLACK));
+  return now
+    .minus(own.at)
+    .abs()
+    .lessThanOrEqual(roundTrip.plus(OWN_VALUE_SLACK));
 }
 
 /**
