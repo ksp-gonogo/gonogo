@@ -37,7 +37,9 @@ namespace Gonogo.KSP
             /* Parts attached to this one are children of its transform, so the walk stays below `model` and still has to leave out any part nested under it. */
             foreach (var collider in model.GetComponentsInChildren<Collider>(false))
             {
-                if (collider == null || collider.isTrigger || !collider.enabled || (layers & (1 << collider.gameObject.layer)) == 0
+                if (collider == null || !collider.enabled
+                    || !ColliderMeshes.IsSolid(collider.isTrigger, collider == part.collider, HighLogic.LoadedSceneIsEditor)
+                    || (layers & (1 << collider.gameObject.layer)) == 0
                     || PartMeshBounds.BelongsToAnotherPart(collider.transform, model))
                 {
                     continue;

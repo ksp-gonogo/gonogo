@@ -52,5 +52,17 @@ namespace Gonogo.KSP.Tests
                 Assert.Equal(2.0, r, 4);
             }
         }
+
+        [Theory]
+        [InlineData(false, false, false, true)]
+        [InlineData(false, true, true, true)]
+        [InlineData(true, false, true, false)]
+        [InlineData(true, false, false, false)]
+        [InlineData(true, true, true, true)]
+        [InlineData(true, true, false, false)]
+        public void A_trigger_is_solid_only_as_a_parts_main_collider_in_the_editor(bool trigger, bool mainCollider, bool inEditor, bool solid)
+        {
+            Assert.Equal(solid, ColliderMeshes.IsSolid(trigger, mainCollider, inEditor));
+        }
     }
 }

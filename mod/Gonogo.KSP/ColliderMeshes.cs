@@ -23,6 +23,11 @@ namespace Gonogo.KSP
             4, 6, 7, 4, 7, 5,
         };
 
+        /// <summary>Whether a collider stops what meets it once its craft is in flight.</summary>
+        public static bool IsSolid(bool trigger, bool mainCollider, bool inEditor) =>
+            /* The game makes every part's main collider a trigger as the part is created, and solid again only once it starts in flight. */
+            !trigger || (mainCollider && inEditor);
+
         /// <summary>A box of <paramref name="size"/> about <paramref name="centre"/>: eight corners, twelve triangles.</summary>
         public static (float[] Positions, int[] Triangles) Box(float[] centre, float[] size)
         {
