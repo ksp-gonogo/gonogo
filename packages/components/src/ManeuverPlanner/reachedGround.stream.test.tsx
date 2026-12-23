@@ -12,8 +12,7 @@ import {
   expectNoA11yViolations,
   visibleText,
 } from "@ksp-gonogo/ui-kit/testing";
-import { afterEach, describe, expect, it } from "vitest";
-import { registerLegacyReckoners } from "../test/legacyReckoners";
+import { describe, expect, it } from "vitest";
 import { ANALYTIC_UNBOUNDED_HORIZON } from "../test/orbitHorizon";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ManeuverPlannerComponent } from "./index";
@@ -48,6 +47,7 @@ function endedRun(over: Partial<LiveRun>): LiveRun {
   };
 }
 
+/* Each mount sets the run and the models it needs. Clearing them after a test would redraw the planner while it is still mounted. */
 async function mountInTheGap(run: LiveRun) {
   clearReckoners();
   registerCoreReckoners();
@@ -95,12 +95,6 @@ async function mountInTheGap(run: LiveRun) {
   await act(async () => {});
   return view;
 }
-
-afterEach(() => {
-  setLiveRun(undefined);
-  clearReckoners();
-  registerLegacyReckoners();
-});
 
 describe("ManeuverPlanner between a splashdown and the reading that says so", () => {
   it("says the path met the surface, marked as modelled", async () => {
