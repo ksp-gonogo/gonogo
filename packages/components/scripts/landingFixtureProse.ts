@@ -12,9 +12,9 @@ export const SHOWS: Readonly<Record<string, string>> = {
   "kerbin-reentry-atmospheric":
     "A craft descending through Kerbin's atmosphere at 28 km and 210 m/s, so the board shows terminal velocity (220 m/s), projected touchdown (8.4 m/s), time to impact and the descent regime instead of a suicide-burn countdown. Its parachutes are armed, rated safe to open, and open fully at 1000 m.",
   "kerbin-landing-on-wheels":
-    "A plane 40 m above Kerbin gliding in on its wheels at 73 m/s, sinking 2 m/s, so the touchdown is judged safe by its sink and not by its speed over the ground.",
+    "A plane 40 m above Kerbin gliding in over flat ground on its wheels at 73 m/s, sinking 2 m/s, so the touchdown is judged safe by its sink and not by its speed over the ground.",
   "kerbin-powered-descent":
-    "A craft 100 m above Kerbin coming down at a steady 10 m/s on its engine, so touchdown reads 10 m/s in 10 seconds, not the 253 m/s its drag alone would let it reach.",
+    "A craft 100 m above flat ground on Kerbin coming down at a steady 10 m/s on its engine, so touchdown reads 10 m/s in 10 seconds, not the 253 m/s its drag alone would let it reach.",
   "landed-mun":
     "A lander sitting on the Mun after touchdown, with the board showing LANDED, the vessel on its site, a safe verdict, thrust-to-weight and fuel, and no countdowns.",
   "pre-burn-cruise":
@@ -53,6 +53,8 @@ export const SHOWS: Readonly<Record<string, string>> = {
     "A lander mid-descent whose flight and surface readings have stopped arriving: altitude and speed still show with a staleness caption, and the ignition instant is withheld.",
   "atmospheric-final-approach-chute":
     "A craft at about 1.5 km over Kerbin under an open parachute at about 9 m/s, with the terrain plots showing again alongside the descent read.",
+  "deorbit-through-air":
+    "A capsule with no engine 8.7 km above Kerbin's ocean, falling from orbit at 331 m/s through air that is still slowing it. Its parachute is armed and rated risky to open, and the touchdown is on water.",
   "splashed-ocean":
     "A capsule with no engine, down in Kerbin's ocean: the board reads SPLASHED with its touchdown figures, and no countdown.",
   "ocean-splashdown":

@@ -4,7 +4,7 @@ import { type LiveRun, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
 import { act, renderHook, waitFor } from "@ksp-gonogo/test-utils";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
-import recorded from "./__fixtures__/deorbit-through-air.json";
+import recorded from "./__fixtures__/recorded/deorbit-through-air.json";
 import { useLandingModel } from "./useLandingModel";
 
 /*

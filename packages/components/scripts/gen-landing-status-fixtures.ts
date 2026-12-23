@@ -3,7 +3,7 @@
  * Regenerate every generated Landing Status scene in the `_stream` Sitrep
  * format, so a regeneration reproduces the committed files exactly:
  *
- * - the six `__fixtures__` scenes (five Mun descents built from the shared
+ * - the `__fixtures__` scenes (five Mun descents built from the shared
  *   `streamFixture(frame)`, and a hand-built Kerbin atmospheric reentry whose
  *   different body and atmosphere fields take the widget's atmospheric board
  *   rather than the vacuum reticle), plus the same descent with its stream gone
@@ -22,6 +22,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   atmosphereStream,
+  ENTRY_DESCENT,
   integrateAtmosphere,
   LOW_DESCENT,
 } from "./landingAtmosphereModel";
@@ -31,6 +32,8 @@ import {
   greatCircleMeters,
   groundTrackDistances,
   groundTrackElevations,
+  horizonAngles,
+  type Relief,
   roundedScene,
   SITE_GRID_SIZE,
   sceneMeta,
@@ -259,7 +262,12 @@ interface KerbinScene {
   landing: Json;
   /** Whether the scene states a predicted site, and so carries a ground-track strip along the way to it. */
   strip?: boolean;
+  /** The ground around the predicted site, which the horizon seen from the craft is then read from too; the stock hills, with no horizon, when omitted. */
+  relief?: Relief;
 }
+
+/** Ground with no rise or fall in it. */
+const FLAT: Relief = () => 0;
 
 function kerbinScene(spec: KerbinScene): GeneratedScene {
   const flight = spec.flight as { latitude: number; longitude: number };
@@ -296,13 +304,28 @@ function kerbinScene(spec: KerbinScene): GeneratedScene {
     const halfExtent = siteGridHalfExtent(drift, height);
     landing.groundTrackDistances = roundedScene(distances);
     landing.groundTrackElevations = roundedScene(
-      groundTrackElevations(distances, drift, siteElevation),
+      groundTrackElevations(distances, drift, siteElevation, spec.relief),
     );
     landing.siteHeights = roundedScene(
-      siteGridHeights(halfExtent, siteElevation),
+      siteGridHeights(halfExtent, siteElevation, spec.relief),
     );
     landing.siteHeightsSize = SITE_GRID_SIZE;
     landing.siteHeightsExtentMeters = roundedScene(2 * halfExtent);
+    const { relief } = spec;
+    if (relief) {
+      landing.horizonAngles = roundedScene(
+        horizonAngles(
+          {
+            east: -drift,
+            north: 0,
+            altitude: numberAt(spec.flight, "altitudeAsl"),
+          },
+          (east, north) => siteElevation + relief(east, north) - relief(0, 0),
+          KERBIN_RADIUS,
+          height,
+        ),
+      );
+    }
   }
   const channels: Record<string, unknown> = {
     "trackingStation.bodies": {
@@ -438,7 +461,17 @@ function kerbinScenes(): GeneratedScene[] {
       gear: true,
       landing: {
         outcome: "atmosphere-modelled",
-        sampleSource: null,
+        sampleSource: "predicted",
+        // Coming straight down, so the ground it meets is the ground below it.
+        predictedLatitude: -0.05,
+        predictedLongitude: -74.6,
+        predictedTerrainElevation: 0,
+        predictedSlopeAngle: 0,
+        predictedSlopeHeading: null,
+        predictedRoughness: 0,
+        roughnessFootprintMeters: 100,
+        slopeSampleRadiusMeters: 100,
+        predictedBiome: "Grasslands",
         // A 4 t craft with a drag area of 1 m²: 0.06 kN of drag at 10 m/s against 39.2 kN of weight.
         terminalVelocity: 255,
         projectedTouchdownSpeed: 253,
@@ -453,6 +486,8 @@ function kerbinScenes(): GeneratedScene[] {
         poweredTouchdownSpeed: 10,
         poweredTimeToImpact: 10,
       },
+      strip: true,
+      relief: FLAT,
     }),
     kerbinScene({
       scenario: "kerbin-landing-on-wheels",
@@ -477,7 +512,17 @@ function kerbinScenes(): GeneratedScene[] {
       gear: true,
       landing: {
         outcome: "atmosphere-modelled",
-        sampleSource: null,
+        sampleSource: "predicted",
+        // The mod's own drag-free walk to the ground: 2.66 s of fall from 40 m, 194 m further east.
+        predictedLatitude: -0.05,
+        predictedLongitude: -74.5814722,
+        predictedTerrainElevation: 0,
+        predictedSlopeAngle: 0,
+        predictedSlopeHeading: null,
+        predictedRoughness: 0,
+        roughnessFootprintMeters: 100,
+        slopeSampleRadiusMeters: 100,
+        predictedBiome: "Grasslands",
         terminalVelocity: 73,
         projectedTouchdownSpeed: 73,
         atmosphericTimeToImpact: 20,
@@ -490,6 +535,8 @@ function kerbinScenes(): GeneratedScene[] {
         touchdownSinkLimit: 12,
         dragToWeightRatio: 1,
       },
+      strip: true,
+      relief: FLAT,
     }),
     kerbinScene({
       scenario: "atmospheric-final-approach-chute",
@@ -616,6 +663,24 @@ function splashedScene(): GeneratedScene {
   };
 }
 
+/** The same capsule still falling from orbit, low enough for the site to be drawn and with its parachute armed. */
+function deorbitScene(): GeneratedScene {
+  const frames = integrateAtmosphere({ ocean: true }, ENTRY_DESCENT);
+  const frame = frames.find((f) => !f.landed && f.aglMeters <= 9_000);
+  if (!frame) throw new Error("the deorbit never reaches 9 km");
+  const fixture = atmosphereStream(
+    frame,
+    4,
+    { ocean: true },
+    "deorbit-through-air",
+    "A capsule falling from orbit through Kerbin's air with its parachute armed; the ground strip and site grid read the sea floor.",
+  );
+  // Level water has no downhill, and the mod states none.
+  recordAt(emitOf(fixture, "vessel.landing"), "value").predictedSlopeHeading =
+    null;
+  return { path: "__fixtures__/deorbit-through-air.json", fixture };
+}
+
 /** Every generated scene, by path under `src/LandingStatus`. */
 export function generatedScenes(): GeneratedScene[] {
   const descents = descentScenes();
@@ -635,6 +700,7 @@ export function generatedScenes(): GeneratedScene[] {
     ...kerbinScenes(),
     oceanScene(),
     splashedScene(),
+    deorbitScene(),
     ...descents,
     ...showcaseScenes(),
     ...currencyScenes(approach.fixture),
