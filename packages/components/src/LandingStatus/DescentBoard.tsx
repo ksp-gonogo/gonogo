@@ -36,6 +36,7 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
     solution,
     solveCurrency,
     orbitImpactSeconds,
+    runImpactSeconds,
   } = model;
 
   const regime = useHeldRegime(
@@ -56,7 +57,12 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
             {<Mps v={touchdownSpeedOf(landing)} from={landingCurrency} />}
           </GridCellPair>
           <GridCellPair label="Impact in">
-            {landing?.[impactField] == null ? (
+            {runImpactSeconds != null ? (
+              <Countdown
+                value={datedFrom(solveCurrency, value("s", runImpactSeconds))}
+                precise
+              />
+            ) : landing?.[impactField] == null ? (
               NULL_DISPLAY
             ) : (
               <Countdown value={landingReading[impactField]} precise />

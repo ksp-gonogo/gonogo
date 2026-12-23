@@ -1,0 +1,256 @@
+import {
+  DashboardItemContext,
+  PerfBudget,
+  registerStockBodies,
+} from "@ksp-gonogo/core";
+import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
+import { type LiveRun, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { act, render } from "@ksp-gonogo/test-utils";
+import { visibleText } from "@ksp-gonogo/ui-kit/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { settlePathRequest } from "../test/settlePathRequest";
+import { setupStreamFixture } from "../test/setupStreamFixture";
+import {
+  flushResizeObservers,
+  installSizedResizeObserver,
+  WidgetContributions,
+} from "../test/widgetDomSnapshot";
+import { LandingStatusComponent } from "./index";
+import { RUN_KEPT_SECONDS } from "./useRunImpact";
+
+settlePathRequest();
+
+/** A capsule 3.9 km up under a semi-deployed parachute, which the prediction has down at `DOWN_AT`. */
+
+const UT = 5_000;
+const DOWN_AT = UT + 100;
+
+const run = (outcome: LiveRun["outcome"]): LiveRun => ({
+  startUt: UT,
+  endUt: DOWN_AT,
+  endReason: "the craft reaches the ground",
+  gaps: [],
+  events: [],
+  outcome,
+  stateAt: () => undefined,
+  spreadAt: () => undefined,
+});
+
+const downAt = (ut: number) =>
+  run({
+    kind: "impact",
+    ut,
+    latitude: 0,
+    longitude: 0,
+    speed: 6.35,
+    bodyIndex: 1,
+  });
+
+const NOT_FLOWN: LiveRun = {
+  ...run(undefined),
+  endUt: UT,
+  notKnown: "the craft's parts are not known",
+};
+
+const ON_AN_ORBIT = run({
+  kind: "orbit",
+  ut: DOWN_AT,
+  bodyIndex: 1,
+  apoapsis: 90_000,
+  periapsis: 80_000,
+  inclination: 0,
+});
+
+describe("LandingStatus time to impact on the way down through air", () => {
+  let stream: ReturnType<typeof setupStreamFixture>;
+  let restoreResizeObserver: () => void;
+
+  beforeEach(async () => {
+    for (const b of PerfBudget.getAll()) b.reset();
+    registerStockBodies();
+    restoreResizeObserver = installSizedResizeObserver({ w: 720, h: 640 });
+    stream = setupStreamFixture({ pinnedUt: UT, suspendFrames: true });
+    render(
+      <stream.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "land-air" }}>
+          <WidgetContributions Widget={LandingStatusComponent}>
+            <LandingStatusComponent config={{}} id="land-air" w={14} h={24} />
+          </WidgetContributions>
+        </DashboardItemContext.Provider>
+      </stream.Provider>,
+    );
+    await flushResizeObservers();
+  });
+
+  afterEach(() => {
+    restoreResizeObserver();
+    act(() => setLiveRun(undefined));
+  });
+
+  /** One reading of the descent, `after` seconds in, with the mod's own time to impact beside it; returns the seconds drawn beside Impact in. */
+  async function impactIn(
+    after: number,
+    modSeconds: number,
+    { vesselId = "hop", verticalSpeed = -215 } = {},
+  ): Promise<number | null> {
+    const ut = UT + after;
+    const meta = { validAt: ut, quality: Quality.Loaded };
+    act(() => {
+      stream.scrubTo(ut);
+      stream.emit(
+        "trackingStation.bodies",
+        {
+          bodies: [
+            {
+              name: "Kerbin",
+              index: 1,
+              parentIndex: 0,
+              radius: 600_000,
+              hasAtmosphere: true,
+              maxAtmosphere: 70_000,
+              atmosphere: { depth: 70_000 },
+              orbit: null,
+            },
+          ],
+        },
+        meta,
+      );
+      stream.emit(
+        "vessel.identity",
+        {
+          vesselId,
+          name: "Hop",
+          vesselType: 0,
+          situation: Situation.Flying,
+          parentBodyIndex: 1,
+          launchUt: null,
+        },
+        meta,
+      );
+      stream.emit(
+        "vessel.orbit",
+        {
+          referenceBodyIndex: 1,
+          sma: 307_867,
+          ecc: 0.994,
+          inc: 0,
+          lan: 0,
+          argPe: 0,
+          meanAnomalyAtEpoch: 3.2,
+          epoch: ut,
+          mu: 3.5316e12,
+        },
+        meta,
+      );
+      stream.emit(
+        "vessel.flight",
+        {
+          latitude: 0,
+          longitude: 0,
+          altitudeAsl: 3_900,
+          altitudeTerrain: 3_850,
+          verticalSpeed,
+          surfaceSpeed: 215,
+          orbitalSpeed: 270,
+          atmDensity: 0.6,
+        },
+        meta,
+      );
+      stream.emit(
+        "vessel.surface",
+        { biome: "Shores", landedAt: null, heightFromTerrain: 3_850 },
+        meta,
+      );
+      stream.emit(
+        "vessel.propulsion",
+        { availableThrust: 0, currentThrust: 0, totalMass: 1.6, dryMass: 1.6 },
+        meta,
+      );
+      stream.emit("comms.delay", { source: 0, oneWaySeconds: 0 }, meta);
+      stream.emit(
+        "vessel.landing",
+        {
+          outcome: "atmosphere-modelled",
+          terminalVelocity: 233,
+          projectedTouchdownSpeed: 180,
+          atmosphericTimeToImpact: 20,
+          fullDeployTouchdownSpeed: 7.5,
+          fullDeployTimeToImpact: modSeconds,
+          parachuteState: "deployed",
+          parachuteDeployment: "semi-deployed",
+          parachuteFullDeployAltitude: 1000,
+        },
+        meta,
+      );
+    });
+    await flushResizeObservers();
+    await act(async () => {});
+    const drawn = /impact in\s*(?:(\d+)min\s*)?(\d+(?:\.\d+)?)s/i.exec(
+      visibleText(),
+    );
+    return drawn && Number(drawn[1] ?? 0) * 60 + Number(drawn[2]);
+  }
+
+  it("counts down steadily while the drag the mod measures swings with the craft", async () => {
+    setLiveRun(downAt(DOWN_AT));
+    expect(await impactIn(0, 86)).toBeCloseTo(100, 0);
+    expect(await impactIn(3, 125)).toBeCloseTo(97, 0);
+    expect(await impactIn(6, 82)).toBeCloseTo(94, 0);
+    expect(visibleText()).toMatch(/terminal\s*233/i);
+    expect(visibleText()).toMatch(/touchdown\s*7\.5/i);
+  });
+
+  it.each([
+    ["taken away", undefined],
+    ["not flown", NOT_FLOWN],
+  ])("goes on counting down to the last landing while the run is %s every few seconds", async (_how, gone) => {
+    for (let after = 0; after < 40; after += 2) {
+      act(() => setLiveRun(after % 6 === 0 ? downAt(DOWN_AT) : gone));
+      expect(await impactIn(after, after % 4 === 0 ? 40 : 160)).toBeCloseTo(
+        100 - after,
+        0,
+      );
+    }
+  });
+
+  it("takes a new run's landing as soon as it has one", async () => {
+    setLiveRun(downAt(DOWN_AT));
+    await impactIn(0, 86);
+    act(() => setLiveRun(undefined));
+    await impactIn(2, 86);
+    act(() => setLiveRun(downAt(UT + 60)));
+    expect(await impactIn(4, 86)).toBeCloseTo(56, 0);
+  });
+
+  it("gives the mod's time with no run, and once a run has been gone too long to go on trusting", async () => {
+    expect(await impactIn(0, 86)).toBeCloseTo(86, 0);
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    expect(await impactIn(1, 86)).toBeCloseTo(99, 0);
+    act(() => setLiveRun(undefined));
+    expect(await impactIn(1 + RUN_KEPT_SECONDS, 70)).toBeCloseTo(
+      99 - RUN_KEPT_SECONDS,
+      0,
+    );
+    expect(await impactIn(2 + RUN_KEPT_SECONDS, 70)).toBeCloseTo(70, 0);
+  });
+
+  it("drops the last landing at once for a run that leaves the craft on an orbit, and for another craft", async () => {
+    setLiveRun(downAt(DOWN_AT));
+    await impactIn(0, 86);
+    act(() => setLiveRun(ON_AN_ORBIT));
+    expect(await impactIn(1, 86)).toBeCloseTo(86, 0);
+
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    await impactIn(2, 86);
+    act(() => setLiveRun(undefined));
+    expect(await impactIn(3, 50, { vesselId: "other" })).toBeCloseTo(50, 0);
+  });
+
+  it("gives no time while the craft climbs, with a run that comes and goes", async () => {
+    for (let after = 0; after < 12; after += 3) {
+      act(() => setLiveRun(after % 6 === 0 ? downAt(DOWN_AT) : undefined));
+      await impactIn(after, 86, { verticalSpeed: 40 });
+      expect(visibleText()).not.toMatch(/impact/i);
+    }
+  });
+});

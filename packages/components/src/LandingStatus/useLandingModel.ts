@@ -113,9 +113,11 @@ export interface LandingModel {
   /** The body has an atmosphere and the craft is below its top, or its height or the craft's altitude is not reported. */
   inAtmosphere: boolean;
   /**
-   * Seconds until the craft reaches the surface, where the burn solve does not give the time: on a body with an atmosphere, or while the craft is not yet falling toward terrain or its height above terrain is not reported. Falling through the air it is the game's own atmospheric figure, above it where the coast, as the game's propagation provider integrates it, reaches the surface, and where neither gives a time the live run's landing. Null when the craft is in the air and not descending, the source has not answered or refuses, the path stays above the surface, or the craft is down.
+   * Seconds until the craft reaches the surface, where the burn solve does not give the time: on a body with an atmosphere, or while the craft is not yet falling toward terrain or its height above terrain is not reported. Falling through the air it is the live run's landing, or the game's own atmospheric figure with no run. Above the air it is where the coast, as the game's propagation provider integrates it, reaches the surface, or the live run's landing where the coast does not. Null when the craft is in the air and not descending, the source has not answered or refuses, the path stays above the surface, or the craft is down.
    */
   orbitImpactSeconds: number | null;
+  /** Seconds until the live run has the craft reach the ground, while it falls through the air. Null with no run that has it land, where the game's own atmospheric figure stands. */
+  runImpactSeconds: number | null;
   targetRange: number | undefined;
   /** The burn datum: the lowest point above terrain, else the root part. */
   heightFromTerrain: Value<"m"> | null | undefined;
@@ -375,26 +377,29 @@ export function useLandingModel(): LandingModel {
         }
       : solved;
 
-  // The provider's coast has neither drag nor lift, so inside the air only the game's atmospheric figure stands.
+  // The provider's coast has neither drag nor lift, so inside the air only the game's atmospheric figure stands beside the run's.
   const pathImpact = inAtmosphere
     ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
     : orbitImpact;
-  /*
-   * A path that dips into the air without reaching sea level comes down all
-   * the same, and neither figure above says when: the coast has no drag and
-   * the game's atmospheric figure starts lower down. The live run flies the
-   * craft through the air to the ground, so its landing is the time left.
-   */
-  const runImpactUt = useRunImpactUt();
+  const runImpactUt = useRunImpactUt(viewUt, identity?.vesselId);
   const runImpact =
     !landed && !inOrbit && runImpactUt !== undefined && runImpactUt >= viewUt
       ? runImpactUt - viewUt
       : null;
   // A craft held up by the air, or climbing through it, is not coming down.
-  const impactSeconds =
-    inAtmosphere && solution.state === "not-descending"
-      ? null
-      : (pathImpact ?? runImpact);
+  const heldUp = inAtmosphere && solution.state === "not-descending";
+  /*
+   * Inside the air the run flies the whole fall, with the craft turning and
+   * its parachutes opening. The game's figure takes the drag measured at one
+   * instant for all of it, which swings by tens of seconds as the craft
+   * does, so it stands only with no run. Above the air the coast is the
+   * answer, and the run's landing the one for a path that dips into the air
+   * without reaching sea level, which the coast never brings down.
+   */
+  const runImpactSeconds = inAtmosphere && !heldUp ? runImpact : null;
+  const impactSeconds = heldUp
+    ? null
+    : (runImpactSeconds ?? pathImpact ?? runImpact);
 
   const oneWaySeconds = readOneWaySeconds(commsDelay);
   const clocks = deriveDelayClocks({
@@ -547,6 +552,7 @@ export function useLandingModel(): LandingModel {
     atmospheric,
     inAtmosphere,
     orbitImpactSeconds: impactSeconds,
+    runImpactSeconds,
     targetRange,
     heightFromTerrain,
     usingComDatum,
