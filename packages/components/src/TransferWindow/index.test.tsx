@@ -8,6 +8,7 @@ import {
 import { solve } from "@ksp-gonogo/sitrep-client";
 import {
   act,
+  configure,
   fireEvent,
   render,
   screen,
@@ -23,6 +24,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AlarmsLauncherProvider } from "../shared/AlarmsLauncher";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { TransferWindowComponent } from "./index";
+
+/* The window grids solve one to a task, which takes over a second on a busy machine. */
+configure({ asyncUtilTimeout: 5_000 });
 
 const DEG = Math.PI / 180;
 

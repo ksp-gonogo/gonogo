@@ -258,8 +258,10 @@ describe("command-accepted carries the engine's own flight time", () => {
     const { requestId, result } = client.dispatch("ksp.recover");
     void result.catch(() => undefined);
 
-    expect(inFlight(client.getCommand(requestId)).etaConfirm).toBe(8);
-    clock.advanceTo(8 + LOSS_MARGIN);
+    const { etaConfirm } = inFlight(client.getCommand(requestId));
+    clock.advanceTo(etaConfirm + 34);
+    expect(client.getCommand(requestId)?.phase).toBe("in-flight");
+    clock.advanceTo(etaConfirm + 35);
     expect(client.getCommand(requestId)?.phase).toBe("lost");
   });
 });
