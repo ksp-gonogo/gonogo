@@ -4,9 +4,9 @@
  *
  *   node scripts/uplinks-gate.mjs <gonogo-uplinks checkout> [--only <name>] [--keep-installs]
  *
- * gonogo-uplinks builds against a vendored pin of one gonogo commit, so a slot,
- * subject or export renamed here only turns an Uplink red at the next re-pin.
- * This repins a SCRATCH checkout of it to the current commit and runs, one
+ * gonogo-uplinks builds against one published Gonogo version, so a slot, subject
+ * or export renamed here only turns an Uplink red when it moves to a later one.
+ * This points a SCRATCH checkout of it at packages of the current commit and runs, one
  * Uplink at a time (an install of every client at once does not fit a runner or
  * a laptop): install, `page`, typecheck, the loadable, nodenext and manifest
  * legs of `uplink-tools check`, codegen against the new contract package, and
@@ -19,7 +19,7 @@
  *
  * `page` runs before the checks because a committed page records the sdk that
  * wrote it, and every Uplink's page is stale against any other sdk. That drift
- * is what a re-pin regenerates, not a break this gate is after.
+ * is what a version move regenerates, not a break this gate is after.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

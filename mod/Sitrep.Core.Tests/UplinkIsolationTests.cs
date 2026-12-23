@@ -96,9 +96,9 @@ namespace Sitrep.Core.Tests
         ///
         /// <para>Both ship in the <c>net10.0</c> group of the
         /// <c>KspGonogo.Sitrep.Contract</c> NuGet package, which is how a Tests
-        /// project reaches them, in the gonogo-uplinks repo (whose copy of the
-        /// package <c>scripts/vendor-uplinks-reference-set.sh</c> packs from one
-        /// gonogo commit) as anywhere else. Neither is in
+        /// project reaches them, in the gonogo-uplinks repo as anywhere else: from
+        /// the published package, or in a scratch checkout from the one
+        /// <c>scripts/vendor-uplinks-reference-set.sh</c> packs. Neither is in
         /// GameData, which is why the plugin half still counts them private.</para>
         ///
         /// <para><c>Sitrep.Core</c> rides in behind

@@ -1,25 +1,30 @@
 #!/usr/bin/env bash
-# Pack the gonogo-uplinks repo's copy of `KspGonogo.Sitrep.Contract` from ONE
-# gonogo commit, into its local NuGet feed, and record which commit.
+# Pack `KspGonogo.Sitrep.Contract` from ONE gonogo commit into the local NuGet
+# feed of a THROWAWAY gonogo-uplinks checkout, to try the Uplinks against code
+# that is not released yet.
 #
-#   scripts/vendor-uplinks-reference-set.sh <gonogo-uplinks checkout> [<gonogo ref>]
+#   scripts/vendor-uplinks-reference-set.sh <gonogo-uplinks scratch checkout> [<gonogo ref>]
+#
+# THE RESULT IS NEVER COMMITTED. gonogo-uplinks pins one published Gonogo
+# version: the npm and nuget.org packages of a release or release candidate, byte
+# for byte, and its `tooling/check-vendor-pins.mjs` refuses anything packed here.
+# This script does not move that pin. To move it to code that has no published
+# version yet, publish a candidate (`release.yml` on staging with `-f rc=true`)
+# and follow that repository's docs/building.md.
 #
 # The ref defaults to HEAD. Sources are taken from the COMMIT with `git archive`,
 # never from the working tree, so an uncommitted edit under mod/ cannot reach the
 # package and the sha in its version is the whole truth about its origin.
 #
-# gonogo-uplinks builds the way an outside author's Uplink does: every project
-# there references the package, and nothing references a loose assembly. So this
-# writes one file and moves two pins:
+# It changes two things in the target:
 #
 #   vendor/nuget/KspGonogo.Sitrep.Contract.<version>.nupkg   the package, the only one in the feed
 #   Directory.Build.props, GonogoContractVersion             the version every project references
-#   vendor/gonogo-ref                                        the gonogo commit sha
 #
-# THE VERSION NAMES THE PIN: <release>-pin.g<first 12 of the sha>. NuGet keeps a
-# machine-wide cache keyed by id and version, and would go on serving the first
-# bytes it ever saw under a version that was packed twice. A version that moves
-# with the commit cannot be stale, on a developer's machine or on a runner.
+# THE VERSION NAMES THE COMMIT: <release>-commit.g<first 12 of the sha>. NuGet
+# keeps a machine-wide cache keyed by id and version, and would go on serving the
+# first bytes it ever saw under a version that was packed twice. A version that
+# moves with the commit cannot be stale, on a developer's machine or on a runner.
 #
 # The package is what a plugin, a contract slice, a test project and codegen all
 # resolve: Sitrep.Contract for net472 and netstandard2.0, TestSupport and
@@ -36,7 +41,7 @@ fi
 TARGET="${1:-}"
 REF="${2:-HEAD}"
 if [ -z "$TARGET" ]; then
-  echo "usage: $0 <gonogo-uplinks checkout> [<gonogo ref>]"
+  echo "usage: $0 <gonogo-uplinks scratch checkout> [<gonogo ref>]"
   exit 2
 fi
 TARGET="$(cd "$TARGET" 2>/dev/null && pwd)" || {
@@ -77,7 +82,7 @@ if [ -z "$RELEASE" ]; then
   echo "✖ vendor: could not read the release version from packages/app/package.json at $SHA"
   exit 1
 fi
-VERSION="$RELEASE-pin.g${SHA:0:12}"
+VERSION="$RELEASE-commit.g${SHA:0:12}"
 
 # The archive is not a git checkout, so SourceLink has no commit to point at. The
 # package's nuspec still carries the repository URL, which the csproj states.
@@ -140,7 +145,6 @@ if ! grep -q "<GonogoContractVersion>$VERSION</GonogoContractVersion>" "$PROPS";
   echo "✖ vendor: could not write GonogoContractVersion into $PROPS"
   exit 1
 fi
-echo "$SHA" > "$TARGET/vendor/gonogo-ref"
 
 echo "vendor: $FEED/KspGonogo.Sitrep.Contract.$VERSION.nupkg"
-echo "vendor: GonogoContractVersion is $VERSION, vendor/gonogo-ref is $SHA"
+echo "vendor: GonogoContractVersion is $VERSION, for this scratch checkout only"

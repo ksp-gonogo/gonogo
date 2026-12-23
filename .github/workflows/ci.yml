@@ -1394,10 +1394,10 @@ jobs:
           KSP_ROOT: ${{ github.workspace }}/ksp-managed
         run: pnpm scaffold-probe
 
-  # Does every Uplink on gonogo-uplinks main still build against THIS commit?
-  # That repository builds against a vendored pin of one gonogo commit, so a
-  # slot, subject or export renamed here is invisible to it until its next
-  # re-pin. This repins a scratch checkout of its main to the commit under test
+  # Does every Uplink on gonogo-uplinks staging still build against THIS commit?
+  # That repository builds against one published Gonogo version, so a slot,
+  # subject or export renamed here is invisible to it until it moves to a later
+  # one. This points a scratch checkout of it at packages of the commit under test
   # and runs each Uplink's install, page, typecheck, loadable, nodenext and
   # manifest checks, codegen and client tests, one Uplink at a time. A failure
   # is annotated with the Uplink's name and the compiler lines that name the
