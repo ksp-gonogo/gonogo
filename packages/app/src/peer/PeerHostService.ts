@@ -300,8 +300,9 @@ const LONGEST_RUN_SPREAD_MS = 48_000;
 
 /**
  * How long to spread the later pieces of a run over: four fifths of the
- * longest time between the last few runs, so the last piece lands before the
- * next run is due. A first run, with nothing to go by, is not spread.
+ * shortest time between the last few runs, so the last piece lands before the
+ * next run is due however unevenly they come. A first run, with nothing to go
+ * by, is not spread.
  */
 class RunSpread {
   private last: number | undefined;
@@ -313,7 +314,8 @@ class RunSpread {
       if (this.apart.length > 3) this.apart.shift();
     }
     this.last = now;
-    return Math.min(LONGEST_RUN_SPREAD_MS, 0.8 * Math.max(0, ...this.apart));
+    if (this.apart.length === 0) return 0;
+    return Math.min(LONGEST_RUN_SPREAD_MS, 0.8 * Math.min(...this.apart));
   }
 }
 

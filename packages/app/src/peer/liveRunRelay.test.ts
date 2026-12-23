@@ -439,8 +439,8 @@ describe("the host sending the live run to a station", () => {
       await landed();
       await pass(12_000);
       host.setLiveRun(coast(3));
-      /* Its ten later pieces are due 4.8 s apart, so two have gone by now. */
-      await pass(12_000);
+      /* Its ten later pieces are due 0.96 s apart, so two have gone by now. */
+      await pass(2_500);
       host.setLiveRun(coast(4));
       await landed();
       expect(held()).toEqual(JSON.parse(JSON.stringify(coast(4))));
@@ -470,5 +470,25 @@ describe("the host sending the live run to a station", () => {
       );
       expect(held()).toEqual(JSON.parse(JSON.stringify(wider)));
     }, 30_000);
+
+    it("lands each run whole before the next when runs come a minute and then ten seconds apart, turn about", async () => {
+      const { host, held, pass, landed } = onAClock();
+      host.setLiveRun(coast(1));
+      await landed();
+      let generation = 1;
+      const wholeBeforeNext: boolean[] = [];
+      for (const gap of [60_000, 10_000, 60_000, 10_000, 60_000, 10_000]) {
+        await pass(gap);
+        if (generation > 2)
+          wholeBeforeNext.push(
+            held()?.generation === generation &&
+              held()?.columns.t.length === coast(1).columns.t.length,
+          );
+        generation += 1;
+        host.setLiveRun(coast(generation));
+      }
+      await landed();
+      expect(wholeBeforeNext).toEqual([true, true, true, true]);
+    }, 60_000);
   });
 });
