@@ -1,4 +1,10 @@
-import { render, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { DataKeyPicker, type KeyOption } from "./DataKeyPicker";
@@ -67,5 +73,33 @@ describe("Escape used by a control inside a dialog", () => {
 
     expect(document.querySelector("[data-tooltip-tip]")).toBeNull();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes the dialog when a tipped control only appeared under a resting pointer", async () => {
+    const user = userEvent.setup();
+    render(
+      <ModalProvider>
+        <Opener
+          content={
+            <Tooltip text="Explains the field">
+              <input aria-label="field" />
+            </Tooltip>
+          }
+        />
+      </ModalProvider>,
+    );
+    const opener = screen.getByRole("button", { name: "open" });
+    opener.focus();
+    await user.keyboard("{Enter}");
+    /* A browser fires enter, and no move, on a control drawn under a pointer that is not moving. */
+    fireEvent.pointerEnter(screen.getByLabelText("field"));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
   });
 });

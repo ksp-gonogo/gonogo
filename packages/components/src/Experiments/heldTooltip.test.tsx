@@ -40,6 +40,12 @@ function mountWithTotal() {
   return fixture;
 }
 
+/** The pointer arriving on an element and moving over it, which is what readies and then times a tip. */
+function pointAt(element: HTMLElement) {
+  fireEvent.pointerEnter(element);
+  fireEvent.pointerMove(element);
+}
+
 const openTips = () =>
   [...document.querySelectorAll("[data-tooltip-tip]")].map(
     (t) => t.textContent,
@@ -54,9 +60,7 @@ describe("Experiments: the stored-data total's tooltips", () => {
     });
 
     await screen.findByText(/7\.5/);
-    fireEvent.pointerEnter(
-      document.querySelector("[data-figure]") as HTMLElement,
-    );
+    pointAt(document.querySelector("[data-figure]") as HTMLElement);
 
     await waitFor(() =>
       expect(openTips()).toEqual([expect.stringMatching(/^OFFLINE, as of /)]),
@@ -67,7 +71,7 @@ describe("Experiments: the stored-data total's tooltips", () => {
     mountWithTotal();
 
     await screen.findByText(/7\.5/);
-    fireEvent.pointerEnter(
+    pointAt(
       document.querySelector(
         "[data-tooltip='Total stored science data (mits)']",
       ) as HTMLElement,

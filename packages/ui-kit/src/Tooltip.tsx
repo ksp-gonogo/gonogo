@@ -52,8 +52,13 @@ const words = (text: string): string =>
  * @category Floating
  */
 export interface TooltipAnchorProps {
-  /** Opens the tip once the pointer has rested on the element for about 0.6 seconds; a finger touching down does not open it. */
+  /** Readies the tip to open when the pointer then moves over the element; a finger touching down does not. */
   onPointerEnter?: (event: {
+    currentTarget: Element;
+    pointerType?: string;
+  }) => void;
+  /** Opens the tip once the pointer has moved onto the element and rested about 0.6 seconds. An element drawn under a pointer that does not move opens none. */
+  onPointerMove?: (event: {
     currentTarget: Element;
     pointerType?: string;
   }) => void;
@@ -139,6 +144,8 @@ function useTooltipAt(
   const tipRef = useRef<HTMLDivElement | null>(null);
   const holding = useRef(false);
   const pressed = useRef(false);
+  // Set from the pointer's arrival until it first moves over the anchor.
+  const entered = useRef(false);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const entering = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shown = text != null && text !== "" ? text : null;
@@ -291,6 +298,16 @@ function useTooltipAt(
       onPointerEnter: (event) => {
         if (event.pointerType === "touch") return;
         cancelLeave();
+        entered.current = true;
+      },
+      /*
+       * The delay starts on the first move, never on the enter: an anchor drawn
+       * under a resting pointer, such as in a dialog opened by a key, gets an
+       * enter alone, and a tip nobody pointed at would take the dialog's Escape.
+       */
+      onPointerMove: (event) => {
+        if (event.pointerType === "touch" || !entered.current) return;
+        entered.current = false;
         const anchor = event.currentTarget;
         entering.current = setTimeout(() => {
           entering.current = null;
@@ -298,8 +315,12 @@ function useTooltipAt(
           setHovered(true);
         }, OPEN_DELAY_MS);
       },
-      onPointerLeave: leaveSoon,
+      onPointerLeave: () => {
+        entered.current = false;
+        leaveSoon();
+      },
       onPointerDown: (event) => {
+        entered.current = false;
         pressed.current = true;
         if (event.pointerType === "touch") return;
         close();
@@ -479,6 +500,7 @@ export function Tooltip({
       {cloneElement(children, {
         "data-tooltip": text,
         onPointerEnter: joined(own.onPointerEnter, anchor.onPointerEnter),
+        onPointerMove: joined(own.onPointerMove, anchor.onPointerMove),
         onPointerLeave: joined(own.onPointerLeave, anchor.onPointerLeave),
         onPointerDown: joined(own.onPointerDown, anchor.onPointerDown),
         onPointerUp: joined(own.onPointerUp, anchor.onPointerUp),

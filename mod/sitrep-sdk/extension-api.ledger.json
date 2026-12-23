@@ -54957,6 +54957,10 @@
         "note": "ThemeTypography.weight: a new optional theme member; a theme that leaves it out keeps the default"
       },
       {
+        "key": "ui-kit . TooltipAnchorProps#onPointerMove?",
+        "note": "A tip's anchor reports pointer movement, so a tip no longer opens on a control drawn under a resting pointer"
+      },
+      {
         "key": "ui-kit . UiKitTheme#borderWidth?",
         "note": "UiKitTheme.borderWidth: a new optional theme member; a theme that leaves it out keeps the default"
       },
