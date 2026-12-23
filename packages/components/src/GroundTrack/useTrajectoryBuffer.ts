@@ -1,3 +1,4 @@
+import { useTimelineEpoch } from "@ksp-gonogo/data";
 import { useTelemetryStoreOptional } from "@ksp-gonogo/sitrep-client";
 import { useEffect, useRef } from "react";
 import {
@@ -27,7 +28,7 @@ const samePlace = (a: TrajectoryPoint, b: TrajectoryPoint) =>
  * The flown trail: the newest `trajectoryLength` positions of one craft over
  * one body. `track` names whose trail it is, and a change of it restarts the
  * buffer, since a line from the last track's end to this one's start was never
- * flown.
+ * flown. A revert or a load restarts it too.
  *
  * With a stream mounted, a restart (and the first mount) starts from the
  * positions the stream already holds for this track, so a map opened mid-flight
@@ -43,7 +44,7 @@ export function useTrajectoryBuffer({
   speed,
   vSpeed,
   trajectoryLength,
-  track,
+  track: flown,
 }: {
   lat: number | undefined;
   lon: number | undefined;
@@ -56,6 +57,9 @@ export function useTrajectoryBuffer({
   track: string | undefined;
 }) {
   const { trajectoryCount, incrementTrajectoryCount } = useTrajectoryCount();
+  /* A revert or a load takes back the flight since the save, and the craft and the body are the same ones after it. */
+  const epoch = useTimelineEpoch();
+  const track = flown === undefined ? undefined : `${flown} on ${epoch ?? ""}`;
   const trajectoryRef = useRef<TrajectoryPoint[]>([]);
   const trackRef = useRef(track);
   const seededRef = useRef(false);
