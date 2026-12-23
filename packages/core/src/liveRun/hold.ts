@@ -70,13 +70,13 @@ function pointing(
   mode: number,
   attitude: VesselAttitude | undefined,
   speedMode: number | undefined,
-): { to: PilotAttitude } | { notKnown: string } {
+): { to: PilotAttitude; steady?: true } | { notKnown: string } {
   if (mode === SasMode.StabilityAssist) {
     const heading = num(attitude?.heading);
     const pitch = num(attitude?.pitch);
     if (heading === undefined || pitch === undefined)
       return { notKnown: reasons.pointingUnread };
-    return { to: { kind: "heading", heading, pitch } };
+    return { to: { kind: "heading", heading, pitch }, steady: true };
   }
   if (mode === SasMode.Prograde || mode === SasMode.Retrograde) {
     const kind = mode === SasMode.Prograde ? "prograde" : "retrograde";
@@ -131,11 +131,13 @@ export function liveHoldOf({
   const speedMode = num(control.speedMode);
   let sasOn = control.sas;
   let mode: number = num(control.sasMode) ?? SasMode.Unknown;
-  let start: PilotAttitude | undefined;
+  let start: Pick<LiveHold, "attitude" | "steady"> = {};
   if (sasOn) {
     const held = pointing(mode, attitude, speedMode);
     if ("notKnown" in held) return held;
-    start = held.to;
+    start = held.steady
+      ? { attitude: held.to, steady: true }
+      : { attitude: held.to };
   }
 
   const due = pending
@@ -198,11 +200,15 @@ export function liveHoldOf({
       stop(t, held.notKnown);
       continue;
     }
-    changes.push({ t, attitude: held.to });
+    changes.push({
+      t,
+      attitude: held.to,
+      ...(held.steady ? { steady: true } : {}),
+    });
   }
 
   return {
-    hold: { ...(start ? { attitude: start } : {}), changes },
+    hold: { ...start, changes },
     throttle,
     ...(cap ? { cap } : {}),
   };

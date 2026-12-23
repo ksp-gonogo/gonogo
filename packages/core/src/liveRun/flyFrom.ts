@@ -27,7 +27,7 @@ import type {
 } from "@ksp-gonogo/sitrep-sdk";
 import { Situation } from "@ksp-gonogo/sitrep-sdk";
 import { num } from "../planning/editorAdapter";
-import { flightPredictionInput } from "../planning/flightAdapter";
+import { flightPredictionInput, startTurn } from "../planning/flightAdapter";
 import type { TerrainSource, watchModels } from "../planning/planningRun";
 import { stockPowerModel } from "../planning/stockPower";
 import { bodyPlacesKey, type heldBodyPlaces } from "./bodyPlaces";
@@ -238,6 +238,8 @@ export async function flyFrom(
   if (!resting && highest === undefined)
     return none(reasons.terrainUnstated(about?.name ?? "the body"));
 
+  const turn = startTurn(attitude);
+  const sceneTurnsBelow = num(attitude?.sceneTurnsBelow);
   let input: PredictionInput = {
     ...made.input,
     craft: { ...made.input.craft, name: identity.name ?? "" },
@@ -251,6 +253,8 @@ export async function flyFrom(
         /* The wire's roll is positive to the left and the run's to the right. */
         roll: 0 - (num(attitude?.roll) ?? 0),
       },
+      ...(turn ? { turn } : {}),
+      ...(sceneTurnsBelow === undefined ? {} : { sceneTurnsBelow }),
       ...(resting ? { resting: true } : {}),
     },
   };

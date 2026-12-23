@@ -36,7 +36,7 @@ export interface FlightReadings {
   launchUt?: number;
   /** The throttle setting the craft holds now, 0 to 1, from `vessel.control`. Absent where it is not known. */
   throttle?: number;
-  /** The craft's heading, pitch and roll now, from `vessel.attitude`. A run starts the craft pointing so and keeps it so through any coast no step steers. Absent where it is not known, which starts the craft along its path. */
+  /** The craft's heading, pitch and roll now, from `vessel.attitude`. A run starts the craft pointing and turning so, and a coast nothing steers carries the turn on. Absent where it is not known, which starts the craft along its path. */
   attitude?: VesselAttitude;
   /** True for a craft the game reports at rest on the ground or afloat, as {@link atRest} reads `vessel.identity`. Its run starts held where it stands, and flies a launch its plan opens with. */
   resting?: boolean;
@@ -175,6 +175,7 @@ export function flightPredictionInput(
   );
   const burns = nodeBurns(readings.maneuver, ut, owned);
   const attitude = startAttitude(readings.attitude);
+  const turn = startTurn(readings.attitude);
   /* A plan burn is timed from launch, as the mission clock is; the run counts from `ut`. */
   const fromLaunch = (readings.launchUt ?? ut) - ut;
   const ordered = flownPlan(steps, listed, burns, ut, fromLaunch);
@@ -218,6 +219,7 @@ export function flightPredictionInput(
         ...start,
         stage: readings.stage,
         ...(attitude ? { attitude } : {}),
+        ...(turn ? { turn } : {}),
         ...(readings.throttle === undefined
           ? {}
           : { throttle: readings.throttle }),
@@ -242,6 +244,24 @@ export function startAttitude(
   if (heading === undefined || pitch === undefined || roll === undefined)
     return undefined;
   return { heading, pitch, roll: 0 - roll };
+}
+
+/**
+ * How a run starts a craft turning, from the game's reading of it. The wire's
+ * roll is positive to the left and the run's to the right. `undefined` where
+ * the game did not say how the craft turns, which holds it still.
+ */
+export function startTurn(
+  attitude: VesselAttitude | undefined,
+): { pitch: number; yaw: number; roll: number } | undefined {
+  const rate = (v: unknown) =>
+    isValue(v) ? num(hydrate(v as Value<"rad/s">).in("rad/s")) : undefined;
+  const pitch = rate(attitude?.pitchRate);
+  const yaw = rate(attitude?.yawRate);
+  const roll = rate(attitude?.rollRate);
+  if (pitch === undefined || yaw === undefined || roll === undefined)
+    return undefined;
+  return { pitch, yaw, roll: 0 - roll };
 }
 
 /** A plan burn's time from the start of the run, or `undefined` where it cannot be read. */

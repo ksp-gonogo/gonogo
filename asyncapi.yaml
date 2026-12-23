@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.19.0
+  version: 52.20.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 104 commands it sends, each with its payload and what it
@@ -31203,6 +31203,43 @@ components:
           type: number
           x-sitrep-unit: °
           description: As `VesselAttitude.roll`, measured at the root part. Degrees, -180 to 180.
+        pitchRate:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: rad/s
+          description: |-
+            How fast the vessel pitches against the stars, about its own axes, positive
+            with the nose rising toward its top. Radians per second. Zero is a vessel
+            that holds still against the stars, so one held against the ground below it
+            still turns with the body. Absent when the game did not say how the vessel
+            turns, and absence is not zero.
+        yawRate:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: rad/s
+          description: |-
+            As `VesselAttitude.pitchRate`, how fast the vessel yaws, positive with the
+            nose going to its right. Radians per second.
+        rollRate:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: rad/s
+          description: |-
+            As `VesselAttitude.pitchRate`, how fast the vessel rolls, positive when it
+            banks to the left as `VesselAttitude.roll` is. Radians per second.
+        sceneTurnsBelow:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The height above the body's datum below which the game turns its scene with
+            the body, so that a vessel SAS holds steady there turns with the body
+            against the stars. Above it such a vessel stands still against them. Absent
+            when the game states none.
         angleOfAttack:
           type:
             - number

@@ -671,6 +671,7 @@ export {
   type PredictionModelDefinition,
   type PredictionModelTopics,
   type PredictionPanel,
+  type PredictionPartArea,
   type PredictionProcess,
   type PredictionPublishedField,
   type PredictionResourceRate,

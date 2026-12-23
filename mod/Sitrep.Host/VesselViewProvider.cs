@@ -695,6 +695,10 @@ namespace Sitrep.Host
                 PitchRootFrame = pitchRootFrame.Value,
                 HeadingRootFrame = headingRootFrame.Value,
                 RollRootFrame = rollRootFrame.Value,
+                PitchRate = GetDouble(attitude, "pitchRate"),
+                YawRate = GetDouble(attitude, "yawRate"),
+                RollRate = GetDouble(attitude, "rollRate"),
+                SceneTurnsBelow = GetDouble(attitude, "sceneTurnsBelow"),
                 AngleOfAttack = GetDouble(attitude, "angleOfAttack"),
                 Meta = BuildMeta(vesselId),
             };
@@ -2060,6 +2064,10 @@ namespace Sitrep.Host
             ["pitchRootFrame"] = attitude.PitchRootFrame,
             ["headingRootFrame"] = attitude.HeadingRootFrame,
             ["rollRootFrame"] = attitude.RollRootFrame,
+            ["pitchRate"] = attitude.PitchRate,
+            ["yawRate"] = attitude.YawRate,
+            ["rollRate"] = attitude.RollRate,
+            ["sceneTurnsBelow"] = attitude.SceneTurnsBelow,
             ["angleOfAttack"] = attitude.AngleOfAttack,
             ["meta"] = ToWire(attitude.Meta),
         };

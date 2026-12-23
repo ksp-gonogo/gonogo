@@ -2380,6 +2380,30 @@ describe("the live run's controller", () => {
     await until(() => expect(lastInput?.start?.attitude?.roll).toBe(-30));
   });
 
+  it("hands the run how the craft turns and the height below which the game's scene does, and neither where the game gives none", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    expect(lastInput?.start).not.toHaveProperty("turn");
+    expect(lastInput?.start).not.toHaveProperty("sceneTurnsBelow");
+    h.say("vessel.attitude", {
+      heading: 90,
+      pitch: 0,
+      roll: 0,
+      pitchRate: 0.01,
+      yawRate: -0.02,
+      rollRate: 0.03,
+      sceneTurnsBelow: 100_000,
+    });
+    h.say("vessel.control", control({ throttle: 0.5 }));
+    await until(() =>
+      expect(lastInput?.start).toMatchObject({
+        turn: { pitch: 0.01, yaw: -0.02, roll: -0.03 },
+        sceneTurnsBelow: 100_000,
+      }),
+    );
+  });
+
   it("holds the craft's place and velocity about its body, and the cubic between samples keeps a circular orbit round", async () => {
     mount();
     hear();

@@ -1710,6 +1710,15 @@ namespace Gonogo.KSP
                 Vector3d.Dot(surfaceVelocity, (Vector3d)referenceTransform.forward),
                 surfaceVelocity.magnitude);
 
+            // The game turns a craft against its scene, which itself turns with the body while the
+            // craft is low over it.
+            var turn = vessel.angularVelocityD;
+            var scene = body.inverseRotation ? body.angularVelocity : Vector3d.zero;
+            var rates = CraftTurn.Rates(
+                turn.x + Vector3d.Dot(scene, (Vector3d)referenceTransform.right),
+                turn.y + Vector3d.Dot(scene, (Vector3d)referenceTransform.up),
+                turn.z + Vector3d.Dot(scene, (Vector3d)referenceTransform.forward));
+
             return new Dictionary<string, object?>
             {
                 ["pitch"] = comAttitude.pitch,
@@ -1718,6 +1727,10 @@ namespace Gonogo.KSP
                 ["pitchRootFrame"] = rootAttitude.pitch,
                 ["headingRootFrame"] = rootAttitude.heading,
                 ["rollRootFrame"] = rootAttitude.roll,
+                ["pitchRate"] = rates?.Pitch,
+                ["yawRate"] = rates?.Yaw,
+                ["rollRate"] = rates?.Roll,
+                ["sceneTurnsBelow"] = (double)body.inverseRotThresholdAltitude,
                 ["angleOfAttack"] = angleOfAttack,
             };
         }

@@ -44505,6 +44505,30 @@
         "note": "True for a panel that turns to face the star"
       },
       {
+        "key": "sitrep-sdk . PredictionPartArea",
+        "note": "What one part of a craft shows from each side and the box it shades the others by"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPartArea#absorptivity",
+        "note": "The share of the light on the part that it absorbs"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPartArea#boxCentre",
+        "note": "The centre of the box the part fills"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPartArea#boxSize",
+        "note": "The size of the box the part fills"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPartArea#faces",
+        "note": "The area of the part's six faces"
+      },
+      {
+        "key": "sitrep-sdk . PredictionPartArea#partId",
+        "note": "The part, by its id"
+      },
+      {
         "key": "sitrep-sdk . PredictionProcess",
         "note": "New: a recipe a part runs in a predicted flight, limited by what it is fed"
       },
@@ -48371,6 +48395,30 @@
       {
         "key": "sitrep-sdk ./registry ~PredictionPanel#tracking",
         "note": "Reached from getPredictionModels on /registry: true for a panel that turns to face the star"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPartArea",
+        "note": "What one part of a craft shows from each side and the box it shades the others by"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPartArea#absorptivity",
+        "note": "The share of the light on the part that it absorbs"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPartArea#boxCentre",
+        "note": "The centre of the box the part fills"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPartArea#boxSize",
+        "note": "The size of the box the part fills"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPartArea#faces",
+        "note": "The area of the part's six faces"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PredictionPartArea#partId",
+        "note": "The part, by its id"
       },
       {
         "key": "sitrep-sdk ./registry ~PredictionProcess",

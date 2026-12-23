@@ -1089,15 +1089,56 @@ export interface PredictionEnvironment {
    * planner has them.
    */
   craft?: {
-    /** The area in m² the craft shows the star, weighted by how well its parts absorb. */
+    /** The area in m² the craft shows the star, weighted by how well its parts absorb. Used where `parts` is absent. */
     solarCrossSection: number;
-    /** The area in m² the craft shows the body below, weighted the same way. */
+    /** The area in m² the craft shows the body below, weighted the same way. Used where `parts` is absent. */
     bodyCrossSection: number;
+    /**
+     * What each part shows by direction. Present, the area the craft shows the
+     * star and the body is worked out at every step of the flight from the way
+     * the craft is turned then. A part the craft does not have leaves the two
+     * figures above in use for the whole flight.
+     */
+    parts?: readonly PredictionPartArea[];
     /** The craft's whole radiating surface in m². */
     surfaceArea: number;
     /** How well the craft radiates, from 0 to 1. */
     emissivity: number;
   };
+}
+
+/**
+ * The area one part of a craft shows a star or a body from each side, how much
+ * of the light falling on it the part absorbs, and the box by which it shades
+ * the parts behind it. Useful for predicting the temperature of a craft that
+ * turns as it flies. Used by {@link PredictionEnvironment}.
+ *
+ * Seen from a direction, the part shows the sum over the faces on that side of
+ * the face's area times the cosine of the angle between the face and the
+ * direction, less the share of its box that the boxes of nearer parts cover.
+ * Every part that shades another belongs in the list, one that absorbs nothing
+ * with an absorptivity of 0.
+ *
+ * @category Prediction
+ */
+export interface PredictionPartArea {
+  /** The part, by its id in the craft's parts. */
+  partId: string;
+  /** The area in m² of the faces no joined part covers, toward the part's own right, left, up, down, forward and back, in that order: its +x, -x, +y, -y, +z and -z axes as the game has them. */
+  faces: readonly [
+    right: number,
+    left: number,
+    up: number,
+    down: number,
+    forward: number,
+    back: number,
+  ];
+  /** The share of the light on the part that it absorbs, from 0 to 1. */
+  absorptivity: number;
+  /** The centre of the box the game takes the part to fill, in metres along the part's own x, y and z axes as the game has them. */
+  boxCentre: readonly [x: number, y: number, z: number];
+  /** The size of that box along the same axes, in metres. */
+  boxSize: readonly [x: number, y: number, z: number];
 }
 
 /**

@@ -2427,9 +2427,13 @@
       "heading": "°",
       "headingRootFrame": "°",
       "pitch": "°",
+      "pitchRate": "rad/s",
       "pitchRootFrame": "°",
       "roll": "°",
-      "rollRootFrame": "°"
+      "rollRate": "rad/s",
+      "rollRootFrame": "°",
+      "sceneTurnsBelow": "m",
+      "yawRate": "rad/s"
     },
     "VesselComms": {
       "connected": "flag",
@@ -3213,9 +3217,13 @@
       "heading": "°",
       "headingRootFrame": "°",
       "pitch": "°",
+      "pitchRate": "rad/s",
       "pitchRootFrame": "°",
       "roll": "°",
-      "rollRootFrame": "°"
+      "rollRate": "rad/s",
+      "rollRootFrame": "°",
+      "sceneTurnsBelow": "m",
+      "yawRate": "rad/s"
     },
     "vessel.comms": {
       "connected": "flag",

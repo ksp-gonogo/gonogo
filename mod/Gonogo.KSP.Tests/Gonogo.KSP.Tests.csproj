@@ -55,6 +55,7 @@
     <!-- HeldFlightModel.cs holds the last flight model read and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\HeldFlightModel.cs" />
     <Compile Include="..\Gonogo.KSP\PitchPlaneAngle.cs" />
+    <Compile Include="..\Gonogo.KSP\CraftTurn.cs" />
     <Compile Include="..\Gonogo.KSP\RunningFlow.cs" />
     <Compile Include="..\Gonogo.KSP\SolarPanelOutputs.cs" />
     <Compile Include="..\Gonogo.KSP\TickMean.cs" />

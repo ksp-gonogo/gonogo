@@ -1258,6 +1258,33 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void BuildAttitudeCarriesHowTheVesselTurnsWhenGivenAndLeavesItAbsentOtherwise()
+        {
+            var fields = new Dictionary<string, object?>
+            {
+                ["pitch"] = 12.5,
+                ["heading"] = 270.0,
+                ["roll"] = -3.0,
+                ["pitchRootFrame"] = 11.0,
+                ["headingRootFrame"] = 268.5,
+                ["rollRootFrame"] = -2.5,
+            };
+            KspSnapshot Snapshot() => SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid }, attitude: fields);
+            Assert.Null(VesselViewProvider.BuildAttitude(Snapshot())!.PitchRate);
+
+            fields["pitchRate"] = 0.01;
+            fields["yawRate"] = -0.02;
+            fields["rollRate"] = 0.0;
+            fields["sceneTurnsBelow"] = 100000.0;
+            var wire = Assert.IsType<Dictionary<string, object?>>(VesselViewProvider.BuildAttitudeWire(Snapshot()));
+            Assert.Equal(0.01, wire["pitchRate"]);
+            Assert.Equal(-0.02, wire["yawRate"]);
+            Assert.Equal(0.0, wire["rollRate"]);
+            Assert.Equal(100000.0, wire["sceneTurnsBelow"]);
+        }
+
+        [Fact]
         public void BuildAttitudeReturnsNullWhenRootFrameFieldsAreMissing()
         {
             // The primary (CoM) frame present but the root-frame trio absent,

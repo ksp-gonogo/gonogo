@@ -60,7 +60,11 @@ export const abandonedAlongside = (state: PilotState): boolean =>
 export type StandingOff = PilotCommand & { standsOff?: true };
 
 /** A command that says whether a script holds its attitude. One that does not say is held by a script unless its pilot is {@link Pilot.flownByHand}. */
-export type ScriptSteered = PilotCommand & { steeredByScript?: boolean };
+export type ScriptSteered = PilotCommand & {
+  steeredByScript?: boolean;
+  /** True where the attitude is SAS in Stability Assist, which a coast holds against the game's scene and not the horizon. */
+  steady?: boolean;
+};
 
 /** The command of a pilot that stands off: nothing asked of the craft. */
 export const STAND_OFF: StandingOff = { throttle: 0, standsOff: true };

@@ -14192,6 +14192,31 @@ export interface VesselAttitude
 	/** As `VesselAttitude.roll`, measured at the root part. Degrees, -180 to 180. */
 	rollRootFrame: Value<"°">;
 	/**
+	* How fast the vessel pitches against the stars, about its own axes, positive
+	* with the nose rising toward its top. Radians per second. Zero is a vessel
+	* that holds still against the stars, so one held against the ground below it
+	* still turns with the body. Absent when the game did not say how the vessel
+	* turns, and absence is not zero.
+	*/
+	pitchRate?: Value<"rad/s"> | null;
+	/**
+	* As `VesselAttitude.pitchRate`, how fast the vessel yaws, positive with the
+	* nose going to its right. Radians per second.
+	*/
+	yawRate?: Value<"rad/s"> | null;
+	/**
+	* As `VesselAttitude.pitchRate`, how fast the vessel rolls, positive when it
+	* banks to the left as `VesselAttitude.roll` is. Radians per second.
+	*/
+	rollRate?: Value<"rad/s"> | null;
+	/**
+	* The height above the body's datum below which the game turns its scene with
+	* the body, so that a vessel SAS holds steady there turns with the body
+	* against the stars. Above it such a vessel stands still against them. Absent
+	* when the game states none.
+	*/
+	sceneTurnsBelow?: Value<"m"> | null;
+	/**
 	* The angle between where the vessel's nose points and the way it moves
 	* through the air, in the plane of its nose and its up, in degrees, -180 to
 	* 180: positive when the nose is above the airflow, negative below it, 0

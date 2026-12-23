@@ -105,6 +105,31 @@ export function integrateBodyRate(q: Quat, w: Vec3, dt: number): Quat {
   );
 }
 
+/**
+ * A rigid body's attitude and turn rate `dt` seconds on with no torque on it,
+ * the rate in rad/s about the body's own axes and `inertia` in t·m².
+ */
+export function turnFreely(
+  attitude: Quat,
+  rate: Vec3,
+  inertia: Mat3,
+  dt: number,
+): { attitude: Quat; rate: Vec3 } {
+  const parts = Math.min(
+    MOST_PARTS,
+    Math.max(1, Math.ceil((length(rate) * dt) / TURN_PER_PART)),
+  );
+  const inverse = invertSymmetric(inertia);
+  let q = attitude;
+  let w = rate;
+  for (let i = 0; i < parts; i++) {
+    const next = advanceRate(w, inertia, inverse, [0, 0, 0], dt / parts);
+    q = integrateBodyRate(q, scale(add(w, next), 0.5), dt / parts);
+    w = next;
+  }
+  return { attitude: q, rate: w };
+}
+
 /** The rotation that takes the unit vectors `x`, `y` and `z` of a frame to the given orthonormal axes. */
 export function quatFromAxes(x: Vec3, y: Vec3, z: Vec3): Quat {
   const m00 = x[0];

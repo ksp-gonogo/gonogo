@@ -17,6 +17,7 @@ import type {
   PredictionResourceRate,
   PredictionSwitch,
 } from "@ksp-gonogo/sitrep-sdk";
+import { areaByDirection, type ShadedPart } from "./areaShown";
 import { flipped } from "./frame";
 import { solarAirFactor } from "./heating";
 import type { LiveCraft } from "./liveCraft";
@@ -371,6 +372,14 @@ export class ModelRun {
   /* The part actions the models name for a numbered group, beyond the craft's own bindings. */
   private readonly groupActions: NonNullable<PredictionModel["groupActions"]>;
   private readonly environment: PredictionEnvironment | undefined;
+  /** What each part of the craft shows by direction, from the environment. Absent where it gives none, or names a part the craft does not have. */
+  private readonly shadedParts:
+    | readonly (ShadedPart & { partId: string })[]
+    | undefined;
+  /** The absorbing area by direction of the parts aboard, for as long as the same parts are. */
+  private shownArea:
+    | { live: LiveCraft; shape: number; toward: (direction: Vec3) => number }
+    | undefined;
   private readonly panelFlux: PredictionModel["panelFlux"];
   private readonly stores: NonNullable<PredictionModel["stores"]>;
   /** The conditions a step has looked at. */
@@ -570,6 +579,7 @@ export class ModelRun {
     this.conditions = inForce.flatMap((m) => m.conditions ?? []);
     this.controlRules = inForce.flatMap((m) => m.controlRules ?? []);
     this.rotations = new Map(parts.map((p) => [p.id, p.rotation]));
+    this.shadedParts = this.partsShaded(parts);
     this.solids = new CraftSolids(parts);
     for (const p of parts)
       if (p.engine)
@@ -1006,7 +1016,7 @@ export class ModelRun {
   ): void {
     for (const s of this.stores)
       live.addStore(s.resource, s.capacity, s.amount);
-    const step = this.withTemperature(stepIn);
+    const step = this.withTemperature(stepIn, live);
     this.smooth(step, dt);
     for (const [partId, rule] of this.rules) {
       const ullage = rule.ullage;
@@ -1941,17 +1951,18 @@ export class ModelRun {
    * no figures for its body stays without one. The temperature is worked out
    * for each step as it is, with no smoothing.
    */
-  private withTemperature(step: ModelStep): ModelStep {
+  private withTemperature(step: ModelStep, live: LiveCraft): ModelStep {
     const env = this.environment;
     if (!env || step.temperature !== undefined) return step;
     if (this.warmed?.from === step) return this.warmed.to;
-    const to = this.temperatureFor(step, env);
+    const to = this.temperatureFor(step, live, env);
     this.warmed = { from: step, to };
     return to;
   }
 
   private temperatureFor(
     step: ModelStep,
+    live: LiveCraft,
     env: PredictionEnvironment,
   ): ModelStep {
     if (step.landed && step.body === env.homeBody)
@@ -1969,7 +1980,9 @@ export class ModelRun {
       step.bodyRadius === undefined
     )
       return step;
-    const shaped = env.craft && this.shapedTemperature(step, env, env.craft);
+    const shaped =
+      env.craft &&
+      this.shapedTemperature(step, env, this.shapeAt(step, live, env.craft));
     if (shaped !== undefined) return { ...step, temperature: shaped };
     const sun = star.shadowed
       ? 0
@@ -2069,6 +2082,46 @@ export class ModelRun {
       background,
       env.stefanBoltzmann,
     );
+  }
+
+  private partsShaded(craft: readonly CraftPart[]): typeof this.shadedParts {
+    const given = this.environment?.craft?.parts;
+    if (!given || given.length === 0) return undefined;
+    const placed: (ShadedPart & { partId: string })[] = [];
+    for (const part of given) {
+      const on = craft.find((p) => p.id === part.partId);
+      if (!on) return undefined;
+      placed.push({ ...part, at: on.position, turn: on.rotation });
+    }
+    return placed;
+  }
+
+  /** The absorbing area by direction of the parts `live` still has, or `undefined` where the parts were not given. */
+  private areaOf(live: LiveCraft): ((direction: Vec3) => number) | undefined {
+    const parts = this.shadedParts;
+    if (!parts) return undefined;
+    const held = this.shownArea;
+    if (held?.live === live && held.shape === live.shapeVersion)
+      return held.toward;
+    const toward = areaByDirection(parts.filter((p) => live.has(p.partId)));
+    this.shownArea = { live, shape: live.shapeVersion, toward };
+    return toward;
+  }
+
+  /** The craft's shape as it is turned at the step: the areas its parts show the star and the body then, or the run-wide ones where the parts were not given. */
+  private shapeAt(
+    step: ModelStep,
+    live: LiveCraft,
+    craft: NonNullable<PredictionEnvironment["craft"]>,
+  ): CraftGeometry {
+    const shown = this.areaOf(live);
+    if (!shown || !step.star || !step.up) return craft;
+    const toCraft = conjugate(step.attitude);
+    return {
+      ...craft,
+      solarCrossSection: shown(rotate(toCraft, step.star.direction)),
+      bodyCrossSection: shown(rotate(toCraft, scale(step.up, -1))),
+    };
   }
 
   /** The air's density at `altitude` about `name` from the environment's curve, `undefined` where the curve was not given. */
@@ -2365,7 +2418,7 @@ export class ModelRun {
    * running out. Infinity when nothing would change.
    */
   untilNextCondition(live: LiveCraft, stepIn: ModelStep): number {
-    const step = this.withTemperature(stepIn);
+    const step = this.withTemperature(stepIn, live);
     let soonest = Number.POSITIVE_INFINITY;
     const made = this.ratesMade;
     const drawn = this.ratesDrawn;
@@ -2568,7 +2621,7 @@ export class ModelRun {
    */
   differsAcross(live: LiveCraft, steps: readonly ModelStep[]): boolean {
     const nets = (stepIn: ModelStep) => {
-      const step = this.withTemperature(stepIn);
+      const step = this.withTemperature(stepIn, live);
       const made = this.ratesMade;
       const drawn = this.ratesDrawn;
       made.clear();

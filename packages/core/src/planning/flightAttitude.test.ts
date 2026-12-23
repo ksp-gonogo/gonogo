@@ -6,7 +6,7 @@ import type { VesselAttitude, VesselFlightModel } from "@ksp-gonogo/sitrep-sdk";
 import { value, wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import { editorWire } from "./editorFixture";
-import { flightPredictionInput } from "./flightAdapter";
+import { flightPredictionInput, startTurn } from "./flightAdapter";
 import { flightWire } from "./flightFixture";
 import { stockPowerModel } from "./stockPower";
 
@@ -212,5 +212,31 @@ describe("a Flight Plan in flight starts from the craft's own attitude", () => {
     /* A heading of north reads as a few degrees either side of zero. */
     const heading = early?.attitude.heading ?? 90;
     expect(Math.min(heading, 360 - heading)).toBeLessThan(15);
+  });
+});
+
+describe("how a run starts a craft turning", () => {
+  const read = (rates: Record<string, number>) =>
+    startTurn(
+      wrapTopicPayload<VesselAttitude>("vessel.attitude", {
+        heading: 90,
+        pitch: 0,
+        roll: 0,
+        ...rates,
+      } as never),
+    );
+
+  it("is as the game reads it, with the roll the other way round", () => {
+    expect(read({ pitchRate: 0.01, yawRate: -0.02, rollRate: 0.03 })).toEqual({
+      pitch: 0.01,
+      yaw: -0.02,
+      roll: -0.03,
+    });
+  });
+
+  it("is not stated where the game gives no rates, or not all three", () => {
+    expect(startTurn(undefined)).toBeUndefined();
+    expect(read({})).toBeUndefined();
+    expect(read({ pitchRate: 0.01, yawRate: 0 })).toBeUndefined();
   });
 });

@@ -74,6 +74,7 @@ import {
   rotate,
   scale,
   sub,
+  turnFreely,
   type Vec3,
   ZERO,
 } from "./math";
@@ -1049,7 +1050,19 @@ async function flyOnce(
         ? statedAttitude(pos, flying.attitude)
         : rotationBetween(forward, normalize(vel))
       : padAttitude(pos);
-  let rate: Vec3 = ZERO;
+  /* The start's turn about the nose, the right and the top of the craft, as a right-handed turn about the craft's own axes. */
+  const startTurn = flying && !flying.resting ? flying.turn : undefined;
+  let rate: Vec3 = startTurn
+    ? rotate(rootRotation, [startTurn.pitch, startTurn.roll, -startTurn.yaw])
+    : ZERO;
+  /*
+   * True while the craft turns as it did at the start with nothing pointing
+   * it, so its coasts carry the turn on. A run that starts with no turn stated,
+   * or that has pointed the craft since, holds it still through a coast.
+   */
+  let adrift = startTurn !== undefined;
+  /* Where a craft SAS holds steady has come to point as it coasted, against the horizon, which a burn after the coast is held to. */
+  let steadied: { heading: number; pitch: number } | undefined;
   let t = 0;
   let onPad = (!flying && !roll) || flying?.resting === true;
 
@@ -1444,6 +1457,23 @@ async function flyOnce(
     return scale(normalize(along), want.kind === "prograde" ? 1 : -1);
   };
 
+  /** Where the nose points against the horizon at `p`, in degrees. */
+  const compass = (p: Vec3): { heading: number; pitch: number } => {
+    const { up, east, north } = frameAt(p);
+    const nose = rotate(attitude, forward);
+    return {
+      heading: Math.atan2(dot(nose, east), dot(nose, north)) / DEG,
+      pitch: Math.asin(clamp(dot(nose, up), -1, 1)) / DEG,
+    };
+  };
+
+  /** The attitude `dt` seconds on of a craft SAS holds steady at `altitude`: turned with the body where the game's scene turns with it, and otherwise still. */
+  const steadyFor = (from: Quat, altitude: number, dt: number): Quat =>
+    body.name === input.body.name &&
+    altitude < (flying?.sceneTurnsBelow ?? Number.NEGATIVE_INFINITY)
+      ? integrateBodyRate(from, rotate(conjugate(from), spin), dt)
+      : from;
+
   /* Radians a script rolls the craft about its nose to bring it level. With no roll the craft's top points away from the body or, for a compass heading, which a nose straight up has too, where its nose would a quarter turn further up. */
   const rollTo = (want: PilotAttitude, airVel: Vec3): number => {
     const level =
@@ -1476,7 +1506,20 @@ async function flyOnce(
   const shared = (o: object) =>
     inputs(o) || o instanceof SolarSystem || pathsAhead.has(o);
   const save = () => ({
-    ...{ t, pos, vel, attitude, rate, onPad, command, control, apex, arrival },
+    ...{
+      adrift,
+      steadied,
+      t,
+      pos,
+      vel,
+      attitude,
+      rate,
+      onPad,
+      command,
+      control,
+      apex,
+      arrival,
+    },
     ...{ nextAsk, nextSample, nextTrack, body, depth, airKnown },
     ...{ spinRate, spin },
     ...{
@@ -1540,6 +1583,7 @@ async function flyOnce(
   });
   const restore = (saved: ReturnType<typeof save>) => {
     ({ t, pos, vel, attitude, rate, onPad, command, control, apex } = saved);
+    ({ adrift, steadied } = saved);
     ({ arrival, nextAsk, nextSample, nextTrack, body, depth, airKnown } =
       saved);
     ({
@@ -2354,15 +2398,28 @@ async function flyOnce(
     const thrustNow = burns.reduce((s, b) => s + b.thrust, 0);
     const flowNow = burns.reduce((s, b) => s + b.massFlow, 0);
 
-    const wanted =
-      command.attitude &&
-      !run.error &&
-      controlled &&
-      !effects.has("no-steering")
-        ? direction(command.attitude, pos, airVel)
-        : undefined;
     const inAir = air.density > 0 && airSpeed > 0.01;
     const coasting = !inAir && burns.length === 0;
+    const steady = (command as ScriptSteered).steady === true;
+    if (!steady) steadied = undefined;
+    const aim: PilotAttitude | undefined =
+      steadied && command.attitude
+        ? { kind: "heading", ...steadied }
+        : command.attitude;
+    const steered =
+      !run.error && controlled && !effects.has("no-steering") ? aim : undefined;
+    const steadyCoast = steered !== undefined && steady && coasting && !onPad;
+    const wanted =
+      steered && !steadyCoast ? direction(steered, pos, airVel) : undefined;
+    if (steered) adrift = false;
+    /* Turns the craft on over `dt` seconds of a coast that points it nowhere. */
+    const turnOn = (dt: number) => {
+      if (adrift)
+        ({ attitude, rate } = turnFreely(attitude, rate, mass.inertia, dt));
+      if (!steadyCoast) return;
+      attitude = steadyFor(attitude, here.altitude, dt);
+      rate = ZERO;
+    };
 
     /* The controls: an attitude hold on the craft's own control torque. */
     let gimbalA = 0;
@@ -2438,14 +2495,14 @@ async function flyOnce(
       if (!scripted || !target || scriptHold.set !== command.steeringSet)
         scriptHold = newScriptHold(command.steeringSet);
       control =
-        scripted && target && command.attitude
+        scripted && target && aim
           ? scriptHoldAttitude(
               scriptHold,
               forward,
               axisA,
               axisB,
               target,
-              rollTo(command.attitude, airVel),
+              rollTo(aim, airVel),
               rate,
               scriptInertia(mass, forward, top, axisA, axisB),
               authority,
@@ -2471,7 +2528,7 @@ async function flyOnce(
        */
       const easing = liftedAt !== undefined && t < liftedAt + EASING;
       if (roll && (rolling || easing)) {
-        const want = command.attitude;
+        const want = aim;
         const short = want?.kind === "heading" ? want.pitch - pitchNow : 0;
         const turning = rolling ? pitchRate : dot(rate, axisA);
         const pull = clamp(
@@ -2560,11 +2617,7 @@ async function flyOnce(
       if (!onPad && q > PRESSING) {
         if (angleOfAttack > maxAngleOfAttack) maxAngleOfAttack = angleOfAttack;
         /* A craft nobody is steering follows its aerodynamics, which is what its model says, so only a craft the pilot is holding to an attitude can lose control of it. */
-        if (
-          command.attitude &&
-          angleOfAttack > DEPARTED &&
-          departedAt === undefined
-        )
+        if (aim && angleOfAttack > DEPARTED && departedAt === undefined)
           departedAt = t;
       }
     }
@@ -3100,7 +3153,9 @@ async function flyOnce(
           : sphereAt(system, body.name, next, t + dt);
       pos = next.pos;
       vel = next.vel;
+      turnOn(dt);
       t = dt === step ? endAt : t + dt;
+      if (steadyCoast) steadied = compass(pos);
       coast.seed.until = t;
       /* The moment the craft meets the air is sampled, and the samples in air run on from it. */
       if (entersAir !== undefined) {
@@ -3331,6 +3386,8 @@ async function flyOnce(
       );
       rate = ZERO;
     }
+    if (coasting && !onPad) turnOn(dt);
+    if (steadyCoast) steadied = compass(pos);
     /* A craft holding a direction through a coast turns to it as it coasts, as it does in the game, at no more than a turn the plan allows for. */
     if (wanted && coasting && !onPad) {
       attitude = normalizeQuat(
@@ -3447,6 +3504,24 @@ async function flyOnce(
         return undefined;
       }
     };
+    /* A craft still turning at the end of the flight, or one SAS holds steady, turns on past it. The coast's steps are asked for in order but for a few looks at the moment it starts from. */
+    let turned = { t, attitude, rate };
+    const heldSteady = (command as ScriptSteered).steady === true;
+    const attitudeAt = (at: number, altitude: number, ground: boolean) => {
+      if ((!adrift && !heldSteady) || ground) return attitude;
+      const from = at >= turned.t ? turned : { t, attitude, rate };
+      const over = at - from.t;
+      const next = heldSteady
+        ? { attitude: steadyFor(from.attitude, altitude, over), rate: ZERO }
+        : turnFreely(
+            from.attitude,
+            from.rate,
+            live.massProperties().inertia,
+            over,
+          );
+      turned = { t: at, ...next };
+      return turned.attitude;
+    };
     const coastStep = (
       at: number,
       state: State,
@@ -3460,7 +3535,7 @@ async function flyOnce(
       altitude: length(state.pos) - body.radius,
       ...placeFacts(geo(state.pos, at)),
       star: starAt(state, at, ground),
-      attitude,
+      attitude: attitudeAt(at, length(state.pos) - body.radius, ground),
       steering: 0,
       onPad: ground,
       clamped: false,

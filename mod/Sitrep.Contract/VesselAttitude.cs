@@ -56,6 +56,22 @@ public class VesselAttitude
     [SitrepUnit(Units.Degrees)]
     public double RollRootFrame { get; set; }
 
+    /// <summary>How fast the vessel pitches against the stars, about its own axes, positive with the nose rising toward its top. Radians per second. Zero is a vessel that holds still against the stars, so one held against the ground below it still turns with the body. Absent when the game did not say how the vessel turns, and absence is not zero.</summary>
+    [SitrepUnit(Units.RadPerSecond)]
+    public double? PitchRate { get; set; }
+
+    /// <summary>As <see cref="PitchRate"/>, how fast the vessel yaws, positive with the nose going to its right. Radians per second.</summary>
+    [SitrepUnit(Units.RadPerSecond)]
+    public double? YawRate { get; set; }
+
+    /// <summary>As <see cref="PitchRate"/>, how fast the vessel rolls, positive when it banks to the left as <see cref="Roll"/> is. Radians per second.</summary>
+    [SitrepUnit(Units.RadPerSecond)]
+    public double? RollRate { get; set; }
+
+    /// <summary>The height above the body's datum below which the game turns its scene with the body, so that a vessel SAS holds steady there turns with the body against the stars. Above it such a vessel stands still against them. Absent when the game states none.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? SceneTurnsBelow { get; set; }
+
     /// <summary>
     /// The angle between where the vessel's nose points and the way it moves
     /// through the air, in the plane of its nose and its up, in degrees, -180 to

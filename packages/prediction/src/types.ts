@@ -487,6 +487,21 @@ export interface FlightStart {
    * pointing along its path.
    */
   attitude?: { heading: number; pitch: number; roll: number };
+  /**
+   * How fast the craft turns at the start against the stars, in rad/s about
+   * its own axes: `pitch` positive with the nose rising toward the craft's
+   * top, `yaw` with the nose going to its right, `roll` banking to the right.
+   * A craft nothing steers goes on turning through its coasts. Absent holds it
+   * still.
+   */
+  turn?: { pitch: number; yaw: number; roll: number };
+  /**
+   * The height in metres below which the game turns its scene with the body
+   * the run starts about. A craft its SAS holds steady turns with the scene
+   * there, and stands still against the stars above it. Absent stands it still
+   * at every height.
+   */
+  sceneTurnsBelow?: number;
   /** What the craft's controls hold now and what is still on its way to it. Absent leaves the controls to the plan's own pilot. */
   hold?: LiveHold;
   /**
@@ -507,6 +522,8 @@ export interface LiveChange {
   throttle?: number;
   /** Where to point the craft. `null` takes the pointing away. */
   attitude?: PilotAttitude | null;
+  /** True where `attitude` is SAS in Stability Assist, as {@link LiveHold.steady} has it. */
+  steady?: boolean;
   /** How many times to stage. */
   stage?: number;
 }
@@ -519,6 +536,12 @@ export interface LiveChange {
 export interface LiveHold {
   /** Where the craft is pointed now. Absent leaves it with no steering input. */
   attitude?: PilotAttitude;
+  /**
+   * True where `attitude` is SAS in Stability Assist, which keeps the craft
+   * from turning and follows no direction: through a coast the craft stays as
+   * it is turned while the horizon passes under it.
+   */
+  steady?: boolean;
   /** The changes still to arrive, in any order. */
   changes: readonly LiveChange[];
 }

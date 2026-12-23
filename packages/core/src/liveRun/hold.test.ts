@@ -68,6 +68,31 @@ describe("the controls a live run holds", () => {
       heading: 90,
       pitch: 10,
     });
+    expect(answer.hold.steady).toBe(true);
+  });
+
+  it("says stability assist follows no direction where it arrives on the way, and a direction SAS follows does", () => {
+    const answer = read({
+      pending: [
+        entry("vessel.control.setSasMode", {
+          commandedValue: SasMode.StabilityAssist,
+        }),
+        entry("vessel.control.setSasMode", {
+          commandedValue: SasMode.Prograde,
+          predictedArrivalUt: value("ut", BASE + 9),
+        }),
+      ],
+    });
+    if ("notKnown" in answer) throw new Error(answer.notKnown);
+    expect(answer.hold.steady).toBeUndefined();
+    expect(answer.hold.changes).toEqual([
+      {
+        t: 5,
+        attitude: { kind: "heading", heading: 90, pitch: 10 },
+        steady: true,
+      },
+      { t: 9, attitude: { kind: "prograde", frame: "orbit" } },
+    ]);
   });
 
   it("holds SAS's pointing while SAS deflects the controls to keep it", () => {

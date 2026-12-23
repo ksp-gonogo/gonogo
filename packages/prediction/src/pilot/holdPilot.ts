@@ -16,6 +16,7 @@ class Hold implements PilotRun {
   readonly error = undefined;
   private applied = 0;
   private attitude: PilotAttitude | undefined;
+  private steady: boolean;
   private readonly changes: LiveHold["changes"];
 
   constructor(
@@ -23,6 +24,7 @@ class Hold implements PilotRun {
     private throttle: number,
   ) {
     this.attitude = hold.attitude;
+    this.steady = hold.steady === true;
     this.changes = [...hold.changes].sort((a, b) => a.t - b.t);
   }
 
@@ -34,8 +36,10 @@ class Hold implements PilotRun {
       change = this.changes[++this.applied]
     ) {
       if (change.throttle !== undefined) this.throttle = change.throttle;
-      if (change.attitude !== undefined)
+      if (change.attitude !== undefined) {
         this.attitude = change.attitude ?? undefined;
+        this.steady = change.steady === true;
+      }
       stage += change.stage ?? 0;
     }
     const next = this.changes[this.applied];
@@ -44,6 +48,7 @@ class Hold implements PilotRun {
       /* The craft's own SAS holds it. */
       steeredByScript: false,
       ...(this.attitude ? { attitude: this.attitude } : {}),
+      ...(this.attitude && this.steady ? { steady: true } : {}),
       ...(stage > 0 ? { stage } : {}),
       /* Nothing changes until the next command arrives, so the run may coast on the provider's path until then. */
       holdFor: next === undefined ? Number.POSITIVE_INFINITY : next.t - s.t,

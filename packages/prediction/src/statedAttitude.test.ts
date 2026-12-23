@@ -9,11 +9,14 @@ import type { PredictionInput } from "./types";
 const RADIUS = 600_000;
 const MU = 3_531_600_000_000;
 
-const flyingWith = (attitude?: {
-  heading: number;
-  pitch: number;
-  roll: number;
-}): PredictionInput => {
+const flyingWith = (
+  attitude?: {
+    heading: number;
+    pitch: number;
+    roll: number;
+  },
+  turn?: { pitch: number; yaw: number; roll: number },
+): PredictionInput => {
   const r = RADIUS + 100_000;
   return {
     ...twoStageCraft(),
@@ -25,6 +28,7 @@ const flyingWith = (attitude?: {
       throttle: 0,
       hold: { changes: [] },
       ...(attitude ? { attitude } : {}),
+      ...(turn ? { turn } : {}),
     },
     plan: { steps: [] },
   };
@@ -60,5 +64,51 @@ describe("a run from a craft whose own pointing is stated", () => {
     /* In a circular orbit the path is the horizon, eastward at the start. */
     expect(attitude.pitch).toBeCloseTo(0, 0);
     expect(attitude.heading).toBeCloseTo(90, 0);
+  });
+});
+
+describe("a run from a craft stated to be turning", () => {
+  const level = { heading: 90, pitch: 0, roll: 0 };
+  const RATE = 0.01;
+  const SECONDS = 20;
+  const last = async (
+    turn: { pitch: number; yaw: number; roll: number },
+    hold: Parameters<typeof holdPilot>[0] = { changes: [] },
+  ) => {
+    const run = await simulate(flyingWith(level, turn), {
+      paths: keplerPaths,
+      aero: stockAero,
+      pilot: holdPilot(hold, 0),
+      maxTime: SECONDS,
+    });
+    const end = run.samples.at(-1);
+    if (!end) throw new Error("no samples");
+    return {
+      ...end.attitude,
+      turned: (RATE * end.t * 180) / Math.PI,
+      t: end.t,
+    };
+  };
+  /* The horizon ahead drops away under a craft that holds still against the stars. */
+  const horizon = (t: number) =>
+    (Math.sqrt(MU / (RADIUS + 100_000) ** 3) * t * 180) / Math.PI;
+
+  it("raises the nose for a positive pitch", async () => {
+    const end = await last({ pitch: RATE, yaw: 0, roll: 0 });
+    expect(end.t).toBeGreaterThan(5);
+    expect(end.pitch).toBeCloseTo(end.turned + horizon(end.t), 0);
+  });
+
+  it("takes the nose right, which is south flying east, for a positive yaw", async () => {
+    const end = await last({ pitch: 0, yaw: RATE, roll: 0 });
+    expect(end.heading).toBeCloseTo(90 + end.turned, 0);
+  });
+
+  it("is held to the pointing where something points it", async () => {
+    const end = await last(
+      { pitch: RATE, yaw: 0, roll: 0 },
+      { attitude: { kind: "heading", heading: 90, pitch: 0 }, changes: [] },
+    );
+    expect(Math.abs(end.pitch)).toBeLessThan(end.turned / 2);
   });
 });
