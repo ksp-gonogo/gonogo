@@ -93,6 +93,42 @@ describe("whether an orbit stays clear of the air where every body pulls on the 
     expect(run.outcome.kind !== "orbit" || nextLow > AIR, said).toBe(true);
   });
 
+  it("runs a drain that holds at every height of the last orbit to where it empties the store", async () => {
+    /* A drain that needs height, set between the low point the bodies give the last orbit and the lower one its conic has. */
+    const above = 450_000;
+    const base = grazing(75_000, 0);
+    const part = base.craft.parts.find((p) =>
+      p.resources.some((r) => r.name === "ElectricCharge" && r.amount > 0),
+    );
+    if (!part) throw new Error("no store of charge");
+    const drained: PredictionInput = {
+      ...base,
+      models: [
+        {
+          id: "high",
+          gates: [
+            { id: "high", label: "High", anyOf: [{ altitudeMin: above }] },
+          ],
+          resources: [
+            {
+              partId: part.id,
+              resource: "ElectricCharge",
+              perSecond: -0.0005,
+              gate: "high",
+            },
+          ],
+        },
+      ],
+    };
+    const { run, last, nextLow } = await fly(drained, bodies);
+    expect(run.outcome.kind).toBe("orbit");
+    expect(last.orbit.periapsis).toBeLessThan(above);
+    expect(nextLow).toBeGreaterThan(above);
+    expect(run.unknown?.map((u) => u.resource) ?? []).not.toContain(
+      "ElectricCharge",
+    );
+  });
+
   it("calls a craft in orbit that the Mun is taking clear of the air", async () => {
     const { run, last, nextLow } = await fly(grazing(66_000, 120), bodies);
     const said = `${run.outcome.kind} at ${last.t.toFixed(0)} s, next low ${nextLow.toFixed(0)} m`;

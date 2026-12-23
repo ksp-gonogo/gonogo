@@ -3715,12 +3715,29 @@ async function flyOnce(
       );
       /* A rate follows the place where it follows the light, or where the rates differ between the orbit's lowest and highest points and here. */
       const upright = normalize(pos);
+      const turnHeight = (apsis: Apsis): number | undefined => {
+        const turn = turns?.[apsis];
+        if (!turn) return undefined;
+        if (turn.radius !== null && Number.isFinite(turn.radius))
+          return turn.radius - body.radius;
+        /* A path that leaves the body with no turn is taken up to the edge of its sphere, and one that does not say no further than the craft. */
+        const edge =
+          turn.radius === null || apsis === "periapsis"
+            ? undefined
+            : system?.body(body.name)?.soi;
+        return (edge ?? length(pos)) - body.radius;
+      };
       const heldAt = (height: number) =>
         coastStep(t, { pos: scale(upright, body.radius + height), vel }, false);
+      await readTurns({ t, body: body.name, pos, vel }, APSIDES);
+      const reaches: Record<Apsis, number> = {
+        periapsis: turnHeight("periapsis") ?? last.periapsis,
+        apoapsis: turnHeight("apoapsis") ?? last.apoapsis,
+      };
       const differs = models.differsAcross(live, [
         coastStep(t, { pos, vel }, false),
-        heldAt(last.periapsis),
-        heldAt(last.apoapsis),
+        heldAt(reaches.periapsis),
+        heldAt(reaches.apoapsis),
       ]);
       placeDependent = models.followsLight || differs;
       if (!placeDependent) {
