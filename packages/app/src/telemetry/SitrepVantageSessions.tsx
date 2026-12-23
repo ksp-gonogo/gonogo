@@ -81,6 +81,8 @@ export interface VantageSession {
   requestRate(topic: string, tier: DataRateTier): () => void;
   /** Every raw frame this session receives. */
   onRawMessage(cb: (message: ServerMessage) => void): () => void;
+  /** Whether the session's stream to the game is open, at once and again on every change. A session without it is taken as always open. */
+  onConnectionChange?(cb: (connected: boolean) => void): () => void;
   /** Close the session and its socket. */
   dispose(): void;
   /** This session as the route a command leaves through, for a connection that follows the active craft. */
@@ -116,6 +118,7 @@ export const openLiveSession: OpenVantageSession = (vantage) => {
     subscribe: (topic, cb) => client.subscribe(topic, cb),
     requestRate: (topic, tier) => requestRateUnderChoice(client, topic, tier),
     onRawMessage: (cb) => client.onRawMessage(cb),
+    onConnectionChange: (cb) => client.onConnectionChange(cb),
     dispose: () => {
       clearDelaySource();
       detachAuthority();
@@ -189,9 +192,35 @@ export function SitrepVantageSessions({
        * own relay keeps one for the same reason.
        */
       const cache = new Map<string, StreamFrame>();
+      /*
+       * A game that is started again counts its timeline epochs from zero, and
+       * a station's store refuses every frame of an epoch below one it has
+       * taken. So the cache answers only with frames of the run the session's
+       * stream is on: nothing between a drop of that stream and the game's
+       * next greeting, which says whether the run is the same, and nothing of
+       * a run that greeting has replaced.
+       */
+      let run: string | undefined;
+      let runKnown = true;
+      let newestEpoch = 0;
+      const detachConnection = client.onConnectionChange?.((connected) => {
+        if (!connected) runKnown = false;
+      });
       const detachRaw = client.onRawMessage((message) => {
+        if (message.type === "hello") {
+          if (run !== undefined && message.bootId !== run) {
+            cache.clear();
+            newestEpoch = 0;
+          }
+          run = message.bootId;
+          runKnown = true;
+          return;
+        }
         if (!isStreamFrame(message)) return;
-        if (!isTransmission(message)) cache.set(message.topic, message);
+        if (!isTransmission(message)) {
+          newestEpoch = Math.max(newestEpoch, message.meta.timelineEpoch ?? 0);
+          cache.set(message.topic, message);
+        }
         peerHost.broadcastToVantage(vantage, {
           type: "sitrep-frame",
           message,
@@ -203,8 +232,9 @@ export function SitrepVantageSessions({
         requestRate: (topic, tier) =>
           requestRateUnderChoice(client, topic, tier),
         cachedFrames: (topic) => {
-          const frame = cache.get(topic);
-          return frame
+          const frame = runKnown ? cache.get(topic) : undefined;
+          /* A Topic with nothing new since a load still holds a frame of the timeline before it, which the station's store would refuse. */
+          return frame && (frame.meta.timelineEpoch ?? 0) >= newestEpoch
             ? [{ type: "sitrep-frame", message: frame } satisfies PeerMessage]
             : [];
         },
@@ -214,6 +244,7 @@ export function SitrepVantageSessions({
       sessions.set(vantage, () => {
         detachSink();
         detachRaw();
+        detachConnection?.();
         client.dispose();
       });
     };
