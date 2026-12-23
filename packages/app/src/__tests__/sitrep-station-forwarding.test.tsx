@@ -232,7 +232,11 @@ function FrameSink(): null {
 }
 
 // Outside every describe, so it runs after their own teardown.
-afterEach(() => {
+afterEach(async () => {
+  // A station that has just joined is told the host holds no forecast, and that arrival draws one frame later, after a short test's body has returned.
+  await act(async () => {
+    await new Promise((drawn) => requestAnimationFrame(drawn));
+  });
   liveStores.clear();
 });
 
