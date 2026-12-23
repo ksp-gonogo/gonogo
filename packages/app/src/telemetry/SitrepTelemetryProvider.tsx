@@ -258,6 +258,7 @@ export function SitrepTelemetryProvider({
   useEffect(() => {
     if (!transport) return;
     let bootId: string | undefined;
+    let toldOfRestart = false;
     const off = transport.onMessage((message) => {
       // A refused command carries its request's id and says nothing about the centre this screen reads from.
       if (
@@ -284,17 +285,32 @@ export function SitrepTelemetryProvider({
         });
         if (rebooted) setGeneration((g) => g + 1);
       }
+      /*
+       * A screen the host relays to is sent no hello, and the game's state
+       * names the run. The host's word that the game restarted does not reach
+       * a screen whose link was down when it was given, and a host page loaded
+       * after the restart has no earlier game to give it about. Where the word
+       * did arrive, the store is already rebuilt for the run named next.
+       */
+      if (message.type === "game-state" && message.bootId) {
+        const rebooted = bootId !== undefined && bootId !== message.bootId;
+        bootId = message.bootId;
+        if (rebooted && !toldOfRestart) setGeneration((g) => g + 1);
+        toldOfRestart = false;
+      }
     });
+    // A transport the host drives (a station's or a relayed pilot's) never drops when the game restarts, so the host says so and the store is rebuilt on its word.
+    const offRestart = hasGameRestartSignal(transport)
+      ? transport.onGameRestart(() => {
+          toldOfRestart = true;
+          setGeneration((g) => g + 1);
+        })
+      : undefined;
     return () => {
       off();
+      offRestart?.();
       reportSitrepHello(undefined);
     };
-  }, [transport]);
-
-  // A transport the host drives (a station's or a relayed pilot's) never drops when the game restarts, so the host says so and the store is rebuilt on its word.
-  useEffect(() => {
-    if (!hasGameRestartSignal(transport)) return;
-    return transport.onGameRestart(() => setGeneration((g) => g + 1));
   }, [transport]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: generation has no direct use in the body, bumping it on a reconnect must rebuild the client (and with it the store) over the same transport.
