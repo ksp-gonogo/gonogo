@@ -70,6 +70,7 @@ function rig() {
     } as ServerMessage);
   };
   return {
+    authority,
     clock,
     send,
     tick: () => {
@@ -106,5 +107,75 @@ describe("a revert to the VAB from a flight with a real signal delay", () => {
     }
 
     expect(clock.viewUt()).toBeCloseTo(LAUNCH_UT, 1);
+  });
+});
+
+describe("a launch of another craft after a revert", () => {
+  const FIRST = "e1752c17-6977-4412-921e-1fec79f0e09f";
+  const NEXT = "25c36f2f-0d0c-4a60-9c53-5c2a2d0b8b11";
+  const NEXT_DELAY = 10;
+
+  it("keeps the delay reported for the next craft when the report arrives before the craft is named", () => {
+    const { authority, clock, send, tick } = rig();
+
+    for (let i = 0; i < 40; i++) {
+      const ut = LAUNCH_UT + i;
+      send("vessel.identity", { vesselId: FIRST }, ut, ut, 0);
+      send(
+        "comms.delay",
+        {
+          oneWaySeconds: DELAY,
+          source: 1,
+          meta: { source: `vessel:${FIRST}` },
+        },
+        ut,
+        ut,
+        0,
+      );
+      clock.viewUt();
+      tick();
+    }
+
+    // The revert: a new epoch with no craft, then the launch loads under another.
+    send("vessel.identity", null, LAUNCH_UT, LAUNCH_UT, 1);
+    send("vessel.identity", null, LAUNCH_UT, LAUNCH_UT, 2);
+    expect(authority.delaySeconds()).toBe(0);
+
+    send(
+      "comms.delay",
+      {
+        oneWaySeconds: NEXT_DELAY,
+        source: 1,
+        meta: { source: `vessel:${NEXT}` },
+      },
+      LAUNCH_UT,
+      LAUNCH_UT,
+      2,
+    );
+    send("vessel.identity", { vesselId: NEXT }, LAUNCH_UT, LAUNCH_UT, 2);
+
+    expect(authority.delaySeconds()).toBe(NEXT_DELAY);
+  });
+
+  it("forgets the delay of the craft before when the next craft is named first", () => {
+    const { authority, send } = rig();
+
+    send("vessel.identity", { vesselId: FIRST }, LAUNCH_UT, LAUNCH_UT, 0);
+    send(
+      "comms.delay",
+      { oneWaySeconds: DELAY, source: 1, meta: { source: `vessel:${FIRST}` } },
+      LAUNCH_UT,
+      LAUNCH_UT,
+      0,
+    );
+    send(
+      "vessel.identity",
+      { vesselId: NEXT },
+      LAUNCH_UT + 1,
+      LAUNCH_UT + 1,
+      0,
+    );
+
+    expect(authority.delaySeconds()).toBe(Number.POSITIVE_INFINITY);
   });
 });

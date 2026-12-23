@@ -237,6 +237,8 @@ export class DelayAuthority {
   private identityWithdrawn = false;
   /** Whether `comms.delay` has already moved to another craft since `vessel.identity` last changed. */
   private delayMovedCraft = false;
+  /** Whether the craft `vessel.identity` last named was named on a timeline since left, with no craft named on this one yet. */
+  private identityOfTimelineBefore = false;
   private ownCraftVantage = false;
   /** The newest timeline epoch a frame has carried. */
   private seenEpoch: number | undefined;
@@ -344,7 +346,23 @@ export class DelayAuthority {
     if (craft === null) return;
     const previous = this.measuredCraft;
     this.measuredCraft = craft;
-    if (previous === undefined || previous === craft) return;
+    if (previous === craft) return;
+    if (previous === undefined) {
+      /*
+       * Nothing is held to forget. Where `vessel.identity` still names the
+       * craft of the timeline before, the delay has moved to the next craft
+       * ahead of the identity, and the figure this payload carries is that
+       * craft's own.
+       */
+      if (
+        this.identityOfTimelineBefore &&
+        craft !== this.identityCraft &&
+        craft !== `vessel:${this.identityCraft}`
+      ) {
+        this.delayMovedCraft = true;
+      }
+      return;
+    }
     this.delayMovedCraft = true;
     this.forgetCraft();
   }
@@ -387,6 +405,7 @@ export class DelayAuthority {
     this.oneWaySeconds = 0;
     this.standIn = true;
     this.measuredCraft = undefined;
+    this.identityOfTimelineBefore = this.identityCraft !== undefined;
   }
 
   /**
@@ -409,6 +428,7 @@ export class DelayAuthority {
     }
     this.identityWithdrawn = false;
     this.epochAwaitsCraft = false;
+    this.identityOfTimelineBefore = false;
     const previous = this.identityCraft;
     this.identityCraft = craft;
     if (previous === undefined || previous === craft) return;
