@@ -10,4 +10,7 @@ export const PLANTED_FACE_IDS = {
   inert: "planted-face-inert",
   disclosure: "planted-face-disclosure",
   tabs: "planted-face-tabs",
+  emptyBoxes: "planted-face-empty-boxes",
+  drawnBox: "planted-face-drawn-box",
+  movedWords: "planted-face-moved-words",
 } as const;

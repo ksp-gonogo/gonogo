@@ -14,11 +14,6 @@ export const FACE_DEBT: Readonly<Record<string, string>> = {
     'face "sent": div "Bob Kerman" resized -10.0, 0.0px (+1 more)',
   'experiments|button "Deploy"':
     'face "no reply": span.fMSYLu moved 12.8, 0.0px',
-  // The header shift comes from the delay badge arriving in the aside, not from the switch, and moves only boxes that draw nothing.
-  'navball|button "ARMED"':
-    'face "sent": div "NAVBALL" resized -133.2, 0.0px (+2 more)',
-  'navball|button "OFF"':
-    'face "answered": div "NAVBALL" resized 133.2, 0.0px (+2 more)',
   'robotics-console|button "Decrease target"':
     'face "answered": span "55° degrees" moved -47.0, 23.5px (+3 more)',
   'robotics-console|button "Deploy Pistonpiston · 0.85 m metres, OFF"':
@@ -43,8 +38,6 @@ export const FACE_DEBT: Readonly<Record<string, string>> = {
     'face "press 1": aside "Minmusorbiting KerbinRadius60.0 km kilom" resized 0.0, 45.0px (+6 more)',
   'tracking-station|g "Mun"':
     'face "press 1": aside "Munorbiting KerbinRadius200.0 km kilomet" resized 0.0, 45.0px (+4 more)',
-  'transfer-window|button "in 3.4 yv\u221e \u2014259 d"':
-    'face "answered": div "Current phaseFAR-110.0° degrees / ideal " moved 0.0, -4.0px and resized -1.9, 8.0px (+19 more)',
   'transfer-window|button "in 4.3 yv\u221e \u2014259 d"':
     'face "answered": div "Current phaseIDEAL44.3° degrees / ideal " resized -5.8, 0.0px (+14 more)',
   'transfer-window|button "in 5.5 yv\u221e \u2014259 d"':

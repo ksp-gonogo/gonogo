@@ -6,7 +6,9 @@ import { PLANTED_FACE_IDS } from "./probe/plantedFaceWidgets.ids";
  * Whether a change of face on a control moves anything else in its widget.
  *
  * Each control is pressed on a fresh mount and the box of every other element
- * is compared before and after each face the press brings up. A command control
+ * that draws something is compared before and after each face the press brings
+ * up. A box that draws only its own words may change width or left edge while
+ * those words stay where they were. A command control
  * is taken through the faces its stub can answer with: rest, armed, sent, and
  * then, on separate mounts, refused and no reply. A control that sends nothing
  * is pressed up to three times, which covers both states of a toggle and the
@@ -79,7 +81,7 @@ const PAGE_SCRIPT = `(() => {
     '[role="checkbox"]', '[role="menuitem"]', '[role="option"]',
     'input[type="checkbox"]', 'input[type="radio"]',
   ].join(",");
-  const state = { els: [], rects: [], texts: [], ids: new WeakMap(), control: null, index: -1 };
+  const state = { els: [], rects: [], texts: [], drew: [], words: [], ids: new WeakMap(), control: null, index: -1 };
 
   const nameOf = (el) =>
     (el.getAttribute("aria-label") || el.textContent || "")
@@ -103,6 +105,64 @@ const PAGE_SCRIPT = `(() => {
   const rectOf = (el, origin) => {
     const r = el.getBoundingClientRect();
     return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
+  };
+
+  const shown = (colour) =>
+    colour !== "transparent" && !/^rgba\\(.*,\\s*0\\)$/.test(colour) && !/\\/\\s*0\\)$/.test(colour);
+
+  // Ink a box lays down around or behind its content; a box with no size has no background to fill.
+  const painted = (s, sized) => {
+    if (s.boxShadow !== "none") return true;
+    if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && shown(s.outlineColor)) return true;
+    for (const side of ["Top", "Right", "Bottom", "Left"]) {
+      if (s["border" + side + "Style"] !== "none" && parseFloat(s["border" + side + "Width"]) > 0 &&
+          (shown(s["border" + side + "Color"]) || s.borderImageSource !== "none")) return true;
+    }
+    if (!sized) return false;
+    return s.backgroundImage !== "none" || shown(s.backgroundColor) ||
+      (s.backdropFilter || "none") !== "none";
+  };
+
+  const pseudoDraws = (el, which) => {
+    const s = getComputedStyle(el, which);
+    if (s.content === "none" || s.content === "normal") return false;
+    if (s.display === "none" || s.visibility !== "visible" || Number(s.opacity) === 0) return false;
+    // A quoted string of spaces is a spacer; a counter, an image or a word is drawn.
+    return !/^"\\s*"$/.test(s.content) || painted(s, true);
+  };
+
+  /** Whether the box itself puts anything on screen; what its children draw is theirs, and they are judged as themselves. */
+  const draws = (el) => {
+    const s = getComputedStyle(el);
+    if (s.visibility !== "visible") return false;
+    for (let n = el; n; n = n.parentElement) {
+      if (Number(getComputedStyle(n).opacity) === 0) return false;
+    }
+    const r = el.getBoundingClientRect();
+    const sized = r.width > 0 && r.height > 0;
+    if (sized && el.matches("svg,img,canvas,video,iframe,object,embed,input,select,textarea,progress,meter,hr")) return true;
+    if (Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim() !== "")) return true;
+    if (painted(s, sized) || pseudoDraws(el, "::before") || pseudoDraws(el, "::after")) return true;
+    if (s.display === "list-item" && s.listStyleType !== "none") return true;
+    // A box that clips or scrolls what overflows it changes what is seen when it resizes.
+    return sized && (s.overflowX !== "visible" || s.overflowY !== "visible") &&
+      (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+  };
+
+  // Where the words are, for a box whose only ink is its own words and which clips none of them; null for any other box.
+  const wordsOf = (el, origin) => {
+    const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3 && n.textContent.trim() !== "");
+    if (own.length === 0) return null;
+    const s = getComputedStyle(el);
+    if (painted(s, true) || pseudoDraws(el, "::before") || pseudoDraws(el, "::after")) return null;
+    if (s.overflowX !== "visible" && el.scrollWidth > el.clientWidth) return null;
+    const out = [];
+    for (const n of own) {
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const q of range.getClientRects()) out.push([q.left - origin.left, q.top - origin.top, q.width, q.height]);
+    }
+    return out;
   };
 
   const describe = (el) => {
@@ -133,6 +193,8 @@ const PAGE_SCRIPT = `(() => {
       state.els = [];
       state.rects = [];
       state.texts = [];
+      state.drew = [];
+      state.words = [];
       state.ids = new WeakMap();
       for (const el of Array.from(root.querySelectorAll("*"))) {
         // Shapes inside a drawing are the drawing's, which is one box.
@@ -142,6 +204,8 @@ const PAGE_SCRIPT = `(() => {
         state.els.push(el);
         state.rects.push(rectOf(el, origin));
         state.texts.push(el.textContent);
+        state.drew.push(draws(el));
+        state.words.push(wordsOf(el, origin));
       }
       state.control = control;
       state.index = index;
@@ -196,6 +260,14 @@ const PAGE_SCRIPT = `(() => {
         // Below a control that opens or swaps content, a box whose words changed is the content the selection replaced, and its width follows its words.
         if (allowBelow && restBox && was.y >= restBox.y - ${MOVE_TOLERANCE_PX} &&
             el.textContent !== state.texts[i]) continue;
+        // A box that drew nothing before and draws nothing now has moved nothing an operator can see.
+        if (!state.drew[i] && !draws(el)) continue;
+        // A box that is only words may change width around words that stay where they are.
+        const before = state.words[i];
+        const after = before && wordsOf(el, origin);
+        if (after && Math.abs(dy) <= ${MOVE_TOLERANCE_PX} && Math.abs(dh) <= ${MOVE_TOLERANCE_PX} &&
+            after.length === before.length &&
+            after.every((q, k) => q.every((v, j) => Math.abs(v - before[k][j]) <= ${MOVE_TOLERANCE_PX}))) continue;
         found.push({ i, el, dx, dy, dw, dh });
       }
       // An element carried along by a parent that moved the same way is the parent's finding.
@@ -358,10 +430,13 @@ const PLANT_FIXTURE = { _stream: { pinnedUt: 10, emits: [] } };
  * Presses planted widgets and requires the check to see what it exists to see:
  * a button that widens when sent, a neighbour a status line pushes down, and a
  * panel opening below its toggle (which must be reported unless the scene names
- * it), a control the scene names that moves something above it, and a tab pushed sideways by the selected tab beside it. A fixed-width
- * button that changes its word, a toggle behind an inert overlay, a summary
- * opening its own body and a tab strip's sliding mark must come out clean, or
- * the check reports faces that were never there.
+ * it), a control the scene names that moves something above it, a tab pushed
+ * sideways by the selected tab beside it, a filled box with no words that is
+ * pushed along, and a box that narrows and takes its own words with it. Boxes
+ * that draw nothing and move, a box that narrows around words that stay put, a
+ * fixed-width button that changes its word, a toggle behind an inert overlay, a
+ * summary opening its own body and a tab strip's sliding mark must come out
+ * clean, or the check reports faces that were never there.
  */
 export async function proveFaceCheckWorks(page: Page): Promise<void> {
   const run = async (
@@ -423,6 +498,21 @@ export async function proveFaceCheckWorks(page: Page): Promise<void> {
         `What it did report: ${swaps.length === 0 ? "nothing" : swaps.join("; ")}`,
     );
   }
+  const drawn = await run(PLANTED_FACE_IDS.drawnBox);
+  if (!drawn.some((f) => f.includes("planted-swatch") && f.includes("moved"))) {
+    throw new Error(
+      "The face check is BLIND: a wordless box with a fill was pushed sideways and was not reported.\n" +
+        `What it did report: ${drawn.length === 0 ? "nothing" : drawn.join("; ")}`,
+    );
+  }
+  const words = await run(PLANTED_FACE_IDS.movedWords);
+  if (!words.some((f) => f.includes("words") && f.includes("resized"))) {
+    throw new Error(
+      "The face check is BLIND: a box that narrowed and moved its own words was not reported.\n" +
+        `What it did report: ${words.length === 0 ? "nothing" : words.join("; ")}`,
+    );
+  }
+  const empties = await run(PLANTED_FACE_IDS.emptyBoxes);
   const replaced = swaps.filter((f) => f.includes("replacement"));
   const owns = await run(PLANTED_FACE_IDS.owns);
   const allowed = await run(PLANTED_FACE_IDS.panel, ["Details"]);
@@ -437,6 +527,7 @@ export async function proveFaceCheckWorks(page: Page): Promise<void> {
     ...steady,
     ...inert,
     ...disclosure,
+    ...empties,
   ];
   if (wrong.length > 0) {
     throw new Error(

@@ -206,6 +206,69 @@ function TabStrip() {
   );
 }
 
+/** A toggle that moves and resizes boxes that draw nothing, while everything drawn stays where it was. */
+function EmptyBoxes() {
+  const [on, setOn] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setOn((v) => !v)}>
+        Filler
+      </button>
+      <div style={{ display: "flex" }}>
+        <div className="planted-filler" style={{ width: on ? 20 : 70 }} />
+        <div
+          className="planted-hidden"
+          style={{ width: 0, height: 10, visibility: "hidden" }}
+        />
+        <div className="planted-clear" style={{ opacity: 0 }}>
+          unseen
+        </div>
+      </div>
+      <div style={{ width: on ? 100 : 200 }}>
+        <span>stays</span>
+      </div>
+      <div style={{ width: on ? 100 : 200 }}>own words</div>
+    </div>
+  );
+}
+
+/** A toggle that pushes along a box with no words which still draws its own background. */
+function DrawnBox() {
+  const [on, setOn] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setOn((v) => !v)}>
+        Filler
+      </button>
+      <div style={{ display: "flex" }}>
+        <div style={{ width: on ? 20 : 70 }} />
+        <div
+          className="planted-swatch"
+          style={{ width: 12, height: 12, background: "#00ff88" }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** A toggle that narrows a box holding only its own words, set against its right edge so they move with it. */
+function MovedWords() {
+  const [on, setOn] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setOn((v) => !v)}>
+        Filler
+      </button>
+      <div
+        className="planted-words"
+        style={{ width: on ? 100 : 200, textAlign: "right" }}
+      >
+        words
+      </div>
+    </div>
+  );
+}
+
 const PLANT = {
   tags: [] as string[],
   minSize: { w: 6, h: 4 },
@@ -286,4 +349,25 @@ registerComponent({
   description:
     "A render harness plant: a toggle that swaps the words below it.",
   component: Swaps,
+});
+registerComponent({
+  ...PLANT,
+  id: PLANTED_FACE_IDS.emptyBoxes,
+  name: "Planted empty boxes",
+  description: "A render harness plant: boxes that draw nothing and move.",
+  component: EmptyBoxes,
+});
+registerComponent({
+  ...PLANT,
+  id: PLANTED_FACE_IDS.drawnBox,
+  name: "Planted drawn box",
+  description: "A render harness plant: a wordless box with a fill that moves.",
+  component: DrawnBox,
+});
+registerComponent({
+  ...PLANT,
+  id: PLANTED_FACE_IDS.movedWords,
+  name: "Planted moved words",
+  description: "A render harness plant: a narrowing box that moves its words.",
+  component: MovedWords,
 });
