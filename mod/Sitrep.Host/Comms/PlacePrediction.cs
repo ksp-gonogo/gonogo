@@ -62,15 +62,15 @@ namespace Sitrep.Host.Comms
 
         /// <summary>
         /// Where <paramref name="known"/> is at <paramref name="ut"/>, or null when
-        /// it cannot be placed: it is not orbiting above the atmosphere, its thrust
-        /// was not read, or it is burning and cannot be carried forward that far.
+        /// it cannot be placed: it is not orbiting above the atmosphere, its orbit
+        /// cannot be solved, its thrust was not read, or it is burning and cannot be carried forward that far.
         /// </summary>
         /// <param name="groundRadius">The radius of the body it orbits, in metres, where a craft that falls to it is left, and which limits a burning craft's radius as <see cref="PositionUncertainty.AboveGround"/> says. Zero where it was not read, which limits nothing.</param>
         public static PredictedPlace? PlaceAt(CraftState known, double ut, double groundRadius = 0.0)
         {
             var capability = known.Capability;
             if (!known.Exists || known.Orbit is not OrbitElements orbit || known.Surface != null
-                || capability == null || capability.Thrusting == null)
+                || capability == null || capability.Thrusting == null || !Solvable(known, orbit))
             {
                 return null;
             }
@@ -120,13 +120,17 @@ namespace Sitrep.Host.Comms
         /// </summary>
         internal static double? CoastAboveGround(CraftState known, OrbitElements orbit, double sinceUt, double elapsed, double groundRadius, double deltaV, double? acceleration)
         {
-            if (!(groundRadius > 0.0))
+            if (!(groundRadius > 0.0) || !Solvable(known, orbit))
             {
                 return null;
             }
             var reckoned = Coasted(known, orbit, sinceUt, elapsed, groundRadius, out var impactAfter);
             return AboveGround(known, orbit, sinceUt, reckoned, impactAfter, groundRadius, 1.0, deltaV, acceleration, elapsed);
         }
+
+        /// <summary>Whether <paramref name="orbit"/> is a conic the craft can be placed on. A fall read as parabolic, or as a hyperbola with a positive semi-major axis, is neither.</summary>
+        private static bool Solvable(CraftState known, OrbitElements orbit) =>
+            Kepler.CanPropagate(PropagationTarget.Vessel(known.Id, known.BodyIndex, orbit), known.CapturedUt, known.CapturedUt);
 
         /// <summary>Where a craft coasting on <paramref name="orbit"/> is <paramref name="elapsed"/> seconds after <paramref name="sinceUt"/>, left where it met the ground if it did.</summary>
         private static Vector3d Coasted(CraftState known, OrbitElements orbit, double sinceUt, double elapsed, double groundRadius, out double? impactAfter)
@@ -220,12 +224,13 @@ namespace Sitrep.Host.Comms
         /// What the radius of a craft in the air at <paramref name="ut"/> is made of, as
         /// one line of name=value pairs: the elapsed time, the speed and height it was
         /// read at, each term of its bound and what the bound counts of its parts. Null
-        /// where the craft's parts were not read.
+        /// where the craft's parts were not read or its orbit cannot be solved.
         /// </summary>
         public static string? DescribeBound(CraftState known, double ut)
         {
             if (!known.Exists || known.Orbit is not OrbitElements orbit || known.Capability is not { PartsRead: true } capability
-                || capability.MeasuredAcceleration is not ThrustAcceleration held || capability.AirspeedMs is not double airspeed)
+                || capability.MeasuredAcceleration is not ThrustAcceleration held || capability.AirspeedMs is not double airspeed
+                || !Solvable(known, orbit))
             {
                 return null;
             }
