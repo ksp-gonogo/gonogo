@@ -1073,8 +1073,8 @@ async function flyOnce(
    * or that has pointed the craft since, holds it still through a coast.
    */
   let adrift = startTurn !== undefined;
-  /* Where a craft SAS holds steady has come to point as it coasted, against the horizon, which a burn after the coast is held to. */
-  let steadied: { heading: number; pitch: number } | undefined;
+  /* The attitude SAS holds a craft steady at, which the game takes where SAS takes hold and keeps against its scene, so it is carried on with the body's turn where the scene turns and still elsewhere, through burns and air as through a coast. */
+  let locked: Quat | undefined;
   let t = 0;
   let onPad = (!flying && !roll) || flying?.resting === true;
 
@@ -1498,16 +1498,6 @@ async function flyOnce(
     return scale(normalize(along), want.kind === "prograde" ? 1 : -1);
   };
 
-  /** Where the nose points against the horizon at `p`, in degrees. */
-  const compass = (p: Vec3): { heading: number; pitch: number } => {
-    const { up, east, north } = frameAt(p);
-    const nose = rotate(attitude, forward);
-    return {
-      heading: Math.atan2(dot(nose, east), dot(nose, north)) / DEG,
-      pitch: Math.asin(clamp(dot(nose, up), -1, 1)) / DEG,
-    };
-  };
-
   /** The attitude `dt` seconds on of a craft SAS holds steady at `altitude`: turned with the body where the game's scene turns with it, and otherwise still. */
   const steadyFor = (from: Quat, altitude: number, dt: number): Quat =>
     body.name === input.body.name &&
@@ -1549,7 +1539,7 @@ async function flyOnce(
   const save = () => ({
     ...{
       adrift,
-      steadied,
+      locked,
       t,
       pos,
       vel,
@@ -1627,7 +1617,7 @@ async function flyOnce(
   });
   const restore = (saved: ReturnType<typeof save>) => {
     ({ t, pos, vel, attitude, rate, onPad, command, control, apex } = saved);
-    ({ adrift, steadied } = saved);
+    ({ adrift, locked } = saved);
     ({ arrival, nextAsk, nextSample, nextTrack, body, depth, airKnown } =
       saved);
     ({
@@ -2488,13 +2478,22 @@ async function flyOnce(
     const inAir = air.density > 0 && airSpeed > 0.01;
     const coasting = !inAir && burns.length === 0;
     const steady = (command as ScriptSteered).steady === true;
-    if (!steady) steadied = undefined;
-    const aim: PilotAttitude | undefined =
-      steadied && command.attitude
-        ? { kind: "heading", ...steadied }
-        : command.attitude && alongNavball(command.attitude, navball);
-    const steered =
-      !run.error && controlled && !effects.has("no-steering") ? aim : undefined;
+    const pointed = !run.error && controlled && !effects.has("no-steering");
+    const stated = command.attitude && alongNavball(command.attitude, navball);
+    const held = steady && pointed && !onPad && stated ? stated : undefined;
+    if (!held) locked = undefined;
+    if (held && !locked) {
+      const to = direction(held, pos, airVel);
+      locked = to
+        ? normalizeQuat(
+            multiply(rotationBetween(rotate(attitude, forward), to), attitude),
+          )
+        : attitude;
+    }
+    const aim: PilotAttitude | undefined = locked
+      ? { kind: "direction", direction: rotate(locked, forward) }
+      : stated;
+    const steered = pointed ? aim : undefined;
     const steadyCoast = steered !== undefined && steady && coasting && !onPad;
     const wanted =
       steered && !steadyCoast ? direction(steered, pos, airVel) : undefined;
@@ -2504,7 +2503,7 @@ async function flyOnce(
       if (adrift)
         ({ attitude, rate } = turnFreely(attitude, rate, mass.inertia, dt));
       if (!steadyCoast) return;
-      attitude = steadyFor(attitude, here.altitude, dt);
+      attitude = steadyFor(locked ?? attitude, here.altitude, dt);
       rate = ZERO;
     };
 
@@ -3226,7 +3225,7 @@ async function flyOnce(
       vel = next.vel;
       turnOn(dt);
       t = dt === step ? endAt : t + dt;
-      if (steadyCoast) steadied = compass(pos);
+      if (locked) locked = steadyFor(locked, here.altitude, dt);
       coast.seed.until = t;
       /* The moment the craft meets the air is sampled, and the samples in air run on from it. */
       if (entersAir !== undefined) {
@@ -3465,7 +3464,7 @@ async function flyOnce(
       rate = ZERO;
     }
     if (coasting && !onPad) turnOn(dt);
-    if (steadyCoast) steadied = compass(pos);
+    if (locked) locked = steadyFor(locked, here.altitude, dt);
     /* A craft holding a direction through a coast turns to it as it coasts, as it does in the game, at no more than a turn the plan allows for. */
     if (wanted && coasting && !onPad) {
       attitude = normalizeQuat(
