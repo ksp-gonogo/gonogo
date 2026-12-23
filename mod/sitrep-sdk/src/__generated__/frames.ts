@@ -53,6 +53,10 @@ export const GENERATED_TYPE_FRAMES = {
   "EditorAblator": {
     nodeDirection: { frame: "part-local" },
   },
+  "EditorAirbrake": {
+    deployedNormal: { frame: "part-local" },
+    retractedNormal: { frame: "part-local" },
+  },
   "EditorCraft": {
     centreOfMass: { frame: "vessel-local" },
   },

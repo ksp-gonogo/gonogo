@@ -165,6 +165,11 @@ describe("the editor Topics as the flight model's input", () => {
               perpendicularOnly: true,
               disableBodyLift: false,
               coveringPartId: second.id,
+              airbrake: {
+                retractedNormal: surface.normal,
+                deployedNormal: surface.normal,
+                deployed: true,
+              },
             },
           },
           { ...second, liftingSurface: surface },
@@ -184,6 +189,7 @@ describe("the editor Topics as the flight model's input", () => {
       acrossFlowOnly: true,
       keepsBodyLift: true,
       coveredBy: second.id,
+      airbrake: { deployed: true },
     });
     expect(of(second.id)).not.toHaveProperty("bodyLiftProvider");
     for (const key of [
@@ -192,6 +198,7 @@ describe("the editor Topics as the flight model's input", () => {
       "acrossFlowOnly",
       "keepsBodyLift",
       "coveredBy",
+      "airbrake",
     ])
       expect(of(second.id)?.liftingSurface).not.toHaveProperty(key);
   });

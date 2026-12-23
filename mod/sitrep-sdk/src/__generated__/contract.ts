@@ -5085,6 +5085,28 @@ export interface EditorLiftingSurface
 	* for a surface no attached part switches off.
 	*/
 	coveringPartId?: string | null;
+	/** The flap of an airbrake, or `null` for any other surface. */
+	airbrake?: EditorAirbrake | null;
+}
+/**
+* An airbrake's flap: the normal the air meets on it closed and open.
+*
+* @category Editor
+*/
+export interface EditorAirbrake
+{
+	/**
+	* The normal the game drags the flap by while it is closed, as a unit vector
+	* in the part's frame.
+	*/
+	retractedNormal: Vec3Of<"1">;
+	/**
+	* The normal the game drags the flap by while it is open to the angle set on
+	* the part, as a unit vector in the part's frame.
+	*/
+	deployedNormal: Vec3Of<"1">;
+	/** Whether the flap is open. */
+	deployed: boolean;
 }
 /**
 * A part's wheel: where it meets the ground and what it can brake with.

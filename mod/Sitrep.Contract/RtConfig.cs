@@ -504,6 +504,7 @@ public static class RtConfig
                 typeof(EditorPropellant),
                 typeof(EditorCurveKey),
                 typeof(EditorLiftingSurface),
+                typeof(EditorAirbrake),
                 typeof(EditorReactionWheel),
                 typeof(EditorRcs),
                 typeof(EditorParachute),

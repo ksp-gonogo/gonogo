@@ -1,4 +1,5 @@
 import { chutesOf, resolveAero } from "./aero/resolve";
+import { dragsOnly } from "./aero/stock";
 import { modelsLinked } from "./bounded";
 import { bytesAsDigest } from "./bytesDigest";
 import {
@@ -548,7 +549,13 @@ async function predicted(
 
   const gaps: ModelGap[] = [];
   const stock = aero.id === "stock";
-  if (stock && input.craft.parts.some((p) => p.liftingSurface?.controlRange))
+  if (
+    stock &&
+    input.craft.parts.some((p) => {
+      const surface = p.liftingSurface;
+      return surface?.controlRange ? !dragsOnly(surface) : false;
+    })
+  )
     gaps.push("control-surfaces");
   if (
     input.craft.parts.some((p) => p.parachute || p.canopies?.length) ||

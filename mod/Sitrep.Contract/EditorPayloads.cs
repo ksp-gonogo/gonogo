@@ -901,6 +901,41 @@ public class EditorLiftingSurface
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string? CoveringPartId { get; set; }
+
+    /// <summary>The flap of an airbrake, or <c>null</c> for any other surface.</summary>
+    public EditorAirbrake? Airbrake { get; set; }
+}
+
+/// <summary>An airbrake's flap: the normal the air meets on it closed and open.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorAirbrake
+{
+    /// <summary>
+    /// The normal the game drags the flap by while it is closed, as a unit vector in the part's frame.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 RetractedNormal { get; set; } = new();
+
+    /// <summary>
+    /// The normal the game drags the flap by while it is open to the angle set on
+    /// the part, as a unit vector in the part's frame.
+    /// <internal>
+    /// The game turns the flap's transform by the angle and then turns the normal
+    /// read off it by the angle again, so this is not the drawn flap's normal.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    [SitrepFrame(Frames.PartLocal)]
+    public Vec3 DeployedNormal { get; set; } = new();
+
+    /// <summary>Whether the flap is open.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool Deployed { get; set; }
 }
 
 /// <summary>A part's wheel: where it meets the ground and what it can brake with.</summary>

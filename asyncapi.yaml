@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.24.0
+  version: 52.25.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 104 commands it sends, each with its payload and what it
@@ -19255,6 +19255,48 @@ components:
           items:
             $ref: "#/components/schemas/EditorGroupAction"
           description: Every part action bound to this group, in part order. Never empty.
+    EditorAirbrake:
+      type: object
+      description: "An airbrake's flap: the normal the air meets on it closed and open."
+      required:
+        - retractedNormal
+        - deployedNormal
+        - deployed
+      properties:
+        retractedNormal:
+          type: object
+          description: |-
+            The normal the game drags the flap by while it is closed, as a unit vector
+            in the part's frame.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a10
+              type: number
+              x-sitrep-unit: "1"
+            y: *a10
+            z: *a10
+        deployedNormal:
+          type: object
+          description: |-
+            The normal the game drags the flap by while it is open to the angle set on
+            the part, as a unit vector in the part's frame.
+          required:
+            - x
+            - y
+            - z
+          properties:
+            x: &a11
+              type: number
+              x-sitrep-unit: "1"
+            y: *a11
+            z: *a11
+        deployed:
+          type: boolean
+          x-sitrep-unit: flag
+          description: Whether the flap is open.
     EditorAtmosphere:
       type: object
       description: The air over a launch site, in `EditorLaunch.atmosphere`.
@@ -19508,11 +19550,11 @@ components:
             - y
             - z
           properties:
-            x: &a10
+            x: &a12
               type: number
               x-sitrep-unit: m
-            y: *a10
-            z: *a10
+            y: *a12
+            z: *a12
         dvReady:
           type: boolean
           x-sitrep-unit: flag
@@ -19710,11 +19752,11 @@ components:
             - y
             - z
           properties:
-            x: &a11
+            x: &a13
               type: number
               x-sitrep-unit: m
-            y: *a11
-            z: *a11
+            y: *a13
+            z: *a13
         gimbalAxisX:
           type:
             - object
@@ -19729,11 +19771,11 @@ components:
             - y
             - z
           properties:
-            x: &a12
+            x: &a14
               type: number
               x-sitrep-unit: "1"
-            y: *a12
-            z: *a12
+            y: *a14
+            z: *a14
         gimbalAxisY:
           type:
             - object
@@ -19746,11 +19788,11 @@ components:
             - y
             - z
           properties:
-            x: &a13
+            x: &a15
               type: number
               x-sitrep-unit: "1"
-            y: *a13
-            z: *a13
+            y: *a15
+            z: *a15
         gimbalRangeXPositive:
           type:
             - number
@@ -19816,11 +19858,11 @@ components:
             - y
             - z
           properties:
-            x: &a14
+            x: &a16
               type: number
               x-sitrep-unit: m
-            y: *a14
-            z: *a14
+            y: *a16
+            z: *a16
         thrustDirection:
           type: object
           description: The way the thrust pushes the craft, as a unit vector in the part's frame.
@@ -19829,11 +19871,11 @@ components:
             - y
             - z
           properties:
-            x: &a15
+            x: &a17
               type: number
               x-sitrep-unit: "1"
-            y: *a15
-            z: *a15
+            y: *a17
+            z: *a17
         restThrustPosition:
           type:
             - object
@@ -19847,11 +19889,11 @@ components:
             - y
             - z
           properties:
-            x: &a16
+            x: &a18
               type: number
               x-sitrep-unit: m
-            y: *a16
-            z: *a16
+            y: *a18
+            z: *a18
         restThrustDirection:
           type:
             - object
@@ -19865,11 +19907,11 @@ components:
             - y
             - z
           properties:
-            x: &a17
+            x: &a19
               type: number
               x-sitrep-unit: "1"
-            y: *a17
-            z: *a17
+            y: *a19
+            z: *a19
         atmCurve:
           type: array
           items:
@@ -20013,11 +20055,11 @@ components:
             - y
             - z
           properties:
-            x: &a18
+            x: &a20
               type: number
               x-sitrep-unit: "1"
-            y: *a18
-            z: *a18
+            y: *a20
+            z: *a20
         useInternalDragModel:
           type: boolean
           x-sitrep-unit: flag
@@ -20090,6 +20132,11 @@ components:
             The `Id` of the part attached over the surface, which switches off its lift
             and drag until the two separate. `null` when nothing is attached there, and
             for a surface no attached part switches off.
+        airbrake:
+          description: The flap of an airbrake, or `null` for any other surface.
+          anyOf:
+            - $ref: "#/components/schemas/EditorAirbrake"
+            - type: "null"
     EditorPanelSunRay:
       type: object
       description: |-
@@ -20113,11 +20160,11 @@ components:
             - y
             - z
           properties:
-            x: &a19
+            x: &a21
               type: number
               x-sitrep-unit: m
-            y: *a19
-            z: *a19
+            y: *a21
+            z: *a21
         offset:
           type: number
           x-sitrep-unit: m
@@ -20137,11 +20184,11 @@ components:
             - y
             - z
           properties:
-            x: &a20
+            x: &a22
               type: number
               x-sitrep-unit: m
-            y: *a20
-            z: *a20
+            y: *a22
+            z: *a22
         pivotAxis:
           type:
             - object
@@ -20154,11 +20201,11 @@ components:
             - y
             - z
           properties:
-            x: &a21
+            x: &a23
               type: number
               x-sitrep-unit: "1"
-            y: *a21
-            z: *a21
+            y: *a23
+            z: *a23
     EditorParachute:
       type: object
       description: A part's parachute.
@@ -20301,11 +20348,11 @@ components:
             - y
             - z
           properties:
-            x: &a22
+            x: &a24
               type: number
               x-sitrep-unit: m
-            y: *a22
-            z: *a22
+            y: *a24
+            z: *a24
         inertia:
           type:
             - array
@@ -20329,11 +20376,11 @@ components:
             - y
             - z
           properties:
-            x: &a23
+            x: &a25
               type: number
               x-sitrep-unit: m
-            y: *a23
-            z: *a23
+            y: *a25
+            z: *a25
         centreOfLiftOffset:
           type: object
           description: |-
@@ -20344,11 +20391,11 @@ components:
             - y
             - z
           properties:
-            x: &a24
+            x: &a26
               type: number
               x-sitrep-unit: m
-            y: *a24
-            z: *a24
+            y: *a26
+            z: *a26
         dragCube:
           description: |-
             The part's drag cube as the game weights it for the part as it stands.
@@ -20827,11 +20874,11 @@ components:
             - y
             - z
           properties:
-            x: &a25
+            x: &a27
               type: number
               x-sitrep-unit: "1"
-            y: *a25
-            z: *a25
+            y: *a27
+            z: *a27
         sunCurve:
           type: array
           items:
@@ -20878,11 +20925,11 @@ components:
             - y
             - z
           properties:
-            x: &a26
+            x: &a28
               type: number
               x-sitrep-unit: "1"
-            y: *a26
-            z: *a26
+            y: *a28
+            z: *a28
     EditorWheel:
       type: object
       description: "A part's wheel: where it meets the ground and what it can brake with."
@@ -20903,11 +20950,11 @@ components:
             - y
             - z
           properties:
-            x: &a27
+            x: &a29
               type: number
               x-sitrep-unit: m
-            y: *a27
-            z: *a27
+            y: *a29
+            z: *a29
         brakeTorque:
           type:
             - number
@@ -21494,11 +21541,11 @@ components:
             - y
             - z
           properties:
-            x: &a28
+            x: &a30
               type: number
               x-sitrep-unit: m
-            y: *a28
-            z: *a28
+            y: *a30
+            z: *a30
         axis:
           type: object
           description: |-
@@ -21509,11 +21556,11 @@ components:
             - y
             - z
           properties:
-            x: &a29
+            x: &a31
               type: number
               x-sitrep-unit: "1"
-            y: *a29
-            z: *a29
+            y: *a31
+            z: *a31
         rings:
           type: array
           items:
@@ -25684,11 +25731,11 @@ components:
             - y
             - z
           properties:
-            x: &a30
+            x: &a32
               type: number
               x-sitrep-unit: m
-            y: *a30
-            z: *a30
+            y: *a32
+            z: *a32
         center:
           type:
             - object
@@ -25702,11 +25749,11 @@ components:
             - y
             - z
           properties:
-            x: &a31
+            x: &a33
               type: number
               x-sitrep-unit: m
-            y: *a31
-            z: *a31
+            y: *a33
+            z: *a33
     PartModuleState:
       type: object
       description: |-
@@ -25904,11 +25951,11 @@ components:
             - y
             - z
           properties:
-            x: &a32
+            x: &a34
               type: number
               x-sitrep-unit: m
-            y: *a32
-            z: *a32
+            y: *a34
+            z: *a34
         max:
           type: object
           description: |-
@@ -25919,11 +25966,11 @@ components:
             - y
             - z
           properties:
-            x: &a33
+            x: &a35
               type: number
               x-sitrep-unit: m
-            y: *a33
-            z: *a33
+            y: *a35
+            z: *a35
         positions:
           type: string
           x-sitrep-unit: n/a
@@ -32838,11 +32885,11 @@ components:
             - y
             - z
           properties:
-            x: &a34
+            x: &a36
               type: number
               x-sitrep-unit: m
-            y: *a34
-            z: *a34
+            y: *a36
+            z: *a36
         velocity:
           type: object
           description: |-
@@ -32853,11 +32900,11 @@ components:
             - y
             - z
           properties:
-            x: &a35
+            x: &a37
               type: number
               x-sitrep-unit: m/s
-            y: *a35
-            z: *a35
+            y: *a37
+            z: *a37
         frameRotating:
           type: boolean
           x-sitrep-unit: flag
@@ -32931,11 +32978,11 @@ components:
             - y
             - z
           properties:
-            x: &a36
+            x: &a38
               type: number
               x-sitrep-unit: m
-            y: *a36
-            z: *a36
+            y: *a38
+            z: *a38
         up:
           type:
             - object
@@ -32948,11 +32995,11 @@ components:
             - y
             - z
           properties:
-            x: &a37
+            x: &a39
               type: number
               x-sitrep-unit: "1"
-            y: *a37
-            z: *a37
+            y: *a39
+            z: *a39
         forward:
           type:
             - object
@@ -32967,11 +33014,11 @@ components:
             - y
             - z
           properties:
-            x: &a38
+            x: &a40
               type: number
               x-sitrep-unit: "1"
-            y: *a38
-            z: *a38
+            y: *a40
+            z: *a40
         bounds:
           description: The part's bounding box, in the part's own frame. Always present.
           allOf:
@@ -33511,11 +33558,11 @@ components:
             - y
             - z
           properties:
-            x: &a39
+            x: &a41
               type: number
               x-sitrep-unit: m
-            y: *a39
-            z: *a39
+            y: *a41
+            z: *a41
         relativeVelocity:
           type:
             - object
@@ -33529,11 +33576,11 @@ components:
             - y
             - z
           properties:
-            x: &a40
+            x: &a42
               type: number
               x-sitrep-unit: m/s
-            y: *a40
-            z: *a40
+            y: *a42
+            z: *a42
         orbitRelativePosition:
           type:
             - object
@@ -33550,11 +33597,11 @@ components:
             - y
             - z
           properties:
-            x: &a41
+            x: &a43
               type: number
               x-sitrep-unit: m
-            y: *a41
-            z: *a41
+            y: *a43
+            z: *a43
         orbitRelativeVelocity:
           type:
             - object
@@ -33570,11 +33617,11 @@ components:
             - y
             - z
           properties:
-            x: &a42
+            x: &a44
               type: number
               x-sitrep-unit: m/s
-            y: *a42
-            z: *a42
+            y: *a44
+            z: *a44
         sceneTurn:
           type:
             - number

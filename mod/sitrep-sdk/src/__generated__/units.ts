@@ -909,6 +909,15 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     group: "text",
     mask: "enum",
   },
+  "EditorAirbrake": {
+    deployed: "flag",
+    "deployedNormal.x": "1",
+    "deployedNormal.y": "1",
+    "deployedNormal.z": "1",
+    "retractedNormal.x": "1",
+    "retractedNormal.y": "1",
+    "retractedNormal.z": "1",
+  },
   "EditorAtmosphere": {
     adiabaticIndex: "1",
     altitude: "m",
@@ -3833,6 +3842,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "EditorLaunch": {
     atmosphere: "EditorAtmosphere",
+  },
+  "EditorLiftingSurface": {
+    airbrake: "EditorAirbrake",
   },
   "EditorParachute": {
     deployed: "EditorDragCube",

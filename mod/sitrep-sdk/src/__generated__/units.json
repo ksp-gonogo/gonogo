@@ -869,6 +869,15 @@
       "group": "text",
       "mask": "enum"
     },
+    "EditorAirbrake": {
+      "deployed": "flag",
+      "deployedNormal.x": "1",
+      "deployedNormal.y": "1",
+      "deployedNormal.z": "1",
+      "retractedNormal.x": "1",
+      "retractedNormal.y": "1",
+      "retractedNormal.z": "1"
+    },
     "EditorAtmosphere": {
       "adiabaticIndex": "1",
       "altitude": "m",
@@ -3759,6 +3768,9 @@
     },
     "EditorLaunch": {
       "atmosphere": "EditorAtmosphere"
+    },
+    "EditorLiftingSurface": {
+      "airbrake": "EditorAirbrake"
     },
     "EditorParachute": {
       "deployed": "EditorDragCube",

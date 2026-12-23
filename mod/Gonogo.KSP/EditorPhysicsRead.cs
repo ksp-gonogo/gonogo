@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using ModuleWheels;
 using UnityEngine;
 
@@ -902,6 +903,40 @@ namespace Gonogo.KSP
                 ["perpendicularOnly"] = surface.perpendicularOnly,
                 ["disableBodyLift"] = surface.disableBodyLift,
                 ["coveringPartId"] = surface.nodeEnabled && AttachedAt(part, surface.attachNodeName) is { } covering ? id(covering) : null,
+                ["airbrake"] = surface is ModuleAeroSurface brake ? Airbrake(part, brake, baseTransform) : null,
+            };
+        }
+
+        private static readonly FieldInfo? FlapAtRest = typeof(ModuleControlSurface).GetField("neutral", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        /* The flap's transform is also the one the surface reads its normal from, and the game turns that normal by the deflection once more before dragging by it. Worked from the closed rotation, so it does not depend on where the flap is now. */
+        private static Dictionary<string, object?>? Airbrake(Part part, ModuleAeroSurface brake, Transform flap)
+        {
+            if (!(FlapAtRest?.GetValue(brake) is Quaternion rest) || Quaternion.Dot(rest, rest) < 0.5f)
+            {
+                return null;
+            }
+
+            var open = float.IsNaN(brake.aeroDeployAngle) ? brake.ctrlSurfaceRange : brake.aeroDeployAngle;
+            var limit = 1.5f * brake.ctrlSurfaceRange;
+            open = Mathf.Clamp(brake.brakeDeployInvert ? -open : open, -limit, limit);
+            var parent = flap.parent != null ? flap.parent.rotation : Quaternion.identity;
+            var axis = brake.transformDir == ModuleLiftingSurface.TransformDir.Z ? Vector3.forward
+                : brake.transformDir == ModuleLiftingSurface.TransformDir.Y ? Vector3.up
+                : Vector3.right;
+
+            double[] Normal(float angle)
+            {
+                var turned = parent * Quaternion.AngleAxis(angle, Vector3.right) * rest;
+                var dragged = Quaternion.AngleAxis(angle, turned * Vector3.right) * (turned * axis) * brake.transformSign;
+                return Vec(part.transform.InverseTransformDirection(dragged).normalized);
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["retractedNormal"] = Normal(0f),
+                ["deployedNormal"] = Normal(open),
+                ["deployed"] = brake.deploy,
             };
         }
 

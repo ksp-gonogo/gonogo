@@ -259,6 +259,14 @@ namespace Sitrep.Host
             PerpendicularOnly = SnapshotDict.GetBool(raw, "perpendicularOnly"),
             DisableBodyLift = SnapshotDict.GetBool(raw, "disableBodyLift"),
             CoveringPartId = SnapshotDict.GetString(raw, "coveringPartId"),
+            Airbrake = Row(raw, "airbrake") is { } flap ? ReadAirbrake(flap) : null,
+        };
+
+        private static EditorAirbrake ReadAirbrake(IDictionary<string, object?> raw) => new EditorAirbrake
+        {
+            RetractedNormal = SnapshotDict.GetVec3(raw, "retractedNormal") ?? new Vec3(),
+            DeployedNormal = SnapshotDict.GetVec3(raw, "deployedNormal") ?? new Vec3(),
+            Deployed = SnapshotDict.GetBool(raw, "deployed") ?? false,
         };
 
         private static EditorWheel ReadGroundWheel(IDictionary<string, object?> raw) => new EditorWheel
@@ -569,6 +577,14 @@ namespace Sitrep.Host
             ["perpendicularOnly"] = surface.PerpendicularOnly,
             ["disableBodyLift"] = surface.DisableBodyLift,
             ["coveringPartId"] = surface.CoveringPartId,
+            ["airbrake"] = surface.Airbrake != null ? ToWire(surface.Airbrake) : null,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorAirbrake flap) => new Dictionary<string, object?>
+        {
+            ["retractedNormal"] = VesselPartsViewProvider.ToWire(flap.RetractedNormal),
+            ["deployedNormal"] = VesselPartsViewProvider.ToWire(flap.DeployedNormal),
+            ["deployed"] = flap.Deployed,
         };
 
         private static Dictionary<string, object?> ToWire(EditorPowerFlow flow) => new Dictionary<string, object?>

@@ -758,6 +758,15 @@ export function craftParts(
             ...(wing.perpendicularOnly ? { acrossFlowOnly: true } : {}),
             ...(wing.disableBodyLift === false ? { keepsBodyLift: true } : {}),
             ...(wing.coveringPartId ? { coveredBy: wing.coveringPartId } : {}),
+            ...(wing.airbrake
+              ? {
+                  airbrake: {
+                    retractedNormal: vec(wing.airbrake.retractedNormal),
+                    deployedNormal: vec(wing.airbrake.deployedNormal),
+                    deployed: wing.airbrake.deployed,
+                  },
+                }
+              : {}),
           }
         : undefined,
       reactionWheel: wheel

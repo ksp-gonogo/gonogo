@@ -166,6 +166,17 @@ export interface PartLiftingSurface {
   keepsBodyLift?: boolean;
   /** The id of the part attached over the surface. It neither lifts nor drags while that part is on the craft. */
   coveredBy?: string;
+  /** An airbrake's flap. Absent for any other surface. */
+  airbrake?: PartAirbrake;
+}
+
+export interface PartAirbrake {
+  /** The normal the air meets while the flap is closed, as a unit vector in the part's frame. */
+  retractedNormal: Vec3;
+  /** The normal the air meets while the flap is open, as a unit vector in the part's frame. */
+  deployedNormal: Vec3;
+  /** True while the flap is open. */
+  deployed: boolean;
 }
 
 /** A wheel on the craft, with the place it meets the ground. */

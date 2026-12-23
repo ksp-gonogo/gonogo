@@ -84,6 +84,12 @@ namespace Sitrep.Host.Tests
                 ["perpendicularOnly"] = true,
                 ["disableBodyLift"] = false,
                 ["coveringPartId"] = "12",
+                ["airbrake"] = new Dictionary<string, object?>
+                {
+                    ["retractedNormal"] = new double[] { 0, 0, 1 },
+                    ["deployedNormal"] = new double[] { 0, 1, 0 },
+                    ["deployed"] = true,
+                },
             },
             ["bodyLiftProviderPartId"] = "12",
             ["wheel"] = new Dictionary<string, object?>
@@ -260,6 +266,7 @@ namespace Sitrep.Host.Tests
             AssertKeys(typeof(EditorPropellant), Dict(Assert.Single((List<object?>)engine["propellants"]!)));
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["ispCurve"]!)));
             AssertKeys(typeof(EditorLiftingSurface), Dict(part["liftingSurface"]));
+            AssertKeys(typeof(EditorAirbrake), Dict(Dict(part["liftingSurface"])["airbrake"]));
             AssertKeys(typeof(EditorReactionWheel), Dict(part["reactionWheel"]));
             var rcs = Dict(Assert.Single((List<object?>)part["rcs"]!));
             AssertKeys(typeof(EditorRcs), rcs);

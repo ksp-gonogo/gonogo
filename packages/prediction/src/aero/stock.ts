@@ -260,6 +260,16 @@ function openSurface(
     : surface;
 }
 
+/** The normal the air meets the surface on, which for an airbrake turns with its flap. */
+function surfaceNormal({ normal, airbrake }: PartLiftingSurface): Vec3 {
+  if (!airbrake) return normal;
+  return airbrake.deployed ? airbrake.deployedNormal : airbrake.retractedNormal;
+}
+
+/** True for an airbrake's surface, which the game gives drag and no lift. */
+export const dragsOnly = (surface: PartLiftingSurface): boolean =>
+  surface.curve === "SpeedBrake";
+
 /** The normal of the surface that lifts in place of the part's body lift, or `undefined` when none can. */
 function providerNormal(part: CraftPart, byId: PartsById): Vec3 | undefined {
   const provider =
@@ -285,7 +295,7 @@ function prepare(
     liftPoint: at(part.centreOfLiftOffset),
     pressurePoint: at(part.centreOfPressureOffset),
     normal: part.liftingSurface
-      ? rotate(part.rotation, part.liftingSurface.normal)
+      ? rotate(part.rotation, surfaceNormal(part.liftingSurface))
       : undefined,
     wing: openSurface(part, byId),
     provider: providerNormal(part, byId),
@@ -463,13 +473,14 @@ class StockConfiguration implements AeroConfiguration {
          * it the way that gives the craft a nose-up moment.
          */
         const moving = wing.controlArea ?? 0;
+        const lifting = !dragsOnly(wing);
         const pitching =
           flow.pitchControl !== undefined &&
           flow.pitchAxis !== undefined &&
           moving > 0 &&
           !wing.ignorePitch &&
           (wing.controlRange ?? 0) > 0;
-        let lift = liftAt(liftDot);
+        let lift = lifting ? liftAt(liftDot) : 0;
         if (pitching) {
           const lever = dot(
             cross(sub(liftPoint, flow.centreOfMass), scale(normal, -1)),
