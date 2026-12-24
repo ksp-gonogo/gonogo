@@ -1027,6 +1027,7 @@ describe("MissionBanner signal delay", () => {
         await waitFor(() => {
           expect(delayValue()?.innerHTML).toContain(atLoaded);
         });
+        await settleFrames();
       });
     });
   });
