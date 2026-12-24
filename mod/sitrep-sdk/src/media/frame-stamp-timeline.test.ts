@@ -45,6 +45,32 @@ describe("FrameStampTimeline", () => {
     expect(timeline.utFor(6000)?.ut).toBeCloseTo(100.1, 9);
   });
 
+  it("carries footage that repeats each instant forward at the rate its instants move on", () => {
+    const timeline = new FrameStampTimeline();
+    for (let i = 0; i <= 8; i += 1) {
+      timeline.record(stamp(i * 6000, 100 + Math.floor(i / 4) * 0.25));
+    }
+
+    // The newest stamp is the first at its instant, 0.25 s after the one before it
+    expect(timeline.utFor(12 * 6000)?.ut).toBeCloseTo(100.75, 9);
+  });
+
+  it("does not carry footage forward once its instant has stopped moving on", () => {
+    const timeline = new FrameStampTimeline();
+    timeline.record(stamp(0, 100));
+    for (let i = 1; i <= 10; i += 1) timeline.record(stamp(i * 3000, 100.05));
+
+    expect(timeline.utFor(12 * 3000)?.ut).toBe(100.05);
+  });
+
+  it("never dates a frame far enough ahead for its own stamp to read as a restart", () => {
+    const timeline = new FrameStampTimeline();
+    timeline.record(stamp(0, 100));
+    timeline.record(stamp(3000, 100.2));
+
+    expect(timeline.utFor(3000 + 44000)?.ut).toBeLessThan(101.2);
+  });
+
   it("holds a frame at the newest stamp when it has no rate to go on", () => {
     const timeline = new FrameStampTimeline();
     timeline.record(stamp(0, 100));

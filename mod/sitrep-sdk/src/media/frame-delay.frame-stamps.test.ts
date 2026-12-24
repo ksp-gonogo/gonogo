@@ -262,3 +262,159 @@ describe("a source whose UT steps back with no epoch change and no flush", () =>
     expect(written.slice(firstNew).length).toBeGreaterThan(FPS);
   });
 });
+
+const RECORD_FPS = 14;
+const RECORD_STEP_SECONDS = 0.26;
+
+/** Recorded footage: each instant repeats for 3 or 4 frames, then jumps on. */
+const recordUt = (wall: number) =>
+  5000 + Math.floor(wall / RECORD_STEP_SECONDS) * RECORD_STEP_SECONDS;
+
+/**
+ * Feeds `frames` frames to a pipeline that releases none of them, with the
+ * stamps delivered in batches every `lateMs`, and returns how many frames a
+ * flush dropped and how far each frame was dated from its true UT.
+ */
+async function datedWithLateStamps(opts: {
+  fps: number;
+  seconds: number;
+  lateMs: number;
+  utAt(wall: number): number;
+}): Promise<{ flushDropped: number; errors: number[] }> {
+  let deliver = (_: FrameStamp) => {};
+  const bound = bindFrameStamps(
+    {
+      subscribe(l) {
+        deliver = l;
+        return () => {};
+      },
+    },
+    () => pipeline.flush(),
+  );
+  const errors: number[] = [];
+  let wake: ((frame: TestFrame) => void) | null = null;
+  const pipeline = runFrameDelayPipeline<TestFrame>({
+    view: {
+      confirmedEdgeUt: () => Number.NEGATIVE_INFINITY,
+      onFrame: () => () => {},
+    },
+    source: {
+      read: () =>
+        new Promise((resolve) => {
+          wake = (value) => resolve({ done: false, value });
+        }),
+      cancel: () => Promise.resolve(),
+    },
+    sink: { write: () => Promise.resolve(), close: () => Promise.resolve() },
+    captureUt: (frame) => {
+      const ut = bound.captureUt(frame);
+      if (Number.isFinite(ut)) {
+        errors.push(ut - opts.utAt(frame.id / opts.fps));
+      }
+      return ut;
+    },
+  });
+
+  const rtpOf = (id: number) => Math.round((id * 90000) / opts.fps);
+  let held: FrameStamp[] = [];
+  let heldSince = 0;
+  for (let id = 0; id < opts.seconds * opts.fps; id += 1) {
+    const wall = id / opts.fps;
+    held.push({ rtpTimestamp: rtpOf(id), ut: opts.utAt(wall), epoch: 1 });
+    /* The first second arrives on time, so there is a rate to carry on from. */
+    if (wall < 1 || (wall - heldSince) * 1000 >= opts.lateMs) {
+      for (const stamp of held) deliver(stamp);
+      held = [];
+      heldSince = wall;
+    }
+    const send = wake as ((frame: TestFrame) => void) | null;
+    send?.({ id, metadata: () => ({ rtpTimestamp: rtpOf(id) }), close() {} });
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  }
+  const { flushDropped } = pipeline.stats();
+  pipeline.dispose();
+  return { flushDropped, errors };
+}
+
+const furthest = (errors: number[]) => Math.max(...errors.map(Math.abs));
+
+describe("frames that arrive before their stamps", () => {
+  it.each([
+    200, 400, 600,
+  ])("never takes recorded footage for a restarted camera with stamps %i ms late", async (lateMs) => {
+    const { flushDropped } = await datedWithLateStamps({
+      fps: RECORD_FPS,
+      seconds: 30,
+      lateMs,
+      utAt: recordUt,
+    });
+
+    expect(flushDropped).toBe(0);
+  });
+
+  it("dates recorded footage within two of its own steps", async () => {
+    const { errors } = await datedWithLateStamps({
+      fps: RECORD_FPS,
+      seconds: 30,
+      lateMs: 400,
+      utAt: recordUt,
+    });
+
+    expect(furthest(errors)).toBeLessThan(2 * RECORD_STEP_SECONDS);
+  });
+
+  it("dates live footage exactly", async () => {
+    const { errors, flushDropped } = await datedWithLateStamps({
+      fps: FPS,
+      seconds: 10,
+      lateMs: 400,
+      utAt: slowGame,
+    });
+
+    expect(furthest(errors)).toBeLessThan(1e-6);
+    expect(flushDropped).toBe(0);
+  });
+
+  it("keeps a paused game at the instant it was paused", async () => {
+    const pausedAt = 3;
+    const { errors, flushDropped } = await datedWithLateStamps({
+      fps: FPS,
+      seconds: 10,
+      lateMs: 0,
+      utAt: (wall) => slowGame(Math.min(wall, pausedAt)),
+    });
+
+    expect(furthest(errors)).toBe(0);
+    expect(flushDropped).toBe(0);
+  });
+
+  it.each([
+    200, 400, 600,
+  ])("follows a warp change up and down without a flush with stamps %i ms late", async (lateMs) => {
+    const up = 3;
+    const down = 6;
+    const { errors, flushDropped } = await datedWithLateStamps({
+      fps: FPS,
+      seconds: 10,
+      lateMs,
+      utAt: (wall) =>
+        1000 + wall + 3 * (Math.min(Math.max(wall, up), down) - up),
+    });
+
+    expect(flushDropped).toBe(0);
+    expect(furthest(errors.slice(-FPS))).toBeLessThan(
+      lateMs > 500 ? 0.7 : 1e-6,
+    );
+  });
+
+  it("still flushes when the game steps back", async () => {
+    const { flushDropped } = await datedWithLateStamps({
+      fps: RECORD_FPS,
+      seconds: 10,
+      lateMs: 200,
+      utAt: (wall) => (wall < 5 ? recordUt(wall) : recordUt(wall) - 120),
+    });
+
+    expect(flushDropped).toBeGreaterThan(0);
+  });
+});

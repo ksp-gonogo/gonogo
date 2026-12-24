@@ -31,7 +31,7 @@ export interface FrameStampFeed {
 
 /**
  * How a frame's UT was worked out: `exact` from its own stamp, `interpolated`
- * from the stamps either side of it, `extrapolated` from the rate of the two
+ * from the stamps either side of it, `extrapolated` from the rate of the
  * newest stamps when the frame is newer than every stamp so far, `held` at the
  * newest stamp when there is no rate to go on.
  *
@@ -61,6 +61,16 @@ export interface FrameStampLookup {
 /** Furthest, in RTP ticks, a frame is dated past the newest stamp: 0.5 s. */
 const MAX_EXTRAPOLATION_TICKS = 45000;
 
+/**
+ * Furthest, in seconds of UT, a frame is dated past the newest stamp. Below
+ * {@link UT_BACKSTEP_SECONDS}, so that the stamp a frame was dated ahead of
+ * never reads as a restarted source when it arrives.
+ */
+const MAX_UT_AHEAD_SECONDS = 0.9;
+
+/** How many times longer than the last instant the newest one may be repeated before the footage counts as stopped. */
+const STOPPED_AFTER_REPEATS = 2;
+
 /** Stamps kept: about 8 s of 60 fps video, far past any jitter buffer. */
 const HISTORY = 512;
 
@@ -82,8 +92,10 @@ const RTP_HALF = 2 ** 31;
  * The capture stamps of one camera's recent frames, answering "what UT was the
  * frame with this RTP timestamp rendered at". A frame whose own stamp was
  * dropped is dated from the stamps either side of it; one newer than every
- * stamp so far is carried forward at the rate of the two newest, for at most
- * half a second, then held. A stamp carrying
+ * stamp so far is carried forward for at most half a second, then held, and
+ * never dated as much as a second of UT past the newest stamp. The rate it is
+ * carried at is that of the two newest stamps, or, for footage that repeats
+ * each instant over several frames, the rate its instants move on at. A stamp carrying
  * a new epoch discards every earlier one, since their UTs belong to a timeline
  * that no longer exists. So does one that can only come from a restarted
  * source: its UT well behind the newest with no RTP gap to explain it, or its
@@ -170,13 +182,43 @@ export class FrameStampTimeline {
     rtp: number,
     epoch: number,
   ): FrameStampLookup {
-    const before = this.entries[prevIndex - 1];
     const ticks = rtp - prev.rtp;
-    if (!before || ticks > MAX_EXTRAPOLATION_TICKS) {
+    if (prevIndex === 0 || ticks > MAX_EXTRAPOLATION_TICKS) {
       return { ut: prev.ut, epoch, source: "held" };
     }
-    const rate = (prev.ut - before.ut) / (prev.rtp - before.rtp);
-    return { ut: prev.ut + ticks * rate, epoch, source: "extrapolated" };
+    return {
+      ut: prev.ut + this.utAhead(prevIndex, rtp),
+      epoch,
+      source: "extrapolated",
+    };
+  }
+
+  /*
+   * Recorded footage repeats one instant over several frames and then jumps to
+   * the next, so its two newest stamps give a rate of nothing or of several
+   * times real speed. The rate is read between the first frames of the two
+   * newest instants instead. In live footage no instant repeats, those are the
+   * two newest stamps, and a warp change is followed from the next stamp.
+   */
+  private utAhead(newestIndex: number, rtp: number): number {
+    const start = this.instantStart(newestIndex);
+    const newest = this.entries[start];
+    const before = this.entries[this.instantStart(start - 1)];
+    const last = this.entries[newestIndex];
+    if (!newest || !before || !last) return 0;
+    const span = newest.rtp - before.rtp;
+    if (last.rtp - newest.rtp > STOPPED_AFTER_REPEATS * span) return 0;
+    const rate = (newest.ut - before.ut) / span;
+    return Math.min((rtp - newest.rtp) * rate, MAX_UT_AHEAD_SECONDS);
+  }
+
+  /** Index of the first of the run of stamps that share the UT of the one at `index`. */
+  private instantStart(index: number): number {
+    let at = index;
+    while (at > 0 && this.entries[at - 1]?.ut === this.entries[index]?.ut) {
+      at -= 1;
+    }
+    return at;
   }
 
   /** Discards every stamp and the epoch. */
