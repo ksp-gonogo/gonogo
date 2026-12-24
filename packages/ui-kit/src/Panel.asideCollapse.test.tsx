@@ -90,6 +90,28 @@ const TOO_NARROW = [200, 200] as const;
 const ROOMY = [800, 200] as const;
 
 describe("Panel header aside expand box", () => {
+  it("holds room for two dots beside a title with short forms, so its form does not follow the badge count", async () => {
+    withHeaderMeasurements(...TOO_NARROW);
+    const widthOfSummary = async (compact: string | undefined) => {
+      const view = render(
+        <Panel
+          panelTitle="COMMNET"
+          compactTitle={compact}
+          panelAside={<span>LAYER</span>}
+        >
+          body
+        </Panel>,
+      );
+      await waitFor(() => expect(expandBox().open).toBe(false));
+      const width = getComputedStyle(summary()).minWidth;
+      view.unmount();
+      return width;
+    };
+
+    expect(await widthOfSummary("COMM")).toContain("22px");
+    expect(await widthOfSummary(undefined)).not.toContain("22px");
+  });
+
   it("routes the full aside (badges AND controls) into the <details> box", () => {
     render(
       <Panel

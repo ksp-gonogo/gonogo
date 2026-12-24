@@ -274,7 +274,10 @@ const PanelHeader__Aside = styled.div`
  * is a measured fit from `useHeaderAsideFit`, not a width breakpoint, so a
  * short title keeps its aside on a narrow panel.
  */
-const PanelAsideExpand = styled.details<{ $collapsed?: boolean }>`
+const PanelAsideExpand = styled.details<{
+  $collapsed?: boolean;
+  $holdDotRoom?: boolean;
+}>`
   position: relative;
   margin: 0;
   display: flex;
@@ -332,11 +335,26 @@ const PanelAsideExpand = styled.details<{ $collapsed?: boolean }>`
     min-width: 0;
   }
 
+  /*
+   * A title with short forms picks one by the room beside the summary, so a
+   * summary that grew with its second dot would change the title as badges come
+   * and go. The width is two 8px dots, the 6px chevron and their three gaps.
+   */
+  ${({ $collapsed, $holdDotRoom }) =>
+    $collapsed &&
+    $holdDotRoom &&
+    css`
+      & > summary {
+        min-width: calc(22px + 3 * var(--gap-panel-aside));
+      }
+    `}
+
   ${({ $collapsed }) =>
     $collapsed &&
     css`
       & > summary {
         display: inline-flex;
+        justify-content: flex-end;
       }
       /* Hidden rather than display: none, so useHeaderAsideFit's clone measurement sees it as it sees the inline state. */
       &:not([open]):not([data-hovering]) > [data-panel-aside-full] {
@@ -584,6 +602,7 @@ export function PanelHeader({
             data-panel-aside-expand=""
             data-hovering={collapsed && hovering ? "" : undefined}
             $collapsed={collapsed}
+            $holdDotRoom={compactTitle !== undefined}
             open={collapsed ? openWhileCollapsed : true}
             onToggle={(e) => {
               // The forced-open inline state is not an operator choice.
