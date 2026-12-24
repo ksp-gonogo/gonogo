@@ -2147,13 +2147,15 @@ describe("MissionBanner in Planning, in flight", () => {
 });
 
 describe("MissionBanner in a replay, in flight", () => {
-  /* Fails while the figure is taken from the replay's view clock, which runs on no delay, so the field is left out as a zero. */
-  it.fails("shows the delay the recording holds beside a link it recorded as up", async () => {
+  async function replay(linkConnected: boolean) {
     const fixture = setupDelayedStream();
     render(
       <fixture.Provider>
         <TelemetryOverlayProvider
-          overlay={{ ...planningOverlay(4, undefined, true), mode: "replay" }}
+          overlay={{
+            ...planningOverlay(4, undefined, linkConnected),
+            mode: "replay",
+          }}
         >
           <MissionBanner />
         </TelemetryOverlayProvider>
@@ -2165,8 +2167,17 @@ describe("MissionBanner in a replay, in flight", () => {
       name: "Command centre vantage: KSC (home)",
     });
     await settleFrames();
+  }
+
+  it("shows the delay the recording holds beside a link it recorded as up", async () => {
+    await replay(true);
     expect(screen.getByText("Delay")).toBeInTheDocument();
     expect(delayValue()?.textContent).toMatch(/\b4\s*s$/);
+  });
+
+  it("says disconnected for a link the recording holds as down", async () => {
+    await replay(false);
+    expect(delayValue()?.textContent).toContain("disconnected");
   });
 });
 

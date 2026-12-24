@@ -192,9 +192,10 @@ function OwnCraftAwareSignalDelay({ wrap }: { wrap: Wrap | undefined }) {
 
 /**
  * A command-centre screen's own delay, keyed on the centre the picker shows.
- * Whatever number it prints is the view clock's, which reads the same row, so
- * the header can never quote a signal delay the clock is not running on; the
- * list decides only whether that signal delay is this centre's own or home's.
+ * Outside a mode that states its own delay, whatever number it prints is the
+ * view clock's, which reads the same row, so the header can never quote a
+ * signal delay the clock is not running on; the list decides only whether that
+ * signal delay is this centre's own or home's.
  */
 function CentreSignalDelayValue({
   ownCraftVantage,
@@ -217,6 +218,16 @@ function CentreSignalDelayValue({
    */
   const delay = useTelemetry("comms.delay");
   const anotherCraftsDelay = delay.state === "pending";
+  /*
+   * A mode that answers the delay states its own, and its clock need not run on
+   * it: a replay's runs on none, so the figure there is the recording's.
+   */
+  const mode = useTelemetryOverlay();
+  const statedByMode = mode !== undefined && overlayCovers(mode, "comms.delay");
+  const modeSeconds =
+    statedByMode && (delay.state === "observed" || delay.state === "held")
+      ? (readOneWaySeconds(delay.value) ?? undefined)
+      : undefined;
   /* A delay that says there is no path has no figure, whatever the clock still runs on. */
   const noPathHome =
     (delay.state === "observed" || delay.state === "held") &&
@@ -226,14 +237,21 @@ function CentreSignalDelayValue({
     centreId,
     isOwnCraft: ownCraftVantage,
     isHome: centreId !== undefined && centreId === homeId,
-    homeSeconds: anotherCraftsDelay || noPathHome ? undefined : owltSeconds,
+    homeSeconds:
+      anotherCraftsDelay || noPathHome
+        ? undefined
+        : statedByMode
+          ? modeSeconds
+          : owltSeconds,
     centreDelays: anotherCraftsDelay ? undefined : centreDelays,
     linkConnected:
       anotherCraftsDelay && linkConnected === true ? "awaiting" : linkConnected,
     delayReported: delay.state === "observed",
   });
   const state = useHeldUntilCraftNamed(
-    derived.kind === "delay" ? { ...derived, seconds: owltSeconds } : derived,
+    derived.kind === "delay" && !statedByMode
+      ? { ...derived, seconds: owltSeconds }
+      : derived,
     centreId,
   );
   return <SignalDelayValue state={state} wrap={wrap} />;
