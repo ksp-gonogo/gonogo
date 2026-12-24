@@ -186,6 +186,7 @@ import { makeMeta, StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import { type ReactNode, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SignalDelayReadout } from "../components/SignalDelayReadout";
 import { HostJobs } from "../hosting/HostJobs";
 import { PeerClientProvider } from "../peer/PeerClientContext";
 import { PeerClientService } from "../peer/PeerClientService";
@@ -264,9 +265,11 @@ function VantageProbe({ testId }: { testId: string }) {
 function HostApp({
   client,
   peerHost,
+  children,
 }: {
   client: TelemetryClient;
   peerHost: PeerHostService;
+  children?: ReactNode;
 }) {
   return (
     <TelemetryProvider client={client}>
@@ -274,6 +277,7 @@ function HostApp({
       <SitrepPeerRelay peerHost={peerHost} />
       <Probe testId="host-orbit" topic="vessel.orbit" />
       <Probe testId="host-identity" topic="vessel.identity" />
+      {children}
     </TelemetryProvider>
   );
 }
@@ -288,10 +292,12 @@ function HostApp({
 function StationApp({
   clientSvc,
   extraTopic,
+  children,
 }: {
   clientSvc: PeerClientService;
   /** A topic only this station reads, for the station-only-demand tests below. */
   extraTopic?: string;
+  children?: ReactNode;
 }) {
   const [telemetryClient] = useState(
     () => new TelemetryClient(new PeerTransport(clientSvc)),
@@ -303,6 +309,7 @@ function StationApp({
       <Probe testId="station-identity" topic="vessel.identity" />
       <VantageProbe testId="station-vantage" />
       {extraTopic ? <Probe testId="station-extra" topic={extraTopic} /> : null}
+      {children}
     </TelemetryProvider>
   );
 }
@@ -535,6 +542,68 @@ describe("station Sitrep-stream forwarding: two-screen proof", () => {
     expect(stationText).toBe(hostText);
     expect(stationText).toContain("confirmed");
     expect(stationText).toContain("100000");
+  });
+
+  it("a station shows a known signal delay before the craft's first link report, as the main screen does", async () => {
+    const hostTransport = new StubTransport();
+    const peerHost = new PeerHostService();
+    hostServices.push(peerHost);
+    render(
+      <HostApp client={new TelemetryClient(hostTransport)} peerHost={peerHost}>
+        <div data-testid="host-delay">
+          <SignalDelayReadout />
+        </div>
+      </HostApp>,
+    );
+    await peerHost.start();
+    await waitForHostPeerId(peerHost);
+    const clientSvc = new PeerClientService();
+    stationServices.push(clientSvc);
+    render(
+      <StationApp clientSvc={clientSvc}>
+        <div data-testid="station-delay">
+          <SignalDelayReadout />
+        </div>
+      </StationApp>,
+    );
+    approveStation();
+    act(() => clientSvc.connect(peerHost.shareCode));
+    await waitFor(() => expect(clientSvc.getConnStatus()).toBe("connected"));
+    const read = (who: string) => screen.getByTestId(who).textContent;
+    expect(read("host-delay")).toMatch(/awaiting/i);
+    expect(read("station-delay")).toMatch(/awaiting/i);
+
+    await emitUntilArrived(
+      () => {
+        hostTransport.emit(
+          "commandCentre.roster",
+          [
+            {
+              id: "ground:ksc",
+              displayName: "KSC",
+              kind: "GroundStation",
+              active: true,
+              isHome: true,
+            },
+          ],
+          { vantage: "ground:ksc", validAt: 2_000, deliveredAt: 2_000 },
+        );
+        hostTransport.emit(
+          "comms.delay",
+          { oneWaySeconds: 60 },
+          { vantage: "ground:ksc", validAt: 2_000, deliveredAt: 2_000 },
+        );
+      },
+      () => expect(read("station-delay")).toMatch(/1\s*min/),
+      8000,
+    );
+    await waitFor(() => expect(read("station-delay")).toBe(read("host-delay")));
+    expect(read("station-delay")).not.toMatch(/awaiting|disconnected/i);
+    // The clock both show by stands the whole delay behind from that first figure.
+    expect(liveStores.size).toBe(2);
+    for (const store of liveStores) {
+      expect(store.clock.confirmedEdgeUt()).toBeLessThanOrEqual(2_000 - 59);
+    }
   });
 
   it("a station that joins during a blackout reads the same delayed game time as the main screen", async () => {

@@ -494,13 +494,14 @@ function setupDelayedStream() {
     flyAt: async (seconds: number, vantage = KSC, ut = 0) => {
       emit("commandCentre.roster", MULTI_ROSTER, vantage, ut);
       emit("spaceCenter.scene", { scene: "Flight" }, vantage, ut);
+      // Found before the figure is sent, because a figure of zero takes the field away.
+      await screen.findByText("Delay");
       emit(
         "comms.delay",
         { oneWaySeconds: seconds, source: CommsDelaySource.SignalDelay },
         vantage,
         ut,
       );
-      await screen.findByText("Delay");
       linkAt(true, ut, seconds, vantage);
     },
   };
@@ -602,7 +603,7 @@ describe("MissionBanner signal delay", () => {
     await expectNoA11yViolations(container);
   });
 
-  it("says it is awaiting the first signal until the link's first report arrives, never a dash or a zero", async () => {
+  it("shows a delay already known while the link's first report is still awaited, and awaits a signal only before that", async () => {
     const atDelay = unitMarkup(187.4);
     const fixture = setupDelayedStream();
     render(
@@ -612,21 +613,25 @@ describe("MissionBanner signal delay", () => {
     );
     fixture.emit("commandCentre.roster", MULTI_ROSTER, KSC);
     fixture.emit("spaceCenter.scene", { scene: "Flight" }, KSC);
-    fixture.emit(
-      "comms.delay",
-      { oneWaySeconds: 187.4, source: CommsDelaySource.SignalDelay },
-      KSC,
-    );
     await screen.findByText("Delay");
 
     expect(delayValue()?.textContent).toContain("Awaiting first signal");
     expect(delayValue()?.textContent).not.toContain(NULL_DISPLAY);
     expect(delayValue()?.innerHTML).not.toContain(unitMarkup(0));
 
-    fixture.linkAt(true, 0, 187.4, KSC);
+    fixture.emit(
+      "comms.delay",
+      { oneWaySeconds: 187.4, source: CommsDelaySource.SignalDelay },
+      KSC,
+    );
     await waitFor(() => {
       expect(delayValue()?.innerHTML).toContain(atDelay);
     });
+    expect(delayValue()?.textContent).not.toMatch(/awaiting|disconnected/i);
+
+    fixture.linkAt(true, 0, 187.4, KSC);
+    await settleFrames();
+    expect(delayValue()?.innerHTML).toContain(atDelay);
     expect(delayValue()?.textContent).not.toContain("Awaiting");
   });
 
@@ -969,8 +974,9 @@ describe("MissionBanner signal delay", () => {
         });
       });
 
-      it("awaits the signal again once a quickload has ended, until the loaded game's first readings", async () => {
+      it("awaits the signal again once a quickload has ended, until the loaded game's own delay", async () => {
         const { fixture, atFerry } = await flyFerry();
+        const atLoaded = unitMarkup(60);
         await startLoad(fixture);
         act(() => {
           for (const topic of ["comms.link", "comms.delay"]) {
@@ -988,6 +994,39 @@ describe("MissionBanner signal delay", () => {
           expect(delayValue()?.textContent).toContain("Awaiting first signal");
         });
         expect(delayValue()?.innerHTML).not.toContain(atFerry);
+
+        // The loaded game's own figure is sent with its first moments, a delay before the craft is heard.
+        act(() => {
+          const first: [string, unknown][] = [
+            ["commandCentre.roster", MULTI_ROSTER],
+            ["spaceCenter.scene", { scene: "Flight" }],
+            ["ksp.activeVessel", { vesselId: "ferry", name: "Ferry" }],
+            [
+              "comms.delay",
+              {
+                oneWaySeconds: 60,
+                source: CommsDelaySource.SignalDelay,
+                meta: { source: "vessel:ferry" },
+              },
+            ],
+          ];
+          for (const [topic, payload] of first) {
+            fixture.transport.emitRaw({
+              type: "stream-data",
+              topic,
+              payload,
+              meta: makeMeta({
+                vantage: KSC,
+                validAt: 701,
+                deliveredAt: 701,
+                timelineEpoch: 1,
+              }),
+            });
+          }
+        });
+        await waitFor(() => {
+          expect(delayValue()?.innerHTML).toContain(atLoaded);
+        });
       });
     });
   });
@@ -1702,12 +1741,12 @@ describe("MissionBanner delay at zero", () => {
     );
     fixture.emit("commandCentre.roster", MULTI_ROSTER, KSC);
     fixture.emit("spaceCenter.scene", { scene: "Flight" }, KSC);
+    await screen.findByText("Delay");
     fixture.emit(
       "comms.delay",
       { oneWaySeconds, source: CommsDelaySource.None },
       KSC,
     );
-    await screen.findByText("Delay");
     fixture.linkAt(connected, 0, oneWaySeconds, KSC);
     return fixture;
   }

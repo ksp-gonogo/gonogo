@@ -20,7 +20,7 @@ import { LandingStatusComponent } from "./index";
  * What `undefined` means to LandingStatus, across its nine topics:
  *
  * - `vessel.flight` absent means "not descending", suppressing the body behind an empty state
- * - `comms.delay` absent means "no link", while a present but empty record means zero delay
+ * - `comms.delay` absent means nothing is known of the link, so no badge claims it is down, while a present but empty record means zero delay
  * - `vessel.surface` absent falls back to the root-part datum and says so, identically for a tombstone and a never-arrived channel
  * - `dv.summary` absent withholds the affordability verdict rather than answering "insufficient"
  *
@@ -127,15 +127,15 @@ describe("LandingStatus: what undefined means today", () => {
     });
   }
 
-  /** With nothing arrived the panel has nothing to present and says so; its header still says the link is unknown. */
-  it("gives the panel over to the empty state, with a NO LINK badge, when nothing has arrived", async () => {
+  /** With nothing arrived the panel has nothing to present and says so, and claims nothing about the link. */
+  it("gives the panel over to the empty state, with no badge about the link, when nothing has arrived", async () => {
     const { container } = renderWidget();
     await flushResizeObservers();
 
     // The body: `solveSuicideBurn` returns "not-descending" for an undefined height, so `deriveBoard` suppresses every readout and the panel is inactive.
     expect(visibleText(container)).toContain("No landing in progress");
-    // The header keeps talking: `classifyRegime` refuses to call an unknown link live.
-    expect(screen.getByText("NO LINK")).toBeInTheDocument();
+    expect(screen.queryByText("NO LINK")).toBeNull();
+    expect(screen.queryByText("LIVE")).toBeNull();
     // Nothing of the descent stands beside the reason: no burn hero, no round trip, no body caption.
     expect(visibleText(container)).not.toContain("BURN TIMING");
     expect(screen.queryByText(/^RT /)).toBeNull();
@@ -154,7 +154,7 @@ describe("LandingStatus: what undefined means today", () => {
       });
     });
     const hero = await screen.findByRole("status");
-    expect(screen.getByText("NO LINK")).toBeInTheDocument();
+    expect(screen.queryByText("NO LINK")).toBeNull();
     expect(hero).toHaveTextContent("BURN TIMING NEEDS A LINK");
     expect(hero).toHaveTextContent(NULL_DISPLAY);
     // Both the ignition countdown and the burn-GO clock assert a link state nothing has established.
@@ -162,10 +162,36 @@ describe("LandingStatus: what undefined means today", () => {
     expect(hero).not.toHaveTextContent("BURN GO IN");
   });
 
-  it("drops the NO LINK badge the moment comms.delay arrives saying there is no delay, and shows no badge for a live link", async () => {
-    // The two states differ only by whether the record exists: the same numbers, different words.
+  it("says NO LINK where the link is reported down, or the centre has no route, with no delay sent", async () => {
     renderWidget();
-    expect(screen.getByText("NO LINK")).toBeInTheDocument();
+    act(() => {
+      stream.emit("commandCentre.activeVesselDelay", {
+        centres: [],
+        noRoute: true,
+      });
+    });
+    expect(await screen.findByText("NO LINK")).toBeInTheDocument();
+
+    act(() => {
+      stream.emit("commandCentre.activeVesselDelay", {
+        centres: [],
+        noRoute: false,
+      });
+    });
+    await waitFor(() => expect(screen.queryByText("NO LINK")).toBeNull());
+
+    act(() => {
+      stream.emit("comms.link", { connected: false });
+    });
+    expect(await screen.findByText("NO LINK")).toBeInTheDocument();
+  });
+
+  it("drops the NO LINK badge the moment comms.delay arrives saying there is no delay, and shows no badge for a live link", async () => {
+    renderWidget();
+    act(() => {
+      stream.emit("comms.delay", { source: 0, oneWaySeconds: null });
+    });
+    expect(await screen.findByText("NO LINK")).toBeInTheDocument();
 
     act(() => {
       stream.emit("comms.delay", { source: 0, oneWaySeconds: 0 });
@@ -177,7 +203,7 @@ describe("LandingStatus: what undefined means today", () => {
 
   /**
    * `oneWaySeconds: null` is the documented no-path signal and must never be coerced to 0, which `classifyRegime` would read as `live`.
-   * Each case emits a good delay first and waits for the pill to leave "NO LINK" before emitting the absence, since "NO LINK" is also the pre-emit state.
+   * Each case emits a good delay first and waits for the pill to leave "NO LINK" before emitting the absence, so the pill seen is the absence's own.
    */
   it("reads an explicit oneWaySeconds:null as NO LINK, never as a zero-delay link", async () => {
     renderWidget();
@@ -251,7 +277,10 @@ describe("LandingStatus: what undefined means today", () => {
   it("still reads a CommsDelaySource.None record as a live zero-delay link, which has no badge", async () => {
     // Source None with value 0 is a LAN loop with genuinely no delay, so it stays live.
     renderWidget();
-    expect(screen.getByText("NO LINK")).toBeInTheDocument();
+    act(() => {
+      stream.emit("comms.delay", { source: 0, oneWaySeconds: null });
+    });
+    expect(await screen.findByText("NO LINK")).toBeInTheDocument();
 
     act(() => {
       stream.emit("comms.delay", { source: 0, oneWaySeconds: 0 });

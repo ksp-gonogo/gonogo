@@ -2,7 +2,9 @@
 export default {
   optionalChannels: [
     "career.mode",
+    "commandCentre.activeVesselDelay",
     "comms.delay",
+    "comms.link",
     "crash.hasRecent",
     "crash.lastCrash",
     "dv.stages",

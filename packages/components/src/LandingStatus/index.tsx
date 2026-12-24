@@ -200,6 +200,7 @@ function LiveLandingStatus({
     contactLoss,
     board,
     clocks,
+    linkUnheard,
     live,
     mayInstruct,
     bodyName,
@@ -398,9 +399,9 @@ function LiveLandingStatus({
     <Panel
       panelTitle="LANDING"
       // The link regime is the widget's state, so it sits in the header with the other state badges rather than in the body, where its width would move the rows.
-      // A live link is the ordinary state and says nothing; only a staged, autonomous or missing one does.
+      // A live link is the ordinary state and says nothing; only a staged, autonomous or missing one does. A link nothing has been heard of yet is not a missing one.
       panelBadges={
-        clocks.regime === "live"
+        clocks.regime === "live" || (clocks.regime === "no-path" && linkUnheard)
           ? []
           : [
               {

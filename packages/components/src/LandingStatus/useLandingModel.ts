@@ -2,6 +2,7 @@ import {
   type LandingSolution,
   type SuicideBurnInputs,
   solveSuicideBurn,
+  useAwaitingFirstSignal,
   useCrashEnding,
   useTelemetry,
 } from "@ksp-gonogo/core";
@@ -89,6 +90,8 @@ export interface LandingModel {
   affordableFromObserved: boolean;
   board: LandingBoard;
   clocks: DelayClocks;
+  /** Neither a delay nor a link report has arrived for the craft, so a missing path is not yet known to be one. */
+  linkUnheard: boolean;
   live: boolean;
   /** No input the burn solve rests on is held. */
   mayInstruct: boolean;
@@ -216,6 +219,8 @@ export function useLandingModel(): LandingModel {
   const commsDelayReading = useTelemetry("comms.delay");
   // `oneWaySeconds` is carriable, so the model's projection is overlaid rather than taken whole.
   const commsDelay = describeReckonable(commsDelayReading);
+  const linkAwaited = useAwaitingFirstSignal();
+  const linkUnheard = linkAwaited && commsDelayReading.state !== "observed";
 
   const isDated = (r: { state: ReadingState }): boolean => r.state === "held";
   /**
@@ -537,6 +542,7 @@ export function useLandingModel(): LandingModel {
     affordableFromObserved,
     board,
     clocks,
+    linkUnheard,
     live,
     mayInstruct,
     solveCurrency,

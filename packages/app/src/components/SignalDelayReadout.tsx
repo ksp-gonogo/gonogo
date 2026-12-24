@@ -58,7 +58,10 @@ type LinkConnected = boolean | "awaiting" | undefined;
  * A link reported down wins over every number, because the number held through
  * a blackout is right for the clock and would be a falsehood in a readout. A
  * link not yet reported is awaited, which is neither up nor down and gets no
- * number, only the time its first report is expected in when that is known.
+ * number, only the time its first report is expected in when that is known. A
+ * delay already sent for the craft is the exception: `delayReported` says one
+ * has been, and it needs no word from the craft, so the figure is shown while the
+ * link's own report is still on its way.
  *
  * A craft is no distance from itself, so a centre that is the craft reads zero
  * whatever the link home says.
@@ -70,6 +73,7 @@ function deriveSignalDelay({
   homeSeconds,
   centreDelays,
   linkConnected,
+  delayReported,
 }: {
   centreId: string | undefined;
   isOwnCraft: boolean;
@@ -77,16 +81,15 @@ function deriveSignalDelay({
   homeSeconds: number | undefined;
   centreDelays: ReadonlyMap<string, number> | undefined;
   linkConnected: LinkConnected;
+  delayReported: boolean;
 }): SignalDelayState {
   if (isOwnCraft) return { kind: "delay", seconds: 0 };
   if (linkConnected === false) return { kind: "disconnected" };
   if (linkConnected === "awaiting") {
-    return {
-      kind: "awaiting",
-      seconds: isHome
-        ? homeSeconds
-        : (centreDelays?.get(centreId ?? "") ?? undefined),
-    };
+    const seconds = isHome ? homeSeconds : centreDelays?.get(centreId ?? "");
+    return delayReported && seconds !== undefined
+      ? { kind: "delay", seconds }
+      : { kind: "awaiting", seconds };
   }
   if (linkConnected === undefined) {
     return { kind: "unknown", spoken: LINK_UNKNOWN };
@@ -200,7 +203,8 @@ function CentreSignalDelayValue({
    * craft's own arrives, and the store reads that figure as not the active
    * craft's. The header quotes no figure meanwhile, only that it is awaited.
    */
-  const anotherCraftsDelay = useTelemetry("comms.delay").state === "pending";
+  const delay = useTelemetry("comms.delay");
+  const anotherCraftsDelay = delay.state === "pending";
 
   const derived = deriveSignalDelay({
     centreId,
@@ -210,6 +214,7 @@ function CentreSignalDelayValue({
     centreDelays: anotherCraftsDelay ? undefined : centreDelays,
     linkConnected:
       anotherCraftsDelay && linkConnected === true ? "awaiting" : linkConnected,
+    delayReported: delay.state === "observed",
   });
   const state = useHeldUntilCraftNamed(
     derived.kind === "delay" ? { ...derived, seconds: owltSeconds } : derived,
@@ -289,6 +294,7 @@ function PilotSignalDelay({ wrap }: { wrap: Wrap | undefined }) {
   const linkConnected = useLinkConnected();
   const routeHome = useRouteHome();
   const centreDelays = useCentreDelays();
+  const delayReported = useTelemetry("comms.delay").state === "observed";
   const homeSeconds =
     readOneWaySeconds(useLatestValue<unknown>("comms.delay")) ?? undefined;
 
@@ -305,6 +311,7 @@ function PilotSignalDelay({ wrap }: { wrap: Wrap | undefined }) {
           homeSeconds,
           centreDelays,
           linkConnected: routeHome === false ? false : linkConnected,
+          delayReported,
         });
   return <SignalDelayValue state={state} wrap={wrap} />;
 }
