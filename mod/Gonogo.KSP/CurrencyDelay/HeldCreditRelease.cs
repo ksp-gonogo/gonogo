@@ -97,9 +97,7 @@ namespace Gonogo.KSP.CurrencyDelay
              * after a craft goes silent, home still holds word of contact sent
              * before it. Only word sent at or after the charge carries it.
              */
-            return home.Verdict == HomeVerdictState.Lost
-                || home.Contact == CentreContactState.Gone
-                || (home.Contact == CentreContactState.InContact && home.LastContactUt >= heldSinceUt);
+            return home.HasWordSince(heldSinceUt);
         }
 
         /// <summary>The number of home's Lost declaration a change landing now lands on, or 0 when it lands on anything else.</summary>

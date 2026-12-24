@@ -842,6 +842,8 @@ namespace Sitrep.Host.IntegrationTests
         private readonly ScriptedContactGame _game;
         private readonly ChannelEngine _engine;
         private readonly ContactPlanSource _source;
+
+        public ContactPlanSource Source => _source;
         private readonly DeliveryInputs _inputs = new DeliveryInputs();
         private int _throttled;
         private readonly ConcurrentDictionary<(string Centre, string VesselId), CraftState> _heard =

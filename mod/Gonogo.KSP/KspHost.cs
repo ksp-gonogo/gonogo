@@ -603,7 +603,7 @@ namespace Gonogo.KSP
                 // flying. BuildScienceArchive itself returns null when
                 // ResearchAndDevelopment.Instance is null (Sandbox has no
                 // archive to walk).
-                TryBuildGroup(values, "scienceArchive", () => BuildScienceArchive());
+                TryBuildGroup(values, "scienceArchive", () => HomeNewsFeed.ScienceArchive(BuildScienceArchive(), ut));
 
                 // Breaking Ground's deployed bases are every surface base in the
                 // save, wherever they are and whatever is flying, so like the
@@ -659,7 +659,7 @@ namespace Gonogo.KSP
                 try
                 {
                     using var missionsTiming = SampleTiming.Part("missions");
-                    var missions = MissionCapture.Build();
+                    var missions = HomeNewsFeed.Mission(MissionCapture.Build(), ut);
                     if (missions != null)
                     {
                         values["missions"] = missions;
@@ -770,9 +770,27 @@ namespace Gonogo.KSP
                 // a null or failure in one never drops the others or launchSites.
                 // The saved-ships disk walk is throttled to the keyframe cadence
                 // inside its builder; the rest are in-memory reads.
+                // The crew roster is read while signal delay is on whether or not
+                // anyone is looking: a change has to be seen as it happens to be
+                // held back for the news of it, and the crew count below is
+                // corrected from it.
+                List<object?>? crew = null;
+                if (Samples(SnapshotGroups.SpaceCenter) || HomeNewsFeed.Delayed)
+                {
+                    try
+                    {
+                        using var crewTiming = SampleTiming.Part("spaceCenter.crewRoster");
+                        crew = HomeNewsFeed.CrewRoster(BuildCrewRoster(ut), ut);
+                    }
+                    catch (Exception ex)
+                    {
+                        GonogoLog.WarnLimited("spaceCenter.crewRoster build failed, omitting", ex);
+                    }
+                }
+
                 if (Samples(SnapshotGroups.SpaceCenter))
                 {
-                    AttachSpaceCenterGroup(values, "crewRoster", () => BuildCrewRoster(ut));
+                    AttachSpaceCenterGroup(values, "crewRoster", () => crew);
                     AttachSpaceCenterGroup(values, "astronautComplex", () => BuildAstronautComplex(ut));
                     AttachSpaceCenterGroup(values, "savedShips", () => BuildSavedShips(ut, _savedShipsWanted?.Invoke() ?? true, _launchHandlers?.Invoke()));
                     AttachSpaceCenterGroup(values, "partsAvailable", () => BuildPartsAvailable());
@@ -6072,7 +6090,7 @@ namespace Gonogo.KSP
             }
 
             var gameVariables = GameVariables.Instance;
-            var activeCrew = roster.GetActiveCrewCount();
+            var activeCrew = HomeNewsFeed.ActiveCrew(roster.GetActiveCrewCount());
             // A science game hires for nothing and has no price to quote, so the
             // figure is absent there rather than zero.
             double? nextHireCost = gameVariables != null && Funding.Instance != null

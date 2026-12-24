@@ -25,5 +25,15 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The number of home's latest Lost declaration for the craft: see <see cref="HomeVerdict.LostSeq"/>.</summary>
         public int LostSeq { get; }
+
+        /// <summary>
+        /// Whether home has had word of the craft from <paramref name="craftUt"/>
+        /// or later, or is finished waiting for it because the craft is gone or
+        /// declared Lost.
+        /// </summary>
+        public bool HasWordSince(double craftUt) =>
+            Verdict == HomeVerdictState.Lost
+            || Contact == CentreContactState.Gone
+            || (Contact == CentreContactState.InContact && LastContactUt >= craftUt);
     }
 }
