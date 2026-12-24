@@ -26,10 +26,24 @@ namespace Sitrep.Host.IntegrationTests
     /// </summary>
     internal static class WsTestHarness
     {
+        /// <summary>
+        /// Subscribes and returns the server's reply. Any other message read
+        /// while waiting for it is handed to the next reads, in order: a
+        /// Topic's current value can arrive before the reply, and one that does
+        /// not change is never sent again.
+        /// </summary>
         public static async Task<EventMsg> SubscribeAsync(TestClient client, string topic, TimeSpan timeout)
         {
             await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
-            return await ReceiveTypedAsync<EventMsg>(client, timeout);
+            var readBeforeTheReply = new System.Collections.Generic.List<string>();
+            try
+            {
+                return await ReceiveTypedAsync<EventMsg>(client, timeout, readBeforeTheReply);
+            }
+            finally
+            {
+                client.HandBack(readBeforeTheReply);
+            }
         }
 
         public static async Task<StreamData> ReceiveStreamDataAsync(TestClient client, TimeSpan timeout)
@@ -147,7 +161,9 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        public static async Task<T> ReceiveTypedAsync<T>(TestClient client, TimeSpan timeout) where T : class
+        /// <summary>The next message of type <typeparamref name="T"/>. Every other message read first goes into <paramref name="passedOver"/>, or is dropped when that is null.</summary>
+        public static async Task<T> ReceiveTypedAsync<T>(
+            TestClient client, TimeSpan timeout, System.Collections.Generic.List<string>? passedOver = null) where T : class
         {
             var deadline = DateTime.UtcNow + timeout;
             while (true)
@@ -157,11 +173,12 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     throw new TimeoutException($"No {typeof(T).Name} arrived within {timeout}.");
                 }
-                var parsed = EnvelopeCodec.ParseServerMessage(await client.ReceiveAsync(remaining));
-                if (parsed is T typed)
+                var raw = await client.ReceiveAsync(remaining);
+                if (EnvelopeCodec.ParseServerMessage(raw) is T typed)
                 {
                     return typed;
                 }
+                passedOver?.Add(raw);
             }
         }
 
@@ -420,7 +437,27 @@ namespace Sitrep.Host.IntegrationTests
 
             public async Task<string> ReceiveAsync(TimeSpan timeout)
             {
+                lock (_handedBack)
+                {
+                    if (_handedBack.Count > 0)
+                    {
+                        var first = _handedBack[0];
+                        _handedBack.RemoveAt(0);
+                        return first;
+                    }
+                }
                 return await ReadWithinAsync(_incoming.Reader, timeout);
+            }
+
+            private readonly System.Collections.Generic.List<string> _handedBack = new System.Collections.Generic.List<string>();
+
+            /// <summary>Makes messages already read the next ones to be read, in the order given.</summary>
+            internal void HandBack(System.Collections.Generic.IReadOnlyCollection<string> messages)
+            {
+                lock (_handedBack)
+                {
+                    _handedBack.InsertRange(0, messages);
+                }
             }
 
             /// <summary>
@@ -476,9 +513,7 @@ namespace Sitrep.Host.IntegrationTests
 
             public async Task AssertNoMessageArrivesAsync(TimeSpan window)
             {
-                using var cts = new CancellationTokenSource(window);
-                await Xunit.Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-                    await _incoming.Reader.ReadAsync(cts.Token));
+                await Xunit.Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReceiveAsync(window));
             }
 
             public ValueTask DisposeAsync()
