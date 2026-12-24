@@ -56,6 +56,7 @@ export const HEATING = {
   skinSkinConductionFactor: 0.003,
   skinInternalConductionFactor: 0.005,
   thermalConvergenceFactor: 0.63,
+  shieldedConductionFactor: 0.01,
   solarInsolationAtHome: 0.15,
 } as const;
 
@@ -575,17 +576,206 @@ export interface HeatingStep {
   overheated: CraftPart[];
 }
 
+interface ThermalBody {
+  part: CraftPart;
+  area: readonly number[];
+  cubeArea: readonly number[];
+  along: CubeAlong;
+  shielded: boolean;
+  heat: PartHeat;
+  conductivity: number;
+  radiativeArea: number;
+  skinMass: number;
+  thermalMass: number;
+}
+
+interface Join {
+  to: ThermalBody;
+  contactArea: number;
+}
+
+/*
+ * For a heat link between two parts the area is the other part's side that faces a stack node, or 0.01 where no node
+ * joins the two. The game gives a surface-mounted part its own side that faces the mount instead,
+ * and a `CraftPart` does not say which side that is.
+ */
+function contactArea(a: ThermalBody, b: ThermalBody): number {
+  const facing = (from: ThermalBody, to: ThermalBody): number => {
+    const node = from.part.stackAttachments.find(
+      (s) => s.partId === to.part.id,
+    );
+    if (!node) return 0;
+    const towards = rotate(
+      conjugate(to.part.rotation),
+      rotate(from.part.rotation, scale(node.direction, -1)),
+    );
+    return FACES.reduce(
+      (sum, face, i) => sum + to.cubeArea[i] * clamp01(dot(towards, face)),
+      0,
+    );
+  };
+  return Math.max(facing(b, a) || facing(a, b), 0.01);
+}
+
+/* The pairs `FlightIntegrator` links: each part with its parent, and a fuel line with the part it feeds. */
+function joinsBetween(
+  bodies: ReadonlyMap<string, ThermalBody>,
+): Map<ThermalBody, Join[]> {
+  const joins = new Map<ThermalBody, Join[]>();
+  const add = (from: ThermalBody, to: ThermalBody, contact: number) => {
+    const list = joins.get(from);
+    if (list) list.push({ to, contactArea: contact });
+    else joins.set(from, [{ to, contactArea: contact }]);
+  };
+  for (const body of bodies.values())
+    for (const id of [body.part.parentId, body.part.fuelLineTargetId]) {
+      const other = id ? bodies.get(id) : undefined;
+      if (!other) continue;
+      const contact = contactArea(body, other);
+      add(body, other, contact);
+      add(other, body, contact);
+    }
+  return joins;
+}
+
+/** How much of the flux a part takes it keeps, given how far the whole rise would carry it past the mean of it and its neighbours. */
+function levelledShare(over: number, rise: number): number {
+  if (over > rise) return 0;
+  if (over > 0 && rise > 0) return (rise - over) / rise;
+  return 1;
+}
+
+/*
+ * One part's intake from the parts hotter than it, held so the part does not pass the mean of
+ * them all and none of them falls below it. `into` collects each body's energy rate.
+ */
+function level(
+  into: Map<string, number>,
+  dest: { id: string; temperature: number; mass: number },
+  sources: ReadonlyArray<{
+    id: string;
+    temperature: number;
+    mass: number;
+    flux: number;
+  }>,
+): void {
+  let energy = dest.mass * dest.temperature;
+  let mass = dest.mass;
+  let taken = 0;
+  for (const s of sources) {
+    energy += s.mass * s.temperature;
+    mass += s.mass;
+    taken += s.flux;
+  }
+  if (taken === 0) return;
+  const mean = energy / mass;
+  const rise = taken / dest.mass;
+  const over = dest.temperature + rise - mean;
+  const share = levelledShare(over, rise);
+  let gained = taken * share;
+  for (const s of sources) {
+    let given = -s.flux * share;
+    const fall = given / s.mass;
+    const under = s.temperature + fall - mean;
+    if (under < 0 && fall < 0) {
+      const spare = under * s.mass;
+      const back = given < spare ? spare : given;
+      gained += back;
+      given -= back;
+    }
+    into.set(s.id, (into.get(s.id) ?? 0) + given);
+  }
+  if (gained > 0) into.set(dest.id, (into.get(dest.id) ?? 0) + gained);
+}
+
+const unifiedSkin = (heat: PartHeat): number =>
+  heat.exposed
+    ? heat.skin * heat.frac + heat.unexposed * (1 - heat.frac)
+    : heat.skin;
+
+/* `FlightIntegrator.UpdateConduction`, between parts: the insides, then the skins of parts that are alike in being shielded or not. */
+function conductBetween(
+  bodies: ReadonlyMap<string, ThermalBody>,
+): Map<string, { internal: number; skin: number }> {
+  const h = HEATING;
+  const internal = new Map<string, number>();
+  const skin = new Map<string, number>();
+  for (const [body, joins] of joinsBetween(bodies)) {
+    const id = body.part.id;
+    const conductionMult = h.conductionFactor * 10 * body.conductivity;
+    level(
+      internal,
+      { id, temperature: body.heat.temperature, mass: body.thermalMass },
+      joins
+        .filter((j) => j.to.heat.temperature > body.heat.temperature)
+        .map((j) => ({
+          id: j.to.part.id,
+          temperature: j.to.heat.temperature,
+          mass: j.to.thermalMass,
+          flux:
+            j.contactArea *
+            conductionMult *
+            j.to.conductivity *
+            (body.shielded === j.to.shielded ? 1 : h.shieldedConductionFactor) *
+            (j.to.heat.temperature - body.heat.temperature),
+        })),
+    );
+    const own = unifiedSkin(body.heat);
+    level(
+      skin,
+      { id, temperature: own, mass: body.skinMass },
+      joins
+        .filter(
+          (j) =>
+            body.shielded === j.to.shielded &&
+            unifiedSkin(j.to.heat) > own &&
+            body.heat.skin <
+              Math.max(
+                j.to.heat.skin,
+                j.to.heat.exposed ? j.to.heat.unexposed : j.to.heat.skin,
+              ),
+        )
+        .map((j) => ({
+          id: j.to.part.id,
+          temperature: unifiedSkin(j.to.heat),
+          mass: j.to.skinMass,
+          flux:
+            conductionMult *
+            0.5 *
+            j.to.conductivity *
+            (body.part.thermal?.skinSkinConductionMult ?? 1) *
+            (j.to.part.thermal?.skinSkinConductionMult ?? 1) *
+            h.skinSkinConductionFactor *
+            Math.sqrt(j.contactArea) *
+            200 *
+            (unifiedSkin(j.to.heat) - own),
+        })),
+    );
+  }
+  return new Map(
+    [...bodies.keys()].map((id) => [
+      id,
+      { internal: internal.get(id) ?? 0, skin: skin.get(id) ?? 0 },
+    ]),
+  );
+}
+
 /**
  * Each part's internal and skin temperature through a flight, as KSP 1.12's
  * FlightIntegrator works them out at one integration pass per step:
  * convection behind the shocks the parts ahead make, radiation in from the
  * star and the body and out to the background, conduction between each
- * part's skin and its insides, and each heat shield's ablator. A part with
+ * part's skin and its insides and between joined parts, and each heat
+ * shield's ablator. A part with
  * no thermal figures or no drag cube has no temperature.
  */
 export class HeatingModel {
   private readonly heat = new Map<string, PartHeat>();
   private last: PredictedThermal | undefined;
+  private shadows: { of: string; by: Map<string, ShockMultipliers> } = {
+    of: "",
+    by: new Map(),
+  };
 
   /** The figures after the last step, or `undefined` before the first or when no part has any. */
   get figures(): PredictedThermal | undefined {
@@ -645,6 +835,7 @@ export class HeatingModel {
     let hottestRatio = -Infinity;
     let shield: { temp: number; flux: number } | undefined;
     const h = HEATING;
+    const bodies = new Map<string, ThermalBody>();
     for (const c of configured) {
       const { part, area } = c;
       const t = part.thermal;
@@ -653,8 +844,6 @@ export class HeatingModel {
       const state = byId.get(part.id) as AeroPartState;
       const cube = cubeOf(state);
       if (!cube) continue;
-      const shielded = isShielded(state);
-      const heat = this.heatOf(part, airTemperature);
 
       const radiativeArea = area.reduce((s, a) => s + a, 0);
       const c0 = h.standardSpecificHeatCapacity * t.thermalMassModifier;
@@ -678,6 +867,37 @@ export class HeatingModel {
         part.dryMass * c0 + resourceMass - skinMass,
         0.1,
       );
+      bodies.set(part.id, {
+        part,
+        area,
+        cubeArea: cube.area,
+        along,
+        shielded: isShielded(state),
+        heat: this.heatOf(part, airTemperature),
+        conductivity: this.conductivity(part, area, cube.area, states),
+        radiativeArea,
+        skinMass,
+        thermalMass,
+      });
+    }
+
+    /* The game conducts between parts from the temperatures the step starts with, before any part is changed. */
+    const joined = conductBetween(bodies);
+
+    for (const body of bodies.values()) {
+      const {
+        part,
+        area,
+        along,
+        shielded,
+        heat,
+        conductivity,
+        radiativeArea,
+        skinMass,
+        thermalMass,
+      } = body;
+      const held = tanks[part.id];
+      const t = part.thermal as NonNullable<CraftPart["thermal"]>;
 
       const multipliers = shock.get(part.id) ?? {
         area: 1,
@@ -706,7 +926,6 @@ export class HeatingModel {
       /* The ablator's heat comes off the exposed skin a step late, as the game adds it as next frame's flux. */
       const ablatorFlux = heat.ablatorFlux;
 
-      const conductivity = this.conductivity(part, area, cube.area, states);
       const conduction = h.conductionFactor * 10 * conductivity * 0.5;
       let skinSkin = 0;
       let unexposedInternal = 0;
@@ -884,6 +1103,13 @@ export class HeatingModel {
         (exposedInternal + unexposedInternal) * k * (dt / thermalMass);
       heat.skin += (-skinSkin - exposedInternal) * skinStep * k;
       heat.unexposed += (skinSkin - unexposedInternal) * unexpStep * k;
+      const between = joined.get(part.id);
+      if (between) {
+        heat.temperature += between.internal * k * (dt / thermalMass);
+        const rise = between.skin * k * (dt / skinMass);
+        heat.skin += rise;
+        heat.unexposed += rise;
+      }
       heat.skin += convection * k * skinStep;
       heat.skin += expFlux * skinStep;
       heat.unexposed += unexpFlux * unexpStep;
@@ -1042,8 +1268,14 @@ export class HeatingModel {
     nVel: Vec3,
     mach: number,
   ): Map<string, ShockMultipliers> {
+    /*
+     * The game checks its Mach convection flag before clearing these and never sets it, so the
+     * last shadows outlast the shock, until a change of parts has it rebuild every part's figures.
+     */
+    const of = parts.map((p) => p.id).join();
+    if (!(mach > 1))
+      return this.shadows.of === of ? this.shadows.by : new Map();
     const out = new Map<string, ShockMultipliers>();
-    if (!(mach > 1)) return out;
     const turn = fromToUp(nVel);
     const projected: Projected[] = [];
     for (const part of parts) {
@@ -1069,6 +1301,7 @@ export class HeatingModel {
         out.set(p.id, set.own);
       } else out.set(p.id, m);
     }
+    this.shadows = { of, by: out };
     return out;
   }
 }

@@ -461,12 +461,44 @@ describe("a recorded re-entry", () => {
     );
   });
 
-  /* Not met yet: the parts behind the shield stay at the air's temperature where the game warms them by about 200 K, and the shield runs up to 29% ahead of the game early in the heat-up. */
-  it.fails("keeps every part's skin within a tenth of the game's through the flight", () => {
+  it("drops the shadows the shock left when the craft loses a part", () => {
+    const model = new HeatingModel();
+    const [pod, chute, shield] = capture.parts;
+    const air = capture.rows[capture.rows.length - 1].moment;
+    const fast = capture.rows[150].moment;
+    const podAfter = (parts: CraftPart[]) => {
+      model.step(states(...parts), {}, air, 1);
+      return model.figures?.parts[pod.id]?.skinTemperature ?? Number.NaN;
+    };
+    model.step(states(pod, chute, shield), {}, fast, 1);
+    const hidden = podAfter([pod, chute, shield]);
+    const before = podAfter([pod, chute, shield]);
+    const shadowed = Math.abs(before - hidden);
+    const bare = Math.abs(podAfter([pod, shield]) - before);
+    expect(bare).toBeGreaterThan(5 * shadowed);
+  });
+
+  it("warms the parts behind the shield through what joins them to it", () => {
+    const model = new HeatingModel();
+    const peaks: Record<string, number> = {};
+    for (const row of capture.rows) {
+      model.step(states(...capture.parts), row.tanks ?? {}, row.moment, row.dt);
+      for (const [id, figures] of Object.entries(model.figures?.parts ?? {}))
+        peaks[id] = Math.max(peaks[id] ?? 0, figures.temperature);
+    }
+    for (const id of Object.keys(peaks)) {
+      const game = Math.max(
+        ...capture.rows.map((r: CaptureRow) => r.parts[id].temperature),
+      );
+      expect(Math.abs(peaks[id] - game) / game).toBeLessThan(0.08);
+    }
+  });
+
+  it("keeps every part's temperatures within a twentieth of the game's through the flight", () => {
     let worst = 0;
     for (const row of flyCapture())
       for (const { game, ours } of Object.values(row))
         worst = Math.max(worst, Math.abs((ours ?? 0) - game) / game);
-    expect(worst).toBeLessThan(0.1);
+    expect(worst).toBeLessThan(0.05);
   });
 });
