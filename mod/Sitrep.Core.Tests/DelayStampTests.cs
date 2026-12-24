@@ -89,5 +89,21 @@ namespace Sitrep.Core.Tests
             Assert.Equal(9.0, samples[0].Stamp!.For("centre"));
             Assert.Null(samples[1].Stamp);
         }
+
+        [Fact]
+        public void ASampleHandedOverLateArrivesAsItIsHandedOverOrAtTheVantagesOwnDelay()
+        {
+            var network = new StubNetwork(delay: 0);
+            network.SetDefaultDelay(4.0);
+            network.SetDelay("centre", "system", 9.0);
+            var stamp = network.StampFor("system");
+
+            Assert.Same(stamp, stamp.NoSoonerThan(4.0));
+
+            var late = stamp.NoSoonerThan(6.0, except: "seat");
+            Assert.Equal(6.0, late.For("KSC"));
+            Assert.Equal(9.0, late.For("centre"));
+            Assert.Equal(double.PositiveInfinity, late.For("seat"));
+        }
     }
 }

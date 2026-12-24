@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Sitrep.Contract;
 
 namespace Sitrep.Host
 {
@@ -32,7 +33,7 @@ namespace Sitrep.Host
             {
                 return false;
             }
-            if (_awaitingFirstMeasuredPath && node == NodeId && vantage != MetaVantage)
+            if (ActivePathUnknown && node == NodeId && vantage != MetaVantage)
             {
                 return false;
             }
@@ -46,7 +47,7 @@ namespace Sitrep.Host
         /// <summary>Whether the node itself, or any centre, has a finite delay to <paramref name="node"/>. A reading on it is held while none has.</summary>
         private bool NodeDelayKnown(string node) =>
             node != UnplacedLensNode
-            && !(_awaitingFirstMeasuredPath && node == NodeId)
+            && !(ActivePathUnknown && node == NodeId)
             && (!IsSubjectNode(node) || _ledger.HasFiniteDelayTo(node, MetaVantage));
 
         private static bool IsSubjectNode(string node) =>
@@ -143,14 +144,116 @@ namespace Sitrep.Host
                 && string.CompareOrdinal(node, FleetNodePrefix.Length, vantage, VesselCentrePrefix.Length, vantage.Length - VesselCentrePrefix.Length) == 0;
         }
 
+        /*
+         * What a craft in contact said while no delay to it was known, by topic
+         * and oldest first, and the craft's own seat that read each topic aboard
+         * meanwhile with the first instant it read. A blackout's recording is
+         * another thing and lives in _recordings: that did not leave the craft
+         * until its link returned, while this left as it was said.
+         * Courier-thread-only.
+         */
+        private readonly Dictionary<string, Recording> _untimed = new Dictionary<string, Recording>(StringComparer.Ordinal);
+        private readonly Dictionary<string, (string Seat, double FromUt)> _untimedReadAboard =
+            new Dictionary<string, (string Seat, double FromUt)>(StringComparer.Ordinal);
+
         /// <summary>
-        /// Courier thread, after the tick's ledger is written: every reading held for
-        /// want of a delay whose subject now has one is released, as a recording is
-        /// when a link returns. A subject whose link is down stays held, and its own
-        /// reacquisition releases it.
+        /// Whether the active craft is there to be heard and no signal delay to it
+        /// is known: a craft just switched to, or one in contact whose path has not
+        /// been measured since the contact began. Not known is not zero, so
+        /// everything the craft says is held and a command to it is refused.
+        /// </summary>
+        private bool ActivePathUnknown => _awaitingFirstMeasuredPath || _unmeasuredInContact;
+
+        /// <summary>
+        /// Courier thread, once per tick after the delay is read and before the
+        /// link is applied: whether the active craft's path still waits for its
+        /// first measurement in this contact. A save with no comms network has no
+        /// path to measure, and a game with no active vessel has no craft.
+        /// </summary>
+        private void SettleWhetherActivePathIsKnown(TickJob tick, bool connected)
+        {
+            if (!_deliveryInputs.NetworkModelled)
+            {
+                _awaitingFirstMeasuredPath = false;
+            }
+            if (!connected || _noActiveVesselThisTick)
+            {
+                _pathMeasuredInContact = false;
+                _unmeasuredInContact = false;
+                return;
+            }
+            if (_pathMeasuredInContact || !_deliveryInputs.NetworkModelled)
+            {
+                _unmeasuredInContact = false;
+                return;
+            }
+            // A snapshot that names no craft, as while a scene loads, says nothing of its path.
+            if (_laneCraftThisTick != null)
+            {
+                _unmeasuredInContact = _activePathUnmeasured || tick.SignalDelay.Error != null;
+            }
+        }
+
+        /// <summary>
+        /// Holds one sample of a craft in contact while no delay to the craft is
+        /// known, until <see cref="ReleaseReadingsNowTimed"/> can time it. The
+        /// craft's own seat reads it at once, being no distance from it.
+        /// </summary>
+        private bool TryHoldUntimed(string topic, object? value, double ut)
+        {
+            var node = NodeFor(topic);
+            if (NodeDelayKnown(node)
+                || !SubjectConnected(node)
+                || (_channelDeclarations.TryGetValue(topic, out var declaration) && declaration.Delay == DelayRole.TrueNow))
+            {
+                return false;
+            }
+            var seat = RecordForOwnSeat(topic, value, ut);
+            if (seat != null && !_untimedReadAboard.ContainsKey(topic))
+            {
+                _untimedReadAboard[topic] = (seat, ut);
+            }
+            HoldIn(_untimed, topic, value, ut);
+            return true;
+        }
+
+        /// <summary>Notes every topic recorded on <paramref name="node"/> through its blackout, to be replayed once a delay to it is known.</summary>
+        private void ReplayOnceTimed(string node)
+        {
+            foreach (var topic in _recordedWhileDark)
+            {
+                if (NodeFor(topic) == node)
+                {
+                    _heldForUnknownDelay.Add(topic);
+                }
+            }
+        }
+
+        /// <summary>Drops what <paramref name="node"/> said while no delay to it was known, for a craft whose delay never will be.</summary>
+        private void DiscardUntimed(string node)
+        {
+            foreach (var topic in new List<string>(_untimed.Keys))
+            {
+                if (NodeFor(topic) == node)
+                {
+                    _recordedBytes -= _untimed[topic].Bytes;
+                    _untimed.Remove(topic);
+                    _untimedReadAboard.Remove(topic);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Courier thread, after the tick's ledger is written: what was held for
+        /// want of a delay goes out once its subject has one. A reading a craft in
+        /// contact sent goes under the delay now known, so it lands one delay after
+        /// the instant it describes, or now where that has already passed. What was
+        /// recorded through a blackout is released as a recording is when a link
+        /// returns. A subject whose link is down keeps both until it is heard again.
         /// </summary>
         private void ReleaseReadingsNowTimed(double ut)
         {
+            ReleaseUntimed(ut);
             if (_heldForUnknownDelay.Count == 0)
             {
                 return;
@@ -167,6 +270,35 @@ namespace Sitrep.Host
                 if (SubjectConnected(node) && released.Add(node))
                 {
                     ReplayInBlackoutBacklog(node, ut);
+                }
+            }
+        }
+
+        private void ReleaseUntimed(double ut)
+        {
+            if (_untimed.Count == 0)
+            {
+                return;
+            }
+            foreach (var topic in new List<string>(_untimed.Keys))
+            {
+                var node = NodeFor(topic);
+                if (!NodeDelayKnown(node) || !SubjectConnected(node))
+                {
+                    continue;
+                }
+                var run = _untimed[topic];
+                _untimed.Remove(topic);
+                _recordedBytes -= run.Bytes;
+                var readAboard = _untimedReadAboard.TryGetValue(topic, out var aboard);
+                _untimedReadAboard.Remove(topic);
+                var known = _network.StampFor(node);
+                while (run.Count > 0)
+                {
+                    var sample = run.TakeHead();
+                    var value = sample.Packed != null ? _heldSampleCodec.Unpack(sample.Packed) : sample.Value;
+                    var seat = readAboard && sample.Ut >= aboard.FromUt ? aboard.Seat : null;
+                    RecordThrough(topic, value, sample.Ut, known.NoSoonerThan(ut - sample.Ut, seat));
                 }
             }
         }

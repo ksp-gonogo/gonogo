@@ -92,7 +92,7 @@ namespace Sitrep.Host
                  * what is still crossing: its release lets go of it all once the last has
                  * landed. An event taken out of contact has not been sent yet.
                  */
-                if (_craftDeparted.ContainsKey(node) || _recordings.ContainsKey(topic))
+                if (_craftDeparted.ContainsKey(node) || _recordings.ContainsKey(topic) || _untimed.ContainsKey(topic))
                 {
                     continue;
                 }

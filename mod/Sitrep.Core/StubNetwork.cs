@@ -193,6 +193,40 @@ namespace Sitrep.Core
             }
             return new DelayStamp(_baseSeconds + extraSeconds, shifted, _centresThen, _centresNow) { IncludesWait = true };
         }
+
+        /// <summary>
+        /// This stamp for a sample handed over <paramref name="seconds"/> after the
+        /// instant it describes: a vantage whose delay is shorter than that receives
+        /// it as it is handed over, and every other one at its own delay.
+        /// </summary>
+        /// <param name="seconds">How long after the instant it describes the sample is handed over.</param>
+        /// <param name="except">A vantage that already has the sample and is not sent it again, or null.</param>
+        public DelayStamp NoSoonerThan(double seconds, string? except = null)
+        {
+            var rows = ByVantage();
+            var waited = _baseSeconds < seconds;
+            if (rows != null)
+            {
+                foreach (var vantage in new List<string>(rows.Keys))
+                {
+                    if (rows[vantage] < seconds)
+                    {
+                        rows[vantage] = seconds;
+                        waited = true;
+                    }
+                }
+            }
+            if (!waited && except == null)
+            {
+                return this;
+            }
+            if (except != null)
+            {
+                rows ??= new Dictionary<string, double>(1);
+                rows[except] = double.PositiveInfinity;
+            }
+            return new DelayStamp(Math.Max(_baseSeconds, seconds), rows, _centresThen, _centresNow) { IncludesWait = waited };
+        }
     }
 
     /// <summary>

@@ -262,6 +262,36 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        [Fact]
+        public async Task TheActiveCraftsLaneSaysNothingUntilItsPathIsMeasuredAndThenLosesNothing()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new LaneUplink());
+            engine.Start();
+            try
+            {
+                await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(client, Topic, Timeout);
+                foreach (var ut in new[] { 1000.0, 1001.0 })
+                {
+                    TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselA, null), Timeout);
+                }
+                Assert.Empty(await Frames(client));
+
+                for (var ut = 1002.0; ut <= 1012.0; ut += 1.0)
+                {
+                    TickAndWaitForOutboxes(engine, ut, Snap(ut, VesselA, 10.0), Timeout);
+                }
+                Assert.Equal(
+                    new[] { (1000.0, 1010.0), (1001, 1011), (1002, 1012) },
+                    (await Frames(client)).Select(f => (f.ValidAt, f.DeliveredAt)));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         /// <summary>
         /// The acceptance case: two craft 30 light-minutes out, an hour flying A,
         /// two minutes on B, then back to A, watched from two screens. Each switch

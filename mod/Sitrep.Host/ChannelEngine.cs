@@ -1116,11 +1116,22 @@ namespace Sitrep.Host
          * source measures a path for the new one. Until then no delay to the
          * active craft is known, so its readings are held and a command to it is
          * refused, instead of being timed by the craft left behind or by 0.
+         * ActivePathUnknown covers this and every other case.
          * Courier-thread-only.
          */
         private bool _awaitingFirstMeasuredPath;
 
-        /// <summary>Whether the newest reading of the active craft's delay home found no path to measure, which the node row holds as zero.</summary>
+        /*
+         * Whether the delay source has measured a path since the active craft was
+         * last out of contact, and whether the craft is in contact now with none
+         * measured yet. A path that goes unmeasured after a measurement keeps the
+         * last figure; one never measured has no figure to keep.
+         * Courier-thread-only.
+         */
+        private bool _pathMeasuredInContact;
+        private bool _unmeasuredInContact;
+
+        /// <summary>Whether the newest reading of the active craft's delay home found no path to measure.</summary>
         private bool _activePathUnmeasured;
 
         // The routed light-time last written for each fleet.<guid> node. Shadows
@@ -2379,6 +2390,7 @@ namespace Sitrep.Host
                 return buffered;
             });
             Census.Add("unknownDelay", () => _heldForUnknownDelay.Count);
+            Census.Add("untimed", () => _untimed.Count);
             Census.Add("uplinkDelayHistory", () =>
             {
                 long entries = 0;
@@ -10208,9 +10220,13 @@ namespace Sitrep.Host
 
             if (IsFreezeExempt(topic))
             {
-                // Never held here. The ledger times it, one row per vantage, so
-                // it lands at each centre one of that centre's own light-times
-                // after the instant it describes.
+                if (TryHoldUntimed(topic, value, ut))
+                {
+                    return;
+                }
+                // Not held through a blackout. The ledger times it, one row per
+                // vantage, so it lands at each centre one of that centre's own
+                // light-times after the instant it describes.
                 RecordThrough(topic, value, ut, ExemptStampFor(topic));
                 RecordLinkUpForOwnSeat(topic, value, ut);
                 return;
@@ -10226,6 +10242,11 @@ namespace Sitrep.Host
             }
 
             if (TryWithdrawAfterRecovery(topic, value, ut))
+            {
+                return;
+            }
+
+            if (TryHoldUntimed(topic, value, ut))
             {
                 return;
             }
@@ -10288,15 +10309,19 @@ namespace Sitrep.Host
         /// it. So the sample is recorded for that vantage alone, at no delay, while
         /// the held copy still waits for a link to carry it to everyone else.
         /// </summary>
-        private void RecordForOwnSeat(string topic, object? value, double ut)
+        /// <returns>The vantage it was recorded for, or null when the craft seats nobody for this topic.</returns>
+        private string? RecordForOwnSeat(string topic, object? value, double ut)
         {
+            if (!IsRecordable(topic))
+            {
+                return null;
+            }
             var seat = _activeCraftId;
             if (seat == null
                 || !_activeCraftLoaded
-                || !(string.Equals(NodeFor(topic), NodeId, StringComparison.Ordinal) || IsLaneOfSeat(topic, seat))
-                || !IsRecordable(topic))
+                || !(string.Equals(NodeFor(topic), NodeId, StringComparison.Ordinal) || IsLaneOfSeat(topic, seat)))
             {
-                return;
+                return null;
             }
             _courier.Record(
                 NodeFor(topic),
@@ -10307,6 +10332,7 @@ namespace Sitrep.Host
                 IsKeyframeFor(topic, value),
                 null,
                 DelayStamp.DeliveredTo(seat, 0.0));
+            return seat;
         }
 
         /// <summary>
@@ -10602,15 +10628,14 @@ namespace Sitrep.Host
         /// <summary>
         /// Update <see cref="_signalDelaySeconds"/> from a just-emitted
         /// <c>comms.delay</c> payload. <see cref="CommsDelaySource.None"/>
-        /// now covers two different values (comms-delay-nullable-when-no-path
-        /// fix: see <see cref="CommsDelay.OneWaySeconds"/>'s own doc
-        /// comment): 0 for delay-disabled-but-connected, null for no
-        /// measurable path. This gate is unchanged by that split, it only
-        /// ever cared about "is there a positive delay to enforce", and both
-        /// None cases collapse to "no" the same way 0 always did, so null
-        /// coalesces to 0 here (<see cref="RevealDelayFor"/>'s ≤0 branch
-        /// handles the rest via <see cref="_commsConnected"/>, not this
-        /// magnitude). An unrecognized payload leaves the previous delay
+        /// covers two different values (see
+        /// <see cref="CommsDelay.OneWaySeconds"/>): 0 for
+        /// delay-disabled-but-connected, null for no measurable path. A null
+        /// after a figure in the same contact leaves that figure standing. Any
+        /// other null writes 0 as a placeholder, which nothing is timed by: the
+        /// craft is out of contact, or there is none, or its delay is unknown
+        /// (see <see cref="ActivePathUnknown"/>) and everything it says is
+        /// held. An unrecognized payload leaves the previous delay
         /// untouched (fail-soft; never reveals a Delayed channel earlier than
         /// the last known-good horizon by accident).
         /// </summary>
@@ -10628,16 +10653,22 @@ namespace Sitrep.Host
                 // delay computes a no-path 0, so the outgoing value there is not a
                 // delay in contact and is never kept as one.
                 var outsideFlight = _activeCraftKnown && !_activeCraftLoaded;
-                if (SubjectConnected(NodeId) && !_activeVesselSwitched && !outsideFlight)
+                if (SubjectConnected(NodeId) && !_activeVesselSwitched && !outsideFlight && !ActivePathUnknown)
                 {
                     _subjectLastConnectedDelay[NodeId] = _signalDelaySeconds;
                 }
-                _signalDelaySeconds = commsDelay.OneWaySeconds ?? 0.0;
                 _activePathUnmeasured = commsDelay.OneWaySeconds == null;
                 if (commsDelay.OneWaySeconds != null)
                 {
                     _awaitingFirstMeasuredPath = false;
+                    _pathMeasuredInContact = true;
                 }
+                var keepsLastFigure = _activePathUnmeasured && _pathMeasuredInContact && _deliveryInputs.NetworkModelled && !_noActiveVesselThisTick;
+                if (keepsLastFigure)
+                {
+                    return;
+                }
+                _signalDelaySeconds = commsDelay.OneWaySeconds ?? 0.0;
 
                 // The active craft's delay home, as the NodeId node row. Written at
                 // the single _signalDelaySeconds mutation point so the pull-channel
@@ -10793,6 +10824,8 @@ namespace Sitrep.Host
         /// </summary>
         private void RefreshConnectivityFromCapability(TickJob tick)
         {
+            // Settled first, since a link that comes back replays what was recorded only once its delay is known.
+            SettleWhetherActivePathIsKnown(tick, tick.Connectivity.Error != null || (tick.Connectivity.Value ?? SubjectConnected(NodeId)));
             if (tick.Connectivity.Error != null)
             {
                 FailSoftConnectivitySource(tick.Connectivity.Error);
@@ -10880,7 +10913,7 @@ namespace Sitrep.Host
         /// </summary>
         private void RefreshLedgerDelays()
         {
-            if (!SubjectConnected(NodeId) && _subjectLastConnectedDelay.TryGetValue(NodeId, out var systemHeld))
+            if ((!SubjectConnected(NodeId) || ActivePathUnknown) && _subjectLastConnectedDelay.TryGetValue(NodeId, out var systemHeld))
             {
                 _network.SetNodeDelay(NodeId, systemHeld);
             }
@@ -10904,11 +10937,12 @@ namespace Sitrep.Host
         /// Keep <paramref name="node"/>'s rows while its subject is in contact.
         /// Skipped on the tick the link is found down, by which time the centre
         /// passes have already rewritten their rows for a craft with no path, so
-        /// what stands is the last tick it could be heard.
+        /// what stands is the last tick it could be heard. Skipped as well while
+        /// no delay to the subject is known, when the rows say nothing.
         /// </summary>
         private void RememberConnectedStamp(string node)
         {
-            if (SubjectConnected(node))
+            if (SubjectConnected(node) && NodeDelayKnown(node))
             {
                 _subjectLastConnectedStamp[node] = _network.StampFor(node);
             }
@@ -11266,6 +11300,7 @@ namespace Sitrep.Host
                 else
                 {
                     DiscardHeldAboard(node);
+                    DiscardUntimed(node);
                 }
                 ForgetSubjectState(node);
             }
@@ -11283,6 +11318,7 @@ namespace Sitrep.Host
         {
             _releasing.Remove(node);
             DiscardHeldAboard(node);
+            DiscardUntimed(node);
             var topics = new HashSet<string>(_recordings.Keys);
             topics.UnionWith(_pendingGapSinceUt.Keys);
             topics.UnionWith(_recordedWhileDark);
@@ -11356,7 +11392,14 @@ namespace Sitrep.Host
             }
             if (!wasConnected && connected)
             {
-                ReplayInBlackoutBacklog(node, ut);
+                if (NodeDelayKnown(node))
+                {
+                    ReplayInBlackoutBacklog(node, ut);
+                }
+                else
+                {
+                    ReplayOnceTimed(node);
+                }
             }
         }
 
@@ -11743,6 +11786,13 @@ namespace Sitrep.Host
         /// <summary>Hold one sample taken while the craft is out of contact, shedding the oldest held samples if that takes the recorder over its budget.</summary>
         private void Hold(string topic, object? value, double ut)
         {
+            _recordedWhileDark.Add(topic);
+            HoldIn(_recordings, topic, value, ut);
+        }
+
+        /// <summary>Hold one sample at the end of its topic's run in <paramref name="runs"/>, charged to the recorder's budget.</summary>
+        private void HoldIn(Dictionary<string, Recording> runs, string topic, object? value, double ut)
+        {
             RecordedSample sample;
             if (_heldSampleCodec.TryPack(value, out var packed, out var unpackedLength))
             {
@@ -11753,12 +11803,11 @@ namespace Sitrep.Host
                 var held = HeldBytesFor(topic, value);
                 sample = new RecordedSample(ut, value, null, held, held / HeldTreeToWireRatio);
             }
-            if (!_recordings.TryGetValue(topic, out var run))
+            if (!runs.TryGetValue(topic, out var run))
             {
                 run = new Recording();
-                _recordings[topic] = run;
+                runs[topic] = run;
             }
-            _recordedWhileDark.Add(topic);
             var bytes = sample.Bytes;
             run.Add(sample);
             _recordedBytes += bytes;
@@ -11812,13 +11861,18 @@ namespace Sitrep.Host
             while (HeldTotalBytes > target)
             {
                 string? oldest = null;
+                var oldestIn = _recordings;
                 var oldestUt = double.PositiveInfinity;
-                foreach (var kv in _recordings)
+                foreach (var runs in new[] { _recordings, _untimed })
                 {
-                    if (kv.Value.Count > 0 && kv.Value.HeadUt < oldestUt)
+                    foreach (var kv in runs)
                     {
-                        oldestUt = kv.Value.HeadUt;
-                        oldest = kv.Key;
+                        if (kv.Value.Count > 0 && kv.Value.HeadUt < oldestUt)
+                        {
+                            oldestUt = kv.Value.HeadUt;
+                            oldest = kv.Key;
+                            oldestIn = runs;
+                        }
                     }
                 }
                 (string Centre, string Topic)? oldestInbound = null;
@@ -11865,7 +11919,7 @@ namespace Sitrep.Host
                     break;
                 }
 
-                var taken = _recordings[oldest].TakeHead();
+                var taken = oldestIn[oldest].TakeHead();
                 _recordedBytes -= taken.Bytes;
                 OpenGap(oldest);
                 shedSamples++;
@@ -11881,6 +11935,11 @@ namespace Sitrep.Host
                 if (_recordings.TryGetValue(topic, out var run) && run.Count == 0)
                 {
                     _recordings.Remove(topic);
+                }
+                if (_untimed.TryGetValue(topic, out var waiting) && waiting.Count == 0)
+                {
+                    _untimed.Remove(topic);
+                    _untimedReadAboard.Remove(topic);
                 }
             }
             foreach (var key in new List<(string Centre, string Topic)>(_inbound.Keys))
@@ -12215,6 +12274,8 @@ namespace Sitrep.Host
                 _recordings.Clear();
                 _recordedWhileDark.Clear();
                 _heldForUnknownDelay.Clear();
+                _untimed.Clear();
+                _untimedReadAboard.Clear();
                 _uplinkDelayHistory.Clear();
                 _recordedBytes = 0;
                 _heldSampleBytes.Clear();
@@ -12230,6 +12291,8 @@ namespace Sitrep.Host
                 _lastMeasuredStamp = null;
                 _unmeasuredSinceUt = null;
                 _awaitingFirstMeasuredPath = false;
+                _pathMeasuredInContact = false;
+                _unmeasuredInContact = false;
                 _missingCentres.Clear();
                 ForgetTheLossFollowersWereTold();
                 foreach (var session in _sessions.Values)
@@ -12299,6 +12362,8 @@ namespace Sitrep.Host
             {
                 _craftLeftFor = _lastActiveVesselId;
                 _activeVesselLeft = true;
+                // No delay to a craft that is gone will ever be measured.
+                DiscardUntimed(NodeId);
                 _departedCraft = _lastMeasuredStamp != null && !_recoveryWithdrawalPending
                     ? new DepartedCraft(_lastActiveVesselId, InstantBefore(tick.Ut), _lastMeasuredStamp)
                     : null;
@@ -12313,6 +12378,8 @@ namespace Sitrep.Host
                     _lastMeasuredStamp = null;
                     _unmeasuredSinceUt = null;
                     _awaitingFirstMeasuredPath = true;
+                    _pathMeasuredInContact = false;
+                    DiscardUntimed(NodeId);
                     _subjectLastConnectedDelay.Remove(NodeId);
                     _subjectLastConnectedStamp.Remove(NodeId);
                     ForgetTheDarkCraftSwitchedAwayFrom(tick.Ut);

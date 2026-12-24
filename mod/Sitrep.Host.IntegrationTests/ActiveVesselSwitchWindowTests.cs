@@ -21,10 +21,10 @@ namespace Sitrep.Host.IntegrationTests
         private static readonly TimeSpan Quiet = TestBudgets.Quiet;
         private const string VesselA = "aaaaaaaa-0000-0000-0000-000000000000";
         private const string VesselB = "bbbbbbbb-0000-0000-0000-000000000000";
-        private const string Topic = "switch-window.onboard";
+        internal const string Topic = "switch-window.onboard";
         private const string Command = "switch-window.order";
 
-        private static KspSnapshot Snap(double ut, string vessel, double? delay, bool connected, double? onboard)
+        internal static KspSnapshot Snap(double ut, string vessel, double? delay, bool connected, double? onboard)
         {
             var values = new Dictionary<string, object?>
             {
@@ -241,7 +241,7 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private sealed class SwitchWindowUplink : ISitrepUplink
+        internal sealed class SwitchWindowUplink : ISitrepUplink
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
 

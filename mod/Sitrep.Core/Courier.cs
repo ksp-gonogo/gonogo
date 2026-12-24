@@ -1015,6 +1015,11 @@ namespace Sitrep.Core
                             // Unsubscribed before the delivery fired.
                             return;
                         }
+                        if (stamp.IncludesWait && SupersededOnArrival(node, topic, validAtUt, subscriber.Vantage, fireAt))
+                        {
+                            DeliverSample(node, topic, subscriber, new ArchiveSample(value, validAtUt, epoch, stamp, sampleId), fireAt, Staleness.Recorded);
+                            return;
+                        }
                         Deliver(node, topic, subscriber, fireAt, delay, sampleInstant: validAtUt);
                     }, node, topic);
                 }
@@ -1457,8 +1462,9 @@ namespace Sitrep.Core
         /// instead of every scheduled read resolving the coalesced latest.
         /// Never a catch-up (the synchronous catch-up + in-flight reschedule in
         /// <see cref="SubscribeStream"/> deliberately stay on the re-read lane,
-        /// a late joiner is reseeded, not replayed the whole diff history), so
-        /// staleness is always <see cref="Staleness.Fresh"/>.
+        /// a late joiner is reseeded, not replayed the whole diff history). Also
+        /// carries a sample that waited before it was sent and was superseded on
+        /// arrival, as <see cref="Staleness.Recorded"/>.
         ///
         /// <para>Declines a sample caught by a break the same way
         /// <see cref="Deliver"/> does (<see cref="INetwork.DropPath"/>). This
@@ -1466,7 +1472,7 @@ namespace Sitrep.Core
         /// check is the only thing standing between a doomed frame and an
         /// ordered diff stream that would apply it.</para>
         /// </summary>
-        private void DeliverSample(string node, string topic, Subscriber subscriber, ArchiveSample forwarded, double fireUt)
+        private void DeliverSample(string node, string topic, Subscriber subscriber, ArchiveSample forwarded, double fireUt, Staleness staleness = Staleness.Fresh)
         {
             if (LostInFlight(node, topic, forwarded.ValidAt, subscriber.Vantage))
             {
@@ -1475,7 +1481,31 @@ namespace Sitrep.Core
             // Nothing is re-read here, but the vantage has now been told about
             // this scene, and retention prunes to what each vantage has been told.
             ArchiveFor(node).NoteRead(topic, subscriber.Vantage, forwarded.ValidAt);
-            subscriber.OnData(StreamDataFor(node, topic, subscriber, forwarded, fireUt, isCatchUp: false));
+            subscriber.OnData(StreamDataFor(node, topic, subscriber.Vantage, forwarded, fireUt, staleness, GapFor(node, topic, forwarded.ValidAt, subscriber)));
+        }
+
+        /// <summary>
+        /// Whether a later reading of <paramref name="topic"/> than the one at
+        /// <paramref name="validAtUt"/> has reached <paramref name="vantage"/> by
+        /// <paramref name="nowUt"/>. Samples that waited before they were sent land
+        /// together, and all but the newest are then history rather than the
+        /// Topic's current reading.
+        /// </summary>
+        private bool SupersededOnArrival(string node, string topic, double validAtUt, string vantage, double nowUt)
+        {
+            // A wait is a difference of two instants, so arrivals meant for one instant can differ by its rounding.
+            const double Rounding = 1e-6;
+            var superseded = false;
+            ArchiveFor(node).LookBack(topic, sample =>
+            {
+                if (sample.ValidAt <= validAtUt)
+                {
+                    return false;
+                }
+                superseded = sample.Stamp != null && sample.ValidAt + sample.Stamp.For(vantage) <= nowUt + Rounding;
+                return !superseded;
+            });
+            return superseded;
         }
 
         private StreamData StreamDataFor(string node, string topic, Subscriber subscriber, ArchiveSample sample, double deliveredAt, bool isCatchUp)

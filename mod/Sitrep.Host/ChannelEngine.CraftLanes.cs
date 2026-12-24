@@ -640,14 +640,14 @@ namespace Sitrep.Host
         /// timed and frozen exactly as the active-vessel node is, so the two never
         /// disagree about one craft. Its link follows the active craft's own, and
         /// its delay the delay measured for it while the link is up. Neither is
-        /// written while the craft just switched to has no measured path, when
+        /// written while no delay to the craft is known, as after a switch, when
         /// both still describe the craft left behind, or while no craft is loaded.
         /// </summary>
         private void TimeActiveLaneByActiveDelay()
         {
             if (_followsActiveCraft.Count == 0
                 || _lastActiveVesselId == null
-                || _awaitingFirstMeasuredPath
+                || ActivePathUnknown
                 || (_activeCraftKnown && !_activeCraftLoaded))
             {
                 return;

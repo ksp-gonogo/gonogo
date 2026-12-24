@@ -16,6 +16,12 @@ namespace Sitrep.Host.Comms
     /// to the last tick that saw it and stops. A route found
     /// again meanwhile does not cut that short: what was on its way still arrives,
     /// and the new route's instants follow one delay after it returned.</para>
+    ///
+    /// <para>A loaded game does not say when a route began. A craft that regained
+    /// contact, or was launched, less than one delay before the save can so have
+    /// an edge inside that outage, or before its launch, until one delay after the
+    /// route began. A reader that keeps its own record of the craft has nothing
+    /// for such an instant and has to say so itself.</para>
     /// </summary>
     public sealed class CraftEdge
     {
