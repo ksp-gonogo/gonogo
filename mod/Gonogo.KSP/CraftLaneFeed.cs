@@ -137,13 +137,14 @@ namespace Gonogo.KSP
             KspHost.ForgetPanels(vesselId);
         }
 
-        /// <summary>The craft's power, robotics and science, null for a craft on rails, whose saved parts hold no running figure.</summary>
+        /// <summary>The craft's power, robotics and science. A craft on rails has only what its saved parts hold, which is no running figure and so no power.</summary>
         private Dictionary<string, object?>? Systems(Vessel vessel, Dictionary<string, object?> entry, CraftBand band, double ut, bool withParts)
         {
             if (band == CraftBand.OnRails)
             {
                 ForgetSystems(vessel.id);
-                return null;
+                var saved = KspHost.BuildSavedLaneSystems(vessel);
+                return saved == null ? null : CraftLanePolicy.Current.Filter(band, saved);
             }
             if (!_charge.TryGetValue(vessel.id, out var charge))
             {

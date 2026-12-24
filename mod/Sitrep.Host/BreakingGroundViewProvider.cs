@@ -56,9 +56,17 @@ namespace Sitrep.Host
         /// <summary>Registers the sources of the robotics Topics, kept for every craft.</summary>
         public static void RegisterRobotics(IUplinkHost host)
         {
-            CraftLaneSnapshot.AddFollowing(host, RoboticsTopic, "parts", "robotics", BuildRobotics);
+            var hold = ServoFiguresHold();
+            hold.AttachTo(host);
+            CraftLaneSnapshot.AddFollowing(host, RoboticsTopic, "parts", "robotics", snapshot => BuildRobotics(hold.Fill(snapshot)));
             CraftLaneSnapshot.AddFollowing(host, RoboticsAvailableTopic, "parts", "roboticsAvailable", BuildRoboticsAvailable);
         }
+
+        /// <summary>Keeps what only a running servo has, for the same servo of its part, while the craft is on rails.</summary>
+        internal static LoadedRowsHold ServoFiguresHold() => new LoadedRowsHold(
+            "parts", "robotics",
+            sameRow: new[] { "partId", "type" },
+            held: new[] { "motorState", "currentRPM", "normalizedOutput" });
 
         /// <summary>The prefix of the per-station namespace; the key after it is the controller vessel's guid.</summary>
         public const string StationPrefix = "deployed.station.";

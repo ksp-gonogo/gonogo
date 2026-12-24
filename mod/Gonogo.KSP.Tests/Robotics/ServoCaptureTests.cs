@@ -119,6 +119,133 @@ namespace Gonogo.KSP.Tests.Robotics
             }
         }
 
+        private static ConfigNode Saved(params (string Name, string Value)[] values)
+        {
+            var node = new ConfigNode("MODULE");
+            foreach (var (name, value) in values)
+            {
+                node.AddValue(name, value);
+            }
+            return node;
+        }
+
+        private static IDictionary<string, object?> SavedEntry(BaseServo built, params (string Name, string Value)[] values) =>
+            ServoCapture.BuildSavedEntry(built, Saved(values), "Robotic Part", "77");
+
+        /// <summary>The values are the save's, over a prefab that says otherwise.</summary>
+        [Fact]
+        public void ASavedHingeIsAtTheAngleItWasSavedAtAndSaysNothingOfItsMotion()
+        {
+            var entry = SavedEntry(
+                new ModuleRoboticServoHinge { mainAxis = "X", targetAngle = 10f, traverseVelocity = 1f },
+                ("servoIsLocked", "True"), ("servoIsMotorized", "False"), ("servoMotorIsEngaged", "False"), ("servoMotorLimit", "40"),
+                ("targetAngle", "-60"), ("traverseVelocity", "90"),
+                ("servoTransformPosition", "0,0,0"), ("servoTransformRotation", "-0.382683456,0,0,0.923879504"));
+
+            Assert.Equal("hinge", entry["type"]);
+            Assert.Equal("Robotic Part", entry["partName"]);
+            Assert.Equal("77", entry["partId"]);
+            Assert.Equal(true, entry["servoIsLocked"]);
+            Assert.Equal(false, entry["servoIsMotorized"]);
+            Assert.Equal(false, entry["servoMotorIsEngaged"]);
+            Assert.Equal(40.0, entry["servoMotorLimit"]);
+            Assert.Equal(-60.0, entry["targetAngle"]);
+            Assert.Equal(90.0, entry["traverseVelocity"]);
+            Assert.Equal(-45.0, (double)entry["currentAngle"]!, 3);
+            Assert.Null(entry["motorState"]);
+            Assert.Null(entry["currentRPM"]);
+        }
+
+        /// <summary>A hinge whose model stands open at rest reads its angle from there, as the game does.</summary>
+        [Fact]
+        public void ASavedHingeCountsTheAngleItsModelStartsAt()
+        {
+            var entry = SavedEntry(
+                new ModuleRoboticServoHinge { mainAxis = "Z", modelInitialAngle = 90f },
+                ("servoTransformRotation", "0,0,-0.382683456,0.923879504"));
+
+            Assert.Equal(45.0, (double)entry["currentAngle"]!, 3);
+        }
+
+        [Theory]
+        [InlineData("0,0.965925813,0,0.258819073", 150.0)]
+        [InlineData("0,-0.965925813,0,0.258819073", -150.0)]
+        [InlineData("0,0.965925813,0,-0.258819073", -150.0)]
+        public void ASavedRotationServoIsAtTheAngleItWasSavedAt(string rotation, double angle)
+        {
+            var entry = SavedEntry(new ModuleRoboticRotationServo { mainAxis = "Y" }, ("targetAngle", "170"), ("servoTransformRotation", rotation));
+
+            Assert.Equal("rotationServo", entry["type"]);
+            Assert.Equal(angle, (double)entry["currentAngle"]!, 3);
+            Assert.Equal(170.0, entry["targetAngle"]);
+        }
+
+        [Fact]
+        public void ASavedPistonIsAsFarOutAsItWasSaved()
+        {
+            var entry = SavedEntry(
+                new ModuleRoboticServoPiston { mainAxis = "Y" },
+                ("targetExtension", "1.5"), ("traverseVelocity", "0.25"), ("servoTransformPosition", "0,1.25,0"), ("servoTransformRotation", "0,0,0,1"));
+
+            Assert.Equal("piston", entry["type"]);
+            Assert.Equal(1.25, entry["currentExtension"]);
+            Assert.Equal(1.5, entry["targetExtension"]);
+            Assert.Equal(0.25, entry["traverseVelocity"]);
+            Assert.Null(entry["currentAngle"]);
+        }
+
+        [Fact]
+        public void ASavedRotorHasItsSettingsAndNoSpeedOrOutput()
+        {
+            var entry = SavedEntry(
+                new ModuleRoboticServoRotor { mainAxis = "Y", maxMotorOutput = 200f, currentRPM = 12f },
+                ("servoMotorSize", "50"), ("rpmLimit", "300"), ("brakePercentage", "25"), ("rotateCounterClockwise", "True"),
+                ("servoTransformRotation", "0,0.5,0,0.866025388"));
+
+            Assert.Equal("rotor", entry["type"]);
+            Assert.Equal(300.0, entry["rpmLimit"]);
+            Assert.Equal(25.0, entry["brakePercentage"]);
+            Assert.Equal(true, entry["counterClockwise"]);
+            Assert.Equal(100.0, entry["maxTorque"]);
+            Assert.Null(entry["currentRPM"]);
+            Assert.Null(entry["normalizedOutput"]);
+            Assert.Null(entry["motorState"]);
+            Assert.Null(entry["currentAngle"]);
+        }
+
+        /// <summary>A setting the save does not name loads as the part was built with it; a pose it does not hold is not known.</summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData("0,0,0,0")]
+        [InlineData("0,0,x,1")]
+        [InlineData("0,0,1")]
+        public void AServoSavedWithNoPoseHasNoPosition(string? rotation)
+        {
+            var values = rotation == null ? Array.Empty<(string, string)>() : new[] { ("servoTransformRotation", rotation) };
+            var hinge = SavedEntry(new ModuleRoboticServoHinge { mainAxis = "X", targetAngle = 15f, servoMotorLimit = 80f }, values);
+
+            Assert.Null(hinge["currentAngle"]);
+            Assert.Equal(15.0, hinge["targetAngle"]);
+            Assert.Equal(80.0, hinge["servoMotorLimit"]);
+            Assert.Null(SavedEntry(new ModuleRoboticServoPiston { mainAxis = "Y" }, values)["currentExtension"]);
+        }
+
+        [Fact]
+        public void EveryServoKindIsSavedUnderTheKindAndKeysItIsLoadedUnder()
+        {
+            var kinds = ConcreteServoTypes();
+            Assert.True(kinds.Count >= 4);
+            foreach (var kind in kinds)
+            {
+                var servo = (BaseServo)Activator.CreateInstance(kind)!;
+                var loaded = (IDictionary<string, object?>)Assert.Single(ServoCapture.BuildEntries(new[] { servo }, "p", "1"))!;
+                var saved = ServoCapture.BuildSavedEntry(servo, Saved(), "p", "1");
+
+                Assert.Equal(loaded["type"], saved["type"]);
+                Assert.Equal(loaded.Keys.OrderBy(k => k), saved.Keys.OrderBy(k => k));
+            }
+        }
+
         /// <summary>
         /// The guard against the defect coming back. The set of servo kinds is
         /// read out of the game's own assembly rather than written down here,

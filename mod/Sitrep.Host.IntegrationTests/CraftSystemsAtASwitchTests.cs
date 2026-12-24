@@ -69,9 +69,11 @@ namespace Sitrep.Host.IntegrationTests
             ["identity"] = new Dictionary<string, object?> { ["id"] = vessel, ["name"] = vessel },
         };
 
-        private static void Fly(ChannelEngine engine, double ut, string vessel, int mark)
+        private static void Fly(ChannelEngine engine, double ut, string vessel, int mark) => Fly(engine, ut, vessel, Systems(mark));
+
+        private static void Fly(ChannelEngine engine, double ut, string vessel, Dictionary<string, object?> systems)
         {
-            var values = Systems(mark);
+            var values = new Dictionary<string, object?>(systems);
             values["vessel"] = Entry(vessel);
             values["delay"] = Delay;
             TickAndWaitForOutboxes(engine, ut, new KspSnapshot { Ut = ut, Values = values }, Timeout);
@@ -171,6 +173,118 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.NotEmpty(atSwitch);
                 Assert.All(atSwitch, f => Assert.Contains(Said(topic, OfB), f.Payload));
                 Assert.All(atSwitch, f => Assert.True(f.ValidAt <= 1050.0, "a reading of " + f.ValidAt + " was shown, after the craft was last read"));
+            });
+
+        /// <summary>What a save holds of a craft on rails: its servos, and nothing of its power.</summary>
+        private static Dictionary<string, object?> SavedSystems(int mark)
+        {
+            var saved = Systems(mark);
+            ((Dictionary<string, object?>)saved["parts"]!).Remove("power");
+            saved.Remove("science");
+            return saved;
+        }
+
+        public static IEnumerable<object[]> SavedTopics() => new[]
+        {
+            new object[] { BreakingGroundViewProvider.RoboticsTopic },
+            new object[] { BreakingGroundViewProvider.RoboticsAvailableTopic },
+        };
+
+        [Theory]
+        [MemberData(nameof(SavedTopics))]
+        public Task ACraftNeverFlownShowsWhatItsSaveHoldsAtTheSwitch(string topic) =>
+            With(topic, Stock, async (engine, client) =>
+            {
+                await FarCraftThenSwitch(engine, client, topic);
+                var atSwitch = await Frames(client, topic);
+                Assert.NotEmpty(atSwitch);
+                Assert.All(atSwitch, f => Assert.Contains(Said(topic, OfB), f.Payload));
+                Assert.All(atSwitch, f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01));
+            });
+
+        [Fact]
+        public Task ACraftNeverFlownSaysNothingOfItsPowerAtTheSwitch() =>
+            With(PartsViewProvider.PowerTopic, Stock, async (engine, client) =>
+            {
+                await FarCraftThenSwitch(engine, client, PartsViewProvider.PowerTopic);
+                Assert.Empty(await Frames(client, PartsViewProvider.PowerTopic));
+            });
+
+        private static async Task FarCraftThenSwitch(ChannelEngine engine, TestClient client, string topic)
+        {
+            for (var ut = 1000.0; ut <= 1300.0; ut += 1.0)
+            {
+                if (ut % 30 == 0)
+                {
+                    engine.SetVesselDelay(VesselB, Delay);
+                    engine.WriteCraftSnapshot(VesselB, CraftLaneSnapshot.Of(ut, Entry(VesselB), groups: SavedSystems(OfB)));
+                }
+                Fly(engine, ut, VesselA, OfA);
+            }
+            await Frames(client, topic);
+            Fly(engine, 1301.0, VesselB, OfBLater);
+        }
+
+        /// <summary>B flown to 1050, then on rails as saved while A flies, then B again at 1401.</summary>
+        private static async Task FlownThenOnRailsThenSwitch(
+            ChannelEngine engine, TestClient client, string topic, Dictionary<string, object?> flown, Dictionary<string, object?> saved)
+        {
+            foreach (var group in saved.Values.OfType<Dictionary<string, object?>>())
+            {
+                group[LoadedRowsHold.FromSaveKey] = true;
+            }
+            for (var ut = 1000.0; ut <= 1050.0; ut += 1.0)
+            {
+                Fly(engine, ut, VesselB, flown);
+            }
+            for (var ut = 1051.0; ut <= 1400.0; ut += 1.0)
+            {
+                if (ut % 30 == 0)
+                {
+                    engine.SetVesselDelay(VesselB, Delay);
+                    engine.WriteCraftSnapshot(VesselB, CraftLaneSnapshot.Of(ut, Entry(VesselB), groups: saved));
+                }
+                Fly(engine, ut, VesselA, OfA);
+            }
+            await Frames(client, topic);
+            Fly(engine, 1401.0, VesselB, OfBLater);
+        }
+
+        public static IEnumerable<object[]> TopicsNoSaveHolds() => new[]
+        {
+            new object[] { PartsViewProvider.PowerTopic },
+        };
+
+        [Theory]
+        [MemberData(nameof(TopicsNoSaveHolds))]
+        public Task AReadingNoSaveHoldsStillStandsWhileTheCraftIsOnRails(string topic) =>
+            With(topic, Stock, async (engine, client) =>
+            {
+                await FlownThenOnRailsThenSwitch(engine, client, topic, Systems(OfB), SavedSystems(OfB));
+                var atSwitch = await Frames(client, topic);
+
+                Assert.NotEmpty(atSwitch);
+                Assert.All(atSwitch, f => Assert.Contains(Said(topic, OfB), f.Payload));
+                Assert.All(atSwitch, f => Assert.True(f.ValidAt <= 1050.0, "a reading of " + f.ValidAt + " was shown, after the craft was last read"));
+            });
+
+        private static Dictionary<string, object?> WithRotor(Dictionary<string, object?> systems, double? rpm)
+        {
+            var rotor = new Dictionary<string, object?> { ["partId"] = "1", ["type"] = "rotor", ["currentRPM"] = rpm };
+            ((Dictionary<string, object?>)systems["parts"]!)["robotics"] = new List<object?> { rotor };
+            return systems;
+        }
+
+        [Fact]
+        public Task ARotorsSpeedIsShownThroughTheTimeTheCraftWasOnRails() =>
+            With(BreakingGroundViewProvider.RoboticsTopic, Stock, async (engine, client) =>
+            {
+                await FlownThenOnRailsThenSwitch(
+                    engine, client, BreakingGroundViewProvider.RoboticsTopic, WithRotor(Systems(OfB), 4321.5), WithRotor(SavedSystems(OfB), null));
+                var atSwitch = await Frames(client, BreakingGroundViewProvider.RoboticsTopic);
+
+                Assert.NotEmpty(atSwitch);
+                Assert.All(atSwitch, f => Assert.Contains("4321.5", f.Payload));
             });
 
         private static Dictionary<string, object?> NoSystems() => new Dictionary<string, object?>

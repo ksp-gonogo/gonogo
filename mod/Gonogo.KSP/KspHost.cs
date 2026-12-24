@@ -9280,6 +9280,64 @@ namespace Gonogo.KSP
             return groups;
         }
 
+        /// <summary>
+        /// The snapshot groups read off the saved parts of a craft on rails, in the flown craft's
+        /// own shapes: its robotics. Null for a craft with no saved parts to walk. Its power is
+        /// left out, since a save has no running figure.
+        /// </summary>
+        internal static Dictionary<string, object?>? BuildSavedLaneSystems(Vessel vessel)
+        {
+            var saved = vessel.protoVessel?.protoPartSnapshots;
+            if (saved == null || saved.Count == 0)
+            {
+                return null;
+            }
+            var groups = new Dictionary<string, object?>();
+            TryBuildGroup(groups, "parts", () => BuildSavedRobotics(saved));
+            return groups;
+        }
+
+        private static Dictionary<string, object?> BuildSavedRobotics(List<ProtoPartSnapshot> saved)
+        {
+            List<object?>? servos = null;
+            var anyPartUnreadable = false;
+            foreach (var part in saved)
+            {
+                if (part?.partInfo?.partPrefab == null)
+                {
+                    anyPartUnreadable = true;
+                    continue;
+                }
+                try
+                {
+                    foreach (var (module, built) in ProtoVesselTopology.ModulesOf(part))
+                    {
+                        if (built is BaseServo servo)
+                        {
+                            servos ??= new List<object?>();
+                            servos.Add(ServoCapture.BuildSavedEntry(servo, module.moduleValues, SavedPartName(part), SavedPartId(part)));
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    anyPartUnreadable = true;
+                    GonogoLog.WarnLimited("saved parts.robotics read failed on \"" + part.partName + "\", skipping", ex);
+                }
+            }
+            return new Dictionary<string, object?>
+            {
+                [LoadedRowsHold.FromSaveKey] = true,
+                ["robotics"] = servos,
+                ["roboticsAvailable"] = BreakingGroundReads.RoboticsAvailable(
+                    partListRead: true, anyServoFound: servos != null, anyPartUnreadable: anyPartUnreadable),
+            };
+        }
+
+        private static string SavedPartName(ProtoPartSnapshot part) => GameWords.PartTitle(part.partInfo) ?? part.partName;
+
+        private static string? SavedPartId(ProtoPartSnapshot part) => part.flightID != 0 ? part.flightID.ToString() : null;
+
         private static Dictionary<string, object?> BuildParts(Vessel vessel)
         {
             var entry = new Dictionary<string, object?>();

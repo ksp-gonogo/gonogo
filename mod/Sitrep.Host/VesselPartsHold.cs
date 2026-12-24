@@ -54,64 +54,16 @@ namespace Sitrep.Host
         }
 
         /// <summary>Drops every loaded reading later than <paramref name="ut"/>, all of them for negative infinity.</summary>
-        public void DropReadAfter(double ut)
-        {
-            foreach (var craft in new List<string>(_loadedByCraft.Keys))
-            {
-                var readings = _loadedByCraft[craft];
-                readings.RemoveAll(reading => reading.Ut > ut);
-                if (readings.Count == 0)
-                {
-                    _loadedByCraft.Remove(craft);
-                }
-            }
-        }
+        public void DropReadAfter(double ut) => _loaded.DropReadAfter(ut);
 
         /// <summary>Drops what is held for the craft <paramref name="vesselId"/>, which has left the game.</summary>
         public void Forget(string vesselId)
         {
             _heldByCraft.Remove(vesselId);
-            _loadedByCraft.Remove(vesselId);
+            _loaded.Forget(vesselId);
         }
 
-        /* A far switch can put the clock back a few seconds past the newest reading, so older ones stand behind it. */
-        private const int LoadedReadingsKept = 3;
-        private const double LoadedReadingsApartUt = 30.0;
-
-        private readonly Dictionary<string, List<LoadedReading>> _loadedByCraft = new Dictionary<string, List<LoadedReading>>(StringComparer.Ordinal);
-
-        private readonly struct LoadedReading
-        {
-            public LoadedReading(object wire, double ut)
-            {
-                Wire = wire;
-                Ut = ut;
-            }
-
-            public object Wire { get; }
-            public double Ut { get; }
-        }
-
-        /* The newest reading is replaced until it stands well after the one before it, which is then kept as it is. */
-        private void NoteLoaded(string craft, object wire, double ut)
-        {
-            if (!_loadedByCraft.TryGetValue(craft, out var readings))
-            {
-                readings = new List<LoadedReading>();
-                _loadedByCraft[craft] = readings;
-            }
-            var last = readings.Count - 1;
-            if (last >= 1 && readings[last].Ut - readings[last - 1].Ut < LoadedReadingsApartUt)
-            {
-                readings[last] = new LoadedReading(wire, ut);
-                return;
-            }
-            readings.Add(new LoadedReading(wire, ut));
-            if (readings.Count > LoadedReadingsKept)
-            {
-                readings.RemoveAt(0);
-            }
-        }
+        private readonly LoadedReadings<object> _loaded = new LoadedReadings<object>();
 
         private sealed class Held
         {
@@ -137,9 +89,9 @@ namespace Sitrep.Host
             }
 
             var fromSave = vessel != null && vessel.TryGetValue(FromSaveKey, out var saved) && saved is true;
-            if (fromSave && _loadedByCraft.TryGetValue(craft, out var loaded))
+            if (fromSave && _loaded.TryNewest(craft, out var loaded))
             {
-                KeepWhatTheSaveLacks(loaded[loaded.Count - 1].Wire, next);
+                KeepWhatTheSaveLacks(loaded, next);
             }
 
             if (!_heldByCraft.TryGetValue(craft, out var held))
@@ -157,7 +109,7 @@ namespace Sitrep.Host
 
             if (!fromSave && held.Wire != null)
             {
-                NoteLoaded(craft, held.Wire, snapshot.Ut);
+                _loaded.Note(craft, held.Wire, snapshot.Ut);
             }
 
             return held.Wire;
