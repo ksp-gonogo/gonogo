@@ -455,13 +455,10 @@ function setupDelayedStream() {
     payload: unknown,
     vantage: string,
     validAt = 0,
+    deliveredAt = validAt,
   ) =>
     act(() => {
-      transport.emit(topic, payload, {
-        vantage,
-        validAt,
-        deliveredAt: validAt,
-      });
+      transport.emit(topic, payload, { vantage, validAt, deliveredAt });
     });
 
   /**
@@ -763,6 +760,128 @@ describe("MissionBanner signal delay", () => {
     await settleFrames();
     watch.disconnect();
     expect(said.filter((text) => /awaiting/i.test(text))).toEqual([]);
+  });
+
+  describe("when readings of the craft switched to arrive before the game names it", () => {
+    const from = (craft: string) => ({ meta: { source: `vessel:${craft}` } });
+
+    async function flyFerry() {
+      const fixture = setupDelayedStream();
+      render(
+        <fixture.Provider>
+          <MissionBanner />
+        </fixture.Provider>,
+      );
+      const name = (vesselId: string, vesselName: string, ut: number) =>
+        fixture.emit(
+          "ksp.activeVessel",
+          { vesselId, name: vesselName },
+          KSC,
+          ut,
+        );
+      const delayOf = (
+        craft: string,
+        seconds: number,
+        ut: number,
+        deliveredAt = ut,
+      ) =>
+        fixture.emit(
+          "comms.delay",
+          {
+            oneWaySeconds: seconds,
+            source: CommsDelaySource.SignalDelay,
+            ...from(craft),
+          },
+          KSC,
+          ut,
+          deliveredAt,
+        );
+      const linkOf = (craft: string, ut: number, deliveredAt = ut) =>
+        fixture.emit(
+          "comms.link",
+          { connected: true, ...from(craft) },
+          KSC,
+          ut,
+          deliveredAt,
+        );
+      const identityOf = (
+        vesselId: string,
+        vesselName: string,
+        ut: number,
+        deliveredAt = ut,
+      ) =>
+        fixture.emit(
+          "vessel.identity",
+          { vesselId, name: vesselName, ...from(vesselId) },
+          KSC,
+          ut,
+          deliveredAt,
+        );
+      fixture.emit("commandCentre.roster", MULTI_ROSTER, KSC, 600);
+      fixture.emit("spaceCenter.scene", { scene: "Flight" }, KSC, 600);
+      name("ferry", "Ferry", 600);
+      identityOf("ferry", "Ferry", 600);
+      delayOf("ferry", 10, 600);
+      linkOf("ferry", 600);
+      linkOf("ferry", 1000);
+      const atFerry = unitMarkup(10);
+      await waitFor(() => {
+        expect(delayValue()?.innerHTML).toContain(atFerry);
+      });
+      return { name, delayOf, linkOf, identityOf, atFerry };
+    }
+
+    it("keeps the craft left and its delay until the new craft is named, when the new delay comes first", async () => {
+      const { name, delayOf, linkOf, atFerry } = await flyFerry();
+      const atProbe = unitMarkup(60);
+
+      delayOf("probe", 60, 940, 1000);
+      linkOf("probe", 940, 1000);
+      await settleFrames();
+      expect(screen.getByText("Ferry")).toBeInTheDocument();
+      expect(delayValue()?.innerHTML).toContain(atFerry);
+
+      name("probe", "Probe", 1000);
+      await screen.findByText("Probe");
+      await waitFor(() => {
+        expect(delayValue()?.innerHTML).toContain(atProbe);
+      });
+    });
+
+    it("keeps the craft left and its delay until the new craft is named, when the new identity comes first", async () => {
+      const { name, delayOf, linkOf, identityOf, atFerry } = await flyFerry();
+      const atProbe = unitMarkup(60);
+
+      identityOf("probe", "Probe", 940, 1000);
+      await settleFrames();
+      expect(screen.getByText("Ferry")).toBeInTheDocument();
+      expect(delayValue()?.innerHTML).toContain(atFerry);
+
+      delayOf("probe", 60, 940, 1000);
+      linkOf("probe", 940, 1000);
+      name("probe", "Probe", 1000);
+      await screen.findByText("Probe");
+      await waitFor(() => {
+        expect(delayValue()?.innerHTML).toContain(atProbe);
+      });
+    });
+
+    it("awaits a craft's delay again on a switch back to it, rather than the figure from before the switch away", async () => {
+      const { name, delayOf, linkOf } = await flyFerry();
+      const atProbe = unitMarkup(60);
+      name("probe", "Probe", 1000);
+      delayOf("probe", 60, 940, 1000);
+      linkOf("probe", 940, 1000);
+      await waitFor(() => {
+        expect(delayValue()?.innerHTML).toContain(atProbe);
+      });
+
+      name("ferry", "Ferry", 1100);
+      await screen.findByText("Ferry");
+      await waitFor(() => {
+        expect(delayValue()?.textContent).toContain("Awaiting first signal");
+      });
+    });
   });
 
   it("keeps the vessel's name until the delayed view reaches its destruction", async () => {

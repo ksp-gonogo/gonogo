@@ -27,7 +27,7 @@ import {
   Unit,
   VisuallyHidden,
 } from "@ksp-gonogo/ui-kit";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { usePeerClient } from "../peer/PeerClientContext";
 import { peerHostService } from "../peer/PeerHostService";
 import { useActiveCentres } from "./VantageControl";
@@ -202,7 +202,7 @@ function CentreSignalDelayValue({
    */
   const anotherCraftsDelay = useTelemetry("comms.delay").state === "pending";
 
-  const state = deriveSignalDelay({
+  const derived = deriveSignalDelay({
     centreId,
     isOwnCraft: ownCraftVantage,
     isHome: centreId !== undefined && centreId === homeId,
@@ -211,14 +211,70 @@ function CentreSignalDelayValue({
     linkConnected:
       anotherCraftsDelay && linkConnected === true ? "awaiting" : linkConnected,
   });
-  return (
-    <SignalDelayValue
-      state={
-        state.kind === "delay" ? { ...state, seconds: owltSeconds } : state
-      }
-      wrap={wrap}
-    />
+  const state = useHeldUntilCraftNamed(
+    derived.kind === "delay" ? { ...derived, seconds: owltSeconds } : derived,
+    centreId,
   );
+  return <SignalDelayValue state={state} wrap={wrap} />;
+}
+
+/**
+ * `state`, or the last one drawn for the craft the header still names while
+ * readings of the next craft are already arriving. After a switch the mod's
+ * frames can land in either order, so the new craft's delay or identity may come
+ * before the game's word that it is active. The header's name follows that word,
+ * and holding the delay until then makes the two change together.
+ *
+ * A mode answers for its own craft whatever the live game is flying, so nothing
+ * is held under one.
+ */
+function useHeldUntilCraftNamed(
+  state: SignalDelayState,
+  centreId: string | undefined,
+): SignalDelayState {
+  const mode = useTelemetryOverlay();
+  const active = useTelemetry("ksp.activeVessel");
+  const heard = [
+    craftIdOf(useLatestValue<unknown>("ksp.activeVessel")),
+    craftIdOf(useLatestValue<unknown>("vessel.identity")),
+    craftIdOf(useLatestValue<unknown>("comms.delay")),
+    craftIdOf(useLatestValue<unknown>("comms.link")),
+  ];
+  const named =
+    active.state === "observed" || active.state === "held"
+      ? craftIdOf(active.value)
+      : undefined;
+  const drawn = useRef<{
+    craft: string;
+    centreId: string | undefined;
+    state: SignalDelayState;
+  }>(undefined);
+  if (mode !== undefined || named === undefined) return state;
+  if (drawn.current?.craft !== named) drawn.current = undefined;
+  const nextCraftHeard = heard.some((id) => id !== undefined && id !== named);
+  if (!nextCraftHeard) {
+    drawn.current = { craft: named, centreId, state };
+    return state;
+  }
+  return drawn.current?.centreId === centreId
+    ? (drawn.current?.state ?? state)
+    : state;
+}
+
+/** The id of the craft a payload is about, lower-cased: its own `vesselId`, else the craft its `meta.source` names. */
+function craftIdOf(payload: unknown): string | undefined {
+  if (typeof payload !== "object" || payload === null) return undefined;
+  const { vesselId, meta } = payload as {
+    vesselId?: unknown;
+    meta?: { source?: unknown } | null;
+  };
+  if (typeof vesselId === "string" && vesselId !== "") {
+    return vesselId.toLowerCase();
+  }
+  const source = meta?.source;
+  return typeof source === "string" && source.startsWith("vessel:")
+    ? source.slice("vessel:".length).toLowerCase()
+    : undefined;
 }
 
 /**
