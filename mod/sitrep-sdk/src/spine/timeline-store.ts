@@ -4546,11 +4546,11 @@ export class TimelineStore {
     ) {
       return "resyncing";
     }
-    /* A figure that names no craft and was recorded before the craft switched to became active is the craft left behind's. */
+    /* A figure that names no craft and was recorded before the craft switched to became active is the craft left behind's. One recorded at the switch itself is the new craft's. */
     if (
       subject === undefined &&
       UNNAMED_ACTIVE_CRAFT_FIGURES.has(topic) &&
-      point.validAt <= active.sinceUt
+      point.validAt < active.sinceUt
     ) {
       return "resyncing";
     }

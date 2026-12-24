@@ -271,8 +271,8 @@ describe("a route that names no craft, after a switch", () => {
     route(store, 447.4, 50);
 
     stateActive(store, "probe", 100);
-    // The route the planner sent on the switch's own tick was measured for the craft left behind.
-    route(store, 447.4, 100);
+    // A route recorded before the switch and delivered after it was measured for the craft left behind.
+    route(store, 447.4, 99.9);
     expect(store.sampleReading("comms.path", store.beginFrame()).state).toBe(
       "pending",
     );
@@ -286,6 +286,26 @@ describe("a route that names no craft, after a switch", () => {
     expect(
       reading.state === "observed" && reading.value.hops[0].distanceMetres,
     ).toBe(1_200_000);
+  });
+
+  it("shows the new craft's route recorded at the moment of the switch, whichever of the two arrives first", () => {
+    for (const routeFirst of [true, false]) {
+      const { store } = setup();
+      stateActive(store, "home", 0);
+      route(store, 447.4, 50);
+
+      if (routeFirst) route(store, 1_200_000, 100);
+      stateActive(store, "probe", 100);
+      if (!routeFirst) route(store, 1_200_000, 100);
+
+      const reading = store.sampleReading<{
+        hops: { distanceMetres: number }[];
+      }>("comms.path", store.beginFrame());
+      expect(reading.state).toBe("observed");
+      expect(
+        reading.state === "observed" && reading.value.hops[0].distanceMetres,
+      ).toBe(1_200_000);
+    }
   });
 
   it("shows the route as it is when the game names the same craft again", () => {
