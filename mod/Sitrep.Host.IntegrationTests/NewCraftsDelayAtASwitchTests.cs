@@ -494,11 +494,11 @@ namespace Sitrep.Host.IntegrationTests
             AssertSentFrom(flight.At(EngineHome), SwitchUt, 240.0);
         }
 
-        /// <summary>A load starts every centre with nothing arrived since, so the craft on screen is waited for as it was before. A revert is the clock going back with no save named.</summary>
+        /// <summary>After a load the delay of the craft on screen is worked out from the game loaded and sent at once, though nothing it says has arrived yet. A revert is the clock going back with no save named.</summary>
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public async Task ALoadStillWaitsOneDelayForTheCraftOnScreen(bool another)
+        public async Task ALoadSendsTheDelayOfTheCraftOnScreenAtOnce(bool another)
         {
             await using var flight = await Flight.StartAsync(Game(240.0, 240.0), Ground);
             flight.Fly(400.0, SwitchUt - 1.0, 7.0);
@@ -512,10 +512,11 @@ namespace Sitrep.Host.IntegrationTests
             flight.Fly(900.0, 1150.0);
             await flight.SettleAsync();
 
-            var reload = flight.At(Ground).Delays.FindLastIndex(delay => delay.ValidAt < 899.0);
-            var after = flight.At(Ground).Delays.Skip(reload + 1).Where(delay => delay.ValidAt >= 900.0 && delay.ValidAt <= 1150.0).ToList();
-            Assert.DoesNotContain(after, delay => delay.ValidAt > 999.5 && delay.ValidAt < 1139.5 && delay.OneWaySeconds != null);
-            Assert.Contains(after, delay => delay.ValidAt >= 1139.5 && delay.OneWaySeconds != null);
+            var delays = flight.At(Ground).Delays;
+            var clockWentBack = Enumerable.Range(1, delays.Count - 1).Last(i => delays[i].ValidAt < delays[i - 1].ValidAt);
+            var after = delays.Skip(clockWentBack).ToList();
+            Assert.InRange(after[0].ValidAt, 900.0, 901.0);
+            Assert.All(after, delay => Assert.Equal(240.0, delay.OneWaySeconds!.Value, 6));
         }
     }
 }

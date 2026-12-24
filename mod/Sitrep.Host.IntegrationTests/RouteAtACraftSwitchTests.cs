@@ -152,9 +152,7 @@ namespace Sitrep.Host.IntegrationTests
 
             var sent = await SentSinceAsync(client, 0.0);
             AssertKnownFrom(sent, Left, saveUt + 1.0);
-            Assert.All(
-                sent.Where(frame => frame.Topic == ContactPlanSource.DelayTopic),
-                frame => Assert.Equal(Delay, JsonDocument.Parse(frame.Payload).RootElement.GetProperty("oneWaySeconds").GetDouble(), 6));
+            AssertEveryDelayIs(Delay, sent);
         }
 
         /// <summary>Every craft's route is kept through a quickload, so a switch right after it shows the craft taken up at once.</summary>
@@ -178,21 +176,163 @@ namespace Sitrep.Host.IntegrationTests
             AssertKnownFrom(await SentSinceAsync(client, saveUt + 6.0), Taken, saveUt + 6.0);
         }
 
-        /// <summary>A save this run did not write has none of its past here, so no centre has a route until the first reading made after the load lands.</summary>
-        [Fact]
-        public async Task ALoadOfAnEarlierSaveOfAnotherRunKeepsNoRoute()
+        /// <summary>
+        /// A save this run did not write has none of its past here, and the craft can
+        /// stand anywhere in it. How far away it is can be worked out from the save, so
+        /// the delay and route are sent at once and are never those of the game left.
+        /// </summary>
+        [Theory]
+        [InlineData(SwitchUt - 50.0)]
+        [InlineData(SwitchUt + 50_000.0)]
+        public async Task ALoadOfAnotherSaveSendsTheDelayOfTheCraftWhereThatSaveHasIt(double saveUt)
         {
-            const double saveUt = SwitchUt - 50.0;
             await using var world = await ReckonedVantageWorld.StartAsync(Game());
             var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
             await using var screen = client;
             Fly(world, 700.0, SwitchUt);
             await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
 
-            world.Engine.NoteGameLoaded(new DeliverySnapshot(), null, saveUt, token: "another run");
+            LoadAnotherSave(world, saveUt);
+            world.Game.CraftSeconds[Left] = From(Delay * 1.5);
+            Fly(world, saveUt + 1.0, saveUt + (Delay * 1.5) + 10.0);
+
+            var sent = await SentSinceAsync(client, 0.0);
+            AssertKnownFrom(sent, Left, saveUt + 1.0);
+            AssertEveryDelayIs(Delay * 1.5, sent);
+        }
+
+        /// <summary>
+        /// A quickload to an earlier save leaves the timeline a later save was made on,
+        /// so that later save is started afresh too when it is loaded: its delay is
+        /// worked out from it, never taken from the routes known at either save.
+        /// </summary>
+        [Fact]
+        public async Task ALoadForwardToASaveLeftBehindSendsTheDelayOfThatSave()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 700.0, SwitchUt - 50.0);
+            var loadEarlier = Quicksave(world, SwitchUt - 50.0);
+            Fly(world, SwitchUt - 49.0, SwitchUt);
+            var loadLater = Quicksave(world, SwitchUt);
+            Fly(world, SwitchUt + 1.0, SwitchUt + 5.0);
+            loadEarlier();
+            Fly(world, SwitchUt - 49.0, SwitchUt - 40.0);
+            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+
+            loadLater();
+            world.Game.CraftSeconds[Left] = From(Delay * 1.5);
+            Fly(world, SwitchUt + 1.0, SwitchUt + 20.0);
+
+            var sent = await SentSinceAsync(client, 0.0);
+            AssertKnownFrom(sent, Left, SwitchUt + 1.0);
+            AssertEveryDelayIs(Delay * 1.5, sent);
+        }
+
+        /// <summary>Only the delay is known early. What the craft itself says after the load still arrives one delay after it was said.</summary>
+        [Theory]
+        [InlineData(SwitchUt - 50.0, true)]
+        [InlineData(SwitchUt + 50_000.0, true)]
+        [InlineData(SwitchUt + 50_000.0, false)]
+        public async Task ALoadOfAnotherSaveLetsNoReadingOfTheCraftArriveEarly(double saveUt, bool flownBefore)
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic, ScriptedContactUplink.ActiveTelemetryTopic, ChannelEngine.ConnectivityMetaTopic);
+            await using var screen = client;
+            if (flownBefore)
+            {
+                Fly(world, 700.0, SwitchUt);
+            }
+            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+
+            LoadAnotherSave(world, saveUt);
+            for (var ut = saveUt + 1.0; ut <= saveUt + Delay + 10.0; ut++)
+            {
+                world.Game.ActiveValue = ut;
+                world.Tick(ut);
+            }
+
+            var readings = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+                .Where(frame => frame.Payload != null && frame.Topic is ScriptedContactUplink.ActiveTelemetryTopic or ChannelEngine.ConnectivityMetaTopic)
+                .ToList();
+            Assert.Contains(readings, frame => frame.Topic == ScriptedContactUplink.ActiveTelemetryTopic);
+            Assert.All(readings, frame => Assert.True(frame.Meta.DeliveredAt >= saveUt + Delay, frame.Topic + " of UT " + frame.Meta.ValidAt + " arrived at " + frame.Meta.DeliveredAt));
+        }
+
+        /// <summary>After KSP itself has restarted, no centre has heard anything, and the first game loaded is the same.</summary>
+        [Fact]
+        public async Task TheFirstGameLoadedSendsTheDelayAtOnce()
+        {
+            const double saveUt = 5_000.0;
+            var game = Game();
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+
+            LoadAnotherSave(world, saveUt);
             Fly(world, saveUt + 1.0, saveUt + 5.0);
 
-            Assert.DoesNotContain(await SentSinceAsync(client, 0.0), frame => frame.Payload.Contains(Left) && !frame.Payload.Contains("\"oneWaySeconds\":null"));
+            var sent = await SentSinceAsync(client, saveUt);
+            AssertKnownFrom(sent, Left, saveUt + 1.0);
+            AssertEveryDelayIs(Delay, sent);
+        }
+
+        /// <summary>The game's links come up a few looks after a load. The delay is sent with the first look that has a route.</summary>
+        [Fact]
+        public async Task ALoadWhoseLinksAreStillComingUpSendsTheDelayWithTheFirstRoute()
+        {
+            const double saveUt = SwitchUt + 50_000.0;
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 700.0, SwitchUt);
+
+            LoadAnotherSave(world, saveUt);
+            world.Game.CraftSeconds[Left] = new Dictionary<string, double>();
+            world.Game.LinksSettling = true;
+            Fly(world, saveUt + 1.0, saveUt + 3.0);
+            world.Game.CraftSeconds[Left] = From(Delay);
+            Fly(world, saveUt + 4.0, saveUt + 4.0);
+            world.Game.LinksSettling = false;
+            Fly(world, saveUt + 5.0, saveUt + 9.0);
+
+            var sent = await SentSinceAsync(client, saveUt);
+            var first = sent.First(frame => frame.Topic == ContactPlanSource.DelayTopic && !frame.Payload.Contains("\"oneWaySeconds\":null"));
+            Assert.Equal(saveUt + 4.0, first.Ut);
+        }
+
+        /// <summary>A craft out of contact in the save loaded has no delay to send, and a route it gets later is news that takes its time to cross.</summary>
+        [Fact]
+        public async Task ACraftOutOfContactInTheSaveLoadedIsSentNoDelayUntilItsFirstReadingLands()
+        {
+            const double saveUt = SwitchUt + 50_000.0;
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 700.0, SwitchUt);
+
+            LoadAnotherSave(world, saveUt);
+            world.Game.CraftSeconds[Left] = new Dictionary<string, double>();
+            Fly(world, saveUt + 1.0, saveUt + 20.0);
+            world.Game.CraftSeconds[Left] = From(Delay);
+            Fly(world, saveUt + 21.0, saveUt + 21.0 + Delay + 5.0);
+
+            var known = (await SentSinceAsync(client, saveUt))
+                .First(frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("distanceMeters"));
+            Assert.Equal(saveUt + 21.0 + Delay, known.Ut);
+        }
+
+        private static void AssertEveryDelayIs(double seconds, IEnumerable<(string Topic, double Ut, string Payload)> sent) =>
+            Assert.All(
+                sent.Where(frame => frame.Topic == ContactPlanSource.DelayTopic),
+                frame => Assert.Equal(seconds, JsonDocument.Parse(frame.Payload).RootElement.GetProperty("oneWaySeconds").GetDouble(), 6));
+
+        private static void LoadAnotherSave(ReckonedVantageWorld world, double ut)
+        {
+            world.Engine.SetGameState(GamePhase.Loading, "FLIGHT");
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), new HeardSnapshot(new HeardAtCentre[0]), ut, token: "another run");
+            world.Engine.SetGameState(GamePhase.Ready, "FLIGHT");
         }
 
         /// <summary>Saves the game at <paramref name="ut"/>, and returns what loads that save.</summary>

@@ -1038,6 +1038,7 @@ namespace Sitrep.Host.Comms
                     _receivedRoutes.NoteOther(centre, id, looked.Ut, craft.Value.TryGetValue(centre, out var placed) ? placed : null, lightFactor);
                 }
             }
+            _receivedRoutes.EndOthers();
             var inGame = looked.VesselsInGame;
             if (inGame != null)
             {
@@ -1337,15 +1338,15 @@ namespace Sitrep.Host.Comms
                 _nextLossMemo.Clear();
                 _unsettled.Clear();
                 _pathShapes.Clear();
-                if (_craftHost.TimelineResetChangedSave)
+                var pastIsHere = !_craftHost.TimelineResetChangedSave && _receivedRoutes.HasKept(carried?.Mark);
+                if (!pastIsHere)
                 {
-                    _receivedRoutes.Clear();
+                    _receivedRoutes.StartAfresh(looked.Ut);
                 }
-                if (knownBefore == null)
+                if (pastIsHere && knownBefore == null)
                 {
                     _receivedRoutes.GoBackTo(carried?.Mark);
                 }
-                _receivedRoutes.ForgetSavesUnlessAmongThem(carried?.Mark);
                 _arriving.Clear();
                 _radioSaid.Clear();
                 _radioCraft = null;
@@ -2841,6 +2842,10 @@ namespace Sitrep.Host.Comms
                 {
                     pair.Value.Add(centre);
                 }
+            }
+            if (looked.ActiveCraft != null)
+            {
+                _receivedRoutes.EndLook(looked.LinksSettling);
             }
             PathFramesBudget.Record(frames, looked.Ut);
         }

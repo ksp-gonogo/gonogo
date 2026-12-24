@@ -175,27 +175,44 @@ namespace Sitrep.Host.Tests.Comms
                 Assert.Equal("r6", First(routes.Note(Ksc, Probe, DeletedAt + 288.0, Rerouted, 1.0)));
             }
 
-            routes.GoBackTo("later save");
-            Assert.Null(routes.OpenSeconds(Ksc, Probe));
+            Assert.False(routes.HasKept("later save"));
         }
 
         [Fact]
-        public void ASaveNothingWasKeptForLeavesNoRouteAndNoOtherSave()
+        public void AGameWithNoneOfItsPastHereLeavesNoRouteAndNoSaveOfTheLastOne()
         {
             var routes = new ReceivedRoutes();
             routes.Note(Ksc, Probe, DeletedAt, Chain, 1.0);
             routes.Note(Ksc, Probe, DeletedAt + 290.0, Chain, 1.0);
             routes.KeepFor("save");
 
-            routes.GoBackTo("another run's");
-            Assert.Null(routes.OpenSeconds(Ksc, Probe));
+            routes.StartAfresh(DeletedAt + 5000.0);
 
-            routes.GoBackTo("save");
             Assert.Null(routes.OpenSeconds(Ksc, Probe));
+            Assert.False(routes.HasKept("save"));
         }
 
-        private static PlacedRoute Placed(IReadOnlyList<CommsHop> hops) =>
-            new PlacedRoute(hops, hops.Select(_ => new HopEnds(null, null)).ToList(), DeletedAt);
+        /// <summary>The first route a loaded game has for a craft is known at once. One read before the load belongs to the game left, and one gained later is news that has to cross.</summary>
+        [Fact]
+        public void OnlyTheRouteTheLoadedGameHadIsKnownAtOnce()
+        {
+            var routes = new ReceivedRoutes();
+            routes.StartAfresh(DeletedAt);
+            var old = Placed(Chain, DeletedAt - 0.5);
+            Assert.Null(routes.Note(Ksc, Probe, DeletedAt, old.Hops, 1.0, old));
+
+            var loaded = Placed(Rerouted, DeletedAt + 1.0);
+            Assert.Equal("r6", First(routes.Note(Ksc, Probe, DeletedAt + 1.0, loaded.Hops, 1.0, loaded)));
+            Assert.Equal("r6", First(routes.Note(Ksc, Probe, DeletedAt + 200.0, Chain, 1.0)));
+            routes.EndLook(false);
+            routes.EndLook(false);
+
+            var later = Placed(Chain, DeletedAt + 201.0);
+            Assert.Null(routes.Note(Ksc, "vessel:launched", DeletedAt + 201.0, later.Hops, 1.0, later));
+        }
+
+        private static PlacedRoute Placed(IReadOnlyList<CommsHop> hops, double ut = DeletedAt) =>
+            new PlacedRoute(hops, hops.Select(_ => new HopEnds(null, null)).ToList(), ut);
 
         [Fact]
         public void AnotherCraftStartsWithNothingHeard()

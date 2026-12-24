@@ -78,12 +78,12 @@ namespace Sitrep.Host.Comms
         public IReadOnlyList<CommsHop>? Note(string centre, string craft, double ut, IReadOnlyList<CommsHop>? route, double lightFactor, PlacedRoute? placed = null, bool radioRead = true, bool settling = false)
         {
             _active[centre] = craft;
-            return Take(centre, craft, ut, route, lightFactor, placed, radioRead, settling);
+            return Take(centre, craft, ut, route, lightFactor, placed, radioRead, settling, false);
         }
 
         /// <summary>Notes the route the game has from a craft that is not the active one, or null for none.</summary>
         public void NoteOther(string centre, string craft, double ut, PlacedRoute? placed, double lightFactor) =>
-            Take(centre, craft, ut, placed?.Hops, lightFactor, placed, true, false);
+            Take(centre, craft, ut, placed?.Hops, lightFactor, placed, true, false, true);
 
         /// <summary>Forgets every craft <paramref name="present"/> does not hold.</summary>
         public void KeepOnly(Predicate<string> present)
@@ -103,7 +103,7 @@ namespace Sitrep.Host.Comms
         }
 
         private IReadOnlyList<CommsHop>? Take(
-            string centre, string craft, double ut, IReadOnlyList<CommsHop>? route, double lightFactor, PlacedRoute? placed, bool radioRead, bool settling)
+            string centre, string craft, double ut, IReadOnlyList<CommsHop>? route, double lightFactor, PlacedRoute? placed, bool radioRead, bool settling, bool others)
         {
             if (!_heard.TryGetValue((centre, craft), out var held))
             {
@@ -111,6 +111,12 @@ namespace Sitrep.Host.Comms
                 _heard[(centre, craft)] = held;
             }
 
+            if (KnownFromTheLoad(held, ut, placed, others))
+            {
+                // Reaches the centre at once and also as its samples will, so the first look after it finds it there.
+                held.Taken.Clear();
+                held.Taken.Add(new Taken(ut, route, placed, radioRead));
+            }
             if (route != null || !settling || !(held.Any || held.Taken.Count > 0))
             {
                 // Every look, not every change: the hops lengthen and shorten as the craft moves, and the centre is owed the lengths its samples were sent over.
@@ -186,6 +192,60 @@ namespace Sitrep.Host.Comms
         /// </summary>
         public bool LostWithItsRadio(string centre) => Lost(centre) && OfActive(centre) is { LatestRadioRead: false };
 
+        /// <summary>When the game being played was loaded, or null where its past is here.</summary>
+        private double? _loadedUt;
+        private int _settledLooks;
+        private bool _othersOfThisGame;
+        private bool _othersTaken;
+
+        /// <summary>
+        /// Forgets every route and every save, for a game loaded at
+        /// <paramref name="ut"/> with none of its past here. How far away its craft are
+        /// can be worked out from the game itself, so the route each is first found
+        /// with counts as known to every centre at once. The craft's own readings
+        /// still have to cross.
+        /// </summary>
+        public void StartAfresh(double ut)
+        {
+            Clear();
+            _loadedUt = ut;
+            _settledLooks = 0;
+            _othersOfThisGame = false;
+            _othersTaken = false;
+        }
+
+        /// <summary>
+        /// Notes that a look has been taken of every centre. The routes the loaded
+        /// game had are those found by the second look after its links have come up,
+        /// since the first can come before the game's routes have been read. A route
+        /// found later is one the craft has gained since.
+        /// </summary>
+        public void EndLook(bool settling)
+        {
+            if (!settling)
+            {
+                _settledLooks++;
+            }
+        }
+
+        /// <summary>
+        /// Notes that a whole set of routes of every craft but the active one has been
+        /// taken. Those are read less often than the active craft's, so the first set
+        /// with a route read since the load is the loaded game's.
+        /// </summary>
+        public void EndOthers() => _othersTaken |= _othersOfThisGame;
+
+        /// <summary>Whether <paramref name="placed"/> is the first route found for a craft of the game just loaded. One read before the load is the last game's.</summary>
+        private bool KnownFromTheLoad(Heard held, double ut, PlacedRoute? placed, bool others)
+        {
+            if (placed == null || !(_loadedUt is double loaded) || placed.Ut < loaded || placed.Ut > ut)
+            {
+                return false;
+            }
+            _othersOfThisGame |= others;
+            return !held.Routed && (others ? !_othersTaken : _settledLooks < 2);
+        }
+
         private sealed class Kept
         {
             public Kept(string save, Dictionary<(string Centre, string Craft), Heard> heard)
@@ -205,7 +265,7 @@ namespace Sitrep.Host.Comms
         /// <summary>Keeps every route as it stands now, for <see cref="GoBackTo"/> to put back when the save named <paramref name="save"/> is loaded.</summary>
         public void KeepFor(string save)
         {
-            if (_kept.Exists(kept => kept.Save == save))
+            if (HasKept(save))
             {
                 return;
             }
@@ -220,19 +280,18 @@ namespace Sitrep.Host.Comms
         /// <summary>
         /// Puts back the routes as they stood at the save named
         /// <paramref name="save"/>, those still crossing included, and forgets
-        /// every save made after it. A save nothing was kept for has none of its
-        /// past here, so every route is forgotten.
+        /// every save made after it. Does nothing for a save nothing was kept for.
         /// </summary>
         public void GoBackTo(string? save)
         {
             var at = _kept.FindIndex(kept => kept.Save == save);
             if (at < 0)
             {
-                Clear();
                 return;
             }
             _heard.Clear();
             _active.Clear();
+            _loadedUt = null;
             foreach (var entry in _kept[at].Heard)
             {
                 _heard[entry.Key] = CopyOf(entry.Value, entry.Value.Taken);
@@ -240,14 +299,8 @@ namespace Sitrep.Host.Comms
             _kept.RemoveRange(at + 1, _kept.Count - at - 1);
         }
 
-        /// <summary>Forgets what was kept for every save when <paramref name="save"/>, the one now loaded, is not among them: the timeline they were made on has been left.</summary>
-        public void ForgetSavesUnlessAmongThem(string? save)
-        {
-            if (!_kept.Exists(kept => kept.Save == save))
-            {
-                _kept.Clear();
-            }
-        }
+        /// <summary>Whether the routes were kept for the save named <paramref name="save"/>.</summary>
+        public bool HasKept(string? save) => _kept.Exists(kept => kept.Save == save);
 
         private static Heard CopyOf(Heard held, List<Taken> taken)
         {
@@ -300,6 +353,7 @@ namespace Sitrep.Host.Comms
             _heard.Clear();
             _active.Clear();
             _kept.Clear();
+            _loadedUt = null;
         }
 
         /// <summary>

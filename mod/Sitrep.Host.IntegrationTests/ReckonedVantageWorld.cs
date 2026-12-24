@@ -935,7 +935,7 @@ namespace Sitrep.Host.IntegrationTests
             // Before the plan's own sources, as the delay Uplinks are registered
             // before the contact plan's in the game: what is recorded on a tick
             // is sent under that tick's light-times.
-            host.AddSampledSource(_ => new Ledger(_game), captured => Apply((Ledger)captured!));
+            host.AddSampledSource(snapshot => new Ledger(_game, snapshot?.Ut ?? 0.0), captured => Apply((Ledger)captured!));
             _source.Register(host);
             host.AddChannelSource(RelayStateTopic, _ => null);
             _craftReport = host.Publisher(CraftReportTopic);
@@ -1036,12 +1036,15 @@ namespace Sitrep.Host.IntegrationTests
                 activeRows = new Dictionary<string, double>();
             }
             _engine.SetActiveVesselDelays(activeRows);
+            _engine.SetActivePlacedRoutes(ledger.GameRoutes.ToDictionary(
+                row => row.Key,
+                row => new PlacedRoute(row.Value, row.Value.Select(_ => new HopEnds(null, null)).ToList(), ledger.Ut)));
             _engine.SetActiveVesselRoutes(ledger.GameRoutes);
             _engine.SetCraftRoutes(ledger.CraftSeconds.Where(craft => craft.Key != ledger.ActiveNow).ToDictionary(
                 craft => craft.Key,
                 craft => (IReadOnlyDictionary<string, PlacedRoute>)craft.Value.Where(row => row.Value > 0.0).ToDictionary(
                     row => row.Key,
-                    row => new PlacedRoute(ScriptedContactGame.RouteOf(craft.Key, row.Key, row.Value), new[] { new HopEnds(null, null) }, 0.0))));
+                    row => new PlacedRoute(ScriptedContactGame.RouteOf(craft.Key, row.Key, row.Value), new[] { new HopEnds(null, null) }, ledger.Ut))));
             var rows = new List<(string, string, double)>
             {
                 (ScriptedContactGame.Home, ScriptedContactGame.ActiveGuid, ledger.ActiveSeconds),
@@ -1153,8 +1156,9 @@ namespace Sitrep.Host.IntegrationTests
 
         private sealed class Ledger
         {
-            public Ledger(ScriptedContactGame game)
+            public Ledger(ScriptedContactGame game, double ut)
             {
+                Ut = ut;
                 ActiveSeconds = game.ActiveSeconds;
                 ActiveConnected = game.ActiveConnected;
                 RelayExists = game.RelayExists;
@@ -1192,6 +1196,9 @@ namespace Sitrep.Host.IntegrationTests
             }
 
             public Dictionary<string, Dictionary<string, double>> CraftSeconds { get; }
+
+            /// <summary>When the game was read.</summary>
+            public double Ut { get; }
 
             public string ActiveNow { get; }
 
