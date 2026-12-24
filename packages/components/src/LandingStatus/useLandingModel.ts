@@ -44,7 +44,7 @@ import {
   deriveDelayClocks,
   readOneWaySeconds,
 } from "./clocks";
-import { impactTimeOf, judgedTouchdown } from "./fullDeployFall";
+import { impactTimeOf, isPowered, judgedTouchdown } from "./fullDeployFall";
 import { greatCircle } from "./geo";
 import { isGroundedSituation, isSplashedSituation } from "./grounded";
 import { groundRotationOf } from "./groundRotation";
@@ -54,7 +54,7 @@ import { terrainAheadOf } from "./terrainAhead";
 import { followTouchdown, NO_TOUCHDOWN } from "./touchdown";
 import { widenTrendDomain } from "./trendDomain";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
-import { useRunImpactUt } from "./useRunImpact";
+import { useRunLanding } from "./useRunImpact";
 
 const DESCENT_HISTORY_MAX = 60;
 
@@ -114,6 +114,8 @@ export interface LandingModel {
   orbitImpactSeconds: number | null;
   /** Seconds until the live run has the craft reach the ground, while it falls through the air. Null with no run that has it land, where the game's own atmospheric figure stands. */
   runImpactSeconds: number | null;
+  /** The speed in m/s the prediction run has the craft touching down at through air, or undefined where the game's own figure stands. */
+  runSpeed: number | undefined;
   targetRange: number | undefined;
   /** The burn datum: the lowest point above terrain, else the root part. */
   heightFromTerrain: Value<"m"> | null | undefined;
@@ -380,7 +382,8 @@ export function useLandingModel(): LandingModel {
   const pathImpact = inAtmosphere
     ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
     : orbitImpact;
-  const runImpactUt = useRunImpactUt(viewUt, identity?.vesselId);
+  const runLanding = useRunLanding(viewUt, identity?.vesselId);
+  const runImpactUt = runLanding?.ut;
   const runImpact =
     !landed && !inOrbit && runImpactUt !== undefined && runImpactUt >= viewUt
       ? runImpactUt - viewUt
@@ -396,6 +399,11 @@ export function useLandingModel(): LandingModel {
    * without reaching sea level, which the coast never brings down.
    */
   const runImpactSeconds = inAtmosphere && !heldUp ? runImpact : null;
+  // The run's too where it is flying the craft down on drag: the game's own figures for that stand only with no run.
+  const runSpeed =
+    runImpactSeconds != null && !isPowered(landing)
+      ? runLanding?.speed
+      : undefined;
   const impactSeconds = heldUp
     ? null
     : (runImpactSeconds ?? pathImpact ?? runImpact);
@@ -477,7 +485,7 @@ export function useLandingModel(): LandingModel {
 
   // Held with it, since `vessel.landing` ends at the touchdown: the speed the craft survived coming down at, as it was last read.
   // Outside an atmosphere the solver gives one speed, with no sink apart from it, so there the whole speed is judged.
-  const judged = judgedTouchdown(landing);
+  const judged = judgedTouchdown(landing, runSpeed);
   const onWheels = atmospheric && landing?.touchdownSinkLimit != null;
   const limitNow = (onWheels ? judged.limit : landing?.touchdownLimit) ?? null;
   useEffect(() => {
@@ -609,6 +617,7 @@ export function useLandingModel(): LandingModel {
     inAtmosphere,
     orbitImpactSeconds: impactSeconds,
     runImpactSeconds,
+    runSpeed,
     targetRange,
     heightFromTerrain,
     usingComDatum,

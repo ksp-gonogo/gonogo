@@ -91,7 +91,7 @@ describe("LandingStatus time to impact on the way down through air", () => {
   async function impactIn(
     after: number,
     modSeconds: number,
-    { vesselId = "hop", verticalSpeed = -215 } = {},
+    { vesselId = "hop", verticalSpeed = -215, canopyOpen = false } = {},
   ): Promise<number | null> {
     const ut = UT + after;
     const meta = { validAt: ut, quality: Quality.Loaded };
@@ -172,13 +172,21 @@ describe("LandingStatus time to impact on the way down through air", () => {
         {
           outcome: "atmosphere-modelled",
           terminalVelocity: 233,
-          projectedTouchdownSpeed: 180,
           atmosphericTimeToImpact: 20,
-          fullDeployTouchdownSpeed: 7.5,
-          fullDeployTimeToImpact: modSeconds,
           parachuteState: "deployed",
-          parachuteDeployment: "semi-deployed",
-          parachuteFullDeployAltitude: 1000,
+          touchdownLimit: 7,
+          ...(canopyOpen
+            ? {
+                projectedTouchdownSpeed: 5.9,
+                parachuteDeployment: "deployed",
+              }
+            : {
+                projectedTouchdownSpeed: 180,
+                fullDeployTouchdownSpeed: 7.5,
+                fullDeployTimeToImpact: modSeconds,
+                parachuteDeployment: "semi-deployed",
+                parachuteFullDeployAltitude: 1000,
+              }),
         },
         meta,
       );
@@ -197,6 +205,31 @@ describe("LandingStatus time to impact on the way down through air", () => {
     expect(await impactIn(3, 125)).toBeCloseTo(97, 0);
     expect(await impactIn(6, 82)).toBeCloseTo(94, 0);
     expect(visibleText()).toMatch(/terminal\s*233/i);
+    expect(visibleText()).toMatch(/touchdown\s*6\.35/i);
+  });
+
+  it("gives the run's touchdown speed before the canopy opens, while the run is flown again, and once it is open", async () => {
+    const speedDrawn = () => /touchdown\s*([\d.]+)/i.exec(visibleText())?.[1];
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    await impactIn(0, 86);
+    expect(speedDrawn()).toBe("6.35");
+    expect(visibleText()).not.toMatch(/divert/i);
+    expect(visibleText()).toMatch(/touchdown speed\s*6 m\/s/i);
+
+    act(() => setLiveRun(undefined));
+    await impactIn(2, 86, { canopyOpen: true });
+    expect(speedDrawn()).toBe("6.35");
+
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    await impactIn(4, 86, { canopyOpen: true });
+    expect(speedDrawn()).toBe("6.35");
+    expect(visibleText()).not.toMatch(/current config/i);
+    // The descent plot's own chip reads the same figure, rounded.
+    expect(visibleText()).toMatch(/touchdown speed\s*6 m\/s/i);
+  });
+
+  it("gives the mod's touchdown speed with no run", async () => {
+    await impactIn(0, 86);
     expect(visibleText()).toMatch(/touchdown\s*7\.5/i);
   });
 

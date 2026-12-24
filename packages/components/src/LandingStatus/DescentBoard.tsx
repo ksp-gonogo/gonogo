@@ -37,6 +37,7 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
     solveCurrency,
     orbitImpactSeconds,
     runImpactSeconds,
+    runSpeed,
   } = model;
 
   const regime = useHeldRegime(
@@ -54,7 +55,12 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
             {<Mps v={landing?.terminalVelocity} from={landingCurrency} />}
           </GridCellPair>
           <GridCellPair label="Touchdown">
-            {<Mps v={touchdownSpeedOf(landing)} from={landingCurrency} />}
+            {
+              <Mps
+                v={touchdownSpeedOf(landing, runSpeed)}
+                from={runSpeed === undefined ? landingCurrency : solveCurrency}
+              />
+            }
           </GridCellPair>
           <GridCellPair label="Impact in">
             {runImpactSeconds != null ? (
@@ -73,12 +79,13 @@ export function DescentBoard({ model }: Readonly<{ model: LandingModel }>) {
             <GridCellPair label="Regime">{regime}</GridCellPair>
           )}
         </Grid>
-        {landing?.fullDeployTouchdownSpeed == null && (
-          <Text level="muted" size="xs">
-            est · current config
-            {landing?.parachuteState === "armed" ? " · excludes chute" : ""}
-          </Text>
-        )}
+        {runSpeed === undefined &&
+          landing?.fullDeployTouchdownSpeed == null && (
+            <Text level="muted" size="xs">
+              est · current config
+              {landing?.parachuteState === "armed" ? " · excludes chute" : ""}
+            </Text>
+          )}
       </Section>
     );
   }

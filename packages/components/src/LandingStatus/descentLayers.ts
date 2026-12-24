@@ -13,6 +13,7 @@ import { parentBodyFromTopics } from "../shared/streamBody";
 import { isPowered, judgedTouchdown, touchdownSpeedOf } from "./fullDeployFall";
 import { isGroundedSituation } from "./grounded";
 import { touchdownBand } from "./hazardVerdict";
+import { runTouchdownSpeed } from "./useRunImpact";
 
 /**
  * The descent profile as a contributed plot: a velocity-height instrument with speed on X and height above ground on Y, so the bottom edge is the ground. The bold curve is the terminal-velocity line, the equilibrium glide the vessel settles onto.
@@ -147,6 +148,8 @@ export interface DescentProfileInputs {
   fullDeploy?: { touchdownSpeed: number; altitude: number | null } | null;
   /** The descent on the engines' thrust while they burn: the speed it touches down at, m/s, or null where the thrust stops the craft above the ground. Absent with no engine burning. */
   powered?: { touchdownSpeed: number | null } | null;
+  /** The speed the prediction run has the craft touching down at, m/s. It stands in for the figures on drag above. */
+  runSpeed?: number | null;
   /** This body's own sky, from `BodyDefinition.atmosphereColor`. */
   atmosphereColor?: string | null;
   /** The speed the craft survives touching down at; the verdict's fixed bands are used when absent. */
@@ -227,7 +230,7 @@ export function descentFrame(inputs: Readonly<DescentProfileInputs>): {
     relativeDensity: relativeDensityCurve(anchors),
     touchdownSpeed: inputs.powered
       ? inputs.powered.touchdownSpeed
-      : (deploy?.touchdownSpeed ?? projectedTouchdownSpeed),
+      : (inputs.runSpeed ?? deploy?.touchdownSpeed ?? projectedTouchdownSpeed),
     opening: deploy
       ? { altitude: opensAt, terminalVelocityAbove: measuredCurve }
       : null,
@@ -589,7 +592,10 @@ CORE_UPLINK_CLIENT.registerContribution({
     };
     // The burn datum as the widget derives it: the lowest point above terrain, falling back to CoM radar altitude when `vessel.surface` is null.
     const height = plain(surface?.heightFromTerrain ?? flight?.altitudeTerrain);
-    const judged = judgedTouchdown(landing);
+    const runSpeed = isPowered(landing)
+      ? undefined
+      : runTouchdownSpeed(sample.vesselId ?? undefined);
+    const judged = judgedTouchdown(landing, runSpeed);
     const inputs: DescentProfileInputs = {
       currentSpeed: plain(flight?.surfaceSpeed),
       currentAltitude: height,
@@ -599,12 +605,14 @@ CORE_UPLINK_CLIENT.registerContribution({
         landing?.fullDeployTouchdownSpeed == null
           ? null
           : {
-              touchdownSpeed: landing.fullDeployTouchdownSpeed.magnitude,
+              touchdownSpeed:
+                runSpeed ?? landing.fullDeployTouchdownSpeed.magnitude,
               altitude: plain(landing.parachuteFullDeployAltitude),
             },
       powered: isPowered(landing)
         ? { touchdownSpeed: plain(touchdownSpeedOf(landing)) }
         : null,
+      runSpeed,
       atmosphereColor: body?.atmosphereColor ?? null,
       touchdownLimit: judged.limit,
       sinkSpeed:

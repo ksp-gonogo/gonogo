@@ -1,4 +1,4 @@
-import type { Value } from "@ksp-gonogo/sitrep-sdk";
+import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 
 /** The three pairs of figures `vessel.landing` gives for the fall through air: on the drag measured now, with the parachutes still to open counted, and on the thrust of the engines while they burn. */
 interface LandingFall {
@@ -19,11 +19,13 @@ export function isPowered(landing: LandingFall | null | undefined): boolean {
   return landing?.upwardThrustToWeight != null;
 }
 
-/** The speed the craft touches down at through air: on its thrust while its engines burn, null if that stops it above the ground; else with its parachutes opened where any has still to open, else on the drag it has now. */
+/** The speed the craft touches down at through air: on its thrust while its engines burn, null if that stops it above the ground; else the prediction run's, given in m/s; with no run, with its parachutes opened where any has still to open, else on the drag it has now. */
 export function touchdownSpeedOf(
   landing: LandingFall | null | undefined,
+  runSpeed?: number,
 ): Value<"m/s"> | null {
   if (isPowered(landing)) return landing?.poweredTouchdownSpeed ?? null;
+  if (runSpeed !== undefined) return value("m/s", runSpeed);
   return (
     landing?.fullDeployTouchdownSpeed ??
     landing?.projectedTouchdownSpeed ??
@@ -63,6 +65,7 @@ export interface JudgedTouchdown {
 /** What a touchdown is judged by: the speed into the ground for a craft arriving on its wheels, which roll at any speed over it, else the whole speed. */
 export function judgedTouchdown(
   landing: LandingFall | null | undefined,
+  runSpeed?: number,
 ): JudgedTouchdown {
   if (landing?.touchdownSinkLimit != null) {
     return {
@@ -71,7 +74,7 @@ export function judgedTouchdown(
     };
   }
   return {
-    speed: touchdownSpeedOf(landing),
+    speed: touchdownSpeedOf(landing, runSpeed),
     limit: landing?.touchdownLimit ?? null,
   };
 }
