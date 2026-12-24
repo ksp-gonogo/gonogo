@@ -58,13 +58,12 @@ namespace Gonogo.KSP.Tests.Robotics
         [Fact]
         public void ARotationServoReachesThePublishedPayload()
         {
-            var hinge = new ModuleRoboticServoHinge { currentAngle = 10f, targetAngle = 20f, traverseVelocity = 30f };
-            var rotation = new ModuleRoboticRotationServo { currentAngle = 135f, targetAngle = 180f, traverseVelocity = 45f };
+            var hinge = new ModuleRoboticServoHinge { targetAngle = 20f, traverseVelocity = 30f };
+            var rotation = new ModuleRoboticRotationServo { targetAngle = 180f, traverseVelocity = 45f };
 
             var published = Publish(hinge, rotation);
 
             var entry = Assert.Single(published, e => (string?)e["type"] == "rotationServo");
-            Assert.Equal(135.0, (double?)entry["currentAngle"]);
             Assert.Equal(180.0, (double?)entry["targetAngle"]);
             Assert.Equal(45.0, (double?)entry["traverseVelocity"]);
             Assert.Equal(2, published.Length);
@@ -73,13 +72,12 @@ namespace Gonogo.KSP.Tests.Robotics
         [Fact]
         public void EachKindKeepsTheReadingsOnlyItHas()
         {
-            // normalizedOutput is computed (transformRateOfMotion / rpmLimit),
-            // not a field, so it is read here rather than staged.
             var rotor = new ModuleRoboticServoRotor
             {
-                currentRPM = 12.5f, rpmLimit = 60f,
+                currentRPM = 99f, rpmLimit = 60f,
                 brakePercentage = 100f, rotateCounterClockwise = true, maxTorque = 30f,
             };
+            Turning(rotor, 12.5f);
             var piston = new ModuleRoboticServoPiston { currentExtension = 0.4f, targetExtension = 0.9f, traverseVelocity = 1.5f };
 
             var published = Publish(rotor, piston);
@@ -88,7 +86,7 @@ namespace Gonogo.KSP.Tests.Robotics
             Assert.Equal(12.5, (double?)rotorEntry["currentRPM"]);
             Assert.Equal(30.0, (double?)rotorEntry["maxTorque"]);
             Assert.Equal(true, (bool?)rotorEntry["counterClockwise"]);
-            Assert.Equal(0.0, (double?)rotorEntry["normalizedOutput"]);
+            Assert.Equal(12.5 / 60.0, ((double?)rotorEntry["normalizedOutput"])!.Value, 6);
             // A rotor spins; it has no position to be at.
             Assert.Null(rotorEntry["currentAngle"]);
             Assert.Null(rotorEntry["currentExtension"]);
@@ -100,6 +98,40 @@ namespace Gonogo.KSP.Tests.Robotics
             Assert.Null(pistonEntry["currentAngle"]);
             Assert.Null(pistonEntry["currentRPM"]);
         }
+
+        /// <summary>
+        /// The game refreshes a servo's own angle and speed fields only while its part
+        /// menu is open, so what they hold otherwise is from the last time it was.
+        /// </summary>
+        [Fact]
+        public void AServosMenuReadingsAreNeverPublished()
+        {
+            var published = Publish(
+                new ModuleRoboticServoHinge { currentAngle = 90f, modelInitialAngle = 90f },
+                new ModuleRoboticRotationServo { currentAngle = 135f },
+                new ModuleRoboticServoRotor { currentRPM = 99f });
+
+            // None of these has a joint to read, which is no angle rather than one of zero.
+            Assert.Null(published[0]["currentAngle"]);
+            Assert.Null(published[1]["currentAngle"]);
+            Assert.Equal(0.0, (double?)published[2]["currentRPM"]);
+        }
+
+        /// <summary>A hinge is modelled part way open, so its angle counts from there; a rotation servo's counts from its joint alone.</summary>
+        [Fact]
+        public void AJointsTurnIsReadAsTheAngleTheGamesMenuShows()
+        {
+            Assert.Equal(40.0, ServoMotion.AngleAt(new ModuleRoboticServoHinge { modelInitialAngle = 90f }, -50.0));
+            Assert.Equal(-50.0, ServoMotion.AngleAt(new ModuleRoboticRotationServo(), -50.0));
+            Assert.Null(ServoMotion.AngleAt(new ModuleRoboticServoHinge { modelInitialAngle = 90f }, null));
+        }
+
+        /// <summary>The live readings are not public, so a game version that renamed one would leave it out of every payload.</summary>
+        [Fact]
+        public void EveryLiveReadingIsFoundInThisGameVersion() => Assert.True(ServoMotion.EveryReadingFound);
+
+        private static void Turning(BaseServo servo, float rate) =>
+            typeof(BaseServo).GetField("transformRateOfMotion", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(servo, rate);
 
         [Fact]
         public void EveryServoCarriesTheCommonLockAndMotorState()

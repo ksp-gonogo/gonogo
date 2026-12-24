@@ -746,6 +746,7 @@
       <HintPath>$(PhysicsModuleDll)</HintPath>
     </Reference>
     <Compile Include="..\Gonogo.KSP\ServoCapture.cs" />
+    <Compile Include="..\Gonogo.KSP\ServoMotion.cs" />
     <Compile Include="Robotics\**\*.cs" />
   </ItemGroup>
 

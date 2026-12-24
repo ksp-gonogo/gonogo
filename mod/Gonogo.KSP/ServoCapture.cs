@@ -47,10 +47,10 @@ namespace Gonogo.KSP
             {
                 // `is null`, not `== null`: BaseServo inherits UnityEngine.Object's
                 // overloaded operator, which calls a module with no native peer
-                // null even though the reference is live. Everything read below
-                // is a plain managed field, so a module whose GameObject has
-                // gone still has readings worth publishing, and a servo the
-                // operator can see is the whole point of this file.
+                // null even though the reference is live. Only a joint's angle
+                // needs the GameObject, so a module whose own has gone still has
+                // readings worth publishing, and a servo the operator can see is
+                // the whole point of this file.
                 if (servo is null)
                 {
                     continue;
@@ -219,7 +219,7 @@ namespace Gonogo.KSP
             if (servo is ModuleRoboticServoRotor rotor)
             {
                 entry["type"] = "rotor";
-                entry["currentRPM"] = (double)rotor.currentRPM;
+                entry["currentRPM"] = ServoMotion.Rpm(rotor);
                 entry["rpmLimit"] = (double)rotor.rpmLimit;
                 entry["normalizedOutput"] = (double)rotor.normalizedOutput;
                 entry["brakePercentage"] = (double)rotor.brakePercentage;
@@ -231,7 +231,7 @@ namespace Gonogo.KSP
             if (servo is ModuleRoboticServoHinge hinge)
             {
                 entry["type"] = "hinge";
-                entry["currentAngle"] = (double)hinge.currentAngle;
+                entry["currentAngle"] = ServoMotion.Angle(hinge);
                 entry["targetAngle"] = (double)hinge.targetAngle;
                 entry["traverseVelocity"] = (double)hinge.traverseVelocity;
                 return entry;
@@ -246,7 +246,7 @@ namespace Gonogo.KSP
             if (servo is ModuleRoboticRotationServo rotation)
             {
                 entry["type"] = "rotationServo";
-                entry["currentAngle"] = (double)rotation.currentAngle;
+                entry["currentAngle"] = ServoMotion.Angle(rotation);
                 entry["targetAngle"] = (double)rotation.targetAngle;
                 entry["traverseVelocity"] = (double)rotation.traverseVelocity;
                 return entry;
