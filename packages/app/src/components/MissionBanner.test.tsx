@@ -690,6 +690,81 @@ describe("MissionBanner signal delay", () => {
     });
   });
 
+  it("quotes the new craft's delay from the switch when it is sent with it, and never says a signal is awaited", async () => {
+    const atHome = unitMarkup(10);
+    const atDelay = unitMarkup(240);
+    const fixture = setupDelayedStream();
+    render(
+      <fixture.Provider>
+        <MissionBanner />
+      </fixture.Provider>,
+    );
+    const delayOf = (craft: string, seconds: number, ut: number) =>
+      fixture.emit(
+        "comms.delay",
+        {
+          oneWaySeconds: seconds,
+          source: CommsDelaySource.SignalDelay,
+          meta: { source: `vessel:${craft}` },
+        },
+        KSC,
+        ut,
+      );
+    const linkOf = (craft: string, ut: number) =>
+      fixture.emit(
+        "comms.link",
+        { connected: true, meta: { source: `vessel:${craft}` } },
+        KSC,
+        ut,
+      );
+    fixture.emit("commandCentre.roster", MULTI_ROSTER, KSC, 600);
+    fixture.emit("spaceCenter.scene", { scene: "Flight" }, KSC, 600);
+    fixture.emit(
+      "ksp.activeVessel",
+      { vesselId: "home", name: "Home" },
+      KSC,
+      600,
+    );
+    delayOf("home", 10, 600);
+    linkOf("home", 600);
+    linkOf("home", 1000);
+    await waitFor(() => {
+      expect(delayValue()?.innerHTML).toContain(atHome);
+    });
+
+    const said: string[] = [];
+    const watch = new MutationObserver(() => {
+      said.push(delayValue()?.textContent ?? "");
+    });
+    watch.observe(document.body, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    // The far craft's link arrived from its own record, so it is of a delay ago.
+    await act(async () => {
+      fixture.emit(
+        "ksp.activeVessel",
+        { vesselId: "probe", name: "Probe" },
+        KSC,
+        1000,
+      );
+      delayOf("probe", 240, 1000);
+      fixture.transport.emit(
+        "comms.link",
+        { connected: true, meta: { source: "vessel:probe" } },
+        { vantage: KSC, validAt: 754, deliveredAt: 1000 },
+      );
+    });
+    await screen.findByText("Probe");
+    await waitFor(() => {
+      expect(delayValue()?.innerHTML).toContain(atDelay);
+    });
+    await settleFrames();
+    watch.disconnect();
+    expect(said.filter((text) => /awaiting/i.test(text))).toEqual([]);
+  });
+
   it("keeps the vessel's name until the delayed view reaches its destruction", async () => {
     const fixture = setupDelayedStream();
     render(

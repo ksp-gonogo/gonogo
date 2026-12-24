@@ -653,6 +653,27 @@ namespace Sitrep.Host
         public bool HasNoRouteToActiveCraft(string centre) =>
             !_reach.Carried(centre, NodeId).HasFlag(CommsDirection.Reverse);
 
+        /*
+         * Every craft is recorded on its own node whether or not it is on
+         * screen, so the readings of a craft just switched to have been reaching
+         * the centre all along. A load is a different matter: what was made
+         * before it says nothing of the craft it put back.
+         */
+        public double? ActiveCraftArrivingSeconds(string vesselId, string centre)
+        {
+            if (_followsActiveCraft.Count == 0)
+            {
+                return null;
+            }
+            var seconds = _courier.SecondsNewestArrivedBy(
+                NodeFor(LaneTopic(vesselId, "")),
+                _followsActiveCraft.Select(topic => LaneTopic(vesselId, topic)),
+                centre,
+                _lastTimelineResetUt,
+                out var moreCrossing);
+            return moreCrossing || !HasNoRouteToActiveCraft(centre) ? seconds : null;
+        }
+
         public double LightFactor() => _deliveryInputs.LightFactor;
 
         public bool NetworkModelled() => _deliveryInputs.NetworkModelled;

@@ -16,6 +16,7 @@ import { warnChannelError } from "./channel-error-warning";
 import { type Clock, RealTimeClock } from "./clock";
 import { traceCommandOutcome } from "./command-trace";
 import { warnConnectionError } from "./connection-error-warning";
+import { craftOfPoint } from "./craft-of-point";
 import { CommandError, type CommandStatus } from "./lifecycle";
 import type { TimelineStore } from "./timeline-store";
 import { type TopicOwnership, TopicOwnershipTracker } from "./topic-ownership";
@@ -549,14 +550,15 @@ export class TelemetryClient {
    * subscribers, per timeline epoch and vantage. A sample older than it still
    * reaches the timelines, which put it in order, but never becomes the
    * topic's latest value: a late `comms.delay` taken as current would pull the
-   * view clock back and freeze every delayed readout. A new epoch or a new
-   * vantage starts the topic afresh, since either legitimately moves which
-   * instant is the newest this screen may know. Emptied when the game restarts,
+   * view clock back and freeze every delayed readout. A new epoch, a new
+   * vantage or another craft starts the topic afresh, since each legitimately
+   * moves which instant is the newest this screen may know: a craft switched to
+   * is heard under its own signal delay. Emptied when the game restarts,
    * because the new run's epochs count from zero and would all read as older.
    */
   private readonly newestRaw = new Map<
     string,
-    { epoch: number; vantage: string; validAt: number }
+    { epoch: number; vantage: string; validAt: number; craft?: string }
   >();
   private readonly storeListeners = new Set<StoreListener>();
   /** Clients whose commands this one reads as its own screen's, as {@link carryCommandsFrom} lends them. */
@@ -2102,20 +2104,33 @@ export class TelemetryClient {
   }
 
   /** Whether a sample is at least as new as the newest this topic has surfaced, recording it when it is. */
-  private isNewestRaw(topic: string, meta: Meta): boolean {
+  private isNewestRaw(
+    topic: string,
+    payload: unknown,
+    meta: Meta,
+    replayed: boolean,
+  ): boolean {
     const epoch = meta.timelineEpoch ?? 0;
     const vantage = meta.vantage ?? "";
     const prior = this.newestRaw.get(topic);
     if (prior !== undefined && prior.epoch > epoch) return false;
+    const continues = prior?.epoch === epoch && prior.vantage === vantage;
+    /* A withdrawn reading names no craft, and is of the one before it. */
+    const craft =
+      craftOfPoint({ payload, meta }) ?? (continues ? prior.craft : undefined);
     if (
-      prior !== undefined &&
-      prior.epoch === epoch &&
-      prior.vantage === vantage &&
+      continues &&
+      (prior.craft === craft || replayed) &&
       meta.validAt < prior.validAt
     ) {
       return false;
     }
-    this.newestRaw.set(topic, { epoch, vantage, validAt: meta.validAt });
+    this.newestRaw.set(topic, {
+      epoch,
+      vantage,
+      validAt: meta.validAt,
+      craft,
+    });
     return true;
   }
 
@@ -2127,7 +2142,7 @@ export class TelemetryClient {
   ): void {
     this.noteObservedVantage(meta);
     this.noteGameUt(meta, replayed);
-    const newest = this.isNewestRaw(topic, meta);
+    const newest = this.isNewestRaw(topic, payload, meta, replayed);
     /* A replay included: whether the game is paused is a state, and a station's link back to the main screen hands over the current one as replayed history. */
     if (topic === "time.warp" && newest) this.notePaused(payload, meta);
     const point = {

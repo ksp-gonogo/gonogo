@@ -2281,6 +2281,60 @@ namespace Sitrep.Core
             return handed;
         }
 
+        /// <summary>
+        /// The signal delay in seconds that the newest sample of
+        /// <paramref name="topics"/> on <paramref name="node"/> to have reached
+        /// <paramref name="vantage"/> by now came by, or null when none has.
+        /// Reads only, and moves nobody's place in the stream.
+        /// </summary>
+        /// <param name="sinceUt">The instant a sample must have been made at or after, or NaN for no bound.</param>
+        /// <param name="moreCrossing">Whether a later sample is still on its way there.</param>
+        public double? SecondsNewestArrivedBy(string node, IEnumerable<string> topics, string vantage, double sinceUt, out bool moreCrossing)
+        {
+            moreCrossing = false;
+            if (!_archives.TryGetValue(node, out var archive))
+            {
+                return null;
+            }
+            var now = _clock.Now();
+            var newest = double.NegativeInfinity;
+            double? seconds = null;
+            var crossing = double.NegativeInfinity;
+            foreach (var topic in topics)
+            {
+                archive.LookBack(topic, sample =>
+                {
+                    if (sample.ValidAt < sinceUt || sample.ValidAt <= newest)
+                    {
+                        return false;
+                    }
+                    if (sample.ValidAt > now || sample.Stamp == null || sample.Stamp.IncludesWait || sample.Stamp.IsDeliveryIndexed)
+                    {
+                        return true;
+                    }
+                    var delay = sample.Stamp.For(vantage);
+                    if (double.IsNaN(delay) || double.IsInfinity(delay) || LostInFlight(node, topic, sample.ValidAt, vantage))
+                    {
+                        return true;
+                    }
+                    if (ArrivalOf(sample.ValidAt, sample.ValidAt + delay) > now)
+                    {
+                        crossing = Math.Max(crossing, sample.ValidAt);
+                        return true;
+                    }
+                    if (archive.FirstSampleStandsInGap(topic, sample, now))
+                    {
+                        return false;
+                    }
+                    newest = sample.ValidAt;
+                    seconds = delay;
+                    return false;
+                });
+            }
+            moreCrossing = crossing > newest;
+            return seconds;
+        }
+
         /// <summary>Whether anything recorded for <paramref name="topic"/> on <paramref name="node"/> is still on its way to somebody, under the delay it was sent with.</summary>
         public bool IsCrossing(string node, string topic) =>
             _archives.TryGetValue(node, out var archive) && archive.IsCrossing(topic, _clock.Now());

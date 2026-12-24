@@ -191,6 +191,14 @@ namespace Sitrep.Host.Comms
         /// <summary>Whether the ledger holds <paramref name="centre"/> at "never" from the active craft, so nothing the craft sends reaches it.</summary>
         bool HasNoRouteToActiveCraft(string centre);
 
+        /// <summary>
+        /// The signal delay, in seconds, that the newest reading of the active
+        /// craft, by bare guid, to have reached <paramref name="centre"/> came
+        /// by. Null when none made since the timeline last started over has, and
+        /// null for a craft with no route once the last it sent has landed.
+        /// </summary>
+        double? ActiveCraftArrivingSeconds(string vesselId, string centre);
+
         /// <summary>What a real signal delay is multiplied by to get the delay the game is set to model: see <see cref="DeliveryInputs.LightFactor"/>.</summary>
         double LightFactor();
 
@@ -1228,6 +1236,7 @@ namespace Sitrep.Host.Comms
                 _unsettled.Clear();
                 _pathShapes.Clear();
                 _receivedRoutes.Clear();
+                _arriving.Clear();
                 _radioSaid.Clear();
                 _radioCraft = null;
                 _radioSent.Clear();
@@ -2380,6 +2389,53 @@ namespace Sitrep.Host.Comms
             ForgetAsks(_nextLossAsked, planning);
         }
 
+        /// <summary>The delay the active craft's readings are reaching a centre by, while the centre has yet to learn the route they take.</summary>
+        private sealed class ArrivingReadings
+        {
+            public ArrivingReadings(string craft) => Craft = craft;
+
+            public string Craft { get; }
+
+            public double? Seconds { get; set; }
+
+            public bool Sent { get; set; }
+        }
+
+        private readonly Dictionary<string, ArrivingReadings> _arriving = new Dictionary<string, ArrivingReadings>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The delay the active craft's readings are reaching <paramref name="centre"/>
+        /// by, for a centre no route of the craft's has reached, or null where
+        /// none of them is arriving.
+        ///
+        /// <para>A craft just switched to has been sending all along, so the
+        /// centre knows its delay from the readings it already has. The route
+        /// itself is still learned one delay after the switch, and only the
+        /// figure is stated until then. A craft the game has no route from is
+        /// still heard until the last reading it sent over one has landed.</para>
+        /// </summary>
+        private ArrivingReadings? ArrivingDelay(Looked looked, string centre, bool awaitingRoute, bool cut)
+        {
+            var stillHeard = awaitingRoute || _receivedRoutes.FirstRouteCrossing(centre) || _audience!.HasNoRouteToActiveCraft(centre);
+            if (!stillHeard || (cut && !awaitingRoute) || _receivedRoutes.Lost(centre))
+            {
+                _arriving.Remove(centre);
+                return null;
+            }
+            var craft = looked.ActiveCraft!;
+            var first = !_arriving.TryGetValue(centre, out var held) || held.Craft != craft;
+            if (first)
+            {
+                held = new ArrivingReadings(craft);
+                _arriving[centre] = held;
+            }
+            if (first || looked.RoutesDue || _pathsAsked[DelayTopic].Contains(centre))
+            {
+                held!.Seconds = _audience!.ActiveCraftArrivingSeconds(CraftStateRecorder.GuidOf(craft), centre);
+            }
+            return held!.Seconds == null ? null : held;
+        }
+
         private bool PathDue(string topic, string centre, double ut) => _keyframes.Due(topic, centre, ut, SignalKeyframeIntervalUt);
 
         /// <summary>Drops the asks of the centres a pass visited, keeping those of a centre it did not reach so they are served when it is.</summary>
@@ -2478,8 +2534,19 @@ namespace Sitrep.Host.Comms
                     _streams!.PublishAddressedTo(DelayTopic, CentreDelay.NotMeasured(modelled, offPath, source), looked.Ut, ToItself(centre));
                     frames++;
                 }
-                if ((plan == null || awaitingRoute) && looked.ActiveCraft != null && gameRoute == null)
+                var arriving = looked.ActiveCraft != null && gameRoute == null && measured && _routes != null
+                    ? ArrivingDelay(looked, centre, awaitingRoute, cut)
+                    : null;
+                if (((plan == null || awaitingRoute) && looked.ActiveCraft != null && gameRoute == null) || arriving != null)
                 {
+                    if (arriving != null && _host!.IsAnyTopicSubscribed(DelayTopic) && (!arriving.Sent || looked.RoutesDue || _pathsAsked[DelayTopic].Contains(centre)))
+                    {
+                        _streams!.PublishAddressedTo(DelayTopic, CentreDelay.OfArrivingReadings(arriving.Seconds!.Value, source), looked.Ut, ToItself(centre));
+                        _keyframes.Said(DelayTopic, centre, looked.Ut);
+                        _pathsAsked[DelayTopic].Remove(centre);
+                        arriving.Sent = true;
+                        frames++;
+                    }
                     // Between one plan and the next the centre believes what it last believed.
                     frames += PublishSignal(looked, centre, _believed.Of(centre, looked.ActiveCraft), radio);
                     (waiting ??= new List<string>()).Add(centre);

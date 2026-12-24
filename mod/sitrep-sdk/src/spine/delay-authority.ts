@@ -221,6 +221,8 @@ export class DelayAuthority {
   /** Whether {@link oneWaySeconds} is a stand-in for a delay nobody has measured yet, rather than a measurement. */
   private standIn = true;
   private figureGeneration = 0;
+  /** Whether the craft has changed and no delay of the new one has been read since. */
+  private newCraftAwaited = false;
   /**
    * The figure the latest `comms.delay` reported for the active craft, with no
    * hold: `null` before any figure, after a report with none, and after a
@@ -370,6 +372,7 @@ export class DelayAuthority {
   private forgetCraft(): void {
     this.oneWaySeconds = UNKNOWN_DELAY;
     this.standIn = false;
+    this.newCraftAwaited = true;
     this.heldFigureValidAt = Number.NEGATIVE_INFINITY;
     this.reportedSeconds = null;
     this.centreDelays = new Map();
@@ -402,6 +405,7 @@ export class DelayAuthority {
   private forgetEpoch(): void {
     this.epochAwaitsCraft = false;
     this.forgetCraft();
+    this.newCraftAwaited = false;
     this.oneWaySeconds = 0;
     this.standIn = true;
     this.measuredCraft = undefined;
@@ -536,11 +540,12 @@ export class DelayAuthority {
   };
 
   /**
-   * A count that rises each time the first measured delay replaces a stand-in
-   * zero, as when a page opens while the craft is out of contact, whichever
-   * Topic carries that delay. Pass
-   * `authority.delayEpoch` as `ViewClockOptions.delayEpoch` so the view clock
-   * starts afresh at that figure and does not hold for one delay.
+   * A count that rises each time the view has to start afresh at a new delay.
+   * That is when the first measured delay replaces a stand-in zero, as when a
+   * page opens while the craft is out of contact, and when the first delay of
+   * another craft arrives after a switch, whichever Topic carries the delay.
+   * Pass `authority.delayEpoch` as `ViewClockOptions.delayEpoch` so the view
+   * clock starts at that figure and does not hold for the difference.
    */
   delayEpoch = (): number => {
     /*
@@ -555,6 +560,14 @@ export class DelayAuthority {
         this.standIn = false;
         this.figureGeneration++;
       }
+    }
+    /*
+     * A craft further away than the one before it is seen at an earlier instant.
+     * That is the new craft's own time and not a step back in the old one's.
+     */
+    if (this.newCraftAwaited && Number.isFinite(this.delaySeconds())) {
+      this.newCraftAwaited = false;
+      this.figureGeneration++;
     }
     return this.figureGeneration;
   };

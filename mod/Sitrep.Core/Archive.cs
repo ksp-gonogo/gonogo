@@ -228,6 +228,26 @@ namespace Sitrep.Core
             list.FindIndex(sample => sample.Stamp is DelayStamp stamp && sample.ValidAt + stamp.LongestSeconds() > nowUt);
 
         /// <summary>
+        /// Hands <paramref name="look"/> each sample of <paramref name="topic"/> from the
+        /// newest back, until it returns false. Copies nothing, for a reader that wants
+        /// only the end of a long history.
+        /// </summary>
+        internal void LookBack(string topic, Func<ArchiveSample, bool> look)
+        {
+            if (!_samplesByTopic.TryGetValue(topic, out var list))
+            {
+                return;
+            }
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                if (!look(new ArchiveSample(list[i].Value, list[i].ValidAt, list[i].Epoch, list[i].Stamp, list[i].Id)))
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
         /// Ascending per-topic sample list (by ValidAt). Returns a fresh copy
         /// (not a reference to internal state), so callers can't mutate
         /// archive state through it. Empty list for a topic with no recorded

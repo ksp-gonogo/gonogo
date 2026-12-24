@@ -122,3 +122,54 @@ describe("the view clock after a change of craft", () => {
     expect(clock.viewUt()).toBe(before);
   });
 });
+
+describe("the view clock at a switch to a craft whose delay is already known", () => {
+  /** A screen watching one craft for five minutes, then sent another's delay with the switch. */
+  function switchBetween(left: number, taken: number | null) {
+    let wall = 0;
+    const authority = new DelayAuthority();
+    authority.attach(AT_HOME);
+    const clock = new ViewClock({
+      nowWall: () => wall,
+      delaySeconds: authority.delaySeconds,
+      delayEpoch: authority.delayEpoch,
+    });
+    const hear = (ut: number, craft: string, seconds: number | null) => {
+      wall = ut;
+      clock.observeSample(ut, ut);
+      authority.observe({
+        oneWaySeconds: seconds === null ? undefined : value("s", seconds),
+        source: CommsDelaySource.SignalDelay,
+        meta: { source: craft },
+      });
+      return clock.viewUt();
+    };
+    for (let ut = 700; ut < 1000; ut++) hear(ut, LINKED, left);
+    const views: number[] = [];
+    for (let ut = 1000; ut < 1005; ut++) views.push(hear(ut, UNLINKED, taken));
+    return { views, hear };
+  }
+
+  it.each([
+    [240, 240],
+    [240, 10],
+    [10, 240],
+  ])("runs on from the first second, %i s to %i s", (left, taken) => {
+    const { views } = switchBetween(left, taken);
+    expect(views).toEqual(
+      [1000, 1001, 1002, 1003, 1004].map((ut) => ut - taken),
+    );
+  });
+
+  it("stands still for a craft whose delay is not known, and runs from the figure once it comes", () => {
+    const { views, hear } = switchBetween(10, null);
+    expect(new Set(views)).toEqual(new Set([989]));
+    expect(hear(1100, UNLINKED, 100)).toBe(1000);
+    expect(hear(1101, UNLINKED, 100)).toBe(1001);
+  });
+
+  it("does not take a craft's own growing delay for a switch", () => {
+    const { hear } = switchBetween(240, 10);
+    expect(hear(1006, UNLINKED, 60)).toBe(994);
+  });
+});

@@ -27,6 +27,21 @@ namespace Sitrep.Host.Comms
                 source);
 
         /// <summary>
+        /// The signal delay the craft's readings are reaching the centre by, for a
+        /// centre that hears the craft and has not yet learned the path it is
+        /// heard over.
+        /// </summary>
+        /// <param name="seconds">The delay the newest reading to arrive came by.</param>
+        /// <param name="source">The craft the readings are of.</param>
+        public static CommsDelay OfArrivingReadings(double seconds, string source) =>
+            new CommsDelay
+            {
+                OneWaySeconds = seconds,
+                Source = CommsDelaySource.SignalDelay,
+                Meta = new PayloadMeta { Source = source },
+            };
+
+        /// <summary>
         /// The zero that is applied, not measured: delay is switched off, or the
         /// save has no comms network to cross. Where delay is switched off and
         /// the centre believes there is no path, none, the same as with delay on.

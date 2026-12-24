@@ -127,6 +127,15 @@ namespace Sitrep.Host.Comms
         public bool AwaitingFirst(string centre) => _centres.TryGetValue(centre, out var held) && !held.Heard;
 
         /// <summary>
+        /// Whether the first route of the craft's is still crossing to
+        /// <paramref name="centre"/>, whatever else has been noted of it: a look
+        /// that found no route just before says nothing the centre can have
+        /// heard either.
+        /// </summary>
+        public bool FirstRouteCrossing(string centre) =>
+            _centres.TryGetValue(centre, out var held) && !held.Routed && held.Taken.Exists(taken => taken.Route != null);
+
+        /// <summary>
         /// Whether a route of the craft's has reached <paramref name="centre"/>
         /// and the newest news to reach it since is that the game has none: the
         /// centre has learned that the route it was hearing the craft over is

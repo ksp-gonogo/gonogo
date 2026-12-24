@@ -222,6 +222,33 @@ namespace Sitrep.Host.IntegrationTests
         /// </summary>
         public Dictionary<string, IReadOnlyList<CommsHop>> GameRoutes { get; } = new Dictionary<string, IReadOnlyList<CommsHop>>();
 
+        /// <summary>
+        /// The signal delay of each craft from each centre, in seconds, by craft
+        /// id and then centre. While the craft on screen is listed here these are
+        /// its delays and its routes, in place of the plain figures above, and a
+        /// centre left out of its table has no route to it.
+        /// </summary>
+        public Dictionary<string, Dictionary<string, double>> CraftSeconds { get; } = new Dictionary<string, Dictionary<string, double>>();
+
+        /// <summary>The delay home of the craft on screen, or none where its own table gives the engine's home no route.</summary>
+        public double? SecondsHome() =>
+            !CraftSeconds.TryGetValue(ActiveNow, out var seconds) ? ActiveSeconds
+            : seconds.TryGetValue(Far, out var home) ? home
+            : (double?)null;
+
+        /// <summary>A one-hop route whose signal delay is <paramref name="seconds"/>.</summary>
+        public static IReadOnlyList<CommsHop> RouteOf(string craft, string centre, double seconds) => new List<CommsHop>
+        {
+            new CommsHop
+            {
+                From = craft,
+                To = centre == Home ? HomeHopId : centre == Far ? FarHopId : RelayGuid,
+                ToIsHome = centre == Home || centre == Far,
+                Kind = centre == Home || centre == Far ? CommsHopKind.Home : CommsHopKind.Relay,
+                DistanceMeters = seconds * SignalDelay.SpeedOfLightMetersPerSecond / LightFactor,
+            },
+        };
+
         /// <summary>The signal delay of a route as the game is set to model it.</summary>
         public static double SecondsOver(IReadOnlyList<CommsHop> route) =>
             SignalDelay.Compute(
@@ -897,7 +924,7 @@ namespace Sitrep.Host.IntegrationTests
             host.SetSignalDelaySource(_ => new CommsDelay
             {
                 // A craft with no path measures no light-time at all, as the live read does.
-                OneWaySeconds = _game.ActivePathMeasured && (_game.ActiveConnected || !_game.DarkMeasuresNoDelay) ? _game.ActiveSeconds : (double?)null,
+                OneWaySeconds = _game.ActivePathMeasured && (_game.ActiveConnected || !_game.DarkMeasuresNoDelay) ? _game.SecondsHome() : (double?)null,
                 Source = CommsDelaySource.SignalDelay,
             });
             host.SetPathBreakSource((_, ut) =>
@@ -954,6 +981,10 @@ namespace Sitrep.Host.IntegrationTests
             {
                 activeRows.Remove(centre);
             }
+            if (ledger.CraftSeconds.TryGetValue(ledger.ActiveNow, out var onScreen))
+            {
+                activeRows = onScreen;
+            }
             _engine.SetActiveVesselDelays(activeRows);
             _engine.SetActiveVesselRoutes(ledger.GameRoutes);
             var rows = new List<(string, string, double)>
@@ -975,6 +1006,16 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     rows.Add((ScriptedContactGame.Relay, ScriptedContactGame.ActiveGuid, ledger.ActiveFromRelaySeconds));
                 }
+            }
+            foreach (var craft in ledger.CraftSeconds)
+            {
+                rows.RemoveAll(row => row.Item2 == craft.Key);
+                rows.AddRange(craft.Value.Select(row => (row.Key, craft.Key, row.Value)));
+                if (craft.Value.TryGetValue(ScriptedContactGame.Far, out var fromHome))
+                {
+                    _engine.SetVesselDelay(craft.Key, fromHome);
+                }
+                _engine.SetVesselConnectivity(craft.Key, craft.Value.Count > 0);
             }
             _engine.SetAuthorityDelays(rows);
             var unroutable = new Dictionary<string, List<string>>();
@@ -1078,7 +1119,25 @@ namespace Sitrep.Host.IntegrationTests
                 ActiveFromRelaySeconds = game.ActiveFromRelaySeconds;
                 Forecasts = new Dictionary<string, CraftForecast>(game.Forecasts);
                 GameRoutes = new Dictionary<string, IReadOnlyList<CommsHop>>(game.GameRoutes);
+                CraftSeconds = game.CraftSeconds.ToDictionary(craft => craft.Key, craft => new Dictionary<string, double>(craft.Value));
+                ActiveNow = game.ActiveNow;
+                if (!CraftSeconds.TryGetValue(ActiveNow, out var seconds))
+                {
+                    return;
+                }
+                foreach (var row in seconds)
+                {
+                    // A seat aboard the craft crosses no route to read it.
+                    if (row.Value > 0.0)
+                    {
+                        GameRoutes[row.Key] = ScriptedContactGame.RouteOf(ActiveNow, row.Key, row.Value);
+                    }
+                }
             }
+
+            public Dictionary<string, Dictionary<string, double>> CraftSeconds { get; }
+
+            public string ActiveNow { get; }
 
             public Dictionary<string, IReadOnlyList<CommsHop>> GameRoutes { get; }
 

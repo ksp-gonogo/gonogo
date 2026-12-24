@@ -90,6 +90,13 @@ namespace Sitrep.Core
         /// </summary>
         public bool IsDeliveryIndexed { get; private set; }
 
+        /// <summary>
+        /// Whether this stamp holds a wait before the sample was sent as well as
+        /// its signal delay (see <see cref="Plus"/>), so it dates an arrival and
+        /// is not a distance.
+        /// </summary>
+        public bool IncludesWait { get; private set; }
+
         /// <summary>A stamp for a sample that reached <paramref name="vantage"/> <paramref name="arrivalSeconds"/> after the instant it describes and has reached no other.</summary>
         public static DelayStamp DeliveredTo(string vantage, double arrivalSeconds) =>
             new DelayStamp(double.PositiveInfinity, new Dictionary<string, double> { [vantage] = arrivalSeconds }) { IsDeliveryIndexed = true };
@@ -176,7 +183,7 @@ namespace Sitrep.Core
             var rows = ByVantage();
             if (rows == null)
             {
-                return new DelayStamp(_baseSeconds + extraSeconds, null, _centresThen, _centresNow);
+                return new DelayStamp(_baseSeconds + extraSeconds, null, _centresThen, _centresNow) { IncludesWait = true };
             }
 
             var shifted = new Dictionary<string, double>(rows.Count);
@@ -184,7 +191,7 @@ namespace Sitrep.Core
             {
                 shifted[pair.Key] = pair.Value + extraSeconds;
             }
-            return new DelayStamp(_baseSeconds + extraSeconds, shifted, _centresThen, _centresNow);
+            return new DelayStamp(_baseSeconds + extraSeconds, shifted, _centresThen, _centresNow) { IncludesWait = true };
         }
     }
 
