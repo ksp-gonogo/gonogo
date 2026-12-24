@@ -40,6 +40,13 @@ namespace Sitrep.Host
 
         private bool _noActiveVesselThisTick;
 
+        /*
+         * Set when followers move from one craft's seat to another's: the earlier craft,
+         * with the newest instant and the timeline of the readings that were its own.
+         * Courier-thread-only
+         */
+        private (string VesselId, double Ut, int Epoch)? _followersCraftFloor;
+
         private bool FollowsWithoutASeat(ClientSession session) =>
             session.ChosenVantage == null
             && session.FollowsActiveCraft
@@ -54,7 +61,16 @@ namespace Sitrep.Host
         private void NoteFollowersSeatMoved()
         {
             var left = _followersSeat;
+            var earlier = left ?? (_craftFollowersLeft == null ? null : VesselCentrePrefix + _craftFollowersLeft.VesselId);
             _followersSeat = _activeCraftVantage;
+            if (_followersSeat != null
+                && earlier != null
+                && earlier.StartsWith(VesselCentrePrefix, StringComparison.Ordinal)
+                && !SameCraft(earlier, _followersSeat))
+            {
+                // This runs ahead of the tick that records anything of the new craft, so all that is recorded by now is the earlier one's.
+                _followersCraftFloor = (earlier.Substring(VesselCentrePrefix.Length), _clock.Now(), _courier.CurrentEpoch);
+            }
             if (_followersSeat != null)
             {
                 _craftFollowersLeft = null;
@@ -128,6 +144,24 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// Whether <paramref name="reading"/> is one of a craft the follower has since left
+        /// for another craft's seat, still held where the new seat would be handed it as
+        /// the craft it is now aboard: on the active vessel's node, which stands for
+        /// whichever craft is active, or on the left craft's own lane while word of its
+        /// loss is on the way.
+        /// </summary>
+        private bool IsOfTheCraftLeftForAnother(ClientSession session, string topic, string boundNode, StreamData<object?> reading) =>
+            _followersCraftFloor is { } floor
+            && reading.Payload != null
+            && reading.Meta.TimelineEpoch == floor.Epoch
+            && reading.Meta.ValidAt <= floor.Ut
+            && session.ChosenVantage == null
+            && session.FollowsActiveCraft
+            && (string.Equals(boundNode, NodeId, StringComparison.Ordinal) || SameCraft(boundNode, FleetNodePrefix + floor.VesselId))
+            && IsOfTheCraftFollowed(topic)
+            && _channelDeclarations[topic].Delivery != Delivery.ReliableOrdered;
+
+        /// <summary>
         /// Whether a reading that has arrived is kept from a follower held back from home.
         /// It is still sent the word that the craft it was aboard is gone, which is an empty
         /// reading, and the events the flight ended in: binding a stream again replays only
@@ -135,6 +169,10 @@ namespace Sitrep.Host
         /// </summary>
         private bool WithheldFromFollower(ClientSession session, string topic, string boundNode, StreamData<object?> reading)
         {
+            if (IsOfTheCraftLeftForAnother(session, topic, boundNode, reading))
+            {
+                return true;
+            }
             if (!FollowsWithoutASeat(session))
             {
                 return false;

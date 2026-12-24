@@ -487,7 +487,7 @@ namespace Sitrep.Host.IntegrationTests
                         {
                             findings.Hard.Add("EARLY " + where + ", " + F(f.DeliveredAt - f.Ut) + " s after it was made; the screen stands at " + centre + ", delay then " + F(DelayAt(w, f.Run, centre, craft, f.Ut)) + " s, at delivery " + F(DelayAt(w, f.Run, centre, craft, f.DeliveredAt)) + " s");
                         }
-                        else if (f.DeliveredAt - f.Ut < DelayAt(w, f.Run, centre, craft, f.Ut) - Eps)
+                        if (CouldHaveArrived(w, f.Run, centre, craft, f.Ut, f.DeliveredAt) && f.DeliveredAt - f.Ut < DelayAt(w, f.Run, centre, craft, f.Ut) - Eps)
                         {
                             strict++;
                         }
@@ -537,15 +537,14 @@ namespace Sitrep.Host.IntegrationTests
                 if (ran.Craft != sent.Craft || ran.Run != sent.Run)
                 {
                     findings.Hard.Add("CMD-WRONG " + what);
+                    continue;
                 }
-                else if (sent.Craft != null && !CouldHaveArrived(w, sent.Run, sent.Vantage, sent.Craft, sent.Ut, ran.Ut))
+                if (sent.Craft != null && !CouldHaveArrived(w, sent.Run, sent.Vantage, sent.Craft, sent.Ut, ran.Ut))
                 {
                     findings.Hard.Add("CMD-EARLY " + what + ", delay when sent " + F(DelayAt(w, sent.Run, sent.Vantage, sent.Craft, sent.Ut)));
+                    continue;
                 }
-                else
-                {
-                    findings.Info.Add("CMD-OK " + what);
-                }
+                findings.Info.Add("CMD-OK " + what);
             }
             foreach (var sent in w.Sent.Where(x => w.Ran.All(r => r.Tag != x.Tag)))
             {
@@ -792,6 +791,7 @@ namespace Sitrep.Host.IntegrationTests
 
         [Theory]
         [InlineData("steady")]
+        [InlineData("lost-B-then-fly-A-early")]
         [InlineData("blackout-background")]
         [InlineData("blackout-switch+strict")]
         [InlineData("switch-A-C-back+strict")]
