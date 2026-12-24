@@ -36,6 +36,7 @@ export { parseServos } from "./servos";
 type RoboticsConsoleConfig = Record<string, never>;
 
 function RoboticsConsoleComponent({
+  w,
   h,
 }: Readonly<ComponentProps<RoboticsConsoleConfig>>) {
   // The list is kept while held, and each drawn position carries its field reading, so a held one is marked.
@@ -239,6 +240,7 @@ function RoboticsConsoleComponent({
         lastSeen: roboticsReading.state === "observed" ? null : selected.target,
         lastSeenCaption: heldMarking(roboticsReading)?.caption,
       }}
+      cols={w ?? 5}
       rows={h ?? 8}
       onSelect={setSelectedId}
       stepCommand={stepCommand}
