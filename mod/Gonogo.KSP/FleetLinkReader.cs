@@ -42,6 +42,9 @@ namespace Gonogo.KSP
         /// <summary>The elected backend, resolved on each solve; null before the election.</summary>
         internal Func<ICommsBackend?> Backend { get; set; } = () => null;
 
+        /// <summary>Where the link trace lines go, as a tag and a message; KSP.log unless replaced.</summary>
+        internal Action<string, string> Log { get; set; } = GonogoLog.Info;
+
         internal bool? Read(Vessel? vessel, SignalDelayConfig? config, double ut)
         {
             try
@@ -154,7 +157,7 @@ namespace Gonogo.KSP
                 return;
             }
             _traced[key] = state;
-            GonogoLog.Info("link trace", vessel.vesselName + " " + id.Substring(0, Math.Min(8, id.Length)) + " (loaded): " + state);
+            Log("link trace", vessel.vesselName + " " + id.Substring(0, Math.Min(8, id.Length)) + " (loaded): " + state);
         }
 
         /// <summary>
@@ -191,7 +194,7 @@ namespace Gonogo.KSP
             {
                 line.Append(state).Append("; its own state reads connected=").Append(vessel.connection?.IsConnected).Append("; antennas: ").Append(AntennasOf(vessel));
             }
-            GonogoLog.Info("link trace", line.ToString());
+            Log("link trace", line.ToString());
         }
 
         private static string AntennasOf(Vessel vessel)

@@ -21,10 +21,13 @@ namespace Gonogo.KSP.Tests.Comms
             return vessel;
         }
 
+        private static FleetLinkReader Reader(List<string>? lines = null) =>
+            new FleetLinkReader { Log = (_, line) => lines?.Add(line) };
+
         [Fact]
         public void ACraftJustLoadedHasNoReadingUntilTheGameHasSolvedItsLink()
         {
-            var reader = new FleetLinkReader();
+            var reader = Reader();
             Assert.True(reader.Read(Loaded(connected: true), null, 90.0));
 
             var vessel = Loaded(connected: false);
@@ -37,7 +40,7 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void ALinkLostAfterItWasUpIsReportedAtOnce()
         {
-            var reader = new FleetLinkReader();
+            var reader = Reader();
             var vessel = Loaded(connected: true);
             Assert.True(reader.Read(vessel, null, 100.0));
 
@@ -48,7 +51,7 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void ACraftThatStaysDownAfterTheLoadIsReportedDown()
         {
-            var reader = new FleetLinkReader();
+            var reader = Reader();
             var vessel = Loaded(connected: false);
 
             Assert.Null(reader.Read(vessel, null, 100.0));
@@ -58,7 +61,7 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void ReadingOtherCraftBetweenDoesNotStartTheWaitAgain()
         {
-            var reader = new FleetLinkReader();
+            var reader = Reader();
             var vessel = Loaded(connected: false);
             var other = UnityStandIns.Craft(Guid.NewGuid(), UnityStandIns.Link(false));
             other.loaded = true;
@@ -67,6 +70,24 @@ namespace Gonogo.KSP.Tests.Comms
             Assert.Null(reader.Read(other, null, 100.0));
             reader.KeepOnly(new HashSet<Guid> { Craft, other.id });
             Assert.False(reader.Read(vessel, null, 104.0));
+        }
+
+        [Fact]
+        public void ALoadedCraftsLinkIsTracedOnceForEachStateItIsIn()
+        {
+            var lines = new List<string>();
+            var reader = Reader(lines);
+            var vessel = Loaded(connected: true);
+
+            reader.Read(vessel, null, 100.0);
+            reader.Read(vessel, null, 100.2);
+            Assert.Single(lines);
+
+            vessel.connection = UnityStandIns.Link(false);
+            reader.Read(vessel, null, 100.4);
+            reader.Read(vessel, null, 100.6);
+            Assert.Equal(2, lines.Count);
+            Assert.Contains("connected=False", lines[1]);
         }
     }
 }
