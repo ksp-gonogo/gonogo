@@ -11,8 +11,9 @@ namespace Sitrep.Host.Comms
     /// <para>An instant the craft sent while the route stood arrives one delay
     /// later, whatever becomes of the route meanwhile. So the instant is the
     /// running maximum of <c>now - delay</c> while the route stands, never
-    /// earlier than the first tick that saw the route, and after the route is
-    /// lost it runs on to the last tick that saw it and stops. A route found
+    /// earlier than the first tick that saw the route unless the craft is known
+    /// to have been sending before it, and after the route is lost it runs on
+    /// to the last tick that saw it and stops. A route found
     /// again meanwhile does not cut that short: what was on its way still arrives,
     /// and the new route's instants follow one delay after it returned.</para>
     /// </summary>
@@ -27,7 +28,8 @@ namespace Sitrep.Host.Comms
         private bool _standing;
 
         /// <summary>Takes one tick's view of the route: the signal delay from the craft to the centre while the centre can hear it, and null while it cannot.</summary>
-        public void Advance(double nowUt, double? seconds)
+        /// <param name="sentBefore">Whether the route now seen stood before the first tick that saw it, so what the craft sent then is on its way as well.</param>
+        public void Advance(double nowUt, double? seconds, bool sentBefore = false)
         {
             Settle(nowUt);
             if (seconds == null || double.IsNaN(seconds.Value) || double.IsInfinity(seconds.Value) || seconds.Value < 0)
@@ -38,11 +40,11 @@ namespace Sitrep.Host.Comms
             if (_standing && _inFlight.Count > 0)
             {
                 var newest = _inFlight[_inFlight.Count - 1];
-                _inFlight[_inFlight.Count - 1] = new Stretch(newest.SinceUt, nowUt, seconds.Value);
+                _inFlight[_inFlight.Count - 1] = new Stretch(sentBefore ? double.NegativeInfinity : newest.SinceUt, nowUt, seconds.Value);
             }
             else
             {
-                _inFlight.Add(new Stretch(nowUt, nowUt, seconds.Value));
+                _inFlight.Add(new Stretch(sentBefore ? double.NegativeInfinity : nowUt, nowUt, seconds.Value));
                 _standing = true;
             }
             Settle(nowUt);
@@ -92,12 +94,19 @@ namespace Sitrep.Host.Comms
     }
 
     /// <summary>
-    /// Each craft's <see cref="CraftEdge"/> at each command centre. Until
-    /// something sent over a route seen standing has arrived, as straight after
-    /// a load, a centre's edge is the capture instant of the last state it heard
-    /// from the craft. A craft that has left the game keeps its edges, which
-    /// stop at the last instant it sent, until the timeline is reset. Written
-    /// from the Courier thread and read from any.
+    /// Each craft's <see cref="CraftEdge"/> at each command centre, never
+    /// earlier than the edge the loaded save carried. Until something sent over a
+    /// route seen standing has arrived, and with no edge saved, a centre's edge
+    /// is the capture instant of the last state it heard from the craft. A craft
+    /// that has left the game keeps its edges, which stop at the last instant it
+    /// sent, until the timeline is reset. Written from the Courier thread and
+    /// read from any.
+    ///
+    /// <para>A craft in a loaded game had been sending before the load, so where
+    /// a centre hears it at the first look, its edge there is the present less
+    /// the signal delay at once. One found out of contact at that look keeps the
+    /// edge the save carried, and one that enters the game later is heard one
+    /// signal delay after it does.</para>
     /// </summary>
     public sealed class CraftEdges : ICraftEdges
     {
@@ -116,6 +125,18 @@ namespace Sitrep.Host.Comms
             new Dictionary<string, Dictionary<string, CraftEdge>>(StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<string, double>> _heardByCraft =
             new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+
+        // The edges the loaded save carried, which a centre had already received.
+        private readonly Dictionary<string, Dictionary<string, double>> _savedByCraft =
+            new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+
+        // The craft of the loaded game whose first route is not judged yet, each with the centres that have judged it.
+        private readonly Dictionary<string, HashSet<string>> _sendingAtLoad = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+        // The centres that looked for the loaded game's craft while the load was being judged. One that opens later was not listening before it.
+        private readonly HashSet<string> _centresAtLoad = new HashSet<string>(StringComparer.Ordinal);
+        private bool _judgingLoad;
+        private bool _linksSettling;
         private string[] _viewing = NoCentres;
         private double _nowUt = double.NegativeInfinity;
         private int _advanced;
@@ -128,6 +149,7 @@ namespace Sitrep.Host.Comms
         {
             lock (_lock)
             {
+                var sentBefore = JudgeAgainstLoad(centre, vesselId, seconds != null);
                 if (!_byCraft.TryGetValue(vesselId, out var edges))
                 {
                     edges = new Dictionary<string, CraftEdge>(StringComparer.Ordinal);
@@ -142,9 +164,154 @@ namespace Sitrep.Host.Comms
                     edge = new CraftEdge();
                     edges[centre] = edge;
                 }
-                edge.Advance(nowUt, seconds);
+                edge.Advance(nowUt, seconds, sentBefore);
                 _advanced++;
             }
+        }
+
+        /// <summary>
+        /// Courier thread: a tick on which the craft reads in contact with the
+        /// centre and no signal delay between them has been measured. Nothing is
+        /// taken to arrive under a delay nobody knows, and it is not an outage.
+        /// </summary>
+        /// <param name="vesselId">The craft's bare guid.</param>
+        public void Unmeasured(string centre, string vesselId, double nowUt)
+        {
+            lock (_lock)
+            {
+                if (_judgingLoad)
+                {
+                    _centresAtLoad.Add(centre);
+                }
+                if (_byCraft.TryGetValue(vesselId, out var edges) && edges.TryGetValue(centre, out var edge))
+                {
+                    edge.Advance(nowUt, null);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Courier thread: the first look at a loaded game. Called after
+        /// <see cref="Reset"/> and before the tick's edges are advanced.
+        /// </summary>
+        /// <param name="vesselsInGame">Every vessel the loaded game lists, by bare guid.</param>
+        /// <param name="savedByCentre">The edges the save carried, by centre and then by bare guid, or null where it carried none.</param>
+        /// <param name="linksSettling">See <see cref="NoteLook"/>.</param>
+        public void GameLoaded(
+            IReadOnlyCollection<string> vesselsInGame,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? savedByCentre,
+            bool linksSettling)
+        {
+            lock (_lock)
+            {
+                _sendingAtLoad.Clear();
+                _centresAtLoad.Clear();
+                _savedByCraft.Clear();
+                foreach (var vesselId in vesselsInGame)
+                {
+                    _sendingAtLoad[vesselId] = new HashSet<string>(StringComparer.Ordinal);
+                }
+                _judgingLoad = true;
+                _linksSettling = linksSettling;
+                if (savedByCentre == null)
+                {
+                    return;
+                }
+                foreach (var centre in savedByCentre)
+                {
+                    foreach (var edge in centre.Value)
+                    {
+                        if (!_sendingAtLoad.ContainsKey(edge.Key))
+                        {
+                            continue;
+                        }
+                        if (!_savedByCraft.TryGetValue(edge.Key, out var saved))
+                        {
+                            saved = new Dictionary<string, double>(StringComparer.Ordinal);
+                            _savedByCraft[edge.Key] = saved;
+                        }
+                        saved[centre.Key] = edge.Value;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Courier thread: a later look at the same game.</summary>
+        /// <param name="linksSettling">Whether the game is still working out its links after a scene load, when a craft in contact can read as having none.</param>
+        public void NoteLook(bool linksSettling)
+        {
+            lock (_lock)
+            {
+                _judgingLoad = _judgingLoad && _linksSettling;
+                _linksSettling = linksSettling;
+            }
+        }
+
+        /// <summary>Every edge as it stands, by centre and then by bare guid, for saving with the game. Any thread.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Snapshot()
+        {
+            lock (_lock)
+            {
+                var byCentre = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+                void Take(string centre, string vesselId)
+                {
+                    if (!(EdgeLocked(centre, vesselId) is double edge))
+                    {
+                        return;
+                    }
+                    if (!byCentre.TryGetValue(centre, out var edges))
+                    {
+                        edges = new Dictionary<string, double>(StringComparer.Ordinal);
+                        byCentre[centre] = edges;
+                    }
+                    ((Dictionary<string, double>)edges)[vesselId] = edge;
+                }
+                foreach (var craft in _byCraft)
+                {
+                    foreach (var centre in craft.Value.Keys)
+                    {
+                        Take(centre, craft.Key);
+                    }
+                }
+                foreach (var craft in _heardByCraft)
+                {
+                    foreach (var centre in craft.Value.Keys)
+                    {
+                        Take(centre, craft.Key);
+                    }
+                }
+                foreach (var craft in _savedByCraft)
+                {
+                    foreach (var centre in craft.Value.Keys)
+                    {
+                        Take(centre, craft.Key);
+                    }
+                }
+                return byCentre;
+            }
+        }
+
+        /// <summary>
+        /// Whether the route a centre has to a craft now is the one it had when
+        /// the game was loaded. Each centre judges each craft once: the first
+        /// route it finds is that one, unless it first found the craft out of
+        /// contact with the links settled.
+        /// </summary>
+        private bool JudgeAgainstLoad(string centre, string vesselId, bool hears)
+        {
+            if (_judgingLoad)
+            {
+                _centresAtLoad.Add(centre);
+            }
+            if (!_sendingAtLoad.TryGetValue(vesselId, out var judged)
+                || !_centresAtLoad.Contains(centre)
+                || judged.Contains(centre)
+                || (!hears && _linksSettling))
+            {
+                return false;
+            }
+            judged.Add(centre);
+            return hears;
         }
 
         /// <summary>Courier thread: the tick's instant, which every edge is read at, and the centres the connected screens view from.</summary>
@@ -206,6 +373,11 @@ namespace Sitrep.Host.Comms
             {
                 _byCraft.Clear();
                 _heardByCraft.Clear();
+                _savedByCraft.Clear();
+                _sendingAtLoad.Clear();
+                _centresAtLoad.Clear();
+                _judgingLoad = false;
+                _linksSettling = false;
                 _nowUt = double.NegativeInfinity;
             }
         }
@@ -246,7 +418,12 @@ namespace Sitrep.Host.Comms
 
         private double? EdgeLocked(string centre, string vesselId)
         {
-            if (_byCraft.TryGetValue(vesselId, out var edges) && edges.TryGetValue(centre, out var held) && held.At(_nowUt) is double arrived)
+            var arrived = _byCraft.TryGetValue(vesselId, out var edges) && edges.TryGetValue(centre, out var held) ? held.At(_nowUt) : null;
+            if (_savedByCraft.TryGetValue(vesselId, out var savedAt) && savedAt.TryGetValue(centre, out var saved))
+            {
+                return arrived == null ? saved : Math.Max(arrived.Value, saved);
+            }
+            if (arrived != null)
             {
                 return arrived;
             }

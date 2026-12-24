@@ -141,8 +141,15 @@ namespace Sitrep.Host.Comms
     /// </summary>
     public sealed class HeardSnapshot
     {
-        public HeardSnapshot(IReadOnlyList<HeardAtCentre> centres, IReadOnlyDictionary<string, uint>? persistentIds = null)
+        private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> NoEdges =
+            new Dictionary<string, IReadOnlyDictionary<string, double>>();
+
+        public HeardSnapshot(
+            IReadOnlyList<HeardAtCentre> centres,
+            IReadOnlyDictionary<string, uint>? persistentIds = null,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? edges = null)
         {
+            Edges = edges ?? NoEdges;
             Centres = centres;
             PersistentIds = persistentIds ?? new Dictionary<string, uint>();
         }
@@ -151,6 +158,18 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The <c>persistentId</c> of each craft a centre knows of, by node id, where the game gave one.</summary>
         public IReadOnlyDictionary<string, uint> PersistentIds { get; }
+
+        /// <summary>
+        /// The newest instant of each craft's telemetry to have reached each
+        /// centre, by centre and then by the craft's bare guid: see
+        /// <see cref="CraftEdges"/>. Newer than the craft's heard state, which is
+        /// dated by when the craft last had something new to say.
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Edges { get; }
+
+        /// <summary>The same snapshot with these edges.</summary>
+        public HeardSnapshot WithEdges(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> edges) =>
+            new HeardSnapshot(Centres, PersistentIds, edges);
     }
 
     /// <summary>
@@ -275,6 +294,20 @@ namespace Sitrep.Host.Comms
                     ids[id.Key] = (double)id.Value;
                 }
                 root["persistentIds"] = ids;
+            }
+            if (snapshot.Edges.Count > 0)
+            {
+                var edges = new Dictionary<string, object?>(StringComparer.Ordinal);
+                foreach (var centre in snapshot.Edges)
+                {
+                    var byCraft = new Dictionary<string, object?>(StringComparer.Ordinal);
+                    foreach (var edge in centre.Value)
+                    {
+                        byCraft[edge.Key] = edge.Value;
+                    }
+                    edges[centre.Key] = byCraft;
+                }
+                root["edges"] = edges;
             }
             var sb = new StringBuilder();
             JsonWriter.AppendValue(sb, root);
@@ -423,7 +456,23 @@ namespace Sitrep.Host.Comms
                         }
                     }
                 }
-                return new HeardSnapshot(centres, persistentIds);
+                var edges = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+                if (Get(root, "edges") is Dictionary<string, object?> savedEdges)
+                {
+                    foreach (var centre in savedEdges)
+                    {
+                        var byCraft = new Dictionary<string, double>(StringComparer.Ordinal);
+                        foreach (var edge in centre.Value as Dictionary<string, object?> ?? new Dictionary<string, object?>())
+                        {
+                            if (edge.Value is double ut)
+                            {
+                                byCraft[edge.Key] = ut;
+                            }
+                        }
+                        edges[centre.Key] = byCraft;
+                    }
+                }
+                return new HeardSnapshot(centres, persistentIds, edges);
             }
             catch (Exception)
             {

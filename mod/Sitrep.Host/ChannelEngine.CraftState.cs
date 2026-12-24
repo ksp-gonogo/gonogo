@@ -268,6 +268,12 @@ namespace Sitrep.Host
                 double? seconds = null;
                 if (CanHear(centre, NodeId))
                 {
+                    /* A centre with no row of its own reads the node's, which stands at zero while the path home is unmeasured. */
+                    if (_activePathUnmeasured && _deliveryInputs.NetworkModelled && !_activeVesselRowCentres.Contains(centre))
+                    {
+                        _craftEdges.Unmeasured(centre, vesselId, ut);
+                        continue;
+                    }
                     var measured = _network.DelayTo(centre, NodeId);
                     // A save with no comms network delivers at once whatever its routes say.
                     seconds = IsFiniteNonNegative(measured) ? measured : _deliveryInputs.NetworkModelled ? (double?)null : 0.0;

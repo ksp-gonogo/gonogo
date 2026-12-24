@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Sitrep.Host.Comms;
 using Xunit;
 
@@ -230,6 +232,74 @@ namespace Sitrep.Host.Tests.Comms
             edges.Advance(Home, Craft, ut, 60);
             edges.Advance(Far, Craft, ut, 10);
             return edges;
+        }
+
+        private static CraftEdges Loaded(bool linksSettling, params (string Centre, double Ut)[] saved)
+        {
+            var edges = new CraftEdges();
+            edges.GameLoaded(new[] { "a" }, saved.ToDictionary(
+                s => s.Centre, s => (IReadOnlyDictionary<string, double>)new Dictionary<string, double> { ["a"] = s.Ut, ["not in the game"] = s.Ut }), linksSettling);
+            return edges;
+        }
+
+        private static double? At(CraftEdges edges, string centre, double ut, double? seconds, string craft = "a")
+        {
+            edges.Advance(centre, craft, ut, seconds);
+            edges.Tick(ut, new[] { centre });
+            return edges.EdgeAt(centre, craft);
+        }
+
+        [Fact]
+        public void ACentreThatOpensAfterTheLoadWaitsTheSignalDelay()
+        {
+            var edges = Loaded(linksSettling: false);
+            Assert.Equal(900, At(edges, "ksc", 1000, 100));
+            edges.NoteLook(linksSettling: false);
+
+            Assert.Null(At(edges, "outpost", 1001, 100));
+            Assert.Null(At(edges, "outpost", 1100, 100));
+            Assert.Equal(1002, At(edges, "outpost", 1102, 100));
+        }
+
+        [Fact]
+        public void ACraftFoundOutOfContactOnceTheLinksHaveSettledWaitsForItsNextRoute()
+        {
+            var edges = Loaded(linksSettling: true, ("ksc", 700));
+            Assert.Equal(700, At(edges, "ksc", 1000, null));
+            edges.NoteLook(linksSettling: false);
+            Assert.Equal(700, At(edges, "ksc", 1001, null));
+
+            Assert.Equal(700, At(edges, "ksc", 1050, 100));
+            Assert.Equal(1050, At(edges, "ksc", 1150, 100));
+        }
+
+        [Fact]
+        public void ALongerDelayAfterTheLoadNeverMovesTheSavedEdgeBack()
+        {
+            var edges = Loaded(linksSettling: false, ("ksc", 950));
+
+            Assert.Equal(950, At(edges, "ksc", 1000, 100));
+            Assert.Equal(960, At(edges, "ksc", 1060, 100));
+        }
+
+        [Fact]
+        public void ASavedEdgeOfACraftTheLoadedGameDoesNotHaveIsDropped()
+        {
+            var edges = Loaded(linksSettling: false, ("ksc", 950));
+            edges.Tick(1000, new[] { "ksc" });
+
+            Assert.Null(edges.EdgeAt("ksc", "not in the game"));
+            Assert.Equal(950, edges.Snapshot()["ksc"]["a"]);
+        }
+
+        [Fact]
+        public void AResetForgetsTheLoadBeforeIt()
+        {
+            var edges = Loaded(linksSettling: false, ("ksc", 950));
+            edges.Reset();
+
+            Assert.Null(At(edges, "ksc", 1000, 100));
+            Assert.Empty(edges.Snapshot());
         }
     }
 }

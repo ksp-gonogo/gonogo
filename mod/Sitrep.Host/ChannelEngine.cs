@@ -1120,6 +1120,9 @@ namespace Sitrep.Host
          */
         private bool _awaitingFirstMeasuredPath;
 
+        /// <summary>Whether the newest reading of the active craft's delay home found no path to measure, which the node row holds as zero.</summary>
+        private bool _activePathUnmeasured;
+
         // The routed light-time last written for each fleet.<guid> node. Shadows
         // the ledger's node-default purely so SetVesselDelay can snapshot the
         // OUTGOING value into _subjectLastConnectedDelay, the role
@@ -10630,6 +10633,7 @@ namespace Sitrep.Host
                     _subjectLastConnectedDelay[NodeId] = _signalDelaySeconds;
                 }
                 _signalDelaySeconds = commsDelay.OneWaySeconds ?? 0.0;
+                _activePathUnmeasured = commsDelay.OneWaySeconds == null;
                 if (commsDelay.OneWaySeconds != null)
                 {
                     _awaitingFirstMeasuredPath = false;

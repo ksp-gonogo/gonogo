@@ -153,7 +153,9 @@ namespace Sitrep.Host.IntegrationTests
             world.Tick(704.0);
             await client.AssertNoMessageArrivesAsync(TestBudgets.Quiet);
             Assert.Null(view.Vessels);
-            Assert.Same(before, world.Engine.HeardSnapshotNow());
+            // Compared by what was heard: the snapshot also dates each craft's newest arrival, which moves on with the clock.
+            Assert.Same(before.Centres, world.Engine.HeardSnapshotNow()!.Centres);
+            Assert.Same(before.PersistentIds, world.Engine.HeardSnapshotNow()!.PersistentIds);
 
             world.Game.ListNotStanding = false;
             world.Tick(705.0);
@@ -182,7 +184,9 @@ namespace Sitrep.Host.IntegrationTests
             world.Tick(703.0);
             world.Tick(704.0);
             await world.SettleAsync();
-            Assert.Same(before, world.Engine.HeardSnapshotNow());
+            // Compared by what was heard: the snapshot also dates each craft's newest arrival, which moves on with the clock.
+            Assert.Same(before.Centres, world.Engine.HeardSnapshotNow()!.Centres);
+            Assert.Same(before.PersistentIds, world.Engine.HeardSnapshotNow()!.PersistentIds);
 
             var (client, view) = await world.SitDownAtAsync(Home, SystemViewProvider.CatalogTopic);
             await using var seated = client;
@@ -196,6 +200,16 @@ namespace Sitrep.Host.IntegrationTests
             world.Tick(708.0);
             await ReckonedVantageWorld.SettleAsync(client, view);
             Assert.NotNull(view.Vessel(ScriptedContactGame.RelayGuid));
+        }
+
+        [Fact]
+        public async Task ASaveMadeWhereNoCraftAreListedKeepsTheEdgesTheLoadedSaveCarried()
+        {
+            var (world, saved) = await LoadedWhereNoCraftAreListedAsync();
+            await using var _world = world;
+            var carried = saved.Edges[Home][ScriptedContactGame.RelayGuid];
+
+            Assert.Equal(carried, world.Engine.HeardSnapshotNow()!.Edges[Home][ScriptedContactGame.RelayGuid]);
         }
 
         [Fact]

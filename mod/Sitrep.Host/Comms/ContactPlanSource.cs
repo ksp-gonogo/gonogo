@@ -1315,7 +1315,7 @@ namespace Sitrep.Host.Comms
                 {
                     _hearing.Restore(StillKnown(knownBefore, carried));
                 }
-                _abandoned = new Restore(carried);
+                System.Threading.Volatile.Write(ref _abandoned, new Restore(carried));
                 _heardNowNews = -1;
                 _plansBeforeReset = new Dictionary<string, ContactPlan>(_plans, StringComparer.Ordinal);
                 _plans.Clear();
@@ -1377,7 +1377,12 @@ namespace Sitrep.Host.Comms
             if (_abandoned != null && looked.VesselsInGame != null)
             {
                 _hearing.ForgetCraftOfAbandonedTimeline(looked.VesselsInGame, _abandoned.Heard);
-                _abandoned = null;
+                Edges.GameLoaded(looked.VesselsInGame, _abandoned.Heard?.Edges, looked.LinksSettling);
+                System.Threading.Volatile.Write(ref _abandoned, null);
+            }
+            else
+            {
+                Edges.NoteLook(looked.LinksSettling);
             }
 
             CourierSteps.Mark("record");
@@ -1901,9 +1906,13 @@ namespace Sitrep.Host.Comms
         public HeardSnapshot? HeardNow()
         {
             var restore = System.Threading.Volatile.Read(ref _restore);
-            return restore != null
-                ? restore.Heard ?? new HeardSnapshot(new HeardAtCentre[0])
-                : System.Threading.Volatile.Read(ref _heardNow);
+            if (restore != null)
+            {
+                return restore.Heard ?? new HeardSnapshot(new HeardAtCentre[0]);
+            }
+            // Until a look can say which craft the loaded game has, the edges it carried are not yet handed to Edges.
+            var carried = System.Threading.Volatile.Read(ref _abandoned)?.Heard?.Edges;
+            return System.Threading.Volatile.Read(ref _heardNow)?.WithEdges(carried ?? Edges.Snapshot());
         }
 
         /// <summary>Main thread: each craft's <c>trackingStation.catalog</c> entry as the game shows it now, by node id, or null when the game lists no craft at all.</summary>

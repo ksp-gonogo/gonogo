@@ -33,6 +33,12 @@ namespace Sitrep.Contract
     /// A craft that leaves the game stops the same way. A longer delay never
     /// moves the edge back, and seeing the craft never moves it.</para>
     ///
+    /// <para>After a load, a craft of the loaded game that the centre can hear has
+    /// its edge at the present less the signal delay from the first tick, which
+    /// can be an instant before the load. One the centre cannot hear keeps the
+    /// edge it had when the game was saved. A craft that enters the game later, by
+    /// launch, undocking or EVA, has an edge one signal delay after it does.</para>
+    ///
     /// <para>Safe to call from any thread. An edge is for the game instant of
     /// the mod's last tick: ask on each use.</para>
     /// </summary>

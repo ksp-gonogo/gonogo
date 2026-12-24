@@ -187,6 +187,12 @@ namespace Sitrep.Host.IntegrationTests
         /// </summary>
         public bool ActivePathMeasured { get; set; } = true;
 
+        /// <summary>
+        /// Whether a craft whose path is unmeasured has no row of its own at any
+        /// centre either, which is how the game's own routing pass leaves it.
+        /// </summary>
+        public bool UnmeasuredLeavesNoRows { get; set; }
+
         /// <summary>Whether the active craft has a link home.</summary>
         public bool ActiveConnected { get; set; } = true;
 
@@ -299,6 +305,17 @@ namespace Sitrep.Host.IntegrationTests
                 _relayExists = false;
                 _relayEnd = how;
                 _relayEndCrew = crew;
+            }
+        }
+
+        /// <summary>The relay enters the game: launched, undocked, or gone EVA since the last tick.</summary>
+        public void LaunchRelay()
+        {
+            lock (_gate)
+            {
+                _relayExists = true;
+                _relayEnd = null;
+                _relayEndCrew = null;
             }
         }
 
@@ -1014,6 +1031,10 @@ namespace Sitrep.Host.IntegrationTests
             {
                 activeRows = onScreen;
             }
+            if (!ledger.ActiveHasRows)
+            {
+                activeRows = new Dictionary<string, double>();
+            }
             _engine.SetActiveVesselDelays(activeRows);
             _engine.SetActiveVesselRoutes(ledger.GameRoutes);
             _engine.SetCraftRoutes(ledger.CraftSeconds.Where(craft => craft.Key != ledger.ActiveNow).ToDictionary(
@@ -1139,6 +1160,7 @@ namespace Sitrep.Host.IntegrationTests
                 RelayExists = game.RelayExists;
                 RelayConnected = game.RelayConnected;
                 ReportsActiveLink = game.ReportsActiveLink;
+                ActiveHasRows = game.ActivePathMeasured || !game.UnmeasuredLeavesNoRows;
                 RelayFromHomeSeconds = game.RelayFromHomeSeconds;
                 RelayFromFarSeconds = game.RelayFromFarSeconds;
                 FarLinkedToRelay = game.FarLinkedToRelay;
@@ -1199,6 +1221,8 @@ namespace Sitrep.Host.IntegrationTests
 
             public bool RelayConnected { get; }
             public bool ReportsActiveLink { get; }
+
+            public bool ActiveHasRows { get; }
 
             public double RelayFromHomeSeconds { get; }
 
