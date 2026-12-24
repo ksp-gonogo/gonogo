@@ -135,6 +135,7 @@ namespace Gonogo.KSP
             var config = CommsCoreUplink.SignalDelayConfig;
             var ut = Planetarium.GetUniversalTime();
             var links = new List<VesselLinkCapture>(all.Count);
+            var present = new HashSet<Guid>();
             foreach (var vessel in all)
             {
                 if (vessel == null)
@@ -142,9 +143,11 @@ namespace Gonogo.KSP
                     continue;
                 }
                 var id = vessel.id.ToString();
+                present.Add(vessel.id);
                 var connected = FleetLinkReader.Shared.Read(vessel, config, ut);
                 links.Add(new VesselLinkCapture { Id = id, Connected = connected });
             }
+            FleetLinkReader.Shared.KeepOnly(present);
             return links;
         }
 

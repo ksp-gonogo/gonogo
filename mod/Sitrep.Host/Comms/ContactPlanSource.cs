@@ -418,6 +418,9 @@ namespace Sitrep.Host.Comms
             /// <summary>Whether the game's vessel list could not be read on this look: see <see cref="ContactGameLook.VesselsUnread"/>.</summary>
             public bool VesselsUnread { get; set; }
 
+            /// <summary>The craft the game says is on screen while its vessel list cannot be read, or null.</summary>
+            public string? CraftOfUnreadScene { get; set; }
+
             /// <summary>Whether the list stays unread while this scene is open: see <see cref="ContactGameLook.ListStaysUnread"/>.</summary>
             public bool ListStaysUnread { get; set; }
 
@@ -853,6 +856,8 @@ namespace Sitrep.Host.Comms
                 {
                     VesselsUnread = true,
                     ListStaysUnread = look.ListStaysUnread,
+                    CraftOfUnreadScene = string.IsNullOrEmpty(active) ? null : CraftStateRecorder.VesselPrefix + active,
+                    PathStrength = CommsElection.PathStrength(_host.Kernel),
                 };
             }
 
@@ -1249,8 +1254,8 @@ namespace Sitrep.Host.Comms
             {
                 /*
                  * A scene that is loading, on the same timeline: every centre
-                 * knows what it knew, and nothing is said until the craft can be
-                 * read. In a scene whose list stays unread for as long as it is
+                 * knows what it knew, and nothing but the route it has of the
+                 * craft on screen is said until the craft can be read. In a scene whose list stays unread for as long as it is
                  * open (an editor entered from the Space Center), nothing new is
                  * heard either, but a screen that asks for a centre's catalog or
                  * roster is told what that centre knows.
@@ -1263,6 +1268,7 @@ namespace Sitrep.Host.Comms
                     centres.UnionWith(screens);
                     PublishRosters(looked, centres);
                 }
+                PublishKnownPaths(looked, _audience.PlanningCentres());
                 return;
             }
             if (reset)
@@ -1334,6 +1340,7 @@ namespace Sitrep.Host.Comms
             if (looked.VesselsUnread)
             {
                 SayWhatIsKnown(looked, planning, listening);
+                PublishKnownPaths(looked, planning);
                 return;
             }
             _unreadSinceReset = false;
@@ -2703,6 +2710,28 @@ namespace Sitrep.Host.Comms
                 }
             }
             PathFramesBudget.Record(frames, looked.Ut);
+        }
+
+        /// <summary>
+        /// Sends the paths of the craft on screen while the scene cannot be read
+        /// yet, from the routes its readings have already arrived over. A craft no
+        /// centre has a route of is sent nothing.
+        /// </summary>
+        private void PublishKnownPaths(Looked looked, IReadOnlyCollection<string> planning)
+        {
+            var craft = looked.CraftOfUnreadScene;
+            if (craft == null || !planning.Any(centre => _receivedRoutes.OpenSeconds(centre, craft) != null))
+            {
+                return;
+            }
+            PublishPaths(
+                new Looked(looked.Ut, looked.Craft, looked.Ground, looked.Stations, looked.Centres, craft, true, null, looked.Roster, null, looked.InRange)
+                {
+                    VesselsUnread = true,
+                    LinksSettling = true,
+                    PathStrength = looked.PathStrength,
+                },
+                planning);
         }
 
         /// <summary>

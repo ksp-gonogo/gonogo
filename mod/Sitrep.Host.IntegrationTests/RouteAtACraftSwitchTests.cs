@@ -127,6 +127,47 @@ namespace Sitrep.Host.IntegrationTests
             Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.DelayTopic && frame.Payload.Contains("\"oneWaySeconds\":null"));
         }
 
+        /// <summary>The first look after a scene load can find the game with no vessel list to read yet. The route each centre has of the craft taken up is known all the same.</summary>
+        [Fact]
+        public async Task ASwitchSeenBeforeTheSceneCanBeReadSendsTheRouteAlreadyKnown()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 800.0, SwitchUt - 1.0);
+
+            var routed = world.Game.CraftSeconds[Taken];
+            world.Game.CraftSeconds[Taken] = new Dictionary<string, double>();
+            world.Game.LinksSettling = true;
+            world.Game.ListNotStanding = true;
+            world.Game.ActiveNow = Taken;
+            Fly(world, SwitchUt, SwitchUt + 2.0);
+            world.Game.CraftSeconds[Taken] = routed;
+            world.Game.ListNotStanding = false;
+            Fly(world, SwitchUt + 3.0, SwitchUt + 5.0);
+
+            var sent = await SentSinceAsync(client, SwitchUt);
+            AssertKnownFrom(sent, Taken, SwitchUt);
+            Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("\"hops\":[]"));
+        }
+
+        /// <summary>A craft no centre has a route of has nothing known to send while the scene is loading.</summary>
+        [Fact]
+        public async Task ACraftNeverHeardIsSentNoRouteWhileTheSceneLoads()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 800.0, SwitchUt - 1.0);
+
+            world.Game.LinksSettling = true;
+            world.Game.ListNotStanding = true;
+            world.Game.ActiveNow = "craft-just-launched";
+            Fly(world, SwitchUt, SwitchUt + 2.0);
+
+            Assert.Empty(await SentSinceAsync(client, SwitchUt));
+        }
+
         /// <summary>The strength of a craft's link is worked out for its route where the centre has heard no report of its radio, and so is there with the route.</summary>
         [Fact]
         public async Task TheSignalStrengthComesWithTheRoute()

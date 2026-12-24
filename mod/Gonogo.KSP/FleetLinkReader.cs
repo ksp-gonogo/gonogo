@@ -23,6 +23,9 @@ namespace Gonogo.KSP
     /// electric charge is disconnected whatever the network says (see
     /// <see cref="CraftPower"/>).</para>
     ///
+    /// <para>A craft the game has just loaded reads disconnected until its network
+    /// is solved, which is no reading either: see <see cref="ConnectivitySettle"/>.</para>
+    ///
     /// <para>Main thread only.</para>
     /// </summary>
     internal sealed class FleetLinkReader
@@ -33,6 +36,7 @@ namespace Gonogo.KSP
             "FleetLinkReader route solves", threshold: 400, windowSec: 1.0, unit: "solves");
 
         private readonly FleetLinkCache _cache = new FleetLinkCache(windowSeconds: 5.0);
+        private readonly ConnectivitySettles _settles = new ConnectivitySettles();
         private readonly Dictionary<string, string> _traced = new Dictionary<string, string>(StringComparer.Ordinal);
 
         /// <summary>The elected backend, resolved on each solve; null before the election.</summary>
@@ -58,7 +62,9 @@ namespace Gonogo.KSP
                 var powered = CraftPowerBook.Shared.Powered(vessel);
                 if (vessel.loaded)
                 {
-                    return CraftPower.Link(conn.IsConnected && !CommNetBackend.CrossesUnpowered(conn.ControlPath), powered);
+                    var linked = conn.IsConnected && !CommNetBackend.CrossesUnpowered(conn.ControlPath);
+                    var unsolved = _settles.For(vessel.id).IsUnknown(vessel, ut, linked);
+                    return CraftPower.Link(unsolved ? (bool?)null : linked, powered);
                 }
                 if (Solve(vessel, conn, ut) is not { } solve)
                 {
@@ -73,6 +79,9 @@ namespace Gonogo.KSP
                 return null;
             }
         }
+
+        /// <summary>Forgets every craft not in <paramref name="present"/>.</summary>
+        internal void KeepOnly(ICollection<Guid> present) => _settles.KeepOnly(present);
 
         /// <summary>
         /// The hops of the route a craft's link was read over: a loaded craft's own
