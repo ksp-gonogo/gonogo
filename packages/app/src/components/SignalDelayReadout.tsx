@@ -205,12 +205,16 @@ function CentreSignalDelayValue({
    */
   const delay = useTelemetry("comms.delay");
   const anotherCraftsDelay = delay.state === "pending";
+  /* A delay that says there is no path has no figure, whatever the clock still runs on. */
+  const noPathHome =
+    (delay.state === "observed" || delay.state === "held") &&
+    delay.value.oneWaySeconds === null;
 
   const derived = deriveSignalDelay({
     centreId,
     isOwnCraft: ownCraftVantage,
     isHome: centreId !== undefined && centreId === homeId,
-    homeSeconds: anotherCraftsDelay ? undefined : owltSeconds,
+    homeSeconds: anotherCraftsDelay || noPathHome ? undefined : owltSeconds,
     centreDelays: anotherCraftsDelay ? undefined : centreDelays,
     linkConnected:
       anotherCraftsDelay && linkConnected === true ? "awaiting" : linkConnected,

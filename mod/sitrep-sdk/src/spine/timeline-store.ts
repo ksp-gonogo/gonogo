@@ -4572,6 +4572,13 @@ export class TimelineStore {
     if (this.predatesLossOfLink(topic, point.validAt, token)) {
       return "last-before-blackout";
     }
+    /* Nothing need follow a report that the link is down, so it stands however long the silence lasts. */
+    if (
+      topic === "comms.link" &&
+      (point.payload as { connected?: boolean }).connected === false
+    ) {
+      return "live";
+    }
     /*
      * A mode's store is filled whole and read at a cursor, so a Topic is
      * overdue only where the cursor is past that Topic's own last frame. The

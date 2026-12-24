@@ -128,6 +128,9 @@ function rig() {
     tick: () => {
       wall += 1;
     },
+    stillArriving: () =>
+      send("commandCentre.activeVesselDelay", { centres: [] }, gameUt()),
+    linkState: () => store.sampleStatus("comms.link", store.beginFrame()),
   };
 }
 
@@ -151,5 +154,26 @@ describe("the delay at the home centre through a loss", () => {
 
     r.inContact();
     expect(r.clock.delaySeconds()).toBe(DELAY);
+  });
+});
+
+describe("a link report followed by silence", () => {
+  function silentFor(connected: boolean) {
+    const r = rig();
+    r.inContact();
+    if (!connected) r.inTheLoss();
+    for (let s = 0; s < 1200; s += 1) {
+      r.tick();
+      if (s % 30 === 0) r.stillArriving();
+    }
+    return r.linkState();
+  }
+
+  it("keeps a report that the link is down as the current one", () => {
+    expect(silentFor(false)).toBe("live");
+  });
+
+  it("holds a report that the link is up", () => {
+    expect(silentFor(true)).toBe("held");
   });
 });
