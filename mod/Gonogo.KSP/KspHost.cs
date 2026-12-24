@@ -90,6 +90,10 @@ namespace Gonogo.KSP
         /// </summary>
         private readonly ThrustObserver _thrustObserver = new ThrustObserver();
 
+        /* The flown craft's wait starts again each time another is taken up; a craft read for its lane keeps its own. */
+        private readonly ConnectivitySettle _flownCommsSettle = new ConnectivitySettle();
+        private static readonly ConnectivitySettles LaneCommsSettles = new ConnectivitySettles();
+
         /// <summary>
         /// Resolves the elected <see cref="IManeuverPlanSource"/> (stock's
         /// patched-conic solver, or a provider elected over it) at capture
@@ -435,7 +439,7 @@ namespace Gonogo.KSP
                         {
                             closestApproach = SolveClosestApproach(ut);
                         }
-                        var vesselEntry = BuildVesselEntry(activeVessel, ActiveVesselScope.Focused ?? activeVessel, ActiveActionGroups, _maneuverPlanSource?.Invoke(), closestApproach, _thrustObserver, _signalQuantity?.Invoke(), ut, _airForces, Samples(SnapshotGroups.Topology));
+                        var vesselEntry = BuildVesselEntry(activeVessel, ActiveVesselScope.Focused ?? activeVessel, ActiveActionGroups, _maneuverPlanSource?.Invoke(), closestApproach, _thrustObserver, _signalQuantity?.Invoke(), ut, _airForces, _flownCommsSettle, Samples(SnapshotGroups.Topology));
                         TryBuildGroup(vesselEntry, "light", () => SolveLight(activeVessel, ut));
                         values["vessel"] = vesselEntry;
 
@@ -833,7 +837,7 @@ namespace Gonogo.KSP
             {
                 actionGroups = () => StockActionGroupsBackend.GroupsOf(vessel);
             }
-            var entry = BuildVesselEntry(vessel, vessel, actionGroups, null, null, thrustObserver, null, ut, airForces, withParts);
+            var entry = BuildVesselEntry(vessel, vessel, actionGroups, null, null, thrustObserver, null, ut, airForces, LaneCommsSettles.For(vessel), withParts);
             if (entry.TryGetValue("control", out var control) && control is Dictionary<string, object?> controls)
             {
                 entry["control"] = CraftLaneControl.OfAnotherCraft(controls, vessel.loaded);
@@ -1347,7 +1351,7 @@ namespace Gonogo.KSP
 
         private IList<ActionGroupState>? ActiveActionGroups() => _actionGroupsBackend?.Invoke()?.Groups();
 
-        private static Dictionary<string, object?> BuildVesselEntry(Vessel vessel, Vessel focused, Func<IList<ActionGroupState>?>? actionGroups, IManeuverPlanSource? maneuverPlanSource, ClosestApproach? closestApproach, ThrustObserver thrustObserver, SignalQuantity? signalQuantity, double ut, Func<IMeasuredAirForces?>? airForces, bool withParts)
+        private static Dictionary<string, object?> BuildVesselEntry(Vessel vessel, Vessel focused, Func<IList<ActionGroupState>?>? actionGroups, IManeuverPlanSource? maneuverPlanSource, ClosestApproach? closestApproach, ThrustObserver thrustObserver, SignalQuantity? signalQuantity, double ut, Func<IMeasuredAirForces?>? airForces, ConnectivitySettle commsSettle, bool withParts)
         {
             // vessel.orbit is a computed property (orbitDriver.orbit) that
             // NREs if orbitDriver is null (e.g. a just-spawned/EVA vessel
@@ -1379,7 +1383,16 @@ namespace Gonogo.KSP
             PartsGroup("thermal", () => BuildThermal(vessel));
             TryBuildGroup(entry, "control", () => BuildControl(vessel, actionGroups));
             TryBuildGroup(entry, "physics", () => BuildPhysics(vessel));
-            TryBuildGroup(entry, "comms", () => BuildComms(vessel, signalQuantity));
+            TryBuildGroup(entry, "comms", () =>
+            {
+                var comms = BuildComms(vessel, signalQuantity);
+                if (comms != null && commsSettle.IsUnknown(vessel, ut, (bool)comms["connected"]!))
+                {
+                    entry[VesselViewProvider.CommsUnreadKey] = true;
+                    return null;
+                }
+                return comms;
+            });
             PartsGroup("crew", () => BuildCrew(vessel));
             PartsGroup("inventories", () => BuildInventories(vessel));
             PartsGroup("misc", () => BuildMisc(vessel));

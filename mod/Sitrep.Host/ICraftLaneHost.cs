@@ -31,6 +31,14 @@ namespace Sitrep.Host
         void FollowActiveCraft(string topic, bool withdrawnWhenNotRead = false, Func<KspSnapshot, bool>? readFrom = null);
 
         /// <summary>
+        /// Declares that <paramref name="topic"/> has no reading in a snapshot
+        /// <paramref name="unread"/> accepts, so nothing is sent or kept for it:
+        /// neither a value nor word that there is none. A screen holds the last
+        /// reading it was sent. Call while registering, before the engine starts.
+        /// </summary>
+        void SayNothingWhile(string topic, Func<KspSnapshot, bool> unread);
+
+        /// <summary>
         /// Builds every following topic for the craft <paramref name="vesselId"/>
         /// from <paramref name="snapshot"/>, which holds that one craft as its
         /// <c>vessel</c> entry, with each topic's own mapper, and keeps the

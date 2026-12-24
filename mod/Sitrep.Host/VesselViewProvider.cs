@@ -95,6 +95,7 @@ namespace Sitrep.Host
             PhysicsModeTopic,
             PropulsionTopic,
             CrewTopic,
+            CommsTopic,
             StructureTopic,
             SurfaceTopic,
             VesselPartsViewProvider.PartsTopic,
@@ -117,8 +118,25 @@ namespace Sitrep.Host
                 if (wanted == null || wanted(topic))
                 {
                     lanes.FollowActiveCraft(topic, WithdrawnWhenNotRead(topic));
+                    if (topic == CommsTopic)
+                    {
+                        lanes.SayNothingWhile(topic, CommsUnread);
+                    }
                 }
             }
+        }
+
+        /// <summary>
+        /// Set on a craft whose link the game has not worked out yet, as in the
+        /// moment after it comes on screen. Without it the missing reading would
+        /// read as a craft that has no radio.
+        /// </summary>
+        public const string CommsUnreadKey = "commsUnread";
+
+        private static bool CommsUnread(KspSnapshot snapshot)
+        {
+            var vessel = GetVesselGroup(snapshot);
+            return vessel != null && GetBool(vessel, CommsUnreadKey) == true;
         }
 
         /// <summary>

@@ -38,4 +38,17 @@ namespace Gonogo.KSP
             return ut < _settledAtUt;
         }
     }
+
+    /// <summary>
+    /// A <see cref="ConnectivitySettle"/> for each of many craft, for reads that
+    /// take them in turn. One memory shared between them would start every
+    /// craft's wait again at each read, and none would ever settle.
+    /// </summary>
+    internal sealed class ConnectivitySettles
+    {
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, ConnectivitySettle> _settles =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<object, ConnectivitySettle>();
+
+        internal ConnectivitySettle For(object craft) => _settles.GetValue(craft, _ => new ConnectivitySettle());
+    }
 }

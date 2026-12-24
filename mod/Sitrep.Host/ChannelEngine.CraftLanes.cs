@@ -28,6 +28,8 @@ namespace Sitrep.Host
 
         private readonly Dictionary<string, Func<KspSnapshot, bool>> _laneReadFrom = new Dictionary<string, Func<KspSnapshot, bool>>(StringComparer.Ordinal);
 
+        private readonly Dictionary<string, Func<KspSnapshot, bool>> _unreadWhen = new Dictionary<string, Func<KspSnapshot, bool>>(StringComparer.Ordinal);
+
         /* Every lane whose newest reading says something. Courier-thread-only. */
         private readonly HashSet<string> _lanesStanding = new HashSet<string>(StringComparer.Ordinal);
 
@@ -107,6 +109,17 @@ namespace Sitrep.Host
                     LogHostFault("a dropped-readings listener threw", ex);
                 }
             }
+        }
+
+        /// <inheritdoc/>
+        public void SayNothingWhile(string topic, Func<KspSnapshot, bool> unread)
+        {
+            if (OffTheRunningCourier())
+            {
+                EnqueueJob(new CourierActionJob(() => SayNothingWhile(topic, unread)));
+                return;
+            }
+            _unreadWhen[topic] = unread;
         }
 
         /// <inheritdoc/>

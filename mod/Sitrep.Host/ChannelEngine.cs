@@ -12523,7 +12523,12 @@ namespace Sitrep.Host
                 try
                 {
                     var buildStarted = PublishStats.Enabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                    value = map(ChannelViewFor(topic, tick));
+                    var view = ChannelViewFor(topic, tick);
+                    if (view != null && _unreadWhen.TryGetValue(topic, out var unread) && unread(view))
+                    {
+                        continue;
+                    }
+                    value = map(view);
                     if (value != null) value = WithFieldLocks(topic, value);
                     if (PublishStats.Enabled)
                     {
