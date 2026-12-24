@@ -176,12 +176,55 @@ namespace Sitrep.Host.Tests
 
         /// <summary>A quickload to before the figures were read: they describe a flight that has not happened.</summary>
         [Fact]
-        public void FiguresFromLaterThanNowAreDropped()
+        public void FiguresReadAfterTheInstantALoadWentBackToAreDropped()
+        {
+            Fly();
+            _figures.DropReadAfter(90);
+
+            Assert.Null(Later(ut: 90));
+            Assert.Null(Later(ut: 200));
+        }
+
+        [Fact]
+        public void AnotherGameLoadedDropsEveryFigure()
+        {
+            Fly();
+            _figures.DropReadAfter(double.NegativeInfinity);
+
+            Assert.Null(Later());
+        }
+
+        /// <summary>A switch to a distant craft can put the clock back a few seconds.</summary>
+        [Fact]
+        public void AClockPutBackAFewSecondsLeavesTheFiguresReadBefore()
+        {
+            for (var ut = 0.0; ut <= 100.0; ut += 1.0)
+            {
+                Fly(ut);
+            }
+            _figures.DropReadAfter(97);
+
+            Assert.Equal(1500.0, StageOf(Later(ut: 97))["dvVac"]);
+        }
+
+        [Fact]
+        public void AReadingFromBeforeTheClockWentBackIsHeldToWhatTheCraftIsNow()
+        {
+            for (var ut = 0.0; ut <= 100.0; ut += 1.0)
+            {
+                Fly(ut);
+            }
+            _figures.DropReadAfter(97);
+
+            Assert.Null(Later(Change["propellant used"], 97));
+        }
+
+        [Fact]
+        public void FiguresAreNotGivenForAnInstantBeforeTheyWereRead()
         {
             Fly();
 
             Assert.Null(Later(ut: 90));
-            Assert.Null(Later(ut: 200));
         }
 
         [Fact]

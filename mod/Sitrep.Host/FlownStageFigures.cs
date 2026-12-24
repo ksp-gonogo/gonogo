@@ -13,51 +13,93 @@ namespace Sitrep.Host
     {
         private static readonly string[] WeighedAgainstTheBody = { "twrVac", "twrAsl", "twrActual" };
 
-        private readonly Dictionary<string, Held> _held = new Dictionary<string, Held>(StringComparer.Ordinal);
+        /* Read on the game's thread, dropped on the courier's. */
+        private readonly object _gate = new object();
+
+        /* A far switch can put the clock back a few seconds past the newest reading, so older ones stand behind it. */
+        private const int ReadingsKept = 3;
+        private const double ReadingsApartUt = 30.0;
+
+        /* Oldest first, never empty. */
+        private readonly Dictionary<string, List<Held>> _held = new Dictionary<string, List<Held>>(StringComparer.Ordinal);
+
+        /// <summary>Drops every figure read later than <paramref name="ut"/>, all of them for negative infinity. Callable from any thread.</summary>
+        public void DropReadAfter(double ut)
+        {
+            lock (_gate)
+            {
+                foreach (var craft in new List<string>(_held.Keys))
+                {
+                    var readings = _held[craft];
+                    readings.RemoveAll(reading => reading.Ut > ut);
+                    if (readings.Count == 0)
+                    {
+                        _held.Remove(craft);
+                    }
+                }
+            }
+        }
+
+        /* The newest reading is replaced until it stands well after the one before it, which is then kept as it is. */
+        private void Hold(string vesselId, Held reading)
+        {
+            if (!_held.TryGetValue(vesselId, out var readings))
+            {
+                readings = new List<Held>();
+                _held[vesselId] = readings;
+            }
+            readings.RemoveAll(other => other.Ut > reading.Ut);
+            var last = readings.Count - 1;
+            if (last >= 1 && readings[last].Ut - readings[last - 1].Ut < ReadingsApartUt)
+            {
+                readings[last] = reading;
+                return;
+            }
+            readings.Add(reading);
+            if (readings.Count > ReadingsKept)
+            {
+                readings.RemoveAt(0);
+            }
+        }
 
         /// <summary>
         /// The figures <paramref name="simulate"/> finishes when <paramref name="flown"/>, and it is
         /// not called otherwise. With none from it, the craft's last ones while
         /// <paramref name="facts"/> are those they were read with. Figures read later than
-        /// <paramref name="ut"/> are dropped, since a quickload has undone the flight they describe.
+        /// <paramref name="ut"/> are not given, since the clock has gone back past them.
         /// </summary>
         public Dictionary<string, object?>? Read(string vesselId, bool flown, double ut, Func<StagingFacts?> facts, Func<StageSimulation?> simulate)
         {
-            var simulated = flown ? simulate() : null;
-            if (simulated != null)
+            lock (_gate)
             {
-                var with = facts();
-                if (with == null)
+                var simulated = flown ? simulate() : null;
+                if (simulated != null)
+                {
+                    var with = facts();
+                    if (with == null)
+                    {
+                        _held.Remove(vesselId);
+                    }
+                    else
+                    {
+                        Hold(vesselId, new Held(simulated, with, ut));
+                    }
+                    return simulated.Figures;
+                }
+
+                var held = _held.TryGetValue(vesselId, out var readings) ? readings.FindLast(reading => reading.Ut <= ut) : null;
+                var now = held == null ? null : facts();
+                if (held == null || now == null)
+                {
+                    return null;
+                }
+                if (!StillFollow(held, now))
                 {
                     _held.Remove(vesselId);
+                    return null;
                 }
-                else
-                {
-                    _held[vesselId] = new Held(simulated, with, ut);
-                }
-                return simulated.Figures;
+                return AsOf(held, now);
             }
-
-            if (!_held.TryGetValue(vesselId, out var held))
-            {
-                return null;
-            }
-            if (held.Ut > ut)
-            {
-                _held.Remove(vesselId);
-                return null;
-            }
-            var now = facts();
-            if (now == null)
-            {
-                return null;
-            }
-            if (!StillFollow(held, now))
-            {
-                _held.Remove(vesselId);
-                return null;
-            }
-            return AsOf(held, now);
         }
 
         private static bool StillFollow(Held held, StagingFacts now) =>

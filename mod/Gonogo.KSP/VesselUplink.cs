@@ -406,6 +406,7 @@ namespace Gonogo.KSP
             VesselPartsHold.AddTo(host);
             host.AddChannelSource(StageDeltaVViewProvider.StagesTopic, StageDeltaVViewProvider.BuildStages);
             host.AddChannelSource(StageDeltaVViewProvider.SummaryTopic, StageDeltaVViewProvider.BuildSummary);
+            (host as ICraftLaneHost)?.OnReadingsDropped(KspHost.DropStageFiguresReadAfter);
 
             if (host is ICraftLaneHost lanes)
             {

@@ -10774,6 +10774,9 @@ namespace Gonogo.KSP
 
         private static readonly FlownStageFigures FlownFigures = new FlownStageFigures();
 
+        /// <summary>Drops the stage figures of every craft read later than <paramref name="ut"/>. Callable from any thread.</summary>
+        internal static void DropStageFiguresReadAfter(double ut) => FlownFigures.DropReadAfter(ut);
+
         private static Dictionary<string, object?>? StageFigures(Vessel vessel, double ut) =>
             FlownFigures.Read(vessel.id.ToString(), vessel == ActiveVesselScope.Focused, ut, () => StagingFactsReader.Of(vessel), () => SimulatedStages(vessel));
 
