@@ -677,6 +677,7 @@ namespace Gonogo.KSP
         }
 
         private readonly HeldFlightModel _flightModel = new HeldFlightModel();
+        private readonly SettledWeights _dragWeights = new SettledWeights();
 
         /// <summary>The fingerprint that stands for there being no craft to read.</summary>
         private const ulong NoFlightModel = 0UL;
@@ -731,7 +732,8 @@ namespace Gonogo.KSP
          * sea level (an engine config switch rewrites these in place), each
          * gimbal's limiter and lock, each
          * part's drag model and, where its drag is read from its cubes, their
-         * weights (deploying a panel, gear, chute or fairing moves them; a
+         * weights, settled (deploying a panel, gear, chute or fairing moves
+         * them, and a panel following the sun by a hair on every frame; a
          * deflecting fin moves its own too, with no drag read from them),
          * whether each part has its physics body yet (the game adds it after
          * the part, and its inertia is read off it), the closed fairings and
@@ -740,9 +742,10 @@ namespace Gonogo.KSP
          * motor is on, which the power rows state and no other field here moves
          * with.
          */
-        private static ulong FlightModelKeyOf(Vessel vessel)
+        private ulong FlightModelKeyOf(Vessel vessel)
         {
             var key = new FlightModelKey();
+            _dragWeights.Begin();
             key.Add((ulong)vessel.persistentId);
             key.Add(vessel.mainBody != null ? vessel.mainBody.bodyName : null);
             foreach (var part in vessel.parts)
@@ -762,7 +765,7 @@ namespace Gonogo.KSP
                 {
                     foreach (var cube in cubes.Cubes)
                     {
-                        key.Add((double)cube.Weight);
+                        key.Add((double)_dragWeights.Next(cube.Weight));
                     }
                 }
                 var modules = part.Modules;

@@ -52,6 +52,7 @@
 
     <!-- FlightModelKey.cs fingerprints the inputs of a craft's flight model and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\FlightModelKey.cs" />
+    <Compile Include="..\Gonogo.KSP\SettledWeights.cs" />
     <!-- HeldFlightModel.cs holds the last flight model read and carries no KSP or Unity type. -->
     <Compile Include="..\Gonogo.KSP\HeldFlightModel.cs" />
     <Compile Include="..\Gonogo.KSP\PitchPlaneAngle.cs" />

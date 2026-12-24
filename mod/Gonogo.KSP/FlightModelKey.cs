@@ -5,7 +5,8 @@ namespace Gonogo.KSP
     /// <summary>
     /// A 64-bit FNV-1a fingerprint of the inputs a craft's flight model is read
     /// from, built without allocating so it can be taken every sample: when two
-    /// fingerprints match, a read would give the same figures.
+    /// fingerprints match, a read would give the same figures, or for a part's
+    /// drag ones as near as <see cref="SettledWeights"/> holds them.
     /// </summary>
     internal struct FlightModelKey
     {

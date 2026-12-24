@@ -232,6 +232,39 @@ describe("a solar panel behind another part of its craft", () => {
       9,
     );
   });
+
+  it("makes the same whichever way a tracking panel was turned when the craft was read", () => {
+    const readAt = (degrees: number): PredictionPanel => {
+      const cos = Math.cos(degrees * DEG);
+      const sin = Math.sin(degrees * DEG);
+      return {
+        shape: "flat",
+        tracking: true,
+        normal: [0, 0 - sin, cos],
+        ray: {
+          origin: [0, 0 - sin, cos],
+          offset: 0.25,
+          pivot: { origin: [0, 0, 0], axis: [1, 0, 0] },
+        },
+      };
+    };
+    const above = part("wall", mirrored([0, 5, 0]), {
+      colliders: [box([0, 0, 0], [0.2, 0.1, 0.2])],
+    });
+    const seen = new Set<number>();
+    for (let sun = 0; sun < 360; sun += 15) {
+      const star = sunAt(
+        mirrored([0, Math.sin(sun * DEG), Math.cos(sun * DEG)]),
+      );
+      const fresh = made([root, above], { root: readAt(0) }, star).root;
+      seen.add(Math.round(fresh * 100));
+      for (const degrees of [8, 95, 200])
+        expect(
+          made([root, above], { root: readAt(degrees) }, star).root,
+        ).toBeCloseTo(fresh, 9);
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual([0, 164]);
+  });
 });
 
 describe("a tracking solar panel and the angle of its pivot to the star", () => {
