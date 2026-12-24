@@ -58,7 +58,12 @@ function setupStream() {
   const rejoin = () => {
     epoch += 1;
   };
-  return { Provider, emit, advance, rejoin };
+  /* A quickload: a new timeline whose clock reads the save's time. */
+  const load = (to: number) => {
+    epoch += 1;
+    ut = to;
+  };
+  return { Provider, emit, advance, rejoin, load };
 }
 
 function elapsedSeconds(): number {
@@ -143,6 +148,64 @@ describe("SignalLossIndicator: a rejoin in the middle of a loss", () => {
     await fixture.advance(DELAY_SECONDS);
     expect(screen.getByText("SIGNAL LOSS")).toBeTruthy();
     expect(elapsedSeconds()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("forgets a loss after a load to a save made before it began", async () => {
+    const fixture = setupStream();
+    const link = async (connected: boolean, seconds: number) => {
+      await act(async () => {
+        fixture.emit("comms.link", { connected });
+      });
+      await fixture.advance(seconds);
+    };
+    fixture.load(980);
+    render(
+      <fixture.Provider>
+        <SignalLossIndicator />
+      </fixture.Provider>,
+    );
+    await link(true, DELAY_SECONDS);
+    await link(false, DELAY_SECONDS);
+    await fixture.advance(30);
+    expect(screen.getByText("SIGNAL LOSS")).toBeTruthy();
+
+    fixture.load(700);
+    await link(true, 2);
+    expect(screen.queryByText("SIGNAL LOSS")).toBeNull();
+    await link(true, DELAY_SECONDS);
+
+    await link(false, DELAY_SECONDS);
+    await fixture.advance(30);
+    expect(screen.getByText("SIGNAL LOSS")).toBeTruthy();
+    expect(elapsedSeconds()).toBeGreaterThanOrEqual(25);
+    expect(elapsedSeconds()).toBeLessThan(60);
+  });
+
+  it("keeps a loss after a load to a save made inside it", async () => {
+    const fixture = setupStream();
+    render(
+      <fixture.Provider>
+        <SignalLossIndicator />
+      </fixture.Provider>,
+    );
+    await act(async () => {
+      fixture.emit("comms.link", { connected: true });
+    });
+    await fixture.advance(DELAY_SECONDS);
+    await act(async () => {
+      fixture.emit("comms.link", { connected: false });
+    });
+    await fixture.advance(DELAY_SECONDS);
+    await fixture.advance(60);
+
+    fixture.load(40);
+    await act(async () => {
+      fixture.emit("comms.link", { connected: false });
+    });
+    await fixture.advance(DELAY_SECONDS);
+    await fixture.advance(60);
+    expect(screen.getByText("SIGNAL LOSS")).toBeTruthy();
+    expect(elapsedSeconds()).toBeGreaterThanOrEqual(90);
   });
 
   it("starts a new count when the link reports up and goes down again", async () => {

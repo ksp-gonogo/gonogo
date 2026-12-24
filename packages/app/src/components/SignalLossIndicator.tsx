@@ -3,7 +3,10 @@ import {
   useTelemetry,
   useTimeContexts,
 } from "@ksp-gonogo/core";
-import { collapseControlStateLevel } from "@ksp-gonogo/sitrep-client";
+import {
+  collapseControlStateLevel,
+  useTelemetryStoreOptional,
+} from "@ksp-gonogo/sitrep-client";
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { SignalLossBanner, type SignalState } from "@ksp-gonogo/ui";
 import { useEffect, useState } from "react";
@@ -53,6 +56,8 @@ const AWAITING_GRACE_MS = 1500;
 let heldLoss: {
   since: Value<"ut">;
   floor: Value<"ut">;
+  /* The timeline the loss was seen on; a load starts a new one. */
+  epoch: number;
   craft: string | undefined;
 } | null = null;
 
@@ -150,6 +155,8 @@ export function SignalLossIndicator() {
    * 60 renders a second, and a healthy link needs none at all.
    */
   const clock = useHeaderClock();
+  // gonogo:reads none
+  const liveClock = useTelemetryStoreOptional()?.clock;
   const [, setTick] = useState(0);
   const banner = state !== "connected" && state !== "awaiting";
   useEffect(() => {
@@ -164,6 +171,20 @@ export function SignalLossIndicator() {
   const edge = clock?.confirmedEdgeUt();
   const viewUt =
     edge !== undefined && Number.isFinite(edge) ? value("ut", edge) : undefined;
+  /*
+   * A load that takes the game back to before the drop means the loss never
+   * happened. It takes a new timeline to say so: a host change can also leave
+   * the clock a little behind, and the count survives that.
+   */
+  const epoch = liveClock?.getEpoch() ?? 0;
+  if (
+    heldLoss !== null &&
+    epoch > heldLoss.epoch &&
+    clock !== undefined &&
+    value("ut", clock.utNowEstimate()).lessThan(heldLoss.floor)
+  ) {
+    heldLoss = null;
+  }
   /*
    * The loss start survives a rejoin: after a station reconnects, `comms.link`
    * is pending until the first report lands, and that wait reads as "connected"
@@ -204,6 +225,7 @@ export function SignalLossIndicator() {
       since: viewUt,
       floor:
         connected === false && reportedAt !== undefined ? reportedAt : viewUt,
+      epoch,
       craft: craftId,
     };
   }
