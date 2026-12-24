@@ -49,6 +49,10 @@ namespace Sitrep.Host.Comms
             /// <summary>The ended craft the player has taken off this centre's catalog, by node id.</summary>
             public HashSet<string> Dismissed { get; } = new HashSet<string>(StringComparer.Ordinal);
 
+            /* The earliest instant each ended craft was said or seen to be gone. A wreck is
+             * reported again when the game takes it away, and that is not a later end */
+            public Dictionary<string, double> EndedUt { get; } = new Dictionary<string, double>(StringComparer.Ordinal);
+
             /// <summary>A count that moves each time what this centre knows of its contact with some craft may have changed.</summary>
             public long Contacts { get; set; }
 
@@ -308,7 +312,7 @@ namespace Sitrep.Host.Comms
         /// How <paramref name="centre"/> learned the craft left the game, or
         /// null while it knows of no end: heard, from the craft's last state over
         /// a link, or seen. Where both have reached it, the craft's own word is
-        /// what it knows. The instant is the one that word or sighting is of.
+        /// what it knows. The instant is that of the first word or sighting of the end.
         /// </summary>
         public (RosterPlaceSource Source, double Ut, CraftEnd End)? EndAt(string centre, string nodeId)
         {
@@ -318,7 +322,7 @@ namespace Sitrep.Host.Comms
             }
             ear.Heard.TryGetValue(nodeId, out var heard);
             var source = heard != null && !heard.Exists && heard.CapturedUt >= known.CapturedUt ? RosterPlaceSource.Heard : RosterPlaceSource.Seen;
-            return (source, known.CapturedUt, known.End ?? CraftEnd.Absorbed);
+            return (source, ear.EndedUt[nodeId], known.End ?? CraftEnd.Absorbed);
         }
 
         /// <summary>What became of the crew of a craft <paramref name="centre"/> knows the player ended from the Tracking Station, or null when none was read.</summary>
@@ -720,6 +724,7 @@ namespace Sitrep.Host.Comms
             ear.Heard.Remove(id);
             ear.Seen.Remove(id);
             ear.Known.Remove(id);
+            ear.EndedUt.Remove(id);
             ear.Link.Remove(id);
             ear.Radio.Remove(id);
             ear.Reach.Remove(id);
@@ -833,9 +838,25 @@ namespace Sitrep.Host.Comms
             if (known == null)
             {
                 ear.Known.Remove(id);
+                ear.EndedUt.Remove(id);
                 return;
             }
             ear.Known[id] = known;
+            if (known.Exists)
+            {
+                ear.EndedUt.Remove(id);
+                return;
+            }
+            var endedUt = ear.EndedUt.TryGetValue(id, out var first) ? first : known.CapturedUt;
+            if (heard != null && !heard.Exists)
+            {
+                endedUt = Math.Min(endedUt, heard.CapturedUt);
+            }
+            if (seen != null && !seen.Exists)
+            {
+                endedUt = Math.Min(endedUt, seen.CapturedUt);
+            }
+            ear.EndedUt[id] = endedUt;
         }
 
         private static bool Contains(IReadOnlyCollection<string> centres, string centre)

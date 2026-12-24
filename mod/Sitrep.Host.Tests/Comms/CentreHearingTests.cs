@@ -434,6 +434,17 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void AnEndToldAgainLaterKeepsTheInstantItWasFirstSeen()
+        {
+            // The wreck is seen destroyed, and said to be gone again when the game takes it away.
+            var hearing = HomeHeard(
+                new[] { CraftState.Gone(Probe, 41.0, CraftEnd.Destroyed, ProbeListed) },
+                new[] { CraftSighting.Gone(Probe, 10.0, CraftEnd.Destroyed) });
+
+            Assert.Equal((RosterPlaceSource.Heard, 10.0, CraftEnd.Destroyed), hearing.EndAt(Home, Probe));
+        }
+
+        [Fact]
         public void ACraftStillFlyingHasNoEndAndCannotBeDismissed()
         {
             var hearing = HomeHeard(new[] { Flying(5.0) });
