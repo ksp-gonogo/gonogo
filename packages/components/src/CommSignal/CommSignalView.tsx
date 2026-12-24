@@ -28,6 +28,7 @@ import {
   hopHint,
   signalCaption,
 } from "./signalVerdict";
+import { loadMarking, standingValue } from "./standing";
 import { TONE_TEXT_COLOR } from "./tones";
 import { useSignalVerdict } from "./useSignalVerdict";
 
@@ -71,17 +72,15 @@ export function CommSignalComponent({
     control,
     quantity,
     strengthMark,
+    strengthHeld,
     strengthAwaited,
     strengthTip,
   } = useSignalVerdict();
-  // Reckonable, but read observed-only because it is drawn in the verdicts' styling.
+  // Reckonable, but read without its model because it is drawn in the verdicts' styling.
   const delayReading = useTelemetry("comms.delay");
   // A lost link has no route, so the last delay and path are not shown as if they still held.
   const lost = connected === false;
-  const delay =
-    delayReading.state === "observed" && !lost
-      ? delayReading.value.oneWaySeconds
-      : undefined;
+  const delay = lost ? undefined : standingValue(delayReading)?.oneWaySeconds;
 
   // A relay is a craft the command centre has heard of, so its name is on the catalog; the network names every node, ground stations included. A name does not go out of date, so a held list still names its nodes.
   const catalogReading = useTelemetry("trackingStation.catalog");
@@ -102,15 +101,13 @@ export function CommSignalComponent({
   // The far end is whatever centre the path ends at, named by the receiving centre; the network names a ground-station last hop when the centre record has not arrived.
   const centreReading = useTelemetry("comms.commandCentre");
   const commandCentreName =
-    centreReading.state === "observed"
+    centreReading.state === "observed" ||
+    (centreReading.state === "held" && centreReading.grade === "loading")
       ? centreReading.value.displayName
       : undefined;
 
   const pathReading = useTelemetry("comms.path");
-  const hops =
-    (pathReading.state === "observed" && !lost
-      ? pathReading.value.hops
-      : undefined) ?? [];
+  const hops = (lost ? undefined : standingValue(pathReading)?.hops) ?? [];
   const relayCount = commsRouteRelayCount(hops);
   const lastHop = hops.at(-1);
   const centreLabel =
@@ -186,12 +183,10 @@ export function CommSignalComponent({
   });
   const figure =
     pct === null ? null : <Unit value={value("%", pct * 100)} decimals={0} />;
+  const mark = strengthMark ?? strengthHeld;
   const percent =
-    figure !== null && strengthMark !== null ? (
-      <HeldFigure
-        kind={strengthMark.kind ?? "current"}
-        caption={strengthMark.caption}
-      >
+    figure !== null && mark !== null ? (
+      <HeldFigure kind={mark.kind ?? "current"} caption={mark.caption}>
         {figure}
       </HeldFigure>
     ) : (
@@ -282,6 +277,7 @@ export function CommSignalComponent({
                   <CommSignalDetailRows
                     control={control}
                     delay={delay}
+                    delayMarking={loadMarking(delayReading)}
                     linkUp={linkUp}
                     noSignal={noSignal}
                     quantity={quantity}
@@ -297,6 +293,7 @@ export function CommSignalComponent({
                 centreLabel={centreLabel ?? "Command centre"}
                 nameOf={nameOf}
                 pathDelay={delay}
+                pathMarking={loadMarking(pathReading)}
                 rateByHopId={rateByHopId}
                 rateMarkingByHopId={rateMarkingByHopId}
               />

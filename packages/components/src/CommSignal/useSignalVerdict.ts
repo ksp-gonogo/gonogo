@@ -10,6 +10,7 @@ import {
   type TinyEssentialTone,
   type Value,
 } from "@ksp-gonogo/sitrep-sdk";
+import type { ReckoningMarking } from "@ksp-gonogo/ui-kit";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { isReplayOverLiveLink, isStreamLost } from "./badge";
 import {
@@ -18,6 +19,7 @@ import {
   describeQuantity,
   signalBarCount,
 } from "./signalVerdict";
+import { isSilent, loadMarking, standingValue } from "./standing";
 import type { Tone } from "./tones";
 
 export interface SignalVerdict {
@@ -40,6 +42,8 @@ export interface SignalVerdict {
   strengthReading: TinyEssential["value"];
   /** How the strength is marked, or null where it is the measured worth of the active route. Only a figure worked out for that route is marked. */
   strengthMark: TinyEssentialMark | null;
+  /** The held mark for a strength that stands through a scene load, or null while it is current. */
+  strengthHeld: ReckoningMarking | null;
   /**
    * The headline figure is still to come: this command centre has not been sent
    * a strength for the active route, and the craft's own figure is not drawn in
@@ -105,26 +109,22 @@ function strengthMarkOf(
 
 /** The link verdict the body and the tiny essentials both draw. */
 export function useSignalVerdict(): SignalVerdict {
-  // A held "connected: true" from before a gap is the most misleading thing this widget could draw: silence is evidence about a link.
+  // A held "connected: true" from before a gap is the most misleading thing this widget could draw: silence is evidence about a link. A scene load is not silence, so the last word stands through one.
   const linkReading = useTelemetry("comms.link");
   const commsReading = useTelemetry("vessel.comms");
   const connected =
-    linkReading.state === "observed"
+    linkReading.state === "observed" ||
+    (linkReading.state === "held" && linkReading.grade === "loading")
       ? (linkReading.value.connected ?? undefined)
       : undefined;
   // The strength sent to this command centre for the active route. The craft's own figure is of whatever path the game had it on, so it is never drawn in its place.
   const signalReading = useTelemetry("comms.signal");
-  const told =
-    signalReading.state === "observed" ? signalReading.value : undefined;
+  const told = standingValue(signalReading);
   const strength = told?.strength;
-  const craftStrength =
-    commsReading.state === "observed"
-      ? commsReading.value.signalStrength
-      : undefined;
+  const craftStrength = standingValue(commsReading)?.signalStrength;
   const replaying = isReplayOverLiveLink(linkReading, commsReading);
   const noSignal =
-    linkReading.state === "held" ||
-    (commsReading.state === "held" && !replaying);
+    isSilent(linkReading) || (isSilent(commsReading) && !replaying);
   const streamLost = isStreamLost(linkReading) || isStreamLost(commsReading);
   /*
    * Kept through a held reading because a pill that blanked between frames would
@@ -182,6 +182,7 @@ export function useSignalVerdict(): SignalVerdict {
     strengthReading:
       pct === null || told === undefined ? null : signalReading.strength,
     strengthMark: pct === null ? null : strengthMarkOf(told),
+    strengthHeld: pct === null ? null : loadMarking(signalReading),
     strengthAwaited,
     strengthTip:
       told === undefined

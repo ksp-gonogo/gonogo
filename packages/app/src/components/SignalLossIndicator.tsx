@@ -1,6 +1,5 @@
 import {
-  isAwaitingFirstSignal,
-  useNoRouteToCraft,
+  useAwaitingFirstSignal,
   useTelemetry,
   useTimeContexts,
 } from "@ksp-gonogo/core";
@@ -9,7 +8,6 @@ import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { SignalLossBanner, type SignalState } from "@ksp-gonogo/ui";
 import { useEffect, useState } from "react";
 import { useHeaderClock } from "./useHeaderClock";
-import { useLinkHeldByLoad } from "./useLinkHeldByLoad";
 
 /**
  * Wires `SignalLossBanner` to the live CommNet state.
@@ -72,10 +70,7 @@ export function forgetHeldSignalLoss(): void {
 export function SignalLossIndicator() {
   const linkReading = useTelemetry("comms.link");
   const { owltSeconds } = useTimeContexts();
-  const noRoute = useNoRouteToCraft();
-  const heldByLoad = useLinkHeldByLoad();
-  const linkPending =
-    isAwaitingFirstSignal(linkReading) && !heldByLoad && !noRoute;
+  const linkPending = useAwaitingFirstSignal();
   const [graceElapsed, setGraceElapsed] = useState(false);
   useEffect(() => {
     if (!linkPending) {

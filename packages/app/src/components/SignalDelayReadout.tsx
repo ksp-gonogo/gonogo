@@ -1,5 +1,5 @@
 import {
-  isAwaitingFirstSignal,
+  useAwaitingFirstSignal,
   useNoRouteToCraft,
   useScreen,
   useTelemetry,
@@ -30,7 +30,6 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { usePeerClient } from "../peer/PeerClientContext";
 import { peerHostService } from "../peer/PeerHostService";
-import { useLinkHeldByLoad } from "./useLinkHeldByLoad";
 import { useActiveCentres } from "./VantageControl";
 
 /** What the header can truthfully say about the delay in force. */
@@ -364,15 +363,13 @@ function useRouteHome(): boolean | undefined {
  */
 function useLinkConnected(): LinkConnected {
   const linkReading = useTelemetry("comms.link");
-  const heldByLoad = useLinkHeldByLoad();
+  const awaiting = useAwaitingFirstSignal();
   if (useNoRouteToCraft()) return false;
-  if (heldByLoad && linkReading.state === "held") {
-    return linkReading.value.connected ?? undefined;
-  }
-  if (isAwaitingFirstSignal(linkReading)) return "awaiting";
-  return linkReading.state === "observed"
-    ? (linkReading.value.connected ?? undefined)
-    : undefined;
+  if (awaiting) return "awaiting";
+  const stands =
+    linkReading.state === "observed" ||
+    (linkReading.state === "held" && linkReading.grade === "loading");
+  return stands ? (linkReading.value.connected ?? undefined) : undefined;
 }
 
 /**

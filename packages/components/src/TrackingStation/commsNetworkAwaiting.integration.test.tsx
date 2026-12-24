@@ -1,6 +1,6 @@
 import { ContributionsProvider, WidgetMetaContext } from "@ksp-gonogo/core";
 import { act, render, screen } from "@ksp-gonogo/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { TrackingStationComponent } from "./index";
 import "./vesselOrbitsContribution";
@@ -44,5 +44,32 @@ describe("TrackingStation: the relay graph before the link's first report", () =
     });
     expect(screen.queryByText(/Awaiting first signal/)).toBeNull();
     expect(screen.getByText(/Comms network from/)).toBeTruthy();
+  });
+});
+
+describe("TrackingStation: the relay graph while the game loads a scene", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("awaits nothing once the link has been heard", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <TrackingStationComponent config={{ frame: "Kerbin" }} id="sv" />
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("comms.link", { connected: true });
+    });
+    expect(screen.queryByText(/Awaiting first signal/)).toBeNull();
+
+    act(() => {
+      fixture.store.setGameState("loading", "FLIGHT");
+      vi.advanceTimersByTime(1000);
+      fixture.emitFrame();
+    });
+    expect(screen.queryByText(/Awaiting first signal/)).toBeNull();
   });
 });

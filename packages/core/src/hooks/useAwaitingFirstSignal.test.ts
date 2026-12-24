@@ -12,8 +12,19 @@ describe("isAwaitingFirstSignal", () => {
     expect(isAwaitingFirstSignal({ state: "held", grade: "held" })).toBe(true);
   });
 
-  it("is true for a link held while the game loads a scene", () => {
-    expect(isAwaitingFirstSignal({ state: "held", grade: "loading" })).toBe(
+  it("is false for a link heard before the scene now loading", () => {
+    const link = { state: "held", grade: "loading" };
+    expect(isAwaitingFirstSignal(link, true)).toBe(false);
+  });
+
+  it("is true for a link from before a load that has ended, until the loaded game reports", () => {
+    const link = { state: "held", grade: "loading" };
+    expect(isAwaitingFirstSignal(link, false)).toBe(true);
+  });
+
+  it("is true through a scene load for a craft never heard, or left behind by a time jump", () => {
+    expect(isAwaitingFirstSignal({ state: "pending" }, true)).toBe(true);
+    expect(isAwaitingFirstSignal({ state: "held", grade: "held" }, true)).toBe(
       true,
     );
   });

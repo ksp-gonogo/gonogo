@@ -2,7 +2,6 @@ import type { CommsHop, Value } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Cluster,
-  Countdown,
   type ReckoningMarking,
   Stack,
   Text,
@@ -18,6 +17,7 @@ import {
   commsHopId,
   commsLegTime,
 } from "./commsRoute";
+import { MarkedCountdown } from "./MarkedCountdown";
 import { CAPTION_LABEL_STYLE } from "./tones";
 
 const RAIL_WIDTH_PX = 20;
@@ -34,6 +34,7 @@ export function CommsPathRoute({
   centreLabel,
   nameOf,
   pathDelay,
+  pathMarking = null,
   rateByHopId,
   rateMarkingByHopId,
 }: {
@@ -44,6 +45,8 @@ export function CommsPathRoute({
   nameOf?: (nodeId: string) => string | undefined;
   /** The path's total one-way delay; an explicit null is not a delay of zero. */
   pathDelay: Value<"s"> | null | undefined;
+  /** The held mark for a path that stands through a scene load. */
+  pathMarking?: ReckoningMarking | null;
   /** Per-hop forward bitrate (bits/sec) keyed by `commsHopId`. */
   rateByHopId: ReadonlyMap<string, number>;
   /** The held mark of each rate read from a held reading, keyed by `commsHopId`. */
@@ -73,6 +76,7 @@ export function CommsPathRoute({
                   hop={hop}
                   hops={hops}
                   pathDelay={pathDelay}
+                  pathMarking={pathMarking}
                   rate={rateByHopId.get(hopId)}
                   rateMarking={rateMarkingByHopId.get(hopId)}
                   isBottleneck={hopId === bottleneckId}
@@ -121,6 +125,7 @@ function CommsPathLeg({
   hop,
   hops,
   pathDelay,
+  pathMarking,
   rate,
   rateMarking,
   isBottleneck,
@@ -128,6 +133,7 @@ function CommsPathLeg({
   hop: CommsHop;
   hops: readonly CommsHop[];
   pathDelay: Value<"s"> | null | undefined;
+  pathMarking: ReckoningMarking | null;
   /** This hop's forward bitrate (bits/sec), or undefined when none was contributed. */
   rate: number | undefined;
   rateMarking: ReckoningMarking | undefined;
@@ -150,13 +156,16 @@ function CommsPathLeg({
         <Cluster align="baseline" style={{ color: "var(--color-text-dim)" }}>
           {hop.distanceMeters !== undefined && (
             <Text level="muted" size="xs">
-              <Unit value={hop.distanceMeters} />
+              <Unit
+                value={hop.distanceMeters}
+                marked={pathMarking ?? undefined}
+              />
             </Text>
           )}
           {legTime !== undefined && (
             // `Countdown` renders a breaking space, unlike `Unit`, so it needs its own nowrap.
             <Text level="muted" size="xs" style={{ whiteSpace: "nowrap" }}>
-              <Countdown value={legTime} precise />
+              <MarkedCountdown value={legTime} marking={pathMarking} />
             </Text>
           )}
           {rate !== undefined && (

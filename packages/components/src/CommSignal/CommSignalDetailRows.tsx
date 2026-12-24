@@ -5,12 +5,13 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
-  Countdown,
   heldMarking,
   NULL_DISPLAY,
+  type ReckoningMarking,
   Text,
   Unit,
 } from "@ksp-gonogo/ui-kit";
+import { MarkedCountdown } from "./MarkedCountdown";
 import type { ControlDescription } from "./signalVerdict";
 import { CAPTION_LABEL_STYLE, TONE_TEXT_COLOR } from "./tones";
 
@@ -18,6 +19,7 @@ import { CAPTION_LABEL_STYLE, TONE_TEXT_COLOR } from "./tones";
 export function CommSignalDetailRows({
   control,
   delay,
+  delayMarking = null,
   linkUp,
   noSignal,
   quantity,
@@ -25,6 +27,8 @@ export function CommSignalDetailRows({
 }: {
   control: ControlDescription;
   delay: Value<"s"> | null | undefined;
+  /** The held mark for a delay that stands through a scene load. */
+  delayMarking?: ReckoningMarking | null;
   /** False when the link is reported down. The delay is the figure for a working link, so it is not drawn for one reading down. */
   linkUp: boolean;
   /** Withholds the control row, which is read off the held `vessel.comms`. */
@@ -61,7 +65,11 @@ export function CommSignalDetailRows({
             Delay
           </Text>
           <Text size="sm">
-            {delay == null ? NULL_DISPLAY : <Countdown value={delay} precise />}
+            {delay == null ? (
+              NULL_DISPLAY
+            ) : (
+              <MarkedCountdown value={delay} marking={delayMarking} />
+            )}
           </Text>
         </>
       )}
