@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using System.Globalization;
 using Sitrep.Contract;
 using Sitrep.Host;
 using Sitrep.Host.Maneuver;
+using UnityEngine;
 
 namespace Gonogo.KSP
 {
@@ -17,6 +17,9 @@ namespace Gonogo.KSP
     internal sealed class StockManeuverPlanBackend : IManeuverPlanSource
     {
         private readonly ReferenceIdRegistry<global::ManeuverNode> _ids;
+        private readonly CraftBurnIds _burnIds = new CraftBurnIds();
+        private PatchedConicSolver? _solver;
+        private int _solverSeenAtFrame;
 
         /// <param name="ids">
         /// Shared with <c>KspVesselActuator</c>, which is what makes a burn's
@@ -80,33 +83,27 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// Null when there is no solver, which is a real state stock reaches on
-        /// its own: an un-upgraded Tracking Station leaves
-        /// <c>patchedConicSolver</c> null, so the craft cannot hold a plan
-        /// rather than merely not holding one. An empty list is the ordinary
-        /// "solver present, nothing queued".
+        /// The active craft's plan, or null when it cannot hold one: before the
+        /// Tracking Station is upgraded the game gives no craft a planner. An
+        /// empty list is the ordinary "planner present, nothing queued".
         ///
-        /// <para><b>A kerbal stepping out is neither of those and used to read as
-        /// the first.</b> <c>Vessel.MakeInactive</c> runs
-        /// <c>DetachPatchedConicsSolver</c> on the craft they left, which saves
-        /// the plan into <c>flightPlanNode</c> and then destroys the solver. So
-        /// a craft with a queued burn reported as unable to hold a plan at all,
-        /// for as long as the EVA lasted. The saved plan is read instead: stock
-        /// falls back to the same node for the same reason in
-        /// <c>Vessel.GetNextManeuverTime</c>, whose second half is exactly this
-        /// read.</para>
+        /// <para>The game takes the planner away from a craft it is not flying and
+        /// saves the plan into <c>flightPlanNode</c>. That is read while the craft
+        /// has no planner of its own, as when its kerbal has stepped out, and in the
+        /// first frames after a switch to it, while the game is still putting the
+        /// saved burns back.</para>
         /// </summary>
         public IList<Sitrep.Contract.ManeuverNode>? Plan()
         {
             var vessel = ActiveVesselScope.Current;
-            var solver = vessel != null ? vessel.patchedConicSolver : null;
+            if (vessel == null)
+            {
+                return null;
+            }
+            var solver = vessel.patchedConicSolver;
             if (solver == null || solver.maneuverNodes == null)
             {
-                // Only for the EVA substitution, never as a general fallback: an
-                // un-upgraded Tracking Station leaves flightPlanNode empty too,
-                // and answering [] there would tell an operator their plan is
-                // empty when the truth is that they cannot make one.
-                return ActiveVesselScope.SubstitutedForEva ? SavedPlan(vessel) : null;
+                return SavedPlan(vessel, StageBudgets());
             }
 
             var live = new List<global::ManeuverNode>();
@@ -117,6 +114,14 @@ namespace Gonogo.KSP
                     live.Add(node);
                 }
             }
+
+            var saved = vessel.flightPlanNode != null ? vessel.flightPlanNode.CountNodes : 0;
+            if (SavedPlanLoad.StillLoading(live.Count, saved, FramesSinceSeen(solver)))
+            {
+                return SavedPlan(vessel, StageBudgets());
+            }
+
+            AssignIds(vessel, live);
 
             // The burns in the order they will be flown, so each one's duration
             // reflects what the ones before it spent. Null windows throughout
@@ -142,7 +147,7 @@ namespace Gonogo.KSP
                     DvNormal = dv.y,
                     DvPrograde = dv.z,
                     DvTotal = dv.magnitude,
-                    DvRemaining = RemainingOf(i, node, vessel!.orbit),
+                    DvRemaining = RemainingOf(i, node, vessel.orbit),
                     // Stock's own node basis, stated rather than assumed.
                     Frame = ManeuverFrame.RadialNormalPrograde,
                     // Absent together whenever there is no burn-duration model,
@@ -173,6 +178,44 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
+        /// The plan of a craft the game is not flying, as it saved it. Null when no
+        /// craft can hold a plan. No burn has an ignition or cutoff time, a figure of
+        /// what is left to burn, or an orbit after it: the game works those out for
+        /// the craft it is flying alone.
+        /// </summary>
+        internal IList<Sitrep.Contract.ManeuverNode>? PlanOf(Vessel vessel) => SavedPlan(vessel, new List<BurnTiming.StageBudget>());
+
+        /* A node made from a save is a new object, so it takes the id its burn had there. */
+        private void AssignIds(Vessel vessel, List<global::ManeuverNode> live)
+        {
+            var burns = new List<PlannedBurn>(live.Count);
+            foreach (var node in live)
+            {
+                burns.Add(new PlannedBurn(_ids.IdOf(node), node.UT, node.DeltaV.x, node.DeltaV.y, node.DeltaV.z));
+            }
+            var ids = _burnIds.For(vessel.id.ToString(), burns);
+            for (var i = 0; i < live.Count; i++)
+            {
+                _ids.GetOrAssign(live[i], ids[i]);
+            }
+        }
+
+        private int FramesSinceSeen(PatchedConicSolver solver)
+        {
+            if (!ReferenceEquals(solver, _solver))
+            {
+                _solver = solver;
+                _solverSeenAtFrame = Time.frameCount;
+            }
+            return Time.frameCount - _solverSeenAtFrame;
+        }
+
+        /// <summary>The game's own rule for whether it gives a craft a planner, which it keeps to itself on <c>Vessel</c>.</summary>
+        private static bool CraftCanHoldAPlan() =>
+            ScenarioUpgradeableFacilities.Instance == null
+            || GameVariables.Instance.GetOrbitDisplayMode(ScenarioUpgradeableFacilities.GetFacilityLevel(SpaceCenterFacility.TrackingStation)) == GameVariables.OrbitDisplayMode.PatchedConics;
+
+        /// <summary>
         /// What the node has left to burn, the figure stock's navball shows for
         /// the next node. Null while the solver has not yet drawn the node's
         /// post-burn patch, or when the reading is not finite.
@@ -183,27 +226,18 @@ namespace Gonogo.KSP
                 : ManeuverRemaining.Of(index, node.nextPatch != null, node.DeltaV.magnitude, () => node.GetBurnVector(current).magnitude);
 
         /// <summary>
-        /// The plan KSP saved into <c>flightPlanNode</c> when it took the solver
-        /// away, or null when the craft never had one to save.
+        /// The plan the game saved into <c>flightPlanNode</c>, or null when no craft
+        /// can hold one: that node is then empty too, and an empty plan would say the
+        /// operator has planned nothing when they cannot plan.
         ///
-        /// <para><c>ManeuverNode.Save</c> writes two values, <c>UT</c> and
-        /// <c>dV</c>, so that is honestly all that comes back: no post-burn
-        /// patch, because the solver that would have drawn it is gone, and
-        /// <see cref="StageBudgets"/> still answers because the craft is loaded,
-        /// so the burn window survives.</para>
-        ///
-        /// <para><b>The ids are the plan's own ordinals rather than registry
-        /// ones</b>, because a registry id names a live <c>ManeuverNode</c>
-        /// object and there is none here. Nothing can act on them and nothing
-        /// pretends otherwise: all three write commands refuse this state before
-        /// they ever look at an id (see <see cref="ManeuverWriteAuthority"/>).
-        /// They stop being the ids the moment the kerbal boards, which is the
-        /// same moment a live solver comes back.</para>
+        /// <para>A saved burn is a time and a delta-v, so it has no orbit after it.
+        /// Its id is the one it had in flight and has again when the craft is next
+        /// flown.</para>
         /// </summary>
-        private List<Sitrep.Contract.ManeuverNode>? SavedPlan(Vessel? vessel)
+        private List<Sitrep.Contract.ManeuverNode>? SavedPlan(Vessel vessel, List<BurnTiming.StageBudget> budgets)
         {
-            var saved = vessel != null ? vessel.flightPlanNode : null;
-            if (saved == null)
+            var saved = vessel.flightPlanNode;
+            if (saved == null || !CraftCanHoldAPlan())
             {
                 return null;
             }
@@ -235,7 +269,13 @@ namespace Gonogo.KSP
             {
                 magnitudes.Add(dv.magnitude);
             }
-            var windows = BurnTiming.WindowsFor(StageBudgets(), magnitudes);
+            var windows = BurnTiming.WindowsFor(budgets, magnitudes);
+            var burns = new List<PlannedBurn>(uts.Count);
+            for (var i = 0; i < uts.Count; i++)
+            {
+                burns.Add(new PlannedBurn(null, uts[i], deltaVs[i].x, deltaVs[i].y, deltaVs[i].z));
+            }
+            var ids = _burnIds.For(vessel.id.ToString(), burns);
 
             var plan = new List<Sitrep.Contract.ManeuverNode>(uts.Count);
             for (var i = 0; i < uts.Count; i++)
@@ -244,7 +284,7 @@ namespace Gonogo.KSP
                 var window = i < windows.Count ? windows[i] : null;
                 plan.Add(new Sitrep.Contract.ManeuverNode
                 {
-                    Id = "saved-" + i.ToString(CultureInfo.InvariantCulture),
+                    Id = ids[i],
                     Ut = uts[i],
                     DvRadial = dv.x,
                     DvNormal = dv.y,
@@ -255,10 +295,6 @@ namespace Gonogo.KSP
                     CutoffUt = window == null
                         ? (double?)null
                         : uts[i] - window.LeadToHalfSeconds + window.TotalSeconds,
-                    // Empty rather than absent: the solver that draws a post-burn
-                    // conic is the thing KSP took away, so there is genuinely no
-                    // patch to report, and that is the same state a just-added
-                    // node is in mid-tick.
                     Patches = new List<OrbitPatch>(),
                 });
             }

@@ -54,6 +54,12 @@ namespace Sitrep.Host
         /// </summary>
         public string GetOrAssign(T item) => _ids.GetOrAdd(item, _ => System.Guid.NewGuid().ToString());
 
+        /// <summary>The id held for <paramref name="item"/>, or <paramref name="id"/> from now on when it has none.</summary>
+        public string GetOrAssign(T item, string id) => _ids.GetOrAdd(item, _ => id);
+
+        /// <summary>The id held for <paramref name="item"/>, or null when it has none; none is assigned.</summary>
+        public string? IdOf(T item) => _ids.TryGetValue(item, out var id) ? id : null;
+
         /// <summary>
         /// Finds the live instance among <paramref name="candidates"/> whose
         /// assigned id equals <paramref name="id"/>: the write-side half of

@@ -82,7 +82,7 @@ namespace Sitrep.Host
         /// The active-vessel topics a craft can report whether or not it is the
         /// active one, each kept in every craft's lane (see
         /// <see cref="ICraftLaneHost"/>). The rest are of the flown craft
-        /// alone: its target, its plans and what its pilot sees around it.
+        /// alone: its target and what its pilot sees around it.
         /// </summary>
         public static readonly IReadOnlyList<string> LaneTopics = new[]
         {
@@ -100,6 +100,7 @@ namespace Sitrep.Host
             VesselPartsViewProvider.PartsTopic,
             ControlTopic,
             InventoryTopic,
+            ManeuverTopic,
         };
 
         /// <summary>
@@ -1024,10 +1025,22 @@ namespace Sitrep.Host
             };
         }
 
+        /// <summary>
+        /// Set on a craft whose plan could not be read because the elected planner
+        /// answers for the flown craft alone. Without it the missing plan would read
+        /// as a craft that has no planner.
+        /// </summary>
+        public const string ManeuverPlanUnreadKey = "maneuverPlanUnread";
+
         public static VesselManeuver? BuildManeuver(KspSnapshot? snapshot)
         {
             var vessel = GetVesselGroup(snapshot);
             if (vessel == null || !TryGetSubjectId(vessel, out var vesselId))
+            {
+                return null;
+            }
+
+            if (GetBool(vessel, ManeuverPlanUnreadKey) == true)
             {
                 return null;
             }

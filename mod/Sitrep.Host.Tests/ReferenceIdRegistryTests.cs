@@ -111,5 +111,20 @@ namespace Sitrep.Host.Tests
             Assert.False(resolved);
             Assert.Null(node);
         }
+
+        [Fact]
+        public void AGivenIdIsTakenByAnInstanceWithNoneAndFindsItAgain()
+        {
+            var registry = new ReferenceIdRegistry<Node>();
+            var node = new Node();
+
+            Assert.Null(registry.IdOf(node));
+            Assert.Equal("saved", registry.GetOrAssign(node, "saved"));
+            Assert.Equal("saved", registry.GetOrAssign(node, "another"));
+            Assert.Equal("saved", registry.GetOrAssign(node));
+            Assert.Equal("saved", registry.IdOf(node));
+            Assert.True(registry.TryResolve("saved", new[] { new Node(), node }, out var found));
+            Assert.Same(node, found);
+        }
     }
 }

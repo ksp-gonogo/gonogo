@@ -782,6 +782,27 @@ namespace Gonogo.KSP
         }
 
 
+        private static void AddLanePlan(Dictionary<string, object?> entry, Vessel vessel, StockManeuverPlanBackend? stockPlanner)
+        {
+            /* Marked first, so a read that throws leaves the plan unread rather than reported as no planner. */
+            entry[VesselViewProvider.ManeuverPlanUnreadKey] = true;
+            if (stockPlanner == null)
+            {
+                return;
+            }
+            TryBuildGroup(entry, "maneuverNodes", () =>
+            {
+                var plan = stockPlanner.PlanOf(vessel);
+                var nodes = BuildManeuverNodes(plan);
+                if (plan != null)
+                {
+                    entry["maneuverPlanner"] = stockPlanner.ProviderId;
+                }
+                entry.Remove(VesselViewProvider.ManeuverPlanUnreadKey);
+                return nodes;
+            });
+        }
+
         /// <summary>
         /// Primitives-only snapshot of <paramref name="vessel"/>, grouped by
         /// concern (identity/orbit/flight/attitude/resources/thermal/
@@ -799,11 +820,13 @@ namespace Gonogo.KSP
         /// <summary>
         /// The vessel entry of a craft that is not the active one, for its lane:
         /// the same walk as the active craft's, with nothing that belongs to the
-        /// active craft alone (its maneuver plan, its target, its navball, the signal
+        /// active craft alone (its target, its navball, the signal
         /// quantity its own radio reports). Its action groups are read only when stock's
-        /// are the ones in use, and its parts only when <paramref name="withParts"/>.
+        /// are the ones in use, its planned burns only when stock's planner is
+        /// (<paramref name="stockPlanner"/>, null otherwise), and its parts only when
+        /// <paramref name="withParts"/>.
         /// </summary>
-        internal static Dictionary<string, object?> BuildLaneVesselEntry(Vessel vessel, ThrustObserver thrustObserver, double ut, Func<IMeasuredAirForces?>? airForces, bool stockActionGroups, bool withParts)
+        internal static Dictionary<string, object?> BuildLaneVesselEntry(Vessel vessel, ThrustObserver thrustObserver, double ut, Func<IMeasuredAirForces?>? airForces, bool stockActionGroups, StockManeuverPlanBackend? stockPlanner, bool withParts)
         {
             Func<IList<ActionGroupState>?>? actionGroups = null;
             if (stockActionGroups)
@@ -815,6 +838,7 @@ namespace Gonogo.KSP
             {
                 entry["control"] = CraftLaneControl.OfAnotherCraft(controls, vessel.loaded);
             }
+            AddLanePlan(entry, vessel, stockPlanner);
             if (!vessel.loaded)
             {
                 // What the game holds of a craft it has not loaded is its saved snapshot, so each parts-read group is read from that instead.

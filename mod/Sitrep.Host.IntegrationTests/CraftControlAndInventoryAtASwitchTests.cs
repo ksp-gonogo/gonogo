@@ -13,7 +13,7 @@ using static Sitrep.Host.IntegrationTests.WsTestHarness;
 namespace Sitrep.Host.IntegrationTests
 {
     /// <summary>
-    /// What a craft's controls and holds show at a switch to it: the newest its
+    /// What a craft's controls, holds and planned burns show at a switch to it: the newest its
     /// light has brought, at once, and a change made inside the last delay only
     /// once that change has crossed.
     /// </summary>
@@ -26,7 +26,38 @@ namespace Sitrep.Host.IntegrationTests
 
         private sealed record Frame(JsonElement Payload, double ValidAt, double DeliveredAt);
 
-        private static KspSnapshot Craft(double ut, string vessel, bool gear, int kits, bool active)
+        private static object? Burn(string id, double burnUt) => new Dictionary<string, object?>
+        {
+            ["id"] = id,
+            ["ut"] = burnUt,
+            ["dvPrograde"] = 40.0,
+            ["dvTotal"] = 40.0,
+            ["frame"] = "RadialNormalPrograde",
+            ["patches"] = new List<object?>(),
+        };
+
+        /// <summary>A craft with its gear up has a second burn planned; one whose planner cannot be read says so.</summary>
+        private static void AddPlan(Dictionary<string, object?> vessel, bool gear, bool planRead)
+        {
+            if (!planRead)
+            {
+                vessel["maneuverPlanUnread"] = true;
+                return;
+            }
+            vessel["maneuverPlanner"] = "stock-patched-conic";
+            vessel["maneuverNodes"] = gear
+                ? new List<object?> { Burn("first", 5000.0) }
+                : new List<object?> { Burn("first", 5000.0), Burn("second", 6000.0) };
+        }
+
+        private static KspSnapshot Craft(double ut, string vessel, bool gear, int kits, bool active, bool planRead = true)
+        {
+            var snapshot = WithoutPlan(ut, vessel, gear, kits, active);
+            AddPlan((Dictionary<string, object?>)snapshot.Values["vessel"]!, gear, planRead);
+            return snapshot;
+        }
+
+        private static KspSnapshot WithoutPlan(double ut, string vessel, bool gear, int kits, bool active)
         {
             var control = new Dictionary<string, object?> { ["gear"] = gear, ["sas"] = true };
             if (active)
@@ -65,7 +96,7 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>B retracts its gear and uses a repair kit at 1050, half a delay before the switch to it at 1101.</summary>
-        private static async Task<(List<Frame> AtSwitch, List<Frame> After)> SwitchToB(string topic)
+        private static async Task<(List<Frame> AtSwitch, List<Frame> After)> SwitchToB(string topic, bool planRead = true)
         {
             using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
             engine.RegisterUplink(new OneTopicUplink(topic));
@@ -79,7 +110,7 @@ namespace Sitrep.Host.IntegrationTests
                     if (ut == 1000.0 || ut % 30 == 0)
                     {
                         engine.SetVesselDelay(VesselB, Delay);
-                        engine.WriteCraftSnapshot(VesselB, Craft(ut, VesselB, gear: ut < 1050, kits: ut < 1050 ? 3 : 2, active: false));
+                        engine.WriteCraftSnapshot(VesselB, Craft(ut, VesselB, gear: ut < 1050, kits: ut < 1050 ? 3 : 2, active: false, planRead: planRead));
                     }
                     Active(engine, ut, Craft(ut, VesselA, gear: false, kits: 9, active: true));
                 }
@@ -136,6 +167,30 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(1050.0, after.First(f => Kits(f) == 2).ValidAt);
         }
 
+        [Fact]
+        public async Task TheNewCraftsPlannedBurnsAreShownAtTheSwitchAsItsLightHasBroughtThem()
+        {
+            var (atSwitch, after) = await SwitchToB(VesselViewProvider.ManeuverTopic);
+
+            static string?[] Burns(Frame f) => f.Payload.GetProperty("nodes").EnumerateArray().Select(n => n.GetProperty("id").GetString()).ToArray();
+
+            Assert.NotEmpty(atSwitch);
+            Assert.All(atSwitch, f => Assert.Contains(VesselB, f.Payload.GetProperty("meta").GetProperty("source").GetString()));
+            Assert.All(atSwitch, f => Assert.Equal(new[] { "first" }, Burns(f)));
+            Assert.All(atSwitch.Concat(after), f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01));
+            Assert.Equal(1050.0, after.First(f => Burns(f).Length == 2).ValidAt);
+        }
+
+        [Fact]
+        public async Task ACraftWhosePlanCannotBeReadIsNeverSaidToHaveNoPlanner()
+        {
+            var (atSwitch, after) = await SwitchToB(VesselViewProvider.ManeuverTopic, planRead: false);
+
+            Assert.Empty(atSwitch);
+            Assert.NotEmpty(after);
+            Assert.All(after, f => Assert.Equal("stock-patched-conic", f.Payload.GetProperty("planner").GetString()));
+        }
+
         private sealed class OneTopicUplink : ISitrepUplink
         {
             private readonly string _topic;
@@ -168,9 +223,12 @@ namespace Sitrep.Host.IntegrationTests
 
             public void Register(IUplinkHost host)
             {
-                host.AddChannelSource(_topic, _topic == VesselViewProvider.ControlTopic
-                    ? VesselViewProvider.BuildControlWire
-                    : VesselViewProvider.BuildInventoryWire);
+                host.AddChannelSource(_topic, _topic switch
+                {
+                    VesselViewProvider.ControlTopic => VesselViewProvider.BuildControlWire,
+                    VesselViewProvider.ManeuverTopic => VesselViewProvider.BuildManeuverWire,
+                    _ => VesselViewProvider.BuildInventoryWire,
+                });
                 foreach (var topic in VesselViewProvider.LaneTopics.Where(t => t == _topic))
                 {
                     ((ICraftLaneHost)host).FollowActiveCraft(topic);

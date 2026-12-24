@@ -6,6 +6,7 @@ using Sitrep.Core;
 using Sitrep.Host;
 using Sitrep.Host.ActionGroups;
 using Sitrep.Host.Comms;
+using Sitrep.Host.Maneuver;
 using Sitrep.Host.Propulsion;
 
 namespace Gonogo.KSP
@@ -116,6 +117,9 @@ namespace Gonogo.KSP
         /* Only stock's groups can be read off any craft: another backend answers for the flown one alone. */
         private bool StockActionGroups() => _host != null && ActionGroupsElection.Elected(_host.Kernel) is StockActionGroupsBackend;
 
+        /* The same holds for the planned burns: another planner answers for the flown craft alone. */
+        private StockManeuverPlanBackend? StockPlanner() => _host != null ? ManeuverPlanElection.Elected(_host.Kernel) as StockManeuverPlanBackend : null;
+
         private void Read(Vessel vessel, CraftBand band, double ut, SignalDelayConfig config, CraftLanePolicy policy, List<CraftRead> reads)
         {
             _read.Note(vessel.id, ut);
@@ -142,7 +146,7 @@ namespace Gonogo.KSP
                 reads.Add(new CraftRead
                 {
                     Id = vessel.id.ToString(),
-                    Entry = policy.Filter(band, KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces, StockActionGroups(), withParts)),
+                    Entry = policy.Filter(band, KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces, StockActionGroups(), StockPlanner(), withParts)),
                     SavedTanks = savedTanks,
                     OneWaySeconds = oneWay,
                     Journey = FleetCommsReader.ReadVesselJourney(vessel, config),

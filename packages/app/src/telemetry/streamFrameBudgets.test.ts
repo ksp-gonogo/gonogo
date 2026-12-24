@@ -13,8 +13,8 @@ import {
 /* Frames per Topic the mod measured: a craft already being read, and the first view of a craft nobody was reading. */
 const LATE_SUBSCRIBER_PER_TOPIC = 52;
 const FIRST_VIEW_PER_TOPIC = 300;
-/* The 14 Topics in VesselViewProvider.LaneTopics and the comms link. */
-const LANE_TOPICS = 15;
+/* The 15 Topics in VesselViewProvider.LaneTopics and the comms link. */
+const LANE_TOPICS = 16;
 
 const NOW = 1_000_000;
 
@@ -48,7 +48,7 @@ describe("stream frame budgets", () => {
 
     expect(SITREP_STREAM_BUDGET.windowTotal(NOW)).toBe(0);
     expect(SITREP_STREAM_BUDGET.getExceedanceCount()).toBe(0);
-    expect(SITREP_REPLAY_BUDGET.windowTotal(NOW)).toBe(4500);
+    expect(SITREP_REPLAY_BUDGET.windowTotal(NOW)).toBe(4800);
     expect(SITREP_REPLAY_BUDGET.getExceedanceCount()).toBe(0);
   });
 
