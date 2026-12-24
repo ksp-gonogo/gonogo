@@ -1,3 +1,4 @@
+using System;
 using Sitrep.Contract;
 
 namespace Sitrep.Host
@@ -22,7 +23,12 @@ namespace Sitrep.Host
         /// then reads nothing, no longer has one from that instant. False leaves the last
         /// reading standing.
         /// </param>
-        void FollowActiveCraft(string topic, bool withdrawnWhenNotRead = false);
+        /// <param name="readFrom">
+        /// Whether a snapshot of a craft was read for <paramref name="topic"/>, so that nothing
+        /// in it means the craft has none rather than that nobody looked, and is kept as a
+        /// reading. With none given, a craft that reads nothing is left without a reading.
+        /// </param>
+        void FollowActiveCraft(string topic, bool withdrawnWhenNotRead = false, Func<KspSnapshot, bool>? readFrom = null);
 
         /// <summary>
         /// Builds every following topic for the craft <paramref name="vesselId"/>
@@ -31,7 +37,8 @@ namespace Sitrep.Host
         /// readings in that craft's lane at <see cref="KspSnapshot.Ut"/>. A
         /// topic whose mapper reads nothing for this craft is left without a
         /// reading rather than given an empty one, unless it is one that is
-        /// withdrawn when not read. Meant for a craft that is not the
+        /// withdrawn when not read or the snapshot was read for it and the craft
+        /// has none. Meant for a craft that is not the
         /// active one, whose lane is kept from its own readings; a reading of a
         /// craft that has just become active is still its reading at that instant.
         /// </summary>

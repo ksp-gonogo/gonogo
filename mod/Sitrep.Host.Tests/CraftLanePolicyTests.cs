@@ -63,6 +63,18 @@ namespace Sitrep.Host.Tests
             Assert.Equal(30.0, policy.LoadedPartsIntervalUt);
         }
 
+        [Theory]
+        [InlineData(BreakingGroundViewProvider.RoboticsTopic)]
+        [InlineData(ScienceViewProvider.ExperimentsTopic)]
+        [InlineData(ScienceViewProvider.InstrumentsTopic)]
+        public void AListOfPartRowsIsKeptAsAPartTreeIs(string topic)
+        {
+            var policy = new CraftLanePolicy();
+
+            Assert.Equal(policy.FirstViewHistoryUt, policy.HistoryFor(topic));
+            Assert.Equal(30.0, policy.HistorySpacingFor(topic));
+        }
+
         [Fact]
         public void EveryCraftReportsItsParts()
         {

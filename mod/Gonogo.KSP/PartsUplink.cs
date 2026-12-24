@@ -70,7 +70,7 @@ namespace Gonogo.KSP
 
         public void Register(IUplinkHost host)
         {
-            host.AddChannelSource(PartsViewProvider.PowerTopic, PartsViewProvider.BuildPower);
+            PartsViewProvider.Register(host);
         }
     }
 }

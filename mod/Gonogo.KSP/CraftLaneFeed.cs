@@ -8,6 +8,7 @@ using Sitrep.Host.ActionGroups;
 using Sitrep.Host.Comms;
 using Sitrep.Host.Maneuver;
 using Sitrep.Host.Propulsion;
+using Sitrep.Host.Science;
 
 namespace Gonogo.KSP
 {
@@ -44,6 +45,7 @@ namespace Gonogo.KSP
         private readonly CraftReadClock _read = new CraftReadClock();
         private readonly CraftReadClock _partsRead = new CraftReadClock();
         private readonly Dictionary<Guid, ThrustObserver> _thrust = new Dictionary<Guid, ThrustObserver>();
+        private readonly Dictionary<Guid, ChargeRateEstimator> _charge = new Dictionary<Guid, ChargeRateEstimator>();
         private int _onRailsCursor;
 
         /// <summary>Attaches the feed to <paramref name="host"/>; a host that keeps no lanes is left alone.</summary>
@@ -66,6 +68,10 @@ namespace Gonogo.KSP
             if (!OtherCraft.CanBeRead(out var active))
             {
                 return null;
+            }
+            if (active != null)
+            {
+                ForgetSystems(active.id);
             }
             var ut = snapshot != null ? snapshot.Ut : Planetarium.GetUniversalTime();
             var config = CommsCoreUplink.SignalDelayConfig;
@@ -120,6 +126,36 @@ namespace Gonogo.KSP
         /* The same holds for the planned burns: another planner answers for the flown craft alone. */
         private StockManeuverPlanBackend? StockPlanner() => _host != null ? ManeuverPlanElection.Elected(_host.Kernel) as StockManeuverPlanBackend : null;
 
+        private bool StockScience() => _host != null && ScienceSources.ReadsAnyCraft(ScienceElection.Elected(_host.Kernel));
+
+        /* A charge rate or a panel's mean may not run across a time this feed did not read the craft in. */
+        private void ForgetSystems(Guid vesselId)
+        {
+            _charge.Remove(vesselId);
+            KspHost.ForgetPanels(vesselId);
+        }
+
+        /// <summary>The craft's power, robotics and science, null for a craft on rails, whose saved parts hold no running figure.</summary>
+        private Dictionary<string, object?>? Systems(Vessel vessel, Dictionary<string, object?> entry, CraftBand band, double ut, bool withParts)
+        {
+            if (band == CraftBand.OnRails)
+            {
+                ForgetSystems(vessel.id);
+                return null;
+            }
+            if (!_charge.TryGetValue(vessel.id, out var charge))
+            {
+                charge = new ChargeRateEstimator();
+                _charge[vessel.id] = charge;
+            }
+            var systems = KspHost.BuildLaneSystems(vessel, entry, charge, ut, withParts, StockScience());
+            if (withParts)
+            {
+                KspHost.WatchPanels(vessel);
+            }
+            return systems == null ? null : CraftLanePolicy.Current.Filter(band, systems);
+        }
+
         private void Read(Vessel vessel, CraftBand band, double ut, SignalDelayConfig config, CraftLanePolicy policy, List<CraftRead> reads)
         {
             _read.Note(vessel.id, ut);
@@ -143,10 +179,12 @@ namespace Gonogo.KSP
                     FleetChannels.AddSavedTanks(vessel, tanks);
                     savedTanks = TrackingStationVesselResourcesBuilder.Build(tanks);
                 }
+                var entry = KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces, StockActionGroups(), StockPlanner(), withParts);
                 reads.Add(new CraftRead
                 {
                     Id = vessel.id.ToString(),
-                    Entry = policy.Filter(band, KspHost.BuildLaneVesselEntry(vessel, thrust, ut, AirForces, StockActionGroups(), StockPlanner(), withParts)),
+                    Entry = policy.Filter(band, entry),
+                    Systems = Systems(vessel, entry, band, ut, withParts),
                     SavedTanks = savedTanks,
                     OneWaySeconds = oneWay,
                     Journey = FleetCommsReader.ReadVesselJourney(vessel, config),
@@ -171,6 +209,7 @@ namespace Gonogo.KSP
             foreach (var id in _thrust.Keys.Where(id => !present.Contains(id)).ToList())
             {
                 _thrust.Remove(id);
+                ForgetSystems(id);
             }
         }
 
@@ -192,12 +231,7 @@ namespace Gonogo.KSP
                         _journeyWriter?.SetVesselJourney(read.Id, read.Journey);
                     }
                 }
-                var values = new Dictionary<string, object?> { ["vessel"] = read.Entry };
-                if (capture.Bodies != null)
-                {
-                    values["bodies"] = capture.Bodies;
-                }
-                _lanes.WriteCraftSnapshot(read.Id, new KspSnapshot { Ut = capture.Ut, Values = values });
+                _lanes.WriteCraftSnapshot(read.Id, CraftLaneSnapshot.Of(capture.Ut, read.Entry, capture.Bodies, read.Systems));
                 if (read.SavedTanks != null)
                 {
                     _lanes.HoldCraftFact(read.Id, ChannelEngine.SavedTanksFact, read.SavedTanks, capture.Ut);
@@ -216,6 +250,7 @@ namespace Gonogo.KSP
         {
             public string Id { get; set; } = string.Empty;
             public Dictionary<string, object?> Entry { get; set; } = new Dictionary<string, object?>();
+            public Dictionary<string, object?>? Systems { get; set; }
             public object? SavedTanks { get; set; }
             public double? OneWaySeconds { get; set; }
             public Journey? Journey { get; set; }

@@ -149,8 +149,7 @@ namespace Gonogo.KSP
 
         public void Register(IUplinkHost host)
         {
-            host.AddChannelSource(BreakingGroundViewProvider.RoboticsTopic, BreakingGroundViewProvider.BuildRobotics);
-            host.AddChannelSource(BreakingGroundViewProvider.RoboticsAvailableTopic, BreakingGroundViewProvider.BuildRoboticsAvailable);
+            BreakingGroundViewProvider.RegisterRobotics(host);
             _host = host;
             _journeyWriter = host as IVesselJourneyWriter;
             _stationSource = host.RegisterDynamicNamespace(BreakingGroundViewProvider.StationPrefix, new ChannelDeclaration

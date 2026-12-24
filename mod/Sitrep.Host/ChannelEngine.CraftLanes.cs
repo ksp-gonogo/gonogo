@@ -26,6 +26,8 @@ namespace Sitrep.Host
         private readonly HashSet<string> _followsActiveCraft = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> _withdrawnWhenNotRead = new HashSet<string>(StringComparer.Ordinal);
 
+        private readonly Dictionary<string, Func<KspSnapshot, bool>> _laneReadFrom = new Dictionary<string, Func<KspSnapshot, bool>>(StringComparer.Ordinal);
+
         /* Every lane whose newest reading says something. Courier-thread-only. */
         private readonly HashSet<string> _lanesStanding = new HashSet<string>(StringComparer.Ordinal);
 
@@ -45,7 +47,7 @@ namespace Sitrep.Host
         private double _nextLaneTrimUt = double.NegativeInfinity;
 
         /// <inheritdoc/>
-        public void FollowActiveCraft(string topic, bool withdrawnWhenNotRead = false)
+        public void FollowActiveCraft(string topic, bool withdrawnWhenNotRead = false, Func<KspSnapshot, bool>? readFrom = null)
         {
             if (string.IsNullOrEmpty(topic) || topic.StartsWith(CraftLanePrefix, StringComparison.Ordinal))
             {
@@ -53,7 +55,7 @@ namespace Sitrep.Host
             }
             if (OffTheRunningCourier())
             {
-                EnqueueJob(new CourierActionJob(() => FollowActiveCraft(topic, withdrawnWhenNotRead)));
+                EnqueueJob(new CourierActionJob(() => FollowActiveCraft(topic, withdrawnWhenNotRead, readFrom)));
                 return;
             }
             if (!_dynamicNamespaces.ContainsKey(CraftLanePrefix))
@@ -80,6 +82,10 @@ namespace Sitrep.Host
             if (withdrawnWhenNotRead)
             {
                 _withdrawnWhenNotRead.Add(topic);
+            }
+            if (readFrom != null)
+            {
+                _laneReadFrom[topic] = readFrom;
             }
         }
 
@@ -115,12 +121,17 @@ namespace Sitrep.Host
                     LogLimitedPerTopic("lane ", topic, "craft lane build of " + topic + " for " + vesselId + " threw, so this craft has no reading of it this time: " + ex.Message);
                     continue;
                 }
-                if (value != null || (_withdrawnWhenNotRead.Contains(topic) && _lanesStanding.Contains(LaneTopic(vesselId, topic))))
+                if (value != null || NothingIsAReading(vesselId, topic, snapshot))
                 {
                     RecordInLane(vesselId, topic, value, snapshot.Ut);
                 }
             }
         }
+
+        /* Nothing read is a reading of its own when the snapshot was read for it, or when it ends a figure that stood. */
+        private bool NothingIsAReading(string vesselId, string topic, KspSnapshot snapshot) =>
+            (_laneReadFrom.TryGetValue(topic, out var readFrom) && readFrom(snapshot))
+            || (_withdrawnWhenNotRead.Contains(topic) && _lanesStanding.Contains(LaneTopic(vesselId, topic)));
 
         /// <summary>The lane fact that holds a craft's tanks as its saved snapshot last wrote them.</summary>
         public const string SavedTanksFact = "savedTanks";

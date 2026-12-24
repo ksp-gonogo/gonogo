@@ -42,6 +42,12 @@ namespace Sitrep.Host
     {
         public const string PowerTopic = "parts.power";
 
+        /// <summary>Registers the source of <see cref="PowerTopic"/>, kept for every craft.</summary>
+        public static void Register(IUplinkHost host)
+        {
+            CraftLaneSnapshot.AddFollowing(host, PowerTopic, "parts", "power", BuildPower);
+        }
+
         public static object? BuildPower(KspSnapshot? snapshot)
         {
             if (!TryGetPartsGroup(snapshot, "power", out var raw))

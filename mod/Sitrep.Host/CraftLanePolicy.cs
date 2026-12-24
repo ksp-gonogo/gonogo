@@ -56,6 +56,9 @@ namespace Sitrep.Host
         private readonly HashSet<string> _heavyTopics = new HashSet<string>(StringComparer.Ordinal)
         {
             VesselPartsViewProvider.PartsTopic,
+            BreakingGroundViewProvider.RoboticsTopic,
+            ScienceViewProvider.ExperimentsTopic,
+            ScienceViewProvider.InstrumentsTopic,
         };
 
         private const double HeavySpacingUt = 30.0;

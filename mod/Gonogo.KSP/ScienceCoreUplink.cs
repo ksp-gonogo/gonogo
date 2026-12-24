@@ -216,11 +216,7 @@ namespace Gonogo.KSP
             // snapshot. A backend whose data is not on the shared snapshot reads
             // it on the main thread through its own AddSampledSource capture (see
             // IScienceBackend's doc comment); nothing here may touch live KSP.
-            host.AddChannelSource(ScienceViewProvider.ExperimentsTopic, s => Backend().Experiments(s));
-            host.AddChannelSource(ScienceViewProvider.InstrumentsTopic, s => Backend().Instruments(s));
-            host.AddChannelSource(ScienceViewProvider.LabTopic, s => Backend().Lab(s));
-            host.AddChannelSource(ScienceViewProvider.SensorsTopic, s => Backend().Sensors(s));
-            host.AddChannelSource(ScienceViewProvider.ExperimentBreakdownTopic, s => Backend().ExperimentBreakdown(s));
+            ScienceSources.Register(host, Backend);
             // Career-wide R&D archive is provider-agnostic stock bookkeeping, wired
             // straight to the static builder rather than through the elected backend.
             host.AddChannelSource(ScienceViewProvider.ArchiveTopic, ScienceViewProvider.BuildArchive);

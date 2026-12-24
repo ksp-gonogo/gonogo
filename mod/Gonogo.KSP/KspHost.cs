@@ -9085,14 +9085,19 @@ namespace Gonogo.KSP
         /// Adds the rate the stored electric charge is changing at to the <c>parts</c> group, null when the
         /// estimator cannot know it. A vessel with no electric charge storage resets the estimator.
         /// </summary>
-        private void AttachChargeRate(Dictionary<string, object?> values, Dictionary<string, object?> vesselEntry, Vessel vessel, double ut)
-        {
-            if (!values.TryGetValue("parts", out var rawParts) || rawParts is not Dictionary<string, object?> parts)
-            {
-                return;
-            }
+        private void AttachChargeRate(Dictionary<string, object?> values, Dictionary<string, object?> vesselEntry, Vessel vessel, double ut) =>
+            AttachChargeRate(values, ObserveCharge(_chargeRate, vesselEntry, vessel, ut));
 
-            double? rate = null;
+        private static void AttachChargeRate(Dictionary<string, object?> values, double? rate)
+        {
+            if (values.TryGetValue("parts", out var rawParts) && rawParts is Dictionary<string, object?> parts)
+            {
+                parts["chargeRateEc"] = rate;
+            }
+        }
+
+        private static double? ObserveCharge(ChargeRateEstimator estimator, Dictionary<string, object?> vesselEntry, Vessel vessel, double ut)
+        {
             if (vesselEntry.TryGetValue("resources", out var rawResources)
                 && rawResources is Dictionary<string, object?> resources
                 && resources.TryGetValue("ElectricCharge", out var rawEc)
@@ -9101,14 +9106,33 @@ namespace Gonogo.KSP
                 && ec["max"] is double max)
             {
                 vesselEntry.TryGetValue("topology", out var topology);
-                rate = _chargeRate.Observe(vessel.id.ToString(), ut, current, max, PartsViewProvider.ChargeSourceRunning(topology));
+                return estimator.Observe(vessel.id.ToString(), ut, current, max, PartsViewProvider.ChargeSourceRunning(topology));
             }
-            else
-            {
-                _chargeRate.Observe(vessel.id.ToString(), ut, double.NaN, 0);
-            }
+            return estimator.Observe(vessel.id.ToString(), ut, double.NaN, 0);
+        }
 
-            parts["chargeRateEc"] = rate;
+        /// <summary>
+        /// The snapshot groups read off the parts of a loaded craft that is not the flown one,
+        /// in the flown craft's own shapes: its power and robotics, and its science when
+        /// <paramref name="withScience"/>. Its stored charge is noted on
+        /// <paramref name="charge"/> by every call, and the groups are read only when
+        /// <paramref name="withParts"/>, null otherwise and for a craft with no parts to walk.
+        /// </summary>
+        internal static Dictionary<string, object?>? BuildLaneSystems(Vessel vessel, Dictionary<string, object?> vesselEntry, ChargeRateEstimator charge, double ut, bool withParts, bool withScience)
+        {
+            var rate = ObserveCharge(charge, vesselEntry, vessel, ut);
+            if (!withParts || vessel.parts == null || vessel.parts.Count == 0)
+            {
+                return null;
+            }
+            var groups = new Dictionary<string, object?>();
+            TryBuildGroup(groups, "parts", () => BuildParts(vessel));
+            AttachChargeRate(groups, rate);
+            if (withScience)
+            {
+                TryBuildGroup(groups, "science", () => BuildScience(vessel));
+            }
+            return groups;
         }
 
         private static Dictionary<string, object?> BuildParts(Vessel vessel)
@@ -10169,7 +10193,32 @@ namespace Gonogo.KSP
             return SolarFlow.MeanOr(panel, panel.flowRate);
         }
 
-        /// <summary>Notes this physics tick's output of every solar panel on the active vessel. Called once per FixedUpdate.</summary>
+        /* The panels of each loaded craft that is not the flown one, as its parts were last read: finding them again every physics tick would walk every part of every craft. */
+        private static readonly Dictionary<Guid, List<ModuleDeployableSolarPanel>> OtherCraftPanels = new Dictionary<Guid, List<ModuleDeployableSolarPanel>>();
+
+        /// <summary>Has every physics tick note the output of the solar panels now on <paramref name="vessel"/>, a loaded craft that is not the flown one.</summary>
+        internal static void WatchPanels(Vessel vessel) =>
+            OtherCraftPanels[vessel.id] = vessel.FindPartModulesImplementing<ModuleDeployableSolarPanel>();
+
+        /// <summary>Stops noting the solar panels of the craft <paramref name="vesselId"/>.</summary>
+        internal static void ForgetPanels(Guid vesselId) => OtherCraftPanels.Remove(vesselId);
+
+        private static void NoteOtherCraftPanels(Vessel? flown, float step)
+        {
+            foreach (var craft in OtherCraftPanels)
+            {
+                foreach (var panel in craft.Value)
+                {
+                    // The flown craft's own walk notes its panels, and one that docked with it is part of it now.
+                    if (panel != null && panel.vessel != flown)
+                    {
+                        SolarFlow.Note(panel, panel.flowRate, step);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Notes this physics tick's output of every solar panel on the active vessel and on each craft of <see cref="WatchPanels"/>. Called once per FixedUpdate.</summary>
         public void NotePhysicsTick()
         {
             if (!HighLogic.LoadedSceneIsFlight)
@@ -10178,6 +10227,14 @@ namespace Gonogo.KSP
             }
 
             var vessel = ActiveVesselScope.Current;
+            try
+            {
+                NoteOtherCraftPanels(vessel, TimeWarp.fixedDeltaTime);
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("solar output tick read of another craft failed, skipping", ex);
+            }
             if (vessel == null || vessel.parts == null)
             {
                 return;

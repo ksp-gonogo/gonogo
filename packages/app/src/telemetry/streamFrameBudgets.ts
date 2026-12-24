@@ -39,18 +39,19 @@ export const SITREP_STREAM_BUDGET = new PerfBudget({
  * already reading is sent 52 frames per Topic, and the first view of a craft
  * nobody was reading is about 300 per Topic (the 600 UT first-view span at one
  * reading per 2 UT). The Topics that follow the active craft are the 17 in
- * `VesselViewProvider.LaneTopics` and the comms link, 18 in all. The parts are
+ * `VesselViewProvider.LaneTopics`, the comms link, the power, two robotics and
+ * five science Topics, 26 in all. The parts, power, robotics and science are
  * read far less often than the rest, so counting them at the same rate
  * overstates the burst.
  *
- * Worst case, the first view of a background craft: 18 Topics x 300 frames =
- * 5400 in one burst. The threshold is twice that, so one correct burst
+ * Worst case, the first view of a background craft: 26 Topics x 300 frames =
+ * 7800 in one burst. The threshold is twice that, so one correct burst
  * never trips it, and a replay sent three times inside a
  * second (a resubscribe loop, the same history sent again and again) does.
  */
 export const SITREP_REPLAY_BUDGET = new PerfBudget({
   name: "Telemetry replayed frames/sec",
-  threshold: 10_800,
+  threshold: 15_600,
   windowMs: 1000,
   unit: "frames",
 });

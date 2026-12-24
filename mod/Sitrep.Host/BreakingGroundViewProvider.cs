@@ -52,6 +52,14 @@ namespace Sitrep.Host
     {
         public const string RoboticsTopic = "robotics.servos";
         public const string RoboticsAvailableTopic = "robotics.available";
+
+        /// <summary>Registers the sources of the robotics Topics, kept for every craft.</summary>
+        public static void RegisterRobotics(IUplinkHost host)
+        {
+            CraftLaneSnapshot.AddFollowing(host, RoboticsTopic, "parts", "robotics", BuildRobotics);
+            CraftLaneSnapshot.AddFollowing(host, RoboticsAvailableTopic, "parts", "roboticsAvailable", BuildRoboticsAvailable);
+        }
+
         /// <summary>The prefix of the per-station namespace; the key after it is the controller vessel's guid.</summary>
         public const string StationPrefix = "deployed.station.";
 
