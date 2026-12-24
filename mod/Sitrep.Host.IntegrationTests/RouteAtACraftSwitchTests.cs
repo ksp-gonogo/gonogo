@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Sitrep.Contract;
+using Sitrep.Host.Comms;
+using Xunit;
+
+using static Sitrep.Host.IntegrationTests.WsTestHarness;
+
+namespace Sitrep.Host.IntegrationTests
+{
+    /// <summary>
+    /// The readings of a craft have been arriving over a route all along, so a
+    /// centre knows that route when the craft is put on screen: it is sent with
+    /// the switch, as it was one delay ago.
+    /// </summary>
+    public class RouteAtACraftSwitchTests
+    {
+        private const string Left = "craft-left";
+        private const string Taken = "craft-taken";
+        private const string Ground = ScriptedContactGame.Home;
+        private const double Delay = 60.0;
+        private const double SwitchUt = 1000.0;
+
+        private static readonly string[] RouteTopics =
+        {
+            ContactPlanSource.PathTopic, ContactPlanSource.NetworkTopic, ContactPlanSource.DelayTopic,
+        };
+
+        private static ScriptedContactGame Game()
+        {
+            var game = new ScriptedContactGame { RelayIsEngineCentre = true, ActiveNow = Left };
+            game.CraftSeconds[Left] = From(Delay);
+            game.CraftSeconds[Taken] = From(Delay);
+            return game;
+        }
+
+        private static Dictionary<string, double> From(double seconds) => new Dictionary<string, double>
+        {
+            [Ground] = seconds,
+            [ScriptedContactGame.Far] = seconds,
+            [ScriptedContactGame.Relay] = seconds,
+        };
+
+        private static void Fly(ReckonedVantageWorld world, double from, double to)
+        {
+            for (var ut = from; ut <= to; ut++)
+            {
+                world.Tick(ut);
+            }
+        }
+
+        private static async Task<List<(string Topic, double Ut, string Payload)>> SentSinceAsync(TestClient client, double ut) =>
+            (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+            .Where(frame => frame.Payload != null && frame.Meta.ValidAt >= ut && RouteTopics.Contains(frame.Topic))
+            .Select(frame => (frame.Topic, frame.Meta.ValidAt, JsonSerializer.Serialize(frame.Payload)))
+            .ToList();
+
+        private static void AssertKnownFrom(IEnumerable<(string Topic, double Ut, string Payload)> sent, string craft, double ut)
+        {
+            foreach (var topic in RouteTopics)
+            {
+                var first = sent.FirstOrDefault(frame => frame.Topic == topic && frame.Payload.Contains(craft));
+                Assert.True(first.Payload != null, topic + " was never sent for " + craft);
+                Assert.True(first.Ut == ut, topic + " was first sent for " + craft + " at UT " + first.Ut + " and not at " + ut);
+            }
+        }
+
+        [Fact]
+        public async Task ASwitchToACraftNotYetShownSendsItsRouteAtOnce()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 800.0, SwitchUt - 1.0);
+
+            world.Game.ActiveNow = Taken;
+            Fly(world, SwitchUt, SwitchUt + 3.0);
+
+            AssertKnownFrom(await SentSinceAsync(client, SwitchUt), Taken, SwitchUt);
+        }
+
+        [Fact]
+        public async Task ASwitchBackSendsTheRouteOfTheCraftComeBackToAtOnce()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 800.0, SwitchUt - 1.0);
+            world.Game.ActiveNow = Taken;
+            Fly(world, SwitchUt, SwitchUt + 9.0);
+
+            world.Game.ActiveNow = Left;
+            Fly(world, SwitchUt + 10.0, SwitchUt + 13.0);
+
+            AssertKnownFrom(await SentSinceAsync(client, SwitchUt + 10.0), Left, SwitchUt + 10.0);
+        }
+
+        /// <summary>A switch to a craft out of physics range loads the scene again, and the game's links take a few looks to come up after it.</summary>
+        [Fact]
+        public async Task ASwitchThatLoadsTheSceneKeepsTheRouteAndNeverLosesIt()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 800.0, SwitchUt - 1.0);
+
+            var save = world.Engine.DeliverySnapshotNow();
+            world.Engine.NoteSaved(save, null, SwitchUt - 1.0, token: "scene");
+            world.Engine.SetGameState(GamePhase.Loading, "FLIGHT");
+            world.Engine.NoteSaveReloaded(save, null, SwitchUt - 1.0, token: "scene");
+            world.Engine.SetGameState(GamePhase.Ready, "FLIGHT");
+            var routed = world.Game.CraftSeconds[Taken];
+            world.Game.CraftSeconds[Taken] = new Dictionary<string, double>();
+            world.Game.LinksSettling = true;
+            world.Game.ActiveNow = Taken;
+            Fly(world, SwitchUt, SwitchUt + 2.0);
+            world.Game.CraftSeconds[Taken] = routed;
+            world.Game.LinksSettling = false;
+            Fly(world, SwitchUt + 3.0, SwitchUt + Delay + 10.0);
+
+            var sent = await SentSinceAsync(client, SwitchUt);
+            AssertKnownFrom(sent, Taken, SwitchUt);
+            Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("\"hops\":[]"));
+            Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.DelayTopic && frame.Payload.Contains("\"oneWaySeconds\":null"));
+        }
+
+        /// <summary>The strength of a craft's link is worked out for its route where the centre has heard no report of its radio, and so is there with the route.</summary>
+        [Fact]
+        public async Task TheSignalStrengthComesWithTheRoute()
+        {
+            const string relay = ScriptedContactGame.RelayGuid;
+            var game = new ScriptedContactGame { ActiveNow = Left, LinkStrengths = (_, _) => 0.8 };
+            game.CraftSeconds[Left] = From(Delay);
+            game.CraftSeconds[relay] = From(Delay);
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.SignalTopic);
+            await using var screen = client;
+            Fly(world, 700.0, SwitchUt - 1.0);
+
+            game.ActiveNow = relay;
+            Fly(world, SwitchUt, SwitchUt + 3.0);
+
+            var signals = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+                .Where(frame => frame.Topic == ContactPlanSource.SignalTopic && frame.Meta.ValidAt >= SwitchUt)
+                .Select(frame => (frame.Meta.ValidAt, Payload: JsonSerializer.Serialize(frame.Payload)))
+                .ToList();
+            Assert.NotEmpty(signals);
+            Assert.Equal(SwitchUt, signals[0].ValidAt);
+            Assert.Contains("\"strength\":0.8", signals[0].Payload);
+        }
+
+        /// <summary>The route sent is the one the newest reading to arrive came over, so a craft that took another route 20 s ago is shown on its old one until that news lands.</summary>
+        [Fact]
+        public async Task TheRouteSentIsAsOldAsTheReadings()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 800.0, SwitchUt - 21.0);
+            world.Game.CraftSeconds[Taken] = From(Delay * 1.5);
+            Fly(world, SwitchUt - 20.0, SwitchUt - 1.0);
+
+            world.Game.ActiveNow = Taken;
+            Fly(world, SwitchUt, SwitchUt + 100.0);
+
+            var delays = (await SentSinceAsync(client, SwitchUt))
+                .Where(frame => frame.Topic == ContactPlanSource.DelayTopic)
+                .Select(frame => (frame.Ut, Seconds: JsonDocument.Parse(frame.Payload).RootElement.GetProperty("oneWaySeconds").GetDouble()))
+                .ToList();
+            Assert.All(delays.Where(delay => delay.Ut < SwitchUt + 69.0), delay => Assert.Equal(Delay, delay.Seconds, 6));
+            Assert.All(delays.Where(delay => delay.Ut > SwitchUt + 91.0), delay => Assert.Equal(Delay * 1.5, delay.Seconds, 6));
+        }
+
+        /// <summary>A craft with no route has none shown for it: the switch says so and does not show the route of the craft left.</summary>
+        [Fact]
+        public async Task ACraftThatLostItsRouteLongAgoIsSentNoRoute()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 700.0, SwitchUt - 201.0);
+            world.Game.CraftSeconds[Taken] = new Dictionary<string, double>();
+            Fly(world, SwitchUt - 200.0, SwitchUt - 1.0);
+
+            world.Game.ActiveNow = Taken;
+            Fly(world, SwitchUt, SwitchUt + 3.0);
+
+            Assert.DoesNotContain(
+                await SentSinceAsync(client, SwitchUt),
+                frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("distanceMeters"));
+        }
+    }
+}

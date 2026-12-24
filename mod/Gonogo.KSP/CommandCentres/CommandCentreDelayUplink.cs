@@ -169,6 +169,7 @@ namespace Gonogo.KSP.CommandCentres
             var activeGuid = ActiveVesselGuid(snapshot);
             var activeRoutes = new Dictionary<string, IReadOnlyList<CommsHop>>();
             var activePlaced = new Dictionary<string, PlacedRoute>();
+            var craftRoutes = CraftRoutesDue(vessels, activeGuid);
             // The positions are read now, in this frame, so the route is stamped with now: the snapshot's UT is the start of the tick and the craft has moved since.
             var routedAt = Planetarium.GetUniversalTime();
             var nameOf = RouteNames(centres);
@@ -179,7 +180,9 @@ namespace Gonogo.KSP.CommandCentres
                 activeGuid,
                 (centre, guid, isHome) => RouteDelay(
                     backend, centre, isHome, guid, config, vessels, solves,
-                    guid == activeGuid ? activeRoutes : null, nameOf, guid == activeGuid ? activePlaced : null, routedAt),
+                    guid == activeGuid ? activeRoutes : null, nameOf,
+                    guid == activeGuid ? activePlaced : craftRoutes != null && craftRoutes.TryGetValue(guid, out var placedOf) ? placedOf : null,
+                    routedAt),
                 (from, to) => RouteCentreDelay(backend, from, to, config, solves),
                 centre => SecondsToHome(centre, config),
                 centre => ReachesGround(centre, vessels, config),
@@ -190,9 +193,68 @@ namespace Gonogo.KSP.CommandCentres
             capture.ActivePlacedRoutes = activePlaced;
             capture.OffTheGround = FleetCommsReader.OffTheGround(vessels, config);
             AddHomeRoute(activeRoutes, activePlaced, routedAt, centres, _home(), vessels, activeGuid, config, nameOf);
+            if (craftRoutes != null)
+            {
+                AddHomeRoutes(craftRoutes, routedAt, HomeCentreId(centres, _home()), vessels, config, nameOf);
+                capture.CraftRoutes = craftRoutes.ToDictionary(craft => craft.Key, craft => (IReadOnlyDictionary<string, PlacedRoute>)craft.Value);
+            }
 
             PathSolveBudget.Record(solves.Count, capture.Ut);
             return capture;
+        }
+
+        /// <summary>How long, in UT seconds, the route of a craft that is not the active one stands before it is read again, as its link does.</summary>
+        private const double CraftRouteIntervalUt = CommsLinkLaneScope.KeyframeUt;
+
+        private double _craftRoutesReadUt = double.NaN;
+
+        /// <summary>
+        /// Main thread: an empty set of routes for each craft whose routes are due,
+        /// which this pass's own solves fill, or null when none is. None is while
+        /// the vessel list cannot be read or the game's links are still coming up,
+        /// when a craft would be found with no route it has not lost.
+        /// </summary>
+        private Dictionary<string, Dictionary<string, PlacedRoute>>? CraftRoutesDue(IList<Vessel> vessels, string? activeGuid)
+        {
+            var ut = Planetarium.GetUniversalTime();
+            if ((ut >= _craftRoutesReadUt && ut - _craftRoutesReadUt < CraftRouteIntervalUt)
+                || !OtherCraft.CanBeRead(out _)
+                || KspLinkSettle.IsSettling())
+            {
+                return null;
+            }
+            _craftRoutesReadUt = ut;
+            return vessels
+                .Where(vessel => vessel != null && vessel.id.ToString() != activeGuid && CraftLanePolicy.Current.Reports(vessel.vesselType.ToString()))
+                .ToDictionary(vessel => vessel.id.ToString(), _ => new Dictionary<string, PlacedRoute>());
+        }
+
+        /// <summary>Adds each craft's route to the home centre, which the ledger times by the craft's own path and solves no route for.</summary>
+        private static void AddHomeRoutes(
+            Dictionary<string, Dictionary<string, PlacedRoute>> craftRoutes,
+            double routedAt,
+            string? homeId,
+            IList<Vessel> vessels,
+            SignalDelayConfig? config,
+            Func<CommsNodeHandle?, (string Id, bool IsHome)?> nameOf)
+        {
+            if (homeId == null)
+            {
+                return;
+            }
+            foreach (var vessel in vessels)
+            {
+                if (vessel == null || !craftRoutes.TryGetValue(vessel.id.ToString(), out var routes))
+                {
+                    continue;
+                }
+                var placed = ActiveRoute.Placed(
+                    FleetLinkReader.Shared.Route(vessel, config, routedAt), nameOf, (handle, world) => PlaceInPlan(handle, world, routedAt), routedAt);
+                if (placed != null)
+                {
+                    routes[homeId] = placed;
+                }
+            }
         }
 
         /// <summary>
@@ -326,6 +388,10 @@ namespace Gonogo.KSP.CommandCentres
             _host?.SetHomeCommandDelays(homeRows);
             (_host as IPlacedRouteHost)?.SetActivePlacedRoutes(cap.ActivePlacedRoutes);
             (_host as IActiveRouteHost)?.SetActiveVesselRoutes(cap.ActiveRoutes);
+            if (cap.CraftRoutes != null)
+            {
+                (_host as ICraftRouteHost)?.SetCraftRoutes(cap.CraftRoutes);
+            }
             var reach = _host as ICommandReachWriter;
             reach?.SetAuthorityDelays(fleetRows);
             reach?.SetCarried(cap.Carried);
@@ -417,13 +483,16 @@ namespace Gonogo.KSP.CommandCentres
 
             solves.Count++;
             var (seconds, route) = FleetCommsReader.ReadNodeRoute(backend, from, to, config);
-            if (routesOut != null && nameOf != null && seconds != null)
+            if ((routesOut != null || placedOut != null) && nameOf != null && seconds != null)
             {
                 // Solved from the centre out to the craft, and shown as the samples travel it.
                 var placed = ActiveRoute.Placed(route, nameOf, (handle, world) => PlaceInPlan(handle, world, routedAt), routedAt)?.Reversed();
                 if (placed != null)
                 {
-                    routesOut[centre.Id] = placed.Hops;
+                    if (routesOut != null)
+                    {
+                        routesOut[centre.Id] = placed.Hops;
+                    }
                     if (placedOut != null)
                     {
                         placedOut[centre.Id] = placed;
@@ -682,6 +751,8 @@ namespace Gonogo.KSP.CommandCentres
                 new Dictionary<string, IReadOnlyList<CommsHop>>();
             public IReadOnlyDictionary<string, PlacedRoute> ActivePlacedRoutes =
                 new Dictionary<string, PlacedRoute>();
+            /// <summary>Every other craft's routes, by guid and then centre, or null on a pass that read none.</summary>
+            public IReadOnlyDictionary<string, IReadOnlyDictionary<string, PlacedRoute>>? CraftRoutes;
             public IReadOnlyCollection<string> OffTheGround = new List<string>();
             public double Ut;
         }

@@ -388,6 +388,7 @@ namespace Gonogo.KSP
                     : 0.0)
             {
                 Radio = stands ? RadioOfActive() : null,
+                LinksSettling = KspLinkSettle.IsSettling(),
                 Roster = roster,
                 Sight = stands ? SightOf(vessels, active, roster, SightBodies(bodies)) : null,
                 Vessels = stands ? listed : null,

@@ -232,7 +232,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
                 if (topic == ContactPlanSource.DelayTopic)
                 {
-                    sent.Add("delay of " + payload.GetProperty("meta").GetProperty("source").GetString() + ": " + payload.GetProperty("oneWaySeconds").GetDouble());
+                    sent.Add("delay of " + payload.GetProperty("meta").GetProperty("source").GetString() + ": " + Math.Round(payload.GetProperty("oneWaySeconds").GetDouble(), 6));
                 }
                 if (topic == SystemViewProvider.ActiveVesselTopic)
                 {
@@ -442,10 +442,13 @@ namespace Sitrep.Host.IntegrationTests
         [Fact]
         public async Task ACraftRecordedForLessThanItsDelayIsWaitedForUntilItsFirstReadingArrives()
         {
-            await using var flight = await Flight.StartAsync(Game(10.0, 240.0), Ground, Crewed);
+            var game = Game(10.0, 240.0);
+            game.CraftSeconds.Remove(Taken);
+            await using var flight = await Flight.StartAsync(game, Ground, Crewed);
             flight.NotYetFlown(Taken);
             flight.Fly(600.0, SwitchUt - 101.0, 7.0);
             flight.Launched(Taken);
+            game.CraftSeconds[Taken] = From(240.0);
             flight.Fly(SwitchUt - 100.0, SwitchUt - 1.0);
 
             flight.World.Game.ActiveNow = Taken;
@@ -463,10 +466,10 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>
         /// A switch to a craft that is not loaded loads the scene again. The
         /// game saves and reads back the same moment, and has no route to the
-        /// craft for the first looks after it.
+        /// craft for the first looks after it, while its links come up.
         /// </summary>
         [Fact]
-        public async Task ASwitchThatLoadsTheSceneAgainIsSentTheDelayWhenTheSceneStands()
+        public async Task ASwitchThatLoadsTheSceneAgainIsSentTheDelayAtOnce()
         {
             await using var flight = await Flight.StartAsync(Game(240.0, 240.0), Ground, EngineHome);
             flight.Fly(600.0, SwitchUt - 1.0, 7.0);
@@ -479,14 +482,16 @@ namespace Sitrep.Host.IntegrationTests
             engine.SetGameState(GamePhase.Ready, "FLIGHT");
             var routed = flight.World.Game.CraftSeconds[Taken];
             flight.World.Game.CraftSeconds[Taken] = new Dictionary<string, double>();
+            flight.World.Game.LinksSettling = true;
             flight.World.Game.ActiveNow = Taken;
             flight.Fly(SwitchUt, SwitchUt + 2.0);
+            flight.World.Game.LinksSettling = false;
             flight.World.Game.CraftSeconds[Taken] = routed;
             flight.Fly(SwitchUt + 3.0, SwitchUt + 250.0);
             await flight.SettleAsync();
 
-            AssertSentFrom(flight.At(Ground), SwitchUt + 3.0, 240.0);
-            AssertSentFrom(flight.At(EngineHome), SwitchUt + 3.0, 240.0);
+            AssertSentFrom(flight.At(Ground), SwitchUt, 240.0);
+            AssertSentFrom(flight.At(EngineHome), SwitchUt, 240.0);
         }
 
         /// <summary>A load starts every centre with nothing arrived since, so the craft on screen is waited for as it was before. A revert is the clock going back with no save named.</summary>

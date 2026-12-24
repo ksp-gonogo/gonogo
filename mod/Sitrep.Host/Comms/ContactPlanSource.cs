@@ -97,6 +97,9 @@ namespace Sitrep.Host.Comms
         /// <summary>What the active craft's radio says of its own link now, or null when there is no active craft or no backend to ask.</summary>
         public ContactRadio? Radio { get; set; }
 
+        /// <summary>Whether the game is still bringing its links up after a load, so a craft it finds no route for has not lost one.</summary>
+        public bool LinksSettling { get; set; }
+
         /// <summary>Every command centre as the game has them now, or null for a game that keeps no roster.</summary>
         public IReadOnlyList<CommandCentreEntry>? Roster { get; set; }
 
@@ -423,6 +426,9 @@ namespace Sitrep.Host.Comms
 
             /// <summary>What the active craft's radio said on this look, or null.</summary>
             public ContactRadio? Radio { get; }
+
+            /// <summary>See <see cref="ContactGameLook.LinksSettling"/>.</summary>
+            public bool LinksSettling { get; set; }
 
             /// <summary>Every command centre as the game had them on this look, or null.</summary>
             public IReadOnlyList<CommandCentreEntry>? Roster { get; }
@@ -879,6 +885,7 @@ namespace Sitrep.Host.Comms
                 PathStrength = CommsElection.PathStrength(_host.Kernel),
                 VesselsInGame = look.Vessels,
                 PersistentIds = look.PersistentIds,
+                LinksSettling = look.LinksSettling,
             };
         }
 
@@ -960,6 +967,41 @@ namespace Sitrep.Host.Comms
                 VesselsUnread = true,
                 NoGame = true,
             };
+        }
+
+        private IReadOnlyDictionary<string, IReadOnlyDictionary<string, PlacedRoute>>? _craftRoutesNoted;
+
+        /// <summary>
+        /// Notes the route every other craft's samples take to each centre, once for
+        /// each set the game gives, so a centre has a craft's route already when that
+        /// craft is put on screen.
+        /// </summary>
+        private void NoteOtherCraftRoutes(Looked looked, IReadOnlyCollection<string> planning, double lightFactor)
+        {
+            var routes = (_routes as CommandCentres.ICraftRouteHost)?.CraftRoutes;
+            if (routes == null || ReferenceEquals(routes, _craftRoutesNoted))
+            {
+                return;
+            }
+            _craftRoutesNoted = routes;
+            foreach (var craft in routes)
+            {
+                var id = CraftStateRecorder.VesselPrefix + craft.Key;
+                if (id == looked.ActiveCraft)
+                {
+                    continue;
+                }
+                foreach (var centre in planning)
+                {
+                    _receivedRoutes.NoteOther(centre, id, looked.Ut, craft.Value.TryGetValue(centre, out var placed) ? placed : null, lightFactor);
+                }
+            }
+            var inGame = looked.VesselsInGame;
+            if (inGame != null)
+            {
+                // The craft just left is in no set read while it was active, so a set alone does not say a craft is gone.
+                _receivedRoutes.KeepOnly(id => id == looked.ActiveCraft || routes.ContainsKey(CraftStateRecorder.GuidOf(id)) || inGame.Contains(CraftStateRecorder.GuidOf(id)));
+            }
         }
 
         /// <summary>The ground stations on the newest roster, by id. Courier thread only.</summary>
@@ -1247,7 +1289,10 @@ namespace Sitrep.Host.Comms
                 _nextLossMemo.Clear();
                 _unsettled.Clear();
                 _pathShapes.Clear();
-                _receivedRoutes.Clear();
+                if (knownBefore == null)
+                {
+                    _receivedRoutes.Clear();
+                }
                 _arriving.Clear();
                 _radioSaid.Clear();
                 _radioCraft = null;
@@ -2509,6 +2554,7 @@ namespace Sitrep.Host.Comms
             var lightFactor = _audience.LightFactor();
             var modelled = _audience.NetworkModelled();
             var source = looked.ActiveCraft ?? "game";
+            NoteOtherCraftRoutes(looked, planning, lightFactor);
             List<string>? waiting = null;
             foreach (var centre in planning)
             {
@@ -2526,7 +2572,7 @@ namespace Sitrep.Host.Comms
                 var placedNow = looked.ActiveCraft == null ? null : (_routes as CommandCentres.IPlacedRouteHost)?.ActivePlacedRoute(centre);
                 var gameRoute = looked.ActiveCraft == null
                     ? null
-                    : _receivedRoutes.Note(centre, looked.ActiveCraft, looked.Ut, placedNow?.Hops ?? _routes?.ActiveVesselRoute(centre), lightFactor, placedNow, looked.Radio != null);
+                    : _receivedRoutes.Note(centre, looked.ActiveCraft, looked.Ut, placedNow?.Hops ?? _routes?.ActiveVesselRoute(centre), lightFactor, placedNow, looked.Radio != null, looked.LinksSettling);
                 var cut = gameRoute == null && (HeardCut(centre, radio) || LostRoute(centre, radio));
                 // The game's route is known to the centre only once the first sample over it lands; until then the plan's path would state a belief the centre does not have.
                 var awaitingRoute = looked.ActiveCraft != null && gameRoute == null && _receivedRoutes.AwaitingFirst(centre);

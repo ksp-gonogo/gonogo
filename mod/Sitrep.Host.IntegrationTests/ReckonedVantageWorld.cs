@@ -536,6 +536,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Whether the game has nothing to read at all, as before a scene has loaded: <see cref="Look"/> answers null.</summary>
         public bool NoGame { get; set; }
 
+        /// <summary>Whether the game says its links are still coming up after a load.</summary>
+        public bool LinksSettling { get; set; }
+
         private int _looksTaken;
 
         /// <summary>How many times the game has been looked at.</summary>
@@ -614,7 +617,7 @@ namespace Sitrep.Host.IntegrationTests
             }
             return new ContactGameLook(nodes, Bodies, Kerbin, (_, index) => index == Kerbin ? KerbinRadius : 0.0)
             {
-                Radio = Radio, Roster = roster, Sight = Sight(), GoneSight = GoneSight(), Vessels = vessels, PersistentIds = new Dictionary<string, uint>(PersistentIds), Ends = TakeEnds(), EndCrews = TakeEndCrews(),
+                Radio = Radio, LinksSettling = LinksSettling, Roster = roster, Sight = Sight(), GoneSight = GoneSight(), Vessels = vessels, PersistentIds = new Dictionary<string, uint>(PersistentIds), Ends = TakeEnds(), EndCrews = TakeEndCrews(),
             };
         }
 
@@ -1001,6 +1004,11 @@ namespace Sitrep.Host.IntegrationTests
             }
             _engine.SetActiveVesselDelays(activeRows);
             _engine.SetActiveVesselRoutes(ledger.GameRoutes);
+            _engine.SetCraftRoutes(ledger.CraftSeconds.Where(craft => craft.Key != ledger.ActiveNow).ToDictionary(
+                craft => craft.Key,
+                craft => (IReadOnlyDictionary<string, PlacedRoute>)craft.Value.Where(row => row.Value > 0.0).ToDictionary(
+                    row => row.Key,
+                    row => new PlacedRoute(ScriptedContactGame.RouteOf(craft.Key, row.Key, row.Value), new[] { new HopEnds(null, null) }, 0.0))));
             var rows = new List<(string, string, double)>
             {
                 (ScriptedContactGame.Home, ScriptedContactGame.ActiveGuid, ledger.ActiveSeconds),

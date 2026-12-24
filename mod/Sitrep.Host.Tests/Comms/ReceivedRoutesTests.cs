@@ -105,6 +105,55 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void ACraftNotedInTheBackgroundIsKnownWhenItBecomesTheActiveOne()
+        {
+            var routes = new ReceivedRoutes();
+            routes.Note(Ksc, Probe, DeletedAt, Chain, 1.0);
+            routes.NoteOther(Ksc, "vessel:other", DeletedAt, Placed(Rerouted), 1.0);
+            routes.NoteOther(Ksc, "vessel:other", DeletedAt + 30.0, Placed(Chain), 1.0);
+
+            Assert.Equal("r6", First(routes.Note(Ksc, "vessel:other", DeletedAt + 290.0, Chain, 1.0)));
+            Assert.False(routes.AwaitingFirst(Ksc));
+        }
+
+        [Fact]
+        public void ACraftNotedInTheBackgroundChangesNothingSaidOfTheActiveOne()
+        {
+            var routes = new ReceivedRoutes();
+            routes.Note(Ksc, Probe, DeletedAt, Chain, 1.0);
+            routes.Note(Ksc, Probe, DeletedAt + 287.0, Chain, 1.0);
+            routes.NoteOther(Ksc, "vessel:other", DeletedAt + 288.0, null, 1.0);
+
+            Assert.False(routes.AwaitingFirst(Ksc));
+            Assert.False(routes.Lost(Ksc));
+        }
+
+        [Fact]
+        public void NoRouteWhileTheLinksComeUpIsNotALostRoute()
+        {
+            var routes = new ReceivedRoutes();
+            routes.Note(Ksc, Probe, DeletedAt, Chain, 1.0);
+            routes.Note(Ksc, Probe, DeletedAt + 1.0, null, 1.0, settling: true);
+            routes.Note(Ksc, Probe, DeletedAt + 2.0, Chain, 1.0);
+
+            Assert.NotNull(routes.Note(Ksc, Probe, DeletedAt + 287.6, Chain, 1.0));
+            Assert.False(routes.Lost(Ksc));
+        }
+
+        [Fact]
+        public void ACraftGoneFromTheGameIsForgotten()
+        {
+            var routes = new ReceivedRoutes();
+            routes.NoteOther(Ksc, "vessel:other", DeletedAt, Placed(Chain), 1.0);
+            routes.KeepOnly(craft => craft == Probe);
+
+            Assert.Null(routes.Note(Ksc, "vessel:other", DeletedAt + 290.0, Chain, 1.0));
+        }
+
+        private static PlacedRoute Placed(IReadOnlyList<CommsHop> hops) =>
+            new PlacedRoute(hops, hops.Select(_ => new HopEnds(null, null)).ToList(), DeletedAt);
+
+        [Fact]
         public void AnotherCraftStartsWithNothingHeard()
         {
             var routes = new ReceivedRoutes();
