@@ -42,13 +42,8 @@ namespace Gonogo.KSP
         /// <summary>MAIN-THREAD: each craft's link that is due to be said, or null.</summary>
         internal object? CaptureOnMain(KspSnapshot? snapshot)
         {
-            if (!HighLogic.LoadedSceneIsFlight || !FlightGlobals.ready || FlightGlobals.Vessels == null)
-            {
-                return null;
-            }
             // The active craft's link is the capture's own, said through the ordinary publish.
-            var active = ActiveVesselScope.Current;
-            if (active == null)
+            if (!OtherCraft.CanBeRead(out var active))
             {
                 return null;
             }

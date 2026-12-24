@@ -76,5 +76,36 @@ namespace Gonogo.KSP.Tests
             Assert.False(SystemCapture.ReadsPlantedFlags(SystemCapture.ReadsTheSystem(globalsPresent: true, inAGame: true, inFlight: false, flightReady: false, listed: 0, inGameState: 34)));
             Assert.False(SystemCapture.ReadsPlantedFlags(SystemCapture.ReadsTheSystem(globalsPresent: true, inAGame: false, inFlight: false, flightReady: false, listed: 0, inGameState: null)));
         }
+
+        [Theory]
+        [InlineData(true, true, true)]
+        [InlineData(true, false, false)]
+        public void InFlightEveryOtherCraftIsReadOnceTheFlownOneIsKnown(bool stands, bool flownKnown, bool reads)
+        {
+            Assert.Equal(reads, SystemCapture.ReadsTheOtherCraft(stands, "FLIGHT", flightReady: true, flownKnown));
+        }
+
+        [Fact]
+        public void AFlightStillLoadingReadsNoOtherCraft()
+        {
+            Assert.False(SystemCapture.ReadsTheOtherCraft(true, "FLIGHT", flightReady: false, flownKnown: true));
+        }
+
+        [Theory]
+        [InlineData("SPACECENTER")]
+        [InlineData("TRACKSTATION")]
+        public void WithNoFlightEveryCraftIsReadOnceTheListStands(string scene)
+        {
+            Assert.True(SystemCapture.ReadsTheOtherCraft(true, scene, flightReady: false, flownKnown: false));
+            Assert.False(SystemCapture.ReadsTheOtherCraft(false, scene, flightReady: false, flownKnown: false));
+        }
+
+        [Theory]
+        [InlineData("EDITOR")]
+        [InlineData("MAINMENU")]
+        public void ASceneWhoseClockIsStoppedReadsNone(string scene)
+        {
+            Assert.False(SystemCapture.ReadsTheOtherCraft(true, scene, flightReady: false, flownKnown: false));
+        }
     }
 }

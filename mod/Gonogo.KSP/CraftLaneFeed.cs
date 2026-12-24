@@ -61,13 +61,8 @@ namespace Gonogo.KSP
         /// <summary>MAIN-THREAD: the craft due a reading this tick, each read whole.</summary>
         internal object? CaptureOnMain(KspSnapshot? snapshot)
         {
-            if (!HighLogic.LoadedSceneIsFlight || !FlightGlobals.ready || FlightGlobals.Vessels == null)
-            {
-                return null;
-            }
             // The craft gonogo reports is the one whose lane its own readings keep, so it is the one this feed leaves alone.
-            var active = ActiveVesselScope.Current;
-            if (active == null)
+            if (!OtherCraft.CanBeRead(out var active))
             {
                 return null;
             }
@@ -76,7 +71,8 @@ namespace Gonogo.KSP
             var reads = new List<CraftRead>();
 
             var policy = CraftLanePolicy.Current;
-            var activeAt = active.GetWorldPos3D();
+            // Craft are loaded around the flown one alone, so with none flown there is no distance to sort by and nothing to sort.
+            var activeAt = active != null ? active.GetWorldPos3D() : Vector3d.zero;
             var loaded = FlightGlobals.Vessels
                 .Where(v => v != null && v != active && v.loaded && Reports(v))
                 .OrderBy(v => (v.GetWorldPos3D() - activeAt).sqrMagnitude)

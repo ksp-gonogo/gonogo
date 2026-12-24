@@ -55,5 +55,31 @@ namespace Gonogo.KSP
         /// </summary>
         /// <param name="readsTheSystem">The verdict of <see cref="ReadsTheSystem"/>.</param>
         public static bool ReadsPlantedFlags(bool readsTheSystem) => readsTheSystem;
+
+        /// <summary>
+        /// Whether every craft but the flown one is read. In flight that waits for the
+        /// flown craft to be known, since its own readings keep its lane. At the space
+        /// centre and the tracking station nobody is flown and every craft is read, so
+        /// a craft taken up from there has been reporting all along. The editors stop
+        /// the clock, so no craft has anything new to report there.
+        /// </summary>
+        /// <param name="listStands">Whether the vessel list stands (see <see cref="VesselListWatch"/>).</param>
+        /// <param name="scene">The loaded scene's name.</param>
+        /// <param name="flightReady">The game's own <c>FlightGlobals.ready</c>.</param>
+        /// <param name="flownKnown">Whether there is a flown craft.</param>
+        public static bool ReadsTheOtherCraft(bool listStands, string scene, bool flightReady, bool flownKnown)
+        {
+            if (!listStands)
+            {
+                return false;
+            }
+            return scene switch
+            {
+                "FLIGHT" => flightReady && flownKnown,
+                "SPACECENTER" => true,
+                "TRACKSTATION" => true,
+                _ => false,
+            };
+        }
     }
 }

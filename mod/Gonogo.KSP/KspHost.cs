@@ -830,16 +830,41 @@ namespace Gonogo.KSP
                 {
                     TryBuildGroup(entry, "topology", () => ProtoVesselTopology.Build(vessel.protoVessel));
                 }
-                if (AtRestOnRails(vessel))
-                {
-                    TryBuildGroup(entry, "orbit", () => BuildOrbit(OrbitAtRest(vessel, ut)));
-                    if (entry.TryGetValue("identity", out var identity) && identity is Dictionary<string, object?> fields)
-                    {
-                        fields["situation"] = vessel.protoVessel.situation.ToString();
-                    }
-                }
+                PlaceOnRails(entry, vessel, ut);
             }
             return entry;
+        }
+
+        /// <summary>
+        /// The situation of a craft on rails, and the orbit of one at rest on a
+        /// surface. A moving craft's situation is worked out only while no craft is
+        /// flown, since the game keeps it current in flight.
+        /// </summary>
+        private static void PlaceOnRails(Dictionary<string, object?> entry, Vessel vessel, double ut)
+        {
+            var identity = entry.TryGetValue("identity", out var group) ? group as Dictionary<string, object?> : null;
+            if (AtRestOnRails(vessel))
+            {
+                TryBuildGroup(entry, "orbit", () => BuildOrbit(OrbitAtRest(vessel, ut)));
+                if (identity != null)
+                {
+                    identity["situation"] = vessel.protoVessel.situation.ToString();
+                }
+                return;
+            }
+            if (identity != null && !FlightGlobals.ready && RailsSituationOf(vessel) is string situation)
+            {
+                identity["situation"] = situation;
+            }
+        }
+
+        private static string? RailsSituationOf(Vessel vessel)
+        {
+            var orbit = vessel.orbitDriver != null ? vessel.orbitDriver.orbit : null;
+            var body = orbit?.referenceBody;
+            return body == null
+                ? null
+                : RailsSituation.Of(orbit!.eccentricity, orbit.ApR, orbit.PeA, vessel.altitude, body.sphereOfInfluence, body.atmosphere ? body.atmosphereDepth : 0.0);
         }
 
         /// <summary>
