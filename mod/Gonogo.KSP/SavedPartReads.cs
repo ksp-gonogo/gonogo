@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Sitrep.Host;
 
 namespace Gonogo.KSP
 {
@@ -124,5 +125,17 @@ namespace Gonogo.KSP
         /// <summary>Whether the game shows the tank saved as <paramref name="saved"/>, or <paramref name="resourceVisible"/>, its resource's own answer, when the save does not say.</summary>
         public static bool TankVisible(ConfigNode saved, bool resourceVisible) =>
             bool.TryParse(saved.GetValue("isVisible"), out var visible) ? visible : resourceVisible;
+
+        /// <summary>The engine a part module was saved as, or null for a module that is not one.</summary>
+        public static StagingEngine? Engine(uint part, ConfigNode? module)
+        {
+            if (!bool.TryParse(module?.GetValue("EngineIgnited"), out var ignited)
+                || !double.TryParse(module!.GetValue("thrustPercentage"), NumberStyles.Float, CultureInfo.InvariantCulture, out var limit))
+            {
+                return null;
+            }
+            var counted = !bool.TryParse(module.GetValue("includeinDVCalcs"), out var included) || included;
+            return new StagingEngine(part, ignited, limit, counted);
+        }
     }
 }

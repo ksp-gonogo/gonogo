@@ -16,7 +16,13 @@ namespace Sitrep.Host
         /// subscribed to it reads the active craft's lane, re-pointed at a switch.
         /// Call while registering, before the engine starts.
         /// </summary>
-        void FollowActiveCraft(string topic);
+        /// <param name="topic">The active-vessel topic.</param>
+        /// <param name="withdrawnWhenNotRead">
+        /// Whether a craft whose lane holds a reading of <paramref name="topic"/>, and which
+        /// then reads nothing, no longer has one from that instant. False leaves the last
+        /// reading standing.
+        /// </param>
+        void FollowActiveCraft(string topic, bool withdrawnWhenNotRead = false);
 
         /// <summary>
         /// Builds every following topic for the craft <paramref name="vesselId"/>
@@ -24,7 +30,8 @@ namespace Sitrep.Host
         /// <c>vessel</c> entry, with each topic's own mapper, and keeps the
         /// readings in that craft's lane at <see cref="KspSnapshot.Ut"/>. A
         /// topic whose mapper reads nothing for this craft is left without a
-        /// reading rather than given an empty one. Meant for a craft that is not the
+        /// reading rather than given an empty one, unless it is one that is
+        /// withdrawn when not read. Meant for a craft that is not the
         /// active one, whose lane is kept from its own readings; a reading of a
         /// craft that has just become active is still its reading at that instant.
         /// </summary>

@@ -409,10 +409,7 @@ namespace Gonogo.KSP
 
             if (host is ICraftLaneHost lanes)
             {
-                foreach (var topic in VesselViewProvider.LaneTopics)
-                {
-                    lanes.FollowActiveCraft(topic);
-                }
+                VesselViewProvider.FollowInLanes(lanes);
             }
 
             host.AddSampler(new VesselEpochSampler(host));

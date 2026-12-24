@@ -101,7 +101,25 @@ namespace Sitrep.Host
             ControlTopic,
             InventoryTopic,
             ManeuverTopic,
+            StageDeltaVViewProvider.StagesTopic,
+            StageDeltaVViewProvider.SummaryTopic,
         };
+
+        /* The rest read nothing for a craft on rails when the save was not read, which does not say their last reading stopped being true. */
+        private static bool WithdrawnWhenNotRead(string topic) =>
+            topic == StageDeltaVViewProvider.StagesTopic || topic == StageDeltaVViewProvider.SummaryTopic;
+
+        /// <summary>Keeps each of <see cref="LaneTopics"/> that <paramref name="wanted"/> accepts, or all of them with none given, in every craft's lane.</summary>
+        public static void FollowInLanes(ICraftLaneHost lanes, Func<string, bool>? wanted = null)
+        {
+            foreach (var topic in LaneTopics)
+            {
+                if (wanted == null || wanted(topic))
+                {
+                    lanes.FollowActiveCraft(topic, WithdrawnWhenNotRead(topic));
+                }
+            }
+        }
 
         /// <summary>
         /// The <c>eva.crew</c> channel: which kerbals are currently outside a craft.

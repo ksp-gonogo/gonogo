@@ -741,6 +741,7 @@ namespace Sitrep.Host
             _craftReachSaid.Clear();
             _craftReachStamps.Clear();
             _craftEdges?.Reset();
+            _lanesStanding.Clear();
             /* The clock's schedule goes with the timeline, and with it the release a
                departed craft was waiting on. A craft that is back on the roster cancels
                its departure when it is next read, so every one still departed is timed

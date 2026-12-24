@@ -24,6 +24,10 @@ namespace Sitrep.Host
 
         // Written while registering, before Start, then only read.
         private readonly HashSet<string> _followsActiveCraft = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _withdrawnWhenNotRead = new HashSet<string>(StringComparer.Ordinal);
+
+        /* Every lane whose newest reading says something. Courier-thread-only. */
+        private readonly HashSet<string> _lanesStanding = new HashSet<string>(StringComparer.Ordinal);
 
         /*
          * The craft the current tick's snapshot was taken of, null on a tick with no
@@ -41,7 +45,7 @@ namespace Sitrep.Host
         private double _nextLaneTrimUt = double.NegativeInfinity;
 
         /// <inheritdoc/>
-        public void FollowActiveCraft(string topic)
+        public void FollowActiveCraft(string topic, bool withdrawnWhenNotRead = false)
         {
             if (string.IsNullOrEmpty(topic) || topic.StartsWith(CraftLanePrefix, StringComparison.Ordinal))
             {
@@ -49,7 +53,7 @@ namespace Sitrep.Host
             }
             if (OffTheRunningCourier())
             {
-                EnqueueJob(new CourierActionJob(() => FollowActiveCraft(topic)));
+                EnqueueJob(new CourierActionJob(() => FollowActiveCraft(topic, withdrawnWhenNotRead)));
                 return;
             }
             if (!_dynamicNamespaces.ContainsKey(CraftLanePrefix))
@@ -73,6 +77,10 @@ namespace Sitrep.Host
                 _perVesselNamespacePrefixes.Add(CraftLanePrefix);
             }
             _followsActiveCraft.Add(topic);
+            if (withdrawnWhenNotRead)
+            {
+                _withdrawnWhenNotRead.Add(topic);
+            }
         }
 
         /// <inheritdoc/>
@@ -107,7 +115,7 @@ namespace Sitrep.Host
                     LogLimitedPerTopic("lane ", topic, "craft lane build of " + topic + " for " + vesselId + " threw, so this craft has no reading of it this time: " + ex.Message);
                     continue;
                 }
-                if (value != null)
+                if (value != null || (_withdrawnWhenNotRead.Contains(topic) && _lanesStanding.Contains(LaneTopic(vesselId, topic))))
                 {
                     RecordInLane(vesselId, topic, value, snapshot.Ut);
                 }
@@ -315,6 +323,14 @@ namespace Sitrep.Host
             }
             CraftLaneBudget.Record(1, ut);
             _lanesWritten.Add(lane);
+            if (value == null)
+            {
+                _lanesStanding.Remove(lane);
+            }
+            else
+            {
+                _lanesStanding.Add(lane);
+            }
             Emit(lane, decision.Value, ut);
         }
 

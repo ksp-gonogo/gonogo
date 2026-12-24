@@ -146,5 +146,40 @@ namespace Gonogo.KSP.Tests
 
             Assert.Equal(expected, SavedPartReads.TankVisible(node, resource));
         }
+
+        private static ConfigNode EngineModule(params (string Name, string Value)[] values)
+        {
+            var module = new ConfigNode("MODULE");
+            foreach (var (name, value) in values)
+            {
+                module.AddValue(name, value);
+            }
+            return module;
+        }
+
+        [Fact]
+        public void AnEngineIsReadAsItWasSaved()
+        {
+            var engine = SavedPartReads.Engine(7, EngineModule(("EngineIgnited", "True"), ("thrustPercentage", "62.5"), ("includeinDVCalcs", "False")));
+
+            Assert.NotNull(engine);
+            Assert.Equal(7u, engine!.Value.Part);
+            Assert.True(engine.Value.Ignited);
+            Assert.Equal(62.5, engine.Value.ThrustLimit);
+            Assert.False(engine.Value.Counted);
+        }
+
+        [Fact]
+        public void AnEngineSavedBeforeItCouldBeLeftOutOfTheDeltaVIsCounted()
+        {
+            Assert.True(SavedPartReads.Engine(7, EngineModule(("EngineIgnited", "False"), ("thrustPercentage", "100")))!.Value.Counted);
+        }
+
+        [Fact]
+        public void AModuleThatIsNoEngineIsNotReadAsOne()
+        {
+            Assert.Null(SavedPartReads.Engine(7, EngineModule(("isEnabled", "True"))));
+            Assert.Null(SavedPartReads.Engine(7, null));
+        }
     }
 }

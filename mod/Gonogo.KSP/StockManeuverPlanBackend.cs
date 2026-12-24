@@ -18,6 +18,7 @@ namespace Gonogo.KSP
     {
         private readonly ReferenceIdRegistry<global::ManeuverNode> _ids;
         private readonly CraftBurnIds _burnIds = new CraftBurnIds();
+        private readonly FlownBurnResults _burnResults = new FlownBurnResults();
         private PatchedConicSolver? _solver;
         private int _solverSeenAtFrame;
 
@@ -41,21 +42,21 @@ namespace Gonogo.KSP
         /// <c>DeltaVStageInfo</c> the delta-v came from is what stops the two
         /// disagreeing.
         ///
-        /// <para>Empty when the sim is dormant or the craft is unloaded, which
-        /// is not an error: <c>VesselDeltaV.CheckDirtyAndRun</c> early-returns
-        /// on an unloaded vessel, so an unloaded craft's burns honestly have no
-        /// duration. Unlike the stage-delta-v capture, this does not wake the
-        /// sim: that capture already asks, and asking twice per tick from two
-        /// places is how one of them ends up fighting the other.</para>
+        /// <para>The simulation answers for the craft being flown alone. Before it
+        /// has, and for any other craft, these are the figures the craft was last
+        /// flown with while they still hold (see <see cref="FlownStageFigures"/>),
+        /// and empty for a craft that has none. Unlike the stage-delta-v capture,
+        /// this does not wake the sim: that capture already asks, and asking twice
+        /// per tick from two places is how one of them ends up fighting the
+        /// other.</para>
         /// </summary>
-        private static List<BurnTiming.StageBudget> StageBudgets()
+        private static List<BurnTiming.StageBudget> StageBudgets(Vessel vessel, double ut)
         {
             var budgets = new List<BurnTiming.StageBudget>();
-            var vessel = ActiveVesselScope.Current;
-            var dv = vessel != null ? vessel.VesselDeltaV : null;
+            var dv = vessel == ActiveVesselScope.Focused ? vessel.VesselDeltaV : null;
             if (dv == null || !dv.IsReady)
             {
-                return budgets;
+                return LastFlownBudgets(vessel, ut);
             }
 
             var stages = dv.OperatingStageInfo;
@@ -82,6 +83,47 @@ namespace Gonogo.KSP
             return budgets;
         }
 
+        private static List<BurnTiming.StageBudget> LastFlownBudgets(Vessel vessel, double ut)
+        {
+            var budgets = new List<BurnTiming.StageBudget>();
+            var figures = KspHost.LastFlownStageFigures(vessel, ut);
+            if (figures == null || !figures.TryGetValue("stages", out var raw) || raw is not IEnumerable<object?> stages)
+            {
+                return budgets;
+            }
+            foreach (var item in stages)
+            {
+                if (item is IDictionary<string, object?> stage)
+                {
+                    budgets.Add(new BurnTiming.StageBudget
+                    {
+                        DeltaV = (double)stage["dvVac"]!,
+                        BurnTime = (double)stage["burnTime"]!,
+                        StartMass = (double)stage["startMass"]!,
+                        EndMass = (double)stage["endMass"]!,
+                    });
+                }
+            }
+            return budgets;
+        }
+
+        /* In axes that do not turn: the game's own vectors are in axes that turn with a body the flown craft is low over. */
+        private static CoastState? CoastAt(Vessel vessel, double ut)
+        {
+            var orbit = vessel.orbit;
+            if (orbit == null || orbit.referenceBody == null)
+            {
+                return null;
+            }
+            var anomaly = orbit.TrueAnomalyAtUT(ut);
+            var position = orbit.getPositionFromTrueAnomaly(anomaly, false);
+            var velocity = orbit.getOrbitalVelocityAtTrueAnomaly(anomaly, false);
+            return new CoastState(
+                orbit.referenceBody.bodyName,
+                new[] { position.x, position.y, position.z },
+                new[] { velocity.x, velocity.y, velocity.z });
+        }
+
         /// <summary>
         /// The active craft's plan, or null when it cannot hold one: before the
         /// Tracking Station is upgraded the game gives no craft a planner. An
@@ -100,10 +142,11 @@ namespace Gonogo.KSP
             {
                 return null;
             }
+            var ut = Planetarium.GetUniversalTime();
             var solver = vessel.patchedConicSolver;
             if (solver == null || solver.maneuverNodes == null)
             {
-                return SavedPlan(vessel, StageBudgets());
+                return PlanOf(vessel, ut);
             }
 
             var live = new List<global::ManeuverNode>();
@@ -118,7 +161,7 @@ namespace Gonogo.KSP
             var saved = vessel.flightPlanNode != null ? vessel.flightPlanNode.CountNodes : 0;
             if (SavedPlanLoad.StillLoading(live.Count, saved, FramesSinceSeen(solver)))
             {
-                return SavedPlan(vessel, StageBudgets());
+                return PlanOf(vessel, ut);
             }
 
             AssignIds(vessel, live);
@@ -131,7 +174,7 @@ namespace Gonogo.KSP
             {
                 deltaVs.Add(node.DeltaV.magnitude);
             }
-            var windows = BurnTiming.WindowsFor(StageBudgets(), deltaVs);
+            var windows = BurnTiming.WindowsFor(StageBudgets(vessel, ut), deltaVs);
 
             var plan = new List<Sitrep.Contract.ManeuverNode>(live.Count);
             for (var i = 0; i < live.Count; i++)
@@ -174,16 +217,28 @@ namespace Gonogo.KSP
                 });
             }
 
+            var craft = vessel.id.ToString();
+            _burnResults.Restore(craft, ut, at => CoastAt(vessel, at), plan);
+            _burnResults.Note(craft, ut, at => CoastAt(vessel, at), plan);
             return plan;
         }
 
         /// <summary>
         /// The plan of a craft the game is not flying, as it saved it. Null when no
-        /// craft can hold a plan. No burn has an ignition or cutoff time, a figure of
-        /// what is left to burn, or an orbit after it: the game works those out for
-        /// the craft it is flying alone.
+        /// craft can hold a plan. The game works out a burn's ignition and cutoff
+        /// times, what is left to burn and the orbit after it for the craft it is
+        /// flying alone, so each burn has the ones it had when the craft was last
+        /// flown while they still hold, and none otherwise.
         /// </summary>
-        internal IList<Sitrep.Contract.ManeuverNode>? PlanOf(Vessel vessel) => SavedPlan(vessel, new List<BurnTiming.StageBudget>());
+        internal IList<Sitrep.Contract.ManeuverNode>? PlanOf(Vessel vessel, double ut)
+        {
+            var plan = SavedPlan(vessel, StageBudgets(vessel, ut));
+            if (plan != null)
+            {
+                _burnResults.Restore(vessel.id.ToString(), ut, at => CoastAt(vessel, at), plan);
+            }
+            return plan;
+        }
 
         /* A node made from a save is a new object, so it takes the id its burn had there. */
         private void AssignIds(Vessel vessel, List<global::ManeuverNode> live)
@@ -230,7 +285,7 @@ namespace Gonogo.KSP
         /// can hold one: that node is then empty too, and an empty plan would say the
         /// operator has planned nothing when they cannot plan.
         ///
-        /// <para>A saved burn is a time and a delta-v, so it has no orbit after it.
+        /// <para>A saved burn is a time and a delta-v, with no orbit after it.
         /// Its id is the one it had in flight and has again when the craft is next
         /// flown.</para>
         /// </summary>

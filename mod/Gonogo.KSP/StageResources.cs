@@ -9,6 +9,41 @@ namespace Gonogo.KSP
     /// </summary>
     internal static class StageResources
     {
+        /// <summary>The flight ids of the parts whose resources <see cref="Build"/> counts, by stage.</summary>
+        public static Dictionary<int, IReadOnlyList<uint>> PartsByStage(List<DeltaVStageInfo>? stages)
+        {
+            var byStage = new Dictionary<int, IReadOnlyList<uint>>();
+            if (stages == null)
+            {
+                return byStage;
+            }
+            foreach (var stage in stages)
+            {
+                if (stage == null)
+                {
+                    continue;
+                }
+                var parts = new List<uint>();
+                foreach (var info in stage.parts ?? new List<DeltaVPartInfo>())
+                {
+                    if (InStage(info, stage) && info.part != null)
+                    {
+                        parts.Add(info.part.flightID);
+                    }
+                }
+                byStage[stage.stage] = parts;
+            }
+            return byStage;
+        }
+
+        /*
+         * stageFuelMass says which parts belong to the stage, and nothing more: the
+         * resource list inside it is copied when the entry is first made and the
+         * simulation never refreshes it, so amounts come from the part
+         */
+        private static bool InStage(DeltaVPartInfo? info, DeltaVStageInfo stage) =>
+            info?.stageFuelMass != null && info.stageFuelMass.ContainsKey(stage.stage);
+
         public static Dictionary<string, object?> Build(DeltaVStageInfo stage)
         {
             var totals = new Dictionary<string, (double current, double max)>();
@@ -17,12 +52,7 @@ namespace Gonogo.KSP
             {
                 foreach (var partInfo in parts)
                 {
-                    /*
-                     * stageFuelMass says which parts belong to the stage, and nothing more:
-                     * the resource list inside it is copied when the entry is first made and
-                     * the simulation never refreshes it, so amounts come from the part
-                     */
-                    if (partInfo?.stageFuelMass == null || !partInfo.stageFuelMass.ContainsKey(stage.stage))
+                    if (!InStage(partInfo, stage))
                     {
                         continue;
                     }

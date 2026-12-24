@@ -782,7 +782,7 @@ namespace Gonogo.KSP
         }
 
 
-        private static void AddLanePlan(Dictionary<string, object?> entry, Vessel vessel, StockManeuverPlanBackend? stockPlanner)
+        private static void AddLanePlan(Dictionary<string, object?> entry, Vessel vessel, StockManeuverPlanBackend? stockPlanner, double ut)
         {
             /* Marked first, so a read that throws leaves the plan unread rather than reported as no planner. */
             entry[VesselViewProvider.ManeuverPlanUnreadKey] = true;
@@ -792,7 +792,7 @@ namespace Gonogo.KSP
             }
             TryBuildGroup(entry, "maneuverNodes", () =>
             {
-                var plan = stockPlanner.PlanOf(vessel);
+                var plan = stockPlanner.PlanOf(vessel, ut);
                 var nodes = BuildManeuverNodes(plan);
                 if (plan != null)
                 {
@@ -838,7 +838,6 @@ namespace Gonogo.KSP
             {
                 entry["control"] = CraftLaneControl.OfAnotherCraft(controls, vessel.loaded);
             }
-            AddLanePlan(entry, vessel, stockPlanner);
             if (!vessel.loaded)
             {
                 // What the game holds of a craft it has not loaded is its saved snapshot, so each parts-read group is read from that instead.
@@ -850,12 +849,14 @@ namespace Gonogo.KSP
                 TryBuildGroup(entry, "propulsion", () => BuildSavedPropulsion(vessel, thrustObserver, ut));
                 TryBuildGroup(entry, "flight", () => BuildRailsFlight(vessel, ut));
                 TryBuildGroup(entry, "inventories", () => BuildSavedInventories(vessel));
+                TryBuildGroup(entry, "deltaV", () => StageFigures(vessel, ut));
                 if (withParts)
                 {
                     TryBuildGroup(entry, "topology", () => ProtoVesselTopology.Build(vessel.protoVessel));
                 }
                 PlaceOnRails(entry, vessel, ut);
             }
+            AddLanePlan(entry, vessel, stockPlanner, ut);
             return entry;
         }
 
@@ -10561,7 +10562,7 @@ namespace Gonogo.KSP
         /// turning it back on overrides either.</para>
         ///
         /// <para>Only the flown vessel is simulated: see
-        /// <see cref="Sitrep.Host.StageFigureHold{T}"/> for what any other craft
+        /// <see cref="Sitrep.Host.FlownStageFigures"/> for what any other craft
         /// reads.</para>
         /// </summary>
         /// <summary>The craft whose stock ΔV sim was last asked to calculate and has not answered yet.</summary>
@@ -10569,11 +10570,22 @@ namespace Gonogo.KSP
 
         private static readonly PausedStageWatch PausedStages = new PausedStageWatch();
 
-        private static readonly StageFigureHold<Dictionary<string, object?>> FlownStageFigures =
-            new StageFigureHold<Dictionary<string, object?>>();
+        private static readonly FlownStageFigures FlownFigures = new FlownStageFigures();
 
         private static Dictionary<string, object?>? StageFigures(Vessel vessel, double ut) =>
-            FlownStageFigures.Read(vessel.id.ToString(), vessel == ActiveVesselScope.Focused, ut, () => BuildDeltaV(vessel));
+            FlownFigures.Read(vessel.id.ToString(), vessel == ActiveVesselScope.Focused, ut, () => StagingFactsReader.Of(vessel), () => SimulatedStages(vessel));
+
+        /// <summary>The stage figures <paramref name="vessel"/> was last flown with, while they still hold, without reading its simulation.</summary>
+        internal static Dictionary<string, object?>? LastFlownStageFigures(Vessel vessel, double ut) =>
+            FlownFigures.Read(vessel.id.ToString(), false, ut, () => StagingFactsReader.Of(vessel), () => null);
+
+        private static StageSimulation? SimulatedStages(Vessel vessel)
+        {
+            var figures = BuildDeltaV(vessel);
+            return figures == null
+                ? null
+                : new StageSimulation(figures, StagingFactsReader.Propellants(vessel), StageResources.PartsByStage(vessel.VesselDeltaV.OperatingStageInfo));
+        }
 
         private static Dictionary<string, object?>? BuildDeltaV(Vessel vessel)
         {
