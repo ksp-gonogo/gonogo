@@ -557,6 +557,35 @@ namespace Gonogo.KSP.Tests.Comms
             });
         }
 
+        /// <summary>A craft that has never been flown has been reporting from its own lane all along.</summary>
+        [Fact]
+        public void ACraftNeverFlown_KeepsTheLinkItsLaneLastReportedUntilTheGameHasSolvedItsPath()
+        {
+            var craft = Guid.NewGuid();
+            var host = new NoOpUplinkHost(new Kernel());
+            var backend = new DeadGraphBackend();
+            var uplink = RegisteredUplink(backend, host);
+            uplink.LinkReports.Note(craft.ToString(), 277680.0);
+
+            CommsCoreUplink.ConfigureCommsModelProbe(() => true);
+            var active = UnityStandIns.Craft(craft);
+            CommsCoreUplink.ConfigureActiveVesselProbe(() => active);
+            try
+            {
+                Say(uplink, 277708.0);
+                Assert.Empty(LinksSaid(host));
+
+                backend.Connected = true;
+                Say(uplink, 277708.4);
+                Assert.Equal(new bool?[] { true }, LinksSaid(host));
+            }
+            finally
+            {
+                CommsCoreUplink.ConfigureCommsModelProbe(null);
+                CommsCoreUplink.ConfigureActiveVesselProbe(null);
+            }
+        }
+
         [Fact]
         public void ACraftWhoseLinkIsKnown_IsStillReportedLostWhenItHasNoRoute()
         {

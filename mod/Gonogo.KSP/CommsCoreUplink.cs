@@ -818,6 +818,7 @@ namespace Gonogo.KSP
         private readonly ConnectivitySettle _gateSettle = new ConnectivitySettle();
         private readonly ConnectivitySettle _channelSettle = new ConnectivitySettle();
         private readonly CraftLinkReports _linkReports = new CraftLinkReports();
+        internal CraftLinkReports LinkReports => _linkReports;
         private readonly CommsLinkLaneFeed _linkLanes;
 
         public CommsCoreUplink() => _linkLanes = new CommsLinkLaneFeed(_linkReports);

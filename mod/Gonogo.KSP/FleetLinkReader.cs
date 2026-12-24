@@ -60,20 +60,11 @@ namespace Gonogo.KSP
                 {
                     return CraftPower.Link(conn.IsConnected && !CommNetBackend.CrossesUnpowered(conn.ControlPath), powered);
                 }
-                var comm = conn.Comm;
-                var backend = Backend();
-                if (comm == null || backend == null)
+                if (Solve(vessel, conn, ut) is not { } solve)
                 {
                     return null;
                 }
-                var id = vessel.id.ToString();
-                var solve = _cache.Get(id, ut, () =>
-                    FleetLinkReading.SolveUnloaded(HomeNodes(), home =>
-                    {
-                        SolveBudget.Record(1, ut);
-                        return backend.RouteBetween(CommsNodeHandle.Of(comm), home);
-                    }));
-                Trace(vessel, id, solve);
+                Trace(vessel, vessel.id.ToString(), solve);
                 return CraftPower.Link(solve.Connected, powered);
             }
             catch (Exception ex)
@@ -81,6 +72,46 @@ namespace Gonogo.KSP
                 GonogoLog.WarnLimited("FleetLinkReader failed (no reading)", ex);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The hops of the route a craft's link was read over: a loaded craft's own
+        /// control path, and for one that is not loaded the route solved for it where
+        /// the game has left its control path empty. Null where there is no route, or
+        /// no comms model to have one.
+        /// </summary>
+        internal IReadOnlyList<CommsRouteHop>? Route(Vessel vessel, SignalDelayConfig? config, double ut)
+        {
+            var own = FleetCommsReader.ReadVesselRoute(vessel, config);
+            if (own != null || vessel.loaded || (config != null && config.CutForNoCommsModel))
+            {
+                return own;
+            }
+            try
+            {
+                return vessel.connection is { } conn ? Solve(vessel, conn, ut)?.Hops : null;
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("FleetLinkReader route failed (no route)", ex);
+                return null;
+            }
+        }
+
+        private FleetLinkReading.LinkSolve? Solve(Vessel vessel, CommNetVessel conn, double ut)
+        {
+            var comm = conn.Comm;
+            var backend = Backend();
+            if (comm == null || backend == null)
+            {
+                return null;
+            }
+            return _cache.Get(vessel.id.ToString(), ut, () =>
+                FleetLinkReading.SolveUnloaded(HomeNodes(), home =>
+                {
+                    SolveBudget.Record(1, ut);
+                    return backend.RouteBetween(CommsNodeHandle.Of(comm), home);
+                }));
         }
 
         private static List<CommsNodeHandle> HomeNodes()
