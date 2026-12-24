@@ -64,6 +64,7 @@ namespace Gonogo.KSP
                 {
                     var linked = conn.IsConnected && !CommNetBackend.CrossesUnpowered(conn.ControlPath);
                     var unsolved = _settles.For(vessel.id).IsUnknown(vessel, ut, linked);
+                    TraceLoaded(vessel, conn.IsConnected, linked, unsolved, powered);
                     return CraftPower.Link(unsolved ? (bool?)null : linked, powered);
                 }
                 if (Solve(vessel, conn, ut) is not { } solve)
@@ -140,6 +141,20 @@ namespace Gonogo.KSP
                 }
             }
             return homes;
+        }
+
+        /// <summary>Writes what the game says of a loaded craft's link, only when it changes.</summary>
+        private void TraceLoaded(Vessel vessel, bool connected, bool linked, bool unsolved, bool? powered)
+        {
+            var id = vessel.id.ToString();
+            var state = "connected=" + connected + " crossesUnpowered=" + (connected && !linked) + " unsolved=" + unsolved + " powered=" + (powered?.ToString() ?? "unknown");
+            var key = "loaded:" + id;
+            if (_traced.TryGetValue(key, out var said) && said == state)
+            {
+                return;
+            }
+            _traced[key] = state;
+            GonogoLog.Info("link trace", vessel.vesselName + " " + id.Substring(0, Math.Min(8, id.Length)) + " (loaded): " + state);
         }
 
         /// <summary>

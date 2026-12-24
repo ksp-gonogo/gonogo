@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Sitrep.Contract;
 using Sitrep.Core.StoreAndForward;
+using Sitrep.Host.CommandCentres;
 using Sitrep.Host.Comms;
 using Sitrep.Propagation.Contacts;
 
@@ -2040,6 +2041,13 @@ namespace Sitrep.Host
 
             public bool PeerCanReceive(string from, string to) =>
                 _engine._dishBackend?.PeerCanReceive(to, from, _engine._clock.Now()) ?? true;
+
+            /* A ground station is always there. A craft that is destroyed or unpowered
+               is left out of the link capture, so it has no link to anything. */
+            public bool StillThere(string node) =>
+                node == _engine.HomeCentre()
+                || node.StartsWith(HomeCentreIds.GroundPrefix, StringComparison.Ordinal)
+                || _engine._deliveryInputs.Links.HasLink(node);
 
             public double? LiveLink(string from, string to)
             {

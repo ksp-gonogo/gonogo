@@ -17,8 +17,14 @@ namespace Sitrep.Core.Tests.StoreAndForward
         private const string Lander = "vessel:lander";
         private const string Relay = "vessel:relay";
 
-        private sealed class Links : IDeliveryLinks
+        private sealed class Links : IDeliveryLinks, IReceiveCheck
         {
+            public bool ReceiverGone { get; set; }
+
+            public bool PeerCanReceive(string from, string to) => true;
+
+            public bool StillThere(string node) => !ReceiverGone;
+
             private readonly Dictionary<(string, string), double> _links = new Dictionary<(string, string), double>();
 
             public void Up(string a, string b, double light)
@@ -334,6 +340,7 @@ namespace Sitrep.Core.Tests.StoreAndForward
             rig.Tick(1.0);
             rig.Add(1.0);
             rig.Links.Down(Lander, Relay);
+            rig.Links.ReceiverGone = true;
             rig.Tick(6.0);
             Assert.Empty(rig.Network.Spans().Where(s => s.Node == Relay));
 
@@ -341,6 +348,7 @@ namespace Sitrep.Core.Tests.StoreAndForward
             Assert.Equal(Lander, Assert.Single(rig.Network.Spans()).Node);
 
             rig.Links.Up(Lander, Relay, 5.0);
+            rig.Links.ReceiverGone = false;
             rig.Network.PlanChanged();
             rig.Tick(13.0);
             rig.Tick(19.0);

@@ -17,8 +17,14 @@ namespace Sitrep.Core.Tests.StoreAndForward
         private const string Probe = "vessel:probe";
         private static readonly LaneKey Lane = new LaneKey(1, Ksc, Probe);
 
-        private sealed class Links : IDeliveryLinks
+        private sealed class Links : IDeliveryLinks, IReceiveCheck
         {
+            public bool ReceiverGone { get; set; }
+
+            public bool PeerCanReceive(string from, string to) => true;
+
+            public bool StillThere(string node) => !ReceiverGone;
+
             private readonly Dictionary<(string, string), double> _links = new Dictionary<(string, string), double>();
 
             public void Up(string a, string b, double light)
@@ -81,8 +87,10 @@ namespace Sitrep.Core.Tests.StoreAndForward
             rig.Network.SendCommand(Lane, "c", "head", "system", null, 0.0, null);
             rig.Tick(10.5);
             rig.Links.Down(Ksc, Probe);
+            rig.Links.ReceiverGone = true;
             rig.Tick(21.0);
             rig.Links.Up(Ksc, Probe, light: 10.0);
+            rig.Links.ReceiverGone = false;
             rig.Network.SendCommand(Lane, "c", "second", "system", null, 22.0, null);
             rig.Tick(33.0);
             rig.Tick(44.0);
@@ -106,10 +114,12 @@ namespace Sitrep.Core.Tests.StoreAndForward
             rig.Tick(10.5);
             Assert.Single(rig.Ran);
             rig.Links.Down(Ksc, Probe);
+            rig.Links.ReceiverGone = true;
             rig.Tick(25.0);
             Assert.DoesNotContain(rig.Reports, r => r.Kind == JourneyKind.Reply);
 
             rig.Links.Up(Ksc, Probe, light: 10.0);
+            rig.Links.ReceiverGone = false;
             rig.Tick(51.0);
             rig.Tick(62.0);
 

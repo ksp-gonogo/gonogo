@@ -15,8 +15,14 @@ namespace Sitrep.Core.Tests.StoreAndForward
         private const string Two = "vessel:two";
         private static readonly LaneKey Lane = new LaneKey(1, Ksc, Probe);
 
-        private sealed class Links : IDeliveryLinks
+        private sealed class Links : IDeliveryLinks, IReceiveCheck
         {
+            public bool ReceiverGone { get; set; }
+
+            public bool PeerCanReceive(string from, string to) => true;
+
+            public bool StillThere(string node) => !ReceiverGone;
+
             private readonly Dictionary<(string, string), double> _links = new Dictionary<(string, string), double>();
 
             public void Up(string a, string b, double light = 1.0)
@@ -182,7 +188,11 @@ namespace Sitrep.Core.Tests.StoreAndForward
             // A direct path opens for a few seconds: the second copy takes it, and its reply is caught on the way back.
             rig.Links.Down(Ksc, One);
             rig.Links.Up(Ksc, Probe, 2.0);
-            rig.Clock.Schedule(13.0, () => rig.Links.Down(Ksc, Probe));
+            rig.Clock.Schedule(13.0, () =>
+            {
+                rig.Links.Down(Ksc, Probe);
+                rig.Links.ReceiverGone = true;
+            });
             rig.Tick(10.0);
             Assert.NotNull(rig.Network.SendAgain(Lane, 1, 10.0));
             rig.RunTo(11.0, 20.0);
@@ -197,6 +207,7 @@ namespace Sitrep.Core.Tests.StoreAndForward
             Assert.True(expired.OtherCopiesOut, "one copy expiring was reported as the end of a command another copy had run");
 
             rig.Links.Up(Ksc, Probe, 2.0);
+            rig.Links.ReceiverGone = false;
             rig.Network.PlanChanged();
             rig.Tick(DeliveryNetwork.CommandLifetimeSeconds + 10.0);
             rig.Tick(DeliveryNetwork.CommandLifetimeSeconds + 13.0);

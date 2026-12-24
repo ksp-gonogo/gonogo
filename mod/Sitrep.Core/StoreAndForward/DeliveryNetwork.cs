@@ -15,16 +15,18 @@ namespace Sitrep.Core.StoreAndForward
     }
 
     /// <summary>
-    /// A links source that can also say whether a peer can receive light from a
-    /// node that has since turned its dish away. Light already emitted travels on
-    /// whatever its sender then aims at, so the landing of a hop sent on a turned
-    /// dish is judged on the receiver alone. A links source without it lets such
-    /// a hop land.
+    /// A links source that can also say whether a node can still take light that
+    /// has left its sender. Light already emitted travels on whatever becomes of
+    /// the sender, so where only the sending end has changed the landing is judged
+    /// on the receiver alone. A links source without it lets such light land.
     /// </summary>
     public interface IReceiveCheck
     {
         /// <summary>Whether <paramref name="to"/> can receive light a node <paramref name="from"/> sent it, with nothing changed on the receiving end.</summary>
         bool PeerCanReceive(string from, string to);
+
+        /// <summary>Whether <paramref name="node"/> is there to take light at all.</summary>
+        bool StillThere(string node);
     }
 
     /// <summary>One hop the contact plan predicts.</summary>
@@ -155,6 +157,8 @@ namespace Sitrep.Core.StoreAndForward
         public double? LiveLink(string from, string to) => Remember(_links, from, to, _inner.LiveLink);
 
         public bool PeerCanReceive(string from, string to) => !(_inner is IReceiveCheck check) || check.PeerCanReceive(from, to);
+
+        public bool StillThere(string node) => !(_inner is IReceiveCheck check) || check.StillThere(node);
 
         private double? Remember(Dictionary<(string, string), double?> known, string from, string to, Func<string, string, double?> ask)
         {
@@ -1180,10 +1184,13 @@ namespace Sitrep.Core.StoreAndForward
         }
 
         /// <summary>
-        /// The light arrives. Whether it is received is physics, asked of the live
-        /// network now: a hop whose link is gone is caught, and nothing happens
-        /// here, since the node that sent it cannot know yet. It learns when its
-        /// custody ends.
+        /// The light arrives. What is sent home, a report or a span of history,
+        /// left while there was a route and is received whatever has become of its
+        /// sender since: out of contact, unpowered or destroyed. It is caught only
+        /// where the receiving node cannot take it. A command or a cancel is
+        /// received only if its link is still there, since its receiver is the
+        /// craft. A caught hop does nothing here, since the node that sent it
+        /// cannot know yet. It learns when its custody ends.
         /// </summary>
         private void Land(Flight flight)
         {
@@ -1191,10 +1198,13 @@ namespace Sitrep.Core.StoreAndForward
                 || (flight.EndToEnd
                     ? _links.LivePath(flight.From, flight.To) != null
                     : _links.LiveLink(flight.From, flight.To) != null);
-            if (!stillLinked && flight.Retargeted)
+            var sentHome = flight.Message is ReportMessage || flight.Message is SpanMessage;
+            if (!stillLinked && (sentHome || flight.Retargeted))
             {
-                // The sender has put its dish back since: the light left on the turned one and travels on.
-                stillLinked = !(_links is IReceiveCheck check) || check.PeerCanReceive(flight.From, flight.To);
+                // Only the sending end is judged to have changed. A relay broken partway along a
+                // flight of several hops is not seen: the flight names its two ends and no more.
+                stillLinked = !(_links is IReceiveCheck check)
+                    || (check.PeerCanReceive(flight.From, flight.To) && (!sentHome || check.StillThere(flight.To)));
             }
             if (!stillLinked)
             {

@@ -322,7 +322,19 @@ namespace Sitrep.Host.IntegrationTests
         private CraftEnd? _relayEnd;
         private CrewAtEnd? _relayEndCrew;
 
-        public IReadOnlyList<string> Centres() => RelayIsEngineCentre && RelayExists ? new[] { Home, Far, Relay } : new[] { Home, Far };
+        public IReadOnlyList<string> Centres()
+        {
+            var centres = new List<string> { Home, Far };
+            if (RelayIsEngineCentre && RelayExists)
+            {
+                centres.Add(Relay);
+            }
+            if (Split)
+            {
+                centres.Add(Active);
+            }
+            return centres;
+        }
 
         /// <summary>
         /// Whether the relay is also among the engine's command centres, so word
@@ -441,6 +453,15 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>The craft the game has active now, which a test can switch.</summary>
         public string ActiveNow { get; set; } = ActiveGuid;
 
+        /// <summary>The craft a decoupling makes. Once <see cref="Split"/> is set it is in the game, and the craft it came off stays as an unflown command centre.</summary>
+        public const string SplitGuid = "B";
+
+        /// <summary>Whether the active craft has come apart, leaving <see cref="SplitGuid"/> beside it.</summary>
+        public bool Split { get; set; }
+
+        /// <summary>Whether the craft left behind by a split still has a link of its own.</summary>
+        public bool OldHalfConnected { get; set; } = true;
+
         /// <summary>A spent stage with no radio, in the game from the start.</summary>
         public const string DebrisGuid = "D";
 
@@ -532,6 +553,10 @@ namespace Sitrep.Host.IntegrationTests
         public List<object?> RosterSnapshot()
         {
             var roster = new List<object?>();
+            if (Split)
+            {
+                roster.Add(new Dictionary<string, object?> { ["id"] = SplitGuid, ["name"] = "Dock A", ["vesselType"] = "Ship", ["situation"] = "LANDED" });
+            }
             if (!ActiveDestroyed || DestroyedStaysListed)
             {
                 roster.Add(new Dictionary<string, object?> { ["id"] = ActiveGuid, ["name"] = "Lander", ["vesselType"] = "Lander", ["situation"] = "LANDED", ["commsConnected"] = ActiveListedLink });
@@ -617,6 +642,11 @@ namespace Sitrep.Host.IntegrationTests
                     : ContactGameNode.LandedCraft(Active, Kerbin, Surface(120.0), Antenna(Active), "Lander"));
             }
             var roster = new List<CommandCentreEntry> { Station(Home), Station(Far) };
+            if (Split)
+            {
+                nodes.Add(ContactGameNode.LandedCraft("vessel:" + SplitGuid, Kerbin, Surface(120.0), Antenna("vessel:" + SplitGuid), "Dock A"));
+                roster.Add(new CommandCentreEntry { Id = Active, DisplayName = "Lander", Kind = nameof(CommandCentreKind.CrewedVessel), Active = true, DelayQuality = "routed" });
+            }
             lock (_gate)
             {
                 if (_relayExists)
@@ -1009,7 +1039,7 @@ namespace Sitrep.Host.IntegrationTests
             _engine.SetVesselDelay(ScriptedContactGame.ActiveGuid, ledger.ActiveSeconds);
             if (ledger.ReportsActiveLink)
             {
-                _engine.SetVesselConnectivity(ScriptedContactGame.ActiveGuid, ledger.ActiveConnected);
+                _engine.SetVesselConnectivity(ScriptedContactGame.ActiveGuid, ledger.Split ? ledger.OldHalfConnected : ledger.ActiveConnected);
             }
             /*
              * Every active centre gets its own rows, as the authority pass writes them.
@@ -1048,6 +1078,11 @@ namespace Sitrep.Host.IntegrationTests
                 craft => (IReadOnlyDictionary<string, PlacedRoute>)craft.Value.Where(row => row.Value > 0.0).ToDictionary(
                     row => row.Key,
                     row => new PlacedRoute(ScriptedContactGame.RouteOf(craft.Key, row.Key, row.Value), new[] { new HopEnds(null, null) }, ledger.Ut))));
+            if (ledger.Split)
+            {
+                _engine.SetVesselDelay(ScriptedContactGame.SplitGuid, ledger.ActiveSeconds);
+                _engine.SetVesselConnectivity(ScriptedContactGame.SplitGuid, ledger.ActiveConnected);
+            }
             var rows = new List<(string, string, double)>
             {
                 (ScriptedContactGame.Home, ScriptedContactGame.ActiveGuid, ledger.ActiveSeconds),
@@ -1159,6 +1194,9 @@ namespace Sitrep.Host.IntegrationTests
 
         private sealed class Ledger
         {
+            public bool Split { get; }
+            public bool OldHalfConnected { get; private set; }
+
             public Ledger(ScriptedContactGame game, double ut)
             {
                 Ut = ut;
@@ -1184,6 +1222,8 @@ namespace Sitrep.Host.IntegrationTests
                 GameRoutes = new Dictionary<string, IReadOnlyList<CommsHop>>(game.GameRoutes);
                 CraftSeconds = game.CraftSeconds.ToDictionary(craft => craft.Key, craft => new Dictionary<string, double>(craft.Value));
                 ActiveNow = game.ActiveNow;
+                Split = game.Split;
+                OldHalfConnected = game.OldHalfConnected;
                 if (!CraftSeconds.TryGetValue(ActiveNow, out var seconds))
                 {
                     return;

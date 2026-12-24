@@ -27,6 +27,8 @@ namespace Sitrep.Core.Tests.StoreAndForward
 
             public bool PeerCanReceive(string from, string to) => PeerReceives;
 
+            public bool StillThere(string node) => true;
+
             private readonly Dictionary<(string, string), double> _links = new Dictionary<(string, string), double>();
 
             public void Up(string a, string b, double light)

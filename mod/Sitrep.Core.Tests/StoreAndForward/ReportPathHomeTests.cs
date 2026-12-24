@@ -58,6 +58,9 @@ namespace Sitrep.Core.Tests.StoreAndForward
             public readonly ManualClock Clock = new ManualClock();
             public readonly DeliveryNetwork Network;
 
+            /// <summary>What becomes of the craft as it runs a command, before its reply can leave.</summary>
+            public Action? AsItRuns { get; set; }
+
             public Rig()
             {
                 Network = new DeliveryNetwork(
@@ -67,6 +70,7 @@ namespace Sitrep.Core.Tests.StoreAndForward
                     (c, ut) =>
                     {
                         Ran.Add(ut);
+                        AsItRuns?.Invoke();
                         return "done";
                     },
                     Reports.Add,
@@ -131,10 +135,10 @@ namespace Sitrep.Core.Tests.StoreAndForward
         public void AReplyIsNotSentHomeOnAPathTheCraftDoesNotHave()
         {
             var rig = new Rig();
+            rig.AsItRuns = () => rig.Links.Path = null;
             rig.Network.SendCommand(Lane, "c", null, "system", null, 0.0, null);
             rig.Tick(10.5);
             Assert.Single(rig.Ran);
-            rig.Links.Path = null;
 
             rig.Tick(30.0);
 
