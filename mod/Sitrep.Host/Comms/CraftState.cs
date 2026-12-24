@@ -275,8 +275,9 @@ namespace Sitrep.Host.Comms
         /// A craft that is gone keeps the entry it last had.
         ///
         /// <para>A state that has an entry saying nothing of the craft's camera
-        /// parts keeps the parts it was listed with before: see
-        /// <see cref="CraftCameraParts"/>.</para>
+        /// parts, or of the kerbals outside it, keeps what it was listed with
+        /// before: see <see cref="CraftCameraParts"/> and
+        /// <see cref="CraftOutside"/>.</para>
         /// </summary>
         public CraftState ListedAsBefore(CraftState? before)
         {
@@ -288,7 +289,8 @@ namespace Sitrep.Host.Comms
             {
                 return Exists ? Listed(before.Roster).AsCentre(Centre) : Gone(Id, CapturedUt, End ?? CraftEnd.Absorbed, before.Roster, EndCrew);
             }
-            var kept = CraftCameraParts.KeptWhereUnsaid(Roster, before.Roster);
+            var kept = RosterFacts.KeptWhereUnsaid(Roster, before.Roster, CraftCameraParts.Fact);
+            kept = RosterFacts.KeptWhereUnsaid(kept, before.Roster, CraftOutside.Fact);
             if (ReferenceEquals(kept, Roster))
             {
                 return this;

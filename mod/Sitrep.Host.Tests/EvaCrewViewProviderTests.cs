@@ -235,7 +235,7 @@ namespace Sitrep.Host.Tests
         {
             var snapshot = SnapshotWithUnloaded(new object?[] { Kerbal("loaded-1") }, Unloaded("away-1"));
 
-            var wire = Assert.IsType<Dictionary<string, object?>>(VesselViewProvider.BuildEvaCrewWire(snapshot));
+            var wire = VesselViewProvider.ToWire(VesselViewProvider.BuildEvaCrew(snapshot)!);
             var kerbals = Assert.IsAssignableFrom<IList<object?>>(wire["kerbals"]);
 
             Assert.Equal(true, Assert.IsType<Dictionary<string, object?>>(kerbals[0])["loaded"]);

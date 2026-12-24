@@ -497,6 +497,18 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Whether that scene is an editor, whose vessel list stays unread for as long as it is open.</summary>
         public bool InEditor { get; set; }
 
+        /// <summary>The kerbals outside a craft that are loaded, as the game's capture lists them, or null where the capture has no such list.</summary>
+        public IReadOnlyList<object?>? Outside { get; set; }
+
+        /// <summary>The kerbals outside a craft that are not loaded.</summary>
+        public IReadOnlyList<object?> OutsideOnRails { get; set; } = new List<object?>();
+
+        /// <summary>A kerbal outside <paramref name="parent"/> as the game's capture lists it.</summary>
+        public static object? Kerbal(string id, string? parent, bool near = true) => new Dictionary<string, object?>
+        {
+            ["kerbalVesselId"] = id, ["parentVesselId"] = parent, ["name"] = id, [VesselViewProvider.EvaNearParentKey] = near,
+        };
+
         public List<object?> RosterSnapshot()
         {
             var roster = new List<object?>();
@@ -1451,6 +1463,11 @@ namespace Sitrep.Host.IntegrationTests
             if (!Game.OutOfFlight)
             {
                 values["vessels"] = Game.RosterSnapshot();
+            }
+            if (Game.Outside != null)
+            {
+                values["evaCrew"] = new List<object?>(Game.Outside);
+                values[VesselViewProvider.EvaUnloadedKey] = new List<object?>(Game.OutsideOnRails);
             }
             if (waited)
             {

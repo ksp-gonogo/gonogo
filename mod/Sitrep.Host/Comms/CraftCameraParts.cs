@@ -124,28 +124,5 @@ namespace Sitrep.Host.Comms
             }
             return others.Count == parts.Count;
         }
-
-        /// <summary>
-        /// The entry <paramref name="now"/>, naming the parts
-        /// <paramref name="before"/> named where it says nothing of them
-        /// itself. The same instance where there is nothing to keep.
-        /// </summary>
-        public static IReadOnlyDictionary<string, object?> KeptWhereUnsaid(
-            IReadOnlyDictionary<string, object?> now, IReadOnlyDictionary<string, object?> before)
-        {
-            if ((now.TryGetValue(Fact, out var said) && said != null)
-                || !before.TryGetValue(Fact, out var kept)
-                || kept == null)
-            {
-                return now;
-            }
-            var entry = new Dictionary<string, object?>(now.Count + 1, StringComparer.Ordinal);
-            foreach (var fact in now)
-            {
-                entry[fact.Key] = fact.Value;
-            }
-            entry[Fact] = kept;
-            return entry;
-        }
     }
 }

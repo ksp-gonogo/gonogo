@@ -2983,11 +2983,7 @@ namespace Gonogo.KSP
                 ["name"] = GameWords.VesselName(vessel),
                 ["situation"] = vessel.situation.ToString(),
             };
-
-            if (ActiveVesselScope.Book.TryParentOf(vessel.id, out var parentId))
-            {
-                entry["parentVesselId"] = parentId.ToString();
-            }
+            AddEvaParent(entry, vessel);
 
             /* A tank with no capacity is one the game has not given this kerbal, so neither figure is
                reported: an amount of zero in a tank of zero would read as a kerbal who has run dry. */
@@ -3044,11 +3040,41 @@ namespace Gonogo.KSP
                 ["kerbalVesselId"] = vessel.id.ToString(),
                 ["name"] = GameWords.VesselName(vessel),
             };
-            if (ActiveVesselScope.Book.TryParentOf(vessel.id, out var parentId))
-            {
-                entry["parentVesselId"] = parentId.ToString();
-            }
+            AddEvaParent(entry, vessel);
             return entry;
+        }
+
+        /// <summary>
+        /// Which craft a kerbal left, and whether the kerbal is within physics range of it. For a
+        /// loaded kerbal that is the craft being loaded too. For one on rails it is the distance at
+        /// which the game would load the two together, so the answer does not change when the
+        /// player only looks at another craft. Neither is set where it cannot be told.
+        /// </summary>
+        private static void AddEvaParent(Dictionary<string, object?> entry, Vessel vessel)
+        {
+            if (!ActiveVesselScope.Book.TryParentOf(vessel.id, out var parentId))
+            {
+                return;
+            }
+            entry["parentVesselId"] = parentId.ToString();
+            var parent = FlightGlobals.FindVessel(parentId);
+            if (parent == null)
+            {
+                return;
+            }
+            TrySet(entry, VesselViewProvider.EvaNearParentKey, () =>
+            {
+                if (vessel.loaded)
+                {
+                    return parent.loaded;
+                }
+                if (vessel.mainBody == null || parent.mainBody != vessel.mainBody)
+                {
+                    return false;
+                }
+                double range = parent.vesselRanges.GetSituationRanges(vessel.situation).load;
+                return (vessel.GetWorldPos3D() - parent.GetWorldPos3D()).sqrMagnitude <= range * range;
+            });
         }
 
         /// <summary>

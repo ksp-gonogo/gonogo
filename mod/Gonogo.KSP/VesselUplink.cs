@@ -172,22 +172,6 @@ namespace Gonogo.KSP
                 // array, never a null mapper result.
                 Channel(VesselViewProvider.TargetTopic, SampleKind.Continuous, absenceIsData: true),
                 Channel(VesselViewProvider.CrewTopic, SampleKind.Discrete, absenceIsData: true),
-                // Nobody outside is a real answer, not a gap: the channel
-                // publishes an empty roster rather than going quiet. Held at
-                // the home command so no craft's link gates it: each kerbal's
-                // own state is on its own eva.kerbal.<id>.state Topic, recorded
-                // on the reported craft's node.
-                new ChannelDeclaration
-                {
-                    Kind = SampleKind.Discrete,
-                    Requires = Requirement.None,
-                    Topic = VesselViewProvider.EvaCrewTopic,
-                    Delivery = Delivery.LossyLatest,
-                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
-                    Delay = DelayRole.Delayed,
-                    HeldAtHome = true,
-                    AbsenceIsData = true,
-                },
                 // No flag planted is a real answer, not a gap.
                 Channel(SurfaceSitesViewProvider.Topic, SampleKind.Discrete, absenceIsData: true),
                 // Nothing aboard carrying cargo is a real answer, not a gap.
@@ -393,7 +377,6 @@ namespace Gonogo.KSP
             host.AddChannelSource(VesselViewProvider.ManeuverTopic, VesselViewProvider.BuildManeuverWire);
             host.AddChannelSource(VesselViewProvider.TargetTopic, VesselViewProvider.BuildTargetWire);
             host.AddChannelSource(VesselViewProvider.CrewTopic, VesselViewProvider.BuildCrewWire);
-            host.AddChannelSource(VesselViewProvider.EvaCrewTopic, VesselViewProvider.BuildEvaCrewWire);
             host.AddChannelSource(SurfaceSitesViewProvider.Topic, SurfaceSitesViewProvider.BuildWire);
             host.AddChannelSource(VesselViewProvider.InventoryTopic, VesselViewProvider.BuildInventoryWire);
             host.AddChannelSource(VesselViewProvider.StructureTopic, VesselViewProvider.BuildStructureWire);

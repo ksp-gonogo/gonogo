@@ -70,7 +70,6 @@ export const GENERATED_HELD_AT_HOME_TOPICS = [
   "editor.launch",
   "editor.parts",
   "editor.physics",
-  "eva.crew",
   "missions.active",
   "science.archive",
   "spaceCenter.astronautComplex",
@@ -109,5 +108,6 @@ export const GENERATED_ADDRESSED_TOPICS = [
   "comms.path",
   "comms.route",
   "comms.signal",
+  "eva.crew",
   "trackingStation.catalog",
 ] as const;

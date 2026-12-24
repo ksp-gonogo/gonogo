@@ -70,6 +70,21 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
+        public void both_lists_say_whether_the_kerbal_is_near_the_craft_they_left()
+        {
+            var source = CurrencyDelaySourceText.ReadRelative("KspHost.cs");
+            foreach (var method in new[]
+            {
+                "private static Dictionary<string, object?>? BuildEvaKerbalEntry(Vessel vessel)",
+                "BuildEvaUnloadedEntry(Vessel vessel)",
+            })
+            {
+                Assert.Contains("AddEvaParent(entry, vessel);", CurrencyDelaySourceText.MethodBody(source, method), StringComparison.Ordinal);
+            }
+            Assert.Contains("VesselViewProvider.EvaNearParentKey", source, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void a_dead_kerbal_is_not_listed_as_outside()
         {
             var source = CurrencyDelaySourceText.ReadRelative("KspHost.cs");

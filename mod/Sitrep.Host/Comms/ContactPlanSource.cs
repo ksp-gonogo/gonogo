@@ -338,6 +338,15 @@ namespace Sitrep.Host.Comms
             "ContactPlanUplink catalogs", threshold: 120, windowSec: 1.0, unit: "catalogs");
 
         /// <summary>
+        /// Soft cap on lists of the kerbals outside published per second: one
+        /// per command centre when what it knows of them changes, when the game
+        /// loads or unloads one of them, and once for a session that has just
+        /// sat down.
+        /// </summary>
+        private static readonly PerfBudget OutsideFramesBudget = new PerfBudget(
+            "ContactPlanUplink kerbals outside", threshold: 120, windowSec: 1.0, unit: "lists");
+
+        /// <summary>
         /// Soft cap on camera part ids sent in catalogs per second of game time,
         /// each about a dozen bytes on the wire. A fleet of fifty craft with four
         /// cameras each is 200 ids a catalog, and a busy second sends a few
@@ -441,6 +450,9 @@ namespace Sitrep.Host.Comms
 
             /// <summary>The bare guids of the craft within physics range of the active one on this look.</summary>
             public ICollection<string> InRange { get; }
+
+            /// <summary>The kerbals outside a craft that the game does not have loaded on this look, by bare guid, or null where the capture does not say who is outside.</summary>
+            public IReadOnlyCollection<string>? KerbalsOnRails { get; set; }
 
             public bool RoutesDue { get; }
 
@@ -678,6 +690,18 @@ namespace Sitrep.Host.Comms
             {
                 Kind = SampleKind.Discrete,
                 Requires = Requirement.None,
+                Topic = VesselViewProvider.EvaCrewTopic,
+                Delivery = Delivery.LossyLatest,
+                // Addressed: each centre is sent the kerbals it has heard are outside, each from the craft they left.
+                Delay = DelayRole.Delayed,
+                Addressed = true,
+                Recordable = false,
+                Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+            },
+            new ChannelDeclaration
+            {
+                Kind = SampleKind.Discrete,
+                Requires = Requirement.None,
                 Topic = ContactsTopic,
                 Delivery = Delivery.LossyLatest,
                 // Addressed: each centre is sent its own plan and no other's.
@@ -752,6 +776,8 @@ namespace Sitrep.Host.Comms
             }
             _streams.DeclareAddressedTopic(CatalogTopic);
             _streams.OnAddressedSubscribed(CatalogTopic, centre => _vesselsAsked.Add(centre));
+            _streams.DeclareAddressedTopic(VesselViewProvider.EvaCrewTopic);
+            _streams.OnAddressedSubscribed(VesselViewProvider.EvaCrewTopic, centre => _outsideAsked.Add(centre));
             foreach (var topic in PathTopics)
             {
                 var asked = new HashSet<string>(StringComparer.Ordinal);
@@ -891,6 +917,7 @@ namespace Sitrep.Host.Comms
                 VesselsInGame = look.Vessels,
                 PersistentIds = look.PersistentIds,
                 LinksSettling = look.LinksSettling,
+                KerbalsOnRails = CraftOutside.OnRails(snapshot),
             };
         }
 
@@ -1264,6 +1291,7 @@ namespace Sitrep.Host.Comms
                 {
                     var screens = _audience.PlanningCentres();
                     PublishCatalogs(looked, screens);
+                    PublishOutside(looked, screens);
                     var centres = new HashSet<string>(looked.Centres, StringComparer.Ordinal);
                     centres.UnionWith(screens);
                     PublishRosters(looked, centres);
@@ -1319,6 +1347,7 @@ namespace Sitrep.Host.Comms
                 _rosterMemory.Clear();
                 _unreachableSent.Clear();
                 _vesselsNews.Clear();
+                _outsideSent.Clear();
                 _catalogDueAt.Clear();
                 _reportsSaid.Clear();
                 _reportsSent.Clear();
@@ -1425,6 +1454,8 @@ namespace Sitrep.Host.Comms
             PublishPaths(looked, planning);
             CourierSteps.Mark("catalogs");
             PublishCatalogs(looked, planning);
+            CourierSteps.Mark("outside");
+            PublishOutside(looked, planning);
             CourierSteps.Mark("rosters");
             PublishRosters(looked, listening);
             CourierSteps.Mark("targets");
@@ -1640,6 +1671,7 @@ namespace Sitrep.Host.Comms
                 NoteGround(looked);
             }
             PublishCatalogs(looked, planning);
+            PublishOutside(looked, planning);
             PublishRosters(looked, listening);
         }
 
@@ -1884,7 +1916,7 @@ namespace Sitrep.Host.Comms
                 return null;
             }
             var cameras = CraftCameraParts.Providers(kernel);
-            var roster = new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.Ordinal);
+            var roster = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
             foreach (var entry in entries)
             {
                 if (entry is Dictionary<string, object?> listed && listed.TryGetValue("vesselId", out var id) && id is string vesselId)
@@ -1896,7 +1928,13 @@ namespace Sitrep.Host.Comms
                     roster[CraftStateRecorder.VesselPrefix + vesselId] = listed;
                 }
             }
-            return roster;
+            CraftOutside.List(snapshot, roster);
+            var read = new Dictionary<string, IReadOnlyDictionary<string, object?>>(roster.Count, StringComparer.Ordinal);
+            foreach (var craft in roster)
+            {
+                read[craft.Key] = craft.Value;
+            }
+            return read;
         }
 
         /// <summary>The next instant a silent craft in each centre's catalog becomes overdue there, by centre. Courier thread only.</summary>
@@ -1945,7 +1983,11 @@ namespace Sitrep.Host.Comms
                     var entry = new Dictionary<string, object?>(state.Roster.Count);
                     foreach (var fact in state.Roster)
                     {
-                        entry[fact.Key] = fact.Value;
+                        // Who is outside goes out on its own topic, from what the craft itself said.
+                        if (fact.Key != CraftOutside.Fact)
+                        {
+                            entry[fact.Key] = fact.Value;
+                        }
                     }
                     /*
                      * The link is the craft's own report as it has reached this
@@ -2012,6 +2054,62 @@ namespace Sitrep.Host.Comms
             }
             CatalogFramesBudget.Record(sent, looked.Ut);
             CatalogCameraPartsBudget.Record(cameraParts, looked.Ut);
+        }
+
+        /// <summary>The centres whose sessions have just asked who is outside. Courier thread only.</summary>
+        private readonly HashSet<string> _outsideAsked = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// What each centre was last sent of the kerbals outside, and what it
+        /// was made from: the centre's news count and what the game had loaded.
+        /// Courier thread only.
+        /// </summary>
+        private readonly Dictionary<string, (long News, string Loaded, string Said)> _outsideSent =
+            new Dictionary<string, (long News, string Loaded, string Said)>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Sends each planning centre the kerbals it has heard are outside a
+        /// craft: when that changes, and at once where a session has just sat
+        /// down. A centre that has heard no craft say who is outside is sent
+        /// nothing, since that is not a list of nobody, and its ask is kept.
+        /// </summary>
+        private void PublishOutside(Looked looked, IReadOnlyCollection<string> planning)
+        {
+            const string topic = VesselViewProvider.EvaCrewTopic;
+            if (!_host!.IsAnyTopicSubscribed(topic))
+            {
+                _outsideAsked.Clear();
+                _outsideSent.Clear();
+                return;
+            }
+            var loaded = CraftOutside.LoadedNow(looked.ActiveCraft, looked.InRange, looked.KerbalsOnRails);
+            var sent = 0;
+            foreach (var centre in planning)
+            {
+                var asked = _outsideAsked.Contains(centre) || _keyframes.Due(topic, centre, looked.Ut, SignalKeyframeIntervalUt);
+                var news = _hearing!.NewsAt(centre);
+                var before = _outsideSent.TryGetValue(centre, out var last);
+                if (!asked && before && last.News == news && last.Loaded == loaded.Key)
+                {
+                    continue;
+                }
+                var known = CraftOutside.KnownFrom(_hearing.SaidAt(centre), id => _hearing.EndAt(centre, id) != null, loaded);
+                if (known == null)
+                {
+                    continue;
+                }
+                var said = CraftOutside.Key(known);
+                _outsideSent[centre] = (news, loaded.Key, said);
+                if (!asked && before && last.Said == said)
+                {
+                    continue;
+                }
+                _streams!.PublishAddressedTo(topic, VesselViewProvider.ToWire(known), looked.Ut, ToItself(centre));
+                _keyframes.Said(topic, centre, looked.Ut);
+                _outsideAsked.Remove(centre);
+                sent++;
+            }
+            OutsideFramesBudget.Record(sent, looked.Ut);
         }
 
         /// <summary>What a centre with <paramref name="contact"/> knows of a craft's crew of <paramref name="crewCount"/>, and of a destroyed one's crew by how it learned of the end: see <see cref="CatalogEntry.Crew"/>.</summary>

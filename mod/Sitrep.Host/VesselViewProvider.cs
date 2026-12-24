@@ -141,8 +141,9 @@ namespace Sitrep.Host
 
         /// <summary>
         /// The <c>eva.crew</c> channel: which kerbals are currently outside a craft.
-        /// Held at the home command, so no craft's link gates it; each kerbal's suit
-        /// state is on its own <see cref="EvaKerbalPrefix"/> Topic.
+        /// Each command centre is sent the kerbals it has heard are outside, each from the
+        /// craft they left and at that craft's delay (<see cref="Comms.CraftOutside"/>);
+        /// each kerbal's suit state is on its own <see cref="EvaKerbalPrefix"/> Topic.
         ///
         /// <para>Read from the snapshot root rather than the vessel group, and
         /// that is the whole reason it is not part of <c>vessel.crew</c>: while
@@ -161,6 +162,12 @@ namespace Sitrep.Host
         /// id, name and parent, with no suit state.
         /// </summary>
         public const string EvaUnloadedKey = "evaCrewUnloaded";
+
+        /// <summary>
+        /// Whether a kerbal in either list is within physics range of the craft it left, which holds
+        /// whichever craft the game has in focus. True for a kerbal whose craft is not known.
+        /// </summary>
+        public const string EvaNearParentKey = "nearParent";
 
         /// <summary>The segment after a kerbal's vessel id in its own Topic.</summary>
         public const string EvaKerbalField = "state";
@@ -1442,8 +1449,8 @@ namespace Sitrep.Host
         }
 
         /// <summary>
-        /// Every kerbal currently outside a craft, from the snapshot's root
-        /// <c>evaCrew</c> list.
+        /// Every kerbal currently outside a craft as the game has it now, from the
+        /// snapshot's root <c>evaCrew</c> list, which no command centre is sent as it is.
         ///
         /// <para>An empty list is a real answer and is published as one: nobody
         /// is outside. Null is returned only when the capture produced no list
@@ -1517,6 +1524,35 @@ namespace Sitrep.Host
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// What the capture says of whether each kerbal outside is within physics range of the
+        /// craft it left, by the kerbal's vessel id: see <see cref="EvaNearParentKey"/>. A kerbal
+        /// the capture does not say it of has no entry.
+        /// </summary>
+        public static Dictionary<string, bool> EvaNearParent(KspSnapshot? snapshot)
+        {
+            var near = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var key in new[] { "evaCrew", EvaUnloadedKey })
+            {
+                if (snapshot?.Values == null
+                    || !snapshot.Values.TryGetValue(key, out var rawList)
+                    || rawList is not IEnumerable<object?> entries)
+                {
+                    continue;
+                }
+                foreach (var rawEntry in entries)
+                {
+                    if (rawEntry is IDictionary<string, object?> raw
+                        && GetString(raw, "kerbalVesselId") is { Length: > 0 } id
+                        && GetBool(raw, EvaNearParentKey) is { } said)
+                    {
+                        near[id] = said;
+                    }
+                }
+            }
+            return near;
         }
 
         /// <summary>
@@ -1965,9 +2001,6 @@ namespace Sitrep.Host
         public static object? BuildCrewWire(KspSnapshot? snapshot) =>
             BuildCrew(snapshot) is { } crew ? ToWire(crew) : null;
 
-        public static object? BuildEvaCrewWire(KspSnapshot? snapshot) =>
-            BuildEvaCrew(snapshot) is { } eva ? ToWire(eva) : null;
-
         public static object? BuildStructureWire(KspSnapshot? snapshot) =>
             BuildStructure(snapshot) is { } structure ? ToWire(structure) : null;
 
@@ -2374,7 +2407,8 @@ namespace Sitrep.Host
             ["meta"] = ToWire(crew.Meta),
         };
 
-        private static Dictionary<string, object?> ToWire(EvaCrew eva) => new Dictionary<string, object?>
+        /// <summary>The <c>eva.crew</c> payload of a list of kerbals outside.</summary>
+        public static Dictionary<string, object?> ToWire(EvaCrew eva) => new Dictionary<string, object?>
         {
             ["count"] = eva.Count,
             ["kerbals"] = eva.Kerbals.Select(ToWire).ToList<object?>(),

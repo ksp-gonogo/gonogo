@@ -214,7 +214,8 @@ public class EvaCrewMember
     public string? Name { get; set; }
 
     /// <summary>Whether the game has this kerbal loaded, which is true within physics range of
-    /// the vessel in focus. A kerbal that is not loaded is orbiting or standing elsewhere and has
+    /// the vessel in focus. It follows the vessel in focus at once, for a kerbal the command centre
+    /// already knows is outside. A kerbal that is not loaded is orbiting or standing elsewhere and has
     /// no suit state of its own to read.</summary>
     [SitrepUnit(Units.Flag)]
     public bool Loaded { get; set; }
@@ -224,11 +225,14 @@ public class EvaCrewMember
 /// The roster of kerbals currently outside a craft, loaded or not, so a client can find each one's own
 /// <c>eva.kerbal.&lt;vessel id&gt;.state</c> Topic. The suit state is on those Topics, not here.
 ///
-/// <para>The roster is a fact the home command holds, so it is not held by the link of the
-/// craft a kerbal left or of any kerbal.</para>
+/// <para>Each command centre is sent the kerbals it has heard are outside. A kerbal appears when
+/// the news of the spacewalk arrives from the craft the kerbal left, one signal delay after it
+/// began, and goes when the news that it is over arrives. With crew outside several craft, each
+/// is as old as the delay to their own craft. A kerbal whose craft is not known is heard over the
+/// kerbal's own link.</para>
 ///
-/// <para>An empty list is a real reading: nobody is outside. The Topic has no
-/// reading only until its first sample arrives.</para>
+/// <para>An empty list is a real reading: no craft this centre has heard from has anyone outside.
+/// The Topic has no reading until the centre has heard from a craft.</para>
 /// </summary>
 /// <category>Crew</category>
 [SitrepContract]
