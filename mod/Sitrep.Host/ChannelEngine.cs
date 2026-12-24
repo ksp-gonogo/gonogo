@@ -1083,6 +1083,27 @@ namespace Sitrep.Host
 
         private DepartedCraft? _departedCraft;
 
+        /// <summary>The craft the game destroyed while it was flown, until the player leaves it or flies one.</summary>
+        private string? _destroyedUnderThePlayer;
+
+        /// <summary>
+        /// <paramref name="measured"/> for the centres a craft has a radio route
+        /// to, and never for the rest: a craft that is destroyed is heard to have
+        /// ended only where it could be heard. Read before the tick's own routes
+        /// are worked out, so these are the routes it had when it ended. Courier
+        /// thread only.
+        /// </summary>
+        private DelayStamp WhereItsEndIsHeard(DelayStamp measured)
+        {
+            double Seconds(string vantage) => CanHear(vantage, NodeId) ? measured.For(vantage) : double.PositiveInfinity;
+            var rows = new Dictionary<string, double> { [MetaVantage] = Seconds(MetaVantage) };
+            foreach (var centre in _activeCentreIds)
+            {
+                rows[centre] = Seconds(centre);
+            }
+            return new DelayStamp(SubjectConnected(NodeId) ? measured.BaseSeconds : double.PositiveInfinity, rows);
+        }
+
         // Per-subject last-connected delay, keyed by NodeForTopic: what
         // RefreshLedgerDelays holds a dark subject's node default at.
         private readonly Dictionary<string, double> _subjectLastConnectedDelay =
@@ -12352,22 +12373,35 @@ namespace Sitrep.Host
                 && _worldWait != WorldWait.Loading
                 && !VesselViewProvider.IsVesselPresentButUnidentified(tick.Snapshot);
             _laneCraftThisTick = activeVesselId;
-            NoteDestroyedCraft(activeVesselId, VesselViewProvider.TryGetDestroyedActiveVesselId(tick.Snapshot));
+            var destroyedId = VesselViewProvider.TryGetDestroyedActiveVesselId(tick.Snapshot);
+            NoteDestroyedCraft(activeVesselId, destroyedId);
             if (activeVesselId != null || _lastMeasuredStamp == null)
             {
                 _departedCraft = null;
             }
             NoteLaneViewCraft(tick.Snapshot, activeVesselId, noActiveVessel);
-            if (noActiveVessel && _lastActiveVesselId != null && _craftLeftFor != _lastActiveVesselId)
+            // Leaving a destroyed craft is the player's act, and clears the screens even of centres its end never reached.
+            var leftItsWreck = noActiveVessel && _destroyedUnderThePlayer != null && destroyedId == null;
+            if (noActiveVessel && _lastActiveVesselId != null && (_craftLeftFor != _lastActiveVesselId || leftItsWreck))
             {
                 _craftLeftFor = _lastActiveVesselId;
                 _activeVesselLeft = true;
                 // No delay to a craft that is gone will ever be measured.
                 DiscardUntimed(NodeId);
-                _departedCraft = _lastMeasuredStamp != null && !_recoveryWithdrawalPending
-                    ? new DepartedCraft(_lastActiveVesselId, InstantBefore(tick.Ut), _lastMeasuredStamp)
+                var measured = _lastMeasuredStamp;
+                if (destroyedId == _lastActiveVesselId)
+                {
+                    _destroyedUnderThePlayer = destroyedId;
+                    measured = WhereItsEndIsHeard(measured ?? new DelayStamp(0.0));
+                }
+                _departedCraft = measured != null && !_recoveryWithdrawalPending
+                    ? new DepartedCraft(_lastActiveVesselId, InstantBefore(tick.Ut), measured)
                     : null;
                 ModeBoard.SetActiveCraft(null);
+            }
+            if (leftItsWreck || activeVesselId != null)
+            {
+                _destroyedUnderThePlayer = null;
             }
             if (activeVesselId != null)
             {

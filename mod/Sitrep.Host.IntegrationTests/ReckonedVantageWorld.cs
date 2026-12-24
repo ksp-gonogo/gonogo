@@ -499,6 +499,9 @@ namespace Sitrep.Host.IntegrationTests
             return new Dictionary<string, object?> { ["entries"] = entries };
         }
 
+        /// <summary>Whether the player has left the flight for the space center: no craft is flown and none is named as destroyed.</summary>
+        public bool LeftFlight { get; set; }
+
         /// <summary>Whether the game has destroyed the active craft and still holds it as the active vessel: it is gone from the list and the snapshot names it as destroyed.</summary>
         public bool ActiveDestroyed { get; set; }
 
@@ -1484,6 +1487,11 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     values["activeVessel"] = new Dictionary<string, object?> { ["vesselId"] = Game.ActiveNow, ["name"] = Game.ActiveNow };
                 }
+                return;
+            }
+            if (Game.LeftFlight)
+            {
+                values["scene"] = "SPACECENTER";
                 return;
             }
             if (Game.ActiveDestroyed && Game.ActiveNow == ScriptedContactGame.ActiveGuid)
