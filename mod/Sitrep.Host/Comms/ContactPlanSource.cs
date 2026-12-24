@@ -489,6 +489,9 @@ namespace Sitrep.Host.Comms
         /// <summary>The active craft as of the last look taken for one, by bare guid.</summary>
         private string? _lookedCraft;
 
+        /// <summary>Whether that look was taken when the game named the craft and nothing of it could be read, so the first look that can read it is still owed.</summary>
+        private bool _lookedByNameAlone;
+
         // Courier-thread state from here down.
         private CentreHearing? _hearing;
         private readonly Dictionary<string, ContactPlan> _plans = new Dictionary<string, ContactPlan>(StringComparer.Ordinal);
@@ -808,8 +811,10 @@ namespace Sitrep.Host.Comms
             }
             var wall = _wallSeconds();
             var active = VesselViewProvider.TryGetLinkedVesselId(snapshot);
+            // While a scene loads the game names its craft before anything of the craft can be read.
+            var named = active ?? SystemViewProvider.TryGetNamedActiveVesselId(snapshot);
             // The word that another craft is active goes out this tick, and its delay and path have to be there with it.
-            var switched = !string.IsNullOrEmpty(active) && active != _lookedCraft;
+            var switched = !string.IsNullOrEmpty(named) && (named != _lookedCraft || (_lookedByNameAlone && active != null));
             if (!switched && wall - _lookedAt < LookIntervalSeconds)
             {
                 return null;
@@ -817,7 +822,8 @@ namespace Sitrep.Host.Comms
             if (switched)
             {
                 // Noted whatever the look finds, so a scene that is still loading is not looked at every frame.
-                _lookedCraft = active;
+                _lookedCraft = named;
+                _lookedByNameAlone = active == null;
                 _routedAt = float.NegativeInfinity;
             }
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -882,7 +888,7 @@ namespace Sitrep.Host.Comms
                 {
                     VesselsUnread = true,
                     ListStaysUnread = look.ListStaysUnread,
-                    CraftOfUnreadScene = string.IsNullOrEmpty(active) ? null : CraftStateRecorder.VesselPrefix + active,
+                    CraftOfUnreadScene = string.IsNullOrEmpty(named) ? null : CraftStateRecorder.VesselPrefix + named,
                     PathStrength = CommsElection.PathStrength(_host.Kernel),
                 };
             }

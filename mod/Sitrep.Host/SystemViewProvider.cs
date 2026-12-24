@@ -762,6 +762,13 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// The id <see cref="BuildActiveVessel"/> names, or null where it names none. The game names the
+        /// craft of a flight scene while the scene is still loading, before any reading of the craft exists.
+        /// </summary>
+        public static string? TryGetNamedActiveVesselId(KspSnapshot? snapshot) =>
+            BuildActiveVessel(snapshot) is IDictionary<string, object?> named ? GetString(named, "vesselId") : null;
+
+        /// <summary>
         /// Maps <paramref name="snapshot"/>'s raw <c>"switchable"</c> group (a
         /// list of <c>{ vesselId, name, vesselType }</c>, from
         /// <c>Gonogo.KSP.KspHost.BuildSwitchableVessels</c>) to the

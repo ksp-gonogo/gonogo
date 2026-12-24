@@ -151,6 +151,34 @@ namespace Sitrep.Host.IntegrationTests
             Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("\"hops\":[]"));
         }
 
+        /// <summary>The strength over the route already known is sent while the scene is loading too, so CommNet Signal has no dash to show until the craft can be read.</summary>
+        [Fact]
+        public async Task ASwitchSeenBeforeTheSceneCanBeReadSendsTheStrengthAlreadyKnown()
+        {
+            const string relay = ScriptedContactGame.RelayGuid;
+            const string lander = ScriptedContactGame.ActiveGuid;
+            var game = new ScriptedContactGame { ActiveNow = lander, LinkStrengths = (_, _) => 0.8 };
+            game.CraftSeconds[lander] = From(Delay);
+            game.CraftSeconds[relay] = From(Delay);
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.SignalTopic);
+            await using var screen = client;
+            Fly(world, 700.0, SwitchUt - 1.0);
+
+            game.LinksSettling = true;
+            game.ListNotStanding = true;
+            game.ActiveNow = relay;
+            Fly(world, SwitchUt, SwitchUt + 2.0);
+
+            var signals = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+                .Where(frame => frame.Topic == ContactPlanSource.SignalTopic && frame.Meta.ValidAt >= SwitchUt)
+                .Select(frame => (frame.Meta.ValidAt, Payload: JsonSerializer.Serialize(frame.Payload)))
+                .ToList();
+            Assert.NotEmpty(signals);
+            Assert.Equal(SwitchUt, signals[0].ValidAt);
+            Assert.Contains("\"strength\":0.8", signals[0].Payload);
+        }
+
         /// <summary>A craft no centre has a route of has nothing known to send while the scene is loading.</summary>
         [Fact]
         public async Task ACraftNeverHeardIsSentNoRouteWhileTheSceneLoads()

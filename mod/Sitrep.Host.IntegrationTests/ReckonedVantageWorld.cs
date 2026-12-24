@@ -1465,6 +1465,31 @@ namespace Sitrep.Host.IntegrationTests
             return world;
         }
 
+        /// <summary>
+        /// The active craft as the game's snapshot holds it. While the vessel list cannot be read
+        /// the game names the craft of a flight scene, and nothing is read of the craft itself.
+        /// </summary>
+        private void AddTheActiveCraft(Dictionary<string, object?> values)
+        {
+            if (Game.ListNotStanding)
+            {
+                if (!Game.InEditor)
+                {
+                    values["activeVessel"] = new Dictionary<string, object?> { ["vesselId"] = Game.ActiveNow, ["name"] = Game.ActiveNow };
+                }
+                return;
+            }
+            if (Game.ActiveDestroyed && Game.ActiveNow == ScriptedContactGame.ActiveGuid)
+            {
+                values[VesselViewProvider.DestroyedActiveVesselKey] = Game.ActiveNow;
+                return;
+            }
+            values["vessel"] = new Dictionary<string, object?>
+            {
+                ["identity"] = new Dictionary<string, object?> { ["id"] = Game.ActiveNow },
+            };
+        }
+
         /// <param name="waited">False hands the tick over as the game does, without waiting for it, and then waits until the Courier has finished every tick it holds.</param>
         public void Tick(double ut, bool waited = true)
         {
@@ -1473,18 +1498,8 @@ namespace Sitrep.Host.IntegrationTests
                 ["targetAvailable"] = Game.TargetsSnapshot(),
                 ["activeValue"] = Game.ActiveValue,
             };
-            if (Game.ActiveDestroyed && Game.ActiveNow == ScriptedContactGame.ActiveGuid)
-            {
-                values[VesselViewProvider.DestroyedActiveVesselKey] = Game.ActiveNow;
-            }
-            else
-            {
-                values["vessel"] = new Dictionary<string, object?>
-                {
-                    ["identity"] = new Dictionary<string, object?> { ["id"] = Game.ActiveNow },
-                };
-            }
-            if (!Game.OutOfFlight)
+            AddTheActiveCraft(values);
+            if (!Game.OutOfFlight && !Game.ListNotStanding)
             {
                 values["vessels"] = Game.RosterSnapshot();
             }
