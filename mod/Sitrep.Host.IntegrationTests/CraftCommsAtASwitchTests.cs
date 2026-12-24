@@ -24,9 +24,10 @@ namespace Sitrep.Host.IntegrationTests
         private const double Delay = 100.0;
         private const double SwitchUt = 1101.0;
 
-        private sealed record Frame(JsonElement? Payload, double ValidAt)
+        private sealed record Frame(JsonElement? Payload, double ValidAt, double DeliveredAt)
         {
             public double Strength => Payload!.Value.GetProperty("signalStrength").GetDouble();
+            public ControlState Control => (ControlState)Payload!.Value.GetProperty("controlState").GetInt32();
             public string Source => Payload!.Value.GetProperty("meta").GetProperty("source").GetString()!;
         }
 
@@ -101,7 +102,8 @@ namespace Sitrep.Host.IntegrationTests
             .Where(frame => frame.Topic == VesselViewProvider.CommsTopic)
             .Select(frame => new Frame(
                 frame.Payload == null ? null : JsonDocument.Parse(JsonSerializer.Serialize(frame.Payload)).RootElement.Clone(),
-                frame.Meta.ValidAt))
+                frame.Meta.ValidAt,
+                frame.Meta.DeliveredAt))
             .ToList();
 
         [Fact]
@@ -113,6 +115,18 @@ namespace Sitrep.Host.IntegrationTests
             Assert.All(frames, f => Assert.NotNull(f.Payload));
             Assert.All(frames, f => Assert.Contains(VesselB, f.Source));
             Assert.All(frames, f => Assert.Equal(0.55, f.Strength, 6));
+        }
+
+        [Fact]
+        public async Task TheControlOfTheNewCraftIsThereAtTheSwitch()
+        {
+            var frames = await SwitchToB(0.55, second => second < 3 ? null : 0.0);
+
+            var first = frames.First();
+            Assert.Contains(VesselB, first.Source);
+            Assert.Equal(SwitchUt, first.DeliveredAt);
+            Assert.InRange(first.ValidAt, 1000.0, SwitchUt - Delay);
+            Assert.Equal(ControlState.Full, first.Control);
         }
 
         [Fact]

@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using CommNet;
 using Contracts;
 using Expansions;
 using Expansions.Serenity;
 using Expansions.Serenity.DeployedScience.Runtime;
+using Experience.Effects;
 using DeployedScienceRegistry = Expansions.Serenity.DeployedScience.Runtime.DeployedScience;
 using Gonogo.KSP.Career;
 using Gonogo.KSP.Gates;
@@ -2349,13 +2351,140 @@ namespace Gonogo.KSP
                 return null;
             }
 
+            var connected = connection.IsConnected;
+            var strength = connection.SignalStrength;
+            var control = connection.ControlState;
+            if (!vessel.loaded)
+            {
+                // The game solves the link of a craft on rails once and leaves it. A comms mod's own connection keeps its up to date, so that one is taken at its word.
+                if (connection.GetType() == typeof(CommNetVessel) && connection.Comm?.Net is { } net)
+                {
+                    var path = new CommPath();
+                    connected = net.FindHome(connection.Comm, path) || net.FindClosestControlSource(connection.Comm, path);
+                    strength = connected ? path.signalStrength : 0.0;
+                }
+                control = SavedControlOf(vessel, connected) ?? control;
+            }
+
             return new Dictionary<string, object?>
             {
-                ["connected"] = connection.IsConnected,
-                ["signalStrength"] = connection.SignalStrength,
+                ["connected"] = connected,
+                ["signalStrength"] = strength,
                 ["signalQuantity"] = signalQuantity?.ToString(),
-                ["controlState"] = connection.ControlState.ToString(),
+                ["controlState"] = control.ToString(),
             };
+        }
+
+        /// <summary>
+        /// The control a craft on rails has by its saved parts, or null when they
+        /// cannot be read or one of them is a mod's own kind of control part, whose
+        /// rule only that mod knows.
+        /// </summary>
+        private static VesselControlState? SavedControlOf(Vessel vessel, bool connected)
+        {
+            var saved = vessel.protoVessel?.protoPartSnapshots;
+            if (saved == null)
+            {
+                return null;
+            }
+            var parts = new List<SavedControlPart>();
+            foreach (var pps in saved)
+            {
+                var prefab = pps?.partInfo?.partPrefab;
+                if (prefab == null)
+                {
+                    return null;
+                }
+                foreach (var (module, built) in ProtoVesselTopology.ModulesOf(pps!))
+                {
+                    if (built is not ICommNetControlSource)
+                    {
+                        continue;
+                    }
+                    if (built.GetType() == typeof(ModuleCommand))
+                    {
+                        parts.Add(SavedCommand((ModuleCommand)built, module.moduleValues, pps!, prefab, saved));
+                        continue;
+                    }
+                    if (built.GetType() != typeof(KerbalSeat))
+                    {
+                        return null;
+                    }
+                    parts.Add(SavedSeat(module.moduleValues, saved));
+                }
+            }
+            return SavedControl.Of(parts, connected, HighLogic.CurrentGame.Parameters.CustomParams<CommNetParams>().requireSignalForControl);
+        }
+
+        private static SavedControlPart SavedCommand(ModuleCommand built, ConfigNode values, ProtoPartSnapshot pps, Part prefab, List<ProtoPartSnapshot> craft)
+        {
+            var warping = TimeWarp.CurrentRate > 1f && TimeWarp.WarpMode == TimeWarp.Modes.HIGH;
+            var part = new SavedControlPart
+            {
+                Supplied = built.resHandler.inputResources.TrueForAll(input => Holds(craft, pps, input)),
+                Hibernating = SavedFlag(values, "hibernation", built.hibernation) || (warping && SavedFlag(values, "hibernateOnWarp", built.hibernateOnWarp)),
+                MinimumCrew = built.minimumCrew,
+                Seats = ProtoVesselTopology.SeatCapacity(pps, prefab),
+                RequiresPilot = built.requiresPilot,
+                RemoteControl = built.remoteControl,
+                RequiresTelemetry = built.requiresTelemetry,
+            };
+            foreach (var member in pps.protoModuleCrew ?? new List<ProtoCrewMember>())
+            {
+                if (!member.inactive && member.HasEffect<FullVesselControlSkill>())
+                {
+                    part.Pilots++;
+                }
+                if (member.type == ProtoCrewMember.KerbalType.Tourist)
+                {
+                    continue;
+                }
+                part.Crew++;
+                if (!member.inactive)
+                {
+                    part.ActiveCrew++;
+                }
+            }
+            return part;
+        }
+
+        private static SavedControlPart SavedSeat(ConfigNode values, List<ProtoPartSnapshot> craft)
+        {
+            var sitting = uint.TryParse(values.GetValue("occupantID"), out var id)
+                ? craft.Find(pps => pps != null && pps.flightID == id)?.protoModuleCrew
+                : null;
+            var occupant = sitting != null && sitting.Count > 0 ? sitting[0] : null;
+            var active = occupant != null && !occupant.inactive;
+            return new SavedControlPart
+            {
+                Seat = true,
+                OccupantActive = active,
+                Pilots = active && occupant!.HasEffect<FullVesselControlSkill>() ? 1 : 0,
+            };
+        }
+
+        private static bool SavedFlag(ConfigNode values, string name, bool built) =>
+            bool.TryParse(values.GetValue(name), out var saved) ? saved : built;
+
+        /// <summary>Whether the saved craft holds any of <paramref name="input"/> where <paramref name="user"/> can draw it.</summary>
+        private static bool Holds(List<ProtoPartSnapshot> craft, ProtoPartSnapshot user, ModuleResource input)
+        {
+            if (input.rate <= 0.0 || (CheatOptions.InfiniteElectricity && input.name == "ElectricCharge"))
+            {
+                return true;
+            }
+            foreach (var pps in craft)
+            {
+                if (pps == null || (input.flowMode == ResourceFlowMode.NO_FLOW && pps != user))
+                {
+                    continue;
+                }
+                if (pps.resources.Exists(res => res.resourceName == input.name && res.flowState && res.amount > 0.0))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
