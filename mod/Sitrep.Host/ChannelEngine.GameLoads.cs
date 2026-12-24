@@ -91,12 +91,24 @@ namespace Sitrep.Host
         }
 
         /// <summary>
-        /// Courier thread: whether the game's clock has gone back under a load mark,
-        /// the game is still loading and the reset is still to come. What it says meanwhile belongs to a
+        /// Courier thread: whether a load is marked, the game is still loading and
+        /// the reset is still to come. What it says meanwhile belongs to a
         /// timeline that has no epoch yet, so no state channel speaks: sent under the
-        /// current epoch it would name a moment the old timeline has already passed.
+        /// current epoch it would name a moment of the wrong timeline. The clock
+        /// stands still too, as <see cref="LoadAwaitsItsReset"/> says.
         /// </summary>
         private bool _timelineOwed;
+
+        /// <summary>
+        /// Courier thread: whether the game's clock may already read a loaded save's
+        /// instant that no reset has taken up. A load to a later instant passes
+        /// everything the old timeline still has on its way, so moving the engine's
+        /// clock there would deliver all of it at once, before the reset drops it.
+        /// </summary>
+        private bool LoadAwaitsItsReset() =>
+            Volatile.Read(ref _gameLoaded) != 0
+            || Volatile.Read(ref _gameRewound) != 0
+            || (_gameLoading && LoadMarkHeld());
 
         private void NoteTimelineOwed(bool owed)
         {

@@ -9452,7 +9452,7 @@ namespace Sitrep.Host
             Volatile.Write(ref _advanceQueued, 0);
             var ut = Volatile.Read(ref _advanceToUt);
             // While the clock owes callbacks it is not moved on: what a later instant makes due fires after the tick those belong to has finished.
-            if (!double.IsNaN(ut) && !_clockBehind)
+            if (!double.IsNaN(ut) && !_clockBehind && !LoadAwaitsItsReset())
             {
                 AdvanceClock(ut);
             }
@@ -12342,7 +12342,7 @@ namespace Sitrep.Host
             {
                 _lowestTickWhileMarked = double.PositiveInfinity;
             }
-            NoteTimelineOwed(loadMarkHeld && tick.GameLoading && tick.Ut < _clock.Now());
+            NoteTimelineOwed(loadMarkHeld && tick.GameLoading);
             AdvanceWorldWait(tick.GameLoading);
 
             var activeVesselId = VesselViewProvider.TryGetActiveVesselId(tick.Snapshot);
@@ -12736,7 +12736,10 @@ namespace Sitrep.Host
             // Before the clock moves: a command that lands during this advance is
             // run against the craft that is active now, not the one that was.
             NoteActiveCraft(tick.Snapshot);
-            AdvanceClock(tick.Ut, whole: tick.Done != null);
+            if (!_timelineOwed)
+            {
+                AdvanceClock(tick.Ut, whole: tick.Done != null);
+            }
             if (_clockBehind)
             {
                 Interlocked.Increment(ref _ticksOutstanding);
