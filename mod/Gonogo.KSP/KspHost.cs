@@ -853,6 +853,7 @@ namespace Gonogo.KSP
                 if (withParts)
                 {
                     TryBuildGroup(entry, "topology", () => ProtoVesselTopology.Build(vessel.protoVessel));
+                    entry[VesselPartsHold.FromSaveKey] = true;
                 }
                 PlaceOnRails(entry, vessel, ut);
             }

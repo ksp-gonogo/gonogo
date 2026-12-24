@@ -130,9 +130,10 @@ public class VesselPart
     /// has them, each with where it stands now and whether it is drawn: a
     /// deployed leg, an open bay door, a turned nozzle, a shroud switched off.
     /// A mesh not listed is drawn as the shape has it. <c>null</c> when every
-    /// mesh does. A part read from a saved craft or an unloaded craft stands as
-    /// built, so its only rows are the structures it shows or hides by what is
-    /// attached to it, such as a fairing's interstage truss.
+    /// mesh does. On <c>vessel.parts</c>, a part of an unloaded craft stands as it was
+    /// last read while the craft was loaded. Any other part read from a saved or
+    /// unloaded craft stands as built, so its only rows are the structures it shows
+    /// or hides by what is attached to it, such as a fairing's interstage truss.
     /// </summary>
     public List<PartShapePose>? ShapePoses { get; set; }
 
@@ -334,8 +335,9 @@ public class PartResourceFlow
 
     /// <summary>Signed units per second: positive is producing, negative is
     /// consuming. Zero for each propellant of an engine making no thrust, and
-    /// for that engine's alternator. <c>null</c> when no module with a
-    /// readable rate contributes.</summary>
+    /// for that engine's alternator. On <c>vessel.parts</c>, an unloaded
+    /// craft has the rate last read while it was loaded. <c>null</c> when no
+    /// module with a readable rate contributes, or none has been read.</summary>
     [SitrepUnit(Units.ResourceUnitsPerSecond)]
     public double? Flow { get; set; }
 

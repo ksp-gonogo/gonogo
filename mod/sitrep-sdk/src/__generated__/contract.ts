@@ -16527,10 +16527,11 @@ export interface VesselPart
 	* The meshes of this part that do not stand as its `PartShape` has them, each
 	* with where it stands now and whether it is drawn: a deployed leg, an open
 	* bay door, a turned nozzle, a shroud switched off. A mesh not listed is drawn
-	* as the shape has it. `null` when every mesh does. A part read from a saved
-	* craft or an unloaded craft stands as built, so its only rows are the
-	* structures it shows or hides by what is attached to it, such as a fairing's
-	* interstage truss.
+	* as the shape has it. `null` when every mesh does. On `vessel.parts`, a part
+	* of an unloaded craft stands as it was last read while the craft was loaded.
+	* Any other part read from a saved or unloaded craft stands as built, so its
+	* only rows are the structures it shows or hides by what is attached to it,
+	* such as a fairing's interstage truss.
 	*/
 	shapePoses?: PartShapePose[] | null;
 	/**
@@ -16700,7 +16701,9 @@ export interface PartResourceFlow
 	/**
 	* Signed units per second: positive is producing, negative is consuming. Zero
 	* for each propellant of an engine making no thrust, and for that engine's
-	* alternator. `null` when no module with a readable rate contributes.
+	* alternator. On `vessel.parts`, an unloaded craft has the rate last read
+	* while it was loaded. `null` when no module with a readable rate contributes,
+	* or none has been read.
 	*/
 	flow?: Value<"units/s"> | null;
 	/**

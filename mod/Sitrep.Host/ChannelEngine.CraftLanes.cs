@@ -89,6 +89,26 @@ namespace Sitrep.Host
             }
         }
 
+        private readonly List<Action<double>> _readingsDroppedListeners = new List<Action<double>>();
+
+        /// <inheritdoc/>
+        public void OnReadingsDropped(Action<double> dropped) => _readingsDroppedListeners.Add(dropped);
+
+        private void NotifyReadingsDropped(double ut)
+        {
+            foreach (var listener in _readingsDroppedListeners)
+            {
+                try
+                {
+                    listener(ut);
+                }
+                catch (Exception ex)
+                {
+                    LogHostFault("a dropped-readings listener threw", ex);
+                }
+            }
+        }
+
         /// <inheritdoc/>
         public void WriteCraftSnapshot(string vesselId, KspSnapshot snapshot)
         {

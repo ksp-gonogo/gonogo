@@ -12264,6 +12264,7 @@ namespace Sitrep.Host
                 SendKeptAfterTimelineReset(resetUt);
                 TimelineResetChangedSave = folderChanged;
                 NotifyTimelineResetListeners();
+                NotifyReadingsDropped(resetUt);
             }
             if (!loadMarkHeld)
             {

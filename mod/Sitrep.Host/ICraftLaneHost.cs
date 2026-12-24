@@ -52,5 +52,13 @@ namespace Sitrep.Host
         /// Ignored for a <paramref name="fact"/> that names an active-vessel topic.
         /// </summary>
         void HoldCraftFact(string vesselId, string fact, object? value, double ut);
+
+        /// <summary>
+        /// Calls <paramref name="dropped"/> when a load, a revert or a scene change
+        /// puts the game back, with the UT after which every craft's readings were
+        /// dropped, negative infinity when all of them were. A topic's mapper that
+        /// remembers earlier readings must forget the same ones.
+        /// </summary>
+        void OnReadingsDropped(Action<double> dropped);
     }
 }
