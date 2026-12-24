@@ -208,16 +208,34 @@ export interface StreamFixtureBlock {
 /** How long after the provider's last answer a scene may still send it another ask, in milliseconds. */
 const PATHS_QUIET_MS = 600;
 
+/**
+ * The least time from a scene's first ask to its capture, in milliseconds. It
+ * has to outlast the gap `useOrbitStates` holds a new curve back for, or a
+ * freshly loaded page is captured before the other craft are placed, while a
+ * page that has drawn the scene before is not. A longer quiet window cannot do
+ * this: a scene that keeps asking about once a second would never go quiet.
+ */
+const HELD_ASK_MS = 1500;
+
 /** Asks out to the scene's propagation provider and its span flyer, and when the last came back. */
-const asks = { asked: false, out: 0, lastAnswerAt: 0 };
+const asks = {
+  asked: false,
+  out: 0,
+  lastAnswerAt: 0,
+  firstAt: null as number | null,
+};
 
 (window as unknown as { __probePathsQuiet?: () => boolean }).__probePathsQuiet =
   () =>
     !asks.asked ||
-    (asks.out === 0 && performance.now() - asks.lastAnswerAt > PATHS_QUIET_MS);
+    (asks.out === 0 &&
+      performance.now() - asks.lastAnswerAt > PATHS_QUIET_MS &&
+      (asks.firstAt === null ||
+        performance.now() - asks.firstAt > HELD_ASK_MS));
 
 async function counted<T>(answer: () => Promise<T>): Promise<T> {
   asks.asked = true;
+  asks.firstAt ??= performance.now();
   asks.out++;
   try {
     return await answer();
@@ -569,6 +587,7 @@ async function mountInto(
         })
       : undefined;
   state.stream = streamFixture;
+  asks.firstAt = null;
   const scene = buildProbeScene(payload.fixture, streamFixture);
   if (streamFixture && streamBlock?.answers) {
     state.cancelAnswers = installCommandAnswers(
