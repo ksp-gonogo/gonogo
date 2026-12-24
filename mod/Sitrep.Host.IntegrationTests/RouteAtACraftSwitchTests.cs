@@ -152,6 +152,34 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Contains("\"strength\":0.8", signals[0].Payload);
         }
 
+        /// <summary>Two craft with the same strength to the nearest hundredth are two readings: the second is sent with the switch and not when the figure is next repeated.</summary>
+        [Fact]
+        public async Task TheSignalStrengthIsSentAtTheSwitchWhenBothCraftHaveTheSame()
+        {
+            const string relay = ScriptedContactGame.RelayGuid;
+            const string lander = ScriptedContactGame.ActiveGuid;
+            var game = new ScriptedContactGame { ActiveNow = lander, LinkStrengths = (_, _) => 0.8 };
+            game.CraftSeconds[lander] = From(Delay);
+            game.CraftSeconds[relay] = From(Delay);
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.SignalTopic);
+            await using var screen = client;
+            Fly(world, 700.0, SwitchUt + 9.0);
+
+            foreach (var (craft, at) in new[] { (relay, SwitchUt + 10.0), (lander, SwitchUt + 20.0) })
+            {
+                game.ActiveNow = craft;
+                Fly(world, at, at + 9.0);
+            }
+
+            var sentAt = (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
+                .Where(frame => frame.Topic == ContactPlanSource.SignalTopic)
+                .Select(frame => frame.Meta.ValidAt)
+                .ToList();
+            Assert.Contains(SwitchUt + 10.0, sentAt);
+            Assert.Contains(SwitchUt + 20.0, sentAt);
+        }
+
         /// <summary>The route sent is the one the newest reading to arrive came over, so a craft that took another route 20 s ago is shown on its old one until that news lands.</summary>
         [Fact]
         public async Task TheRouteSentIsAsOldAsTheReadings()

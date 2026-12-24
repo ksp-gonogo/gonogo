@@ -510,8 +510,8 @@ namespace Sitrep.Host.Comms
         private readonly BelievedPaths _believed = new BelievedPaths();
 
         /// <summary>What each centre was last told of the signal and its grading, to the quantum a change is said at, and which kind of figure it was: measured on its path, worked out, or measured on another.</summary>
-        private readonly Dictionary<string, (long? Strength, SignalQuantity Quantity, int Kind, string? GradedBy, long? Grade, string? MeasuredOn)> _signalSent =
-            new Dictionary<string, (long?, SignalQuantity, int, string?, long?, string?)>(StringComparer.Ordinal);
+        private readonly Dictionary<string, (string Craft, long? Strength, SignalQuantity Quantity, int Kind, string? GradedBy, long? Grade, string? MeasuredOn)> _signalSent =
+            new Dictionary<string, (string, long?, SignalQuantity, int, string?, long?, string?)>(StringComparer.Ordinal);
         /// <summary>The look each centre was last sent a reading at, so a steady one is said again once the keyframe interval has gone by.</summary>
         private readonly Dictionary<string, double> _signalSentAt = new Dictionary<string, double>(StringComparer.Ordinal);
         private readonly HashSet<string> _vesselsAsked = new HashSet<string>(StringComparer.Ordinal);
@@ -2842,7 +2842,7 @@ namespace Sitrep.Host.Comms
         /// route and nothing can be worked out, the report is sent marked as
         /// being of another route. Sent when either
         /// moves by <see cref="ContactRadio.Quantum"/> or changes kind, and at
-        /// once where a session has just sat down. A centre with nothing heard
+        /// once where another craft is put on screen or a session has just sat down. A centre with nothing heard
         /// and nothing to work out is sent nothing. Returns how many frames it
         /// sent.
         /// </summary>
@@ -2862,6 +2862,7 @@ namespace Sitrep.Host.Comms
             var degrade = told.Value.Degrade;
             var measuredPath = told.Value.MeasuredOver == null ? null : MeasuredPath(centre, looked.ActiveCraft, told.Value.MeasuredOver);
             var said = (
+                looked.ActiveCraft,
                 told.Value.Strength == null ? (long?)null : Quanta(told.Value.Strength.Value),
                 told.Value.Quantity,
                 told.Value.Modelled ? 1 : told.Value.OtherPath ? 2 : 0,
