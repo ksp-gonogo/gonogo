@@ -536,8 +536,14 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Whether the game has nothing to read at all, as before a scene has loaded: <see cref="Look"/> answers null.</summary>
         public bool NoGame { get; set; }
 
+        private int _looksTaken;
+
+        /// <summary>How many times the game has been looked at.</summary>
+        public int LooksTaken => Volatile.Read(ref _looksTaken);
+
         public ContactGameLook? Look()
         {
+            Interlocked.Increment(ref _looksTaken);
             if (NoGame)
             {
                 return null;

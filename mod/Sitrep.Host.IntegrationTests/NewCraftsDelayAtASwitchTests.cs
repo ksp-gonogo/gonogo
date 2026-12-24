@@ -40,12 +40,18 @@ namespace Sitrep.Host.IntegrationTests
 
             public CentreView At(string centre) => _screens.Single(screen => screen.Centre == centre).View;
 
-            public static async Task<Flight> StartAsync(ScriptedContactGame game, params string[] centres)
+            public static Task<Flight> StartAsync(ScriptedContactGame game, params string[] centres) => StartAsync(game, _ => { }, centres);
+
+            public static async Task<Flight> StartAsync(ScriptedContactGame game, Action<ChannelEngine> beforeStart, params string[] centres)
             {
                 var world = await ReckonedVantageWorld.StartAsync(
                     game,
                     seatAboardActive: true,
-                    beforeStart: engine => engine.FollowActiveCraft(ScriptedContactUplink.ActiveTelemetryTopic));
+                    beforeStart: engine =>
+                    {
+                        engine.FollowActiveCraft(ScriptedContactUplink.ActiveTelemetryTopic);
+                        beforeStart(engine);
+                    });
                 var flight = new Flight(world);
                 foreach (var centre in centres)
                 {
@@ -157,6 +163,128 @@ namespace Sitrep.Host.IntegrationTests
 
             AssertSentFrom(flight.At(centre), SwitchUt, taken);
             Assert.Equal("vessel:" + Taken, Source(flight.At(centre)));
+        }
+
+        /// <summary>Which craft the game is flying, said to every centre at once as the game's own Uplink says it.</summary>
+        private sealed class NamesTheActiveCraft : ISitrepUplink
+        {
+            private readonly ScriptedContactGame _game;
+
+            public NamesTheActiveCraft(ScriptedContactGame game) => _game = game;
+
+            public UplinkManifest Manifest { get; } = new UplinkManifest
+            {
+                Id = "names-the-active-craft",
+                Version = "1.0.0",
+                Channels = new List<ChannelDeclaration>
+                {
+                    new ChannelDeclaration
+                    {
+                        Kind = SampleKind.Discrete,
+                        Requires = Requirement.None,
+                        Topic = SystemViewProvider.ActiveVesselTopic,
+                        Delivery = Delivery.LossyLatest,
+                        Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                        Delay = DelayRole.TrueNow,
+                    },
+                },
+            };
+
+            public UplinkHealth Health() => UplinkHealth.Healthy;
+
+            public void Register(IUplinkHost host) => host.AddChannelSource(
+                SystemViewProvider.ActiveVesselTopic,
+                _ => new Dictionary<string, object?> { ["vesselId"] = _game.ActiveNow, ["name"] = _game.ActiveNow });
+        }
+
+        /// <summary>So little wall time a tick that no look falls due on its own.</summary>
+        private const float BetweenLooks = 0.0001f;
+
+        /// <summary>
+        /// The game is looked at every half second and a switch can fall anywhere
+        /// between two looks. The new craft's delay is on the wire before the word
+        /// that it is active, so no screen names a craft it has no delay for.
+        /// </summary>
+        [Theory]
+        [InlineData(240.0, 240.0)]
+        [InlineData(240.0, 10.0)]
+        [InlineData(10.0, 240.0)]
+        public async Task ASwitchBetweenTwoLooksSendsTheNewCraftsDelayBeforeItsName(double left, double taken)
+        {
+            var game = Game(left, taken);
+            await using var flight = await Flight.StartAsync(game, engine => engine.RegisterUplink(new NamesTheActiveCraft(game)));
+            var (client, _) = await flight.World.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic, SystemViewProvider.ActiveVesselTopic);
+            await using var screen = client;
+            flight.Fly(600.0, SwitchUt - 2.0, 7.0);
+
+            flight.World.Uplink.WallPerTick = BetweenLooks;
+            // Takes the look the clock already owes, so the switch falls between two.
+            flight.Tick(SwitchUt - 1.0);
+            game.ActiveNow = Taken;
+            flight.Fly(SwitchUt, SwitchUt + 3.0);
+
+            var sent = new List<string>();
+            await foreach (var (topic, payload, validAt) in FramesAsync(client))
+            {
+                if (validAt < SwitchUt)
+                {
+                    continue;
+                }
+                if (topic == ContactPlanSource.DelayTopic)
+                {
+                    sent.Add("delay of " + payload.GetProperty("meta").GetProperty("source").GetString() + ": " + payload.GetProperty("oneWaySeconds").GetDouble());
+                }
+                if (topic == SystemViewProvider.ActiveVesselTopic)
+                {
+                    sent.Add("name of " + payload.GetProperty("vesselId").GetString());
+                }
+            }
+            Assert.Equal(new[] { "delay of vessel:" + Taken + ": " + taken, "name of " + Taken }, sent.Take(2));
+        }
+
+        /// <summary>A switch is one more look and not one a frame, whether the clock is racing or the scene has yet to fill its vessel list.</summary>
+        [Theory]
+        [InlineData(1000.0, false)]
+        [InlineData(0.02, true)]
+        public async Task ASwitchLooksAtTheGameOnce(double utPerTick, bool loading)
+        {
+            await using var flight = await Flight.StartAsync(Game(240.0, 240.0));
+            flight.Fly(600.0, SwitchUt - 1.0, 7.0);
+            var game = flight.World.Game;
+            flight.World.Uplink.WallPerTick = BetweenLooks;
+            flight.Tick(SwitchUt);
+            var before = game.LooksTaken;
+
+            game.ActiveNow = Taken;
+            game.ListNotStanding = loading;
+            for (var tick = 1; tick <= 30; tick++)
+            {
+                flight.Tick(SwitchUt + (tick * utPerTick));
+            }
+
+            Assert.Equal(1, game.LooksTaken - before);
+        }
+
+        private static async IAsyncEnumerable<(string Topic, JsonElement Payload, double ValidAt)> FramesAsync(TestClient client)
+        {
+            while (true)
+            {
+                string raw;
+                try
+                {
+                    raw = await client.ReceiveAsync(TestBudgets.Quiet);
+                }
+                catch (OperationCanceledException)
+                {
+                    yield break;
+                }
+                using var frame = JsonDocument.Parse(raw);
+                if (frame.RootElement.TryGetProperty("payload", out var payload) && frame.RootElement.TryGetProperty("topic", out var topic)
+                    && payload.ValueKind == JsonValueKind.Object)
+                {
+                    yield return (topic.GetString()!, payload.Clone(), frame.RootElement.GetProperty("meta").GetProperty("validAt").GetDouble());
+                }
+            }
         }
 
         [Theory]

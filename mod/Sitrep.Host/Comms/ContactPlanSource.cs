@@ -298,8 +298,9 @@ namespace Sitrep.Host.Comms
             "ContactPlanUplink plans started", threshold: 20, windowSec: 1.0, unit: "plans");
 
         /// <summary>
-        /// The least wall time between two looks at the game. Reading every
-        /// craft's orbit is cheap but not free, and nothing about a contact
+        /// The least wall time between two looks at the game, but for the one
+        /// taken at once when another craft becomes the active one. Reading every
+        /// craft's orbit is cheap but not free, and nothing else about a contact
         /// plan needs to notice a change within half a second.
         /// </summary>
         public const float LookIntervalSeconds = 0.5f;
@@ -463,6 +464,9 @@ namespace Sitrep.Host.Comms
         // Main-thread pacing.
         private float _lookedAt = float.NegativeInfinity;
         private float _routedAt = float.NegativeInfinity;
+
+        /// <summary>The active craft as of the last look taken for one, by bare guid.</summary>
+        private string? _lookedCraft;
 
         // Courier-thread state from here down.
         private CentreHearing? _hearing;
@@ -768,9 +772,18 @@ namespace Sitrep.Host.Comms
                 return null;
             }
             var wall = _wallSeconds();
-            if (wall - _lookedAt < LookIntervalSeconds)
+            var active = VesselViewProvider.TryGetLinkedVesselId(snapshot);
+            // The word that another craft is active goes out this tick, and its delay and path have to be there with it.
+            var switched = !string.IsNullOrEmpty(active) && active != _lookedCraft;
+            if (!switched && wall - _lookedAt < LookIntervalSeconds)
             {
                 return null;
+            }
+            if (switched)
+            {
+                // Noted whatever the look finds, so a scene that is still loading is not looked at every frame.
+                _lookedCraft = active;
+                _routedAt = float.NegativeInfinity;
             }
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var look = _game.Look();
@@ -842,7 +855,6 @@ namespace Sitrep.Host.Comms
             {
                 _routedAt = wall;
             }
-            var active = VesselViewProvider.TryGetLinkedVesselId(snapshot);
             var readStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             var batch = _craft.Capture(look, snapshot.Ut, _host.Kernel, RosterOf(snapshot, _host.Kernel));
             Sitrep.Host.SampleTiming.Add("cp.craft", System.Diagnostics.Stopwatch.GetTimestamp() - readStarted);
