@@ -66,6 +66,37 @@ namespace Sitrep.Host
         public List<StagingTank> Tanks { get; } = new List<StagingTank>();
     }
 
+    /// <summary>
+    /// The rest of what a craft's stage figures follow from, compared only to say that figures
+    /// read now were also true at an earlier reading. Read alike off a loaded craft and a saved one.
+    /// </summary>
+    public sealed class StagingProof
+    {
+        /// <summary>The mass of each part with what it holds, in tonnes, by flight id.</summary>
+        public Dictionary<uint, double> Masses { get; } = new Dictionary<uint, double>();
+
+        /// <summary>The saved settings of the parts that decide how fuel flows, which mode an engine is in and what a stage drops.</summary>
+        public Dictionary<string, string> Settings { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>Whether an engine is running, when how long a stage lasts follows the throttle.</summary>
+        public bool Burning { get; set; }
+    }
+
+    /// <summary>The stage figures of a craft at an earlier reading of it, shown to have been true then.</summary>
+    public sealed class ProvedFigures
+    {
+        public ProvedFigures(string vesselId, double ut, Dictionary<string, object?> figures)
+        {
+            VesselId = vesselId;
+            Ut = ut;
+            Figures = figures;
+        }
+
+        public string VesselId { get; }
+        public double Ut { get; }
+        public Dictionary<string, object?> Figures { get; }
+    }
+
     /// <summary>A finished stage simulation: the raw figures, the resources the engines burn, and the parts of each stage.</summary>
     public sealed class StageSimulation
     {

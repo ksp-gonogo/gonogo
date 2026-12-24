@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using Sitrep.Host;
 
 namespace Gonogo.KSP
@@ -110,6 +111,92 @@ namespace Gonogo.KSP
                 }
             }
             return facts;
+        }
+
+        /// <summary>
+        /// The rest of what the craft's stage figures follow from: each part's mass and the settings of
+        /// its modules. Null where <see cref="Of"/> is.
+        /// </summary>
+        public static StagingProof? Proof(Vessel vessel) => vessel.loaded ? ProofOfLoaded(vessel) : ProofOfSaved(vessel);
+
+        private static StagingProof? ProofOfLoaded(Vessel vessel)
+        {
+            if (vessel.parts == null || vessel.parts.Count == 0)
+            {
+                return null;
+            }
+            var proof = new StagingProof();
+            var throttled = vessel.ctrlState != null && vessel.ctrlState.mainThrottle > 0;
+            foreach (var part in vessel.parts)
+            {
+                if (part == null)
+                {
+                    continue;
+                }
+                var mass = (double)part.mass;
+                for (var i = 0; i < part.Resources.Count; i++)
+                {
+                    mass += MassOf(part.Resources[i]?.resourceName, part.Resources[i]?.amount ?? 0);
+                }
+                proof.Masses[part.flightID] = mass;
+                AddPriority(proof, part.flightID, part.resourcePriorityOffset);
+                for (var place = 0; place < part.Modules.Count; place++)
+                {
+                    var module = part.Modules[place];
+                    if (module == null)
+                    {
+                        continue;
+                    }
+                    proof.Burning |= module is ModuleEngines { EngineIgnited: true } engine && (throttled || engine.throttleLocked || engine.independentThrottle);
+                    foreach (var name in SavedPartReads.StagingSettings)
+                    {
+                        var field = module.Fields[name];
+                        if (field != null && field.isPersistant)
+                        {
+                            proof.Settings[SavedPartReads.StagingSettingKey(part.flightID, place, name)] = SavedPartReads.StagingSetting(field.GetValue(module));
+                        }
+                    }
+                }
+            }
+            return proof;
+        }
+
+        private static StagingProof? ProofOfSaved(Vessel vessel)
+        {
+            var saved = vessel.protoVessel;
+            if (saved?.protoPartSnapshots == null || saved.protoPartSnapshots.Count == 0)
+            {
+                return null;
+            }
+            var proof = new StagingProof();
+            foreach (var part in saved.protoPartSnapshots)
+            {
+                if (part == null)
+                {
+                    continue;
+                }
+                var mass = (double)part.mass;
+                foreach (var tank in part.resources)
+                {
+                    mass += MassOf(tank?.resourceName, tank?.amount ?? 0);
+                }
+                proof.Masses[part.flightID] = mass;
+                AddPriority(proof, part.flightID, part.resourcePriorityOffset);
+                for (var place = 0; place < part.modules.Count; place++)
+                {
+                    SavedPartReads.AddStagingSettings(proof.Settings, part.flightID, place, part.modules[place]?.moduleValues);
+                }
+            }
+            return proof;
+        }
+
+        private static void AddPriority(StagingProof proof, uint part, int offset) =>
+            proof.Settings[part.ToString(CultureInfo.InvariantCulture) + " resourcePriorityOffset"] = offset.ToString(CultureInfo.InvariantCulture);
+
+        private static double MassOf(string? resource, double amount)
+        {
+            var definition = string.IsNullOrEmpty(resource) ? null : PartResourceLibrary.Instance?.GetDefinition(resource);
+            return definition == null ? 0 : amount * definition.density;
         }
     }
 }

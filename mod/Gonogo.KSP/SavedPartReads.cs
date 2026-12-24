@@ -137,5 +137,49 @@ namespace Gonogo.KSP
             var counted = !bool.TryParse(module.GetValue("includeinDVCalcs"), out var included) || included;
             return new StagingEngine(part, ignited, limit, counted);
         }
+
+        /// <summary>
+        /// The saved module settings the game's stage figures follow from: which decouplers fire and
+        /// which have, which shrouds are gone, which way fuel may cross a part, and an engine's mode
+        /// and own throttle.
+        /// </summary>
+        public static readonly string[] StagingSettings =
+        {
+            "stagingEnabled", "isDecoupled", "isJettisoned", "runningPrimary", "autoSwitch",
+            "crossfeedStatus", "crossfeed", "independentThrottle", "independentThrottlePercentage",
+        };
+
+        /// <summary>Adds the <see cref="StagingSettings"/> a part's module was saved with, named by the part, the module's place in it and the setting.</summary>
+        public static void AddStagingSettings(Dictionary<string, string> settings, uint part, int place, ConfigNode? module)
+        {
+            if (module == null)
+            {
+                return;
+            }
+            foreach (var name in StagingSettings)
+            {
+                var value = module.GetValue(name);
+                if (value != null)
+                {
+                    settings[StagingSettingKey(part, place, name)] = StagingSetting(value);
+                }
+            }
+        }
+
+        public static string StagingSettingKey(uint part, int place, string name) =>
+            part.ToString(CultureInfo.InvariantCulture) + " " + place.ToString(CultureInfo.InvariantCulture) + " " + name;
+
+        /// <summary>A setting's value in one spelling, whether it came from a save or a running module.</summary>
+        public static string StagingSetting(object? value)
+        {
+            var text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+            if (bool.TryParse(text, out var flag))
+            {
+                return flag ? "True" : "False";
+            }
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                ? number.ToString("G5", CultureInfo.InvariantCulture)
+                : text;
+        }
     }
 }

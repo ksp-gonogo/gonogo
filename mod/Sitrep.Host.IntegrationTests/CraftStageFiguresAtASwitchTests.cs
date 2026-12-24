@@ -4,6 +4,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Sitrep.Contract;
+using Sitrep.Core;
+using Sitrep.Core.StoreAndForward;
 using Sitrep.Host;
 using Xunit;
 
@@ -126,6 +128,135 @@ namespace Sitrep.Host.IntegrationTests
 
             Assert.Empty(atSwitch);
             Assert.All(after, f => Assert.Equal(1400.0, f.DeltaV));
+        }
+
+        private const double SwitchUt = 1101.0;
+        private const double FiguresUt = 1103.0;
+
+        /// <summary>
+        /// A is flown until the switch to B, never flown before, whose first figures the game
+        /// finishes two seconds later. They are then stated at every UT in <paramref name="provedAt"/>.
+        /// </summary>
+        private static async Task<List<Frame>> SwitchToNeverFlownB(
+            IEnumerable<double> provedAt,
+            Action<ChannelEngine, double>? beforeReading = null,
+            Action<ChannelEngine>? beforeStating = null,
+            double until = 1230.0)
+        {
+            const string topic = StageDeltaVViewProvider.SummaryTopic;
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            engine.RegisterUplink(new StageFiguresUplink());
+            engine.Start();
+            try
+            {
+                await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(client, topic, Timeout);
+                for (var ut = 1000.0; ut < SwitchUt; ut += 1.0)
+                {
+                    if (ut % 10 == 0)
+                    {
+                        engine.SetVesselDelay(VesselB, Delay);
+                        beforeReading?.Invoke(engine, ut);
+                        engine.WriteCraftSnapshot(VesselB, Craft(ut, VesselB, null, active: false));
+                    }
+                    TickAndWaitForOutboxes(engine, ut, Craft(ut, VesselA, OfA, active: true), Timeout);
+                }
+                await Frames(client, topic);
+
+                for (var ut = SwitchUt; ut < FiguresUt; ut += 1.0)
+                {
+                    TickAndWaitForOutboxes(engine, ut, Craft(ut, VesselB, null, active: true), Timeout);
+                }
+                beforeStating?.Invoke(engine);
+                foreach (var ut in provedAt)
+                {
+                    engine.StateProvedReading(VesselB, topic, Craft(ut, VesselB, OfB, active: false));
+                }
+                for (var ut = FiguresUt; ut <= until; ut += 1.0)
+                {
+                    TickAndWaitForOutboxes(engine, ut, Craft(ut, VesselB, OfB, active: true), Timeout);
+                }
+                return await Frames(client, topic);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        private static IEnumerable<double> EveryReading() =>
+            Enumerable.Range(0, 11).Select(i => 1000.0 + 10.0 * i).Concat(new[] { SwitchUt, SwitchUt + 1.0 });
+
+        [Fact]
+        public async Task ACraftNeverFlownShowsItsProvedFiguresAsSoonAsTheyAreKnown()
+        {
+            var frames = await SwitchToNeverFlownB(EveryReading(), until: FiguresUt + 1.0);
+
+            Assert.Contains(frames, f => f.DeltaV == OfB && f.ValidAt == 1000.0);
+            Assert.All(frames, f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01));
+        }
+
+        [Fact]
+        public async Task ProvedFiguresLeaveNoBlankWhileTheGameWorkedTheFirstOnesOut()
+        {
+            var frames = await SwitchToNeverFlownB(EveryReading());
+
+            Assert.All(frames, f => Assert.Equal(OfB, f.DeltaV));
+            Assert.Contains(frames, f => f.ValidAt == 1100.0);
+            Assert.All(frames, f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01));
+        }
+
+        [Fact]
+        public async Task NothingIsStatedAtAnInstantTheCraftWasNotRead()
+        {
+            var frames = await SwitchToNeverFlownB(new[] { 1005.0, 1020.0 });
+
+            Assert.DoesNotContain(frames, f => f.ValidAt == 1005.0);
+            Assert.Contains(frames, f => f.ValidAt == 1020.0);
+        }
+
+        /// <summary>A reading crosses under the delay of the instant it left, not of the instant it was proved.</summary>
+        [Fact]
+        public async Task AProvedReadingArrivesByTheDelayItWasReadUnder()
+        {
+            var frames = await SwitchToNeverFlownB(
+                new[] { 1040.0, 1060.0 },
+                (engine, ut) => engine.SetVesselDelay(VesselB, ut < 1050.0 ? 160.0 : Delay));
+
+            Assert.Equal(1200.0, Assert.Single(frames, f => f.ValidAt == 1040.0).DeliveredAt, 3);
+            Assert.Equal(1160.0, Assert.Single(frames, f => f.ValidAt == 1060.0).DeliveredAt, 3);
+        }
+
+        [Fact]
+        public async Task NothingIsStatedAtAnInstantTheCraftWasOutOfContact()
+        {
+            var frames = await SwitchToNeverFlownB(
+                new[] { 1040.0, 1060.0 },
+                (engine, ut) => engine.SetVesselConnectivity(VesselB, ut != 1040.0));
+
+            Assert.DoesNotContain(frames, f => f.ValidAt == 1040.0);
+            Assert.Contains(frames, f => f.ValidAt == 1060.0);
+        }
+
+        /// <summary>Loading any save starts the picture again, the run's own as much as another.</summary>
+        [Theory]
+        [InlineData("another-save")]
+        [InlineData("own-save")]
+        public async Task NothingIsStatedFromBeforeASaveWasLoaded(string loaded)
+        {
+            var frames = await SwitchToNeverFlownB(EveryReading(), beforeStating: engine =>
+            {
+                engine.NoteSaved(new DeliverySnapshot(), null, 1102.0, token: "own-save");
+                engine.SetGameState(GamePhase.Loading, "FLIGHT");
+                engine.NoteLoadStarted();
+                engine.NoteGameLoaded(new DeliverySnapshot(), savedUt: 1102.0, token: loaded);
+                TickAndWaitForOutboxes(engine, 1102.0, new KspSnapshot { Ut = 1102.0, Values = new Dictionary<string, object?> { ["delay"] = null } }, Timeout);
+                engine.SetGameState(GamePhase.Ready, "FLIGHT");
+                TickAndWaitForOutboxes(engine, 1102.5, Craft(1102.5, VesselB, null, active: true), Timeout);
+            });
+
+            Assert.DoesNotContain(frames, f => f.ValidAt < 1102.0);
+            Assert.Contains(frames, f => f.ValidAt >= FiguresUt);
         }
 
         private sealed class StageFiguresUplink : ISitrepUplink

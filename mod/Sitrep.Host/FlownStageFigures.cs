@@ -14,6 +14,10 @@ namespace Sitrep.Host
         /* Thrust to weight is against the body's gravity, and a sea-level figure is in its air. */
         private static readonly string[] FollowTheBody = { "twrVac", "twrAsl", "twrActual", "dvAsl", "thrustAsl" };
 
+        /* In the air an engine's thrust and flow are for the pressure and speed there. */
+        private static readonly string[] FollowTheAir = { "dvActual", "thrustActual", "twrActual", "burnTime" };
+        private static readonly string[] TotalsThatFollowTheAir = { "totalDvActual", "totalBurnTime" };
+
         /* Read on the game's thread, dropped on the courier's. */
         private readonly object _gate = new object();
 
@@ -23,6 +27,15 @@ namespace Sitrep.Host
 
         /* Oldest first, never empty. */
         private readonly Dictionary<string, List<Held>> _held = new Dictionary<string, List<Held>>(StringComparer.Ordinal);
+
+        /*
+         * Each reading of a craft that has no figures yet, oldest first, for the first ones
+         * to be compared with. Past the limit the older half is thinned, which keeps the
+         * whole time a long signal delay reaches back over.
+         */
+        private const int EarlierKept = 200;
+        private readonly Dictionary<string, List<Earlier>> _earlier = new Dictionary<string, List<Earlier>>(StringComparer.Ordinal);
+        private List<ProvedFigures> _proved = new List<ProvedFigures>();
 
         /// <summary>Drops every figure read later than <paramref name="ut"/>, all of them for negative infinity. Callable from any thread.</summary>
         public void DropReadAfter(double ut)
@@ -38,6 +51,11 @@ namespace Sitrep.Host
                         _held.Remove(craft);
                     }
                 }
+                foreach (var readings in _earlier.Values)
+                {
+                    readings.RemoveAll(reading => reading.Ut > ut);
+                }
+                _proved.RemoveAll(proved => proved.Ut > ut);
             }
         }
 
@@ -68,8 +86,10 @@ namespace Sitrep.Host
         /// not called otherwise. With none from it, the craft's last ones while
         /// <paramref name="facts"/> are those they were read with. Figures read later than
         /// <paramref name="ut"/> are not given, since the clock has gone back past them.
+        /// <paramref name="proof"/>, when given, makes this a reading that the craft's first figures
+        /// can be shown to have been true at (see <see cref="TakeProved"/>).
         /// </summary>
-        public Dictionary<string, object?>? Read(string vesselId, bool flown, double ut, Func<StagingFacts?> facts, Func<StageSimulation?> simulate)
+        public Dictionary<string, object?>? Read(string vesselId, bool flown, double ut, Func<StagingFacts?> facts, Func<StageSimulation?> simulate, Func<StagingProof?>? proof = null)
         {
             lock (_gate)
             {
@@ -80,27 +100,231 @@ namespace Sitrep.Host
                     if (with == null)
                     {
                         _held.Remove(vesselId);
+                        _earlier.Remove(vesselId);
                     }
                     else
                     {
+                        Prove(vesselId, simulated, with, ut, proof);
                         Hold(vesselId, new Held(simulated, with, ut));
                     }
                     return simulated.Figures;
                 }
 
                 var held = _held.TryGetValue(vesselId, out var readings) ? readings.FindLast(reading => reading.Ut <= ut) : null;
-                var now = held == null ? null : facts();
-                if (held == null || now == null)
+                var now = held == null && proof == null ? null : facts();
+                if (held != null && now != null)
                 {
-                    return null;
-                }
-                if (!StillFollow(held, now))
-                {
+                    if (StillFollow(held, now))
+                    {
+                        return AsOf(held, now);
+                    }
                     _held.Remove(vesselId);
-                    return null;
                 }
-                return AsOf(held, now);
+                if (proof != null)
+                {
+                    NoteEarlier(vesselId, now, now == null ? null : proof(), ut, flown);
+                }
+                return null;
             }
+        }
+
+        /// <summary>The figures shown to have been true at earlier readings since the last call, each craft's in ascending order.</summary>
+        public IReadOnlyList<ProvedFigures> TakeProved()
+        {
+            lock (_gate)
+            {
+                var proved = _proved;
+                _proved = new List<ProvedFigures>();
+                return proved;
+            }
+        }
+
+        /* A craft that could not be read, or whose figures follow the throttle, ends the run: nothing read before it is known to have lasted. */
+        private void NoteEarlier(string vesselId, StagingFacts? facts, StagingProof? proof, double ut, bool flown)
+        {
+            if (facts == null || proof == null || proof.Burning)
+            {
+                _earlier.Remove(vesselId);
+                return;
+            }
+            if (!_earlier.TryGetValue(vesselId, out var readings))
+            {
+                readings = new List<Earlier>();
+                _earlier[vesselId] = readings;
+            }
+            readings.RemoveAll(other => other.Ut >= ut);
+            var reading = new Earlier(facts, proof, ut, flown);
+            var last = readings.Count - 1;
+            if (last >= 0 && Unchanged(readings[last], reading))
+            {
+                /* One copy for a craft that holds what it held. */
+                reading = SameAmounts(readings[last].Facts.Tanks, facts.Tanks) ? new Earlier(readings[last].Facts, readings[last].Proof, ut, flown) : reading;
+                if (last >= 1 && !readings[last].Flown && readings[last].Ut - readings[last - 1].Ut < ReadingsApartUt && Unchanged(readings[last - 1], readings[last]))
+                {
+                    readings[last] = reading;
+                    return;
+                }
+            }
+            readings.Add(reading);
+            if (readings.Count > EarlierKept)
+            {
+                Thin(readings);
+            }
+        }
+
+        private static void Thin(List<Earlier> readings)
+        {
+            for (var i = readings.Count / 2; i > 0; i -= 2)
+            {
+                if (!readings[i].Flown && Unchanged(readings[i - 1], readings[i]) && Unchanged(readings[i], readings[i + 1]))
+                {
+                    readings.RemoveAt(i);
+                }
+            }
+            if (readings.Count > EarlierKept)
+            {
+                readings.RemoveAt(0);
+            }
+        }
+
+        /* The first figures were true at each earlier reading, newest first, until one differs in anything they follow from. */
+        private void Prove(string vesselId, StageSimulation simulated, StagingFacts with, double ut, Func<StagingProof?>? proof)
+        {
+            if (!_earlier.TryGetValue(vesselId, out var readings))
+            {
+                return;
+            }
+            _earlier.Remove(vesselId);
+            var now = proof?.Invoke();
+            if (now == null || now.Burning)
+            {
+                return;
+            }
+            var first = new Held(simulated, with, ut);
+            var proved = new List<ProvedFigures>();
+            for (var i = readings.Count - 1; i >= 0; i--)
+            {
+                var then = readings[i];
+                if (then.Ut >= ut)
+                {
+                    continue;
+                }
+                if (!StillFollow(first, then.Facts) || !string.Equals(with.Body, then.Facts.Body, StringComparison.Ordinal) || !SameProof(now, then.Proof))
+                {
+                    break;
+                }
+                var figures = AsOf(first, then.Facts);
+                if (then.Facts.InAir)
+                {
+                    ForgetWhatFollowsTheAir(figures);
+                }
+                proved.Add(new ProvedFigures(vesselId, then.Ut, figures));
+            }
+            proved.Reverse();
+            _proved.AddRange(proved);
+        }
+
+        /* The amounts are compared by the mass they give each part: which of them an engine burns is not known until the first figures are. */
+        private static bool Unchanged(Earlier then, Earlier now) =>
+            ReferenceEquals(then.Facts, now.Facts)
+            || (then.Facts.CurrentStage == now.Facts.CurrentStage
+                && then.Facts.InAir == now.Facts.InAir
+                && string.Equals(then.Facts.Body, now.Facts.Body, StringComparison.Ordinal)
+                && SameParts(then.Facts.Parts, now.Facts.Parts)
+                && SameEngines(then.Facts.Engines, now.Facts.Engines)
+                && SameTanks(then.Facts.Tanks, now.Facts.Tanks)
+                && SameProof(then.Proof, now.Proof));
+
+        private static bool SameTanks(List<StagingTank> then, List<StagingTank> now)
+        {
+            if (then.Count != now.Count)
+            {
+                return false;
+            }
+            for (var i = 0; i < then.Count; i++)
+            {
+                if (then[i].Part != now[i].Part || then[i].Resource != now[i].Resource || then[i].Flows != now[i].Flows)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool SameAmounts(List<StagingTank> then, List<StagingTank> now)
+        {
+            if (!SameTanks(then, now))
+            {
+                return false;
+            }
+            for (var i = 0; i < then.Count; i++)
+            {
+                if (then[i].Amount != now[i].Amount
+                    || then[i].Max != now[i].Max)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool SameProof(StagingProof then, StagingProof now)
+        {
+            if (then.Masses.Count != now.Masses.Count || then.Settings.Count != now.Settings.Count)
+            {
+                return false;
+            }
+            var whole = 0.0;
+            foreach (var mass in now.Masses.Values)
+            {
+                whole += mass;
+            }
+            foreach (var part in then.Masses)
+            {
+                if (!now.Masses.TryGetValue(part.Key, out var mass) || !(Math.Abs(mass - part.Value) <= 1e-5 * whole))
+                {
+                    return false;
+                }
+            }
+            foreach (var setting in then.Settings)
+            {
+                if (!now.Settings.TryGetValue(setting.Key, out var value) || !string.Equals(value, setting.Value, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static void ForgetWhatFollowsTheAir(Dictionary<string, object?> figures)
+        {
+            if (figures.TryGetValue("summary", out var whole) && whole is IDictionary<string, object?> summary)
+            {
+                var totals = new Dictionary<string, object?>(summary);
+                foreach (var key in TotalsThatFollowTheAir)
+                {
+                    totals[key] = null;
+                }
+                figures["summary"] = totals;
+            }
+            if (!figures.TryGetValue("stages", out var raw) || raw is not IEnumerable<object?> stages)
+            {
+                return;
+            }
+            var kept = new List<object?>();
+            foreach (var item in stages)
+            {
+                if (item is IDictionary<string, object?> stage)
+                {
+                    var copy = new Dictionary<string, object?>(stage);
+                    foreach (var key in FollowTheAir)
+                    {
+                        copy[key] = null;
+                    }
+                    kept.Add(copy);
+                }
+            }
+            figures["stages"] = kept;
         }
 
         private static bool StillFollow(Held held, StagingFacts now) =>
@@ -252,6 +476,24 @@ namespace Sitrep.Host
             public StageSimulation Simulation { get; }
             public StagingFacts Facts { get; }
             public double Ut { get; }
+        }
+
+        private sealed class Earlier
+        {
+            public Earlier(StagingFacts facts, StagingProof proof, double ut, bool flown)
+            {
+                Facts = facts;
+                Proof = proof;
+                Ut = ut;
+                Flown = flown;
+            }
+
+            public StagingFacts Facts { get; }
+            public StagingProof Proof { get; }
+            public double Ut { get; }
+
+            /* Read while flown with no figures yet, so a blank stands at its instant and only a statement there replaces it. */
+            public bool Flown { get; }
         }
     }
 }

@@ -12264,6 +12264,11 @@ namespace Sitrep.Host
                 SendKeptAfterTimelineReset(resetUt);
                 TimelineResetChangedSave = folderChanged;
                 NotifyTimelineResetListeners();
+                if (gameRewound)
+                {
+                    // A real load starts every craft's picture again, whichever save it was of.
+                    _craftReadAt.Clear();
+                }
                 NotifyReadingsDropped(resetUt);
             }
             if (!loadMarkHeld)

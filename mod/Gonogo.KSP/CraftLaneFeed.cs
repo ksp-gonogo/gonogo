@@ -108,11 +108,13 @@ namespace Gonogo.KSP
             }
 
             ForgetGoneCraft();
-            return reads.Count == 0 ? null : new LaneCapture
+            var proved = KspHost.TakeProvedStageFigures();
+            return reads.Count == 0 && proved.Count == 0 ? null : new LaneCapture
             {
                 Ut = ut,
                 Bodies = snapshot != null && snapshot.Values.TryGetValue("bodies", out var bodies) ? bodies : null,
                 Reads = reads,
+                Proved = proved,
             };
         }
 
@@ -238,6 +240,12 @@ namespace Gonogo.KSP
                     _lanes.HoldCraftFact(read.Id, ChannelEngine.SavedTanksFact, read.SavedTanks, capture.Ut);
                 }
             }
+            foreach (var proved in capture.Proved)
+            {
+                var then = CraftLaneSnapshot.Of(proved.Ut, new Dictionary<string, object?> { ["deltaV"] = proved.Figures }, capture.Bodies);
+                _lanes.StateProvedReading(proved.VesselId, StageDeltaVViewProvider.StagesTopic, then);
+                _lanes.StateProvedReading(proved.VesselId, StageDeltaVViewProvider.SummaryTopic, then);
+            }
         }
 
         private sealed class LaneCapture
@@ -245,6 +253,7 @@ namespace Gonogo.KSP
             public double Ut { get; set; }
             public object? Bodies { get; set; }
             public List<CraftRead> Reads { get; set; } = new List<CraftRead>();
+            public IReadOnlyList<ProvedFigures> Proved { get; set; } = Array.Empty<ProvedFigures>();
         }
 
         private sealed class CraftRead

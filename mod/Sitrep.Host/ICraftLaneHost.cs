@@ -62,6 +62,16 @@ namespace Sitrep.Host
         void HoldCraftFact(string vesselId, string fact, object? value, double ut);
 
         /// <summary>
+        /// Keeps what <paramref name="topic"/>'s mapper builds from <paramref name="then"/> in the
+        /// lane of the craft <paramref name="vesselId"/> at <see cref="KspSnapshot.Ut"/>, an instant
+        /// already past, for a caller that has shown the reading was true then. Kept only at an
+        /// instant the craft was itself read, in contact and since the last load, and it reaches
+        /// each centre by the delay the craft had at that instant. State a topic's readings in
+        /// ascending order.
+        /// </summary>
+        void StateProvedReading(string vesselId, string topic, KspSnapshot then);
+
+        /// <summary>
         /// Calls <paramref name="dropped"/> when a load, a revert or a scene change
         /// puts the game back, with the UT after which every craft's readings were
         /// dropped, negative infinity when all of them were. A topic's mapper that

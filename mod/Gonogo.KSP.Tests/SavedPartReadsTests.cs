@@ -181,5 +181,37 @@ namespace Gonogo.KSP.Tests
             Assert.Null(SavedPartReads.Engine(7, EngineModule(("isEnabled", "True"))));
             Assert.Null(SavedPartReads.Engine(7, null));
         }
+
+        [Fact]
+        public void AModulesStagingSettingsAreReadAsItWasSavedWithThem()
+        {
+            var module = new ConfigNode("MODULE");
+            module.AddValue("name", "ModuleEnginesFX");
+            module.AddValue("stagingEnabled", "True");
+            module.AddValue("independentThrottle", "false");
+            module.AddValue("independentThrottlePercentage", "33.3333321");
+            module.AddValue("currentThrottle", "0.5");
+
+            var settings = new Dictionary<string, string>();
+            SavedPartReads.AddStagingSettings(settings, 11, 2, module);
+
+            Assert.Equal(
+                new Dictionary<string, string>
+                {
+                    ["11 2 stagingEnabled"] = "True",
+                    ["11 2 independentThrottle"] = "False",
+                    ["11 2 independentThrottlePercentage"] = SavedPartReads.StagingSetting(33.33333f),
+                },
+                settings);
+        }
+
+        [Fact]
+        public void AModuleThatWasNotSavedHasNoStagingSettings()
+        {
+            var settings = new Dictionary<string, string>();
+            SavedPartReads.AddStagingSettings(settings, 11, 0, null);
+
+            Assert.Empty(settings);
+        }
     }
 }

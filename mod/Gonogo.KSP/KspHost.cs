@@ -10778,7 +10778,10 @@ namespace Gonogo.KSP
         internal static void DropStageFiguresReadAfter(double ut) => FlownFigures.DropReadAfter(ut);
 
         private static Dictionary<string, object?>? StageFigures(Vessel vessel, double ut) =>
-            FlownFigures.Read(vessel.id.ToString(), vessel == ActiveVesselScope.Focused, ut, () => StagingFactsReader.Of(vessel), () => SimulatedStages(vessel));
+            FlownFigures.Read(vessel.id.ToString(), vessel == ActiveVesselScope.Focused, ut, () => StagingFactsReader.Of(vessel), () => SimulatedStages(vessel), () => StagingFactsReader.Proof(vessel));
+
+        /// <summary>The first stage figures of a craft, for each earlier reading they were already true at, handed over once.</summary>
+        internal static IReadOnlyList<ProvedFigures> TakeProvedStageFigures() => FlownFigures.TakeProved();
 
         /// <summary>The stage figures <paramref name="vessel"/> was last flown with, while they still hold, without reading its simulation.</summary>
         internal static Dictionary<string, object?>? LastFlownStageFigures(Vessel vessel, double ut) =>

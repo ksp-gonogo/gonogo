@@ -98,6 +98,10 @@ namespace Sitrep.Host
 
         private void NotifyReadingsDropped(double ut)
         {
+            foreach (var reads in _craftReadAt.Values)
+            {
+                reads.RemoveAll(read => read.Ut > ut);
+            }
             foreach (var listener in _readingsDroppedListeners)
             {
                 try
@@ -138,6 +142,7 @@ namespace Sitrep.Host
             {
                 return;
             }
+            NoteCraftRead(vesselId, snapshot.Ut);
             foreach (var topic in _followsActiveCraft)
             {
                 if (!_channelSources.TryGetValue(topic, out var map) || !IsChannelAvailable(topic))
@@ -157,6 +162,116 @@ namespace Sitrep.Host
                 if (value != null || NothingIsAReading(vesselId, topic, snapshot))
                 {
                     RecordInLane(vesselId, topic, value, snapshot.Ut);
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        public void StateProvedReading(string vesselId, string topic, KspSnapshot then)
+        {
+            if (string.IsNullOrEmpty(vesselId) || then == null)
+            {
+                return;
+            }
+            if (OffTheRunningCourier())
+            {
+                EnqueueJob(new CourierActionJob(() => StateProvedReading(vesselId, topic, then)));
+                return;
+            }
+            if (!_followsActiveCraft.Contains(topic)
+                || _worldWait == WorldWait.Loading
+                || !_channelSources.TryGetValue(topic, out var map)
+                || !IsChannelAvailable(topic)
+                || ReadUnder(vesselId, then.Ut) is not { } stamp)
+            {
+                return;
+            }
+            object? value;
+            try
+            {
+                value = map(then);
+            }
+            catch (Exception ex)
+            {
+                LogLimitedPerTopic("lane ", topic, "an earlier reading of " + topic + " for " + vesselId + " could not be built, so it is left out: " + ex.Message);
+                return;
+            }
+            if (value == null)
+            {
+                return;
+            }
+            var lane = LaneTopic(vesselId, topic);
+            DeclareLane(lane, topic);
+            _lanesWritten.Add(lane);
+            CraftLaneBudget.Record(1, _clock.Now());
+            /* Past the emitter and RecordThrough, which both keep the newest reading: this one is older than theirs. */
+            _courier.Record(NodeFor(lane), lane, value, then.Ut, DeliveryFor(lane), sentUnder: stamp);
+        }
+
+        /*
+         * Each instant a craft was read in contact, and the delays it was then under,
+         * ascending. Courier-thread-only.
+         */
+        private readonly Dictionary<string, List<(double Ut, DelayStamp Stamp)>> _craftReadAt =
+            new Dictionary<string, List<(double Ut, DelayStamp Stamp)>>(StringComparer.Ordinal);
+
+        private void NoteCraftRead(string vesselId, double ut)
+        {
+            var node = NodeFor(LaneTopic(vesselId, ""));
+            if (!SubjectConnected(node) || !NodeDelayKnown(node))
+            {
+                return;
+            }
+            if (!_craftReadAt.TryGetValue(vesselId, out var reads))
+            {
+                reads = new List<(double Ut, DelayStamp Stamp)>();
+                _craftReadAt[vesselId] = reads;
+            }
+            if (reads.Count == 0 || reads[reads.Count - 1].Ut < ut)
+            {
+                reads.Add((ut, _network.StampFor(node)));
+            }
+        }
+
+        /* Null for an instant the craft was not read. */
+        private DelayStamp? ReadUnder(string vesselId, double ut)
+        {
+            if (!_craftReadAt.TryGetValue(vesselId, out var reads))
+            {
+                return null;
+            }
+            var low = 0;
+            var high = reads.Count - 1;
+            while (low <= high)
+            {
+                var middle = (low + high) / 2;
+                if (reads[middle].Ut == ut)
+                {
+                    return reads[middle].Stamp;
+                }
+                if (reads[middle].Ut < ut)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+            return null;
+        }
+
+        /* Back to what a screen that has not been shown a craft is handed of it. */
+        private void TrimCraftReads(double ut)
+        {
+            foreach (var vesselId in _craftReadAt.Keys.ToList())
+            {
+                var reads = _craftReadAt[vesselId];
+                var from = ut - Longest(_network.StampFor(NodeFor(LaneTopic(vesselId, "")))) - 2 * WarmIntervalUt - CraftLanePolicy.Current.FirstViewHistoryUt;
+                reads.RemoveAll(read => read.Ut < from);
+                if (reads.Count == 0)
+                {
+                    _craftReadAt.Remove(vesselId);
                 }
             }
         }
@@ -337,6 +452,7 @@ namespace Sitrep.Host
             {
                 return;
             }
+            NoteCraftRead(_laneCraftThisTick, ut);
             RecordInLane(_laneCraftThisTick, topic, value, ut);
         }
 
@@ -504,6 +620,7 @@ namespace Sitrep.Host
                 return;
             }
             _nextLaneTrimUt = ut + LaneTrimIntervalUt;
+            TrimCraftReads(ut);
             foreach (var lane in _lanesWritten)
             {
                 var node = NodeFor(lane);
