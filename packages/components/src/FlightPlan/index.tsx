@@ -496,14 +496,6 @@ registerComponent<FlightPlanConfig>({
     "vessel.orbit",
   ],
   ...read,
-  // The nodes are read through a hook in the data package, which the scan does not follow into.
-  optionalChannels: [
-    ...read.optionalChannels,
-    "vessel.maneuver",
-    "vessel.parts",
-    "vessel.flightModel",
-    "time.warp",
-  ],
   defaultConfig: {},
   actions: [],
   pushable: true,

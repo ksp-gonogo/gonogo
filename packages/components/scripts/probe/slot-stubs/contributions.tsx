@@ -31,7 +31,7 @@ plantContribution("flight-plan.pinned-steps", {
   compute: () => [
     {
       id: "stub.pinned",
-      kind: "stub.step",
+      kind: "flight-plan.pinned-steps",
       inputs: { altitude: value("km", 80) },
       reason: "flight-plan.pinned-steps",
     },

@@ -71,12 +71,13 @@ import {
   setupStreamFixture,
 } from "../../src/test/setupStreamFixture";
 import { type CommandAnswers, installCommandAnswers } from "./commandAnswers";
-import { mountGridCell } from "./gridCell";
-import type { ProbePayload, ProbeSeriesSample } from "./payload";
 /*
  * The planted Uplink's contributions into built-in widgets. Each requires the
  * planted Domain, so only a fixture emitting `planted.available` renders any.
  */
+import { seedFlightPlan } from "./flightPlanSeed";
+import { mountGridCell } from "./gridCell";
+import type { ProbePayload, ProbeSeriesSample } from "./payload";
 import "./plantedUplink";
 import "./uplinkClients";
 import "./appScenes";
@@ -588,6 +589,7 @@ async function mountInto(
       : undefined;
   state.stream = streamFixture;
   asks.firstAt = null;
+  seedFlightPlan(payload.fixture);
   const scene = buildProbeScene(payload.fixture, streamFixture);
   if (streamFixture && streamBlock?.answers) {
     state.cancelAnswers = installCommandAnswers(

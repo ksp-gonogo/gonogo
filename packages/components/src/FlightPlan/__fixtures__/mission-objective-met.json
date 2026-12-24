@@ -1,4 +1,217 @@
 {
+  "_meta": {
+    "shows": "A running mission whose first altitude objective has been met and whose orbit objective has not, with a plan applied that has a step for each.",
+    "scenario": "mission-objective-met"
+  },
+  "_stream": {
+    "pinnedUt": 112,
+    "emits": [
+      {
+        "channel": "vessel.identity",
+        "value": {
+          "vesselId": "v1",
+          "name": "Mun Hopper",
+          "vesselType": 0,
+          "situation": 6,
+          "parentBodyIndex": 1,
+          "launchUt": 0
+        }
+      },
+      {
+        "channel": "vessel.orbit",
+        "value": {
+          "referenceBodyIndex": 1,
+          "sma": 631000,
+          "ecc": 0.0,
+          "inc": 0,
+          "lan": 0,
+          "argPe": 0,
+          "meanAnomalyAtEpoch": 0,
+          "epoch": 112,
+          "mu": 3531600000000.0,
+          "horizon": {
+            "kind": 1,
+            "trajectoryKind": 1
+          }
+        }
+      },
+      {
+        "channel": "trackingStation.bodies",
+        "value": {
+          "bodies": [
+            {
+              "name": "Kerbin",
+              "index": 1,
+              "parentIndex": 0,
+              "radius": 600000,
+              "surfaceGravity": 1,
+              "orbit": null
+            }
+          ]
+        }
+      },
+      {
+        "channel": "missions.active",
+        "value": {
+          "name": "rig-mh-end",
+          "phase": "A Reach 1000 m",
+          "started": true,
+          "finished": false,
+          "succeeded": false,
+          "scoreEnabled": true,
+          "score": 0,
+          "maxScore": 0,
+          "objectives": [
+            {
+              "id": "c9bd1ae5-f096-45de-a439-08aab8621993",
+              "title": "A Reach 1000 m",
+              "description": "Altitude above 1000 m",
+              "state": 1,
+              "test": {
+                "kind": "TestVesselAltitude",
+                "fields": {
+                  "altitude": 1000,
+                  "operator": "greater",
+                  "radar": false,
+                  "situation": null,
+                  "body": null,
+                  "ignoreSurfaceVelocity": null,
+                  "surfaceVelocity": null
+                }
+              }
+            },
+            {
+              "id": "cda21514-d3e0-4194-ac74-5c488c285ed9",
+              "title": "B Landed",
+              "description": "Check if a vessel is landed",
+              "state": 0,
+              "test": {
+                "kind": "TestVesselSituationLanded",
+                "fields": {
+                  "altitude": null,
+                  "operator": null,
+                  "radar": null,
+                  "situation": "LANDED",
+                  "body": "Kerbin",
+                  "ignoreSurfaceVelocity": false,
+                  "surfaceVelocity": 0.10000000149011612
+                }
+              }
+            },
+            {
+              "id": "d5185fac-9426-496b-b887-e06d68410b53",
+              "title": "C Crash fails",
+              "description": "Vessel crashed",
+              "state": 0,
+              "test": {
+                "kind": "TestVesselStateCrashed",
+                "fields": {
+                  "altitude": null,
+                  "operator": null,
+                  "radar": null,
+                  "situation": null,
+                  "body": null,
+                  "ignoreSurfaceVelocity": null,
+                  "surfaceVelocity": null
+                }
+              }
+            },
+            {
+              "id": "8aeda49a-32e3-417f-a3c3-d85dd1479381",
+              "title": "D Orbit 100 km",
+              "description": "Altitude above 100 km",
+              "state": 0,
+              "test": {
+                "kind": "TestVesselAltitude",
+                "fields": {
+                  "altitude": 100000,
+                  "operator": "greater",
+                  "radar": false,
+                  "situation": null,
+                  "body": null,
+                  "ignoreSurfaceVelocity": null,
+                  "surfaceVelocity": null
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "channel": "ksp.saves",
+        "value": {
+          "save": "flight-plan-mission",
+          "quicksave": null,
+          "previousQuicksave": null
+        }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": 0,
+          "longitude": 0,
+          "altitudeAsl": 41600,
+          "altitudeTerrain": 41600,
+          "verticalSpeed": 180,
+          "surfaceSpeed": 1400,
+          "orbitalSpeed": 1560,
+          "gForce": 2.1,
+          "dynamicPressureKPa": 1.2,
+          "mach": 4.6,
+          "atmDensity": 0.002,
+          "externalTemperature": 250,
+          "atmosphericTemperature": 250
+        }
+      },
+      {
+        "channel": "dv.summary",
+        "value": {
+          "stageCount": 3,
+          "totalDvVac": 5620,
+          "totalDvAsl": 5620,
+          "totalDvActual": 5620
+        }
+      }
+    ]
+  },
+  "_flightPlan": {
+    "save": "flight-plan-mission",
+    "craft": "v1",
+    "plan": {
+      "id": "scene-mission",
+      "name": "Climb to orbit",
+      "reserve": 0.1,
+      "steps": [
+        {
+          "id": "s1",
+          "kind": "launch",
+          "inputs": {
+            "heading": {
+              "magnitude": 90,
+              "unit": "°"
+            }
+          },
+          "objective": "mh:c9bd1ae5-f096-45de-a439-08aab8621993"
+        },
+        {
+          "id": "s2",
+          "kind": "reach-orbit",
+          "inputs": {
+            "body": "Kerbin",
+            "periapsis": {
+              "magnitude": 100,
+              "unit": "km"
+            }
+          },
+          "needsDv": {
+            "magnitude": 3400,
+            "unit": "m/s"
+          },
+          "objective": "mh:8aeda49a-32e3-417f-a3c3-d85dd1479381"
+        }
+      ]
+    }
+  },
   "frames": [
     {
       "validAt": 13.499999999999801,
@@ -42,7 +255,7 @@
                 "operator": null,
                 "radar": null,
                 "situation": "LANDED",
-                "body": null,
+                "body": "Kerbin",
                 "ignoreSurfaceVelocity": false,
                 "surfaceVelocity": 0.10000000149011612
               }
@@ -129,7 +342,7 @@
                 "operator": null,
                 "radar": null,
                 "situation": "LANDED",
-                "body": null,
+                "body": "Kerbin",
                 "ignoreSurfaceVelocity": false,
                 "surfaceVelocity": 0.10000000149011612
               }

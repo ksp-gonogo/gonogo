@@ -54,8 +54,6 @@ export const COINCIDENTAL: readonly string[] = [
   "packages/components/src/FlightPlan#orbit",
   // `typeof step.inputs.nodes === "string"`, the ids of the nodes a plan step has placed, not `career.status`'s tech `nodes`
   "packages/components/src/FlightPlan#nodes",
-  // `chosen?.description`, a step preset's words, not a payload field
-  "packages/components/src/FlightPlan#description",
   // `spec.id`, the local facility spec used as a React key
   "packages/components/src/SpaceCenterStatus#id",
   // `const { shape } = getWidgetShape(w, h);`, the tile's landscape or portrait shape, not `vessel.parts`' part `shape`

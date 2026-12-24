@@ -1,8 +1,7 @@
 {
   "_meta": {
     "shows": "A craft in flight with no plan applied to the tile.",
-    "scenario": "no-plan",
-    "notes": "The plan source is the screen's saved plans until the mod carries the applied plan, so a fixture cannot apply one yet."
+    "scenario": "no-plan"
   },
   "_stream": {
     "emits": [

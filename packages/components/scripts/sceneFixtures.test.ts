@@ -15,7 +15,6 @@ const SRC = resolve(__dirname, "../src");
  * drawn folder, and none joins it.
  */
 const KNOWN_UNFED: readonly string[] = [
-  "FlightPlan/__fixtures__/mission-objective-met.json",
   "KeplerPeriod/__fixtures__/no-body-data.json",
   "TrackingStation/__fixtures__/orbitGeometry-golden.json",
 ];

@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "shows": "A craft in flight with no plan applied, while the active contracts carry objectives the Flight Plan can predict: an altitude band, a flight envelope with a speed band and a progress milestone.",
+    "shows": "A craft climbing with a plan applied, while the active contracts carry objectives the Flight Plan can predict: an altitude band, a flight envelope with a speed band and a progress milestone.",
     "scenario": "contract-objectives",
     "notes": "The Flight Plan reads each objective's type, target body, situation and altitude and speed limits to offer and judge them in planning."
   },
@@ -125,8 +125,91 @@
             }
           ]
         }
+      },
+      {
+        "channel": "ksp.saves",
+        "value": {
+          "save": "flight-plan-contracts",
+          "quicksave": null,
+          "previousQuicksave": null
+        }
+      },
+      {
+        "channel": "vessel.flight",
+        "value": {
+          "latitude": 0,
+          "longitude": 0,
+          "altitudeAsl": 41600,
+          "altitudeTerrain": 41600,
+          "verticalSpeed": 180,
+          "surfaceSpeed": 1400,
+          "orbitalSpeed": 1560,
+          "gForce": 2.1,
+          "dynamicPressureKPa": 1.2,
+          "mach": 4.6,
+          "atmDensity": 0.002,
+          "externalTemperature": 250,
+          "atmosphericTemperature": 250
+        }
+      },
+      {
+        "channel": "dv.summary",
+        "value": {
+          "stageCount": 3,
+          "totalDvVac": 5620,
+          "totalDvAsl": 5620,
+          "totalDvActual": 5620
+        }
       }
     ],
     "pinnedUt": 112
+  },
+  "_flightPlan": {
+    "save": "flight-plan-contracts",
+    "craft": "v1",
+    "plan": {
+      "id": "scene-reach-space",
+      "name": "Reach space, then Duna",
+      "reserve": 0.1,
+      "steps": [
+        {
+          "id": "s1",
+          "kind": "launch",
+          "inputs": {
+            "heading": {
+              "magnitude": 90,
+              "unit": "°"
+            }
+          }
+        },
+        {
+          "id": "s2",
+          "kind": "reach-orbit",
+          "inputs": {
+            "body": "Kerbin",
+            "periapsis": {
+              "magnitude": 80,
+              "unit": "km"
+            }
+          },
+          "needsDv": {
+            "magnitude": 3400,
+            "unit": "m/s"
+          },
+          "objective": "7:0"
+        },
+        {
+          "id": "s3",
+          "kind": "transfer",
+          "inputs": {
+            "to": "Duna"
+          },
+          "needsDv": {
+            "magnitude": 1060,
+            "unit": "m/s"
+          }
+        }
+      ]
+    }
   }
 }
