@@ -12577,6 +12577,11 @@ namespace Sitrep.Host
                     _subjectLastConnectedDelay.Remove(NodeId);
                     _subjectLastConnectedStamp.Remove(NodeId);
                     ForgetTheDarkCraftSwitchedAwayFrom(tick.Ut);
+                    _courier.MarkSubjectChanged(NodeId, tick.Ut);
+                    /* Once what the old craft held has been handed over under its name, and
+                       before this tick's readings, which are the new craft's and must not be
+                       addressed to the old one's seat */
+                    NoteActiveCraft(tick.Snapshot);
                 }
                 _lastActiveVesselId = activeVesselId;
                 ModeBoard.SetActiveCraft(activeVesselId);

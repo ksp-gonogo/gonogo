@@ -593,6 +593,7 @@ namespace Sitrep.Core
             // returns must already see it too.
             _epoch++;
             _lastResetUt = ut;
+            _subjectChangedUt.Clear();
             lock (_commandsGate)
             {
                 _pendingCommands.Clear();
@@ -2120,6 +2121,15 @@ namespace Sitrep.Core
             return false;
         }
 
+        private readonly Dictionary<string, double> _subjectChangedUt = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// <paramref name="node"/> stands for a different subject from
+        /// <paramref name="ut"/> on, so no sample recorded before it is sent again
+        /// by <see cref="ReissueUnheard"/> as though it were the new one's.
+        /// </summary>
+        public void MarkSubjectChanged(string node, double ut) => _subjectChangedUt[node] = ut;
+
         /// <summary>
         /// Sends <paramref name="vantage"/> the newest sample of every topic on
         /// <paramref name="node"/> that it subscribes to and never received because
@@ -2137,6 +2147,10 @@ namespace Sitrep.Core
             if (!_subscribers.TryGetValue(node, out var byTopic))
             {
                 return;
+            }
+            if (_subjectChangedUt.TryGetValue(node, out var changedUt))
+            {
+                sinceUt = Math.Max(sinceUt, changedUt);
             }
             var live = _network.DelayTo(vantage, node);
             if (double.IsNaN(live) || double.IsInfinity(live))
