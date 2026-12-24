@@ -1123,6 +1123,7 @@ function TrackingStationComponent({
                 activeVesselName={
                   typeof identity?.name === "string" ? identity.name : undefined
                 }
+                listed={catalog?.entries}
               />
             )}
             {/* Which frame the picture is in (what the axes do), distinct from the "Frame:" body caption; passed outright because the diagram does its own framing. */}

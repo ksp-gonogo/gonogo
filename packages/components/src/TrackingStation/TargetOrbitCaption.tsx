@@ -82,15 +82,20 @@ export function CommsSourceCaption({
   source,
   activeVesselId,
   activeVesselName,
+  listed,
 }: Readonly<{
   source: string;
   activeVesselId: string | undefined;
   activeVesselName: string | undefined;
+  /** The craft the command centre lists, which names one the game no longer does. */
+  listed:
+    | ReadonlyArray<Readonly<{ vesselId: string; name?: string | null }>>
+    | undefined;
 }>) {
   return (
     <div style={FRAME_CAPTION} data-comms-source={source}>
       Comms network from{" "}
-      {commsSourceLabel(source, activeVesselId, activeVesselName)}
+      {commsSourceLabel(source, activeVesselId, activeVesselName, listed)}
     </div>
   );
 }
@@ -101,10 +106,12 @@ function commsSourceLabel(
   source: string,
   activeVesselId: string | undefined,
   activeVesselName: string | undefined,
+  listed: Parameters<typeof CommsSourceCaption>[0]["listed"],
 ): string {
   if (source === "game") return "the game";
   if (!source.startsWith(VESSEL_SOURCE_PREFIX)) return source;
   const guid = source.slice(VESSEL_SOURCE_PREFIX.length);
   if (guid === activeVesselId && activeVesselName) return activeVesselName;
-  return `vessel ${guid.slice(0, 8)}`;
+  const listedName = listed?.find((entry) => entry.vesselId === guid)?.name;
+  return listedName || `vessel ${guid.slice(0, 8)}`;
 }

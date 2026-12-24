@@ -47,6 +47,32 @@ describe("TrackingStation: the relay graph before the link's first report", () =
   });
 });
 
+describe("TrackingStation: the craft the relay graph came from", () => {
+  it("names a destroyed craft the command centre still lists, after the game stops naming it", () => {
+    const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+    render(
+      <fixture.Provider>
+        <TrackingStationComponent config={{ frame: "Kerbin" }} id="sv" />
+      </fixture.Provider>,
+    );
+    act(() => {
+      fixture.emit("trackingStation.catalog", {
+        entries: [{ vesselId: "3de1eec8-0000", name: "Lander B" }],
+      });
+      fixture.emit("comms.network", {
+        nodes: [{ id: "home", displayName: "KSC", kind: 0 }],
+        edges: [],
+        meta: { source: "vessel:3de1eec8-0000" },
+      });
+      fixture.emit("comms.link", { connected: true });
+    });
+
+    expect(screen.getByText(/Comms network from/).textContent).toContain(
+      "Lander B",
+    );
+  });
+});
+
 describe("TrackingStation: the relay graph while the game loads a scene", () => {
   afterEach(() => {
     vi.useRealTimers();
