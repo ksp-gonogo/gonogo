@@ -8226,6 +8226,7 @@ namespace Gonogo.KSP
                 }
 
                 var partName = GameWords.PartTitle(part.partInfo) ?? part.name;
+                var partId = part.flightID != 0 ? part.flightID.ToString() : null;
 
                 var experiments = part.Modules.GetModules<ModuleScienceExperiment>();
                 if (experiments != null)
@@ -8251,7 +8252,7 @@ namespace Gonogo.KSP
                                 continue;
                             }
                             list ??= new List<object?>();
-                            list.Add(BuildScienceDataEntry(d, partName, situation, "experiment", exp.experimentID, exp.Deployed, exp.Inoperable));
+                            list.Add(BuildScienceDataEntry(d, partId, partName, situation, "experiment", exp.experimentID, exp.Deployed, exp.Inoperable));
                         }
                     }
                 }
@@ -8280,7 +8281,7 @@ namespace Gonogo.KSP
                                 continue;
                             }
                             list ??= new List<object?>();
-                            list.Add(BuildScienceDataEntry(d, partName, situation, "container", null, null, null));
+                            list.Add(BuildScienceDataEntry(d, partId, partName, situation, "container", null, null, null));
                         }
                     }
                 }
@@ -8289,10 +8290,12 @@ namespace Gonogo.KSP
             return list;
         }
 
-        private static Dictionary<string, object?> BuildScienceDataEntry(ScienceData data, string partName, string situation, string location, string? experimentId, bool? deployed, bool? inoperable)
+        private static Dictionary<string, object?> BuildScienceDataEntry(ScienceData data, string? partId, string partName, string situation, string location, string? experimentId, bool? deployed, bool? inoperable)
         {
             return new Dictionary<string, object?>
             {
+                /* Not sent: it tells this result from another part's when the craft goes on rails. */
+                ["partId"] = partId,
                 ["partName"] = partName,
                 // "experiment" = still sitting in the experiment module,
                 // uncollected; "container" = already collected into an
@@ -8367,16 +8370,6 @@ namespace Gonogo.KSP
                         continue;
                     }
 
-                    string? title = null;
-                    try
-                    {
-                        var definition = exp.experiment ?? ResearchAndDevelopment.GetExperiment(exp.experimentID);
-                        title = definition != null && !string.IsNullOrEmpty(definition.experimentTitle)
-                            ? definition.experimentTitle
-                            : null;
-                    }
-                    catch { title = null; }
-
                     bool? holdsData;
                     try
                     {
@@ -8385,31 +8378,47 @@ namespace Gonogo.KSP
                     }
                     catch { holdsData = null; }
 
-                    var (subjectId, banked, cap) = CurrentExperimentSubject(vessel, exp);
-
                     list ??= new List<object?>();
-                    list.Add(new Dictionary<string, object?>
-                    {
-                        ["partId"] = partId,
-                        ["partName"] = partName,
-                        ["experimentId"] = exp.experimentID,
-                        ["title"] = title,
-                        ["subjectId"] = subjectId,
-                        ["science"] = banked,
-                        ["scienceCap"] = cap,
-                        ["deployed"] = exp.Deployed,
-                        ["inoperable"] = exp.Inoperable,
-                        ["rerunnable"] = exp.rerunnable,
-                        ["resettable"] = exp.resettable,
-                        ["dataIsCollectable"] = exp.dataIsCollectable,
-                        ["holdsData"] = holdsData,
-                        // Every stock experiment is deployed once; none runs over time.
-                        ["continuous"] = false,
-                    });
+                    list.Add(BuildInstrumentRow(vessel, exp, partId, partName, exp.Deployed, exp.Inoperable, holdsData));
                 }
             }
 
             return list;
+        }
+
+        /// <summary>One experiment module's row, with the settings its part was built with and the subject it would record now.</summary>
+        private static Dictionary<string, object?> BuildInstrumentRow(
+            Vessel vessel, ModuleScienceExperiment module, string? partId, string partName, bool deployed, bool inoperable, bool? holdsData)
+        {
+            string? title = null;
+            try
+            {
+                var definition = module.experiment ?? ResearchAndDevelopment.GetExperiment(module.experimentID);
+                title = definition != null && !string.IsNullOrEmpty(definition.experimentTitle)
+                    ? definition.experimentTitle
+                    : null;
+            }
+            catch { title = null; }
+
+            var (subjectId, banked, cap) = CurrentExperimentSubject(vessel, module);
+            return new Dictionary<string, object?>
+            {
+                ["partId"] = partId,
+                ["partName"] = partName,
+                ["experimentId"] = module.experimentID,
+                ["title"] = title,
+                ["subjectId"] = subjectId,
+                ["science"] = banked,
+                ["scienceCap"] = cap,
+                ["deployed"] = deployed,
+                ["inoperable"] = inoperable,
+                ["rerunnable"] = module.rerunnable,
+                ["resettable"] = module.resettable,
+                ["dataIsCollectable"] = module.dataIsCollectable,
+                ["holdsData"] = holdsData,
+                // Every stock experiment is deployed once; none runs over time.
+                ["continuous"] = false,
+            };
         }
 
         /// <summary>
@@ -9282,10 +9291,11 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// The snapshot groups read off the saved parts of a craft on rails, in the flown craft's
-        /// own shapes: its robotics. Null for a craft with no saved parts to walk. Its power is
-        /// left out, since a save has no running figure.
+        /// own shapes: its robotics and, with <paramref name="withScience"/>, its experiments. Null
+        /// for a craft with no saved parts to walk. Its power, its sensors' readouts and its lab
+        /// are left out, since a save has no running figure.
         /// </summary>
-        internal static Dictionary<string, object?>? BuildSavedLaneSystems(Vessel vessel)
+        internal static Dictionary<string, object?>? BuildSavedLaneSystems(Vessel vessel, bool withScience)
         {
             var saved = vessel.protoVessel?.protoPartSnapshots;
             if (saved == null || saved.Count == 0)
@@ -9294,7 +9304,78 @@ namespace Gonogo.KSP
             }
             var groups = new Dictionary<string, object?>();
             TryBuildGroup(groups, "parts", () => BuildSavedRobotics(saved));
+            if (withScience)
+            {
+                TryBuildGroup(groups, "science", () => BuildSavedScience(vessel, saved));
+            }
             return groups;
+        }
+
+        private static Dictionary<string, object?> BuildSavedScience(Vessel vessel, List<ProtoPartSnapshot> saved)
+        {
+            List<object?>? experiments = null;
+            List<object?>? instruments = null;
+            var anyPartUnreadable = false;
+            var situation = vessel.situation.ToString();
+            foreach (var part in saved)
+            {
+                if (part?.partInfo?.partPrefab == null)
+                {
+                    anyPartUnreadable = true;
+                    continue;
+                }
+                try
+                {
+                    var partName = SavedPartName(part);
+                    var partId = SavedPartId(part);
+                    foreach (var (module, built) in ProtoVesselTopology.ModulesOf(part))
+                    {
+                        var instrument = built as ModuleScienceExperiment;
+                        if (instrument == null && !(built is ModuleScienceContainer))
+                        {
+                            continue;
+                        }
+                        var results = SavedScienceReads.StoredResults(module.moduleValues).Select(node => new ScienceData(node)).ToList();
+                        bool? deployed = null;
+                        bool? inoperable = null;
+                        if (instrument != null)
+                        {
+                            deployed = SavedScienceReads.Flag(module.moduleValues, "Deployed", instrument.Deployed);
+                            inoperable = SavedScienceReads.Flag(module.moduleValues, "Inoperable", instrument.Inoperable);
+                            instruments ??= new List<object?>();
+                            instruments.Add(BuildInstrumentRow(vessel, instrument, partId, partName, deployed.Value, inoperable.Value, results.Count > 0));
+                        }
+                        foreach (var data in results)
+                        {
+                            var row = BuildScienceDataEntry(
+                                data, partId, partName, situation, instrument != null ? "experiment" : "container", instrument?.experimentID, deployed, inoperable);
+                            /* The game does not save it, so the loaded result would read 0 here. */
+                            row["labValue"] = null;
+                            experiments ??= new List<object?>();
+                            experiments.Add(row);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    anyPartUnreadable = true;
+                    GonogoLog.WarnLimited("saved science read failed on \"" + part.partName + "\", skipping", ex);
+                }
+            }
+
+            var science = new Dictionary<string, object?> { [LoadedRowsHold.FromSaveKey] = true };
+            AddUnlessUnread(science, "experiments", experiments, anyPartUnreadable);
+            AddUnlessUnread(science, "instruments", instruments, anyPartUnreadable);
+            return science;
+        }
+
+        /* A list found empty says the craft has none, which a part that could not be read leaves unknown. */
+        private static void AddUnlessUnread(Dictionary<string, object?> group, string key, List<object?>? found, bool anyPartUnreadable)
+        {
+            if (found != null || !anyPartUnreadable)
+            {
+                group[key] = found;
+            }
         }
 
         private static Dictionary<string, object?> BuildSavedRobotics(List<ProtoPartSnapshot> saved)

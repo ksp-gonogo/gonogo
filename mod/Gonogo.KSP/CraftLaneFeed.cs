@@ -143,7 +143,7 @@ namespace Gonogo.KSP
             if (band == CraftBand.OnRails)
             {
                 ForgetSystems(vessel.id);
-                var saved = KspHost.BuildSavedLaneSystems(vessel);
+                var saved = KspHost.BuildSavedLaneSystems(vessel, StockScience());
                 return saved == null ? null : CraftLanePolicy.Current.Filter(band, saved);
             }
             if (!_charge.TryGetValue(vessel.id, out var charge))

@@ -14,12 +14,20 @@ namespace Sitrep.Host.Science
         /// </summary>
         public static void Register(IUplinkHost host, Func<IScienceBackend> backend)
         {
-            Follow(host, backend, ScienceViewProvider.ExperimentsTopic, "experiments", (b, s) => b.Experiments(s));
+            var hold = LabValueHold();
+            hold.AttachTo(host);
+            Follow(host, backend, ScienceViewProvider.ExperimentsTopic, "experiments", (b, s) => b.Experiments(hold.Fill(s)));
             Follow(host, backend, ScienceViewProvider.InstrumentsTopic, "instruments", (b, s) => b.Instruments(s));
             Follow(host, backend, ScienceViewProvider.LabTopic, "lab", (b, s) => b.Lab(s));
             Follow(host, backend, ScienceViewProvider.SensorsTopic, "sensors", (b, s) => b.Sensors(s));
             Follow(host, backend, ScienceViewProvider.ExperimentBreakdownTopic, "experimentBreakdown", (b, s) => b.ExperimentBreakdown(s));
         }
+
+        /// <summary>Keeps what a laboratory would make of a stored result, for the same result in the same place, while the craft is on rails.</summary>
+        internal static LoadedRowsHold LabValueHold() => new LoadedRowsHold(
+            "science", "experiments",
+            sameRow: new[] { "partId", "location", "subjectId" },
+            held: new[] { "labValue" });
 
         /// <summary>Whether <paramref name="backend"/> can read a craft that is not the flown one.</summary>
         public static bool ReadsAnyCraft(IScienceBackend? backend) => backend is StockScienceBackend;

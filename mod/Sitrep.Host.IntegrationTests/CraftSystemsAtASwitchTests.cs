@@ -175,12 +175,14 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.All(atSwitch, f => Assert.True(f.ValidAt <= 1050.0, "a reading of " + f.ValidAt + " was shown, after the craft was last read"));
             });
 
-        /// <summary>What a save holds of a craft on rails: its servos, and nothing of its power.</summary>
+        /// <summary>What a save holds of a craft on rails: its servos and its experiments, and nothing of its power.</summary>
         private static Dictionary<string, object?> SavedSystems(int mark)
         {
             var saved = Systems(mark);
             ((Dictionary<string, object?>)saved["parts"]!).Remove("power");
-            saved.Remove("science");
+            var science = (Dictionary<string, object?>)saved["science"]!;
+            science.Remove("lab");
+            science.Remove("sensors");
             return saved;
         }
 
@@ -188,6 +190,8 @@ namespace Sitrep.Host.IntegrationTests
         {
             new object[] { BreakingGroundViewProvider.RoboticsTopic },
             new object[] { BreakingGroundViewProvider.RoboticsAvailableTopic },
+            new object[] { ScienceViewProvider.ExperimentsTopic },
+            new object[] { ScienceViewProvider.InstrumentsTopic },
         };
 
         [Theory]
@@ -253,6 +257,8 @@ namespace Sitrep.Host.IntegrationTests
         public static IEnumerable<object[]> TopicsNoSaveHolds() => new[]
         {
             new object[] { PartsViewProvider.PowerTopic },
+            new object[] { ScienceViewProvider.LabTopic },
+            new object[] { ScienceViewProvider.SensorsTopic },
         };
 
         [Theory]
@@ -282,6 +288,25 @@ namespace Sitrep.Host.IntegrationTests
                 await FlownThenOnRailsThenSwitch(
                     engine, client, BreakingGroundViewProvider.RoboticsTopic, WithRotor(Systems(OfB), 4321.5), WithRotor(SavedSystems(OfB), null));
                 var atSwitch = await Frames(client, BreakingGroundViewProvider.RoboticsTopic);
+
+                Assert.NotEmpty(atSwitch);
+                Assert.All(atSwitch, f => Assert.Contains("4321.5", f.Payload));
+            });
+
+        private static Dictionary<string, object?> WithResult(Dictionary<string, object?> systems, double? labValue)
+        {
+            var result = new Dictionary<string, object?> { ["partId"] = "1", ["location"] = "experiment", ["subjectId"] = "goo@orbit", ["labValue"] = labValue };
+            ((Dictionary<string, object?>)systems["science"]!)["experiments"] = new List<object?> { result };
+            return systems;
+        }
+
+        [Fact]
+        public Task AResultsLabValueIsShownThroughTheTimeTheCraftWasOnRails() =>
+            With(ScienceViewProvider.ExperimentsTopic, Stock, async (engine, client) =>
+            {
+                await FlownThenOnRailsThenSwitch(
+                    engine, client, ScienceViewProvider.ExperimentsTopic, WithResult(Systems(OfB), 4321.5), WithResult(SavedSystems(OfB), null));
+                var atSwitch = await Frames(client, ScienceViewProvider.ExperimentsTopic);
 
                 Assert.NotEmpty(atSwitch);
                 Assert.All(atSwitch, f => Assert.Contains("4321.5", f.Payload));

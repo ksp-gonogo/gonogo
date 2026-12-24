@@ -102,6 +102,9 @@
     <!-- SavedPartReads.cs reads a saved part's own nodes, and ConfigNode runs with no scene but is the game's type. -->
     <Compile Include="..\Gonogo.KSP\SavedPartReads.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Remove="SavedPartReadsTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
+    <!-- SavedScienceReads.cs reads a saved science module's own node, for the same reason. -->
+    <Compile Include="..\Gonogo.KSP\SavedScienceReads.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
+    <Compile Remove="SavedScienceReadsTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
     <!-- SavedControl.cs is the control rule on plain numbers, and names the game's control state enum. -->
     <Compile Include="..\Gonogo.KSP\SavedControl.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Remove="SavedControlTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
