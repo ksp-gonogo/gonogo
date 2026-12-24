@@ -18,6 +18,7 @@ import {
   VisuallyHidden,
 } from "@ksp-gonogo/ui-kit";
 import { type ReactNode, useMemo } from "react";
+import { loadMarking, standingValue } from "../shared/standing";
 import { CommSignalDetailRows } from "./CommSignalDetailRows";
 import { CommsPathRoute } from "./CommsPathRoute";
 import { commsHopId, commsNodeNames, commsRouteRelayCount } from "./commsRoute";
@@ -28,7 +29,6 @@ import {
   hopHint,
   signalCaption,
 } from "./signalVerdict";
-import { loadMarking, standingValue } from "./standing";
 import { TONE_TEXT_COLOR } from "./tones";
 import { useSignalVerdict } from "./useSignalVerdict";
 

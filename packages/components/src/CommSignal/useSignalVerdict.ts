@@ -12,6 +12,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import type { ReckoningMarking } from "@ksp-gonogo/ui-kit";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
+import { isSilent, loadMarking, standingValue } from "../shared/standing";
 import { isReplayOverLiveLink, isStreamLost } from "./badge";
 import {
   type ControlDescription,
@@ -19,7 +20,6 @@ import {
   describeQuantity,
   signalBarCount,
 } from "./signalVerdict";
-import { isSilent, loadMarking, standingValue } from "./standing";
 import type { Tone } from "./tones";
 
 export interface SignalVerdict {

@@ -19,6 +19,7 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
+import { loadMarked } from "../shared/standing";
 import { FrameReadout } from "./FrameReadout";
 import type { CraftGeometry } from "./geometry/craft";
 import {
@@ -151,11 +152,15 @@ function Figure({
   );
 }
 
-function degrees(v: number | null | undefined, decimals: number): ReactNode {
+function degrees(
+  v: number | null | undefined,
+  decimals: number,
+  from: RendezvousReading["loadFrom"],
+): ReactNode {
   return v === null || v === undefined || !Number.isFinite(v) ? (
     NULL_DISPLAY
   ) : (
-    <Unit value={value("°", v)} decimals={decimals} />
+    <Unit value={loadMarked(from, value("°", v))} decimals={decimals} />
   );
 }
 
@@ -196,7 +201,10 @@ function bottomFigures(props: ReadoutFiguresProps): {
                 : "var(--color-warn-mark)",
             }}
           >
-            <Unit value={value("m/s", closing)} decimals={2} />
+            <Unit
+              value={loadMarked(reading.loadFrom, value("m/s", closing))}
+              decimals={2}
+            />
           </span>
         ),
       right:
@@ -222,7 +230,12 @@ function bottomFigures(props: ReadoutFiguresProps): {
         ) : (
           <>
             <FigureTag>PE</FigureTag>
-            <Unit value={value("m", periapsis.altitude)} />
+            <Unit
+              value={loadMarked(
+                reading.loadFrom,
+                value("m", periapsis.altitude),
+              )}
+            />
           </>
         ),
       right:
@@ -233,7 +246,7 @@ function bottomFigures(props: ReadoutFiguresProps): {
   }
   const miss = reading.closestApproachDistance;
   return {
-    left: degrees(craft?.phase, 1),
+    left: degrees(craft?.phase, 1, reading.loadFrom),
     right: (
       <>
         <FigureTag>CA</FigureTag>
@@ -679,7 +692,10 @@ export function ReadoutFigures(props: Readonly<ReadoutFiguresProps>) {
       >
         {docking ? (
           <Unit
-            value={value("m", props.docked ? 0 : distance)}
+            value={loadMarked(
+              reading.loadFrom,
+              value("m", props.docked ? 0 : distance),
+            )}
             decimals={props.docked || distance < 10 ? 2 : 1}
           />
         ) : (

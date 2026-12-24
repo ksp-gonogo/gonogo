@@ -1,3 +1,4 @@
+import type { TopicReading } from "@ksp-gonogo/sitrep-client";
 import type { IsruResourceFlow } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
@@ -8,6 +9,7 @@ import {
   Unit,
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
+import { loadMarked } from "../shared/standing";
 import { rateDecimals } from "./rates";
 
 /* The narrowest card that holds ElectricCharge beside a three-decimal rate and its direction. */
@@ -57,11 +59,14 @@ export function ResourceCells({
   flow,
   direction,
   ratesHeld,
+  from,
 }: Readonly<{
   flow: IsruResourceFlow;
   direction: "in" | "out" | "extract";
   /** Held rather than never arrived: the cell reads as held back, not "unknown". */
   ratesHeld: boolean;
+  /** The channel's reading while it stands through a scene load. */
+  from?: TopicReading<unknown>;
 }>) {
   return (
     <>
@@ -78,7 +83,10 @@ export function ResourceCells({
           withheld={ratesHeld}
           figure={
             flow.rate === null || flow.rate === undefined ? null : (
-              <Unit value={flow.rate} decimals={rateDecimals(flow.rate, 3)} />
+              <Unit
+                value={loadMarked(from, flow.rate)}
+                decimals={rateDecimals(flow.rate, 3)}
+              />
             )
           }
         />

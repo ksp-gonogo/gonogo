@@ -24,6 +24,7 @@ import {
   Text,
 } from "@ksp-gonogo/ui-kit";
 import { useCallback, useMemo, useState } from "react";
+import { heldByLoad, isSilent } from "../shared/standing";
 import { useResourceTransfer } from "../shared/useResourceTransfer";
 import { ConverterCard } from "./ConverterCard";
 import {
@@ -157,8 +158,15 @@ function ResourceOps({
     },
     [resetPick],
   );
-  const drillsHeld = drillsReading?.state === "held";
-  const convertersHeld = convertersReading?.state === "held";
+  const drillsHeld = drillsReading !== undefined && isSilent(drillsReading);
+  const convertersHeld =
+    convertersReading !== undefined && isSilent(convertersReading);
+  const drillsLoading =
+    drillsReading && heldByLoad(drillsReading) ? drillsReading : undefined;
+  const convertersLoading =
+    convertersReading && heldByLoad(convertersReading)
+      ? convertersReading
+      : undefined;
 
   const allDrills = useMemo(
     () =>
@@ -261,6 +269,7 @@ function ResourceOps({
           drill={drill}
           highlighted={index === current}
           held={drillsHeld}
+          from={drillsLoading}
           switchHandles={switchHandles}
         />
       ),
@@ -275,6 +284,7 @@ function ResourceOps({
           converter={converter}
           highlighted={allDrills.length + index === current}
           held={convertersHeld}
+          from={convertersLoading}
           switchHandles={switchHandles}
           transferable={converter.outputs
             .map((f) => f.resource)
@@ -300,6 +310,8 @@ function ResourceOps({
     current,
     drillsHeld,
     convertersHeld,
+    drillsLoading,
+    convertersLoading,
     switchHandles,
   ]);
 
@@ -333,6 +345,8 @@ function ResourceOps({
             activeCount={activeCount}
             netEc={netEc}
             netEcHeld={convertersHeld}
+            netEcFrom={convertersLoading}
+            activeFrom={drillsLoading ?? convertersLoading}
             location={location}
           />
         </Section>,

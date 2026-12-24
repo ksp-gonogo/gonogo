@@ -1,5 +1,7 @@
+import type { TopicReading } from "@ksp-gonogo/sitrep-client";
 import type { CommandReply } from "@ksp-gonogo/sitrep-sdk";
 import { type CommandButtonHandle, CommandedPaddle } from "@ksp-gonogo/ui-kit";
+import { loadMarking } from "../shared/standing";
 
 export type ProcessSwitchHandles = Readonly<{
   start: CommandButtonHandle<CommandReply<"vessel.converter.start">>;
@@ -8,7 +10,8 @@ export type ProcessSwitchHandles = Readonly<{
 
 /**
  * The switch of one drill or converter, lit on the side it is in. A held
- * channel or an unread state lights neither side, and a unit with no part id
+ * channel or an unread state lights neither side. A state kept through a scene
+ * load stays lit, marked held, and cannot be pressed. A unit with no part id
  * has no switch, since nothing could name it in a command. A unit carrying a
  * provider extension bag comes from a modelling mod's own backend, whose units
  * the stock converter command is likely not to resolve, so its switch is
@@ -21,6 +24,7 @@ export function ProcessSwitch({
   title,
   running,
   held,
+  from,
   extensions,
 }: Readonly<{
   handles: ProcessSwitchHandles;
@@ -29,6 +33,8 @@ export function ProcessSwitch({
   title: string;
   running: boolean | null | undefined;
   held: boolean;
+  /** The channel's reading while it stands through a scene load. */
+  from?: TopicReading<unknown>;
   extensions?: Readonly<Record<string, unknown>> | null;
 }>) {
   if (!partId) return null;
@@ -45,7 +51,8 @@ export function ProcessSwitch({
       name={title}
       onWord="Running"
       offWord="Stopped"
-      unavailable={held ? "Its run state is held" : null}
+      unavailable={held || from ? "Its run state is held" : null}
+      marking={from ? loadMarking(from) : null}
       advise={advise}
       aria-label={`Run ${title}`}
     />

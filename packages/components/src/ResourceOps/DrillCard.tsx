@@ -1,3 +1,4 @@
+import type { TopicReading } from "@ksp-gonogo/sitrep-client";
 import type { IsruDrillEntry } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
@@ -9,6 +10,7 @@ import {
   Tooltip,
   Unit,
 } from "@ksp-gonogo/ui-kit";
+import { loadMarked } from "../shared/standing";
 import {
   ResourceCells,
   ResourceTable,
@@ -22,6 +24,7 @@ export function DrillCard({
   drill,
   highlighted,
   held: drillHeld,
+  from,
   switchHandles,
 }: Readonly<{
   switchHandles: ProcessSwitchHandles;
@@ -29,6 +32,8 @@ export function DrillCard({
   highlighted: boolean;
   /** The drill channel was held: the rig is still there, its figures are not. */
   held: boolean;
+  /** The drill channel's reading while it stands through a scene load. */
+  from?: TopicReading<unknown>;
 }>) {
   const starved = !drillHeld && isStarved(drill);
 
@@ -69,6 +74,7 @@ export function DrillCard({
             flow={{ resource: drill.resource, rate: drill.rate }}
             direction="extract"
             ratesHeld={drillHeld || reportedStarved(drill)}
+            from={from}
           />
         </ResourceTable>
         <Inline>
@@ -79,12 +85,13 @@ export function DrillCard({
             figure={
               drill.abundance === null ||
               drill.abundance === undefined ? null : (
-                <Unit value={drill.abundance} decimals={2} />
+                <Unit value={loadMarked(from, drill.abundance)} decimals={2} />
               )
             }
           />
         </Inline>
         <ProcessSwitch
+          from={from}
           handles={switchHandles}
           partId={drill.partId}
           converterName={drill.converterName}

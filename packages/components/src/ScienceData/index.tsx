@@ -23,6 +23,7 @@ import { type TabDescriptor, Tabs } from "@ksp-gonogo/ui";
 import { Panel, Section, Text, Unit } from "@ksp-gonogo/ui-kit";
 import { useState } from "react";
 import { currencyOf } from "../shared/currencyOf";
+import { isSilent, loadMarking, standingValue } from "../shared/standing";
 import { useBodyName } from "../shared/useBodyName";
 import { AboardTab } from "./AboardTab";
 import { ArchiveTab } from "./ArchiveTab";
@@ -83,9 +84,8 @@ function ScienceDataComponent({
   );
   // A flying vessel drifts between biomes, so a held locale is withheld and flagged rather than shown as current.
   const surfaceReading = useTelemetry("vessel.surface");
-  const surface =
-    surfaceReading.state === "observed" ? surfaceReading.value : undefined;
-  const surfaceHeld = surfaceReading.state === "held";
+  const surface = standingValue(surfaceReading);
+  const surfaceHeld = isSilent(surfaceReading);
   const landedAt = surface?.landedAt;
   // `biome` is populated in flight and in space; `landedAt` only on the surface.
   const liveBiome = surface?.biome;
@@ -143,6 +143,7 @@ function ScienceDataComponent({
           situation={situation}
           situationLocale={situationLocale}
           localeHeld={surfaceHeld}
+          localeMark={loadMarking(surfaceReading)}
           breakdown={breakdown}
           experiments={experiments}
           sciCount={sciCount}

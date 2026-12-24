@@ -3,6 +3,7 @@ import { useObservedVantage, useViewUt } from "@ksp-gonogo/sitrep-client";
 import { TargetKind, type VesselTarget } from "@ksp-gonogo/sitrep-sdk";
 import { useMemo } from "react";
 import { bare } from "../shared/dockAngles";
+import { heldByLoad, standingValue } from "../shared/standing";
 import {
   type CraftGeometry,
   craftGeometry,
@@ -64,7 +65,7 @@ const OPEN_REACH_S = 900;
 
 /**
  * Reads the craft's own orbit, the target's and the body table, and works the
- * geometry out from them at the view's UT. A reading that is not observed
+ * geometry out from them at the view's UT. A reading that is held, a scene load apart,
  * gives nothing to draw: the circles never state what is held as if it were now.
  */
 export function useRendezvousGeometry(
@@ -75,8 +76,9 @@ export function useRendezvousGeometry(
   const orbitReading = rendezvousTopics.useTelemetry("vessel.orbit");
   const bodiesReading = rendezvousTopics.useTelemetry("trackingStation.bodies");
   const ut = useViewUt()?.valueOf();
-  const orbit =
-    orbitReading.state === "observed" ? orbitReading.value : undefined;
+  const orbit = standingValue(orbitReading);
+  // A time until an event is something to act on, so none is counted from an orbit held by a scene load.
+  const loading = heldByLoad(orbitReading);
   const bodies =
     bodiesReading.state === "observed" || bodiesReading.state === "held"
       ? bodiesReading.value.bodies
@@ -202,7 +204,7 @@ export function useRendezvousGeometry(
           : null,
       periapsis: patchValues
         ? {
-            inSeconds: timeToPeriapsis(patchValues, ut),
+            inSeconds: loading ? null : timeToPeriapsis(patchValues, ut),
             altitude: patchValues.periapsisAltitude,
           }
         : null,
@@ -218,5 +220,6 @@ export function useRendezvousGeometry(
     figure,
     sharesBody,
     approach,
+    loading,
   ]);
 }

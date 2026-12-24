@@ -26,6 +26,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { type CSSProperties, useMemo, useState } from "react";
 import { magnitudeOf } from "../shared/magnitude";
+import { heldByLoad, standingValue } from "../shared/standing";
 import { figureFromHere, useDelayFromHere } from "../shared/useDelayFromHere";
 import { AppliedInput } from "./AppliedInput";
 import { AttitudeIndicator } from "./AttitudeIndicator";
@@ -112,7 +113,7 @@ function useNavball({
   // The unsuffixed trio is the CoM frame and `*RootFrame` the root-part frame.
   const attitudeReading = useTelemetry("vessel.attitude");
   const attitude = lastObserved(attitudeReading);
-  const attitudeObserved = attitudeReading.state === "observed";
+  const attitudeStanding = standingValue(attitudeReading) !== undefined;
   const heading = numericOrNull(
     attitude?.[useCoM ? "heading" : "headingRootFrame"],
   );
@@ -239,7 +240,7 @@ function useNavball({
     pitch,
     roll,
     attitudeReading,
-    attitudeObserved,
+    attitudeStanding,
     controlReading,
     control,
     sasMode,
@@ -351,7 +352,7 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
     pitch,
     roll,
     attitudeReading,
-    attitudeObserved,
+    attitudeStanding,
     controlReading,
     control,
     sasMode,
@@ -445,17 +446,17 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
     reserveThrottle: cols >= 5,
     controlSurface: showControlSurface,
     controlRowWanted: cols >= 5 && rows >= CONTROL_ROW_MIN_ROWS,
-    dialPossible: gridWantsDial && attitudeObserved,
+    dialPossible: gridWantsDial && attitudeStanding,
     held: sectionsOpen && showControlSurface,
   });
   /*
    * Grid units say whether a dial is wanted; the measured fit says whether one
-   * will go. The dial draws only off an observed attitude: a held one is
+   * will go. The dial draws off an observed attitude, or one standing through a scene load: any other held one is
    * indistinguishable from a live one, and attitude cannot be reckoned forward,
    * since torque from SAS or an in-flight command changes it.
    */
   const dialWanted = gridWantsDial && dialFit >= MIN_DIAL_PX;
-  const showDial = dialWanted && attitudeObserved;
+  const showDial = dialWanted && attitudeStanding;
   const showThrottleColumn = showDial && cols >= 5;
   // Armed with the control surface out of sight (control mode off, or a small tile), the override still says so and can be dropped.
   const fbwOutsideSurface = fbwMayBeLive(fbwState) && !showControlSurface;
@@ -507,6 +508,9 @@ function NavballComponent(props: Readonly<ComponentProps<NavballConfig>>) {
                   pitch={pitch}
                   roll={roll}
                   size={dialFit}
+                  from={
+                    heldByLoad(attitudeReading) ? attitudeReading : undefined
+                  }
                 />
                 {showThrottleColumn && (
                   <ThrottleGauge throttle={throttle} reading={controlReading} />

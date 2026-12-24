@@ -144,11 +144,12 @@ const ALLOWED = new Set([
  * `NEVER_RECKONABLE` with `UnmodelledReading`. All three are unions a caller has
  * to branch, so a helper typed for any of them narrows, and matching only the
  * bare name reported two correctly-narrowed widgets as bare reads.
+ * `TopicCurrency` is the reading union those spellings are built from.
  */
 function localNarrowers(text: string): string[] {
   const names: string[] = [];
   const decl =
-    /(?:function\s+(\w+)\s*(?:<[^>]*>)?\s*\([^)]*:\s*\w*Reading<|const\s+(\w+)\s*=\s*(?:<[^>]*>)?\s*\([^)]*:\s*\w*Reading<)/g;
+    /(?:function\s+(\w+)\s*(?:<[^>]*>)?\s*\([^)]*:\s*(?:\w*Reading|TopicCurrency)<|const\s+(\w+)\s*=\s*(?:<[^>]*>)?\s*\([^)]*:\s*(?:\w*Reading|TopicCurrency)<)/g;
   let m: RegExpExecArray | null = decl.exec(text);
   while (m !== null) {
     const name = m[1] ?? m[2];
@@ -439,16 +440,18 @@ describe("styleguide: a Reading is never handed on whole", () => {
       "function describe<T>(r: TopicReading<T>): T | undefined { return undefined; }",
       "const project = <T, K extends keyof T>(r: ReckonableReading<T, K>) => r;",
       "function plain<T>(r: UnmodelledReading<T>): T | undefined { return undefined; }",
+      "function standing<P>(r: TopicCurrency<P>): P | undefined { return undefined; }",
       "function parseThing(raw: unknown): string | undefined { return undefined; }",
     ].join("\n");
 
-    // All three reading spellings, and NOT the `unknown` receiver, which is the
-    // hazard the scan exists for. A regex that widened far enough to accept the
-    // fourth would report every tree clean.
+    // Every reading spelling, and NOT the `unknown` receiver, which is the
+    // hazard the scan exists for. A regex that widened far enough to accept it
+    // would report every tree clean.
     expect(localNarrowers(helpers).sort()).toEqual([
       "describe",
       "plain",
       "project",
+      "standing",
     ]);
   });
 

@@ -1,6 +1,8 @@
+import type { TopicReading } from "@ksp-gonogo/sitrep-client";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { Cluster, Grid, NULL_DISPLAY, Unit } from "@ksp-gonogo/ui-kit";
 import { type CSSProperties, useId } from "react";
+import { loadMarked } from "../shared/standing";
 
 export interface AttitudeIndicatorProps {
   heading: number | null;
@@ -8,6 +10,8 @@ export interface AttitudeIndicatorProps {
   roll: number | null;
   /** Pixels: the dial draws into a square, taking the smaller of w/h. */
   size: number;
+  /** The attitude reading while it stands through a scene load. */
+  from?: TopicReading<unknown>;
 }
 
 /**
@@ -21,6 +25,7 @@ export function AttitudeIndicator({
   pitch,
   roll,
   size,
+  from,
 }: AttitudeIndicatorProps) {
   const ready = heading !== null && pitch !== null && roll !== null;
   // Per instance: two dials of one size on a dashboard would otherwise share an id, and `url(#...)` resolves to whichever mounted first.
@@ -174,7 +179,10 @@ export function AttitudeIndicator({
         <div style={CELL}>
           <span style={VAL}>
             {ready ? (
-              <Unit value={value("°", safeHeading)} decimals={0} />
+              <Unit
+                value={loadMarked(from, value("°", safeHeading))}
+                decimals={0}
+              />
             ) : (
               NULL_DISPLAY
             )}
@@ -184,7 +192,10 @@ export function AttitudeIndicator({
         <div style={CELL}>
           <span style={VAL}>
             {ready ? (
-              <Unit value={value("°", safePitch)} decimals={0} />
+              <Unit
+                value={loadMarked(from, value("°", safePitch))}
+                decimals={0}
+              />
             ) : (
               NULL_DISPLAY
             )}
@@ -194,7 +205,10 @@ export function AttitudeIndicator({
         <div style={CELL}>
           <span style={VAL}>
             {ready ? (
-              <Unit value={value("°", safeRoll)} decimals={0} />
+              <Unit
+                value={loadMarked(from, value("°", safeRoll))}
+                decimals={0}
+              />
             ) : (
               NULL_DISPLAY
             )}

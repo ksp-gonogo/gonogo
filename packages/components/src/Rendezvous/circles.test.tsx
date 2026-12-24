@@ -98,3 +98,23 @@ describe("the drift arrow on the Approach circle", () => {
     expect(tip({ radial: 1, alongTrack: 0 }).dy).toBeLessThan(0);
   });
 });
+
+describe("the closest-approach figure kept through a scene load", () => {
+  const drawn = (held: string | null) => {
+    if (geometry === null) throw new Error("no geometry");
+    const { container } = render(
+      <div>{approachView(geometry, 2, false, null, held).svg}</div>,
+    );
+    return container.querySelector("svg");
+  };
+
+  it("carries the held mark, in the drawing and in its name", () => {
+    const svg = drawn("loading");
+    expect(svg?.querySelector("[data-held-mark]")).not.toBeNull();
+    expect(svg?.getAttribute("aria-label")).toContain("loading");
+  });
+
+  it("carries none while the figure is current", () => {
+    expect(drawn(null)?.querySelector("[data-held-mark]")).toBeNull();
+  });
+});

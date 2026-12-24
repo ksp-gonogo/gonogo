@@ -18,6 +18,7 @@ import {
   type Vec3,
   vecMagnitude,
 } from "../shared/dockAngles";
+import { heldByLoad, isSilent } from "../shared/standing";
 import { drift, type OrbitComponents, orbitFrameAxes } from "./orbitFrame";
 
 // Side-effect import: registers the `vessel.target` reckoner (stubbed, so it declines) and its processor.
@@ -55,8 +56,11 @@ export function useRendezvousReading(
     dockReading.state === "observed" || dockReading.state === "held"
       ? dockReading.value
       : undefined;
+  // The alignment steers the craft, so none is given from readings held by a scene load.
+  const loading = heldByLoad(dockReading);
   // The live run's figure stands in for the observation wherever it answers, so the figures move at every frame between samples.
   const currentDock = () => {
+    if (loading) return undefined;
     const modelled =
       dockReading.reckoning.status === "available"
         ? dockReading.reckoning
@@ -201,16 +205,18 @@ export function useRendezvousReading(
    */
   const alignmentWithheld =
     dockReading.state === "held" &&
-    dockReading.reckoning.status !== "available" &&
+    (loading || dockReading.reckoning.status !== "available") &&
     dockPairing?.relativePosition !== undefined;
   // The separation is being carried forward from a held observation, so the HUD says its geometry is modelled.
   const modelledAlignment =
-    dockReading.reckoning.status === "available" && dockReading.state === "held"
+    !loading &&
+    dockReading.reckoning.status === "available" &&
+    dockReading.state === "held"
       ? dockReading.reckoning.basis
       : undefined;
 
   // Out of contact the headline is an observation, not a reading of now.
-  const outOfContact = targetReading.state === "held";
+  const outOfContact = isSilent(targetReading);
   // Pulled here so a modelled number reaches the screen only through code that says it is modelling.
   const reckoned =
     targetReading.reckoning.status === "available"
@@ -224,6 +230,7 @@ export function useRendezvousReading(
     : undefined;
 
   return {
+    loadFrom: heldByLoad(targetReading) ? targetReading : undefined,
     targetState: targetReading.state,
     tarName,
     dockable,

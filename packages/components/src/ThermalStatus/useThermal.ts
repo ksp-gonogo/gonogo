@@ -1,6 +1,7 @@
 import { defineTopicManifest } from "@ksp-gonogo/core";
 import type { Reading, Value } from "@ksp-gonogo/sitrep-sdk";
 import { resolveCurrency } from "@ksp-gonogo/ui-kit";
+import { isSilent } from "../shared/standing";
 import { BAND_RANK, type Band, bandFromRatio, isSentinelK } from "./bands";
 import type { MeterRow } from "./ThermalStatusView";
 
@@ -48,7 +49,7 @@ export function useThermal(): ThermalState {
     thermalReading.state === "observed" || thermalReading.state === "held"
       ? thermalReading.value
       : undefined;
-  const thermalHeld = thermalReading.state === "held";
+  const thermalHeld = isSilent(thermalReading);
   /* A current observation is never replaced by the run's figure for the same instant; the model is drawn only once the observation stops being of now. */
   const reckoned =
     thermalHeld ||

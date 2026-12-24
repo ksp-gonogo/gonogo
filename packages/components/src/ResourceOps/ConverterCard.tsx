@@ -1,3 +1,4 @@
+import type { TopicReading } from "@ksp-gonogo/sitrep-client";
 import {
   type IsruConverterEntry,
   type Tone,
@@ -41,6 +42,7 @@ export function ConverterCard({
   converter,
   highlighted,
   held: converterHeld,
+  from,
   switchHandles,
   transferable = NO_RESOURCES,
   onTransfer,
@@ -54,6 +56,8 @@ export function ConverterCard({
   highlighted: boolean;
   /** The recipe still holds; the rates, run state and starved diagnostic do not. */
   held: boolean;
+  /** The converter channel's reading while it stands through a scene load. */
+  from?: TopicReading<unknown>;
 }>) {
   // The game's own figure when it reports one, else every output reading zero; a process with no outputs (a scrubber) is exempt from the fallback.
   const starved = !converterHeld && isStarved(converter);
@@ -98,6 +102,7 @@ export function ConverterCard({
               flow={flow}
               direction="in"
               ratesHeld={converterHeld || reportedStarved(converter)}
+              from={from}
             />
           ))}
           {converter.outputs.length === 0 && <NoFlows />}
@@ -107,6 +112,7 @@ export function ConverterCard({
               flow={flow}
               direction="out"
               ratesHeld={converterHeld || reportedStarved(converter)}
+              from={from}
             />
           ))}
         </ResourceTable>
@@ -125,6 +131,7 @@ export function ConverterCard({
           </Inline>
         )}
         <ProcessSwitch
+          from={from}
           handles={switchHandles}
           partId={converter.partId}
           converterName={converter.converterName}

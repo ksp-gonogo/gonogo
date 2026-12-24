@@ -9,7 +9,9 @@ import {
   type DataTableColumn,
   EmptyState,
   FilterRegion,
+  HeldFigure,
   NULL_DISPLAY,
+  type ReckoningMarking,
   ScrollArea,
   Stack,
   Text,
@@ -30,6 +32,8 @@ export interface AboardTabProps {
   situationLocale: string;
   /** The locale was withheld because `vessel.surface` stopped being current, not because it never carried a biome. */
   localeHeld: boolean;
+  /** The held mark on a locale kept through a scene load. */
+  localeMark: ReckoningMarking | null;
   breakdown: ExperimentBreakdownEntry[] | null;
   experiments: ParsedExperiment[] | null;
   sciCount: number | undefined;
@@ -228,6 +232,7 @@ export function AboardTab({
   situation,
   situationLocale,
   localeHeld,
+  localeMark,
   breakdown,
   experiments,
   sciCount,
@@ -279,9 +284,20 @@ export function AboardTab({
         aria-live="polite"
         aria-label="Current situation for science"
       >
-        {body && situation
-          ? `${body} · ${situation}${localeSuffix}`
-          : "Awaiting situation telemetry"}
+        {body && situation ? (
+          localeMark && situationLocale ? (
+            <>
+              {`${body} · ${situation} · `}
+              <HeldFigure caption={localeMark.caption}>
+                {situationLocale}
+              </HeldFigure>
+            </>
+          ) : (
+            `${body} · ${situation}${localeSuffix}`
+          )
+        ) : (
+          "Awaiting situation telemetry"
+        )}
       </Text>
       {!compact && typeof sciCount === "number" && (
         <Text size="xs" level="muted">

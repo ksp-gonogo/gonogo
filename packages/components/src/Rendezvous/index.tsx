@@ -11,6 +11,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useRef, useState } from "react";
 import { closingRateReading, rangeReading } from "../shared/dockAngles";
+import { heldByLoad, loadMarking, standingValue } from "../shared/standing";
 import { approachView, encounterView, farView } from "./circles";
 import {
   type DockingHudMode,
@@ -77,12 +78,12 @@ function Rendezvous({
   const { targetState, tarName, dockable, tarDistance, dockingAvailable } =
     reading;
   const targetReading = rendezvousTopics.useTelemetry("vessel.target");
-  const target =
-    targetReading.state === "observed" ? targetReading.value : undefined;
+  const target = standingValue(targetReading);
+  const standingState = heldByLoad(targetReading) ? "observed" : targetState;
 
   const geometry = useRendezvousGeometry(
     target,
-    targetState === "observed",
+    target !== undefined,
     tarDistance,
   );
   const { level, levels, setLevel, stepIn, stepOut } = useRendezvousLevel({
@@ -90,11 +91,15 @@ function Rendezvous({
     target: geometry.targetClass,
     input: {
       range: tarDistance,
-      dockingAvailable: dockable && dockingAvailable,
+      // A scene load withholds the alignment without moving the view off the docking level.
+      dockingAvailable:
+        dockable &&
+        (dockingAvailable ||
+          (heldByLoad(targetReading) && reading.alignmentWithheld)),
       rangeInSoi: geometry.rangeInSoi,
       pathEntersBody: geometry.pathEntersBody,
     },
-    targetState,
+    targetState: standingState,
   });
 
   useActionInput<RendezvousActions>({
@@ -184,16 +189,20 @@ function Rendezvous({
     tarDistance !== undefined &&
     tarDistance <= DOCKING_ENTER_M;
   const { craft, encounter, bodyIsMoon } = geometry;
+  // The maps' own figures carry the held mark while the geometry stands through a scene load.
+  const mapHeld = reading.loadFrom
+    ? (loadMarking(reading.loadFrom)?.caption ?? null)
+    : null;
   const views = {
     far: craft
       ? (unit: number, small: boolean) => farView(craft, unit, small)
       : null,
     approach: craft
       ? (unit: number, small: boolean) =>
-          approachView(craft, unit, small, reading.orbitDrift ?? null)
+          approachView(craft, unit, small, reading.orbitDrift ?? null, mapHeld)
       : null,
     encounter: encounter
-      ? (unit: number) => encounterView(encounter, bodyIsMoon, unit)
+      ? (unit: number) => encounterView(encounter, bodyIsMoon, unit, mapHeld)
       : null,
   };
   /* A level with nothing drawn has its circle free for the words; the docking reticle and a drawn path do not. */

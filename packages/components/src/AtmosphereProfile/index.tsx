@@ -5,6 +5,7 @@ import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
 import { type GraphThreshold, GraphView, type GraphViewConfig } from "../Graph";
 import { magnitudeOf } from "../shared/magnitude";
+import { standingValue } from "../shared/standing";
 import type { StreamBody } from "../shared/streamBody";
 import { useBodyName, useParentBodyIndex } from "../shared/useBodyName";
 import { useStreamBody } from "../shared/useStreamBody";
@@ -46,8 +47,7 @@ function AtmosphereProfileComponent({
     if (flightObserved && flightReading.reckoning.status === "available") {
       return { ...flightObserved, ...flightReading.reckoning.value };
     }
-    if (flightReading.state === "observed") return flightReading.value;
-    return undefined;
+    return standingValue(flightReading);
   })();
   const bodyName = useBodyName(useParentBodyIndex());
   /* Resolved against the `trackingStation.bodies` roster the name came from, so a planet-pack rename resolves. */

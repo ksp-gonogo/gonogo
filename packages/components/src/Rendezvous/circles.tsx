@@ -1,4 +1,9 @@
-import { TargetIcon, VesselMarkSvg } from "@ksp-gonogo/ui-kit";
+import {
+  InstrumentHeldMark,
+  sayHeld,
+  TargetIcon,
+  VesselMarkSvg,
+} from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import type { CraftGeometry, Point2 } from "./geometry/craft";
 import type { EncounterGeometry } from "./geometry/encounter";
@@ -47,7 +52,9 @@ export interface CircleView {
 function Drawing({
   label,
   children,
+  ...marker
 }: {
+  "data-currency-in-name"?: "";
   label: string;
   children: ReactNode;
 }): ReactNode {
@@ -56,6 +63,7 @@ function Drawing({
       viewBox={`0 0 ${DRAW} ${DRAW}`}
       role="img"
       aria-label={label}
+      {...marker}
       fontFamily="var(--font-family-mono)"
     >
       {children}
@@ -156,6 +164,7 @@ export function approachView(
   unit: number,
   small = false,
   drift: Drift | null = null,
+  held: string | null = null,
 ): CircleView {
   // Screen: x is minus the along-track offset (travel to the left), up is radial out.
   const s = (p: readonly [number, number, number]): Point2 => [-p[1], p[0]];
@@ -203,7 +212,10 @@ export function approachView(
   return {
     pxPerMetre: k,
     svg: (
-      <Drawing label="You and the target">
+      <Drawing
+        label={sayHeld("You and the target", held)}
+        data-currency-in-name={held === null ? undefined : ""}
+      >
         <polyline
           points={points(arc(g.targetRadius))}
           fill="none"
@@ -258,6 +270,7 @@ export function approachView(
                 fontWeight={600}
               >
                 {lengthLabel(Math.round(g.approach.distance * 10) / 10 || 0.1)}
+                {held !== null && <InstrumentHeldMark size={PX.text * unit} />}
               </text>
             )}
           </>
@@ -361,6 +374,7 @@ export function encounterView(
   g: EncounterGeometry,
   bodyIsMoon: boolean,
   unit: number,
+  held: string | null = null,
 ): CircleView {
   const k = rim(unit) / (g.soi * 1.15);
   const at = (p: Point2): Point2 => [C + p[0] * k, C - p[1] * k];
@@ -409,7 +423,7 @@ export function encounterView(
   const label = placeLabel(
     pe,
     PX.ring * unit,
-    peLabel.length * fontSize * 0.62,
+    (peLabel.length + (held === null ? 0 : 1)) * fontSize * 0.62,
     fontSize,
     obstacles,
     // Below the ring first, then above, since the scale bar runs along the circle's foot.
@@ -418,7 +432,13 @@ export function encounterView(
   return {
     pxPerMetre: k,
     svg: (
-      <Drawing label="The body and your path through its sphere of influence">
+      <Drawing
+        label={sayHeld(
+          "The body and your path through its sphere of influence",
+          held,
+        )}
+        data-currency-in-name={held === null ? undefined : ""}
+      >
         <circle
           cx={C}
           cy={C}
@@ -475,6 +495,7 @@ export function encounterView(
             fontWeight={600}
           >
             {peLabel}
+            {held !== null && <InstrumentHeldMark size={PX.text * unit} />}
           </text>
         )}
         {craft && (
