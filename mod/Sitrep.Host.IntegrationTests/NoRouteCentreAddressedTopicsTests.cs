@@ -56,6 +56,33 @@ namespace Sitrep.Host.IntegrationTests
             Assert.DoesNotContain(Centre, Listed(view));
         }
 
+        /// <summary>
+        /// A page holds everything back until it is told the active craft's
+        /// delay, so a craft that has never had a route has to be answered too:
+        /// with no figure, and with the craft named.
+        /// </summary>
+        [Fact]
+        public async Task ACentreThatHasNeverHadARouteToTheActiveCraftIsSentItsDelayAsNoneAndNamesTheCraft()
+        {
+            var game = new ScriptedContactGame();
+            game.NoRouteToActive.Add(Centre);
+            game.Unroutable.Add((Centre, ScriptedContactGame.ActiveGuid));
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            var (client, view) = await world.SitDownAtAsync(Centre, ContactPlanSource.DelayTopic);
+            await using var _ = client;
+
+            foreach (var ut in new[] { 1.0, 2.0, 3.0, 4.0 })
+            {
+                game.ActiveValue = ut;
+                world.Tick(ut);
+            }
+            await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+
+            using var doc = JsonDocument.Parse(view.Latest(ContactPlanSource.DelayTopic)!);
+            Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("oneWaySeconds").ValueKind);
+            Assert.Equal("vessel:" + ScriptedContactGame.ActiveGuid, doc.RootElement.GetProperty("meta").GetProperty("source").GetString());
+        }
+
         [Fact]
         public async Task ACentreWithARouteThatHasNotHeardTheCraftYetIsNotToldItHasNoRoute()
         {

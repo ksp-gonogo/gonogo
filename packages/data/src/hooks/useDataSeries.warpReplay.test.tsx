@@ -9,6 +9,7 @@ import {
   TimelineStore,
   ViewClock,
 } from "@ksp-gonogo/sitrep-client";
+import { CommsDelaySource } from "@ksp-gonogo/sitrep-sdk";
 import {
   createFakeWallClock,
   pathSourceStandIn,
@@ -66,6 +67,11 @@ function rowsOnFile(name: string): RecordedRow[] {
  * never change, and they are large enough that repeating them would be most of
  * what a replay does. The craft is the upper stage of the core's two-stage
  * editor fixture, which coasts as any craft would.
+ *
+ * The signal delay arrives there too, as the zero the game sends with delay
+ * switched off. The recording did not ask for `comms.delay`, which the game
+ * sends to every page that does, and a page shows nothing of an active craft
+ * until it has heard it.
  */
 function recordedRows(name: string): RecordedRow[] {
   const rows = rowsOnFile(name);
@@ -94,18 +100,27 @@ function recordedRows(name: string): RecordedRow[] {
       "meta" in payload && typeof payload.meta === "object" ? payload.meta : {};
     return { ...payload, meta: { ...meta, source } };
   };
-  const craftBeside = ({ t, f }: RecordedRow): RecordedRow[] =>
-    (["vessel.parts", "vessel.flightModel", "vessel.structure"] as const).map(
-      (topic) => ({
-        t,
-        f: {
-          type: "stream-data",
-          topic,
-          meta: { ...f.meta, seq: undefined, sampleId: undefined },
-          payload: asRecorded(wire[topic]),
-        },
+  const craftBeside = ({ t, f }: RecordedRow): RecordedRow[] => {
+    const beside = (topic: string, payload: unknown): RecordedRow => ({
+      t,
+      f: {
+        type: "stream-data",
+        topic,
+        meta: { ...f.meta, seq: undefined, sampleId: undefined },
+        payload,
+      },
+    });
+    return [
+      beside("comms.delay", {
+        oneWaySeconds: 0,
+        source: CommsDelaySource.None,
+        meta: { source },
       }),
-    );
+      ...(
+        ["vessel.parts", "vessel.flightModel", "vessel.structure"] as const
+      ).map((topic) => beside(topic, asRecorded(wire[topic]))),
+    ];
+  };
   return rows.flatMap((row) =>
     row.f === orbit ? [row, ...craftBeside(row)] : [row],
   );
