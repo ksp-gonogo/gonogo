@@ -8,14 +8,16 @@ export type MismatchKind = "same" | "patch" | "minor" | "major" | "unknown";
 export { type ParsedSemver, parseSemver };
 
 /**
- * Categorise a (local, remote) version pair. Pre-release suffixes are
- * ignored: only the M.m.p triple drives the result. A `null`/`undefined`
- * remote, or one that doesn't parse, is `"unknown"` (treat-as-mismatch).
+ * Categorise a (local, remote) version pair. Two identical stamps are the same
+ * build whatever their form. Otherwise pre-release suffixes are ignored and
+ * only the M.m.p triple drives the result, and a `null`/`undefined` remote, or
+ * a side that doesn't parse, is `"unknown"` (treat-as-mismatch).
  */
 export function compareVersions(
   local: string,
   remote: string | undefined | null,
 ): MismatchKind {
+  if (local && local === remote) return "same";
   const l = parseSemver(local);
   const r = parseSemver(remote);
   if (!l || !r) return "unknown";

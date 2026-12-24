@@ -36,6 +36,13 @@ describe("compareVersions", () => {
     expect(compareVersions("1.2.3", "1.2.3")).toBe("same");
   });
 
+  it("returns 'same' for one build stamp on both sides, semver or not", () => {
+    const sha = "2954fea588d1c0a4b9f0e6a7c3b2d1e0f9a8b7c6";
+    expect(compareVersions(sha, sha)).toBe("same");
+    expect(compareVersions(sha, "1.2.3")).toBe("unknown");
+    expect(compareVersions("", "")).toBe("unknown");
+  });
+
   it("returns 'patch' when only the patch differs", () => {
     expect(compareVersions("1.2.3", "1.2.4")).toBe("patch");
     expect(compareVersions("1.2.4", "1.2.3")).toBe("patch");
