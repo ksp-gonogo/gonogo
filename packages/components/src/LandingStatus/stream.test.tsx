@@ -313,6 +313,25 @@ describe("LandingStatus: full-vector solve genuinely runs off the stream", () =>
       expect(text()).not.toContain("No landing in progress");
     });
 
+    it("says nothing about the link once the flight has ended in a crash", async () => {
+      renderWidget({ w: 12, h: 16 });
+      act(emitCraft);
+      act(() => {
+        stream.emit("comms.link", { connected: false });
+      });
+      await waitFor(() =>
+        expect(visibleText(document.body)).toContain("NO LINK"),
+      );
+      act(() => {
+        stream.emit("crash.hasRecent", { recent: true });
+        stream.emit("crash.lastCrash", crash);
+      });
+      await waitFor(() =>
+        expect(visibleText(document.body)).toContain("CRASHED"),
+      );
+      expect(visibleText(document.body)).not.toContain("NO LINK");
+    });
+
     it("offers the game's reverts beside the crash report", async () => {
       renderWidget({ w: 12, h: 16 });
       act(emitCraft);
