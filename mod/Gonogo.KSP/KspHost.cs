@@ -8074,27 +8074,7 @@ namespace Gonogo.KSP
                 return null;
             }
 
-            var bySubject = new Dictionary<string, (string title, double dataMits)>();
-            var order = new List<string>();
-
-            void Accumulate(ScienceData data)
-            {
-                var subjectId = data.subjectID;
-                if (string.IsNullOrEmpty(subjectId))
-                {
-                    return;
-                }
-
-                if (bySubject.TryGetValue(subjectId, out var running))
-                {
-                    bySubject[subjectId] = (running.title, running.dataMits + data.dataAmount);
-                }
-                else
-                {
-                    bySubject[subjectId] = (data.title, data.dataAmount);
-                    order.Add(subjectId);
-                }
-            }
+            var stored = new List<ScienceData>();
 
             foreach (var part in parts)
             {
@@ -8124,7 +8104,7 @@ namespace Gonogo.KSP
                         {
                             if (d != null)
                             {
-                                Accumulate(d);
+                                stored.Add(d);
                             }
                         }
                     }
@@ -8151,10 +8131,37 @@ namespace Gonogo.KSP
                         {
                             if (d != null)
                             {
-                                Accumulate(d);
+                                stored.Add(d);
                             }
                         }
                     }
+                }
+            }
+
+            return BreakdownOf(stored);
+        }
+
+        /// <summary>One row for each subject among the results in <paramref name="stored"/>, their data added up. Null when there are none.</summary>
+        private static List<object?>? BreakdownOf(IEnumerable<ScienceData> stored)
+        {
+            var bySubject = new Dictionary<string, (string title, double dataMits)>();
+            var order = new List<string>();
+            foreach (var data in stored)
+            {
+                var subjectId = data.subjectID;
+                if (string.IsNullOrEmpty(subjectId))
+                {
+                    continue;
+                }
+
+                if (bySubject.TryGetValue(subjectId, out var running))
+                {
+                    bySubject[subjectId] = (running.title, running.dataMits + data.dataAmount);
+                }
+                else
+                {
+                    bySubject[subjectId] = (data.title, data.dataAmount);
+                    order.Add(subjectId);
                 }
             }
 
@@ -9291,7 +9298,7 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// The snapshot groups read off the saved parts of a craft on rails, in the flown craft's
-        /// own shapes: its robotics and, with <paramref name="withScience"/>, its experiments. Null
+        /// own shapes: its robotics and, with <paramref name="withScience"/>, its science. Null
         /// for a craft with no saved parts to walk. Its power, its sensors' readouts and its lab
         /// are left out, since a save has no running figure.
         /// </summary>
@@ -9315,6 +9322,7 @@ namespace Gonogo.KSP
         {
             List<object?>? experiments = null;
             List<object?>? instruments = null;
+            var stored = new List<ScienceData>();
             var anyPartUnreadable = false;
             var situation = vessel.situation.ToString();
             foreach (var part in saved)
@@ -9345,6 +9353,7 @@ namespace Gonogo.KSP
                             instruments ??= new List<object?>();
                             instruments.Add(BuildInstrumentRow(vessel, instrument, partId, partName, deployed.Value, inoperable.Value, results.Count > 0));
                         }
+                        stored.AddRange(results);
                         foreach (var data in results)
                         {
                             var row = BuildScienceDataEntry(
@@ -9366,6 +9375,7 @@ namespace Gonogo.KSP
             var science = new Dictionary<string, object?> { [LoadedRowsHold.FromSaveKey] = true };
             AddUnlessUnread(science, "experiments", experiments, anyPartUnreadable);
             AddUnlessUnread(science, "instruments", instruments, anyPartUnreadable);
+            AddUnlessUnread(science, "experimentBreakdown", BreakdownOf(stored), anyPartUnreadable);
             return science;
         }
 

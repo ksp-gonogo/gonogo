@@ -175,7 +175,7 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.All(atSwitch, f => Assert.True(f.ValidAt <= 1050.0, "a reading of " + f.ValidAt + " was shown, after the craft was last read"));
             });
 
-        /// <summary>What a save holds of a craft on rails: its servos and its experiments, and nothing of its power.</summary>
+        /// <summary>What a save holds of a craft on rails: its servos and its science, and nothing of its power.</summary>
         private static Dictionary<string, object?> SavedSystems(int mark)
         {
             var saved = Systems(mark);
@@ -192,6 +192,7 @@ namespace Sitrep.Host.IntegrationTests
             new object[] { BreakingGroundViewProvider.RoboticsAvailableTopic },
             new object[] { ScienceViewProvider.ExperimentsTopic },
             new object[] { ScienceViewProvider.InstrumentsTopic },
+            new object[] { ScienceViewProvider.ExperimentBreakdownTopic },
         };
 
         [Theory]
