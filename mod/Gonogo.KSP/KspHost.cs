@@ -92,7 +92,7 @@ namespace Gonogo.KSP
 
         /* The flown craft's wait starts again each time another is taken up; a craft read for its lane keeps its own. */
         private readonly ConnectivitySettle _flownCommsSettle = new ConnectivitySettle();
-        private static readonly ConnectivitySettles LaneCommsSettles = new ConnectivitySettles();
+        internal static readonly ConnectivitySettles LaneCommsSettles = new ConnectivitySettles();
 
         /// <summary>
         /// Resolves the elected <see cref="IManeuverPlanSource"/> (stock's
@@ -837,7 +837,7 @@ namespace Gonogo.KSP
             {
                 actionGroups = () => StockActionGroupsBackend.GroupsOf(vessel);
             }
-            var entry = BuildVesselEntry(vessel, vessel, actionGroups, null, null, thrustObserver, null, ut, airForces, LaneCommsSettles.For(vessel), withParts);
+            var entry = BuildVesselEntry(vessel, vessel, actionGroups, null, null, thrustObserver, null, ut, airForces, LaneCommsSettles.For(vessel.id), withParts);
             if (entry.TryGetValue("control", out var control) && control is Dictionary<string, object?> controls)
             {
                 entry["control"] = CraftLaneControl.OfAnotherCraft(controls, vessel.loaded);

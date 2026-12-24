@@ -206,6 +206,7 @@ namespace Gonogo.KSP
             var present = new HashSet<Guid>(FlightGlobals.Vessels.Where(v => v != null).Select(v => v.id));
             _read.KeepOnly(present);
             _partsRead.KeepOnly(present);
+            KspHost.LaneCommsSettles.KeepOnly(present);
             foreach (var id in _thrust.Keys.Where(id => !present.Contains(id)).ToList())
             {
                 _thrust.Remove(id);
