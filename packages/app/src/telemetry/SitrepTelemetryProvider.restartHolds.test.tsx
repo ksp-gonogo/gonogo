@@ -64,6 +64,15 @@ class ModSocket implements Transport {
   }
 }
 
+/** Runs something the game does, and stays inside `act` until the page has drawn it, which it does on the next frame. */
+const delivered = (happens: () => void) =>
+  act(async () => {
+    happens();
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+
 /** Opens on the page while the restart is being taken in, as a control does when the link comes back. */
 class Shown {
   private on = false;
@@ -111,11 +120,11 @@ describe("the subscriptions a page holds, across a game restart with the page le
           <OpensLater shown={shown} topic={topic} />
         </SitrepTelemetryProvider>,
       );
-      await act(async () => socket.hello("run-a"));
+      await delivered(() => socket.hello("run-a"));
       expect(socket.held).toContain(topic);
 
       socket.onRelease = () => shown.show();
-      await act(async () => socket.hello("run-b"));
+      await delivered(() => socket.hello("run-b"));
 
       expect(shown.read()).toBe(true);
       expect(socket.held).toContain(topic);
@@ -130,11 +139,11 @@ describe("the subscriptions a page holds, across a game restart with the page le
         <OpensLater shown={shown} topic="vessel.flight" />
       </SitrepTelemetryProvider>,
     );
-    await act(async () => socket.hello("run-a"));
+    await delivered(() => socket.hello("run-a"));
     expect(socket.held).not.toContain("vessel.flight");
 
     socket.onRelease = () => shown.show();
-    await act(async () => socket.hello("run-b"));
+    await delivered(() => socket.hello("run-b"));
 
     expect(socket.held).toContain("vessel.flight");
   });
@@ -171,7 +180,7 @@ function pageOn(socket: ModSocket) {
 
 /** The craft is named at once, with no delay. */
 const flightLoads = (socket: ModSocket, epoch: number, ut: number) =>
-  act(async () => {
+  delivered(() => {
     socket.emit(
       "ksp.activeVessel",
       { vesselId: CRAFT, name: "Orbiter" },
@@ -186,7 +195,7 @@ const delayArrives = (
   ut: number,
   oneWaySeconds = DELAY,
 ) =>
-  act(async () => {
+  delivered(() => {
     socket.emit(
       "comms.delay",
       {
@@ -202,7 +211,7 @@ const delayArrives = (
 async function inFlight(epoch: number, ut: number) {
   const socket = new ModSocket();
   const page = pageOn(socket);
-  await act(async () => socket.hello("run-a"));
+  await delivered(() => socket.hello("run-a"));
   await flightLoads(socket, epoch, ut);
   await delayArrives(socket, epoch, ut + DELAY);
   expect(page.behind(ut + DELAY)).toBeCloseTo(DELAY, 0);
@@ -222,7 +231,7 @@ describe("the signal delay a page shows by, as it opens or is reloaded", () => {
   it("shows nothing until the delay of the craft is known", async () => {
     const socket = new ModSocket();
     const page = pageOn(socket);
-    await act(async () => socket.hello("run-a"));
+    await delivered(() => socket.hello("run-a"));
     expect(page.behind(2_000)).toBe(Number.POSITIVE_INFINITY);
     await flightLoads(socket, 1, 2_000);
     expect(page.behind(2_000)).toBe(Number.POSITIVE_INFINITY);
@@ -233,7 +242,7 @@ describe("the signal delay a page shows by, as it opens or is reloaded", () => {
   it("comes up at once in a game with no signal delay", async () => {
     const socket = new ModSocket();
     const page = pageOn(socket);
-    await act(async () => socket.hello("run-a"));
+    await delivered(() => socket.hello("run-a"));
     await flightLoads(socket, 1, 2_000);
     await delayArrives(socket, 1, 2_000, 0);
     expect(page.behind(2_000)).toBeCloseTo(0, 0);
@@ -255,7 +264,7 @@ describe("the signal delay a page shows by, across a game restart with the page 
     for (const [which, ut] of saves) {
       it(`takes the new game's delay, on ${which} save with an epoch ${order} the old one's`, async () => {
         const { socket, page } = await inFlight(4, 50_000);
-        await act(async () => socket.hello("run-b"));
+        await delivered(() => socket.hello("run-b"));
         await flightLoads(socket, epoch, ut);
 
         expect(page.behind(ut)).toBe(Number.POSITIVE_INFINITY);
@@ -268,7 +277,7 @@ describe("the signal delay a page shows by, across a game restart with the page 
 
   it("shows nothing of the new flight until its delay is known", async () => {
     const { socket, page } = await inFlight(4, 50_000);
-    await act(async () => socket.hello("run-b"));
+    await delivered(() => socket.hello("run-b"));
     for (let ut = 2_000; ut < 2_000 + DELAY; ut += 10) {
       await flightLoads(socket, 1, ut);
       expect(page.behind(ut)).toBe(Number.POSITIVE_INFINITY);
@@ -277,7 +286,7 @@ describe("the signal delay a page shows by, across a game restart with the page 
 
   it("runs at the present again once a craft with no delay says so", async () => {
     const { socket, page } = await inFlight(4, 50_000);
-    await act(async () => socket.hello("run-b"));
+    await delivered(() => socket.hello("run-b"));
     await flightLoads(socket, 1, 2_000);
     await delayArrives(socket, 1, 2_000, 0);
     expect(page.behind(2_000)).toBeCloseTo(0, 0);
@@ -285,17 +294,17 @@ describe("the signal delay a page shows by, across a game restart with the page 
 
   it("runs at the present with no craft active", async () => {
     const { socket, page } = await inFlight(4, 50_000);
-    await act(async () => socket.hello("run-b"));
-    await act(async () => socket.emit("ksp.activeVessel", null, 1, 2_000));
+    await delivered(() => socket.hello("run-b"));
+    await delivered(() => socket.emit("ksp.activeVessel", null, 1, 2_000));
     expect(page.behind(2_000)).toBeCloseTo(0, 0);
   });
 
   it("throws nothing away when the link drops and comes back to the same game", async () => {
     const { socket, page, now } = await inFlight(4, 50_000);
     const store = page.store();
-    await act(async () => socket.become("reconnecting"));
-    await act(async () => socket.become("connected"));
-    await act(async () => socket.hello("run-a"));
+    await delivered(() => socket.become("reconnecting"));
+    await delivered(() => socket.become("connected"));
+    await delivered(() => socket.hello("run-a"));
 
     expect(page.store()).toBe(store);
     expect(socket.held).toContain("comms.delay");
