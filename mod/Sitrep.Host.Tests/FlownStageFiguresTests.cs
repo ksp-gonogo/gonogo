@@ -38,10 +38,13 @@ namespace Sitrep.Host.Tests
                 ["twrVac"] = 1.8,
                 ["twrAsl"] = 1.4,
                 ["twrActual"] = 1.8,
+                ["dvAsl"] = 1200.0,
+                ["thrustVac"] = 60.0,
+                ["thrustAsl"] = 48.0,
                 ["resources"] = new Dictionary<string, object?>(),
             };
             return new StageSimulation(
-                new Dictionary<string, object?> { ["stages"] = new List<object?> { stage }, ["summary"] = new Dictionary<string, object?> { ["totalDvVac"] = 1500.0 } },
+                new Dictionary<string, object?> { ["stages"] = new List<object?> { stage }, ["summary"] = new Dictionary<string, object?> { ["totalDvVac"] = 1500.0, ["totalDvAsl"] = 1200.0 } },
                 new[] { "LiquidFuel", "Oxidizer" },
                 new Dictionary<int, IReadOnlyList<uint>> { [1] = new[] { Tank, Engine, Pod } });
         }
@@ -134,15 +137,22 @@ namespace Sitrep.Host.Tests
             Assert.Equal(180.0, ((IDictionary<string, object?>)resources["LiquidFuel"]!)["max"]);
         }
 
-        /// <summary>Thrust to weight is counted against the gravity of the body the craft is at.</summary>
+        /// <summary>Thrust to weight is counted against the gravity of the body the craft is at, and a sea-level figure against its air.</summary>
         [Fact]
-        public void AtAnotherBodyOnlyTheThrustToWeightIsUnknown()
+        public void AtAnotherBodyTheThrustToWeightAndSeaLevelFiguresAreUnknown()
         {
             Fly();
 
-            var stage = StageOf(Later(f => f.Body = "Mun"));
+            var figures = Later(f => f.Body = "Mun");
+            var stage = StageOf(figures);
+            var summary = Assert.IsAssignableFrom<IDictionary<string, object?>>(figures!["summary"]);
 
             Assert.Equal(1500.0, stage["dvVac"]);
+            Assert.Equal(60.0, stage["thrustVac"]);
+            Assert.Equal(1500.0, summary["totalDvVac"]);
+            Assert.Null(stage["dvAsl"]);
+            Assert.Null(stage["thrustAsl"]);
+            Assert.Null(summary["totalDvAsl"]);
             Assert.Null(stage["twrVac"]);
             Assert.Null(stage["twrAsl"]);
             Assert.Null(stage["twrActual"]);

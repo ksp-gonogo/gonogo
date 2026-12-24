@@ -11,7 +11,8 @@ namespace Sitrep.Host
     /// </summary>
     public sealed class FlownStageFigures
     {
-        private static readonly string[] WeighedAgainstTheBody = { "twrVac", "twrAsl", "twrActual" };
+        /* Thrust to weight is against the body's gravity, and a sea-level figure is in its air. */
+        private static readonly string[] FollowTheBody = { "twrVac", "twrAsl", "twrActual", "dvAsl", "thrustAsl" };
 
         /* Read on the game's thread, dropped on the courier's. */
         private readonly object _gate = new object();
@@ -181,15 +182,19 @@ namespace Sitrep.Host
             return byPlace;
         }
 
-        /* What is counted against the body's gravity is unknown at another body, and a stage's resources are read as they are now. */
+        /* What follows from the body is unknown at another body, and a stage's resources are read as they are now. */
         private static Dictionary<string, object?> AsOf(Held held, StagingFacts now)
         {
             var figures = new Dictionary<string, object?>(held.Simulation.Figures);
+            var atAnotherBody = !string.Equals(held.Facts.Body, now.Body, StringComparison.Ordinal);
+            if (atAnotherBody && figures.TryGetValue("summary", out var whole) && whole is IDictionary<string, object?> summary)
+            {
+                figures["summary"] = new Dictionary<string, object?>(summary) { ["totalDvAsl"] = null };
+            }
             if (!figures.TryGetValue("stages", out var raw) || raw is not IEnumerable<object?> stages)
             {
                 return figures;
             }
-            var atAnotherBody = !string.Equals(held.Facts.Body, now.Body, StringComparison.Ordinal);
             var kept = new List<object?>();
             foreach (var item in stages)
             {
@@ -200,7 +205,7 @@ namespace Sitrep.Host
                 var copy = new Dictionary<string, object?>(stage);
                 if (atAnotherBody)
                 {
-                    foreach (var key in WeighedAgainstTheBody)
+                    foreach (var key in FollowTheBody)
                     {
                         copy[key] = null;
                     }
