@@ -1,0 +1,80 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
+import { describe, expect, it } from "vitest";
+import { needsSurvey, type SiteQuestion, surveyedLanding } from "./siteSurvey";
+
+const asked: SiteQuestion = {
+  vesselId: "vessel:a",
+  body: "Kerbin",
+  bodyRadius: value("m", 600_000),
+  latitude: value("°", 0),
+  longitude: value("°", 0),
+  fromLatitude: value("°", 0),
+  fromLongitude: value("°", -1),
+  heightAboveTerrain: value("m", 10_000),
+  verticalSpeed: value("m/s", -100),
+  surfaceSpeed: value("m/s", 200),
+};
+
+/** A square 2 400 m across on 24 heights, so one spacing is 100 m, about 0.00955 degrees of this body. */
+const held = {
+  asked,
+  site: {
+    ready: true,
+    latitude: value("°", 0),
+    terrainElevation: value("m", 50),
+    siteHeightsSize: value("count", 24),
+    siteHeightsExtentMeters: value("m", 2_400),
+  },
+};
+
+describe("when the ground is read again", () => {
+  it("reads it with nothing in hand", () => {
+    expect(needsSurvey(undefined, asked)).toBe(true);
+  });
+
+  it("keeps a reading while the place and the craft move by less than the spacing of its heights", () => {
+    expect(
+      needsSurvey(held, {
+        ...asked,
+        longitude: value("°", 0.009),
+        fromLongitude: value("°", -0.991),
+        heightAboveTerrain: value("m", 8_000),
+      }),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["the place has moved", { longitude: value("°", 0.011) }],
+    ["the craft has moved", { fromLongitude: value("°", -0.98) }],
+    [
+      "the height has changed by more than a quarter",
+      {
+        heightAboveTerrain: value("m", 7_000),
+      },
+    ],
+    ["the craft is another one", { vesselId: "vessel:b" }],
+  ])("reads it again once %s", (_, change) => {
+    expect(needsSurvey(held, { ...asked, ...change })).toBe(true);
+  });
+});
+
+describe("the ground a reading puts in place of the mod's", () => {
+  const landing = {
+    sampleSource: "sub-vessel",
+    predictedTerrainElevation: value("m", 900),
+    timeToImpact: value("s", 30),
+  };
+
+  it("replaces the site and leaves everything else", () => {
+    const out = surveyedLanding(landing, "vessel:a", held);
+    expect(out.predictedTerrainElevation).toEqual(value("m", 50));
+    expect(out.sampleSource).toBe("predicted");
+    expect(out.timeToImpact).toEqual(value("s", 30));
+  });
+
+  it("leaves a craft the reading was not taken for, and a landing with no site", () => {
+    expect(surveyedLanding(landing, "vessel:b", held)).toBe(landing);
+    const bare = { sampleSource: null };
+    expect(surveyedLanding(bare, "vessel:a", held)).toBe(bare);
+  });
+});

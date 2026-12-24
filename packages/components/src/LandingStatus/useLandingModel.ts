@@ -60,6 +60,7 @@ import { isGroundedSituation, isSplashedSituation } from "./grounded";
 import { groundRotationOf } from "./groundRotation";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
 import { surfaceGravityOf } from "./seaSurface";
+import { siteQuestion, surveyedLanding, useSiteSurvey } from "./siteSurvey";
 import { terrainAheadOf } from "./terrainAhead";
 import { useDescentRecord } from "./useDescentRecord";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
@@ -236,9 +237,29 @@ export function useLandingModel(): LandingModel {
   const availableThrust = knownAvailableThrust(propulsion);
   // The conic moves the phase only, so this overlays like `vessel.flight`.
   const orbit = describeReckonable(orbitReading);
-  const landing = describe(landingReading);
+  const reported = describe(landingReading);
   // Resolved by index, not by name against the stock table, so a planet pack's renamed bodies still resolve.
   const body = bodyAtIndex(describe(bodiesReading), identity?.parentBodyIndex);
+  const viewUt = mag(useFrameViewUt());
+  const vesselParts = stillTrue(useTelemetry("vessel.parts"), undefined);
+  const { landing: runLanding, unflown } = useRunLanding(
+    viewUt,
+    identity?.vesselId,
+    parachuteStates(vesselParts?.parts ?? []),
+  );
+  // The ground where the prediction has the craft coming down, in place of the mod's estimate of the place.
+  const survey = useSiteSurvey(
+    siteQuestion({
+      vesselId: identity?.vesselId,
+      body: body?.name,
+      bodyRadius: body?.radius,
+      point: runLanding,
+      flight,
+      sampled: reported?.sampleSource != null,
+    }),
+    viewUt,
+  );
+  const landing = surveyedLanding(reported, identity?.vesselId, survey);
   const atmospheric = body?.hasAtmosphere ?? false;
   const atmosphereTop = body?.maxAtmosphere ?? 0;
   const inAtmosphere =
@@ -295,7 +316,6 @@ export function useLandingModel(): LandingModel {
   const delayCurrency = [currencyOf(commsDelayReading)];
 
   const structure = stillTrue(useTelemetry("vessel.structure"), undefined);
-  const vesselParts = stillTrue(useTelemetry("vessel.parts"), undefined);
   const burnInputs = deriveBurnInputs({
     stages: budget?.stages ?? [],
     activeStage: budget?.activeStage,
@@ -380,7 +400,6 @@ export function useLandingModel(): LandingModel {
     !inAtmosphere &&
     alone.state !== "not-descending";
 
-  const viewUt = mag(useFrameViewUt());
   const radius = body?.radius;
   const { seconds: orbitImpact, fall } = useOrbitImpactSeconds({
     elements: orbitElements,
@@ -426,11 +445,6 @@ export function useLandingModel(): LandingModel {
   const pathImpact = inAtmosphere
     ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
     : orbitImpact;
-  const { landing: runLanding, unflown } = useRunLanding(
-    viewUt,
-    identity?.vesselId,
-    parachuteStates(vesselParts?.parts ?? []),
-  );
   const runImpactUt = runLanding?.ut;
   const runImpact =
     !landed && !inOrbit && runImpactUt !== undefined && runImpactUt >= viewUt

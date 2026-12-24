@@ -48,6 +48,38 @@ namespace Sitrep.Host
             public double Roughness;
         }
 
+        /// <summary>The latitude and longitude a number of metres east and north of a place.</summary>
+        public static (double Latitude, double Longitude) Offset(
+            double radius, double latitude, double longitude, double east, double north)
+        {
+            var cosLat = Math.Cos(latitude * Math.PI / 180.0);
+            if (Math.Abs(cosLat) < 1e-6) cosLat = 1e-6;
+            // A place near a pole has no ground past it, so the latitude stays on the globe.
+            return (
+                Math.Max(-90.0, Math.Min(90.0, latitude + north / radius * (180.0 / Math.PI))),
+                longitude + east / (radius * cosLat) * (180.0 / Math.PI));
+        }
+
+        /// <summary>A place and its eight compass neighbours, each read at <paramref name="footprintMeters"/> from it, as samples for the plane fit.</summary>
+        public static List<Sample> Ring(
+            double radius,
+            double latitude,
+            double longitude,
+            double footprintMeters,
+            Func<double, double, double> height)
+        {
+            var samples = new List<Sample>();
+            for (var north = -1; north <= 1; north++)
+            {
+                for (var east = -1; east <= 1; east++)
+                {
+                    var (la, lo) = Offset(radius, latitude, longitude, east * footprintMeters, north * footprintMeters);
+                    samples.Add(new Sample(east * footprintMeters, north * footprintMeters, height(la, lo)));
+                }
+            }
+            return samples;
+        }
+
         /// <summary>
         /// Least-squares fit of h = a*east + b*north + c over the samples.
         /// Returns null when there are fewer than 3 samples or the normal

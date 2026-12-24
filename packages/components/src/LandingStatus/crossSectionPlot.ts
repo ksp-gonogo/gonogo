@@ -16,6 +16,7 @@ import { greatCircle } from "./geo";
 import { elevationAt, groundPoints } from "./groundStrip";
 import { surfaceGravityOf, surfaceMeters } from "./seaSurface";
 import { siteWorthPlotting } from "./siteGate";
+import { surveyedLanding } from "./siteSurvey";
 
 /**
  * The terrain cross-section as a contributed plot, in real metres both ways: a side-on slice of the ground along the predicted track, from beneath the vessel past the predicted touchdown, with the vessel above it and its velocity drawn as where it will be in ten seconds.
@@ -715,7 +716,10 @@ CORE_UPLINK_CLIENT.registerContribution({
   compute: (topics) => {
     const flight = lastValue(topics["vessel.flight"]);
     const surface = lastValue(topics["vessel.surface"]);
-    const landing = lastValue(topics["vessel.landing"]);
+    const landing = surveyedLanding(
+      lastValue(topics["vessel.landing"]),
+      lastValue(topics["vessel.identity"])?.vesselId,
+    );
     const body = parentBodyFromTopics(topics);
     const markReading = topics[FLIGHT_MARK_STATE.id];
     const burnReading = topics[BURN_STATE.id];

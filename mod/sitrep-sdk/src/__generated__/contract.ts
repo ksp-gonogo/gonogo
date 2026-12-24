@@ -13783,6 +13783,87 @@ export interface TerrainHeights
 	heights: Value<"m">[];
 }
 /**
+* Ask for the ground at one place on a body: its height, slope, roughness and
+* biome, a square of heights about it and a strip of heights leading to it.
+* Args for `system.terrain.site`. The reply's `ready` is false while the
+* ground is still being read, and the same call made again gets the answer.
+* Refused with `CommandErrorCode.NotFound` for a body the game does not have
+* or one with no ground to stand on.
+*
+* @category Command arguments
+*/
+export interface TerrainSiteRequest
+{
+	/**
+	* A name the caller keeps between calls. A later call under the same name
+	* replaces a place it is still waiting for.
+	*/
+	asker: string;
+	/** The body's name, as `trackingStation.bodies` gives it. */
+	body: string;
+	/** The place's latitude, north positive. */
+	latitude: Value<"°">;
+	/** The place's longitude, east positive. */
+	longitude: Value<"°">;
+	/** Latitude beneath the craft, where the strip is measured from. */
+	fromLatitude: Value<"°">;
+	/** Longitude beneath the craft, where the strip is measured from. */
+	fromLongitude: Value<"°">;
+	/** The craft's height above the ground, which sets how much ground is read. */
+	heightAboveTerrain: Value<"m">;
+	/** The craft's vertical speed, up positive. */
+	verticalSpeed: Value<"m/s">;
+	/** The craft's speed over the ground. */
+	surfaceSpeed: Value<"m/s">;
+}
+/**
+* The ground at one place, as `system.terrain.site` returns it. Heights are
+* above the body's sea level, and under an ocean are the sea bed's. While
+* `ready` is false every other field is absent.
+*
+* @category System
+*/
+export interface TerrainSite
+{
+	/** Whether the ground has been read. */
+	ready: boolean;
+	/** The latitude the reading was taken at, north positive. */
+	latitude?: Value<"°"> | null;
+	/** The longitude the reading was taken at, east positive. */
+	longitude?: Value<"°"> | null;
+	/** The ground's height at the place. */
+	terrainElevation?: Value<"m"> | null;
+	/** The ground's slope about the place. Absent where it cannot be fitted. */
+	slopeAngle?: Value<"°"> | null;
+	/** The way the ground falls, clockwise from north. Absent on level ground. */
+	slopeHeading?: Value<"°"> | null;
+	/** How far the ground departs from the fitted slope. */
+	roughness?: Value<"m"> | null;
+	/**
+	* The distance from the place to each point the slope and roughness were read
+	* at.
+	*/
+	roughnessFootprintMeters?: Value<"m"> | null;
+	/** The biome at the place. Absent on a body with no biomes. */
+	biome?: string | null;
+	/**
+	* A square of heights centred on the place, row by row from the north, each
+	* row from the west.
+	*/
+	siteHeights?: Value<"m">[] | null;
+	/** How many heights each side of the square holds. */
+	siteHeightsSize?: Value<"count"> | null;
+	/** The width of the square. */
+	siteHeightsExtentMeters?: Value<"m"> | null;
+	/**
+	* Distances along the great circle from beneath the craft through the place,
+	* negative behind the craft.
+	*/
+	groundTrackDistances?: Value<"m">[] | null;
+	/** The ground's height at each of those distances. */
+	groundTrackElevations?: Value<"m">[] | null;
+}
+/**
 * How long a minute, hour, day and year are, and what real-world instant UT 0
 * is (when the game has one), as the running game defines them.
 *

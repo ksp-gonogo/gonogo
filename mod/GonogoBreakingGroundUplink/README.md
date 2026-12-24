@@ -82,7 +82,7 @@ RPM and controls for Breaking Ground rotors.
 | --- | --- |
 | Uplink id | `breakingGround` |
 | Version | `0.0.1` |
-| Built against | contract 52.30, extension API 8.1.0 |
+| Built against | contract 52.31, extension API 8.1.0 |
 
 </details>
 

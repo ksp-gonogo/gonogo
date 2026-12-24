@@ -68024,6 +68024,11 @@
         "note": "New: reads a packed run back as records of values in their units"
       }
     ],
-    "recorded": []
+    "recorded": [
+      {
+        "key": "sitrep-sdk . COMMAND_IDS",
+        "note": "Gains system.terrain.site, the command that reads the ground at a place on a body"
+      }
+    ]
   }
 }

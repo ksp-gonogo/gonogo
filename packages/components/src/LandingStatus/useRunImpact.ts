@@ -17,6 +17,9 @@ export const RUN_KEPT_SECONDS = 10;
 export interface RunLanding {
   ut: number;
   speed: number;
+  /** Degrees. */
+  latitude: number;
+  longitude: number;
 }
 
 /** The landing the run gives, `null` where it leaves the craft on an orbit, and `undefined` with no run that says either. */
@@ -99,12 +102,21 @@ export function useRunLanding(
   const cannotFly = useFrameSelect(
     () => liveRunForReading()?.notKnown !== undefined,
   );
-  const orbits = ut === null;
-  const given = orbits
-    ? null
-    : ut === undefined || speed === undefined
-      ? undefined
-      : { ut, speed };
+  const latitude = useFrameSelect(
+    () => runImpact(liveRunForReading())?.latitude,
+  );
+  const longitude = useFrameSelect(
+    () => runImpact(liveRunForReading())?.longitude,
+  );
+  const given =
+    ut === null
+      ? null
+      : ut === undefined ||
+          speed === undefined ||
+          latitude === undefined ||
+          longitude === undefined
+        ? undefined
+        : { ut, speed, latitude, longitude };
   const last = useRef<Standing>(undefined);
   const before = last.current;
   last.current = standingLanding(given, before, viewUt, vesselId, chutes);

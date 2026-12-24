@@ -14,6 +14,7 @@ import { parentBodyFromTopics } from "../shared/streamBody";
 import { crashImpactOf } from "./crashImpact";
 import { impactTimeOf } from "./fullDeployFall";
 import { greatCircle } from "./geo";
+import { surveyedLanding } from "./siteSurvey";
 import type { SceneInputs } from "./vesselView";
 
 /**
@@ -216,7 +217,10 @@ export function registerTouchdownPlot(
     compute: (topics) => {
       const live = {
         flight: lastValue(topics["vessel.flight"]),
-        landing: lastValue(topics["vessel.landing"]),
+        landing: surveyedLanding(
+          lastValue(topics["vessel.landing"]),
+          lastValue(topics["vessel.identity"])?.vesselId,
+        ),
         surface: lastValue(topics["vessel.surface"]),
         elements: lastValue(topics["vessel.orbit"]),
         body: parentBodyFromTopics(topics),

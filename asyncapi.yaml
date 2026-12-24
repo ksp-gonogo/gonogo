@@ -1,10 +1,10 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.30.0
+  version: 52.31.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
-    subscribes to and 104 commands it sends, each with its payload and what it
+    subscribes to and 105 commands it sends, each with its payload and what it
     means, all over one socket.
 
     ## Frames the mod sends
@@ -3504,6 +3504,23 @@ channels:
         $ref: "#/components/messages/commandRequest.system.terrain.heights"
       commandResponse:
         $ref: "#/components/messages/commandResponse.system.terrain.heights"
+  system.terrain.site:
+    address: system.terrain.site
+    description: |-
+      Ask for the ground at one place on a body: its height, slope, roughness and
+      biome, a square of heights about it and a strip of heights leading to it.
+      Args for `system.terrain.site`. The reply's `ready` is false while the
+      ground is still being read, and the same call made again gets the answer.
+      Refused with `CommandErrorCode.NotFound` for a body the game does not have
+      or one with no ground to stand on.
+    servers:
+      - $ref: "#/servers/mod"
+    x-sitrep-delayed: false
+    messages:
+      commandRequest:
+        $ref: "#/components/messages/commandRequest.system.terrain.site"
+      commandResponse:
+        $ref: "#/components/messages/commandResponse.system.terrain.site"
   system.trajectory.fromState:
     address: system.trajectory.fromState
     description: |-
@@ -5904,6 +5921,20 @@ operations:
         $ref: "#/channels/system.terrain.heights"
       messages:
         - $ref: "#/channels/system.terrain.heights/messages/commandResponse"
+  dispatch:system.terrain.site:
+    action: send
+    channel:
+      $ref: "#/channels/system.terrain.site"
+    title: Dispatch system.terrain.site
+    tags:
+      - name: system
+    messages:
+      - $ref: "#/channels/system.terrain.site/messages/commandRequest"
+    reply:
+      channel:
+        $ref: "#/channels/system.terrain.site"
+      messages:
+        - $ref: "#/channels/system.terrain.site/messages/commandResponse"
   dispatch:system.trajectory.fromState:
     action: send
     channel:
@@ -8701,6 +8732,21 @@ components:
                 const: system.terrain.heights
               args:
                 $ref: "#/components/schemas/TerrainHeightsArgs"
+    commandRequest.system.terrain.site:
+      name: command-request
+      title: Dispatch system.terrain.site
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-request` envelope for `system.terrain.site`, with its typed `args`.
+        allOf:
+          - $ref: "#/components/schemas/CommandRequest"
+          - properties:
+              command:
+                const: system.terrain.site
+              args:
+                $ref: "#/components/schemas/TerrainSiteRequest"
     commandRequest.system.trajectory.fromState:
       name: command-request
       title: Dispatch system.trajectory.fromState
@@ -10239,6 +10285,32 @@ components:
                         description: The value the command returns; absent on a refusal.
                         anyOf:
                           - $ref: "#/components/schemas/TerrainHeights"
+                          - type: "null"
+    commandResponse.system.terrain.site:
+      name: command-response
+      title: Reply to system.terrain.site
+      contentType: application/json
+      correlationId:
+        $ref: "#/components/correlationIds/requestId"
+      payload:
+        description: The `command-response` envelope for `system.terrain.site`, with its typed `result`.
+        allOf:
+          - $ref: "#/components/schemas/CommandResponse"
+          - properties:
+              result:
+                description: |-
+                  A `CommandResult` that also returns a value in `payload`:
+                  `vessel.control.stage` returns the new current stage index, and
+                  `vessel.maneuver.add` returns the created node's id. `payload` is absent
+                  when `CommandResult.success` is false.
+                allOf:
+                  - $ref: "#/components/schemas/CommandResult"
+                  - type: object
+                    properties:
+                      payload:
+                        description: The value the command returns; absent on a refusal.
+                        anyOf:
+                          - $ref: "#/components/schemas/TerrainSite"
                           - type: "null"
     commandResponse.system.trajectory.fromState:
       name: command-response
@@ -30964,6 +31036,167 @@ components:
           type: number
           x-sitrep-unit: °
           description: Longitude, east positive.
+    TerrainSite:
+      type: object
+      description: |-
+        The ground at one place, as `system.terrain.site` returns it. Heights are
+        above the body's sea level, and under an ocean are the sea bed's. While
+        `ready` is false every other field is absent.
+      required:
+        - ready
+      properties:
+        ready:
+          type: boolean
+          x-sitrep-unit: flag
+          description: Whether the ground has been read.
+        latitude:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: °
+          description: The latitude the reading was taken at, north positive.
+        longitude:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: °
+          description: The longitude the reading was taken at, east positive.
+        terrainElevation:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: The ground's height at the place.
+        slopeAngle:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: °
+          description: The ground's slope about the place. Absent where it cannot be fitted.
+        slopeHeading:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: °
+          description: The way the ground falls, clockwise from north. Absent on level ground.
+        roughness:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: How far the ground departs from the fitted slope.
+        roughnessFootprintMeters:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: |-
+            The distance from the place to each point the slope and roughness were read
+            at.
+        biome:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: The biome at the place. Absent on a body with no biomes.
+        siteHeights:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            x-sitrep-unit: m
+          description: |-
+            A square of heights centred on the place, row by row from the north, each
+            row from the west.
+        siteHeightsSize:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: count
+          description: How many heights each side of the square holds.
+        siteHeightsExtentMeters:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: m
+          description: The width of the square.
+        groundTrackDistances:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            x-sitrep-unit: m
+          description: |-
+            Distances along the great circle from beneath the craft through the place,
+            negative behind the craft.
+        groundTrackElevations:
+          type:
+            - array
+            - "null"
+          items:
+            type: number
+            x-sitrep-unit: m
+          description: The ground's height at each of those distances.
+    TerrainSiteRequest:
+      type: object
+      description: |-
+        Ask for the ground at one place on a body: its height, slope, roughness and
+        biome, a square of heights about it and a strip of heights leading to it.
+        Args for `system.terrain.site`. The reply's `ready` is false while the
+        ground is still being read, and the same call made again gets the answer.
+        Refused with `CommandErrorCode.NotFound` for a body the game does not have
+        or one with no ground to stand on.
+      required:
+        - asker
+        - body
+        - latitude
+        - longitude
+        - fromLatitude
+        - fromLongitude
+        - heightAboveTerrain
+        - verticalSpeed
+        - surfaceSpeed
+      properties:
+        asker:
+          type: string
+          x-sitrep-unit: text
+          description: |-
+            A name the caller keeps between calls. A later call under the same name
+            replaces a place it is still waiting for.
+        body:
+          type: string
+          x-sitrep-unit: text
+          description: The body's name, as `trackingStation.bodies` gives it.
+        latitude:
+          type: number
+          x-sitrep-unit: °
+          description: The place's latitude, north positive.
+        longitude:
+          type: number
+          x-sitrep-unit: °
+          description: The place's longitude, east positive.
+        fromLatitude:
+          type: number
+          x-sitrep-unit: °
+          description: Latitude beneath the craft, where the strip is measured from.
+        fromLongitude:
+          type: number
+          x-sitrep-unit: °
+          description: Longitude beneath the craft, where the strip is measured from.
+        heightAboveTerrain:
+          type: number
+          x-sitrep-unit: m
+          description: The craft's height above the ground, which sets how much ground is read.
+        verticalSpeed:
+          type: number
+          x-sitrep-unit: m/s
+          description: The craft's vertical speed, up positive.
+        surfaceSpeed:
+          type: number
+          x-sitrep-unit: m/s
+          description: The craft's speed over the ground.
     ThermalHottestPart:
       type: object
       description: |-

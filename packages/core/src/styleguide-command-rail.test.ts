@@ -39,6 +39,8 @@ const RAIL_OPT_OUTS: Record<string, number> = {
   "packages/app/src/analytics/ModLogForwarder.tsx": 1,
   // Questions, not commands to a craft: Planning reads the ground's height, a coast's path and where the bodies are. A failed height leaves the run on the datum, and a refused path or body place ends the plan in the provider's words.
   "packages/app/src/telemetry/PlanningPredictionFeeder.tsx": 3,
+  // A question, not a command to a craft: the ground at the predicted touchdown, with no control to report on. Unanswered, the widget goes on showing the mod's own site.
+  "packages/components/src/LandingStatus/siteSurvey.ts": 1,
 };
 
 /** Widget-root files allowed to dispatch past `useCommand`, each with how many times. */

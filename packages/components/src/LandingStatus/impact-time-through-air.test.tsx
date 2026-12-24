@@ -5,7 +5,7 @@ import {
 } from "@ksp-gonogo/core";
 import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
 import { type LiveRun, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
-import { act, render } from "@ksp-gonogo/test-utils";
+import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { settlePathRequest } from "../test/settlePathRequest";
@@ -97,6 +97,7 @@ describe("LandingStatus time to impact on the way down through air", () => {
       canopyOpen = false,
       chutes = ["armed"],
       openSpeed = 5.9,
+      sampled = false,
     } = {},
   ): Promise<number | null> {
     const ut = UT + after;
@@ -188,6 +189,11 @@ describe("LandingStatus time to impact on the way down through air", () => {
         {
           outcome: "atmosphere-modelled",
           sampleSource: "predicted",
+          ...(sampled && {
+            predictedLatitude: 3,
+            predictedLongitude: 3,
+            predictedBiome: "Tundra",
+          }),
           terminalVelocity: 233,
           atmosphericTimeToImpact: 20,
           parachuteState: "deployed",
@@ -243,6 +249,61 @@ describe("LandingStatus time to impact on the way down through air", () => {
     expect(visibleText()).not.toMatch(/current config/i);
     // The descent plot's own chip reads the same figure, rounded.
     expect(visibleText()).toMatch(/touchdown speed\s*6 m\/s/i);
+  });
+
+  it("describes the ground where the run has the craft coming down, asking again while it is read", async () => {
+    let calls = 0;
+    stream.transport.setCommandHandler((command) => {
+      if (command !== "system.terrain.site") return undefined;
+      calls++;
+      return {
+        success: true,
+        payload:
+          calls < 2
+            ? { ready: false }
+            : {
+                ready: true,
+                latitude: 0,
+                longitude: 0,
+                terrainElevation: 50,
+                biome: "Highlands",
+              },
+      };
+    });
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    await impactIn(0, 86, { sampled: true });
+    // The mod's own site stands until the first reading is in.
+    expect(visibleText()).toMatch(/Tundra/);
+    await waitFor(() => expect(visibleText()).toMatch(/Highlands/), {
+      timeout: 3_000,
+    });
+    const asked = stream.transport.sentCommands.filter(
+      (c) => c.command === "system.terrain.site",
+    );
+    expect(asked).toHaveLength(2);
+    expect(asked[0]?.args).toMatchObject({
+      body: "Kerbin",
+      latitude: 0,
+      longitude: 0,
+    });
+  });
+
+  it("keeps the mod's own site with a mod that has no survey command, and does not keep asking", async () => {
+    stream.transport.setCommandHandler(() => {
+      throw new Error("Command unavailable: system.terrain.site");
+    });
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    await impactIn(0, 86, { sampled: true });
+    // Longer than the wait between two places asked for.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_800));
+    });
+    expect(visibleText()).toMatch(/Tundra/);
+    expect(
+      stream.transport.sentCommands.filter(
+        (c) => c.command === "system.terrain.site",
+      ),
+    ).toHaveLength(1);
   });
 
   it("gives the mod's touchdown speed with no run", async () => {

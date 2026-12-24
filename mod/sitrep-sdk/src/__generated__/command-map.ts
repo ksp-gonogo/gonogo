@@ -130,6 +130,8 @@ import type {
   SwitchVesselArgs,
   TerrainHeights,
   TerrainHeightsArgs,
+  TerrainSite,
+  TerrainSiteRequest,
   TrackingStationDismissArgs,
   UnlockTechArgs,
   UpdateManeuverNodeArgs,
@@ -279,6 +281,8 @@ export interface GeneratedCommandArgsMap {
   "system.log.recent": RecentLogArgs;
   /** The height of the ground at each of a list of places on a body. */
   "system.terrain.heights": TerrainHeightsArgs;
+  /** The ground at and around one place on a body. */
+  "system.terrain.site": TerrainSiteRequest;
   /** The path a craft follows from each of a list of states the caller gives, from the propagation provider in use on this install. */
   "system.trajectory.fromState": StatePathsRequest;
   /** Cancels a held or travelling command, named by its lane number, alone or with every later number this centre had sent on the lane when it was pressed. */
@@ -490,6 +494,8 @@ export interface GeneratedCommandReplyMap {
   "system.log.recent": CommandResultOf<RecentLog>;
   /** The height of the ground at each of a list of places on a body. */
   "system.terrain.heights": CommandResultOf<TerrainHeights>;
+  /** The ground at and around one place on a body. */
+  "system.terrain.site": CommandResultOf<TerrainSite>;
   /** The path a craft follows from each of a list of states the caller gives, from the propagation provider in use on this install. */
   "system.trajectory.fromState": StatePathsReply;
   /** Cancels a held or travelling command, named by its lane number, alone or with every later number this centre had sent on the lane when it was pressed. */
@@ -642,6 +648,7 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "system.gate.check": "GateVerdict",
   "system.log.recent": "CommandResultOf<RecentLog>",
   "system.terrain.heights": "CommandResultOf<TerrainHeights>",
+  "system.terrain.site": "CommandResultOf<TerrainSite>",
   "system.trajectory.fromState": "StatePathsReply",
   "system.uplink.cancel": "UplinkActionReply",
   "system.uplink.resend": "UplinkActionReply",
@@ -794,6 +801,7 @@ export const GENERATED_COMMAND_RAIL = {
   "system.gate.check": { replies: true, delayed: false },
   "system.log.recent": { replies: true, delayed: false },
   "system.terrain.heights": { replies: true, delayed: false },
+  "system.terrain.site": { replies: true, delayed: false },
   "system.trajectory.fromState": { replies: true, delayed: false },
   "system.uplink.cancel": { replies: true, delayed: false },
   "system.uplink.resend": { replies: true, delayed: false },
@@ -901,6 +909,7 @@ export const GENERATED_COMMAND_IDS = [
   "system.gate.check",
   "system.log.recent",
   "system.terrain.heights",
+  "system.terrain.site",
   "system.trajectory.fromState",
   "system.uplink.cancel",
   "system.uplink.resend",

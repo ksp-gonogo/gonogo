@@ -507,6 +507,25 @@ namespace Sitrep.Contract.Serialization
                     }
                     sb.Append("]}");
                     break;
+                case Sitrep.Contract.TerrainSite site:
+                    AppendValue(sb, new Dictionary<string, object?>
+                    {
+                        ["ready"] = site.Ready,
+                        ["latitude"] = site.Latitude,
+                        ["longitude"] = site.Longitude,
+                        ["terrainElevation"] = site.TerrainElevation,
+                        ["slopeAngle"] = site.SlopeAngle,
+                        ["slopeHeading"] = site.SlopeHeading,
+                        ["roughness"] = site.Roughness,
+                        ["roughnessFootprintMeters"] = site.RoughnessFootprintMeters,
+                        ["biome"] = site.Biome,
+                        ["siteHeights"] = site.SiteHeights,
+                        ["siteHeightsSize"] = site.SiteHeightsSize,
+                        ["siteHeightsExtentMeters"] = site.SiteHeightsExtentMeters,
+                        ["groundTrackDistances"] = site.GroundTrackDistances,
+                        ["groundTrackElevations"] = site.GroundTrackElevations,
+                    });
+                    break;
                 case Sitrep.Contract.ExperimentEntry experimentEntry:
                     AppendExperimentEntry(sb, experimentEntry);
                     break;

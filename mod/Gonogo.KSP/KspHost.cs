@@ -4461,7 +4461,9 @@ namespace Gonogo.KSP
             // roughness scale (§2e). One ring gives slope + heading + residual
             // roughness from a single plane fit.
             const double footprintMeters = 100.0;
-            var samples = SampleTerrainRing(body, sampleLat, sampleLon, footprintMeters);
+            var samples = LandingTerrain.Ring(
+                body.Radius, sampleLat, sampleLon, footprintMeters,
+                (la, lo) => body.TerrainAltitude(la, lo, allowNegative: true));
             var fit = LandingTerrain.FitSurface(samples, body.ocean);
             if (fit.HasValue)
             {
@@ -4498,28 +4500,17 @@ namespace Gonogo.KSP
                 return;
             }
 
-            double lat1 = vessel.latitude;
-            double lon1 = vessel.longitude;
-            double r = body.Radius;
-            double toSite = LandingGroundTrack.DistanceMeters(lat1, lon1, lat2, lon2, r);
-            // With the vessel over the site there is no direction to the site; due east follows the descent's usual heading.
-            double bearing = toSite > 1.0
-                ? LandingGroundTrack.BearingDegrees(lat1, lon1, lat2, lon2)
-                : 90.0;
-            // The travel vector in the plane of motion: how fast it sinks and how fast it moves along the ground.
-            double descentRate = -vessel.verticalSpeed;
-            double along = Math.Sqrt(Math.Max(0.0, vessel.srfSpeed * vessel.srfSpeed - descentRate * descentRate));
-            var footprint = LandingCone.FootprintOf(heightAboveTerrain, descentRate, along, r);
-            var (behind, ahead) = LandingGroundTrack.Extent(footprint.Behind, footprint.Ahead, heightAboveTerrain, toSite);
-            double[] distances = LandingGroundTrack.Distances(behind, ahead);
-            var elevations = new double[distances.Length];
-            for (int i = 0; i < distances.Length; i++)
-            {
-                // A negative distance is behind the vessel: the same great circle, the other way.
-                var p = LandingGroundTrack.Destination(lat1, lon1, bearing, distances[i], r);
-                // allowNegative so ocean floor reads honestly rather than clamping to 0.
-                elevations[i] = body.TerrainAltitude(p.lat, p.lon, allowNegative: true);
-            }
+            // allowNegative so ocean floor reads honestly rather than clamping to 0.
+            var (distances, elevations) = LandingGroundTrack.Track(
+                vessel.latitude,
+                vessel.longitude,
+                lat2,
+                lon2,
+                heightAboveTerrain,
+                vessel.verticalSpeed,
+                vessel.srfSpeed,
+                body.Radius,
+                (la, lo) => body.TerrainAltitude(la, lo, allowNegative: true));
 
             SampleTiming.Count("landing.track.reads", distances.Length);
             result["groundTrackDistances"] = distances;
@@ -4596,15 +4587,11 @@ namespace Gonogo.KSP
             if (siteGridSweep == null
                 && LandingSiteGrid.NeedsRefresh(siteGridHeights != null, seconds, moved, halfExtent, siteGridHalfExtent))
             {
-                double cosLat = Math.Cos(lat * Math.PI / 180.0);
-                if (Math.Abs(cosLat) < 1e-6) cosLat = 1e-6;
                 var sweepHalfExtent = halfExtent;
                 siteGridSweep = new LandingSiteGrid.Sweep((row, col) =>
                 {
                     var (east, north) = LandingSiteGrid.Offset(row, col, sweepHalfExtent);
-                    // A site near a pole has no ground past it, so the row stays on the globe.
-                    double la = Math.Max(-90.0, Math.Min(90.0, lat + north / r * (180.0 / Math.PI)));
-                    double lo = lon + east / (r * cosLat) * (180.0 / Math.PI);
+                    var (la, lo) = LandingTerrain.Offset(r, lat, lon, east, north);
                     // allowNegative so ocean floor reads honestly rather than clamping to 0.
                     return body.TerrainAltitude(la, lo, allowNegative: true);
                 });
@@ -4723,47 +4710,8 @@ namespace Gonogo.KSP
         private static double RealSeconds() =>
             System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
-        /// <summary>
-        /// A 9-point (centre + 8 compass) terrain-height ring around a lat/lon,
-        /// as local east/north/height samples for the plane fit. PQS heights via
-        /// <c>CelestialBody.TerrainAltitude(allowNegative: true)</c>.
-        /// </summary>
-        private static List<LandingTerrain.Sample> SampleTerrainRing(
-            CelestialBody body,
-            double lat,
-            double lon,
-            double footprintMeters)
-        {
-            double r = body.Radius;
-            double cosLat = Math.Cos(lat * Math.PI / 180.0);
-            if (Math.Abs(cosLat) < 1e-6)
-                cosLat = 1e-6;
-            // metres -> degree offsets for the given footprint.
-            double dLatDeg = footprintMeters / r * (180.0 / Math.PI);
-            double dLonDeg = footprintMeters / (r * cosLat) * (180.0 / Math.PI);
-
-            // (northSteps, eastSteps) for centre + 8 neighbours.
-            int[,] ring =
-            {
-                { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 },
-                { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 },
-            };
-            var samples = new List<LandingTerrain.Sample>();
-            for (int i = 0; i < ring.GetLength(0); i++)
-            {
-                int n = ring[i, 0];
-                int e = ring[i, 1];
-                double la = lat + n * dLatDeg;
-                double lo = lon + e * dLonDeg;
-                double h = body.TerrainAltitude(la, lo, allowNegative: true);
-                samples.Add(new LandingTerrain.Sample(
-                    e * footprintMeters, n * footprintMeters, h));
-            }
-            return samples;
-        }
-
         /// <summary>KSP biome name at a lat/lon (degrees), or null when the body has no biome map.</summary>
-        private static string? BiomeAt(CelestialBody body, double lat, double lon)
+        internal static string? BiomeAt(CelestialBody body, double lat, double lon)
         {
             if (body.BiomeMap == null)
                 return null;

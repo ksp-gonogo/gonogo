@@ -70,6 +70,25 @@ namespace Sitrep.Core.Tests
         }
 
         [Fact]
+        public void TerrainSiteCarriesItsReadingAndLeavesOutNothingItHas()
+        {
+            var result = WriteAndDecodeResult(CommandResult<TerrainSite>.Ok(new TerrainSite
+            {
+                Ready = true,
+                TerrainElevation = 12.5,
+                Biome = "Shores",
+                SiteHeights = new[] { 1.0, 2.0 },
+            }));
+
+            var payload = result.GetProperty("payload");
+            Assert.True(payload.GetProperty("ready").GetBoolean());
+            Assert.Equal(12.5, payload.GetProperty("terrainElevation").GetDouble());
+            Assert.Equal("Shores", payload.GetProperty("biome").GetString());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, payload.GetProperty("slopeAngle").ValueKind);
+            Assert.Equal(2, payload.GetProperty("siteHeights").GetArrayLength());
+        }
+
+        [Fact]
         public void TerrainHeightsCarriesOneHeightForEachPlace()
         {
             var result = WriteAndDecodeResult(CommandResult<TerrainHeights>.Ok(new TerrainHeights

@@ -26,6 +26,7 @@ export default {
   commands: [
     "ksp.revertToEditor",
     "ksp.revertToLaunch",
+    "system.terrain.site",
     "vessel.trajectory.fromLastKnown",
   ],
 } as const;

@@ -104,6 +104,8 @@ public static class RtConfig
                 typeof(StateSeed),
                 typeof(ThrustWindow),
                 typeof(StatePathsReply),
+                // system.terrain.site, the ground at a place a client names
+                typeof(TerrainSiteRequest),
                 // vessel.* channels
                 typeof(VesselAttitude),
                 typeof(VesselComms),
@@ -440,6 +442,8 @@ public static class RtConfig
                 typeof(TerrainHeightsArgs),
                 typeof(TerrainPoint),
                 typeof(TerrainHeights),
+                // system.terrain.site args and reply payload
+                typeof(TerrainSite),
                 // vessel.inventory channel payload + nested value shapes: stock
                 // cargo carried on parts AND on kerbals, which share one KSP
                 // module and so share one channel.

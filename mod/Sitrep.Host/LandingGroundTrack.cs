@@ -138,5 +138,42 @@ namespace Sitrep.Host
             var lon = (lambda2 * 180.0 / Math.PI + 540.0) % 360.0 - 180.0;
             return (phi2 * 180.0 / Math.PI, lon);
         }
+
+        /// <summary>
+        /// The strip of ground for a craft at one place heading for another: the
+        /// distances from beneath the craft along the great circle through both,
+        /// and the height <paramref name="height"/> gives at each.
+        /// </summary>
+        public static (double[] Distances, double[] Elevations) Track(
+            double fromLatitude,
+            double fromLongitude,
+            double siteLatitude,
+            double siteLongitude,
+            double heightAboveTerrain,
+            double verticalSpeed,
+            double surfaceSpeed,
+            double radius,
+            Func<double, double, double> height)
+        {
+            var toSite = DistanceMeters(fromLatitude, fromLongitude, siteLatitude, siteLongitude, radius);
+            // With the craft over the site there is no direction to the site; due east follows the descent's usual heading.
+            var bearing = toSite > 1.0
+                ? BearingDegrees(fromLatitude, fromLongitude, siteLatitude, siteLongitude)
+                : 90.0;
+            // The travel vector in the plane of motion: how fast it sinks and how fast it moves along the ground.
+            var descentRate = -verticalSpeed;
+            var along = Math.Sqrt(Math.Max(0.0, surfaceSpeed * surfaceSpeed - descentRate * descentRate));
+            var footprint = LandingCone.FootprintOf(heightAboveTerrain, descentRate, along, radius);
+            var (behind, ahead) = Extent(footprint.Behind, footprint.Ahead, heightAboveTerrain, toSite);
+            var distances = Distances(behind, ahead);
+            var elevations = new double[distances.Length];
+            for (var i = 0; i < distances.Length; i++)
+            {
+                // A negative distance is behind the craft: the same great circle, the other way.
+                var p = Destination(fromLatitude, fromLongitude, bearing, distances[i], radius);
+                elevations[i] = height(p.lat, p.lon);
+            }
+            return (distances, elevations);
+        }
     }
 }

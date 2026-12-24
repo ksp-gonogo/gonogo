@@ -81,6 +81,10 @@ const SEND_WITHOUT_INPUT: Record<string, Entry> = {
     reads: 1,
     why: "no shipped Uplink writes a text or number setting; revisit when one does",
   },
+  "packages/components/src/LandingStatus/siteSurvey.ts": {
+    reads: 1,
+    why: "ground-at-the-predicted-site query, no control",
+  },
   "packages/components/src/ManeuverPlanner/useNodeCommands.ts": {
     reads: 3,
     why: "completed-node auto-remove, no press, and the node editor's save, a form submit with no command prop",
