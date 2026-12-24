@@ -266,3 +266,19 @@ describe("a canopy that takes its time to open", () => {
     });
   });
 });
+
+describe("a Flea hop's capsule under one Mk16", () => {
+  /* Pod 0.84 t, the empty booster 0.45 t and the parachute 0.1 t: the real one touched down at 6.35 m/s. */
+  it("comes down as fast as the real one did", async () => {
+    const craft = podUnderChute(1.29);
+    const dry = {
+      ...craft,
+      parts: craft.parts.map((part) => ({ ...part, resources: [] })),
+    };
+
+    const { speed } = await drop(dry, 1_500);
+
+    expect(speed).toBeGreaterThan(6.2);
+    expect(speed).toBeLessThan(6.5);
+  });
+});
