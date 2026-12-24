@@ -9,6 +9,7 @@ import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { SignalLossBanner, type SignalState } from "@ksp-gonogo/ui";
 import { useEffect, useState } from "react";
 import { useHeaderClock } from "./useHeaderClock";
+import { useLinkHeldByLoad } from "./useLinkHeldByLoad";
 
 /**
  * Wires `SignalLossBanner` to the live CommNet state.
@@ -72,7 +73,9 @@ export function SignalLossIndicator() {
   const linkReading = useTelemetry("comms.link");
   const { owltSeconds } = useTimeContexts();
   const noRoute = useNoRouteToCraft();
-  const linkPending = isAwaitingFirstSignal(linkReading) && !noRoute;
+  const heldByLoad = useLinkHeldByLoad();
+  const linkPending =
+    isAwaitingFirstSignal(linkReading) && !heldByLoad && !noRoute;
   const [graceElapsed, setGraceElapsed] = useState(false);
   useEffect(() => {
     if (!linkPending) {

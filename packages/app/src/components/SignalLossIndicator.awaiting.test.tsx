@@ -48,7 +48,18 @@ function setupStream() {
       store.beginFrame();
     });
 
-  return { Provider, firstReport };
+  const gameState = (state: "loading" | "ready") =>
+    act(async () => {
+      transport.emitRaw({
+        type: "game-state",
+        state,
+        scene: "FLIGHT",
+        bootId: "boot",
+        timelineEpoch: 0,
+      });
+    });
+
+  return { Provider, firstReport, gameState };
 }
 
 beforeEach(() => {
@@ -99,5 +110,27 @@ describe("SignalLossIndicator: the first light-time", () => {
       vi.advanceTimersByTime(5000);
     });
     expect(screen.queryByText(/Awaiting first signal/)).toBeNull();
+  });
+
+  it("stays quiet through a scene load once the craft has been heard, as on a switch to a craft out of physics range", async () => {
+    const fixture = setupStream();
+    render(
+      <fixture.Provider>
+        <SignalLossIndicator />
+      </fixture.Provider>,
+    );
+    await fixture.firstReport();
+
+    await fixture.gameState("loading");
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.queryByText(/Awaiting first signal/)).toBeNull();
+    }
+
+    await fixture.gameState("ready");
+    expect(screen.queryByText(/Awaiting first signal/)).toBeNull();
+    expect(screen.queryByText("SIGNAL LOSS")).toBeNull();
   });
 });

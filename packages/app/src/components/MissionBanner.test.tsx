@@ -18,6 +18,7 @@ import {
 import { TelemetryOverlayProvider } from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   createFakeWallClock,
+  makeMeta,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
@@ -31,7 +32,7 @@ import {
 import { NULL_DISPLAY, Unit } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { Profiler, type ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PeerClientProvider } from "../peer/PeerClientContext";
 import { PeerClientService } from "../peer/PeerClientService";
 import { peerHostService } from "../peer/PeerHostService";
@@ -828,7 +829,7 @@ describe("MissionBanner signal delay", () => {
       await waitFor(() => {
         expect(delayValue()?.innerHTML).toContain(atFerry);
       });
-      return { name, delayOf, linkOf, identityOf, atFerry };
+      return { fixture, name, delayOf, linkOf, identityOf, atFerry };
     }
 
     it("keeps the craft left and its delay until the new craft is named, when the new delay comes first", async () => {
@@ -880,6 +881,113 @@ describe("MissionBanner signal delay", () => {
       await screen.findByText("Ferry");
       await waitFor(() => {
         expect(delayValue()?.textContent).toContain("Awaiting first signal");
+      });
+    });
+
+    describe("and the switch loads the flight scene again", () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      const gameState = (
+        fixture: ReturnType<typeof setupDelayedStream>,
+        state: "loading" | "ready",
+      ) =>
+        act(() => {
+          fixture.transport.emitRaw({
+            type: "game-state",
+            state,
+            scene: "FLIGHT",
+            bootId: "boot",
+            timelineEpoch: 0,
+          });
+        });
+
+      /** Runs a load long enough for the header to say so. */
+      async function startLoad(fixture: ReturnType<typeof setupDelayedStream>) {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        gameState(fixture, "loading");
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+        vi.useRealTimers();
+        await settleFrames();
+        expect(screen.getByText("Loading Flight")).toBeInTheDocument();
+      }
+
+      it("keeps the craft left and its delay while the scene loads", async () => {
+        const { fixture, atFerry } = await flyFerry();
+
+        await startLoad(fixture);
+
+        expect(screen.getByText("Ferry")).toBeInTheDocument();
+        expect(delayValue()?.innerHTML).toContain(atFerry);
+        expect(delayValue()?.textContent).not.toMatch(/awaiting/i);
+      });
+
+      it("shows the new craft's name and delay together before the load has ended, with no signal awaited between", async () => {
+        const { fixture, name, delayOf, linkOf } = await flyFerry();
+        const atProbe = unitMarkup(60);
+        await startLoad(fixture);
+        const said: string[] = [];
+        const watch = new MutationObserver(() => {
+          said.push(delayValue()?.textContent ?? "");
+        });
+        watch.observe(document.body, {
+          characterData: true,
+          childList: true,
+          subtree: true,
+        });
+
+        // The new craft is named, with what it had already sent, before the load ends.
+        await act(async () => {
+          name("probe", "Probe", 1003);
+          delayOf("probe", 60, 943, 1003);
+          linkOf("probe", 943, 1003);
+        });
+        await screen.findByText("Probe");
+        await settleFrames();
+        expect(screen.getByText("Loading Flight")).toBeInTheDocument();
+        expect(delayValue()?.innerHTML).toContain(atProbe);
+
+        gameState(fixture, "ready");
+        await settleFrames();
+        expect(screen.queryByText("Loading Flight")).toBeNull();
+        expect(delayValue()?.innerHTML).toContain(atProbe);
+        watch.disconnect();
+        expect(said.filter((text) => /awaiting/i.test(text))).toEqual([]);
+      });
+
+      it("awaits the signal of a craft never heard from", async () => {
+        const { fixture, name } = await flyFerry();
+        await startLoad(fixture);
+
+        name("probe", "Probe", 1003);
+        await screen.findByText("Probe");
+        await waitFor(() => {
+          expect(delayValue()?.textContent).toContain("Awaiting first signal");
+        });
+      });
+
+      it("awaits the signal again once a quickload has ended, until the loaded game's first readings", async () => {
+        const { fixture, atFerry } = await flyFerry();
+        await startLoad(fixture);
+        act(() => {
+          for (const topic of ["comms.link", "comms.delay"]) {
+            fixture.transport.emitRaw({
+              type: "event",
+              topic,
+              name: "timeline-reset",
+              keptThroughUt: 1000,
+              meta: makeMeta({ vantage: KSC, validAt: 700, timelineEpoch: 1 }),
+            });
+          }
+        });
+        gameState(fixture, "ready");
+        await waitFor(() => {
+          expect(delayValue()?.textContent).toContain("Awaiting first signal");
+        });
+        expect(delayValue()?.innerHTML).not.toContain(atFerry);
       });
     });
   });
