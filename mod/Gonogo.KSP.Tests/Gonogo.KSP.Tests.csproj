@@ -103,6 +103,11 @@
     <Compile Include="..\Gonogo.KSP\SavedPartReads.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Remove="SavedPartReadsTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
     <Compile Include="..\Gonogo.KSP\CraftLaneReads.cs" />
+    <!-- RailsAir.cs does the game's air sums on plain numbers and carries no KSP or Unity type. -->
+    <Compile Include="..\Gonogo.KSP\RailsAir.cs" />
+    <!-- PartModuleStates.cs reads a saved module's own values, and names the game's state enums. -->
+    <Compile Include="..\Gonogo.KSP\PartModuleStates.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
+    <Compile Remove="PartModuleStatesTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
     <Compile Include="..\Gonogo.KSP\ExpansionHealth.cs" />
     <Compile Include="..\Gonogo.KSP\LogTail.cs" />
     <Compile Include="..\Gonogo.KSP\MainThreadLog.cs" />

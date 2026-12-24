@@ -116,5 +116,13 @@ namespace Gonogo.KSP
 
             return parts;
         }
+
+        /// <summary>Which ways the tank saved as <paramref name="saved"/> lets its resource flow, as the game reads it back when the craft loads.</summary>
+        public static PartResource.FlowMode TankFlowMode(ConfigNode saved) =>
+            Enum.TryParse<PartResource.FlowMode>(saved.GetValue("flowMode"), out var mode) ? mode : PartResource.FlowMode.Both;
+
+        /// <summary>Whether the game shows the tank saved as <paramref name="saved"/>, or <paramref name="resourceVisible"/>, its resource's own answer, when the save does not say.</summary>
+        public static bool TankVisible(ConfigNode saved, bool resourceVisible) =>
+            bool.TryParse(saved.GetValue("isVisible"), out var visible) ? visible : resourceVisible;
     }
 }

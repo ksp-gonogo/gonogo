@@ -15,8 +15,9 @@ namespace Gonogo.KSP
     /// <c>orgPos</c> and <c>orgRot</c>, saved as-is, so placement and axes are
     /// exact. The box is not: an unloaded part has no model of its own, so it is
     /// measured on the part's prefab, of the saved variant. What kind of part it
-    /// is, and an action's name, are the prefab's too. Temperatures, flow rates,
-    /// seats and other module states need the live part and are left out.</para>
+    /// is, and an action's name, are the prefab's too. Its temperatures, tanks, seats
+    /// and module states are as it was saved, which is how they stand until the
+    /// craft is loaded. What flows through it needs the live part and is left out.</para>
     /// </summary>
     internal static class ProtoVesselTopology
     {
@@ -93,14 +94,11 @@ namespace Gonogo.KSP
             }
 
             var moduleStates = new List<object?>();
-            if (pps.modules != null)
+            foreach (var (saved, built) in ModulesOf(pps))
             {
-                foreach (var module in pps.modules)
+                if (ModuleState(pps, prefab!, saved, built) is { } state)
                 {
-                    if (DeployableState(module) is { } state)
-                    {
-                        moduleStates.Add(state);
-                    }
+                    moduleStates.Add(state);
                 }
             }
 
@@ -113,10 +111,15 @@ namespace Gonogo.KSP
                     {
                         continue;
                     }
+                    var tank = SavedTank(res);
                     resources[res.resourceName] = new Dictionary<string, object?>
                     {
                         ["amount"] = res.amount,
                         ["maxAmount"] = res.maxAmount,
+                        ["transferable"] = KspResourceTransfers.IsTransferable(
+                            res.definition, SavedPartReads.TankVisible(tank, res.definition != null && res.definition.isVisible), res.maxAmount),
+                        ["flowMode"] = (int)SavedPartReads.TankFlowMode(tank),
+                        ["locked"] = !res.flowState,
                     };
                 }
             }
@@ -140,6 +143,9 @@ namespace Gonogo.KSP
                 ["fairing"] = FairingShellRead.Saved(SavedFairing(pps), prefab),
                 ["dryMass"] = (double)pps.mass,
                 ["inverseStage"] = pps.inverseStageIndex,
+                ["currentTemp"] = pps.temperature > 0 ? pps.temperature : (double?)null,
+                ["skinTemp"] = pps.skinTemperature > 0 ? pps.skinTemperature : (double?)null,
+                ["seats"] = prefab != null ? KspCrewTransfer.SavedSeatsWire(prefab, SeatCapacity(pps, prefab)) : null,
                 ["maxTemp"] = prefab != null ? prefab.maxTemp : (double?)null,
                 ["skinMaxTemp"] = prefab != null && prefab.skinMaxTemp > 0 ? prefab.skinMaxTemp : (double?)null,
                 ["category"] = info != null ? info.category.ToString() : null,
@@ -188,9 +194,25 @@ namespace Gonogo.KSP
         {
             var rows = new List<object?>();
             AddBindings(rows, prefab.Actions, pps.partActions, null);
-            if (pps.modules == null || prefab.Modules == null)
+            foreach (var (saved, built) in ModulesOf(pps))
             {
-                return rows;
+                AddBindings(rows, built.Actions, saved.moduleValues?.GetNode("ACTIONS"), saved.moduleName);
+            }
+
+            return rows;
+        }
+
+        /// <summary>
+        /// Each saved module with the module of the part's prefab it was saved from,
+        /// which says what kind it is and how it was built. A saved module the
+        /// prefab does not have is left out, as the game leaves it out on loading.
+        /// </summary>
+        internal static IEnumerable<(ProtoPartModuleSnapshot Saved, PartModule Built)> ModulesOf(ProtoPartSnapshot pps)
+        {
+            var prefab = pps.partInfo?.partPrefab;
+            if (pps.modules == null || prefab == null || prefab.Modules == null)
+            {
+                yield break;
             }
 
             /* Several modules of one part can share a class, and the save keeps them in the prefab's order. */
@@ -208,13 +230,32 @@ namespace Gonogo.KSP
                 {
                     if (module != null && module.moduleName == saved.moduleName && nth-- == 0)
                     {
-                        AddBindings(rows, module.Actions, saved.moduleValues?.GetNode("ACTIONS"), saved.moduleName);
+                        yield return (saved, module);
                         break;
                     }
                 }
             }
+        }
 
-            return rows;
+        /// <summary>How many the part seats as it was saved: what it was built to, or for a part that inflates, nobody until it is open.</summary>
+        internal static int SeatCapacity(ProtoPartSnapshot pps, Part prefab)
+        {
+            foreach (var (saved, built) in ModulesOf(pps))
+            {
+                if (built is ModuleAnimateGeneric { CrewCapacity: > 0 } inflates)
+                {
+                    return SavedPartRules.SeatCapacity(prefab.CrewCapacity, inflates.CrewCapacity, PartModuleStates.SavedInflated(saved.moduleValues));
+                }
+            }
+            return prefab.CrewCapacity;
+        }
+
+        /// <summary>The values <paramref name="tank"/> was saved with, for those its snapshot does not hold as fields.</summary>
+        internal static ConfigNode SavedTank(ProtoPartResourceSnapshot tank)
+        {
+            var node = new ConfigNode("RESOURCE");
+            tank.Save(node);
+            return node;
         }
 
         private static void AddBindings(List<object?> rows, BaseActionList? actions, ConfigNode? saved, string? module)
@@ -235,33 +276,49 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// A solar panel's, radiator's or antenna's deploy state from the module's
-        /// saved <c>deployState</c>, in the words a loaded part reports. Null for
-        /// every other module, whose state is not saved in a form read here.
+        /// A module's state from its saved values, in the words a loaded part
+        /// reports. Null for a module with no state to report, or whose state the
+        /// save does not hold.
         /// </summary>
-        private static Dictionary<string, object?>? DeployableState(ProtoPartModuleSnapshot module)
+        private static Dictionary<string, object?>? ModuleState(ProtoPartSnapshot pps, Part prefab, ProtoPartModuleSnapshot saved, PartModule built)
         {
-            string? type = module?.moduleName switch
+            var values = saved.moduleValues;
+            switch (built)
             {
-                "ModuleDeployableSolarPanel" => "solarPanel",
-                "ModuleDeployableRadiator" => "radiator",
-                "ModuleDeployableAntenna" => "antenna",
-                _ => null,
-            };
-            var saved = module?.moduleValues?.GetValue("deployState");
-            if (type == null || saved == null
-                || !Enum.TryParse<ModuleDeployablePart.DeployState>(saved, out var state))
-            {
-                return null;
+                case ModuleDeployableSolarPanel panel:
+                    return PartModuleStates.SavedDeployable("solarPanel", values, panel.isTracking);
+                case ModuleDeployableRadiator _:
+                    return PartModuleStates.SavedDeployable("radiator", values, null);
+                case ModuleDeployableAntenna _:
+                    return PartModuleStates.SavedDeployable("antenna", values, null);
+                case ModuleParachute _:
+                    return PartModuleStates.SavedParachute(values);
+                case ModuleEngines _:
+                    return PartModuleStates.SavedEngine(values);
+                case ModuleResourceHarvester _:
+                    return PartModuleStates.SavedDrill(values);
+                case ModuleWheels.ModuleWheelDeployment _:
+                    return PartModuleStates.SavedLandingGear(values);
+                case ModuleCargoBay bay:
+                    var doors = bay.DeployModuleIndex >= 0 && bay.DeployModuleIndex < prefab.Modules.Count
+                        ? prefab.Modules.GetModule(bay.DeployModuleIndex) as ModuleAnimateGeneric
+                        : null;
+                    return doors == null ? null : PartModuleStates.SavedCargoBay(SavedValuesOf(pps, doors), bay.closedPosition);
+                default:
+                    return null;
             }
+        }
 
-            return new Dictionary<string, object?>
+        private static ConfigNode? SavedValuesOf(ProtoPartSnapshot pps, PartModule module)
+        {
+            foreach (var (saved, built) in ModulesOf(pps))
             {
-                ["type"] = type,
-                ["state"] = KspHost.MapDeployState(state),
-                ["tracking"] = null,
-                ["flameout"] = null,
-            };
+                if (ReferenceEquals(built, module))
+                {
+                    return saved.moduleValues;
+                }
+            }
+            return null;
         }
 
         /// <summary>The saved values of the part's modules named <paramref name="name"/>, in the order they were saved.</summary>

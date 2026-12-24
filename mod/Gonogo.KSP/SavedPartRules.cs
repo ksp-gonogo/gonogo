@@ -105,5 +105,64 @@ namespace Gonogo.KSP
             }
             return false;
         }
+
+        /// <summary>One engine of an unloaded craft: its saved flags, and its prefab's thrust.</summary>
+        internal readonly struct SavedEngine
+        {
+            public SavedEngine(bool ignited, bool flameout, double maxThrust, bool settled)
+            {
+                Lit = ignited && !flameout;
+                MaxThrust = maxThrust;
+                Settled = settled;
+            }
+
+            public bool Lit { get; }
+
+            public double MaxThrust { get; }
+
+            /// <summary>Whether the prefab's thrust is this engine's own, which nothing on the part can have changed.</summary>
+            public bool Settled { get; }
+        }
+
+        /// <summary>
+        /// The most thrust the engines left lit can give, as it is summed for a
+        /// loaded craft, or null when one of them may give another figure than its
+        /// prefab. An engine that is not lit adds nothing whatever its thrust.
+        /// </summary>
+        public static double? AvailableThrust(IEnumerable<SavedEngine> engines)
+        {
+            var sum = 0.0;
+            foreach (var engine in engines)
+            {
+                if (!engine.Lit)
+                {
+                    continue;
+                }
+                if (!engine.Settled)
+                {
+                    return null;
+                }
+                sum += engine.MaxThrust;
+            }
+            return sum;
+        }
+
+        /// <summary>
+        /// How many a part seats, as the game sets it when the part loads: its
+        /// prefab's number, but for a part that inflates to seat
+        /// <paramref name="inflatedCapacity"/>, which seats nobody until it is open.
+        /// </summary>
+        public static int SeatCapacity(int prefabCapacity, int inflatedCapacity, bool inflated)
+        {
+            if (inflatedCapacity <= 0)
+            {
+                return prefabCapacity;
+            }
+            if (!inflated)
+            {
+                return 0;
+            }
+            return prefabCapacity > 0 ? prefabCapacity : inflatedCapacity;
+        }
     }
 }

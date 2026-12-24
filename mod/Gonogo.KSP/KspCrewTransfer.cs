@@ -26,9 +26,25 @@ namespace Gonogo.KSP
                 };
 
         /// <summary>The <c>seats</c> object for a part's row on <c>vessel.parts</c>, or null with no seats.</summary>
-        public static Dictionary<string, object?>? SeatsWire(Part part)
+        public static Dictionary<string, object?>? SeatsWire(Part part) => Wire(Seats(part));
+
+        /// <summary>
+        /// The same for an unloaded part that seats <paramref name="capacity"/>,
+        /// from its prefab. Crew can move in and out as the prefab allows, except by
+        /// an outside seat, which the game closes to transfers when it loads one.
+        /// </summary>
+        public static Dictionary<string, object?>? SavedSeatsWire(Part prefab, int capacity) =>
+            Wire(capacity <= 0
+                ? null
+                : new PartSeats
+                {
+                    Capacity = capacity,
+                    TransferAvailable = prefab.crewTransferAvailable && prefab.FindModuleImplementing<KerbalSeat>() == null,
+                    IsExternalSeat = IsExternalSeat(prefab),
+                });
+
+        private static Dictionary<string, object?>? Wire(PartSeats? seats)
         {
-            var seats = Seats(part);
             return seats == null
                 ? null
                 : new Dictionary<string, object?>

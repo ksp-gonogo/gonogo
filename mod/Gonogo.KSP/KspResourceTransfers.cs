@@ -11,10 +11,13 @@ namespace Gonogo.KSP
     {
         /// <summary>The rule stock uses to offer a tank for transfer. <c>isVisible</c> keeps out a mod's hidden resources, such as cabin air.</summary>
         public static bool IsTransferable(PartResource resource) =>
-            resource.info != null
-            && resource.info.resourceTransferMode != ResourceTransferMode.NONE
-            && resource.isVisible
-            && resource.maxAmount > 0;
+            IsTransferable(resource.info, resource.isVisible, resource.maxAmount);
+
+        public static bool IsTransferable(PartResourceDefinition? definition, bool isVisible, double maxAmount) =>
+            definition != null
+            && definition.resourceTransferMode != ResourceTransferMode.NONE
+            && isVisible
+            && maxAmount > 0;
 
         public ITransferTank? Find(string partId, string resource)
         {

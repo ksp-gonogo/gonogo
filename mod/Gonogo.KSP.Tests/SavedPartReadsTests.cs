@@ -114,5 +114,37 @@ namespace Gonogo.KSP.Tests
             module.AddNode("STOREDPARTS");
             Assert.Empty(SavedPartReads.StoredParts(module)!);
         }
+
+        [Theory]
+        [InlineData("Out", PartResource.FlowMode.Out)]
+        [InlineData("None", PartResource.FlowMode.None)]
+        [InlineData(null, PartResource.FlowMode.Both)]
+        [InlineData("Sideways", PartResource.FlowMode.Both)]
+        public void ATankFlowsAsItWasSavedToAndBothWaysWhenTheSaveDoesNotSay(string? saved, PartResource.FlowMode expected)
+        {
+            var node = new ConfigNode("RESOURCE");
+            if (saved != null)
+            {
+                node.AddValue("flowMode", saved);
+            }
+
+            Assert.Equal(expected, SavedPartReads.TankFlowMode(node));
+        }
+
+        [Theory]
+        [InlineData("False", true, false)]
+        [InlineData("True", false, true)]
+        [InlineData(null, true, true)]
+        [InlineData(null, false, false)]
+        public void ATankIsShownAsItWasSavedAndAsItsResourceIsWhenTheSaveDoesNotSay(string? saved, bool resource, bool expected)
+        {
+            var node = new ConfigNode("RESOURCE");
+            if (saved != null)
+            {
+                node.AddValue("isVisible", saved);
+            }
+
+            Assert.Equal(expected, SavedPartReads.TankVisible(node, resource));
+        }
     }
 }

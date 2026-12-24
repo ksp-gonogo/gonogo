@@ -910,9 +910,10 @@ namespace Gonogo.KSP
         /// for the surface velocity (<c>mainBody.getRFrmVel</c>). A landed craft
         /// moves with the surface, so its surface and vertical speed are zero and
         /// its orbital speed is the surface's own. Free fall weighs nothing; a
-        /// landed craft feels gravity less the surface's turning. Outside an
-        /// atmosphere, or at rest on the surface, there is no air to read; the
-        /// remaining fields are the game's own.
+        /// landed craft feels gravity less the surface's turning. The game's air
+        /// figures for such a craft are left from when it was last loaded, so those
+        /// are worked out too, by the game's own sums (see <see cref="AddRailsAir"/>).
+        /// The remaining fields are the game's own.
         /// </summary>
         private static Dictionary<string, object?>? BuildRailsFlight(Vessel vessel, double ut)
         {
@@ -956,17 +957,41 @@ namespace Gonogo.KSP
             flight["surfaceSpeed"] = surface;
             flight["verticalSpeed"] = vertical;
             flight["gForce"] = gForce;
-            var inAir = body.atmosphere && vessel.altitude < body.atmosphereDepth;
-            if (!inAir || vessel.LandedOrSplashed || AtRestOnRails(vessel))
-            {
-                flight["dynamicPressure"] = 0.0;
-                flight["mach"] = 0.0;
-            }
-            if (!inAir)
-            {
-                flight["atmDensity"] = 0.0;
-            }
+            AddRailsAir(flight, vessel, body, surface);
             return flight;
+        }
+
+        /// <summary>
+        /// The air at the craft's altitude and what moving through it at
+        /// <paramref name="surfaceSpeed"/> does, by the sums and constants
+        /// <c>FlightIntegrator</c> uses for a loaded craft. Out of the atmosphere
+        /// there is no pressure, and the temperature is the game's one for space. The
+        /// external temperature is the air's own: the hotter shock ahead of a fast
+        /// craft is not worked out, since the game heats no craft it has not loaded.
+        /// </summary>
+        private static void AddRailsAir(Dictionary<string, object?> flight, Vessel vessel, CelestialBody body, double surfaceSpeed)
+        {
+            var density = 0.0;
+            var mach = 0.0;
+            var atmospheric = PhysicsGlobals.SpaceTemperature;
+            if (body.atmosphere && vessel.altitude < body.atmosphereDepth)
+            {
+                /* The overload of GetFullTemperature that takes a position gives the sun's whole distance as its direction, so the game's sums are called as FlightIntegrator calls them. */
+                var position = vessel.GetWorldPos3D();
+                var sun = Planetarium.fetch.Sun;
+                var toSun = RailsAir.ToSun(ScaledSpace.LocalToScaledSpace(position), sun.scaledBody.transform.position);
+                var up = FlightGlobals.getUpAxis(body, position);
+                body.GetAtmoThermalStats(false, sun, toSun, Vector3d.Dot(toSun, up), up, vessel.altitude, out var sunAndLatitudeOffset, out _, out _);
+                atmospheric = body.GetFullTemperature(vessel.altitude, sunAndLatitudeOffset);
+                var pressure = body.GetPressure(vessel.altitude);
+                density = body.GetDensity(pressure, atmospheric);
+                mach = RailsAir.Mach(surfaceSpeed, body.GetSpeedOfSound(pressure, density));
+            }
+            flight["dynamicPressure"] = RailsAir.DynamicPressureKPa(density, surfaceSpeed);
+            flight["mach"] = mach;
+            flight["atmDensity"] = density;
+            flight["atmosphericTemperature"] = atmospheric;
+            flight["externalTemperature"] = atmospheric;
         }
 
         /// <summary>
@@ -990,7 +1015,7 @@ namespace Gonogo.KSP
                 {
                     continue;
                 }
-                capacity += pps.partInfo?.partPrefab != null ? pps.partInfo.partPrefab.CrewCapacity : 0;
+                capacity += pps.partInfo?.partPrefab != null ? ProtoVesselTopology.SeatCapacity(pps, pps.partInfo.partPrefab) : 0;
                 if (pps.protoModuleCrew == null)
                 {
                     continue;
@@ -1071,14 +1096,15 @@ namespace Gonogo.KSP
                 ["pitchRootFrame"] = attitude.pitch,
                 ["headingRootFrame"] = attitude.heading,
                 ["rollRootFrame"] = attitude.roll,
+                ["sceneTurnsBelow"] = (double)body.inverseRotThresholdAltitude,
             };
         }
 
         /// <summary>
-        /// The thermal group of a craft on rails, from each part's saved internal
-        /// temperature against its prefab's limit. The snapshot keeps no skin
-        /// temperature and no heat-shield flux, so those are left out and read as
-        /// unknown, never as cold.
+        /// The thermal group of a craft on rails, from each part's saved temperatures
+        /// against its prefab's limits. The game does not warm or cool a craft it has
+        /// not loaded, so the saved ones stand. A heat shield's flux is not saved, so
+        /// it is left out and reads as unknown, never as none.
         /// </summary>
         private static Dictionary<string, object?>? BuildSavedThermal(Vessel vessel)
         {
@@ -1089,6 +1115,9 @@ namespace Gonogo.KSP
             }
             const double EngineOverheatRatio = 0.9;
             var maxInternalRatio = double.NegativeInfinity;
+            var maxSkinRatio = double.NegativeInfinity;
+            ProtoPartSnapshot? hottest = null;
+            ProtoPartSnapshot? hottestShield = null;
             ProtoPartSnapshot? hottestEngine = null;
             var hottestEngineRatio = double.NegativeInfinity;
             var anyEnginesOverheating = false;
@@ -1096,7 +1125,19 @@ namespace Gonogo.KSP
             foreach (var pps in parts)
             {
                 var prefab = pps?.partInfo?.partPrefab;
-                if (prefab == null || prefab.maxTemp <= 0)
+                if (prefab == null)
+                {
+                    continue;
+                }
+                if (prefab.skinMaxTemp > 0 && pps!.skinTemperature > 0)
+                {
+                    maxSkinRatio = Math.Max(maxSkinRatio, pps.skinTemperature / prefab.skinMaxTemp);
+                }
+                if ((hottestShield == null || pps!.temperature > hottestShield.temperature) && prefab.FindModuleImplementing<ModuleAblator>() != null)
+                {
+                    hottestShield = pps;
+                }
+                if (prefab.maxTemp <= 0)
                 {
                     continue;
                 }
@@ -1104,6 +1145,7 @@ namespace Gonogo.KSP
                 if (ratio > maxInternalRatio)
                 {
                     maxInternalRatio = ratio;
+                    hottest = pps;
                 }
                 if (prefab.FindModuleImplementing<ModuleEngines>() == null)
                 {
@@ -1119,9 +1161,22 @@ namespace Gonogo.KSP
             }
             var result = new Dictionary<string, object?>
             {
-                ["maxSkinTempRatio"] = null,
+                ["maxSkinTempRatio"] = double.IsNegativeInfinity(maxSkinRatio) ? (double?)null : maxSkinRatio,
                 ["maxInternalTempRatio"] = double.IsNegativeInfinity(maxInternalRatio) ? (double?)null : maxInternalRatio,
             };
+            if (hottest != null)
+            {
+                result["hottestPartInternalTemp"] = hottest.temperature;
+                result["hottestPartMaxTemp"] = hottest.partInfo.partPrefab.maxTemp;
+                result["hottestPartSkinTemp"] = hottest.skinTemperature > 0 ? hottest.skinTemperature : (double?)null;
+                result["hottestPartSkinMaxTemp"] = hottest.partInfo.partPrefab.skinMaxTemp;
+                result["hottestPartName"] = GameWords.PartTitle(hottest.partInfo) ?? hottest.partName;
+                result["hottestPartId"] = hottest.flightID != 0 ? hottest.flightID.ToString() : null;
+            }
+            if (hottestShield != null)
+            {
+                result["heatShieldTemp"] = hottestShield.temperature;
+            }
             if (hottestEngine != null)
             {
                 result["hottestEngineTemp"] = hottestEngine.temperature;
@@ -1136,8 +1191,9 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// The propulsion group of a craft on rails: its saved masses, and no
-        /// thrust, which is the game's own state for a craft it is not simulating.
+        /// The propulsion group of a craft on rails: its saved masses, no thrust and
+        /// no mass flow, since the game runs no engine of a craft it has not loaded,
+        /// and what the engines it was left with lit could give.
         /// The thrust history is not moved by it, since an engine that was firing
         /// when the craft went on rails has not been seen to stop.
         /// </summary>
@@ -1175,7 +1231,8 @@ namespace Gonogo.KSP
                 ["totalMass"] = dryMass + resourceMass,
                 ["dryMass"] = dryMass,
                 ["currentThrust"] = 0.0,
-                ["availableThrust"] = 0.0,
+                /* The channel has no way to say "not known", and drops the whole group without a figure, so an unsettled one stands as none. */
+                ["availableThrust"] = SavedPartRules.AvailableThrust(SavedEngines(parts)) ?? 0.0,
                 ["thrustStartedUt"] = thrustObserver.ThrustStartedUt,
                 ["lastThrustEndUt"] = thrustObserver.LastThrustEndUt,
                 ["massFlow"] = 0.0,
@@ -1183,13 +1240,50 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
+        /// Every engine the craft was saved with. An engine's thrust is its prefab's
+        /// unless something on the part changes it as it loads: a part upgrade, or a
+        /// module that is not the game's own.
+        /// </summary>
+        private static IEnumerable<SavedPartRules.SavedEngine> SavedEngines(List<ProtoPartSnapshot> parts)
+        {
+            foreach (var pps in parts)
+            {
+                if (pps == null)
+                {
+                    continue;
+                }
+                foreach (var (saved, built) in ProtoVesselTopology.ModulesOf(pps))
+                {
+                    if (built is ModuleEngines engine)
+                    {
+                        yield return new SavedPartRules.SavedEngine(
+                            PartModuleStates.Flag(saved.moduleValues, "EngineIgnited") == true,
+                            PartModuleStates.Flag(saved.moduleValues, "flameout") == true,
+                            engine.maxThrust,
+                            KeepsPrefabValues(pps.partInfo.partPrefab));
+                    }
+                }
+            }
+        }
+
+        private static bool KeepsPrefabValues(Part prefab)
+        {
+            foreach (PartModule module in prefab.Modules)
+            {
+                if (module != null && (module.GetType().Assembly != typeof(PartModule).Assembly || module.upgrades?.Count > 0))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
         /// The resources group of a craft on rails, from its saved snapshot, counted
         /// as <see cref="BuildResources"/> counts a loaded craft: the game's
         /// vessel-wide set of tanks that are unlocked and can give their resource
         /// up, plus every resource that never flows between parts (see
-        /// <see cref="SavedTankCount"/>). A tank's flow mode is not saved, so it is
-        /// read off the part's prefab, which is where the game takes it from when
-        /// the craft loads. Amounts are the snapshot's, which is where a mod that
+        /// <see cref="SavedTankCount"/>). Amounts are the snapshot's, which is where a mod that
         /// simulates unloaded craft writes its results. Null when the craft has no snapshot.
         /// </summary>
         private static Dictionary<string, object?>? BuildSavedResources(Vessel vessel)
@@ -1206,14 +1300,13 @@ namespace Gonogo.KSP
                 {
                     continue;
                 }
-                var prefabResources = pps.partInfo?.partPrefab?.Resources;
                 foreach (var res in pps.resources)
                 {
                     if (res == null)
                     {
                         continue;
                     }
-                    var flowMode = prefabResources?.Get(res.resourceName)?.flowMode ?? PartResource.FlowMode.Both;
+                    var flowMode = SavedPartReads.TankFlowMode(ProtoVesselTopology.SavedTank(res));
                     var flowsBetweenParts = flowMode != PartResource.FlowMode.None;
                     var flowsOut = (flowMode & PartResource.FlowMode.Out) != PartResource.FlowMode.None;
                     if (SavedTankCount.Counts(flowsBetweenParts, flowsOut, res.flowState))
@@ -1222,7 +1315,7 @@ namespace Gonogo.KSP
                     }
                 }
             }
-            return VesselResourceTotals.Sum(counted, new List<VesselResourceTotals.Reading>());
+            return WithDisplayNames(VesselResourceTotals.Sum(counted, new List<VesselResourceTotals.Reading>()), PartResourceLibrary.Instance);
         }
 
         private IList<ActionGroupState>? ActiveActionGroups() => _actionGroupsBackend?.Invoke()?.Groups();
@@ -1352,8 +1445,16 @@ namespace Gonogo.KSP
                 ["evaKerbal"] = ReferenceEquals(vessel, ActiveVesselScope.Current) ? ActiveVesselScope.EvaKerbalName : null,
                 // The flightID of the root part: it outlasts a dock and an undock, which
                 // give the craft a new vessel id.
-                ["rootPartId"] = vessel.rootPart != null ? vessel.rootPart.flightID.ToString() : null,
+                ["rootPartId"] = vessel.rootPart != null ? vessel.rootPart.flightID.ToString() : SavedRootPartId(vessel),
             };
+        }
+
+        private static string? SavedRootPartId(Vessel vessel)
+        {
+            var proto = vessel.loaded ? null : vessel.protoVessel;
+            var parts = proto?.protoPartSnapshots;
+            var root = parts != null && proto!.rootIndex >= 0 && proto.rootIndex < parts.Count ? parts[proto.rootIndex] : null;
+            return root != null && root.flightID != 0 ? root.flightID.ToString() : null;
         }
 
         /// <summary>
@@ -1876,11 +1977,15 @@ namespace Gonogo.KSP
                 }
             }
 
-            var totals = VesselResourceTotals.Sum(connected, parts);
+            return WithDisplayNames(VesselResourceTotals.Sum(connected, parts), library);
+        }
+
+        private static Dictionary<string, object?> WithDisplayNames(Dictionary<string, object?> totals, PartResourceLibrary? library)
+        {
             foreach (var entry in totals)
             {
                 if (entry.Value is Dictionary<string, object?> reading
-                    && library.GetDefinition(entry.Key)?.displayName is string shown
+                    && library?.GetDefinition(entry.Key)?.displayName is string shown
                     && shown.Length > 0)
                 {
                     reading["displayName"] = shown;
@@ -10138,7 +10243,7 @@ namespace Gonogo.KSP
                             continue;
                         }
                         var tracking = panel.isTracking && panel.deployState == ModuleDeployablePart.DeployState.EXTENDED;
-                        result.Add(ModuleStateEntry("solarPanel", MapDeployState(panel.deployState), tracking: tracking));
+                        result.Add(PartModuleStates.Row("solarPanel", PartModuleStates.Deploy(panel.deployState), tracking: tracking));
                     }
                 }
             }
@@ -10158,7 +10263,7 @@ namespace Gonogo.KSP
                         {
                             continue;
                         }
-                        result.Add(ModuleStateEntry("radiator", MapDeployState(radiator.deployState)));
+                        result.Add(PartModuleStates.Row("radiator", PartModuleStates.Deploy(radiator.deployState)));
                     }
                 }
             }
@@ -10178,7 +10283,7 @@ namespace Gonogo.KSP
                         {
                             continue;
                         }
-                        result.Add(ModuleStateEntry("antenna", MapDeployState(antenna.deployState)));
+                        result.Add(PartModuleStates.Row("antenna", PartModuleStates.Deploy(antenna.deployState)));
                     }
                 }
             }
@@ -10198,7 +10303,7 @@ namespace Gonogo.KSP
                         {
                             continue;
                         }
-                        result.Add(ModuleStateEntry("parachute", MapParachuteState(chute.deploymentState)));
+                        result.Add(PartModuleStates.Row("parachute", PartModuleStates.Parachute(chute.deploymentState)));
                     }
                 }
             }
@@ -10240,7 +10345,7 @@ namespace Gonogo.KSP
                                 continue;
                             }
                             var depState = ReflectString(canopy.GetType(), canopy, "depState");
-                            result.Add(ModuleStateEntry("parachute", MapRealChuteState(depState, armed)));
+                            result.Add(PartModuleStates.Row("parachute", MapRealChuteState(depState, armed)));
                         }
                     }
                 }
@@ -10261,7 +10366,7 @@ namespace Gonogo.KSP
                         {
                             continue;
                         }
-                        result.Add(ModuleStateEntry(
+                        result.Add(PartModuleStates.Row(
                             "engine",
                             engine.EngineIgnited ? "active" : "inactive",
                             flameout: engine.flameout ? (bool?)true : null));
@@ -10284,7 +10389,7 @@ namespace Gonogo.KSP
                         {
                             continue;
                         }
-                        result.Add(ModuleStateEntry("drill", harvester.IsActivated ? "active" : "inactive"));
+                        result.Add(PartModuleStates.Row("drill", harvester.IsActivated ? "active" : "inactive"));
                     }
                 }
             }
@@ -10304,7 +10409,7 @@ namespace Gonogo.KSP
                         {
                             continue;
                         }
-                        result.Add(ModuleStateEntry("landingGear", MapWheelState(g.stateString)));
+                        result.Add(PartModuleStates.Row("landingGear", PartModuleStates.LandingGear(g.stateString)));
                     }
                 }
             }
@@ -10338,7 +10443,7 @@ namespace Gonogo.KSP
                         var bayState = MapCargoBayState(part, bay);
                         if (bayState != null)
                         {
-                            result.Add(ModuleStateEntry("cargoBay", bayState));
+                            result.Add(PartModuleStates.Row("cargoBay", bayState));
                         }
                     }
                     catch (Exception ex)
@@ -10349,37 +10454,6 @@ namespace Gonogo.KSP
             }
 
             return result;
-        }
-
-        private static Dictionary<string, object?> ModuleStateEntry(string type, string state, bool? tracking = null, bool? flameout = null)
-        {
-            return new Dictionary<string, object?>
-            {
-                ["type"] = type,
-                ["state"] = state,
-                ["tracking"] = tracking,
-                ["flameout"] = flameout,
-            };
-        }
-
-        internal static string MapDeployState(ModuleDeployablePart.DeployState state)
-        {
-            switch (state)
-            {
-                case ModuleDeployablePart.DeployState.EXTENDED:
-                    return "extended";
-                case ModuleDeployablePart.DeployState.RETRACTED:
-                    return "retracted";
-                case ModuleDeployablePart.DeployState.EXTENDING:
-                    return "deploying";
-                case ModuleDeployablePart.DeployState.RETRACTING:
-                    return "retracting";
-                default:
-                    // BROKEN (and any future enum value): "unknown" is the
-                    // documented fallback; this vocabulary bucket has no
-                    // "broken" state (only the parachute bucket does).
-                    return "unknown";
-            }
         }
 
         /// <summary>
@@ -10404,51 +10478,13 @@ namespace Gonogo.KSP
                 return null;
             }
 
-            if (scalar.IsMoving())
-            {
-                var animate = scalar as ModuleAnimateGeneric;
-                if (animate == null)
-                {
-                    return "unknown";
-                }
-                var closing = animate.animSwitch == (bay.closedPosition < 0.5f);
-                return closing ? "retracting" : "deploying";
-            }
-
-            var position = scalar.GetScalar;
-            if (Math.Abs(position - bay.closedPosition) < 0.01f)
-            {
-                return "retracted";
-            }
-            if (Math.Abs(position - (1f - bay.closedPosition)) < 0.01f)
-            {
-                return "extended";
-            }
-            return "unknown";
-        }
-
-        private static string MapParachuteState(ModuleParachute.deploymentStates state)
-        {
-            switch (state)
-            {
-                case ModuleParachute.deploymentStates.STOWED:
-                    return "stowed";
-                case ModuleParachute.deploymentStates.ACTIVE:
-                    return "armed";
-                case ModuleParachute.deploymentStates.SEMIDEPLOYED:
-                case ModuleParachute.deploymentStates.DEPLOYED:
-                    return "extended";
-                case ModuleParachute.deploymentStates.CUT:
-                    return "broken";
-                default:
-                    return "unknown";
-            }
+            return PartModuleStates.CargoBay(scalar.IsMoving(), (scalar as ModuleAnimateGeneric)?.animSwitch, scalar.GetScalar, bay.closedPosition);
         }
 
         /// <summary>
         /// Maps a RealChute per-canopy <c>Parachute.depState</c> (the
         /// <c>DeploymentStates</c> enum name, read reflectively as a string)
-        /// onto the same vocabulary <see cref="MapParachuteState"/> uses for the
+        /// onto the same vocabulary <see cref="PartModuleStates.Parachute"/> uses for the
         /// stock <c>ModuleParachute</c>, so the client widget treats RO
         /// RealChute canopies and stock chutes identically. RealChute's enum:
         /// none / stowed / lowdeployed / predeployed / deployed / cut. A stowed
@@ -10473,44 +10509,6 @@ namespace Gonogo.KSP
                     // NONE (uninitialised) or an unrecognised/renamed value.
                     return "unknown";
             }
-        }
-
-        /// <summary>
-        /// <c>ModuleWheelDeployment.stateString</c> is a free-form FSM state
-        /// name (<c>"Deployed"</c>/<c>"Retracted"</c>/<c>"Deploying"</c>/
-        /// <c>"Retracting"</c>/<c>"Broken"</c> per the wheel FSM's own state
-        /// setup) rather than a typed enum: decompile confirms the field
-        /// but not an enum, so this matches by substring rather than an
-        /// exhaustive switch. Order matters: "Deploying"/"Retracting" must
-        /// be checked before their "-ed" counterparts since one contains a
-        /// prefix of the other's word stem.
-        /// </summary>
-        private static string MapWheelState(string? stateString)
-        {
-            var value = stateString ?? "";
-            if (value.Length == 0)
-            {
-                return "unknown";
-            }
-
-            if (value.IndexOf("Deploying", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return "deploying";
-            }
-            if (value.IndexOf("Retracting", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return "retracting";
-            }
-            if (value.IndexOf("Retracted", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return "retracted";
-            }
-            if (value.IndexOf("Deployed", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return "extended";
-            }
-
-            return "unknown";
         }
 
         /// <summary>

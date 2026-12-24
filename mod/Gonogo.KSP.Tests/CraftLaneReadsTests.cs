@@ -71,14 +71,14 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
-        public void ACraftOnRailsAlsoSaysNothingOfAnAutopilotThatIsNotRunning()
+        public void ACraftOnRailsKeepsItsAutopilotModeAndSaysNothingOfWhatItsPartsAllow()
         {
             var control = CraftLaneControl.OfAnotherCraft(Control(), loaded: false);
 
             Assert.False(control.ContainsKey("sasAvailable"));
             Assert.False(control.ContainsKey("sasUnavailableReason"));
-            Assert.False(control.ContainsKey("sasMode"));
             Assert.False(control.ContainsKey("sasModesAvailable"));
+            Assert.Equal("Prograde", control["sasMode"]);
             Assert.Equal(true, control["sas"]);
         }
     }

@@ -48,9 +48,9 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static async Task<Seated> SeatedAsync(int crew = 0)
+        private static async Task<Seated> SeatedAsync(int crew = 0, CraftCapability? capability = null)
         {
-            var world = await ReckonedVantageWorld.StartAsync(new ScriptedContactGame { RelaySeenFromHomeSeconds = 900.0, RelayCrew = crew });
+            var world = await ReckonedVantageWorld.StartAsync(new ScriptedContactGame { RelaySeenFromHomeSeconds = 900.0, RelayCrew = crew, RelayCapability = capability });
             var (farClient, farView) = await world.SitDownAtAsync(Far, SystemViewProvider.CatalogTopic);
             var (homeClient, homeView) = await world.SitDownAtAsync(Home, SystemViewProvider.CatalogTopic);
             var seated = new Seated { World = world, FarClient = farClient, FarView = farView, HomeClient = homeClient, HomeView = homeView };
@@ -214,6 +214,24 @@ namespace Sitrep.Host.IntegrationTests
             await seated.TickAsync(T0, T0 + 2, T0 + 4);
 
             Assert.Null(EndKind(seated.FarView));
+        }
+
+        /// <summary>The game deletes a craft on rails that sinks too deep into an atmosphere. Each centre has it as lost when its light arrives, and not before.</summary>
+        [Fact]
+        public async Task ACraftTheGameDeletesInTheAirIsLostToEachCentreAtItsOwnDelay()
+        {
+            await using var seated = await SeatedAsync(capability: new CraftCapability(null, null, 200.0, false));
+            seated.World.Game.DestroyRelay();
+            await seated.TickAsync(T0, T0 + 2, T0 + 299);
+            Assert.NotNull(seated.FarView.Vessel(Relay));
+            Assert.Null(EndKind(seated.FarView));
+
+            await seated.TickAsync(T0 + 303, T0 + 304, T0 + 305);
+            Assert.Equal(CatalogEnd.Destroyed, EndKind(seated.FarView));
+            Assert.Null(EndKind(seated.HomeView));
+
+            await seated.TickAsync(T0 + 603, T0 + 604, T0 + 605);
+            Assert.Equal(CatalogEnd.Destroyed, EndKind(seated.HomeView));
         }
 
         private static int? Count(CentreView view, string field)

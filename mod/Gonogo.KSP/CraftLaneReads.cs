@@ -31,18 +31,19 @@ namespace Gonogo.KSP
     {
         private static readonly string[] FlownCraftOnly = { "speedMode", "precisionControl" };
 
-        private static readonly string[] RunningAutopilotOnly = { "sasAvailable", "sasUnavailableReason", "sasMode", "sasModesAvailable" };
+        private static readonly string[] LivePartsOnly = { "sasAvailable", "sasUnavailableReason", "sasModesAvailable" };
 
         /// <summary>
         /// <paramref name="control"/> without what the game holds once for the flown
         /// craft (the navball's speed mode, precision input), and for a craft that is
         /// not <paramref name="loaded"/> without what its autopilot answers from live
-        /// parts. The group passed in is left as it was.
+        /// parts. The mode it was left in stays, since the game keeps that for a craft
+        /// on rails too. The group passed in is left as it was.
         /// </summary>
         public static Dictionary<string, object?> OfAnotherCraft(Dictionary<string, object?> control, bool loaded)
         {
             var kept = new Dictionary<string, object?>(control);
-            foreach (var key in loaded ? FlownCraftOnly : FlownCraftOnly.Concat(RunningAutopilotOnly))
+            foreach (var key in loaded ? FlownCraftOnly : FlownCraftOnly.Concat(LivePartsOnly))
             {
                 kept.Remove(key);
             }
