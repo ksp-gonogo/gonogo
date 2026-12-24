@@ -12270,6 +12270,7 @@ namespace Sitrep.Host
                 && _worldWait != WorldWait.Loading
                 && !VesselViewProvider.IsVesselPresentButUnidentified(tick.Snapshot);
             _laneCraftThisTick = activeVesselId;
+            NoteDestroyedCraft(activeVesselId, VesselViewProvider.TryGetDestroyedActiveVesselId(tick.Snapshot));
             if (activeVesselId != null || _lastMeasuredStamp == null)
             {
                 _departedCraft = null;

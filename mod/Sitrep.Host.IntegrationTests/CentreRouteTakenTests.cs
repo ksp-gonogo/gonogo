@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Sitrep.Contract;
 using Sitrep.Host.Comms;
+using Sitrep.Propagation;
 using Xunit;
 
 namespace Sitrep.Host.IntegrationTests
@@ -257,6 +258,77 @@ namespace Sitrep.Host.IntegrationTests
             game.Radio = null;
             await TickThrough(Enumerable.Range(returnAt, (int)seconds + 5));
             Assert.Equal(seconds, view.Delays[view.Delays.Count - 1].OneWaySeconds!.Value, 6);
+        }
+
+        /// <summary>
+        /// The active craft is destroyed in full contact with the home station,
+        /// and the game stays in flight with no craft flown. A word sent
+        /// straight to the station from where the craft would have been still
+        /// crosses until 45 s after the loss arrives, and from then on the plan
+        /// has only the longer way by the relay. From the moment the loss
+        /// arrives the delay reports no path, and no other figure ever follows
+        /// it. Run with the craft gone from the game's vessel list, so the plan
+        /// drops it, and with the list still naming it, so the plan never does.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ADestroyedCraftsDelayReportsNoPathOnceItsLossArrivesAndNeverTakesALongerRoute(bool staysListed)
+        {
+            const int seconds = 166;
+            const int destroyedAt = 900;
+            const int lineClosesAt = destroyedAt + seconds + 45 + seconds;
+            const double radius = 1_000_000.0;
+            const double kerbinRate = 2.0 * System.Math.PI / ScriptedContactGame.KerbinSiderealDay;
+            var rate = System.Math.Sqrt(ScriptedContactGame.KerbinMu / (radius * radius * radius)) - kerbinRate;
+            var horizon = System.Math.Acos(ScriptedContactGame.KerbinRadius / radius);
+
+            var game = new ScriptedContactGame
+            {
+                ActiveOrbit = new OrbitElements(radius, 0.0, 0.0, 0.0, 0.0, horizon - rate * lineClosesAt, 0.0, ScriptedContactGame.KerbinMu),
+                ActiveSeconds = seconds,
+                DestroyedStaysListed = staysListed,
+                Radio = new ContactRadio(
+                    ScriptedContactGame.Active,
+                    true,
+                    0.8,
+                    new CommsDegrade { ModelId = "test", ModelName = "Test grading", Level = 0.0 },
+                    new RadioHop[0]),
+            };
+            game.GameRoutes[Home] = ScriptedContactGame.RouteOf(ScriptedContactGame.ActiveGuid, Home, seconds);
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            var (client, view) = await world.SitDownAtAsync(Home, ContactPlanSource.DelayTopic, ScriptedContactUplink.ActiveTelemetryTopic);
+            await using var _ = client;
+
+            async Task TickThrough(IEnumerable<int> uts)
+            {
+                foreach (var ut in uts)
+                {
+                    world.Game.ActiveValue = ut;
+                    world.Tick(ut);
+                }
+                await Task.WhenAll(world.SettleAsync(), ReckonedVantageWorld.SettleAsync(client, view));
+            }
+
+            await TickThrough(new[] { 1, 2 }.Concat(Enumerable.Range(700, destroyedAt - 700)));
+            Assert.Equal(seconds, view.Delays[view.Delays.Count - 1].OneWaySeconds!.Value, 6);
+            Assert.True(view.PlansPair(ScriptedContactGame.Active, ScriptedContactGame.Relay));
+            Assert.True(view.PlansContactAt(ScriptedContactGame.Active, Home, lineClosesAt - 10));
+            Assert.False(view.PlansContactAt(ScriptedContactGame.Active, Home, lineClosesAt + 10));
+
+            game.ActiveDestroyed = true;
+            game.ActiveConnected = false;
+            game.Radio = null;
+            game.GameRoutes.Remove(Home);
+            var before = view.Delays.Count;
+            await TickThrough(Enumerable.Range(destroyedAt, seconds + 150));
+
+            var sent = view.Delays.Skip(before).ToList();
+            var trail = string.Join(", ", sent.Select(d => d.ValidAt + ": " + (d.OneWaySeconds?.ToString() ?? "none")));
+            var afterTheLoss = sent.Where(d => d.ValidAt >= destroyedAt + seconds).ToList();
+            Assert.True(afterTheLoss.Count > 0, "nothing was sent after the loss arrived: " + trail);
+            Assert.True(afterTheLoss.All(d => d.OneWaySeconds == null), "a figure was sent after the loss arrived: " + trail);
+            Assert.True(sent.All(d => d.OneWaySeconds == null || System.Math.Abs(d.OneWaySeconds.Value - seconds) < 1e-6), "a figure other than the craft's own was sent: " + trail);
         }
 
         /// <summary>The delay a centre is quoted in a world where the game states no route, which is its plan's.</summary>

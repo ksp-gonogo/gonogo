@@ -137,6 +137,42 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>The delay quoted to where the craft was grows after its end. What it sent before that still lands at the delay it was sent under.</summary>
+        [Theory]
+        [InlineData(60.0)]
+        [InlineData(300.0)]
+        public async Task WhatADestroyedCraftSentIsNotHeldBackByALongerDelayQuotedAfterItsEnd(double quotedAfter)
+        {
+            const double lived = 60.0;
+            const double end = LinkRegained + 5.0;
+            var lane = ChannelEngine.CraftLanePrefix + Craft + "." + LinkTopic;
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var uplink = new FallingCraftUplink { OwnDelay = lived };
+            engine.RegisterUplink(uplink);
+            engine.Start();
+            try
+            {
+                await using var client = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
+                await SubscribeAsync(client, lane, Timeout);
+                for (var ut = Start; ut <= end + lived + 5.0; ut += 1.0)
+                {
+                    engine.SetVesselDelay(Craft, ut <= end ? lived : quotedAfter);
+                    engine.TickAndWait(ut, Snapshot(ut, end), Timeout);
+                    if (ut <= end)
+                    {
+                        uplink.Say(ut);
+                    }
+                }
+
+                var regained = (await DrainAllStreamDataAsync(client, Quiet)).First(f => f.Topic == lane && f.Meta.ValidAt == LinkRegained);
+                Assert.InRange(regained.Meta.DeliveredAt - regained.Meta.ValidAt, lived - 0.01, lived + 1.01);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         [Fact]
         public async Task ATopicReadAtTheGroundIsNotKeptForNobody()
         {
@@ -174,10 +210,10 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
-        private static KspSnapshot Snapshot(double ut)
+        private static KspSnapshot Snapshot(double ut, double end = Impact)
         {
             var values = new Dictionary<string, object?> { ["scene"] = "FLIGHT" };
-            if (ut <= Impact)
+            if (ut <= end)
             {
                 values["vessel"] = new Dictionary<string, object?>
                 {

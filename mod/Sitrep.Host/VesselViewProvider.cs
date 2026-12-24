@@ -1801,12 +1801,16 @@ namespace Sitrep.Host
         /// </summary>
         public static string? TryGetLinkedVesselId(KspSnapshot? snapshot) =>
             TryGetActiveVesselId(snapshot)
-                ?? (snapshot?.Values != null
-                    && snapshot.Values.TryGetValue(DestroyedActiveVesselKey, out var raw)
-                    && raw is string destroyed
-                    && destroyed.Length > 0
-                    ? destroyed
-                    : null);
+                ?? TryGetDestroyedActiveVesselId(snapshot);
+
+        /// <summary>The id of the active craft the game has just destroyed, or null when the snapshot names none.</summary>
+        public static string? TryGetDestroyedActiveVesselId(KspSnapshot? snapshot) =>
+            snapshot?.Values != null
+                && snapshot.Values.TryGetValue(DestroyedActiveVesselKey, out var raw)
+                && raw is string destroyed
+                && destroyed.Length > 0
+                ? destroyed
+                : null;
 
         /// <summary>
         /// True when the snapshot carries the vessel's readings but not its identity,

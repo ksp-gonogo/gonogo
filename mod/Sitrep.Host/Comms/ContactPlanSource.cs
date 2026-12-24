@@ -2514,7 +2514,7 @@ namespace Sitrep.Host.Comms
                 var placedNow = looked.ActiveCraft == null ? null : (_routes as CommandCentres.IPlacedRouteHost)?.ActivePlacedRoute(centre);
                 var gameRoute = looked.ActiveCraft == null
                     ? null
-                    : _receivedRoutes.Note(centre, looked.ActiveCraft, looked.Ut, placedNow?.Hops ?? _routes?.ActiveVesselRoute(centre), lightFactor, placedNow);
+                    : _receivedRoutes.Note(centre, looked.ActiveCraft, looked.Ut, placedNow?.Hops ?? _routes?.ActiveVesselRoute(centre), lightFactor, placedNow, looked.Radio != null);
                 var cut = gameRoute == null && (HeardCut(centre, radio) || LostRoute(centre, radio));
                 // The game's route is known to the centre only once the first sample over it lands; until then the plan's path would state a belief the centre does not have.
                 var awaitingRoute = looked.ActiveCraft != null && gameRoute == null && _receivedRoutes.AwaitingFirst(centre);
@@ -2694,15 +2694,21 @@ namespace Sitrep.Host.Comms
         /// Whether a centre on the ground has learned that the game's route
         /// from the active craft to it is gone, and the newest radio reading to
         /// reach it does not say the craft is connected (none has yet, or it
-        /// says the link is down). The plan's geometry can still hold an open
-        /// route then, through another relay or one the game has cut by
-        /// occultation or range, and showing it as the centre's path would give
-        /// the centre a signal delay no sample is arriving over. What the plan
-        /// holds for later stays on <c>comms.route</c>.
+        /// says the link is down). A reading that says connected counts only while
+        /// the craft still had a radio to read as the route went: a destroyed craft
+        /// never reports its link down, so its last reading would stand for good.
+        /// The plan's geometry can still hold an open route then, through another
+        /// relay or one the game has cut by occultation or range, and showing it
+        /// as the centre's path would give the centre a signal delay no sample is
+        /// arriving over. What the plan holds for later stays on <c>comms.route</c>.
         /// </summary>
         private bool LostRoute(string centre, ContactRadio? heard)
         {
-            if (_routes == null || !_receivedRoutes.Lost(centre) || heard?.Connected == true)
+            if (_routes == null || !_receivedRoutes.Lost(centre))
+            {
+                return false;
+            }
+            if (heard?.Connected == true && !_receivedRoutes.LostWithItsRadio(centre))
             {
                 return false;
             }

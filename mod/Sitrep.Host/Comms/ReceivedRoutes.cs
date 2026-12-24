@@ -25,11 +25,12 @@ namespace Sitrep.Host.Comms
     {
         private readonly struct Taken
         {
-            public Taken(double revealUt, IReadOnlyList<CommsHop>? route, PlacedRoute? placed)
+            public Taken(double revealUt, IReadOnlyList<CommsHop>? route, PlacedRoute? placed, bool radioRead)
             {
                 RevealUt = revealUt;
                 Route = route;
                 Placed = placed;
+                RadioRead = radioRead;
             }
 
             public double RevealUt { get; }
@@ -37,6 +38,8 @@ namespace Sitrep.Host.Comms
             public IReadOnlyList<CommsHop>? Route { get; }
 
             public PlacedRoute? Placed { get; }
+
+            public bool RadioRead { get; }
         }
 
         private sealed class Centre
@@ -45,6 +48,7 @@ namespace Sitrep.Host.Comms
             public readonly List<Taken> Taken = new List<Taken>();
             public IReadOnlyList<CommsHop>? Latest;
             public PlacedRoute? LatestPlaced;
+            public bool LatestRadioRead;
             public double LatestSeconds;
             public bool Heard;
             public bool Routed;
@@ -60,7 +64,8 @@ namespace Sitrep.Host.Comms
         /// </summary>
         /// <param name="lightFactor">What a real signal delay is multiplied by, or zero or less where no delay is applied: see <see cref="DeliveryInputs.LightFactor"/>.</param>
         /// <param name="placed">The route with where its hops' ends were, when the same route is known with positions. Its hops are the ones <paramref name="route"/> lists.</param>
-        public IReadOnlyList<CommsHop>? Note(string centre, string craft, double ut, IReadOnlyList<CommsHop>? route, double lightFactor, PlacedRoute? placed = null)
+        /// <param name="radioRead">Whether the game had a radio aboard the craft to read at <paramref name="ut"/>, which a destroyed craft has not.</param>
+        public IReadOnlyList<CommsHop>? Note(string centre, string craft, double ut, IReadOnlyList<CommsHop>? route, double lightFactor, PlacedRoute? placed = null, bool radioRead = true)
         {
             if (!_centres.TryGetValue(centre, out var held))
             {
@@ -74,6 +79,7 @@ namespace Sitrep.Host.Comms
                 held.Taken.Clear();
                 held.Latest = null;
                 held.LatestPlaced = null;
+                held.LatestRadioRead = false;
                 held.LatestSeconds = 0.0;
                 held.Heard = false;
                 held.Routed = false;
@@ -82,7 +88,7 @@ namespace Sitrep.Host.Comms
             // Every look, not every change: the hops lengthen and shorten as the craft moves, and the centre is owed the lengths its samples were sent over.
             var seconds = route == null ? held.LatestSeconds : SecondsOver(route, lightFactor, held.LatestSeconds);
             held.LatestSeconds = seconds;
-            held.Taken.Add(new Taken(ut + seconds, route, placed != null && ReferenceEquals(placed.Hops, route) ? placed : null));
+            held.Taken.Add(new Taken(ut + seconds, route, placed != null && ReferenceEquals(placed.Hops, route) ? placed : null, radioRead));
 
             var reached = -1;
             for (var i = 0; i < held.Taken.Count; i++)
@@ -96,6 +102,7 @@ namespace Sitrep.Host.Comms
             {
                 held.Latest = held.Taken[reached].Route;
                 held.LatestPlaced = held.Taken[reached].Placed;
+                held.LatestRadioRead = held.Taken[reached].RadioRead;
                 held.Heard = true;
                 held.Routed |= held.Latest != null;
                 held.Taken.RemoveRange(0, reached);
@@ -142,6 +149,13 @@ namespace Sitrep.Host.Comms
         /// gone.
         /// </summary>
         public bool Lost(string centre) => _centres.TryGetValue(centre, out var held) && held.Routed && held.Latest == null;
+
+        /// <summary>
+        /// Whether the route is <see cref="Lost"/> and the craft had no radio to
+        /// read either by the newest news to reach <paramref name="centre"/>, as
+        /// when it was destroyed: no later reading of its link will come.
+        /// </summary>
+        public bool LostWithItsRadio(string centre) => Lost(centre) && !_centres[centre].LatestRadioRead;
 
         /// <summary>Forgets every route, for a timeline the routes were not taken on.</summary>
         public void Clear() => _centres.Clear();

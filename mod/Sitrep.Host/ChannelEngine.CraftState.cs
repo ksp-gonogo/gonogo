@@ -187,6 +187,8 @@ namespace Sitrep.Host
                     _craftReached[vesselId] = reached;
                 }
                 var edges = vesselId == active ? null : _craftEdges;
+                // A destroyed craft sends nothing more, whatever delay is still quoted to where it was.
+                var destroyed = _destroyedCraft.Contains(vesselId);
                 var now = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var centre in _activeCentreIds)
                 {
@@ -208,7 +210,7 @@ namespace Sitrep.Host
                     }
                     now.Add(centre);
                     reached[centre] = (ut, seconds);
-                    edges?.Advance(centre, vesselId, ut, seconds);
+                    edges?.Advance(centre, vesselId, ut, destroyed ? (double?)null : seconds);
                 }
                 // No centre has ever had a route, so there is no one this could reach.
                 if (reached.Count == 0 || (_craftReachSaid.TryGetValue(vesselId, out var said) && said.SetEquals(now)))
@@ -232,6 +234,21 @@ namespace Sitrep.Host
         }
 
         private CraftEdges? _craftEdges;
+
+        /// <summary>The craft the game destroyed while they were flown, until the timeline resets. Courier thread only.</summary>
+        private readonly HashSet<string> _destroyedCraft = new HashSet<string>(StringComparer.Ordinal);
+
+        private void NoteDestroyedCraft(string? activeVesselId, string? destroyedVesselId)
+        {
+            if (activeVesselId != null)
+            {
+                _destroyedCraft.Remove(activeVesselId);
+            }
+            if (destroyedVesselId != null)
+            {
+                _destroyedCraft.Add(destroyedVesselId);
+            }
+        }
 
         public void SetCraftEdges(CraftEdges edges) => _craftEdges = edges;
 
@@ -742,6 +759,7 @@ namespace Sitrep.Host
             _craftReachStamps.Clear();
             _craftEdges?.Reset();
             _lanesStanding.Clear();
+            _destroyedCraft.Clear();
             /* The clock's schedule goes with the timeline, and with it the release a
                departed craft was waiting on. A craft that is back on the roster cancels
                its departure when it is next read, so every one still departed is timed

@@ -185,6 +185,43 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(1000, edges.EdgeAt(Home, Relay));
         }
 
+        /// <summary>
+        /// The active craft is destroyed after the tick at 1000, thirty
+        /// light-seconds away, and the game goes on quoting a delay to where it
+        /// was, now longer. What it sent while it lived still arrives thirty
+        /// seconds late, and the edge stops at the last of it, whether the
+        /// player stays or flies the relay instead.
+        /// </summary>
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task ADestroyedActiveCraftsEdgeRunsOnAtItsLastDelayAndStopsAtItsEnd(bool switchedAway, bool linkStillReported)
+        {
+            var game = new ScriptedContactGame { ActiveSeconds = 30, ReportsActiveLink = linkStillReported };
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            var edges = EdgesOf(world);
+            Tick(world, 1, 2, 400, 999, 1000);
+            Assert.Equal(970, edges.EdgeAt(Home, Active));
+
+            game.ActiveDestroyed = true;
+            game.ActiveSeconds = 90;
+            Tick(world, 1001, 1010);
+            Assert.Equal(980, edges.EdgeAt(Home, Active));
+
+            if (switchedAway)
+            {
+                game.ActiveNow = Relay;
+            }
+            Tick(world, 1011, 1020);
+            Assert.Equal(990, edges.EdgeAt(Home, Active));
+
+            Tick(world, 1031, 1100, 1200, 2000);
+            Assert.Equal(1000, edges.EdgeAt(Home, Active));
+            Assert.Equal(1000, edges.EdgeAt(Far, Active));
+        }
+
         private static List<CommsHop> FarRoute() => new List<CommsHop>
         {
             new CommsHop { From = Active, To = Relay, Kind = CommsHopKind.Relay, DistanceMeters = 150_000.0 },

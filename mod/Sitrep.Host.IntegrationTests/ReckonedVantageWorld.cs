@@ -485,6 +485,12 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Whether the game has destroyed the active craft and still holds it as the active vessel: it is gone from the list and the snapshot names it as destroyed.</summary>
         public bool ActiveDestroyed { get; set; }
 
+        /// <summary>Whether the game's vessel list goes on naming the active craft once it is destroyed, so no centre is ever told it is gone.</summary>
+        public bool DestroyedStaysListed { get; set; }
+
+        /// <summary>The orbit the active craft flies about Kerbin, or null while it is landed out of sight of both stations.</summary>
+        public OrbitElements? ActiveOrbit { get; set; }
+
         /// <summary>Whether the game is in a scene other than flight, where it lists no craft at all.</summary>
         public bool OutOfFlight { get; set; }
 
@@ -494,7 +500,7 @@ namespace Sitrep.Host.IntegrationTests
         public List<object?> RosterSnapshot()
         {
             var roster = new List<object?>();
-            if (!ActiveDestroyed)
+            if (!ActiveDestroyed || DestroyedStaysListed)
             {
                 roster.Add(new Dictionary<string, object?> { ["id"] = ActiveGuid, ["name"] = "Lander", ["vesselType"] = "Lander", ["situation"] = "LANDED", ["commsConnected"] = ActiveListedLink });
             }
@@ -565,7 +571,9 @@ namespace Sitrep.Host.IntegrationTests
             };
             if (!ActiveDestroyed)
             {
-                nodes.Insert(0, ContactGameNode.LandedCraft(Active, Kerbin, Surface(120.0), Antenna(Active), "Lander"));
+                nodes.Insert(0, ActiveOrbit is { } orbit
+                    ? ContactGameNode.OrbitingCraft(Active, Kerbin, orbit, Antenna(Active), "Lander")
+                    : ContactGameNode.LandedCraft(Active, Kerbin, Surface(120.0), Antenna(Active), "Lander"));
             }
             var roster = new List<CommandCentreEntry> { Station(Home), Station(Far) };
             lock (_gate)
@@ -583,7 +591,7 @@ namespace Sitrep.Host.IntegrationTests
                 }
             }
             var vessels = new List<string>();
-            if (!ActiveDestroyed)
+            if (!ActiveDestroyed || DestroyedStaysListed)
             {
                 vessels.Add(ActiveGuid);
             }
@@ -1415,7 +1423,7 @@ namespace Sitrep.Host.IntegrationTests
                 ["targetAvailable"] = Game.TargetsSnapshot(),
                 ["activeValue"] = Game.ActiveValue,
             };
-            if (Game.ActiveDestroyed)
+            if (Game.ActiveDestroyed && Game.ActiveNow == ScriptedContactGame.ActiveGuid)
             {
                 values[VesselViewProvider.DestroyedActiveVesselKey] = Game.ActiveNow;
             }
