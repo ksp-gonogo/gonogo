@@ -516,6 +516,8 @@ export class TelemetryClient {
   private readonly fastClaims = new Map<string, number>();
   /** The tier last sent for each subscribed topic, base ones left out: the mod drops it on unsubscribe, and so does this. */
   private readonly sentTiers = new Map<string, DataRateTier>();
+  /** The tiers this client has asked the mod to cap, withdrawn when it is disposed. */
+  private readonly cappedTiers = new Set<DataRateTier>();
   /** The subscription to `system.dataRates` held while any claim is live, so a store attached to this client learns each fast Topic's rate. */
   private releaseRateReport: (() => void) | null = null;
   private readonly lastValues = new Map<string, unknown>();
@@ -1146,6 +1148,7 @@ export class TelemetryClient {
   }
 
   private sendVantage(centreId: string): void {
+    if (this.disposed) return;
     this.transport.send({ type: "set-vantage", centreId });
     // Re-point existing subscriptions at the new vantage: the server reads the selected vantage at subscribe time, so an active topic must re-subscribe.
     this.subscribeAgain();
@@ -1197,6 +1200,9 @@ export class TelemetryClient {
    * base rate, and `system.dataRates` reports what it sends.
    */
   capRate(tier: DataRateTier, samplesPerSecond: number | null): void {
+    if (this.disposed) return;
+    if (samplesPerSecond === null) this.cappedTiers.delete(tier);
+    else this.cappedTiers.add(tier);
     this.transport.send(
       samplesPerSecond === null
         ? { type: "cap-rate", tier }
@@ -1227,7 +1233,8 @@ export class TelemetryClient {
    * the topic unsubscribes, sends `unsubscribe` and clears local state.
    *
    * An empty topic names nothing the mod can serve, so it never reaches the
-   * wire: the call warns once and returns a no-op unsubscribe.
+   * wire: the call warns once and returns a no-op unsubscribe. A disposed
+   * client subscribes to nothing and returns the same no-op.
    */
   subscribe(topic: string, cb: Callback): () => void {
     /* Wrapped so the callback is called with the value alone: a caller's own optional second parameter must not be handed a `Meta`. */
@@ -1244,6 +1251,13 @@ export class TelemetryClient {
       this.warnEmptyTopicOnce();
       return () => {};
     }
+    /*
+     * The transport can outlive this client and belong to the next one, and the
+     * mod holds one plain set of topics per connection. A reader that mounts on
+     * this client before the next one reaches it would, on moving over, release
+     * a topic the next client holds and still counts as subscribed.
+     */
+    if (this.disposed) return () => {};
     let subs = this.subscribers.get(topic);
     if (!subs) {
       subs = new Set();
@@ -1476,6 +1490,7 @@ export class TelemetryClient {
     requestIdOverride?: string,
     seen?: CommandSeen,
   ): { requestId: string; result: Promise<unknown> } {
+    if (this.disposed) return this.neverSent(requestIdOverride);
     const { requestId, result, frame } = this.register(
       command,
       args,
@@ -1518,6 +1533,12 @@ export class TelemetryClient {
     ) {
       throw new Error("a request id in the group is already in use");
     }
+    if (this.disposed) {
+      return {
+        groupId: groupId ?? `${this.idPrefix}-g${this.nextRequestId++}`,
+        members: members.map((m) => this.neverSent(m.requestId)),
+      };
+    }
     const registered = members.map((m) =>
       this.register(
         m.command,
@@ -1541,6 +1562,22 @@ export class TelemetryClient {
         requestId,
         result,
       })),
+    };
+  }
+
+  /** The answer to a command asked of a disposed client, whose transport may be another client's by now. */
+  private neverSent(requestId?: string): {
+    requestId: string;
+    result: Promise<unknown>;
+  } {
+    return {
+      requestId: requestId ?? `${this.idPrefix}-${this.nextRequestId++}`,
+      result: Promise.reject(
+        new CommandError(
+          FaultCode.Disposed,
+          "TelemetryClient disposed before the command was sent",
+        ),
+      ),
     };
   }
 
@@ -1815,10 +1852,14 @@ export class TelemetryClient {
    * Tear down the transport listener and clear all local state.
    *
    * Before clearing: sends `unsubscribe` for every topic that still has
-   * active subscribers (the transport doesn't know the client is going
-   * away otherwise), and rejects every still-pending command's `result`
+   * active subscribers and withdraws every rate cap (the transport doesn't
+   * know the client is going away otherwise), and rejects every still-pending command's `result`
    * promise with a disposed error, so callers awaiting `dispatch()` don't
    * hang forever on a client that will never receive their response.
+   *
+   * Nothing is sent afterwards, since the transport may already belong to
+   * another client: a later subscribe does nothing and a later command fails
+   * with the same disposed error.
    */
   dispose(): void {
     this.disposed = true;
@@ -1833,6 +1874,10 @@ export class TelemetryClient {
       if (this.heldOnce.has(topic)) continue;
       this.transport.send({ type: "unsubscribe", topic });
     }
+    for (const tier of this.cappedTiers) {
+      this.transport.send({ type: "cap-rate", tier });
+    }
+    this.cappedTiers.clear();
     this.heldOnce.clear();
 
     for (const [requestId, pending] of this.commands) {

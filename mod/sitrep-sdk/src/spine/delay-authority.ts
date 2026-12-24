@@ -36,6 +36,9 @@ export const ROSTER_TOPIC = "commandCentre.roster";
  */
 export const IDENTITY_TOPIC = "vessel.identity";
 
+/** Names the active craft with no signal delay, so ahead of everything the craft itself sends. */
+const ACTIVE_CRAFT_TOPIC = "ksp.activeVessel";
+
 /**
  * What `DelayAuthority` needs of a client: Topic subscription, and the vantage
  * the session stands at, which picks which command centre's delay applies.
@@ -155,10 +158,11 @@ function readPayloadCraft(payload: unknown): string | null {
 
 /**
  * What {@link DelayAuthority.delaySeconds} reads while the delay to the active
- * craft is not known, after a change of craft and before the new craft's delay
- * arrives. The view clock puts its confirmed edge at negative infinity for it,
- * so telemetry and video stay where they were instead of running live or on the
- * previous craft's figure.
+ * craft is not known: after a change of craft and before the new craft's delay
+ * arrives, and while a craft is active and no delay has been heard at all, as
+ * on a page just opened or after the game restarts. The view clock puts its
+ * confirmed edge at negative infinity for it, so telemetry and video stay where
+ * they were instead of running live or on the previous craft's figure.
  */
 const UNKNOWN_DELAY = Number.POSITIVE_INFINITY;
 
@@ -242,6 +246,10 @@ export class DelayAuthority {
   /** Whether the craft `vessel.identity` last named was named on a timeline since left, with no craft named on this one yet. */
   private identityOfTimelineBefore = false;
   private ownCraftVantage = false;
+  /** Whether `ksp.activeVessel` last named a craft. */
+  private craftActive = false;
+  /** Whether the delay is unknown because a craft is active and none has been heard since this authority, or its timeline, started. */
+  private firstDelayAwaited = false;
   /** The newest timeline epoch a frame has carried. */
   private seenEpoch: number | undefined;
   /** Whether the timeline has started over since a craft was last named. */
@@ -283,10 +291,9 @@ export class DelayAuthority {
    * constant is a fabricated measurement, and would misplace the certainty
    * horizon by however much it missed by.
    *
-   * A LAN session is unaffected: nothing to hold before the first reading, so
-   * the delay stays 0 and `confirmedEdgeUt()` sits on `utNowEstimate()`
-   * byte-for-byte, and a real zero (delay switched off, vessel connected)
-   * still sets 0 like any other reading.
+   * A LAN session is unaffected once its first reading is in: the reading is 0,
+   * and `confirmedEdgeUt()` sits on `utNowEstimate()` byte-for-byte. A real zero
+   * (delay switched off, vessel connected) sets 0 like any other reading.
    */
   observe(payload: unknown): void {
     this.forgetOtherCraft(payload);
@@ -296,6 +303,7 @@ export class DelayAuthority {
       if (this.oneWaySeconds === UNKNOWN_DELAY && reportsNoPathHome(payload)) {
         this.oneWaySeconds = 0;
         this.standIn = true;
+        this.firstDelayAwaited = false;
       }
       return;
     }
@@ -310,6 +318,7 @@ export class DelayAuthority {
   private takeFigure(seconds: number): void {
     if (seconds === 0) this.standIn = false;
     this.oneWaySeconds = seconds;
+    this.firstDelayAwaited = false;
   }
 
   /**
@@ -410,6 +419,39 @@ export class DelayAuthority {
     this.standIn = true;
     this.measuredCraft = undefined;
     this.identityOfTimelineBefore = this.identityCraft !== undefined;
+    this.firstDelayAwaited = false;
+    this.awaitFirstDelay();
+  }
+
+  /**
+   * Feed one `ksp.activeVessel` payload, which arrives with no signal delay. A
+   * craft named here before any delay has been heard is some unknown distance
+   * away, so the delay reads as unknown until its own arrives and nothing of it
+   * is shown early. With no craft active there is nothing to wait for.
+   */
+  observeActiveCraft(payload: unknown): void {
+    this.craftActive = readIdentityCraft(payload) !== null;
+    if (this.craftActive) {
+      this.awaitFirstDelay();
+      return;
+    }
+    if (!this.firstDelayAwaited) return;
+    this.firstDelayAwaited = false;
+    this.newCraftAwaited = false;
+    this.oneWaySeconds = 0;
+    this.standIn = true;
+  }
+
+  private awaitFirstDelay(): void {
+    const unheard =
+      this.standIn &&
+      this.oneWaySeconds === 0 &&
+      this.measuredCraft === undefined;
+    if (!this.craftActive || !unheard) return;
+    this.firstDelayAwaited = true;
+    this.newCraftAwaited = true;
+    this.standIn = false;
+    this.oneWaySeconds = UNKNOWN_DELAY;
   }
 
   /**
@@ -613,8 +655,9 @@ export class DelayAuthority {
 
   /**
    * Subscribe to `comms.delay`, `commandCentre.activeVesselDelay`,
-   * `comms.route`, `commandCentre.roster` and `vessel.identity` on `client`, keeping `delaySeconds()` current, and read the session's vantage
-   * off it from then on. `TelemetryClient.subscribe` replays its sticky last
+   * `comms.route`, `commandCentre.roster`, `vessel.identity` and
+   * `ksp.activeVessel` on `client`, keeping `delaySeconds()` current, and read
+   * the session's vantage off it from then on. `TelemetryClient.subscribe` replays its sticky last
    * value immediately, so a late-attaching authority still learns the current
    * delay on the next delivery: no full-cycle wait. Returns the unsubscribe
    * function.
@@ -636,6 +679,9 @@ export class DelayAuthority {
     const detachIdentity = client.subscribe(IDENTITY_TOPIC, (payload) =>
       this.observeIdentity(payload),
     );
+    const detachActiveCraft = client.subscribe(ACTIVE_CRAFT_TOPIC, (payload) =>
+      this.observeActiveCraft(payload),
+    );
     const detachEpochs = client.onRawMessage?.((message) => {
       if (message.type === "stream-data") {
         this.observeEpoch(message.meta.timelineEpoch);
@@ -643,6 +689,7 @@ export class DelayAuthority {
     });
     return () => {
       detachEpochs?.();
+      detachActiveCraft();
       detachIdentity();
       detachRoster();
       detachRoutes();

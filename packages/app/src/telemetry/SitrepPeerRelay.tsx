@@ -265,7 +265,11 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
       /*
        * A station's clock is set by `comms.delay`. Through a blackout the
        * newest sample reports no delay, so the last measured figure goes first.
+       * The craft goes ahead of both, so a station that joins before any figure
+       * has arrived waits for one.
        */
+      const craft = cacheRef.current.frames("ksp.activeVessel").at(-1);
+      if (craft) send(craft);
       const run = cacheRef.current.frames("comms.delay");
       const newest = run[run.length - 1];
       if (newest) {

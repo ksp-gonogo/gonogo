@@ -55119,6 +55119,10 @@
         "note": "Drops a Topic's oldest points down to a given size of payload JSON, the newest point always staying"
       },
       {
+        "key": "sitrep-sdk ./spine DelayAuthority#observeActiveCraft",
+        "note": "New method on DelayAuthority: tells it which craft is active, so the delay reads as unknown until the first figure for that craft arrives"
+      },
+      {
         "key": "sitrep-sdk ./spine DelayAuthority#observeEpoch",
         "note": "New method on DelayAuthority: tells it the timeline epoch of each frame so a revert with no craft drops the old craft's signal delay"
       },

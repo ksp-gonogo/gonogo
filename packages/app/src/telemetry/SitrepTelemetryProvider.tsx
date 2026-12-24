@@ -332,6 +332,14 @@ export function SitrepTelemetryProvider({
     };
     const chosen = getChosenSitrepVantage();
     if (chosen !== undefined) telemetryClient.setVantage(chosen);
+    /*
+     * Asked for ahead of every widget's topics, and the mod answers in the order
+     * it is asked. So the page knows there is a craft at an unknown distance
+     * before any reading or picture of it could be taken as current.
+     */
+    for (const topic of ["ksp.activeVessel", "comms.delay"] as const) {
+      telemetryClient.subscribe(topic, () => {});
+    }
     const unsubVantage = telemetryClient.onSelectedVantageChange(() => {
       setChosenSitrepVantage(telemetryClient.selectedVantage);
     });

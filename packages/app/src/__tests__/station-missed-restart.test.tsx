@@ -150,6 +150,7 @@ vi.mock("peerjs", () => {
 
 import { useTelemetry } from "@ksp-gonogo/core";
 import { TelemetryClient, TelemetryProvider } from "@ksp-gonogo/sitrep-client";
+import { useTelemetryStore } from "@ksp-gonogo/sitrep-sdk/spine";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
   act,
@@ -190,7 +191,20 @@ function HostApp({
   );
 }
 
-function StationApp({ clientSvc }: { clientSvc: PeerClientService }) {
+/** Hands out the store the station's page reads, and so the clock it shows by. */
+function StoreProbe({ onStore }: { onStore: (store: Store) => void }) {
+  onStore(useTelemetryStore());
+  return null;
+}
+type Store = ReturnType<typeof useTelemetryStore>;
+
+function StationApp({
+  clientSvc,
+  onStore = () => {},
+}: {
+  clientSvc: PeerClientService;
+  onStore?: (store: Store) => void;
+}) {
   const [transport] = useState(() => new PeerTransport(clientSvc));
   const [schemaSeen, setSchemaSeen] = useState(false);
   useEffect(() => clientSvc.onSchema(() => setSchemaSeen(true)), [clientSvc]);
@@ -198,6 +212,7 @@ function StationApp({ clientSvc }: { clientSvc: PeerClientService }) {
   return (
     <SitrepTelemetryProvider transport={transport}>
       <Throttle />
+      <StoreProbe onStore={onStore} />
     </SitrepTelemetryProvider>
   );
 }
@@ -286,5 +301,118 @@ describe("a station left open while the host page is reloaded around a game rest
 
     await throttleReads("0.2");
     await act(async () => {});
+  });
+});
+
+describe("a station joined through a host whose game restarts with both pages left open", () => {
+  const DELAY = 60;
+  const CRAFT = "9f9f0343-ff26-40b5-a8ed-6827ac23cb67";
+
+  it("waits for the new game's signal delay, then shows by it", async () => {
+    const socket = new StubTransport();
+    const peerHost = new PeerHostService();
+    const clientSvc = new PeerClientService();
+    let store: Store | undefined;
+    const behind = (now: number) =>
+      now - (store?.clock.confirmedEdgeUt() ?? Number.NaN);
+
+    const hello = (bootId: string) =>
+      act(async () => {
+        socket.emitRaw({
+          type: "hello",
+          bootId,
+          timelineEpoch: 0,
+          modVersion: "1",
+          contractMajor: 52,
+          contractMinor: 28,
+        });
+        socket.emitRaw({
+          type: "game-state",
+          state: "ready",
+          scene: "FLIGHT",
+          bootId,
+          timelineEpoch: 0,
+        });
+      });
+    const names = (timelineEpoch: number, ut: number) =>
+      act(async () =>
+        socket.emit(
+          "ksp.activeVessel",
+          { vesselId: CRAFT, name: "Orbiter" },
+          { timelineEpoch, validAt: ut, deliveredAt: ut },
+        ),
+      );
+    const delayArrives = (timelineEpoch: number, ut: number) =>
+      act(async () =>
+        socket.emit(
+          "comms.delay",
+          {
+            oneWaySeconds: DELAY,
+            source: 1,
+            meta: { source: `vessel:${CRAFT}` },
+          },
+          { timelineEpoch, validAt: ut, deliveredAt: ut },
+        ),
+      );
+
+    const host = render(
+      <SitrepTelemetryProvider transport={socket}>
+        <SitrepPeerRelay peerHost={peerHost} />
+      </SitrepTelemetryProvider>,
+    );
+    await peerHost.start();
+    await hello("run-a");
+    const station = render(
+      <StationApp
+        clientSvc={clientSvc}
+        onStore={(s) => {
+          store = s;
+        }}
+      />,
+    );
+    approveStation();
+    act(() => clientSvc.connect(peerHost.shareCode));
+    await waitFor(() => expect(store).toBeDefined());
+    await names(4, 50_000);
+    await delayArrives(4, 50_060);
+    await waitFor(() => expect(behind(50_060)).toBeCloseTo(DELAY, 0));
+    const before = store;
+
+    await hello("run-b");
+    await waitFor(() => expect(store).not.toBe(before));
+    await names(1, 2_000);
+    const joinsNow = new PeerClientService();
+    let joined: Store | undefined;
+    const second = render(
+      <StationApp
+        clientSvc={joinsNow}
+        onStore={(s) => {
+          joined = s;
+        }}
+      />,
+    );
+    act(() => joinsNow.connect(peerHost.shareCode));
+    approveStation();
+    await waitFor(() => expect(joined).toBeDefined());
+    await waitFor(() =>
+      expect(joined?.clock.delaySeconds()).toBe(Number.POSITIVE_INFINITY),
+    );
+    await waitFor(() => expect(behind(2_000)).toBe(Number.POSITIVE_INFINITY));
+
+    await delayArrives(1, 2_060);
+    await waitFor(() => expect(behind(2_060)).toBeCloseTo(DELAY, 0));
+    await waitFor(() => expect(joined?.clock.delaySeconds()).toBe(DELAY));
+    expect(socket.isSubscribed("comms.delay")).toBe(true);
+
+    await act(async () => {
+      station.unmount();
+      second.unmount();
+      joinsNow.disconnect();
+      clientSvc.disconnect();
+      host.unmount();
+      peerHost.stop();
+    });
+    localStorage.clear();
+    peerRegistry.clear();
   });
 });
