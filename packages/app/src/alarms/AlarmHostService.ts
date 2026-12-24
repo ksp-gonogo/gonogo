@@ -153,6 +153,7 @@ export class AlarmHostService {
   private readonly firstSignal = new FirstSignalWatch({
     readActive: () => {
       const reading = sampleActiveReading<ActiveVessel>("ksp.activeVessel");
+      if (reading.state === "absent") return "none";
       return reading.state === "observed" || reading.state === "held"
         ? { vesselId: reading.value.vesselId, name: reading.value.name }
         : null;

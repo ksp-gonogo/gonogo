@@ -13,8 +13,8 @@ export type KnownDelay =
   | { kind: "known"; seconds: number };
 
 interface FirstSignalPorts {
-  /** The craft the game names as active, or null while it names none. */
-  readActive(): ActiveCraft | null;
+  /** The craft the game names as active, "none" where it says it flies no craft, or null while it has said neither. */
+  readActive(): ActiveCraft | "none" | null;
   /** The game's universal time right now, or null before the clock has one. */
   gameUtNow(): number | null;
   /** Whether the active craft's own telemetry is arriving live at this screen. */
@@ -45,11 +45,15 @@ export interface FirstSignalWait {
  * the craft's own data is observed here: an estimate of the delay, or a held or
  * modelled reading, never ends it. It is not shown once the craft's own data has
  * arrived and only a delay not yet known keeps it from the screen, since there
- * is then no signal left to wait for.
+ * is then no signal left to wait for. It is not shown either while the game
+ * flies no craft, which is all that is heard of a craft the game removes before
+ * its first signal.
  */
 export class FirstSignalWatch {
   private lastVesselId: string | null = null;
   private waiting: { name: string; switchedAtUt: number | null } | null = null;
+
+  private noCraftFlown = false;
 
   constructor(private readonly ports: FirstSignalPorts) {}
 
@@ -69,13 +73,21 @@ export class FirstSignalWatch {
       : { seconds: estimate, estimated: true };
   }
 
+  /** The switch still waited on, or null where there is nothing to say of one. */
+  private shown(): { name: string; switchedAtUt: number | null } | null {
+    return this.noCraftFlown || this.ports.ownDataArrived()
+      ? null
+      : this.waiting;
+  }
+
   /** The wait to show, or null when none is awaited, the craft's own data has already arrived, there is no route to the craft, or the delay is too short to wait out. */
   snapshot(): FirstSignalWait | null {
-    if (this.waiting === null || this.ports.ownDataArrived()) return null;
+    const waiting = this.shown();
+    if (waiting === null) return null;
     const figure = this.figure();
     if (figure === null) return null;
     return {
-      vesselName: this.waiting.name,
+      vesselName: waiting.name,
       owltSeconds: figure.seconds,
       estimated: figure.estimated,
     };
@@ -83,10 +95,11 @@ export class FirstSignalWatch {
 
   /** The first signal awaited, with the game's time it is expected at where a delay is known or estimated, or null while none is awaited. */
   awaited(): { arrivesAtUt: number | null } | null {
-    if (this.waiting === null || this.ports.ownDataArrived()) return null;
+    const waiting = this.shown();
+    if (waiting === null) return null;
     const figure = this.figure();
     if (figure === null) return null;
-    const at = this.waiting.switchedAtUt;
+    const at = waiting.switchedAtUt;
     return {
       arrivesAtUt:
         figure.seconds !== null && at !== null ? at + figure.seconds : null,
@@ -99,7 +112,13 @@ export class FirstSignalWatch {
    */
   observe(): "ended" | undefined {
     const active = this.ports.readActive();
+    if (active === "none") {
+      const wasFlown = !this.noCraftFlown;
+      this.noCraftFlown = true;
+      return wasFlown && this.waiting !== null ? "ended" : undefined;
+    }
     if (active !== null) {
+      this.noCraftFlown = false;
       if (this.lastVesselId !== null && this.lastVesselId !== active.vesselId) {
         /* The game's own time as the clock has it, not the stamp on the statement, which a replay can carry a signal delay early. */
         this.waiting = {

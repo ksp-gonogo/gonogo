@@ -134,7 +134,14 @@ describe("a warp toward the first signal from a newly active craft", () => {
 });
 
 function watch(initial: { id: string | null; name?: string }) {
-  const state = {
+  const state: {
+    active: { vesselId: string; name: string } | "none" | null;
+    now: number | null;
+    observed: boolean;
+    arrived: boolean;
+    delay: KnownDelay;
+    estimate: number | null;
+  } = {
     active: initial.id
       ? { vesselId: initial.id, name: initial.name ?? "" }
       : null,
@@ -218,6 +225,20 @@ describe("FirstSignalWatch", () => {
     expect(w.snapshot()).toBeNull();
     state.delay = { kind: "known", seconds: 2 };
     expect(w.snapshot()).toBeNull();
+  });
+
+  it("takes the strip down while the game flies no craft, and puts it back if the same craft is flown unheard", () => {
+    const { state, w } = switched({ estimate: 1_750 });
+
+    state.active = "none";
+    expect(w.observe()).toBe("ended");
+    expect(w.snapshot()).toBeNull();
+    expect(w.awaited()).toBeNull();
+    expect(w.observe()).toBeUndefined();
+
+    state.active = { vesselId: "probe", name: "Mun Probe" };
+    expect(w.observe()).toBeUndefined();
+    expect(w.snapshot()?.vesselName).toBe("Mun Probe");
   });
 
   it("is quiet for the first craft it hears of, which is no switch", () => {
