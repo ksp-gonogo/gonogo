@@ -90,10 +90,13 @@ function useTwrReading(): {
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value?.stages
       : undefined;
-  // What the engines could make, where it is reported: a craft whose stream omits it still has its ratio.
+  const thrustKnown =
+    stillTrue(propulsionReading, undefined)?.availableThrustKnown !== false;
+  // What the engines could make, where it is reported and known: a craft whose stream omits it still has its ratio.
   const availableReading = propulsionReading.availableThrust;
   const availableThrust =
-    availableReading.state === "observed" || availableReading.state === "held"
+    thrustKnown &&
+    (availableReading.state === "observed" || availableReading.state === "held")
       ? availableReading.value
       : undefined;
   const live = combineReadings(

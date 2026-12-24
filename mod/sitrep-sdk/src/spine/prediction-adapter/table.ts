@@ -161,6 +161,7 @@ export const PREDICTION_FIELDS: {
     dryMass: from("dryMass", "t"),
     currentThrust: from("currentThrust", "kN"),
     availableThrust: from("availableThrust", "kN"),
+    availableThrustKnown: not("the thrust a run states is always known"),
     massFlow: from("massFlow", "kg/s"),
     thrustStartedUt: not("the run states burns as events of its own"),
     lastThrustEndUt: not("the run states burns as events of its own"),

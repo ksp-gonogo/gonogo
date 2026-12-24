@@ -12,7 +12,8 @@
           "totalMass": 10.0,
           "dryMass": 6.0,
           "currentThrust": 118.66046499999999,
-          "availableThrust": 118.66046499999999
+          "availableThrust": 118.66046499999999,
+          "availableThrustKnown": true
         }
       },
       {

@@ -65,8 +65,11 @@ namespace Gonogo.KSP
                         facts.Engines.Add(new StagingEngine(part.flightID, engine.EngineIgnited, engine.thrustPercentage, engine.includeinDVCalcs));
                     }
                 }
-                foreach (var tank in part.Resources)
+                /* By index: this reads every part once a sample, and the list's own enumerator allocates for each. */
+                var tanks = part.Resources;
+                for (var i = 0; i < tanks.Count; i++)
                 {
+                    var tank = tanks[i];
                     if (tank != null && !string.IsNullOrEmpty(tank.resourceName))
                     {
                         facts.Tanks.Add(new StagingTank(part.flightID, tank.resourceName, tank.amount, tank.maxAmount, tank.flowState));

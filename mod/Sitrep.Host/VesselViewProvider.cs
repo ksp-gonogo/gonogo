@@ -1035,6 +1035,7 @@ namespace Sitrep.Host
                 DryMass = dryMass.Value,
                 CurrentThrust = currentThrust.Value,
                 AvailableThrust = availableThrust.Value,
+                AvailableThrustKnown = GetBool(propulsion, "availableThrustKnown") ?? true,
                 ThrustStartedUt = GetDouble(propulsion, "thrustStartedUt"),
                 LastThrustEndUt = GetDouble(propulsion, "lastThrustEndUt"),
                 MassFlow = GetDouble(propulsion, "massFlow"),
@@ -2209,6 +2210,7 @@ namespace Sitrep.Host
             ["dryMass"] = propulsion.DryMass,
             ["currentThrust"] = propulsion.CurrentThrust,
             ["availableThrust"] = propulsion.AvailableThrust,
+            ["availableThrustKnown"] = propulsion.AvailableThrustKnown,
             // Both latches. BuildPropulsion set them and this dropped them, so
             // they were mapped, serialised away, and read as undefined forever
             // on the client. Caught by the every-property-reaches-the-wire

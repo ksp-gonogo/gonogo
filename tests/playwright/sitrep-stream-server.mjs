@@ -203,6 +203,7 @@ export const SNAPSHOT = {
     dryMass: 7.793,
     currentThrust: 0,
     availableThrust: 215,
+    availableThrustKnown: true,
     meta: payloadMeta,
   },
 

@@ -1251,13 +1251,14 @@ namespace Gonogo.KSP
                 }
             }
             thrustObserver.Observe(vessel.id.ToString(), ut, 0.0, measurable: false);
+            var availableThrust = SavedPartRules.AvailableThrust(SavedEngines(parts));
             return new Dictionary<string, object?>
             {
                 ["totalMass"] = dryMass + resourceMass,
                 ["dryMass"] = dryMass,
                 ["currentThrust"] = 0.0,
-                /* The channel has no way to say "not known", and drops the whole group without a figure, so an unsettled one stands as none. */
-                ["availableThrust"] = SavedPartRules.AvailableThrust(SavedEngines(parts)) ?? 0.0,
+                ["availableThrust"] = availableThrust ?? 0.0,
+                ["availableThrustKnown"] = availableThrust.HasValue,
                 ["thrustStartedUt"] = thrustObserver.ThrustStartedUt,
                 ["lastThrustEndUt"] = thrustObserver.LastThrustEndUt,
                 ["massFlow"] = 0.0,
@@ -2696,6 +2697,7 @@ namespace Gonogo.KSP
                 ["dryMass"] = dryMass,
                 ["currentThrust"] = currentThrust,
                 ["availableThrust"] = availableThrust,
+                ["availableThrustKnown"] = true,
                 ["thrustStartedUt"] = thrustObserver.ThrustStartedUt,
                 ["lastThrustEndUt"] = thrustObserver.LastThrustEndUt,
                 ["massFlow"] = measurable ? massFlowTonnes * 1000.0 : (double?)null,

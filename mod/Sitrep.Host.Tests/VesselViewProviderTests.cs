@@ -1991,6 +1991,33 @@ namespace Sitrep.Host.Tests
             Assert.Null(propulsion!.MassFlow);
         }
 
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        [InlineData(null, true)]
+        public void BuildPropulsionSaysWhetherTheAvailableThrustIsKnown(bool? read, bool known)
+        {
+            var group = new Dictionary<string, object?>
+            {
+                ["totalMass"] = 12.5,
+                ["dryMass"] = 8.0,
+                ["currentThrust"] = 0.0,
+                ["availableThrust"] = 0.0,
+            };
+            if (read.HasValue)
+            {
+                group["availableThrustKnown"] = read.Value;
+            }
+            var snapshot = SnapshotWith(
+                identity: new Dictionary<string, object?> { ["id"] = VesselGuid },
+                propulsion: group);
+
+            var wire = (Dictionary<string, object?>)VesselViewProvider.BuildPropulsionWire(snapshot)!;
+
+            Assert.Equal(0.0, wire["availableThrust"]);
+            Assert.Equal(known, wire["availableThrustKnown"]);
+        }
+
         [Fact]
         public void BuildPropulsionReturnsNullWhenGroupIsMissing()
         {

@@ -2698,6 +2698,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "VesselPropulsion": {
     availableThrust: "kN",
+    availableThrustKnown: "flag",
     currentThrust: "kN",
     dryMass: "t",
     lastThrustEndUt: "ut",
@@ -3503,6 +3504,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "vessel.propulsion": {
     availableThrust: "kN",
+    availableThrustKnown: "flag",
     currentThrust: "kN",
     dryMass: "t",
     lastThrustEndUt: "ut",

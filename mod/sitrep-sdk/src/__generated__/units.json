@@ -2658,6 +2658,7 @@
     },
     "VesselPropulsion": {
       "availableThrust": "kN",
+      "availableThrustKnown": "flag",
       "currentThrust": "kN",
       "dryMass": "t",
       "lastThrustEndUt": "ut",
@@ -3458,6 +3459,7 @@
     },
     "vessel.propulsion": {
       "availableThrust": "kN",
+      "availableThrustKnown": "flag",
       "currentThrust": "kN",
       "dryMass": "t",
       "lastThrustEndUt": "ut",

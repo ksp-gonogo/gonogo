@@ -217,7 +217,23 @@ describe("TwrComponent with thrust reported that no engine can make", () => {
       });
     });
     await waitFor(() => expect(visibleText()).toContain("0.00"));
-    expect(visibleText()).not.toContain("1.22");
+    expect(visibleText()).not.toContain("1.23");
+  });
+
+  it("draws the thrust reported when what the engines can produce is not known", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+    renderTwr(fixture);
+    act(() => {
+      emitAt(fixture, KERBIN);
+      fixture.emit("vessel.propulsion", {
+        totalMass: 54,
+        dryMass: 20,
+        currentThrust: 650,
+        availableThrust: 0,
+        availableThrustKnown: false,
+      });
+    });
+    await waitFor(() => expect(visibleText()).toContain("1.23"));
   });
 });
 

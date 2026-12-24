@@ -46,17 +46,36 @@ public class VesselPropulsion
     /// The thrust the vessel can produce right now, in kN: the maximum thrust
     /// (<c>ModuleEngines.GetMaxThrust</c>) of every engine that is ignited and
     /// not flamed out. A shut-down or flamed-out engine contributes nothing, so
-    /// this is not the vessel's rated maximum.
+    /// this is not the vessel's rated maximum. Zero is also sent where the figure
+    /// is not known, so read it only while <see cref="AvailableThrustKnown"/> is
+    /// true.
     /// </summary>
     [SitrepUnit(Units.Kilonewtons)]
     [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
     public double AvailableThrust { get; set; }
 
     /// <summary>
+    /// Whether <see cref="AvailableThrust"/> is a figure for this vessel. False
+    /// on a vessel the game has not loaded whose lit engines' thrust is not
+    /// known, where <see cref="AvailableThrust"/> is sent as zero and says
+    /// nothing of the engines. True on every other vessel, where a zero means no
+    /// lit engine can give thrust.
+    /// <internal>
+    /// An unloaded craft's thrust is summed from its engines' prefabs, which is
+    /// not that craft's own figure once a part upgrade or a module outside the
+    /// game's own can change it. A flag beside the figure leaves the meaning and
+    /// the non-null type of the figure as they were.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool AvailableThrustKnown { get; set; } = true;
+
+    /// <summary>
     /// The propellant every running engine is drawing now, in kg/s: the sum of
     /// each ignited, unflamed engine's <c>ModuleEngines.requestedMassFlow</c>,
     /// scaled by the share of that request its tanks met
-    /// (<c>propellantReqMet</c>). Zero when nothing is firing.
+    /// (<c>propellantReqMet</c>). Zero when nothing is firing, and on a vessel
+    /// on rails, whose engines the game does not run.
     ///
     /// <para>With <see cref="CurrentThrust"/> and <see cref="TotalMass"/> this
     /// is the whole of a burn's mass budget: the vessel's mass at a later
@@ -64,9 +83,8 @@ public class VesselPropulsion
     /// be carried forward with its rising acceleration rather than a constant
     /// one.</para>
     ///
-    /// <para>Null when the engines cannot be read: an on-rails or packed craft
-    /// has no running modules to sum, and a zero there would claim the engines
-    /// are cold.</para>
+    /// <para>Null on a vessel that is loaded but packed, whose engines cannot be
+    /// read.</para>
     /// </summary>
     [SitrepUnit(Units.KilogramsPerSecond)]
     [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]

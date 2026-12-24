@@ -74,6 +74,8 @@ interface Craft {
   asl: number;
   currentStage: number;
   availableThrust: number;
+  /** Whether the available thrust is known; left out, it is. */
+  availableThrustKnown?: boolean;
   stages?: typeof STAGES;
   /** How the lit engines' thrust builds. */
   thrustBuildUp?: EngineThrustBuildUp[] | null;
@@ -102,6 +104,7 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
     asl,
     currentStage,
     availableThrust,
+    availableThrustKnown = true,
     stages = STAGES,
     thrustBuildUp,
   }: Craft) {
@@ -165,6 +168,7 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
     });
     stream.emit("vessel.propulsion", {
       availableThrust,
+      availableThrustKnown,
       currentThrust: 0,
       totalMass: 128.36,
       dryMass: 35.83,
@@ -236,6 +240,22 @@ describe("LandingStatus on a craft whose burn runs through several stages", () =
     const unstated = await countdown();
     expect(await countdown(null)).toBe(unstated);
     expect(await countdown([building(1)])).toBeLessThan(unstated - 0.1);
+  });
+
+  it("solves no burn, and says nothing of an engine, when the available thrust is not known", async () => {
+    const { result } = renderHook(() => useLandingModel(), {
+      wrapper: stream.Provider,
+    });
+    act(() =>
+      emit({ agl: 10_600, asl: 12_000, ...UNLIT, availableThrustKnown: false }),
+    );
+    await waitFor(() =>
+      expect(result.current.heightFromTerrain).not.toBeUndefined(),
+    );
+    await act(async () => {});
+    expect(result.current.solution.suicideBurnCountdown).toBeNull();
+    expect(result.current.noLandingVector).toBe(false);
+    expect(result.current.engine).toBeUndefined();
   });
 
   it("still has no engine to speak of when no stage makes thrust", async () => {

@@ -29,6 +29,7 @@ import { buildElements, mag } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useEffect, useState } from "react";
 import { currencyOf } from "../shared/currencyOf";
 import { bare, vecMagnitude } from "../shared/dockAngles";
+import { knownAvailableThrust } from "../shared/knownThrust";
 import { bodyAtIndex } from "../shared/streamBody";
 import { useBodyName } from "../shared/useBodyName";
 import { type ContactLoss, useContactLoss } from "../shared/useContactLoss";
@@ -63,17 +64,6 @@ const NOTHING_ABOUT_THE_GROUND = {
   ignitionAltitude: null,
   suicideBurnCountdown: null,
 } as const;
-
-/*
- * A mode's craft, such as a design in the vehicle editor before anything is
- * predicted, can report its mass with no thrust figure at all. That is not a
- * craft with no thrust to give, so it is answered as not known.
- */
-function thrustToGive(propulsion: {
-  readonly availableThrust?: { isPositive(): boolean } | null;
-}): boolean | undefined {
-  return propulsion.availableThrust?.isPositive();
-}
 
 /** The descent as the widget reads it: every topic, the burn solve on them, the delay clocks, and the predicted site. */
 export interface LandingModel {
@@ -130,7 +120,7 @@ export interface LandingModel {
   crash: TopicPayload<"crash.lastCrash"> | undefined;
   /** True while the engines are lit, from a reading of now. */
   burning: boolean;
-  /** Whether the craft has an engine to burn: it reports thrust available. `undefined` when its propulsion says nothing of the thrust it has to give. */
+  /** Whether the craft has an engine to burn: it reports thrust available. `undefined` when the thrust it has to give is not known. */
   engine: boolean | undefined;
   descentHistory: number[];
   /** The scale the trend is drawn on: the widest the vertical speed has been, with zero in it. */
@@ -199,6 +189,7 @@ export function useLandingModel(): LandingModel {
       : describeReckonable(flightReading);
   const surface = describe(surfaceReading);
   const propulsion = describe(propulsionReading);
+  const availableThrust = knownAvailableThrust(propulsion);
   // The conic moves the phase only, so this overlays like `vessel.flight`.
   const orbit = describeReckonable(orbitReading);
   const landing = describe(landingReading);
@@ -261,9 +252,9 @@ export function useLandingModel(): LandingModel {
     stages: budget?.stages ?? [],
     activeStage: budget?.activeStage,
     currentStage: structure?.currentStage ?? undefined,
-    availableThrust: propulsion?.availableThrust?.magnitude,
-    throttleOpen: propulsion?.availableThrust?.isPositive()
-      ? propulsion.currentThrust?.per(propulsion.availableThrust).in("ratio")
+    availableThrust: availableThrust?.magnitude,
+    throttleOpen: availableThrust?.isPositive()
+      ? propulsion?.currentThrust?.per(availableThrust).in("ratio")
       : undefined,
     // How an engine responds does not age, and the prediction does not restate it.
     thrustBuildUp: stillTrue(propulsionReading, undefined)?.thrustBuildUp,
@@ -570,7 +561,8 @@ export function useLandingModel(): LandingModel {
         ? flight === undefined
         : // An engine still to be lit can be burned where the burn solve stands; under an atmosphere the block speaks of the parachutes instead.
           (!atmospheric && (burnInputs.availableThrust ?? 0) > 0) ||
-          thrustToGive(propulsion),
+          /* A design in the vehicle editor with nothing predicted yet, or a craft on rails whose engines' thrust is not known, is not a craft with no thrust to give. */
+          availableThrust?.isPositive(),
     descentHistory,
     descentDomain,
     touchdownSpeed: heldSpeed,

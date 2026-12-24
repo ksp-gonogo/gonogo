@@ -180,7 +180,8 @@ export interface VesselControlPayload {
  * weighs and how hard its engines can push.
  *
  * `totalMass` and `dryMass` are in tonnes, `currentThrust` and `availableThrust`
- * in kN. The thrust to weight ratio is not streamed: it is derived from these
+ * in kN. `availableThrust` is no figure at all while `availableThrustKnown` is
+ * `false`. The thrust to weight ratio is not streamed: it is derived from these
  * as `currentThrust / (totalMass * g)`.
  */
 export interface VesselPropulsionPayload {
@@ -188,6 +189,7 @@ export interface VesselPropulsionPayload {
   dryMass: number;
   currentThrust: number;
   availableThrust: number;
+  availableThrustKnown?: boolean;
 }
 
 /**

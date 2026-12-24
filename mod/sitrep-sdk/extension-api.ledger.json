@@ -50845,6 +50845,10 @@
         "note": "New: a Topic field no run answers, with the reason (notPredicted)"
       },
       {
+        "key": "sitrep-sdk ./spine VesselPropulsionPayload#availableThrustKnown?",
+        "note": "Whether the available thrust beside it is a figure for the vessel; false where the zero sent says nothing of the engines"
+      },
+      {
         "key": "sitrep-sdk ./spine answeredFields",
         "note": "New: the fields of a Topic an instant answers"
       },
