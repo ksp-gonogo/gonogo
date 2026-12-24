@@ -530,6 +530,103 @@ namespace Gonogo.KSP.Tests.Comms
         }
 
         /// <summary>
+        /// A switch to a craft out of physics range reloads the scene, and the game
+        /// solves the craft's path a moment after it stands. The craft's link has
+        /// been reported before, and a path still being solved is no news of it.
+        /// </summary>
+        [Fact]
+        public void ACraftWhoseLinkIsKnown_KeepsItsLastReportUntilTheGameHasSolvedItsPath()
+        {
+            WithTwoCraft((uplink, host, backend, fly) =>
+            {
+                fly(0);
+                Say(uplink, 277700.0);
+                fly(1);
+                Say(uplink, 277703.5);
+
+                fly(0);
+                backend.Connected = false;
+                host.Payloads.Clear();
+                Say(uplink, 277909.02);
+                Say(uplink, 277909.2);
+                Assert.Empty(LinksSaid(host));
+
+                backend.Connected = true;
+                Say(uplink, 277909.42);
+                Assert.Equal(new bool?[] { true }, LinksSaid(host));
+            });
+        }
+
+        [Fact]
+        public void ACraftWhoseLinkIsKnown_IsStillReportedLostWhenItHasNoRoute()
+        {
+            WithTwoCraft((uplink, host, backend, fly) =>
+            {
+                fly(0);
+                Say(uplink, 100.0);
+                fly(1);
+                Say(uplink, 101.0);
+
+                fly(0);
+                backend.Connected = false;
+                host.Payloads.Clear();
+                Say(uplink, 200.0);
+                Say(uplink, 200.0 + ConnectivitySettle.WindowSeconds + 0.1);
+                Assert.Equal(new bool?[] { false }, LinksSaid(host));
+            });
+        }
+
+        /// <summary>A report made after the moment a quickload went back to is no report of the loaded game's.</summary>
+        [Fact]
+        public void AfterAQuickloadToAnEarlierMoment_TheLinkIsUnreportedUntilItIsSolved()
+        {
+            WithTwoCraft((uplink, host, backend, fly) =>
+            {
+                fly(0);
+                Say(uplink, 200.0);
+                fly(1);
+
+                backend.Connected = false;
+                fly(0);
+                host.Payloads.Clear();
+                Say(uplink, 150.0);
+                Say(uplink, 150.2);
+                Assert.Equal(new bool?[] { null, null }, LinksSaid(host));
+            });
+        }
+
+        private static void Say(CommsCoreUplink uplink, double ut) =>
+            uplink.HandleOnCourier(uplink.CaptureOnMain(new KspSnapshot { Ut = ut }));
+
+        private static bool?[] LinksSaid(NoOpUplinkHost host) =>
+            host.Payloads
+                .Where(p => p.Topic == CommsCoreUplink.LinkTopic)
+                .Select(p => Assert.IsType<CommsLink>(p.Payload).Connected)
+                .ToArray();
+
+        /// <summary>Two craft, each a new object every time it is flown, as a scene load makes them.</summary>
+        private static void WithTwoCraft(Action<CommsCoreUplink, NoOpUplinkHost, DeadGraphBackend, Action<int>> body)
+        {
+            var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
+            var active = UnityStandIns.Craft(ids[0]);
+            var backend = new DeadGraphBackend { Connected = true };
+            var host = new NoOpUplinkHost(new Kernel());
+            var uplink = RegisteredUplink(backend, host);
+
+            CommsCoreUplink.ConfigureCommsModelProbe(() => true);
+            CommsCoreUplink.ConfigureActiveVesselProbe(() => active);
+            try
+            {
+                body(uplink, host, backend, craft => active = UnityStandIns.Craft(ids[craft]));
+            }
+            finally
+            {
+                CommsCoreUplink.ConfigureCommsModelProbe(null);
+                CommsCoreUplink.ConfigureActiveVesselProbe(null);
+            }
+        }
+
+        /// <summary>
         /// The space centre has no craft, whatever the game still holds as its
         /// active vessel from the flight before. The channels say nothing is
         /// reported, so a screen that connects there has a reading to show.

@@ -817,7 +817,10 @@ namespace Gonogo.KSP
 
         private readonly ConnectivitySettle _gateSettle = new ConnectivitySettle();
         private readonly ConnectivitySettle _channelSettle = new ConnectivitySettle();
-        private readonly CommsLinkLaneFeed _linkLanes = new CommsLinkLaneFeed();
+        private readonly CraftLinkReports _linkReports = new CraftLinkReports();
+        private readonly CommsLinkLaneFeed _linkLanes;
+
+        public CommsCoreUplink() => _linkLanes = new CommsLinkLaneFeed(_linkReports);
 
         /// <summary>
         /// The active craft's connectivity as its radio can use it: the backend's
@@ -1085,10 +1088,11 @@ namespace Gonogo.KSP
                     path,
                     SourceOf(active));
 
+                var ut = snapshot?.Ut ?? Planetarium.GetUniversalTime();
                 var connectivity = ReadConnectivity(backend, active);
                 var settling = connectivity.Connected == null || _channelSettle.IsUnknown(
                     active,
-                    snapshot?.Ut ?? Planetarium.GetUniversalTime(),
+                    ut,
                     connectivity.Connected.Value);
 
                 // DEV-ONLY: mirror the same override ComputeConnectedOnMain
@@ -1112,11 +1116,19 @@ namespace Gonogo.KSP
                     };
                 }
 
+                settling = settling && !devOverride.HasValue;
+                var craft = active.id.ToString();
+                if (!settling)
+                {
+                    _linkReports.Note(craft, ut);
+                }
+
                 return new CommsCapture
                 {
-                    Ut = snapshot?.Ut ?? Planetarium.GetUniversalTime(),
+                    Ut = ut,
                     Connectivity = connectivity,
-                    Settling = settling && !devOverride.HasValue,
+                    Settling = settling,
+                    LastLinkStands = settling && _linkReports.StandsAt(craft, ut),
                     Signal = backend.Signal(),
                     Control = backend.ControlState(),
                     Delay = delay,
@@ -1367,7 +1379,7 @@ namespace Gonogo.KSP
             if (!capture.HasCraft || capture.Settling)
             {
                 // Nothing is reported, which a client must not read as the last craft's link or as a lost one.
-                PublishUnreported(capture.HasCraft ? capture.Delay?.Meta?.Source ?? "game" : "game", capture.Ut);
+                PublishUnreported(capture.HasCraft ? capture.Delay?.Meta?.Source ?? "game" : "game", capture.Ut, capture.LastLinkStands);
                 return;
             }
 
@@ -1388,13 +1400,19 @@ namespace Gonogo.KSP
         /// Courier thread: <c>comms.connectivity</c> and <c>comms.link</c> saying
         /// nothing is reported, and <c>comms.control</c> saying what can be
         /// commanded is not known, so a client never keeps showing the control
-        /// the previous craft had.
+        /// the previous craft had. With <paramref name="lastLinkStands"/> the link is
+        /// left as it was last reported: <c>comms.link</c> keeps a reading per craft,
+        /// so the one standing is this craft's own, and a path the game has not
+        /// solved yet is no report that there is none.
         /// </summary>
-        private void PublishUnreported(string source, double ut)
+        private void PublishUnreported(string source, double ut, bool lastLinkStands)
         {
             _connectivity?.Publish(Unreported, ut);
             _control?.Publish(ControlUnreported, ut);
-            _link?.Publish(new CommsLink { Connected = null, Meta = new PayloadMeta { Source = source } }, ut);
+            if (!lastLinkStands)
+            {
+                _link?.Publish(new CommsLink { Connected = null, Meta = new PayloadMeta { Source = source } }, ut);
+            }
         }
 
         private static readonly CommsControl ControlUnreported = new CommsControl
@@ -1431,6 +1449,7 @@ namespace Gonogo.KSP
             public double Ut;
             public bool HasCraft = true;
             public bool Settling;
+            public bool LastLinkStands;
             public CommsConnectivity Connectivity = new();
             public CommsSignal Signal = new();
             public CommsControl Control = new();

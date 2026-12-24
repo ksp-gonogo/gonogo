@@ -576,6 +576,7 @@
          CommsLinkLaneFeed.cs, which reads it with FleetLinkReader.cs, so both
          have to resolve here. -->
     <Compile Include="..\Gonogo.KSP\CommsLinkLaneFeed.cs" />
+    <Compile Include="..\Gonogo.KSP\CraftLinkReports.cs" />
     <Compile Include="..\Gonogo.KSP\OtherCraft.cs" />
     <Compile Include="..\Gonogo.KSP\FleetLinkReader.cs" />
     <Compile Include="..\Gonogo.KSP\ConnectivitySettle.cs" />

@@ -24,10 +24,14 @@ namespace Gonogo.KSP
         private static readonly PerfBudget ReadBudget = new PerfBudget(
             "CommsLinkLaneFeed craft link reads", threshold: 1500, windowSec: 1.0, unit: "craft");
 
+        private readonly CraftLinkReports _reports;
         private ICraftReadingPublisher? _link;
 
         // Main-thread-only: what each craft's lane was last told, and when.
         private readonly Dictionary<string, (bool Connected, double Ut)> _said = new Dictionary<string, (bool Connected, double Ut)>(StringComparer.Ordinal);
+
+        /// <param name="reports">Told of every link said here.</param>
+        public CommsLinkLaneFeed(CraftLinkReports reports) => _reports = reports;
 
         public void RegisterInto(IUplinkHost host, IChannelPublisher? link)
         {
@@ -68,9 +72,11 @@ namespace Gonogo.KSP
                 if (CommsLinkLaneScope.Due(_said, id, connected, ut))
                 {
                     due.Add((id, connected));
+                    _reports.Note(id, ut);
                 }
             }
             CommsLinkLaneScope.ForgetGone(_said, present);
+            _reports.KeepOnly(present, active?.id.ToString());
             return due.Count == 0 ? null : new LinkReads(ut, due);
         }
 
