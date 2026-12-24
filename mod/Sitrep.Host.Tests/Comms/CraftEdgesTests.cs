@@ -90,6 +90,43 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void ARouteLostForAMomentDoesNotHoldBackWhatWasAlreadyOnItsWay()
+        {
+            var edge = new CraftEdge();
+            edge.Advance(100, 30);
+            edge.Advance(200, 30);
+            edge.Advance(201, null);
+            edge.Advance(202, 30);
+            Assert.Equal(172, edge.At(202));
+            edge.Advance(225, 30);
+            Assert.Equal(195, edge.At(225));
+            edge.Advance(231, 30);
+            Assert.Equal(200, edge.At(231));
+            edge.Advance(232, 30);
+            Assert.Equal(202, edge.At(232));
+        }
+
+        [Fact]
+        public void EveryRouteLostWithinOneDelayStillDeliversWhatItCarried()
+        {
+            var edge = new CraftEdge();
+            edge.Advance(100, 30);
+            edge.Advance(200, 30);
+            edge.Advance(201, null);
+            edge.Advance(202, 30);
+            edge.Advance(210, 30);
+            edge.Advance(211, null);
+            edge.Advance(212, 30);
+            Assert.Equal(182, edge.At(212));
+            edge.Advance(235, 30);
+            Assert.Equal(205, edge.At(235));
+            edge.Advance(241, 30);
+            Assert.Equal(210, edge.At(241));
+            edge.Advance(245, 30);
+            Assert.Equal(215, edge.At(245));
+        }
+
+        [Fact]
         public void ADelayThatIsNotANumberCountsAsNoRoute()
         {
             var edge = new CraftEdge();

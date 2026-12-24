@@ -12,49 +12,82 @@ namespace Sitrep.Host.Comms
     /// later, whatever becomes of the route meanwhile. So the instant is the
     /// running maximum of <c>now - delay</c> while the route stands, never
     /// earlier than the first tick that saw the route, and after the route is
-    /// lost it runs on to the last tick that saw it and stops.</para>
+    /// lost it runs on to the last tick that saw it and stops. A route found
+    /// again meanwhile does not cut that short: what was on its way still arrives,
+    /// and the new route's instants follow one delay after it returned.</para>
     /// </summary>
     public sealed class CraftEdge
     {
         private double _arrivedUt = double.NegativeInfinity;
 
-        // The first tick of the route that stands now, or null while there is none.
-        private double? _sinceUt;
+        // Each stretch the route stood that is still arriving, oldest first: a route lost and found again leaves the earlier one on its way.
+        private readonly List<Stretch> _inFlight = new List<Stretch>();
 
-        // The route last seen standing: its first and last tick and its delay at the last, whose light may still be on its way.
-        private double _tailSinceUt = double.NaN;
-        private double _tailLastUt = double.NaN;
-        private double _tailSeconds;
+        // Whether the newest stretch is of the route that stands now.
+        private bool _standing;
 
         /// <summary>Takes one tick's view of the route: the signal delay from the craft to the centre while the centre can hear it, and null while it cannot.</summary>
         public void Advance(double nowUt, double? seconds)
         {
-            _arrivedUt = At(nowUt) ?? _arrivedUt;
+            Settle(nowUt);
             if (seconds == null || double.IsNaN(seconds.Value) || double.IsInfinity(seconds.Value) || seconds.Value < 0)
             {
-                _sinceUt = null;
+                _standing = false;
                 return;
             }
-            _sinceUt ??= nowUt;
-            _tailSinceUt = _sinceUt.Value;
-            _tailLastUt = nowUt;
-            _tailSeconds = seconds.Value;
-            _arrivedUt = At(nowUt) ?? _arrivedUt;
+            if (_standing && _inFlight.Count > 0)
+            {
+                var newest = _inFlight[_inFlight.Count - 1];
+                _inFlight[_inFlight.Count - 1] = new Stretch(newest.SinceUt, nowUt, seconds.Value);
+            }
+            else
+            {
+                _inFlight.Add(new Stretch(nowUt, nowUt, seconds.Value));
+                _standing = true;
+            }
+            Settle(nowUt);
         }
 
         /// <summary>The newest instant to have arrived by <paramref name="nowUt"/>, or null when none has.</summary>
         public double? At(double nowUt)
         {
             var arrived = _arrivedUt;
-            if (!double.IsNaN(_tailLastUt))
+            foreach (var stretch in _inFlight)
             {
-                var sent = Math.Min(nowUt - _tailSeconds, _tailLastUt);
-                if (sent >= _tailSinceUt)
+                var sent = Math.Min(nowUt - stretch.Seconds, stretch.LastUt);
+                if (sent >= stretch.SinceUt)
                 {
                     arrived = Math.Max(arrived, sent);
                 }
             }
             return double.IsNegativeInfinity(arrived) ? (double?)null : arrived;
+        }
+
+        private void Settle(double nowUt)
+        {
+            _arrivedUt = At(nowUt) ?? _arrivedUt;
+            // The standing route's stretch is still growing; an earlier one with nothing newer than what has arrived is spent.
+            for (var i = _inFlight.Count - (_standing ? 2 : 1); i >= 0; i--)
+            {
+                if (_inFlight[i].LastUt <= _arrivedUt)
+                {
+                    _inFlight.RemoveAt(i);
+                }
+            }
+        }
+
+        private readonly struct Stretch
+        {
+            public Stretch(double sinceUt, double lastUt, double seconds)
+            {
+                SinceUt = sinceUt;
+                LastUt = lastUt;
+                Seconds = seconds;
+            }
+
+            public double SinceUt { get; }
+            public double LastUt { get; }
+            public double Seconds { get; }
         }
     }
 

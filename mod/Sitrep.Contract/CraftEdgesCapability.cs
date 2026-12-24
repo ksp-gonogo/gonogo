@@ -27,10 +27,11 @@ namespace Sitrep.Contract
     /// by the signal delay between them. When it stops hearing the craft, what
     /// the craft had already sent still arrives, so the edge runs on to the
     /// instant the route was lost and stops there one delay later; nothing the
-    /// craft does during the outage moves it. When the route returns the edge
-    /// holds for one delay and then follows the present again. A craft that
-    /// leaves the game stops the same way. A longer delay never moves the edge
-    /// back, and seeing the craft never moves it.</para>
+    /// craft does during the outage moves it. When the route returns, what was
+    /// still on its way arrives first and the edge follows the present again one
+    /// delay later, so it has stood still for no longer than the outage lasted.
+    /// A craft that leaves the game stops the same way. A longer delay never
+    /// moves the edge back, and seeing the craft never moves it.</para>
     ///
     /// <para>Safe to call from any thread. An edge is for the game instant of
     /// the mod's last tick: ask on each use.</para>
