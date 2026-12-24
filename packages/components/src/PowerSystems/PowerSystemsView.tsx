@@ -105,6 +105,7 @@ export function PowerSystemsComponent({
     producers,
     consumers,
     idle,
+    unread,
     totalProduced,
     totalConsumed,
     net,
@@ -136,6 +137,8 @@ export function PowerSystemsComponent({
   // A craft with only batteries has no part flow, but its stored charge still gives a net rate.
   const netKnown =
     !drawUnknown && (flowMeasured || (isCharge && measuredNet !== undefined));
+  // With no flow read and no net rate, the parts are listed as they are known, each with its flow blank.
+  const partsUnread = !netKnown && unread.length > 0;
   const { trend, modelledStored, runsOut, heldFor, modelledCaption } =
     useChargeOutlook({
       isCharge,
@@ -292,10 +295,10 @@ export function PowerSystemsComponent({
           <Section key="summary" full>
             {/* Announces the state word only, so the ticking NET value does not flood a screen reader. */}
             <VisuallyHidden role="status" aria-live="polite">
-              {NET_ANNOUNCEMENT[netWord]}
+              {(netKnown || drawUnknown) && NET_ANNOUNCEMENT[netWord]}
             </VisuallyHidden>
 
-            {contributions.length === 0 && !netKnown && (
+            {contributions.length === 0 && !netKnown && !partsUnread && (
               <div style={SECTION_EMPTY} role="status">
                 No active {shown(resource)} flow right now.
               </div>
@@ -364,8 +367,8 @@ export function PowerSystemsComponent({
                 currency={partsReading}
               />
               <ContributionSection
-                title="Idle"
-                rows={idle}
+                title={partsUnread ? "Parts" : "Idle"}
+                rows={partsUnread ? unread : idle}
                 listStyle={CONTRIB_LIST}
                 landscape={isLandscape}
                 currency={partsReading}

@@ -98,7 +98,7 @@ export function useResourcePick(
 
 type LiveParts = ReturnType<typeof useLiveParts>;
 
-/** One resource's per-part flow split into producers, consumers and idle deployables, with totals and storage. */
+/** One resource's per-part flow split into producers, consumers and idle deployables, with totals and storage, and the parts concerned with it while the craft reports no flow of anything. */
 export function useResourceBreakdown(
   topology: LiveParts["topology"],
   liveByFlightId: LiveParts["liveByFlightId"],
@@ -168,6 +168,30 @@ export function useResourceBreakdown(
     }
     return false;
   }, [liveByFlightId, resource]);
+  // A craft known only from its save has its parts and what they store, and no flow for any of them.
+  const unread = useMemo<Contribution[]>(() => {
+    if (!topology) return [];
+    // One flow of any resource says the craft has been read, and a part without one then has none to give.
+    for (const slice of liveByFlightId.values()) {
+      for (const row of Object.values(slice.resources ?? {})) {
+        if (typeof row?.flow === "number") return [];
+      }
+    }
+    return topology.parts
+      .filter((part) => {
+        const row = liveByFlightId.get(part.flightId)?.resources?.[resource];
+        return (
+          (row !== undefined && row.maxAmount !== 0) ||
+          (resource === "ElectricCharge" && part.isPowerRelated === true)
+        );
+      })
+      .map((part) => ({
+        flightId: part.flightId,
+        partTitle: part.title ?? part.name,
+        flow: 0,
+        flowKnown: false,
+      }));
+  }, [topology, liveByFlightId, resource]);
   const storage = useMemo(() => {
     let amt = 0;
     let max = 0;
@@ -186,6 +210,7 @@ export function useResourceBreakdown(
     producers,
     consumers,
     idle,
+    unread,
     totalProduced,
     totalConsumed,
     net,

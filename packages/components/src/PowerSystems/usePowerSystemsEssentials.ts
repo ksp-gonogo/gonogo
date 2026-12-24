@@ -42,14 +42,12 @@ export function usePowerSystemsEssentials({
   const breakdown = useResourceBreakdown(topology, liveByFlightId, resource);
   const measured = useMeasuredCharge(resource);
   const net = measured.net ?? breakdown.net;
+  const netKnown =
+    !measured.unknown && (breakdown.flowMeasured || measured.net !== undefined);
   const { trend, runsOut } = useChargeOutlook({
     isCharge: resource === "ElectricCharge",
     storage: breakdown.storage,
-    measuredNet:
-      !measured.unknown &&
-      (breakdown.flowMeasured || measured.net !== undefined)
-        ? net
-        : undefined,
+    measuredNet: netKnown ? net : undefined,
   });
   const unratedCount = measured.net === undefined ? breakdown.unratedCount : 0;
   if (!topology) return [{ label: "NET" }];
@@ -59,7 +57,7 @@ export function usePowerSystemsEssentials({
   if (trend?.direction === "draining" && trend.atLimit && !trend.modelled) {
     return [{ label: "EC", word: "EMPTY", tone: "nogo" }];
   }
-  if (measured.unknown) {
+  if (!netKnown) {
     return [{ label: `${resourceLabel(resource)} NET`, word: NULL_DISPLAY }];
   }
   const emptyIn =

@@ -115,6 +115,7 @@ function deriveTopologyPart(p: VesselPart): TopologyPart {
     shapePoses: shapePoses(p.shapePoses),
     fairing: fairingShell(p.fairing),
     modules: p.modules,
+    isPowerRelated: p.isPowerRelated,
   };
 }
 

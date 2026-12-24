@@ -104,6 +104,8 @@ export interface TopologyPart {
   };
   /** Raw `PartModule.moduleName` strings; no filtering. */
   modules: string[];
+  /** Whether the part stores or makes electric charge. Absent on a fixture that does not say. */
+  isPowerRelated?: boolean;
 }
 
 /**
