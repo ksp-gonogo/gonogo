@@ -479,6 +479,8 @@ namespace Gonogo.KSP
         private IChannelPublisher? _connectivity;
         private IChannelPublisher? _control;
         private IChannelPublisher? _link;
+        // Main thread only: the source of the link report last sent, where that report said down.
+        private string? _reportedDownSource;
         private IChannelPublisher? _occlusion;
         private IChannelPublisher? _groundStations;
         private IChannelPublisher? _editorLinks;
@@ -1062,9 +1064,16 @@ namespace Gonogo.KSP
                 var active = ActiveCraft();
                 if (active == null && ActiveCraftDestroyed())
                 {
-                    // The game has destroyed the craft, which no signal has yet carried to the
-                    // centre: no tick reports anything, so the last link report stands.
-                    return null;
+                    // Nothing about a destroyed craft can be read. A link already reported down
+                    // goes on being reported, since a channel that falls silent reads as expired;
+                    // an "up" repeated would report the craft alive.
+                    return _reportedDownSource == null
+                        ? null
+                        : new CommsCapture
+                        {
+                            Ut = snapshot?.Ut ?? Planetarium.GetUniversalTime(),
+                            RepeatDownLinkSource = _reportedDownSource,
+                        };
                 }
                 if (active == null)
                 {
@@ -1072,6 +1081,7 @@ namespace Gonogo.KSP
                     // tracking station): a link report is about a craft, so
                     // there is nothing to report. The occlusion rule is about
                     // the bodies and still goes out.
+                    _reportedDownSource = null;
                     return new CommsCapture
                     {
                         Ut = snapshot?.Ut ?? Planetarium.GetUniversalTime(),
@@ -1123,13 +1133,20 @@ namespace Gonogo.KSP
                 {
                     _linkReports.Note(craft, ut);
                 }
+                var lastLinkStands = settling && _linkReports.StandsAt(craft, ut);
+                if (!lastLinkStands)
+                {
+                    _reportedDownSource = !settling && connectivity.Connected == false
+                        ? delay?.Meta?.Source ?? "game"
+                        : null;
+                }
 
                 return new CommsCapture
                 {
                     Ut = ut,
                     Connectivity = connectivity,
                     Settling = settling,
-                    LastLinkStands = settling && _linkReports.StandsAt(craft, ut),
+                    LastLinkStands = lastLinkStands,
                     Signal = backend.Signal(),
                     Control = backend.ControlState(),
                     Delay = delay,
@@ -1367,6 +1384,11 @@ namespace Gonogo.KSP
             {
                 return;
             }
+            if (capture.RepeatDownLinkSource != null)
+            {
+                _link?.Publish(new CommsLink { Connected = false, Meta = new PayloadMeta { Source = capture.RepeatDownLinkSource } }, capture.Ut);
+                return;
+            }
             _occlusion?.Publish(capture.Occlusion, capture.Ut);
             _groundStations?.Publish(capture.GroundStations, capture.Ut);
             if (capture.EditorLinks != null)
@@ -1451,6 +1473,7 @@ namespace Gonogo.KSP
             public bool HasCraft = true;
             public bool Settling;
             public bool LastLinkStands;
+            public string? RepeatDownLinkSource;
             public CommsConnectivity Connectivity = new();
             public CommsSignal Signal = new();
             public CommsControl Control = new();

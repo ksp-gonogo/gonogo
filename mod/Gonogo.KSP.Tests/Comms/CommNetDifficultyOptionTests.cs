@@ -684,6 +684,66 @@ namespace Gonogo.KSP.Tests.Comms
             }
         }
 
+        /// <summary>
+        /// The game drops a destroyed craft, so no later tick can read it. A link
+        /// already reported down goes on being reported, for as long as the flight lasts.
+        /// </summary>
+        [Fact]
+        public void ADestroyedCraftReportedOutOfContact_GoesOnBeingReportedDown()
+        {
+            WithDestroyableCraft(connected: false, (uplink, host, destroy) =>
+            {
+                Say(uplink, 100.0);
+                Say(uplink, 200.0);
+                Assert.False(LinksSaid(host).Last());
+                destroy();
+                host.Payloads.Clear();
+
+                Say(uplink, 230.0);
+                Say(uplink, 800.0);
+
+                Assert.Equal(new bool?[] { false, false }, LinksSaid(host));
+                Assert.All(host.Payloads, p => Assert.Equal(CommsCoreUplink.LinkTopic, p.Topic));
+            });
+        }
+
+        /// <summary>A craft destroyed in contact has not been reported down, and repeating "up" would report it alive.</summary>
+        [Fact]
+        public void ADestroyedCraftReportedInContact_IsNotReportedAgain()
+        {
+            WithDestroyableCraft(connected: true, (uplink, host, destroy) =>
+            {
+                Say(uplink, 100.0);
+                Assert.True(LinksSaid(host).Last());
+                destroy();
+                host.Payloads.Clear();
+
+                Say(uplink, 130.0);
+
+                Assert.Empty(host.Payloads);
+            });
+        }
+
+        private static void WithDestroyableCraft(bool connected, Action<CommsCoreUplink, NoOpUplinkHost, Action> body)
+        {
+            var craft = UnityStandIns.Craft(Guid.NewGuid());
+            var destroyed = false;
+            var host = new NoOpUplinkHost(new Kernel());
+            var uplink = RegisteredUplink(new DeadGraphBackend { Connected = connected }, host);
+
+            CommsCoreUplink.ConfigureCommsModelProbe(() => true);
+            CommsCoreUplink.ConfigureActiveVesselProbe(() => destroyed ? null : craft, () => destroyed);
+            try
+            {
+                body(uplink, host, () => destroyed = true);
+            }
+            finally
+            {
+                CommsCoreUplink.ConfigureCommsModelProbe(null);
+                CommsCoreUplink.ConfigureActiveVesselProbe(null);
+            }
+        }
+
         private static void AssertUnreported(NoOpUplinkHost host)
         {
             var connectivity = Assert.IsType<CommsConnectivity>(host.Last(CommsCoreUplink.ConnectivityTopic));
