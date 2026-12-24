@@ -479,6 +479,10 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The game's route for the active craft as each centre has learned it.</summary>
         private readonly ReceivedRoutes _receivedRoutes = new ReceivedRoutes();
+
+        /// <summary>The marks of saves written since the last look, whose routes are still to be kept. Written by the thread that saves.</summary>
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _routesToKeep = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
         private IAddressedStreamHost? _streams;
         private volatile string? _lastFailure;
 
@@ -1263,6 +1267,10 @@ namespace Sitrep.Host.Comms
         /// </summary>
         internal void PlanOnCourier(object? captured)
         {
+            while (_routesToKeep.TryDequeue(out var mark))
+            {
+                _receivedRoutes.KeepFor(mark);
+            }
             if (captured == null && _listeningAtLook != null && _hearing != null && !_timelineReset)
             {
                 // No look this tick, but word has arrived since the last one.
@@ -1329,10 +1337,15 @@ namespace Sitrep.Host.Comms
                 _nextLossMemo.Clear();
                 _unsettled.Clear();
                 _pathShapes.Clear();
-                if (knownBefore == null)
+                if (_craftHost.TimelineResetChangedSave)
                 {
                     _receivedRoutes.Clear();
                 }
+                if (knownBefore == null)
+                {
+                    _receivedRoutes.GoBackTo(carried?.Mark);
+                }
+                _receivedRoutes.ForgetSavesUnlessAmongThem(carried?.Mark);
                 _arriving.Clear();
                 _radioSaid.Clear();
                 _radioCraft = null;
@@ -1918,7 +1931,14 @@ namespace Sitrep.Host.Comms
             }
             // Until a look can say which craft the loaded game has, the edges it carried are not yet handed to Edges.
             var carried = System.Threading.Volatile.Read(ref _abandoned)?.Heard?.Edges;
-            return System.Threading.Volatile.Read(ref _heardNow)?.WithEdges(carried ?? Edges.Snapshot());
+            var heard = System.Threading.Volatile.Read(ref _heardNow)?.WithEdges(carried ?? Edges.Snapshot());
+            if (heard == null)
+            {
+                return null;
+            }
+            var mark = Guid.NewGuid().ToString("N");
+            _routesToKeep.Enqueue(mark);
+            return heard.Marked(mark);
         }
 
         /// <summary>Main thread: each craft's <c>trackingStation.catalog</c> entry as the game shows it now, by node id, or null when the game lists no craft at all.</summary>

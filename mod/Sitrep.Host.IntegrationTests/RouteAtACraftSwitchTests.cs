@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Sitrep.Contract;
+using Sitrep.Core.StoreAndForward;
 using Sitrep.Host.Comms;
 using Xunit;
 
@@ -125,6 +126,87 @@ namespace Sitrep.Host.IntegrationTests
             AssertKnownFrom(sent, Taken, SwitchUt);
             Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.PathTopic && frame.Payload.Contains("\"hops\":[]"));
             Assert.DoesNotContain(sent, frame => frame.Topic == ContactPlanSource.DelayTopic && frame.Payload.Contains("\"oneWaySeconds\":null"));
+        }
+
+        /// <summary>
+        /// A quickload of the same craft: its readings from before the save carry on
+        /// arriving, so each centre still has the route they came over as it was at
+        /// the save, and the route the craft took after the save is not known.
+        /// </summary>
+        [Fact]
+        public async Task AQuickloadKeepsTheRouteAndDelayEachCentreHadAtTheSave()
+        {
+            const double saveUt = SwitchUt - 50.0;
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 700.0, saveUt);
+            var load = Quicksave(world, saveUt);
+            world.Game.CraftSeconds[Left] = From(Delay / 2.0);
+            Fly(world, saveUt + 1.0, SwitchUt);
+            world.Game.CraftSeconds[Left] = From(Delay);
+            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+
+            load();
+            Fly(world, saveUt + 1.0, saveUt + Delay + 10.0);
+
+            var sent = await SentSinceAsync(client, 0.0);
+            AssertKnownFrom(sent, Left, saveUt + 1.0);
+            Assert.All(
+                sent.Where(frame => frame.Topic == ContactPlanSource.DelayTopic),
+                frame => Assert.Equal(Delay, JsonDocument.Parse(frame.Payload).RootElement.GetProperty("oneWaySeconds").GetDouble(), 6));
+        }
+
+        /// <summary>Every craft's route is kept through a quickload, so a switch right after it shows the craft taken up at once.</summary>
+        [Fact]
+        public async Task ASwitchAfterAQuickloadSendsTheRouteOfTheCraftTakenUpAtOnce()
+        {
+            const double saveUt = SwitchUt - 50.0;
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 700.0, saveUt);
+            var load = Quicksave(world, saveUt);
+            Fly(world, saveUt + 1.0, SwitchUt);
+            load();
+            Fly(world, saveUt + 1.0, saveUt + 5.0);
+            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+
+            world.Game.ActiveNow = Taken;
+            Fly(world, saveUt + 6.0, saveUt + 9.0);
+
+            AssertKnownFrom(await SentSinceAsync(client, saveUt + 6.0), Taken, saveUt + 6.0);
+        }
+
+        /// <summary>A save this run did not write has none of its past here, so no centre has a route until the first reading made after the load lands.</summary>
+        [Fact]
+        public async Task ALoadOfAnEarlierSaveOfAnotherRunKeepsNoRoute()
+        {
+            const double saveUt = SwitchUt - 50.0;
+            await using var world = await ReckonedVantageWorld.StartAsync(Game());
+            var (client, _) = await world.SitDownAtAsync(Ground, ContactPlanSource.DelayTopic);
+            await using var screen = client;
+            Fly(world, 700.0, SwitchUt);
+            await DrainAllStreamDataAsync(client, TestBudgets.Quiet);
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), null, saveUt, token: "another run");
+            Fly(world, saveUt + 1.0, saveUt + 5.0);
+
+            Assert.DoesNotContain(await SentSinceAsync(client, 0.0), frame => frame.Payload.Contains(Left) && !frame.Payload.Contains("\"oneWaySeconds\":null"));
+        }
+
+        /// <summary>Saves the game at <paramref name="ut"/>, and returns what loads that save.</summary>
+        private static Action Quicksave(ReckonedVantageWorld world, double ut)
+        {
+            var delivery = world.Engine.DeliverySnapshotNow();
+            var heard = HeardSnapshotCodec.Encode(world.Engine.HeardSnapshotNow()!);
+            world.Engine.NoteSaved(delivery, null, ut, token: "quicksave");
+            return () =>
+            {
+                world.Engine.SetGameState(GamePhase.Loading, "FLIGHT");
+                world.Engine.NoteGameLoaded(delivery, HeardSnapshotCodec.Decode(heard), ut, token: "quicksave");
+                world.Engine.SetGameState(GamePhase.Ready, "FLIGHT");
+            };
         }
 
         /// <summary>The first look after a scene load can find the game with no vessel list to read yet. The route each centre has of the craft taken up is known all the same.</summary>

@@ -186,11 +186,120 @@ namespace Sitrep.Host.Comms
         /// </summary>
         public bool LostWithItsRadio(string centre) => Lost(centre) && OfActive(centre) is { LatestRadioRead: false };
 
-        /// <summary>Forgets every route, for a timeline the routes were not taken on.</summary>
+        private sealed class Kept
+        {
+            public Kept(string save, Dictionary<(string Centre, string Craft), Heard> heard)
+            {
+                Save = save;
+                Heard = heard;
+            }
+
+            public string Save { get; }
+
+            public Dictionary<(string Centre, string Craft), Heard> Heard { get; }
+        }
+
+        /// <summary>The routes as they stood at each save of the timeline being played, oldest first.</summary>
+        private readonly List<Kept> _kept = new List<Kept>();
+
+        /// <summary>Keeps every route as it stands now, for <see cref="GoBackTo"/> to put back when the save named <paramref name="save"/> is loaded.</summary>
+        public void KeepFor(string save)
+        {
+            if (_kept.Exists(kept => kept.Save == save))
+            {
+                return;
+            }
+            var heard = new Dictionary<(string Centre, string Craft), Heard>();
+            foreach (var entry in _heard)
+            {
+                heard[entry.Key] = CopyOf(entry.Value, WhereTheRouteChanges(entry.Value.Taken));
+            }
+            _kept.Add(new Kept(save, heard));
+        }
+
+        /// <summary>
+        /// Puts back the routes as they stood at the save named
+        /// <paramref name="save"/>, those still crossing included, and forgets
+        /// every save made after it. A save nothing was kept for has none of its
+        /// past here, so every route is forgotten.
+        /// </summary>
+        public void GoBackTo(string? save)
+        {
+            var at = _kept.FindIndex(kept => kept.Save == save);
+            if (at < 0)
+            {
+                Clear();
+                return;
+            }
+            _heard.Clear();
+            _active.Clear();
+            foreach (var entry in _kept[at].Heard)
+            {
+                _heard[entry.Key] = CopyOf(entry.Value, entry.Value.Taken);
+            }
+            _kept.RemoveRange(at + 1, _kept.Count - at - 1);
+        }
+
+        /// <summary>Forgets what was kept for every save when <paramref name="save"/>, the one now loaded, is not among them: the timeline they were made on has been left.</summary>
+        public void ForgetSavesUnlessAmongThem(string? save)
+        {
+            if (!_kept.Exists(kept => kept.Save == save))
+            {
+                _kept.Clear();
+            }
+        }
+
+        private static Heard CopyOf(Heard held, List<Taken> taken)
+        {
+            var copy = new Heard
+            {
+                Latest = held.Latest,
+                LatestPlaced = held.LatestPlaced,
+                LatestRadioRead = held.LatestRadioRead,
+                LatestSeconds = held.LatestSeconds,
+                Any = held.Any,
+                Routed = held.Routed,
+            };
+            copy.Taken.AddRange(taken);
+            return copy;
+        }
+
+        /// <summary>The notes that start a different route, and the newest: a look is noted every half second, too many to keep whole for each save.</summary>
+        private static List<Taken> WhereTheRouteChanges(List<Taken> taken)
+        {
+            var changes = new List<Taken>();
+            for (var i = 0; i < taken.Count; i++)
+            {
+                if (i == 0 || i == taken.Count - 1 || !SameRoute(taken[i - 1], taken[i]))
+                {
+                    changes.Add(taken[i]);
+                }
+            }
+            return changes;
+        }
+
+        private static bool SameRoute(Taken a, Taken b)
+        {
+            if (a.RadioRead != b.RadioRead || a.Route?.Count != b.Route?.Count)
+            {
+                return false;
+            }
+            for (var i = 0; i < (a.Route?.Count ?? 0); i++)
+            {
+                if (a.Route![i].From != b.Route![i].From || a.Route[i].To != b.Route[i].To)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>Forgets every route, and every one kept for a save, for a timeline the routes were not taken on.</summary>
         public void Clear()
         {
             _heard.Clear();
             _active.Clear();
+            _kept.Clear();
         }
 
         /// <summary>

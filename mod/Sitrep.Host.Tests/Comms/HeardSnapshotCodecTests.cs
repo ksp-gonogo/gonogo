@@ -486,6 +486,15 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void TheMarkOfASaveComesBackAndASaveWithNoneCarriesNone()
+        {
+            var bare = new HeardSnapshot(new HeardAtCentre[0]);
+
+            Assert.Equal("m1", HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(bare.Marked("m1")))!.Mark);
+            Assert.Null(HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(bare))!.Mark);
+        }
+
+        [Fact]
         public void ASaveThisBuildCannotReadCarriesNothing()
         {
             Assert.Null(HeardSnapshotCodec.Decode(null));

@@ -150,6 +150,50 @@ namespace Sitrep.Host.Tests.Comms
             Assert.Null(routes.Note(Ksc, "vessel:other", DeletedAt + 290.0, Chain, 1.0));
         }
 
+        /// <summary>Loading a save puts back what the centre had learned by it, and a reroute still crossing then lands when it would have.</summary>
+        [Fact]
+        public void ASaveIsGoneBackToWithTheNewsStillCrossingThen()
+        {
+            var routes = new ReceivedRoutes();
+            for (var ut = DeletedAt - 300.0; ut < DeletedAt; ut += 10.0)
+            {
+                routes.Note(Ksc, Probe, ut, Chain, 1.0);
+            }
+            routes.Note(Ksc, Probe, DeletedAt, Rerouted, 1.0);
+            routes.Note(Ksc, Probe, DeletedAt + 50.0, Rerouted, 1.0);
+            routes.KeepFor("save");
+            routes.Note(Ksc, Probe, DeletedAt + 340.0, null, 1.0);
+            routes.Note(Ksc, Probe, DeletedAt + 700.0, null, 1.0);
+            routes.KeepFor("later save");
+
+            foreach (var _ in new[] { "first load", "second load" })
+            {
+                routes.GoBackTo("save");
+
+                Assert.Equal("r7", First(routes.Note(Ksc, Probe, DeletedAt + 51.0, Rerouted, 1.0)));
+                Assert.Equal("r7", First(routes.Note(Ksc, Probe, DeletedAt + 285.0, Rerouted, 1.0)));
+                Assert.Equal("r6", First(routes.Note(Ksc, Probe, DeletedAt + 288.0, Rerouted, 1.0)));
+            }
+
+            routes.GoBackTo("later save");
+            Assert.Null(routes.OpenSeconds(Ksc, Probe));
+        }
+
+        [Fact]
+        public void ASaveNothingWasKeptForLeavesNoRouteAndNoOtherSave()
+        {
+            var routes = new ReceivedRoutes();
+            routes.Note(Ksc, Probe, DeletedAt, Chain, 1.0);
+            routes.Note(Ksc, Probe, DeletedAt + 290.0, Chain, 1.0);
+            routes.KeepFor("save");
+
+            routes.GoBackTo("another run's");
+            Assert.Null(routes.OpenSeconds(Ksc, Probe));
+
+            routes.GoBackTo("save");
+            Assert.Null(routes.OpenSeconds(Ksc, Probe));
+        }
+
         private static PlacedRoute Placed(IReadOnlyList<CommsHop> hops) =>
             new PlacedRoute(hops, hops.Select(_ => new HopEnds(null, null)).ToList(), DeletedAt);
 

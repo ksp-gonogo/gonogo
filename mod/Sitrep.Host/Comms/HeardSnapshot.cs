@@ -147,8 +147,10 @@ namespace Sitrep.Host.Comms
         public HeardSnapshot(
             IReadOnlyList<HeardAtCentre> centres,
             IReadOnlyDictionary<string, uint>? persistentIds = null,
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? edges = null)
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? edges = null,
+            string? mark = null)
         {
+            Mark = mark;
             Edges = edges ?? NoEdges;
             Centres = centres;
             PersistentIds = persistentIds ?? new Dictionary<string, uint>();
@@ -169,7 +171,16 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The same snapshot with these edges.</summary>
         public HeardSnapshot WithEdges(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> edges) =>
-            new HeardSnapshot(Centres, PersistentIds, edges);
+            new HeardSnapshot(Centres, PersistentIds, edges, Mark);
+
+        /// <summary>
+        /// Names the save this went into, so that what was kept in memory for that
+        /// save is found when it is loaded, or null when nothing was kept.
+        /// </summary>
+        public string? Mark { get; }
+
+        /// <summary>The same snapshot with this <see cref="Mark"/>.</summary>
+        public HeardSnapshot Marked(string mark) => new HeardSnapshot(Centres, PersistentIds, Edges, mark);
     }
 
     /// <summary>
@@ -308,6 +319,10 @@ namespace Sitrep.Host.Comms
                     edges[centre.Key] = byCraft;
                 }
                 root["edges"] = edges;
+            }
+            if (snapshot.Mark != null)
+            {
+                root["mark"] = snapshot.Mark;
             }
             var sb = new StringBuilder();
             JsonWriter.AppendValue(sb, root);
@@ -472,7 +487,7 @@ namespace Sitrep.Host.Comms
                         edges[centre.Key] = byCraft;
                     }
                 }
-                return new HeardSnapshot(centres, persistentIds, edges);
+                return new HeardSnapshot(centres, persistentIds, edges, Get(root, "mark") as string);
             }
             catch (Exception)
             {
