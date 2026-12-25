@@ -64,6 +64,9 @@
     <!-- EngineThrottleResponses.cs reports a fault through GonogoLog.cs too, so it and its tests are gated the same way. -->
     <Compile Include="..\Gonogo.KSP\EngineThrottleResponses.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Remove="EngineThrottleResponsesTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
+    <!-- FlightModelSettings.cs reads the settings off the game's own module types. -->
+    <Compile Include="..\Gonogo.KSP\FlightModelSettings.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
+    <Compile Remove="FlightModelSettingsTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
     <Compile Include="..\Gonogo.KSP\TickMean.cs" />
 
     <!-- AtmosphereHeating.cs does the sun and latitude geometry of the air temperature offset and carries no KSP or Unity type. -->
