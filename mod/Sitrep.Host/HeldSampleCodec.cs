@@ -19,7 +19,8 @@ namespace Sitrep.Host
     ///
     /// <para>The pack is lossless for the node types the flattener produces:
     /// <c>null</c>, <c>bool</c>, <c>int</c>, <c>long</c>, <c>double</c>,
-    /// <c>string</c>, <c>double[]</c>, <c>List&lt;object?&gt;</c> and
+    /// <c>string</c>, <c>double[]</c>, <c>List&lt;double&gt;</c>,
+    /// <c>List&lt;object?&gt;</c> and
     /// <c>Dictionary&lt;string, object?&gt;</c>. Each keeps its exact type and
     /// each dictionary its entry order, so the wire writer, which chooses its
     /// output by type, writes the unpacked sample exactly as it would have
@@ -40,6 +41,7 @@ namespace Sitrep.Host
         private const byte TagDictionary = 7;
         private const byte TagList = 8;
         private const byte TagDoubleArray = 9;
+        private const byte TagDoubleList = 10;
 
         /// <summary>Below this many packed bytes deflate costs more than it saves.</summary>
         private const int DeflateFrom = 256;
@@ -55,7 +57,7 @@ namespace Sitrep.Host
         /// </summary>
         public bool TryPack(object? value, out byte[]? packed) => TryPack(value, out packed, out _);
 
-        /// <param name="unpackedLength">The bytes of the pack before deflate: the size the sample travels at when released, near its wire size.</param>
+        /// <param name="unpackedLength">The bytes of the pack before deflate: what its size on the wire is reckoned from.</param>
         public bool TryPack(object? value, out byte[]? packed, out int unpackedLength)
         {
             _scratch.SetLength(0);
@@ -88,9 +90,13 @@ namespace Sitrep.Host
             return true;
         }
 
+        /// <summary>How many samples <see cref="Unpack"/> has unpacked.</summary>
+        internal int Unpacked { get; private set; }
+
         /// <summary>The sample <see cref="TryPack"/> packed.</summary>
         public object? Unpack(byte[] packed)
         {
+            Unpacked++;
             if (packed[0] == Raw)
             {
                 using (var plain = new MemoryStream(packed, 1, packed.Length - 1, false))
@@ -142,6 +148,14 @@ namespace Sitrep.Host
                 case double[] numbers:
                     writer.Write(TagDoubleArray);
                     writer.Write(numbers.Length);
+                    foreach (var number in numbers)
+                    {
+                        writer.Write(number);
+                    }
+                    return true;
+                case List<double> numbers when value.GetType() == typeof(List<double>):
+                    writer.Write(TagDoubleList);
+                    writer.Write(numbers.Count);
                     foreach (var number in numbers)
                     {
                         writer.Write(number);
@@ -200,6 +214,14 @@ namespace Sitrep.Host
                         numbers[i] = reader.ReadDouble();
                     }
                     return numbers;
+                case TagDoubleList:
+                    var length = reader.ReadInt32();
+                    var list = new List<double>(length);
+                    for (var i = 0; i < length; i++)
+                    {
+                        list.Add(reader.ReadDouble());
+                    }
+                    return list;
                 case TagList:
                     var count = reader.ReadInt32();
                     var items = new List<object?>(count);

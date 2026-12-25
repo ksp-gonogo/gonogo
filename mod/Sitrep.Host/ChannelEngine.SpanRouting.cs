@@ -43,6 +43,15 @@ namespace Sitrep.Host
         // however many centres it is going to.
         private long _payloadBytes;
 
+        // Samples unpacked for one centre that another still waits for, oldest first. Centres
+        // are released to in step, so a few are enough; a centre further behind unpacks its own.
+        private readonly List<(byte[] Packed, object? Value)> _unpacked = new List<(byte[], object?)>();
+
+        private const int MostKeptUnpacked = 4;
+
+        // A smaller sample unpacks in microseconds, and would push out one that does not.
+        private const long KeepUnpackedFrom = 8 * 1024;
+
         // The newest instant of each (centre, topic) a span delivered to that centre, the left edge of a hole the next lump states.
         private readonly Dictionary<(string Centre, string Topic), double> _lastDeliveredUt =
             new Dictionary<(string Centre, string Topic), double>();
@@ -222,6 +231,7 @@ namespace Sitrep.Host
         {
             if (_inbound.Count == 0)
             {
+                _unpacked.Clear();
                 return;
             }
             RefillReleaseCredit();
@@ -265,6 +275,10 @@ namespace Sitrep.Host
                     _inbound.Remove(kv.Key);
                 }
             }
+            if (_inbound.Count == 0)
+            {
+                _unpacked.Clear();
+            }
         }
 
         /// <summary>
@@ -279,6 +293,7 @@ namespace Sitrep.Host
         {
             var lumps = new Dictionary<TKey, List<ArchiveSample>>();
             var epoch = _courier.CurrentEpoch;
+            var unpacked = _unpacked.ToDictionary(kept => kept.Packed, kept => kept.Value);
             while (_releaseBytesCredit > 0 && _releaseSamplesCredit > 0)
             {
                 var next = -1;
@@ -319,11 +334,41 @@ namespace Sitrep.Host
                     _releaseBytesCredit -= sample.ReleaseCost;
                     _releaseSamplesCredit -= 1;
                     onTaken(sample);
-                    lump.Add(new ArchiveSample(sample.Packed != null ? _heldSampleCodec.Unpack(sample.Packed) : sample.Value, sample.Ut, epoch));
+                    lump.Add(new ArchiveSample(ValueOf(sample, unpacked), sample.Ut, epoch));
                 }
                 while (run.Count > 0 && run.HeadUt <= runnerUpUt && _releaseBytesCredit > 0 && _releaseSamplesCredit > 0);
             }
             return lumps;
+        }
+
+        /// <summary>
+        /// The reading a held sample stands for, called once its own carrier has let go
+        /// of it. Every centre released to in one go gets the same tree, and so does a
+        /// centre that takes a large one in the next few releases, so no reader may
+        /// write into a released tree.
+        /// </summary>
+        /// <param name="unpacked">What this release has unpacked so far, which lives no longer than the release.</param>
+        private object? ValueOf(RecordedSample sample, Dictionary<byte[], object?> unpacked)
+        {
+            if (sample.Packed == null)
+            {
+                return sample.Value;
+            }
+            if (!unpacked.TryGetValue(sample.Packed, out var value))
+            {
+                value = _heldSampleCodec.Unpack(sample.Packed);
+                unpacked[sample.Packed] = value;
+            }
+            _unpacked.RemoveAll(kept => ReferenceEquals(kept.Packed, sample.Packed));
+            if (sample.Payload != null && sample.Payload.Carriers > 0 && sample.ReleaseCost >= KeepUnpackedFrom)
+            {
+                if (_unpacked.Count == MostKeptUnpacked)
+                {
+                    _unpacked.RemoveAt(0);
+                }
+                _unpacked.Add((sample.Packed, value));
+            }
+            return value;
         }
 
         /// <summary>A carrier of <paramref name="payload"/> has let go of it; the last to do so frees what it held.</summary>
@@ -378,6 +423,7 @@ namespace Sitrep.Host
         private void ResetSpanState()
         {
             _inbound.Clear();
+            _unpacked.Clear();
             _holeAhead.Clear();
             _lastDeliveredUt.Clear();
             _payloadBytes = 0;

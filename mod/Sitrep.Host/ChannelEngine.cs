@@ -1300,6 +1300,10 @@ namespace Sitrep.Host
         // vessel.parts, comms.contacts and a flat scalar topic (5.0, 3.5 and 4.0).
         private const int HeldTreeToWireRatio = 4;
 
+        // What a packed sample's JSON weighs against its pack before deflate, in
+        // quarters: numbers are longer as text. Measured on vessel.parts (1.2).
+        private const int WireQuartersPerPackedByte = 5;
+
         // Craft whose recording is still being released, and the release's
         // allowance: bytes and samples earned since it last spent any, never more
         // than one burst. See ReleaseBytesPerSecond.
@@ -11817,7 +11821,7 @@ namespace Sitrep.Host
             RecordedSample sample;
             if (_heldSampleCodec.TryPack(value, out var packed, out var unpackedLength))
             {
-                sample = new RecordedSample(ut, null, packed, packed!.Length + 24 + RecordedSample.SlotBytes, unpackedLength);
+                sample = new RecordedSample(ut, null, packed, packed!.Length + 24 + RecordedSample.SlotBytes, unpackedLength * (long)WireQuartersPerPackedByte / 4);
             }
             else
             {
@@ -12038,10 +12042,20 @@ namespace Sitrep.Host
         /// <summary>Test hook: those spans.</summary>
         internal IEnumerable<Sitrep.Core.StoreAndForward.SpanMessage> HeldSpansForTests => _delivery.Spans().Select(held => held.Span);
 
+        /// <summary>Test hook: the payloads that have reached <paramref name="centre"/>, or any centre when it is null, and wait to be released.</summary>
+        internal IEnumerable<Sitrep.Core.StoreAndForward.SpanPayload> ArrivedForTests(string? centre = null) =>
+            _inbound.Where(run => centre == null || run.Key.Centre == centre).SelectMany(run => run.Value.Samples).Select(sample => sample.Payload!);
+
+        /// <summary>Test hook: how many held samples have been unpacked to be released.</summary>
+        internal int UnpackedForTests => _heldSampleCodec.Unpacked;
+
+        /// <summary>Test hook: how many unpacked samples are kept for a centre that still waits for them.</summary>
+        internal int KeptUnpackedForTests => _unpacked.Count;
+
         /// <summary>Test hook: what <see cref="RecordedBytes"/> should say, added up from the samples themselves.</summary>
         internal long ReallyHeldBytesForTests =>
             _recordings.Values.Concat(_untimed.Values).Sum(run => run.Bytes)
-            + HeldSpansForTests.SelectMany(span => span.Samples).Select(sample => sample.Payload).Distinct().Sum(payload => payload.Bytes);
+            + HeldSpansForTests.SelectMany(span => span.Samples).Select(sample => sample.Payload).Concat(ArrivedForTests()).Distinct().Sum(payload => payload.Bytes);
 
         /// <summary>Test hook: the budget the recorder is enforcing now.</summary>
         internal long RecorderBudgetBytesNow => _recorderBudgetBytes;
@@ -15447,6 +15461,8 @@ namespace Sitrep.Host
             public long Bytes { get; private set; }
 
             public double HeadUt => _items[_head].Ut;
+
+            public IEnumerable<RecordedSample> Samples => _items.Skip(_head);
 
             public void Add(RecordedSample sample)
             {

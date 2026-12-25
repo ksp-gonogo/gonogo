@@ -34,6 +34,7 @@
        one of them quietly goes back to passing on an absent file. -->
   <ItemGroup>
     <Compile Include="..\Sitrep.Host.Tests\RecordingFact.cs" />
+    <Compile Include="..\Sitrep.Host.Tests\RecordedCraftParts.cs" />
   </ItemGroup>
 
   <!-- The plain search the next-loss figure is defined by, one copy shared with

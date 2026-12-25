@@ -82,6 +82,80 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void ACraftWithPosedMeshesPacksAndComesBackTheSameTreeTypeForType()
+        {
+            var tree = new RecordedCraftParts().At(1);
+
+            var codec = new HeldSampleCodec();
+            Assert.True(codec.TryPack(tree, out var packed));
+            Assert.True(packed!.Length * 10 < HeldSampleSize.Of(tree), "packed " + packed.Length + " of " + HeldSampleSize.Of(tree));
+
+            var back = codec.Unpack(packed);
+            Assert.True(PosesIn(tree) > 0, "the recorded craft poses no mesh");
+            AssertSame(tree, back, "parts");
+            Assert.Equal(Wire(tree), Wire(back));
+        }
+
+        [Fact]
+        public void AListOfNumbersComesBackAsOneWithEveryBitOfEachNumber()
+        {
+            var tree = new Dictionary<string, object?>
+            {
+                ["numbers"] = new List<double> { 0.1 + 0.2, -0.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity, double.Epsilon, double.MaxValue },
+                ["none"] = new List<double>(),
+                ["array"] = new double[] { 1.5 },
+                ["mixed"] = new List<object?> { new List<double> { 1.0 }, 2.0, 3, null, "four", new double[0], new List<object?>() },
+                ["nothing"] = null,
+            };
+
+            var back = RoundTrip(tree);
+
+            AssertSame(tree, back, "tree");
+            Assert.Equal(Wire(tree), Wire(back));
+        }
+
+        private static int PosesIn(object? node) => node switch
+        {
+            Dictionary<string, object?> entries => entries.Values.Sum(PosesIn),
+            List<object?> items => items.Sum(PosesIn),
+            List<double> numbers => numbers.Count == 12 ? 1 : 0,
+            _ => 0,
+        };
+
+        private static void AssertSame(object? expected, object? actual, string at)
+        {
+            Assert.True(expected?.GetType() == actual?.GetType(), at + " was " + expected?.GetType() + " and came back " + actual?.GetType());
+            switch (expected)
+            {
+                case Dictionary<string, object?> entries:
+                    var others = (Dictionary<string, object?>)actual!;
+                    Assert.Equal(entries.Keys, others.Keys);
+                    foreach (var entry in entries)
+                    {
+                        AssertSame(entry.Value, others[entry.Key], at + "." + entry.Key);
+                    }
+                    break;
+                case List<object?> items:
+                    var otherItems = (List<object?>)actual!;
+                    Assert.Equal(items.Count, otherItems.Count);
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        AssertSame(items[i], otherItems[i], at + "[" + i + "]");
+                    }
+                    break;
+                case IEnumerable<double> numbers:
+                    Assert.Equal(numbers.Select(BitConverter.DoubleToInt64Bits), ((IEnumerable<double>)actual!).Select(BitConverter.DoubleToInt64Bits));
+                    break;
+                case double number:
+                    Assert.Equal(BitConverter.DoubleToInt64Bits(number), BitConverter.DoubleToInt64Bits((double)actual!));
+                    break;
+                default:
+                    Assert.Equal(expected, actual);
+                    break;
+            }
+        }
+
+        [Fact]
         public void ATreeHoldingAnythingElseIsNotPacked()
         {
             var codec = new HeldSampleCodec();
