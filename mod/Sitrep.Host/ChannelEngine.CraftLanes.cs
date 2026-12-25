@@ -641,13 +641,15 @@ namespace Sitrep.Host
         /// disagree about one craft. Its link follows the active craft's own, and
         /// its delay the delay measured for it while the link is up. Neither is
         /// written while no delay to the craft is known, as after a switch, when
-        /// both still describe the craft left behind, or while no craft is loaded.
+        /// both still describe the craft left behind, on a tick that names no
+        /// craft, as while a save loads, or on the first tick to name one again.
         /// </summary>
         private void TimeActiveLaneByActiveDelay()
         {
             if (_followsActiveCraft.Count == 0
                 || _lastActiveVesselId == null
                 || ActivePathUnknown
+                || _laneCraftThisTick == null
                 || (_activeCraftKnown && !_activeCraftLoaded))
             {
                 return;

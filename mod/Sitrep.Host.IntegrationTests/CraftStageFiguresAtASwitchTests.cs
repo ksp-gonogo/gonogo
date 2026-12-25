@@ -274,7 +274,9 @@ namespace Sitrep.Host.IntegrationTests
                 TickAndWaitForOutboxes(engine, 1102.5, Craft(1102.5, VesselB, null, active: true), Timeout);
             });
 
-            Assert.DoesNotContain(frames, f => f.ValidAt < 1102.0);
+            /* The run's own save still holds what was read before it, so a reading already on its way arrives, but no figures are stated for then. */
+            Assert.DoesNotContain(frames, f => f.ValidAt < 1102.0 && (loaded == "another-save" || f.DeltaV != null));
+            Assert.All(frames, f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01, f.ValidAt + " at " + f.DeliveredAt));
             Assert.Contains(frames, f => f.ValidAt >= FiguresUt);
         }
 
