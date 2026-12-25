@@ -1027,6 +1027,52 @@ namespace Sitrep.Core
         }
 
         /// <summary>
+        /// Record a reading that is stated some time after the instant it is of, on
+        /// a <see cref="Delivery.LossyLatest"/> topic.
+        ///
+        /// <para>A vantage the reading is still crossing to gets it when it is due,
+        /// as from <see cref="Record"/>. A vantage it was due at already gets it now:
+        /// that is the arrival it is stamped with, and it is
+        /// <see cref="Staleness.Recorded"/> when a later reading is there before it,
+        /// so a client never takes the instant it was due for the game's present.</para>
+        /// </summary>
+        public void RecordStatedLater(string node, string topic, object? value, double validAtUt, DelayStamp sentUnder)
+        {
+            var sampleId = ArchiveFor(node).Record(topic, value, validAtUt, _epoch, sentUnder);
+            if (!_subscribers.TryGetValue(node, out var byTopic) || !byTopic.TryGetValue(topic, out var subs))
+            {
+                return;
+            }
+            var sample = new ArchiveSample(value, validAtUt, _epoch, sentUnder, sampleId);
+            var now = _clock.Now();
+            foreach (var subscriber in new List<Subscriber>(subs))
+            {
+                var delay = sentUnder.For(subscriber.Vantage);
+                if (double.IsPositiveInfinity(delay))
+                {
+                    continue;
+                }
+                var dueUt = validAtUt + delay;
+                var overdue = dueUt < now;
+                NoteOwedScene(node, topic, validAtUt);
+                ScheduleDelivery(overdue ? now : dueUt, fireAt =>
+                {
+                    ClearOwedScene(node, topic, validAtUt);
+                    if (!subs.Contains(subscriber))
+                    {
+                        return;
+                    }
+                    if ((overdue || sentUnder.IncludesWait) && SupersededOnArrival(node, topic, validAtUt, subscriber.Vantage, fireAt))
+                    {
+                        DeliverSample(node, topic, subscriber, sample, fireAt, Staleness.Recorded);
+                        return;
+                    }
+                    Deliver(node, topic, subscriber, fireAt, delay, sampleInstant: validAtUt);
+                }, node, topic);
+            }
+        }
+
+        /// <summary>
         /// Record a sample addressed to <paramref name="audience"/> alone, timed
         /// from <paramref name="fromNode"/> rather than from the node it is
         /// subscribed under.

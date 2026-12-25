@@ -26,7 +26,7 @@ namespace Sitrep.Host.IntegrationTests
         private const double OfA = 5000.0;
         private const double OfB = 1500.0;
 
-        private sealed record Frame(double? DeltaV, double ValidAt, double DeliveredAt);
+        private sealed record Frame(double? DeltaV, double ValidAt, double DeliveredAt, Staleness Staleness);
 
         private static KspSnapshot Craft(double ut, string vessel, double? deltaV, bool active) => new KspSnapshot
         {
@@ -84,7 +84,7 @@ namespace Sitrep.Host.IntegrationTests
         private static async Task<List<Frame>> Frames(TestClient client, string topic) =>
             (await DrainAllStreamDataAsync(client, TestBudgets.Quiet))
             .Where(frame => frame.Topic == topic)
-            .Select(frame => new Frame(DeltaVOf(JsonDocument.Parse(JsonSerializer.Serialize(frame.Payload)).RootElement), frame.Meta.ValidAt, frame.Meta.DeliveredAt))
+            .Select(frame => new Frame(DeltaVOf(JsonDocument.Parse(JsonSerializer.Serialize(frame.Payload)).RootElement), frame.Meta.ValidAt, frame.Meta.DeliveredAt, frame.Meta.Staleness))
             .ToList();
 
         private static double? DeltaVOf(JsonElement payload) => payload.ValueKind switch
@@ -194,6 +194,25 @@ namespace Sitrep.Host.IntegrationTests
 
             Assert.Contains(frames, f => f.DeltaV == OfB && f.ValidAt == 1000.0);
             Assert.All(frames, f => Assert.True(f.DeliveredAt - f.ValidAt >= Delay - 0.01));
+        }
+
+        [Fact]
+        public async Task FiguresProvedAfterTheyWereDueSayTheyArrivedWhenTheyWereProved()
+        {
+            var frames = await SwitchToNeverFlownB(new[] { 1000.0 }, until: FiguresUt + 1.0);
+
+            var late = Assert.Single(frames, f => f.ValidAt == 1000.0);
+            Assert.True(late.DeliveredAt >= FiguresUt - 1.0, "said to have arrived at " + late.DeliveredAt);
+        }
+
+        [Fact]
+        public async Task TheNewestProvedFiguresToHaveArrivedAreCurrentAndTheOlderOnesHistory()
+        {
+            var frames = await SwitchToNeverFlownB(new[] { 1000.0 }.Concat(EveryReading()), until: FiguresUt + 1.0);
+
+            Assert.Equal(Staleness.Fresh, frames.Last().Staleness);
+            Assert.Equal(frames.Max(f => f.ValidAt), frames.Last().ValidAt);
+            Assert.All(frames.Where(f => f.Staleness == Staleness.Fresh), f => Assert.Equal(frames.Last().ValidAt, f.ValidAt));
         }
 
         [Fact]

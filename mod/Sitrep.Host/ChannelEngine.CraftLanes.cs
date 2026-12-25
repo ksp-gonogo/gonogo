@@ -205,7 +205,7 @@ namespace Sitrep.Host
             _lanesWritten.Add(lane);
             CraftLaneBudget.Record(1, _clock.Now());
             /* Past the emitter and RecordThrough, which both keep the newest reading: this one is older than theirs. */
-            _courier.Record(NodeFor(lane), lane, value, then.Ut, DeliveryFor(lane), sentUnder: stamp);
+            _courier.RecordStatedLater(NodeFor(lane), lane, value, then.Ut, stamp);
         }
 
         /*
