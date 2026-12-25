@@ -488,6 +488,26 @@ export function runProcessorCompute(
   };
 }
 
+/**
+ * `next`, carrying the value object `previous` carried when the two are equal.
+ *
+ * An answer dated by its inputs is a new answer each time an input arrives, even
+ * one saying what the last said. A consumer memoises on the value inside, so the
+ * value stays the same object until what it says changes.
+ */
+function withStillValue(previous: unknown, next: unknown): unknown {
+  if (!isDatedAnswer(previous) || !isDatedAnswer(next)) return next;
+  if (Object.is(previous.value, next.value)) return next;
+  return compareResults(previous.value, next.value) === "equal"
+    ? { ...next, value: previous.value }
+    : next;
+}
+
+/** Whether an answer is one `datedFrom` wrote, with the computed value inside. */
+function isDatedAnswer(answer: unknown): answer is { value: unknown } {
+  return isCurrency(answer) && "value" in answer;
+}
+
 interface ProcessorRuntimeEntry {
   refCount: number;
   lastFrameGeneration: number | undefined;
@@ -705,6 +725,7 @@ export class ProcessorRuntime {
     // value to `useSyncExternalStore`, which re-reads `getSnapshot` outside any
     // notification and compares with `Object.is`, so a silenced listener over a
     // fresh identity is still an infinite render loop.
+    if (def.deps.some(isReadingDep)) next = withStillValue(entry.value, next);
     const comparison = compareResults(entry.value, next);
     // Reported BEFORE the fan-out, and separately from it. This is the arm where
     // the guard is doing nothing, so it has to be visible as itself rather than

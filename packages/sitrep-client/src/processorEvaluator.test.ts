@@ -857,6 +857,44 @@ describe("a reading-shaped dep", () => {
     deactivate();
   });
 
+  it("keeps an unchanged value's identity when the same payload arrives again with a later date", () => {
+    const wall = fakeWall();
+    const store = delayedStore(wall);
+    runtime = processorRuntimeFor(store);
+
+    const proc = defineProcessor({
+      id: "dated-catalogue",
+      owner: "core",
+      deps: [{ reading: "temperature" }] as never,
+      compute: ([reading]: readonly [{ value: number }]) => ({
+        rows: [reading.value],
+      }),
+    });
+    const deactivate = runtime.activate(proc.id);
+    const read = () => {
+      const reading = runtime.value<Reading<{ rows: number[] }>>(proc.id);
+      if (reading?.state !== "observed") throw new Error("nothing observed");
+      return reading;
+    };
+
+    wall.advanceBy(100);
+    store.ingest("temperature", point(80, 5));
+    store.beginFrame();
+    const first = read();
+    expect(first.atUt?.magnitude).toBe(80);
+
+    store.ingest("temperature", point(85, 5));
+    store.beginFrame();
+    const second = read();
+    expect(second.atUt?.magnitude).toBe(85);
+    expect(second.value).toBe(first.value);
+
+    store.ingest("temperature", point(88, 6));
+    store.beginFrame();
+    expect(read().value).toEqual({ rows: [6] });
+    deactivate();
+  });
+
   it("subscribes the same wire topic a bare id would", () => {
     // Missing this would add the dep OBJECT as a topic and silently starve the
     // subscription, which is the failure `StubTransport`'s subscribed-only

@@ -336,6 +336,33 @@ describe("TransferWindow widget", () => {
     await act(async () => {});
   });
 
+  it("solves nothing again when the same bodies arrive again later", async () => {
+    let solved = 0;
+    const record = vi
+      .spyOn(PORKCHOP_SOLVE_BUDGET, "record")
+      .mockImplementation(() => {
+        solved++;
+      });
+    useWidgetClock();
+    const { fixture, asks } = setup();
+    act(() => fixture.scrubTo(60));
+    await onWidgetClock(() => expect(solved).toBeGreaterThanOrEqual(6));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    const before = { solved, asks: asks.length };
+
+    act(() =>
+      fixture.emit(
+        "trackingStation.bodies",
+        structuredClone({ bodies: [SUN, EARTH, MARS, VENUS] }),
+        { validAt: 30, deliveredAt: 30 },
+      ),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+    expect({ solved, asks: asks.length }).toEqual(before);
+    record.mockRestore();
+  });
+
   it("names the reach figure as two burns and the window figure as an excess speed, v∞", async () => {
     setup();
     await waitFor(() =>
