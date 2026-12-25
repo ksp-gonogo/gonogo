@@ -12035,6 +12035,14 @@ namespace Sitrep.Host
         /// <summary>Test hook: how many spans of recorded telemetry wait at nodes or are on their way.</summary>
         internal int SpansInTheNetwork => _delivery?.Spans().Count ?? 0;
 
+        /// <summary>Test hook: those spans.</summary>
+        internal IEnumerable<Sitrep.Core.StoreAndForward.SpanMessage> HeldSpansForTests => _delivery.Spans().Select(held => held.Span);
+
+        /// <summary>Test hook: what <see cref="RecordedBytes"/> should say, added up from the samples themselves.</summary>
+        internal long ReallyHeldBytesForTests =>
+            _recordings.Values.Concat(_untimed.Values).Sum(run => run.Bytes)
+            + HeldSpansForTests.SelectMany(span => span.Samples).Select(sample => sample.Payload).Distinct().Sum(payload => payload.Bytes);
+
         /// <summary>Test hook: the budget the recorder is enforcing now.</summary>
         internal long RecorderBudgetBytesNow => _recorderBudgetBytes;
 

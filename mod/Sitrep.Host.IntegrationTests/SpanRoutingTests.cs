@@ -261,6 +261,38 @@ namespace Sitrep.Host.IntegrationTests
             Assert.True(world.Engine.RecordedBytes <= 25_000);
         }
 
+        /// <summary>A sample on its way to several centres is held once and dropped once, so what the budget counts stays what is really held.</summary>
+        [Fact]
+        public async Task ARecordingBoundForSeveralCentresIsCountedAsWhatIsReallyHeldAfterDroppingStarts()
+        {
+            var game = new ScriptedContactGame { ActiveSeconds = 1, RelayConnected = false, FarLinkedToRelay = false };
+            await using var world = await StartAsync(game, Plan((Active, Home, 90_000, null, 1)));
+            world.Engine.SetRecorderBudgetForTests(25_000);
+
+            Ticks(world, 1, 899, ut => game.ActiveConnected = ut < 50);
+
+            Assert.True(world.Engine.HeldSpansForTests.Select(span => span.Centre).Distinct().Count() > 1, "one centre alone cannot show a sample counted twice");
+            Assert.True(world.Engine.HeldSpansForTests.Any(span => span.StartsAfterAHole), "nothing was dropped");
+            Assert.Equal(world.Engine.ReallyHeldBytesForTests, world.Engine.RecordedBytes);
+            Assert.InRange(world.Engine.RecordedBytes, 1, 25_000);
+        }
+
+        [Fact]
+        public async Task ACraftLostWithItsRecordingAboardGivesBackOnlyWhatThatRecordingHeld()
+        {
+            var game = new ScriptedContactGame { ActiveSeconds = 1, RelayConnected = false, FarLinkedToRelay = false };
+            await using var world = await StartAsync(game, Plan((Active, Home, 90_000, null, 1)));
+
+            Ticks(world, 1, 299);
+            Assert.True(world.Engine.HeldSpansForTests.Where(span => span.Craft == Relay).Select(span => span.Centre).Distinct().Count() > 1, "one centre alone cannot show a sample counted twice");
+
+            game.DestroyRelay();
+            Ticks(world, 300, 320);
+
+            Assert.DoesNotContain(world.Engine.HeldSpansForTests, span => span.Craft == Relay);
+            Assert.Equal(world.Engine.ReallyHeldBytesForTests, world.Engine.RecordedBytes);
+        }
+
         /// <summary>
         /// The craft's link report describes the path as it is, so a copy held
         /// behind a recording would describe a path that no longer exists by the

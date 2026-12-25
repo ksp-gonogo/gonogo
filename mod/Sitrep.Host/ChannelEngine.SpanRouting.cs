@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sitrep.Contract;
 using Sitrep.Core;
 using Sitrep.Core.StoreAndForward;
@@ -343,18 +344,24 @@ namespace Sitrep.Host
             {
                 return null;
             }
-            long freed = 0;
             foreach (var sample in shed)
             {
                 _holeAhead.Add((sample.Centre, sample.Topic));
-                if (sample.Payload.Carriers <= 0)
-                {
-                    _payloadBytes -= sample.Payload.Bytes;
-                    freed += sample.Payload.Bytes;
-                }
             }
             var first = shed[0];
-            return (first.Craft, first.Topic, first.Ut, freed);
+            return (first.Craft, first.Topic, first.Ut, FreeLetGo(shed.Select(sample => sample.Payload)));
+        }
+
+        /// <summary>
+        /// Gives back what the payloads no span carries any more held, and says how much.
+        /// A payload is listed once for every centre whose span let go of it, and was
+        /// counted once.
+        /// </summary>
+        private long FreeLetGo(IEnumerable<SpanPayload> letGo)
+        {
+            var freed = letGo.Distinct().Where(payload => payload.Carriers <= 0).Sum(payload => payload.Bytes);
+            _payloadBytes -= freed;
+            return freed;
         }
 
         /// <summary>A craft that no longer exists takes what it held with it: its spans and the replies waiting aboard go, and what it had already handed on stays where it is.</summary>
@@ -365,13 +372,7 @@ namespace Sitrep.Host
             {
                 return;
             }
-            foreach (var payload in _delivery.DiscardHeldAt(craft))
-            {
-                if (payload.Carriers <= 0)
-                {
-                    _payloadBytes -= payload.Bytes;
-                }
-            }
+            FreeLetGo(_delivery.DiscardHeldAt(craft));
         }
 
         private void ResetSpanState()
