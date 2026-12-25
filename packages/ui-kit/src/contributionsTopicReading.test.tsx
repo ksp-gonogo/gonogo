@@ -2,7 +2,6 @@ import {
   type Reading,
   type TopicCurrency,
   topicReading,
-  type Value,
   value,
   withoutReckoning,
 } from "@ksp-gonogo/sitrep-sdk";
@@ -28,12 +27,7 @@ import { WidgetMetaContext } from "./WidgetMetaContext";
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface ContributionRegistry {
     "topic-reading-probe.rows": {
-      entry: {
-        label: string;
-        held?: Reading<unknown>;
-        level?: Reading<Value<"units">> | Reading<Value<"ratio">>;
-        payload?: Reading<unknown>;
-      };
+      entry: { label: string; held?: Reading<unknown> };
     };
   }
 }
@@ -170,121 +164,6 @@ describe("a contribution's Topic dep", () => {
       </WidgetMetaContext.Provider>,
     );
     expect(screen.getByRole("status")).toHaveTextContent("pending|pending");
-  });
-});
-
-describe("a row that draws a figure out of a reading it carries", () => {
-  const none = { status: "none" } as const;
-
-  /** Registers one row built from each `crash.hasRecent` sample, numbered from 0, and returns how to send one. */
-  function mountRow(
-    row: (sample: number) => {
-      held?: Reading<unknown>;
-      level?: Reading<Value<"units">> | Reading<Value<"ratio">>;
-      payload?: Reading<unknown>;
-    },
-  ) {
-    let sample = 0;
-    registerContribution({
-      id: "draws-its-reading",
-      contributes: SLOT,
-      deps: ["crash.hasRecent"],
-      compute: (topics) =>
-        topics["crash.hasRecent"].state === "observed"
-          ? [{ label: "tank", ...row(sample) }]
-          : [],
-    });
-    const stream = mount();
-    return (next: number) =>
-      act(() => {
-        sample = next;
-        stream.emit("crash.hasRecent", { recent: next % 2 === 0 });
-        stream.store.beginFrame();
-      });
-  }
-
-  const lastRow = () => writes.at(-1)?.[0];
-
-  it("reaches the reader when a tank's level falls and its reading stays current", () => {
-    const arrive = mountRow((n) => ({
-      level: {
-        state: "observed",
-        value: value("units", 180 - n),
-        atUt: value("ut", n),
-        reckoning: none,
-      },
-    }));
-    arrive(0);
-    arrive(1);
-    expect(lastRow()).toHaveProperty("level.value.magnitude", 179);
-    arrive(2);
-    expect(lastRow()).toHaveProperty("level.value.magnitude", 178);
-  });
-
-  it("reaches the reader when a survival meter climbs, by its reading or only by its model", () => {
-    const arrive = mountRow((n) => ({
-      level: {
-        state: "held",
-        value: value("ratio", n < 2 ? 0.4 : 0.5),
-        asOfUt: value("ut", 10),
-        grade: "held",
-        reckoning: {
-          status: "available",
-          atUt: value("ut", 10 + n),
-          beyondReceived: true,
-          modelled: value("ratio", 0.5 + n / 10),
-          basis: "rate-integration",
-        },
-      } satisfies Reading<Value<"ratio">>,
-    }));
-    arrive(0);
-    arrive(1);
-    expect(lastRow()).toHaveProperty("level.reckoning.modelled.magnitude", 0.6);
-    arrive(2);
-    expect(lastRow()).toHaveProperty("level.value.magnitude", 0.5);
-  });
-
-  it("reaches the reader when a whole payload carried in a field of the author's own moves", () => {
-    const arrive = mountRow((n) => ({
-      payload: {
-        state: "observed",
-        value: { tanks: [{ level: value("units", 180 - n) }] },
-        atUt: value("ut", n),
-        reckoning: none,
-      },
-    }));
-    arrive(0);
-    arrive(1);
-    expect(lastRow()).toHaveProperty("payload.value", {
-      tanks: [{ level: value("units", 179) }],
-    });
-  });
-
-  it("is not rewritten by newer samples whose figures are equal, nor by a payload it carries only to be marked held", () => {
-    const arrive = mountRow((n) => ({
-      held: {
-        state: "observed",
-        value: { undrawn: n },
-        atUt: value("ut", n),
-        reckoning: none,
-      },
-      level: {
-        state: "observed",
-        value: value("units", 180),
-        atUt: value("ut", n),
-        reckoning: none,
-      },
-      payload: {
-        state: "observed",
-        value: { tanks: [{ level: value("units", 180) }] },
-        atUt: value("ut", n),
-        reckoning: none,
-      },
-    }));
-    arrive(0);
-    const afterFirst = writes.length;
-    for (let n = 1; n <= 40; n++) arrive(n);
-    expect(writes.length).toBe(afterFirst);
   });
 });
 

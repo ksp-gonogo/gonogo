@@ -184,8 +184,6 @@ export interface PlotEntry {
    * While it is held the plot carries the grade's own badge beside its title,
    * so a picture drawn from Topics that stopped arriving is never shown as
    * current. A plot is held when any contribution to its subject is.
-   *
-   * It only marks the entry: a figure to draw belongs in a field of its own.
    */
   held?: HeldGrade | Reading<unknown>;
 }
