@@ -751,6 +751,14 @@ export type WidgetScope<Widget extends string> =
  * A contribution reads the Topics it names in its own `deps`, and any Topic
  * may be named there.
  *
+ * An entry is drawn again when anything it carries changes. A `Reading` on an
+ * entry counts as changed when its value, its state, its grade or its modelled
+ * figure does; a newer sample with the same figures does not. A field named
+ * `held` is the exception: it only marks the entry, so its value is never
+ * compared, and a figure to draw belongs in a field of its own. An entry that
+ * draws the instant a reading was taken carries that instant in a field of its
+ * own too.
+ *
  * @category Extensions
  */
 // biome-ignore lint/suspicious/noEmptyInterface: declaration-merging seam
@@ -791,6 +799,8 @@ export interface BadgeEntry {
    * When the reading is held, the panel draws the grade's own word and tone in place of `label`
    * and `tone`, as it draws every held figure, so a verdict read from a Topic
    * that stopped arriving is never shown as though it were current.
+   *
+   * It only marks the entry: a figure to draw belongs in a field of its own.
    */
   held?: HeldGrade | Reading<unknown>;
 }
@@ -857,6 +867,8 @@ export interface StatEntry {
    * reading changes anything, so it can be passed unconditionally; while it is
    * held the text is drawn with the held mark. A `value` carries its own
    * reading instead.
+   *
+   * It only marks the entry: a figure to draw belongs in a field of its own.
    */
   held?: HeldGrade | Reading<unknown>;
   /** One line under the figure, qualifying it: a rate, a horizon, a count it is drawn from. */
