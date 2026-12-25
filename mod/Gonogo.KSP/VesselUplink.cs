@@ -737,7 +737,8 @@ namespace Gonogo.KSP
          * deflecting fin moves its own too, with no drag read from them),
          * whether each part has its physics body yet (the game adds it after
          * the part, and its inertia is read off it), the closed fairings and
-         * cargo bays it is inside, each wheel's deployment,
+         * cargo bays it is inside, each wheel's deployment, the settings
+         * FlightModelSettings names,
          * and whether each light, generator, converter, solar panel and rotor
          * motor is on, which the power rows state and no other field here moves
          * with.
@@ -758,6 +759,7 @@ namespace Gonogo.KSP
                 key.Add(part.flightID);
                 key.Add((ulong)part.dragModel);
                 key.Add(part.rb != null);
+                FlightModelSettings.AddPart(ref key, part);
                 EditorPhysicsRead.AddShielding(ref key, part);
                 var cubes = part.DragCubes;
                 if (cubes?.Cubes != null
@@ -771,6 +773,7 @@ namespace Gonogo.KSP
                 var modules = part.Modules;
                 for (var i = 0; i < modules.Count; i++)
                 {
+                    FlightModelSettings.AddModule(ref key, modules[i]);
                     switch (modules[i])
                     {
                         case ModuleEngines engine:
