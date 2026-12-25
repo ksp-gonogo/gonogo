@@ -328,6 +328,73 @@ describe("a load that does not rewind the game, as a switch of craft is", () => 
     expectInferredAfterEpochOne(viewClock);
   });
 
+  /**
+   * A switch of craft recorded off a real game: a frame stamped after the load
+   * arrives before the client is told the load is over, and one stamped at the
+   * UT the game was held at arrives just after. `lastBefore` is the UT of the
+   * last frame before the load.
+   */
+  function loadEndingWithFramesOutOfOrder(lastBefore: number) {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const wire = new Wire();
+    const client = new TelemetryClient(wire, CLOCK, { idPrefix: "p" });
+    for (const topic of ["comms.delay", "vessel.target", "vessel.control"]) {
+      client.subscribe(topic, () => {});
+    }
+    const viewClock = new ViewClock();
+    const store = new TimelineStore(viewClock);
+    client.attachStore(store);
+    const numbered = (
+      topic: string,
+      deliveredAt: number,
+      seq: number,
+    ): ServerMessage => ({
+      type: "stream-data",
+      topic,
+      payload: { oneWaySeconds: 26 },
+      meta: makeMeta({
+        timelineEpoch: 1,
+        validAt: deliveredAt,
+        deliveredAt,
+        seq,
+      }),
+    });
+    wire.deliver({
+      type: "hello",
+      bootId: "b",
+      timelineEpoch: 1,
+      contractMajor: 1,
+      contractMinor: 0,
+    });
+    wire.deliver(numbered("vessel.target", lastBefore, 7000));
+    wire.deliver({
+      type: "game-state",
+      state: "loading",
+      scene: "FLIGHT",
+      bootId: "b",
+      timelineEpoch: 1,
+    });
+    wire.deliver(numbered("comms.delay", 587242.44, 7501));
+    wire.deliver(numbered("vessel.target", 587242.64, 7544));
+    wire.deliver(readyWithNoNewEpoch);
+    wire.deliver(numbered("vessel.control", 587242.44, 7545));
+    store.beginFrame();
+    warn.mockRestore();
+    return { store, viewClock };
+  }
+
+  it("keeps the delay when a frame stamped during the load follows a later one that arrived before the load was over", () => {
+    const { store, viewClock } = loadEndingWithFramesOutOfOrder(587240);
+    expect(viewClock.getEpoch()).toBe(1);
+    expect(store.sample("comms.delay")).toBeDefined();
+  });
+
+  it("reads the same frames as a rewind when the game was further on before the load", () => {
+    const { store, viewClock } = loadEndingWithFramesOutOfOrder(587300);
+    expectInferredAfterEpochOne(viewClock);
+    expect(store.sample("comms.delay")).toBeUndefined();
+  });
+
   it("still reads a load that goes back by a second as a rewind", () => {
     const wire = new Wire();
     const client = new TelemetryClient(wire, CLOCK, { idPrefix: "p" });

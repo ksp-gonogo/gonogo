@@ -637,6 +637,8 @@ export class TelemetryClient {
   private newestDelivered:
     | { ut: number; epoch: number; seq: number | undefined }
     | undefined;
+  /** What `newestDelivered` was when the newest load began. */
+  private deliveredBeforeLoad: TelemetryClient["newestDelivered"];
   /**
    * How many rewinds the client has inferred on the mod's current epoch. They
    * lie between that epoch and the next, so an inference can never take the
@@ -2391,11 +2393,11 @@ export class TelemetryClient {
    *
    * A quickload or revert starts a new timeline, which the mod announces with
    * a higher epoch, and that epoch decides. Only when a load has ended with no
-   * new epoch, and a live sample's UT is behind the game's UT already seen on
-   * the same epoch, is the sample taken as a new timeline: the client moves to
-   * an epoch of its own, after the mod's and before the mod's next, so every
-   * store and the view clock drop the abandoned one and the mod's next epoch
-   * still replaces it. While a load runs nothing is inferred, because the mod
+   * new epoch, and a live sample's UT is behind the newest UT delivered before
+   * that load on the same epoch, is the sample taken as a new timeline: the
+   * client moves to an epoch of its own, after the mod's and before the mod's
+   * next, so every store and the view clock drop the abandoned one and the
+   * mod's next epoch still replaces it. While a load runs nothing is inferred, because the mod
    * announces its epoch before it says the game is ready and the frames of both
    * timelines can be interleaved until then.
    */
@@ -2414,6 +2416,14 @@ export class TelemetryClient {
      * first frame after one would read as a rewind and empty every Topic.
      */
     const delivered = this.newestDelivered;
+    /*
+     * The load is judged against what came before it. The game holds its UT
+     * still while it loads, and a frame stamped at that UT can arrive just after
+     * one stamped as the game ran on, so frames that came during the load say
+     * nothing of a rewind. A client that heard nothing before the load has only
+     * those to go by.
+     */
+    const reached = this.deliveredBeforeLoad ?? delivered;
     /*
      * A reading delivered from a craft's own node arrives on that craft's clock,
      * after its own delay, so it can trail frames already delivered without any
@@ -2436,10 +2446,10 @@ export class TelemetryClient {
     const behind =
       !fromACraftsNode &&
       !builtEarlier &&
-      delivered !== undefined &&
-      epoch === delivered.epoch &&
+      reached !== undefined &&
+      epoch === reached.epoch &&
       Number.isFinite(meta.deliveredAt) &&
-      meta.deliveredAt < delivered.ut - REWIND_TOLERANCE_SECONDS;
+      meta.deliveredAt < reached.ut - REWIND_TOLERANCE_SECONDS;
     const rewound = this.loadSinceLastSample && !this.gameLoading && behind;
     if (rewound) {
       this.inferredRewinds += 1;
@@ -2449,7 +2459,7 @@ export class TelemetryClient {
       console.warn(
         `[sitrep] read a load as a rewind from ${message.topic} (source ${String(meta.source)}, ` +
           `valid at ${meta.validAt}, delivered at ${meta.deliveredAt}, ` +
-          `behind ${delivered?.ut} delivered on this timeline); every Topic starts again.`,
+          `behind ${reached?.ut} delivered on this timeline); every Topic starts again.`,
       );
     }
     if (
@@ -2531,6 +2541,7 @@ export class TelemetryClient {
     this.inferredRewinds = 0;
     this.newestReset = undefined;
     this.newestDelivered = undefined;
+    this.deliveredBeforeLoad = undefined;
     this.newestRaw.clear();
     this.notifyTimeline();
   }
@@ -2587,7 +2598,10 @@ export class TelemetryClient {
   /** Holds the game's UT still from the moment a load starts and lets it run again from there when it ends. */
   private noteLoading(loading: boolean): void {
     if (loading === this.gameLoading) return;
-    if (loading) this.loadSinceLastSample = true;
+    if (loading) {
+      this.loadSinceLastSample = true;
+      this.deliveredBeforeLoad = this.newestDelivered;
+    }
     const anchor = this.gameClock;
     const ut = this.gameUtNow();
     if (anchor && ut !== undefined) {
