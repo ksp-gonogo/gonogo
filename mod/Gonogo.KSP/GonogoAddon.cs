@@ -570,6 +570,14 @@ namespace Gonogo.KSP
             {
                 GonogoLog.ErrorLimited("silence forecasts failed to advance", ex);
             }
+            try
+            {
+                KspHost.ReadLandingSkylineOn();
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.ErrorLimited("landing skyline failed to advance", ex);
+            }
             // The save's signal delay choice, taken into force within a frame
             // of an edit in the difficulty settings or from the app.
             CommsCoreUplink.SyncSignalDelayFromSave();

@@ -4525,37 +4525,24 @@ namespace Gonogo.KSP
             }
         }
 
-        /// <summary>The horizon profile last taken, kept between ticks so it is retaken far less often than the strip.</summary>
-        private static double[]? horizonAngles;
-        private static double horizonLat;
-        private static double horizonLon;
-        private static long horizonTicks;
-        private static Guid horizonVessel;
-        private static CelestialBody? horizonBody;
+        /// <summary>The skyline of the craft last sampled, read on over the frames between samples by <see cref="ReadLandingSkylineOn"/>.</summary>
+        private static readonly LandingSkyline landingSkyline = new LandingSkyline();
+        private static Vessel? skylineCraft;
+        private static CelestialBody? skylineBody;
+        private static Func<double, double, double>? skylineTerrain;
 
-        /// <summary>The profile being taken, a few bearings a sample, and the place, craft and body it is taken from.</summary>
-        private static LandingHorizon.Sweep? horizonSweep;
-        private static double horizonSweepLat;
-        private static double horizonSweepLon;
-        private static long horizonSweepTicks;
-        private static Guid horizonSweepVessel;
-        private static CelestialBody? horizonSweepBody;
-        private static long horizonLastSampleTicks;
+        /// <summary>The craft's altitude less its height above the ground, as last sampled: a frame has only the altitude to go by.</summary>
+        private static double skylineGroundAltitude;
 
         /// <summary>
         /// Sample the skyline the vessel sees into <c>horizonAngles</c>:
         /// <see cref="LandingHorizon.AzimuthCount"/> bearings by
         /// <see cref="LandingHorizon.RangeSamples"/> terrain reads. That is the most
         /// expensive of the landing samples, so <see cref="LandingHorizon.NeedsRefresh"/>
-        /// holds it to one profile a second at the very most, and usually one in two,
-        /// sending the last one again in between. Does nothing without a predicted site,
+        /// holds it to about one profile a second at the very most, and usually one in two,
+        /// sending the last one again in between, and <see cref="LandingSkyline"/> spreads the
+        /// reading over the frames before a sample. Does nothing without a predicted site,
         /// like the other terrain samples.
-        ///
-        /// <para>A profile is read a few bearings a sample from the place it started at
-        /// (see <see cref="LandingSweepPacing"/>), so no one frame pays for all of it, and
-        /// is sent only once every bearing is in: until then the last whole profile
-        /// stands. Its age is counted from when it started. The first profile for a craft
-        /// is read at once.</para>
         /// </summary>
         private static void SampleHorizon(
             Dictionary<string, object?> result,
@@ -4568,72 +4555,53 @@ namespace Gonogo.KSP
                 return;
             }
 
-            double r = body.Radius;
-            double lat = vessel.latitude;
-            double lon = vessel.longitude;
-            // A skyline seen from another craft or over another body is not this one's.
-            if (vessel.id != horizonVessel || !ReferenceEquals(body, horizonBody))
+            if (skylineTerrain == null || !ReferenceEquals(body, skylineBody))
             {
-                horizonAngles = null;
-            }
-            if (horizonSweep != null && (vessel.id != horizonSweepVessel || !ReferenceEquals(body, horizonSweepBody)))
-            {
-                horizonSweep = null;
-            }
-
-            long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            double interval = (now - horizonLastSampleTicks) / (double)System.Diagnostics.Stopwatch.Frequency;
-            horizonLastSampleTicks = now;
-            double seconds = (now - horizonTicks) / (double)System.Diagnostics.Stopwatch.Frequency;
-            double moved = horizonAngles == null
-                ? 0.0
-                : LandingGroundTrack.DistanceMeters(horizonLat, horizonLon, lat, lon, r);
-            if (horizonSweep == null && LandingHorizon.NeedsRefresh(horizonAngles != null, seconds, moved, heightAboveTerrain))
-            {
-                bool sea = body.ocean;
-                horizonSweep = new LandingHorizon.Sweep(
-                    (azimuth, range) =>
-                    {
-                        var p = LandingGroundTrack.Destination(lat, lon, azimuth, range, r);
-                        // The sea's surface is what is seen over an ocean, not the floor under it.
-                        var terrain = body.TerrainAltitude(p.lat, p.lon, allowNegative: true);
-                        return sea ? Math.Max(terrain, 0.0) : terrain;
-                    },
-                    vessel.altitude,
-                    r,
-                    LandingHorizon.RangeLimit(heightAboveTerrain, r));
-                horizonSweepLat = lat;
-                horizonSweepLon = lon;
-                horizonSweepTicks = now;
-                horizonSweepVessel = vessel.id;
-                horizonSweepBody = body;
-            }
-
-            var reads = 0;
-            if (horizonSweep != null)
-            {
-                var bearings = horizonAngles == null
-                    ? LandingHorizon.AzimuthCount
-                    : LandingSweepPacing.PerSample(LandingHorizon.AzimuthCount, interval, LandingHorizon.MinRefreshSeconds);
-                reads = horizonSweep.Advance(bearings);
-                if (horizonSweep.Angles is { } angles)
+                skylineBody = body;
+                skylineTerrain = (lat, lon) =>
                 {
-                    horizonAngles = angles;
-                    horizonLat = horizonSweepLat;
-                    horizonLon = horizonSweepLon;
-                    horizonTicks = horizonSweepTicks;
-                    horizonVessel = horizonSweepVessel;
-                    horizonBody = horizonSweepBody;
-                    horizonSweep = null;
-                }
+                    // The sea's surface is what is seen over an ocean, not the floor under it.
+                    var terrain = body.TerrainAltitude(lat, lon, allowNegative: true);
+                    return body.ocean ? Math.Max(terrain, 0.0) : terrain;
+                };
             }
-            SampleTiming.Count("landing.horizon.reads", reads);
+            skylineCraft = vessel;
+            skylineGroundAltitude = vessel.altitude - heightAboveTerrain;
 
-            if (horizonAngles != null)
-            {
-                result["horizonAngles"] = horizonAngles;
-            }
+            result["horizonAngles"] = landingSkyline.Sample(SkylineEye(vessel, body), RealSeconds(), out var reads);
+            SampleTiming.Count("landing.horizon.reads", reads);
         }
+
+        /// <summary>
+        /// One frame's share of the landing skyline, for <see cref="SampleHorizon"/> to send
+        /// once it is whole. Main thread, every frame. Does nothing once the craft last
+        /// sampled is gone or is no longer the one being flown.
+        /// </summary>
+        internal static void ReadLandingSkylineOn()
+        {
+            var vessel = skylineCraft;
+            var body = skylineBody;
+            if (vessel == null || body == null || !HighLogic.LoadedSceneIsFlight
+                || !ReferenceEquals(vessel, ActiveVesselScope.Focused ?? ActiveVesselScope.Current) || !ReferenceEquals(vessel.mainBody, body))
+            {
+                skylineCraft = null;
+                return;
+            }
+            landingSkyline.Frame(SkylineEye(vessel, body), RealSeconds());
+        }
+
+        private static LandingSkyline.Eye SkylineEye(Vessel vessel, CelestialBody body) => new LandingSkyline.Eye(
+            vessel,
+            body,
+            vessel.latitude,
+            vessel.longitude,
+            vessel.altitude,
+            vessel.altitude - skylineGroundAltitude,
+            body.Radius,
+            skylineTerrain!);
+
+        private static double RealSeconds() =>
+            System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
         /// <summary>
         /// A 9-point (centre + 8 compass) terrain-height ring around a lat/lon,

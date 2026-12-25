@@ -70,6 +70,29 @@ namespace Sitrep.Host.Tests
             Assert.Equal(whole, sweep.Heights);
         }
 
+        [Fact]
+        public void AtOneSampleASecondEachSampleCarriesTheWholeGridOfItsOwnSite()
+        {
+            double Ground(double east, double north) => (east * 0.08) - (north * 0.03) + 12.0 * Math.Sin(east / 40.0);
+            const double HalfExtent = 130.0;
+            for (var second = 1; second <= 5; second++)
+            {
+                var site = second * 46.0;
+                Assert.True(LandingSiteGrid.NeedsRefresh(true, 1.0, 0.0, HalfExtent, HalfExtent));
+                var sweep = new LandingSiteGrid.Sweep((row, column) =>
+                {
+                    var (east, north) = LandingSiteGrid.Offset(row, column, HalfExtent);
+                    return Ground(site + east, north);
+                });
+
+                sweep.Advance(LandingSweepPacing.PerSample(LandingSiteGrid.Size, 1.0, LandingSiteGrid.MinRefreshSeconds));
+
+                var (firstEast, firstNorth) = LandingSiteGrid.Offset(0, 0, HalfExtent);
+                Assert.NotNull(sweep.Heights);
+                Assert.Equal(Ground(site + firstEast, firstNorth), sweep.Heights![0]);
+            }
+        }
+
         [Theory]
         // One sample a second, as a base-rate reader samples: the whole sweep at once, as before.
         [InlineData(72, 1.0, 1.0, 72)]
