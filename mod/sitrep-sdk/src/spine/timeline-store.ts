@@ -73,6 +73,7 @@ import {
   CRAFT_SOURCE_PREFIX,
   craftOfPoint,
   craftSourceOf,
+  isFromCraftNode,
 } from "./craft-of-point";
 import {
   HeartbeatTracker,
@@ -1360,6 +1361,8 @@ export class TimelineStore {
   /** Whether the game last said it was running a scene: not loading one, and not at its main menu. */
   private gameRunning = false;
   private lastRunningUt: number | undefined;
+  /** The delivery the clock's estimate stands on. */
+  private clockedDelivery: { ut: number; epoch: number } | undefined;
   private resetFrom: { epoch: number; ut: number } | undefined;
 
   /**
@@ -1406,6 +1409,20 @@ export class TimelineStore {
     return transport.onStatusChange((status) => {
       this.setTransportConnected(status === "connected");
     });
+  }
+
+  /** Whether `point` came from a craft's own node after a later delivery on the same timeline. */
+  private trailsTheClock(point: TimelinePoint<unknown>): boolean {
+    return isFromCraftNode(point) && this.isBehindTheClock(point);
+  }
+
+  private isBehindTheClock(point: TimelinePoint<unknown>): boolean {
+    const clocked = this.clockedDelivery;
+    return (
+      clocked !== undefined &&
+      clocked.epoch === point.epoch &&
+      point.meta.deliveredAt < clocked.ut
+    );
   }
 
   /**
@@ -1497,13 +1514,25 @@ export class TimelineStore {
       this.lanes.clear();
       this.declaredKinds = readDeclaredSampleKinds(point.payload);
     }
-    /* A recorded sample can arrive after live ones delivered later than it, so like a replayed one it never takes the clock back. */
+    /*
+     * A recorded sample can arrive after live ones delivered later than it, so
+     * like a replayed one it never takes the clock back. Neither does one from a
+     * craft's own node, which can be stated long after it was due. A game whose
+     * UT really went back says so on the mod's own Topics too.
+     */
+    const ofThePast =
+      options.replayed === true ||
+      point.meta.staleness === Staleness.Recorded ||
+      this.trailsTheClock(point);
     this.clock.observeSample(
       point.validAt,
       point.meta.deliveredAt,
       point.epoch,
-      options.replayed === true || point.meta.staleness === Staleness.Recorded,
+      ofThePast,
     );
+    if (!ofThePast || !this.isBehindTheClock(point)) {
+      this.clockedDelivery = { ut: point.meta.deliveredAt, epoch: point.epoch };
+    }
     if (this.gameRunning && !options.replayed) {
       const ut = this.clock.utNowEstimate();
       if (Number.isFinite(ut)) this.lastRunningUt = ut;

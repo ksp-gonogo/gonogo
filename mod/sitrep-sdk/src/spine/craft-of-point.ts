@@ -17,10 +17,17 @@ export function craftOfPoint(
 ): string | undefined {
   const own = craftSourceOf(point.payload);
   if (own !== undefined) return own.toLowerCase();
-  const node = point.meta.source;
-  return typeof node === "string" && node.startsWith(CRAFT_NODE_PREFIX)
-    ? `${CRAFT_SOURCE_PREFIX}${node.slice(CRAFT_NODE_PREFIX.length)}`.toLowerCase()
+  return isFromCraftNode(point)
+    ? `${CRAFT_SOURCE_PREFIX}${point.meta.source.slice(CRAFT_NODE_PREFIX.length)}`.toLowerCase()
     : undefined;
+}
+
+/** Whether a reading was delivered from a craft's own node. */
+export function isFromCraftNode(
+  point: Pick<TimelinePoint<unknown>, "meta">,
+): boolean {
+  const node = point.meta.source;
+  return typeof node === "string" && node.startsWith(CRAFT_NODE_PREFIX);
 }
 
 /** The `meta.source` a payload carries, when it names a craft. */
