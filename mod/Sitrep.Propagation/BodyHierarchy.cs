@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Sitrep.Contract;
 
@@ -71,6 +72,19 @@ namespace Sitrep.Propagation
         {
             climb = new List<int>();
             descend = new List<int>();
+            return TryFillPathBetween(fromIndex, toIndex, bodies, climb, descend);
+        }
+
+        /// <summary>
+        /// <see cref="TryPathBetween"/> into lists the caller keeps, which are
+        /// emptied first and left empty when there is no path. Allocates nothing
+        /// once the lists have grown to the longest path asked of them.
+        /// </summary>
+        internal static bool TryFillPathBetween(
+            int fromIndex, int toIndex, IReadOnlyList<SystemBody>? bodies, List<int> climb, List<int> descend)
+        {
+            climb.Clear();
+            descend.Clear();
 
             if (bodies == null
                 || fromIndex < 0 || fromIndex >= bodies.Count
@@ -83,40 +97,56 @@ namespace Sitrep.Propagation
                 return true;
             }
 
-            var fromBranch = AncestorsOf(fromIndex, bodies);
-            var toBranch = AncestorsOf(toIndex, bodies);
-            if (fromBranch == null || toBranch == null)
+            var fromDepth = DepthOf(fromIndex, bodies);
+            var toDepth = DepthOf(toIndex, bodies);
+            if (fromDepth == null || toDepth == null)
             {
                 return false;
             }
 
-            var ancestor = -1;
-            var meetAt = -1;
-            for (var i = 0; i < fromBranch.Count && ancestor < 0; i++)
+            var from = fromIndex;
+            var to = toIndex;
+            var ahead = fromDepth.Value - toDepth.Value;
+            while (from != to)
             {
-                if (toBranch.Contains(fromBranch[i]))
+                if (ahead >= 0)
                 {
-                    ancestor = fromBranch[i];
-                    meetAt = i;
+                    climb.Add(from);
+                    from = bodies[from].ParentIndex;
+                }
+                if (ahead <= 0)
+                {
+                    descend.Add(to);
+                    to = bodies[to].ParentIndex;
+                }
+                ahead -= Math.Sign(ahead);
+                if (from < 0 || to < 0)
+                {
+                    climb.Clear();
+                    descend.Clear();
+                    return false;
                 }
             }
-            if (ancestor < 0)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < meetAt; i++)
-            {
-                climb.Add(fromBranch[i]);
-            }
-
-            for (var i = 0; i < toBranch.Count && toBranch[i] != ancestor; i++)
-            {
-                descend.Add(toBranch[i]);
-            }
             descend.Reverse();
-
             return true;
+        }
+
+        /*
+         * How many bodies are on the branch from this one to its root, both counted, or null
+         * when a parent pointer leaves the table or the pointers loop, which must not hang a sweep.
+         */
+        private static int? DepthOf(int index, IReadOnlyList<SystemBody> bodies)
+        {
+            var depth = 0;
+            for (var walker = index; walker >= 0; walker = bodies[walker].ParentIndex)
+            {
+                if (walker >= bodies.Count || depth == bodies.Count)
+                {
+                    return null;
+                }
+                depth++;
+            }
+            return depth;
         }
     }
 }

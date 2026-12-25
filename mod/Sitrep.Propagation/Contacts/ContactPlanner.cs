@@ -1588,10 +1588,11 @@ namespace Sitrep.Propagation.Contacts
                 {
                     return -1.0;
                 }
+                /* Indexed: a foreach over the interface makes an enumerator for every margin, tens of thousands in one plan. */
                 var margin = double.PositiveInfinity;
-                foreach (var occluder in _pair.Occluders)
+                for (var i = 0; i < _pair.Occluders.Count; i++)
                 {
-                    var m = OcclusionBy(occluder, ut, a, b);
+                    var m = OcclusionBy(_pair.Occluders[i], ut, a, b);
                     if (m < margin)
                     {
                         margin = m;
@@ -1646,9 +1647,9 @@ namespace Sitrep.Propagation.Contacts
                 var a = _cache.NodeAt(_pair.A, ut);
                 var b = _cache.NodeAt(_pair.B, ut);
                 var margin = double.PositiveInfinity;
-                foreach (var occluder in _pair.Occluders)
+                for (var i = 0; i < _pair.Occluders.Count; i++)
                 {
-                    var m = OcclusionBy(occluder, ut, a, b);
+                    var m = OcclusionBy(_pair.Occluders[i], ut, a, b);
                     if (m < margin)
                     {
                         margin = m;

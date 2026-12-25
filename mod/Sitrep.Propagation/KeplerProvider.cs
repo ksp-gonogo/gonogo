@@ -37,6 +37,18 @@ namespace Sitrep.Propagation
 
         private readonly Func<IReadOnlyList<SystemBody>>? _bodies;
 
+        /*
+         * The path between two bodies, filled again by each solve and never held past it. A
+         * contact plan solves tens of thousands of positions, and lists made for each one
+         * are most of the garbage it leaves. One pair to a thread, since a provider is
+         * asked from several at once.
+         */
+        [ThreadStatic]
+        private static List<int>? _climb;
+
+        [ThreadStatic]
+        private static List<int>? _descend;
+
         /// <summary>A provider with no map of the system: parent frames only.</summary>
         public KeplerProvider()
             : this((Func<IReadOnlyList<SystemBody>>?)null)
@@ -119,8 +131,9 @@ namespace Sitrep.Propagation
             // every link on the path is a bound conic, so the walk below does not
             // re-check either.
             var bodies = _bodies!();
-            List<int> climb, descend;
-            BodyHierarchy.TryPathBetween(centreIndex, bodyIndex, bodies, out climb, out descend);
+            var climb = _climb ??= new List<int>();
+            var descend = _descend ??= new List<int>();
+            BodyHierarchy.TryFillPathBetween(centreIndex, bodyIndex, bodies, climb, descend);
 
             foreach (var index in climb)
             {
@@ -208,8 +221,9 @@ namespace Sitrep.Propagation
             }
 
             var bodies = _bodies == null ? null : _bodies();
-            List<int> climb, descend;
-            if (!BodyHierarchy.TryPathBetween(frame.CentreBodyIndex, origin, bodies, out climb, out descend))
+            var climb = _climb ??= new List<int>();
+            var descend = _descend ??= new List<int>();
+            if (!BodyHierarchy.TryFillPathBetween(frame.CentreBodyIndex, origin, bodies, climb, descend))
             {
                 return false;
             }
