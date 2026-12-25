@@ -163,6 +163,8 @@ export type VesselSchematicPartMetaEntry = {
    * The reading the row was drawn from, or just its grade. Only a held reading
    * changes anything, so it can be passed unconditionally; while it is held the
    * meter or text is drawn with the held mark.
+   *
+   * It only marks the entry: a figure to draw belongs in a field of its own.
    */
   held?: HeldGrade | Reading<unknown>;
 } & (
@@ -210,6 +212,8 @@ export interface CommSignalHopRateEntry {
    * Topic your own mod publishes the rate on, as the contribution's `compute`
    * received it. Only a held reading changes anything, so it can be passed
    * unconditionally; while it is held the rate is drawn with the held mark.
+   *
+   * It only marks the entry: a figure to draw belongs in a field of its own.
    */
   held?: HeldGrade | Reading<unknown>;
 }
@@ -243,6 +247,8 @@ export interface CommSignalLinkRateEntry {
    * Topic your own mod publishes the rate on, as the contribution's `compute`
    * received it. Only a held reading changes anything, so it can be passed
    * unconditionally; while it is held the rate is drawn with the held mark.
+   *
+   * It only marks the entry: a figure to draw belongs in a field of its own.
    */
   held?: HeldGrade | Reading<unknown>;
 }
@@ -556,6 +562,8 @@ export interface CrewRowToneEntry {
    * held the row is tinted by the grade's own severity in place of `tone`, as a
    * held badge is, so a judgement made on data that stopped arriving is never
    * shown as current.
+   *
+   * It only marks the entry: a figure to draw belongs in a field of its own.
    */
   held?: HeldGrade | Reading<unknown>;
 }
@@ -765,6 +773,8 @@ export interface SpaceCenterFacilityEntry {
    * changes anything, so a contribution can pass its reading unconditionally.
    * While it is held the widget draws the tier as held, dated by the reading's
    * `asOfUt` where it has one.
+   *
+   * It only marks the entry: a figure to draw belongs in a field of its own.
    */
   held?: HeldGrade | Reading<unknown>;
 }

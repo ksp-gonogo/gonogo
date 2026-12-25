@@ -1,6 +1,7 @@
 import {
   type AnyContribution,
   hasHost,
+  isValue,
   logger,
   type ModSettingsModel,
   observedAt,
@@ -101,7 +102,7 @@ function movedFields(
     const a = (before ?? {}) as Record<string, unknown>;
     const b = (entry ?? {}) as Record<string, unknown>;
     return Object.keys({ ...a, ...b })
-      .filter((k) => !Object.is(a[k], b[k]) && !sameReadingMark(a[k], b[k]))
+      .filter((k) => !fieldUnchanged(k, a[k], b[k]))
       .map((k) => `${String(b.contributionId)} row ${i} ${k}`);
   });
 }
@@ -161,23 +162,19 @@ function getContributionsForSlotCached(slot: string): AnyContribution[] {
   return cached;
 }
 
-/** True for a value that is a Topic's reading rather than a row's own data. */
+/** True for a field that is a reading rather than plain data. */
 function isReading(x: unknown): x is Reading<unknown> {
   return (
     typeof x === "object" && x !== null && "state" in x && "reckoning" in x
   );
 }
 
-/**
- * True when two readings carried on a row mark it the same way. A row draws its
- * reading only as a held or modelled mark, so a newer sample that is still
- * current changes nothing on screen.
- */
-function sameReadingMark(a: unknown, b: unknown): boolean {
-  if (!isReading(a) || !isReading(b)) return false;
+/** True when two readings mark what was drawn from them the same way: the same state, grade, held instant and words. */
+function sameReadingMark(a: Reading<unknown>, b: Reading<unknown>): boolean {
   const markA = heldMarking(a);
   const markB = heldMarking(b);
   return (
+    a.state === b.state &&
     heldGradeOf(a) === heldGradeOf(b) &&
     markA?.kind === markB?.kind &&
     markA?.caption === markB?.caption &&
@@ -188,12 +185,84 @@ function sameReadingMark(a: unknown, b: unknown): boolean {
   );
 }
 
+function isPlainRecord(x: unknown): x is Record<string, unknown> {
+  if (typeof x !== "object" || x === null) return false;
+  const proto = Object.getPrototypeOf(x);
+  return proto === Object.prototype || proto === null;
+}
+
+/** True for a value whose own keys are the whole of it: a unit-carrying value or a plain record. */
+function isAllOwnKeys(x: unknown): x is Record<string, unknown> {
+  return isValue(x) || isPlainRecord(x);
+}
+
 /**
- * True when the two entries carry the same value: the same reference, or two
- * objects shallow-equal over their own keys, where two readings are equal if
- * they mark the row the same way. Reference equality alone would never hold,
- * since the aggregation stamps provenance onto a fresh row every frame. Shallow,
- * because the rows are flat.
+ * True when two values hold the same data all the way down. Anything whose own
+ * keys may not be the whole of it (a `Map`, a class instance, a function) is
+ * equal only to itself, so doubt rewrites the row and never freezes it.
+ */
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => sameData(item, b[i]));
+  }
+  if (isValue(a) !== isValue(b)) return false;
+  if (!isAllOwnKeys(a) || !isAllOwnKeys(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.hasOwn(b, k) && sameData(a[k], b[k]))
+  );
+}
+
+/**
+ * True when two readings offer the same model figure. The instant the model was
+ * run for is left out: it moves on every frame, whether or not the figure does.
+ */
+function sameModel(a: Reading<unknown>, b: Reading<unknown>): boolean {
+  const { atUt: _a, ...before } = modelOf(a);
+  const { atUt: _b, ...after } = modelOf(b);
+  return sameData(before, after);
+}
+
+function modelOf(reading: Reading<unknown>): Record<string, unknown> {
+  return { ...reading.reckoning };
+}
+
+/** True when two readings hold the same figure, marked the same way. When it was observed is left out: a newer sample of an equal figure changes nothing drawn. */
+function sameReading(a: Reading<unknown>, b: Reading<unknown>): boolean {
+  return (
+    sameReadingMark(a, b) &&
+    sameData(
+      "value" in a ? a.value : undefined,
+      "value" in b ? b.value : undefined,
+    ) &&
+    sameModel(a, b)
+  );
+}
+
+/*
+ * The one field of a row that says how current the row is and holds nothing the
+ * row draws: the reading it was drawn from, usually a whole Topic's. Its payload
+ * moves on every sample of a busy Topic, so it is compared by its mark alone.
+ * A reading in any other field may be drawn, so it is compared by its value.
+ */
+const MARK_FIELD = "held";
+
+/** True when one field of a row is the same on both sides. */
+function fieldUnchanged(key: string, before: unknown, after: unknown): boolean {
+  if (Object.is(before, after)) return true;
+  if (!isReading(before) || !isReading(after)) return false;
+  return key === MARK_FIELD
+    ? sameReadingMark(before, after)
+    : sameReading(before, after);
+}
+
+/**
+ * True when the two entries carry the same data: the same reference, or two
+ * objects whose own fields are each unchanged. Reference equality alone would
+ * never hold, since the aggregation stamps provenance onto a fresh row every
+ * frame.
  */
 function entryUnchanged(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -202,14 +271,13 @@ function entryUnchanged(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   const aKeys = Object.keys(a);
   if (aKeys.length !== Object.keys(b).length) return false;
-  for (const key of aKeys) {
-    const before = (a as Record<string, unknown>)[key];
-    const after = (b as Record<string, unknown>)[key];
-    if (!Object.is(before, after) && !sameReadingMark(before, after)) {
-      return false;
-    }
-  }
-  return true;
+  return aKeys.every((key) =>
+    fieldUnchanged(
+      key,
+      (a as Record<string, unknown>)[key],
+      (b as Record<string, unknown>)[key],
+    ),
+  );
 }
 
 /** Element-wise: true when every entry holds the same value as before. */

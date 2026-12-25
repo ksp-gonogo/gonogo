@@ -59,20 +59,23 @@ const TOPOLOGY: VesselTopology = {
   ],
 };
 
-const VESSEL_PARTS_WIRE = topologyToVesselPartsWire(
-  TOPOLOGY,
-  new Map([
-    [
-      2,
-      {
-        resources: {
-          LiquidFuel: { amount: 90, maxAmount: 180 },
-          Oxidizer: { amount: 100, maxAmount: 220 },
+const wireWithFuel = (liquidFuel: number) =>
+  topologyToVesselPartsWire(
+    TOPOLOGY,
+    new Map([
+      [
+        2,
+        {
+          resources: {
+            LiquidFuel: { amount: liquidFuel, maxAmount: 180 },
+            Oxidizer: { amount: 100, maxAmount: 220 },
+          },
         },
-      },
-    ],
-  ]),
-);
+      ],
+    ]),
+  );
+
+const VESSEL_PARTS_WIRE = wireWithFuel(90);
 
 const META = {
   componentId: "vessel-schematic",
@@ -109,13 +112,33 @@ async function renderVesselSchematic(wire = VESSEL_PARTS_WIRE) {
   await waitFor(() =>
     expect(screen.getByLabelText("Ship diagram")).toBeTruthy(),
   );
-  return { container };
+  return { container, fixture };
 }
 
 describe("VesselSchematic: self-contribution unify (spec §13.4)", () => {
   afterEach(() => {
     for (const unmount of renderedTrees) unmount();
     renderedTrees.length = 0;
+  });
+
+  it("follows a tank as it drains, long before its level reads low", async () => {
+    const { container, fixture } = await renderVesselSchematic(
+      wireWithFuel(180),
+    );
+    const levels = () =>
+      container.innerHTML.match(/LiquidFuel [\d.]+ percent/g);
+    expect(levels()).toContain("LiquidFuel 100 percent");
+    for (const [amount, percent] of [
+      [150, 83],
+      [114, 63],
+    ]) {
+      act(() => {
+        fixture.emit("vessel.parts", wireWithFuel(amount));
+        fixture.store.beginFrame();
+      });
+      expect(levels()).toContain(`LiquidFuel ${percent} percent`);
+      expect(levels()).not.toContain("LiquidFuel 100 percent");
+    }
   });
 
   it("paints each resource's identity colour (resourceColor), not a shared tone CSS var", async () => {
