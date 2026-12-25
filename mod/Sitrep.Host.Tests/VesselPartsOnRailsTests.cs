@@ -179,6 +179,39 @@ namespace Sitrep.Host.Tests
             Assert.Equal("wing", Pose(hold.BuildWire(Craft(130, true, CraftA, Part("1", new Dictionary<string, object?>(), State("solarPanel", "extended")))), "1"));
         }
 
+        /// <summary>
+        /// The saved tree is written to while the loaded one is walked, and the loaded one may be
+        /// on its way to a screen, so neither may hold a dictionary or list of the other's. KSP's
+        /// Mono refuses a write to a dictionary that is being walked and .NET does not, so sharing
+        /// one stops a craft's part list in the game alone.
+        /// </summary>
+        [Fact]
+        public void WhatIsKeptFromTheLoadedReadingIsACopy()
+        {
+            var extended = State("solarPanel", "extended");
+            var resources = new Dictionary<string, object?> { ["ElectricCharge"] = Row(150, 200, -0.03), ["Ore"] = Row(0, 0, -0.01) };
+            var loaded = VesselPartsViewProvider.BuildPartsWire(Craft(100, false, CraftA, Posed(Part("1", resources, extended, State("light", "on")), "wing")))!;
+            var saved = VesselPartsViewProvider.BuildPartsWire(Craft(130, true, CraftA, Part("1", Res("ElectricCharge", Row(150, 200)), extended)))!;
+
+            VesselPartsHold.KeepWhatTheSaveLacks(loaded, saved);
+
+            Assert.Equal("wing", Pose(saved, "1"));
+            Assert.Equal(-0.01, Resource(saved, "1", "Ore")!["flow"]);
+            Assert.Equal(2, ((IList<object?>)PartOf(saved, "1")!["moduleStates"]!).Count);
+            Assert.Empty(ContainersOf(saved).Intersect(ContainersOf(loaded), ReferenceEqualityComparer.Instance));
+        }
+
+        private static IEnumerable<object> ContainersOf(object? tree)
+        {
+            var inside = tree switch
+            {
+                IDictionary<string, object?> fields => fields.Values,
+                IList<object?> items => items,
+                _ => null,
+            };
+            return inside == null ? Enumerable.Empty<object>() : inside.SelectMany(ContainersOf).Prepend(tree!);
+        }
+
         [Fact]
         public void APanelTheSaveHasFoldedIsNotDrawnAsItWasLastRead()
         {

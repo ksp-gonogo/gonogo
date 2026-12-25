@@ -119,7 +119,7 @@ namespace Sitrep.Host
         private static readonly string[] TemperatureKeys = { "currentTemp", "skinTemp" };
 
         /* The loaded tree may be on its way to a screen, and the new one is written to later, so what is taken is copied. */
-        private static void KeepWhatTheSaveLacks(object loadedWire, object savedWire)
+        internal static void KeepWhatTheSaveLacks(object loadedWire, object savedWire)
         {
             var loadedById = new Dictionary<string, IDictionary<string, object?>>(StringComparer.Ordinal);
             foreach (var part in PartsOf(loadedWire))
@@ -219,7 +219,12 @@ namespace Sitrep.Host
                     return;
                 }
             }
-            saved["shapePoses"] = new List<object?>(poses);
+            var copies = new List<object?>(poses.Count);
+            foreach (var pose in Rows(poses))
+            {
+                copies.Add(new Dictionary<string, object?>(pose));
+            }
+            saved["shapePoses"] = copies;
         }
 
         private static bool GivesAFlow(IDictionary<string, object?> row)
