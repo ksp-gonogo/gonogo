@@ -42,8 +42,15 @@ const input = (): PredictionInput => ({
   },
 });
 
-/** A worker in this thread, each message crossing a structured clone on a later tick as a real worker's does, after `lag` milliseconds. */
-function fakeWorker(lag = 0): WorkerLike & {
+/**
+ * A worker in this thread, each message crossing a structured clone on a later
+ * tick as a real worker's does, after `lag` milliseconds. An answer for which
+ * `heldUntil` gives a promise is delivered once that promise resolves.
+ */
+function fakeWorker(
+  lag = 0,
+  heldUntil?: (answer: WorkerResponse) => Promise<void> | undefined,
+): WorkerLike & {
   asked: number[][];
   begun: (number | undefined)[];
   bodies: number;
@@ -51,10 +58,15 @@ function fakeWorker(lag = 0): WorkerLike & {
 } {
   const listeners: Array<(event: { data: WorkerResponse }) => void> = [];
   const handle = createRequestHandler(
-    (data) =>
-      setTimeout(() => {
-        for (const l of listeners) l({ data: structuredClone(data) });
-      }, lag),
+    (data) => {
+      const deliver = () =>
+        setTimeout(() => {
+          for (const l of listeners) l({ data: structuredClone(data) });
+        }, lag);
+      const held = heldUntil?.(data);
+      if (held) void held.then(deliver);
+      else deliver();
+    },
     { batches: BATCHES },
   );
   const asked: number[][] = [];
@@ -271,6 +283,37 @@ describe("a prediction handed on as it forms", () => {
     return { partials, done, tracks };
   }
 
+  /** Resolves once `worker` has given `count` answers of `type`. */
+  function answered(
+    worker: WorkerLike,
+    type: WorkerResponse["type"],
+    count: number,
+  ) {
+    return new Promise<void>((resolve) => {
+      let given = 0;
+      worker.addEventListener("message", ({ data }) => {
+        if (data.type === type && ++given === count) resolve();
+      });
+    });
+  }
+
+  /**
+   * The main run is handed on alone, then with every drawn run that ended
+   * before it in one step, and each run after that is a step of its own.
+   */
+  function expectHandedOnAsRunsEnd(partials: readonly Prediction[]) {
+    const [alone, ...grown] = partials.map((p) => p.runs.length);
+    expect(alone).toBe(1);
+    expect(grown[0]).toBeGreaterThan(1);
+    expect(grown).toEqual(
+      Array.from({ length: 18 - grown[0] }, (_, i) => grown[0] + i),
+    );
+    for (const partial of partials) {
+      const numbers = partial.runs.map((r) => r.run ?? 0);
+      expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+    }
+  }
+
   it("hands each run on as it ends, in number order, and finishes with the very prediction it would have given", async () => {
     const plain = await predicted([fakeWorker()], false, SECONDS);
     const { partials, done } = await formed([
@@ -279,14 +322,26 @@ describe("a prediction handed on as it forms", () => {
       fakeWorker(),
     ]);
     expect(done).toEqual(plain.done);
-    expect(partials.map((p) => p.runs.length)).toEqual(
-      Array.from({ length: 17 }, (_, i) => i + 1),
-    );
-    for (const partial of partials) {
-      const numbers = partial.runs.map((r) => r.run ?? 0);
-      expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
-    }
+    expectHandedOnAsRunsEnd(partials);
     expect(partials.at(-1)).toBe(done);
+  });
+
+  it("hands on the drawn runs that ended before the main run in one step, after the main run alone", async () => {
+    const plain = await predicted([fakeWorker()], false, SECONDS);
+    const other = fakeWorker();
+    const otherAsked = answered(other, "paths-ask", 1);
+    const twoEnded = answered(other, "partial", 2);
+    /* The main run asks once the drawn runs have, so its request carries what they ask, and ends once two of them have. */
+    const main = fakeWorker(0, ({ type }) => {
+      if (type === "paths-ask") return otherAsked;
+      if (type === "result") return twoEnded;
+    });
+    const { partials, done } = await formed([main, other]);
+    expect(partials[0].runs.map((r) => r.run)).toEqual([0]);
+    expect(partials[1].runs.length).toBeGreaterThanOrEqual(3);
+    expectHandedOnAsRunsEnd(partials);
+    expect(partials.at(-1)).toBe(done);
+    expect(done).toEqual(plain.done);
   });
 
   it("gives each worker its whole share of the drawn runs in one job, and flies them the same", async () => {
