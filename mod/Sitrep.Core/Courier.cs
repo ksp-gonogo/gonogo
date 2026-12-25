@@ -1980,7 +1980,8 @@ namespace Sitrep.Core
         /// until it changed again. It arrives after the delay now in force, or at
         /// once when that has already passed. Only a sample recorded at or after
         /// <paramref name="sinceUt"/> is sent, so a vantage that began listening later is
-        /// not sent what left before it did.
+        /// not sent what left before it did. A sample recorded for other vantages
+        /// alone is passed over.
         /// </summary>
         public void ReissueUnheard(string node, string vantage, double sinceUt = double.NegativeInfinity)
         {
@@ -2000,11 +2001,21 @@ namespace Sitrep.Core
                 var subs = entry.Value;
                 var mine = subs.Where(s => s.Vantage == vantage).ToList();
                 var archived = ArchiveFor(node).Samples(topic);
-                if (mine.Count == 0 || archived.Count == 0)
+                if (mine.Count == 0)
                 {
                     continue;
                 }
-                var newest = archived[archived.Count - 1];
+                var last = archived.Count - 1;
+                while (last >= 0 && archived[last].Stamp is { IsDeliveryIndexed: true } others
+                    && double.IsPositiveInfinity(others.For(vantage)))
+                {
+                    last--;
+                }
+                if (last < 0)
+                {
+                    continue;
+                }
+                var newest = archived[last];
                 if (newest.ValidAt < sinceUt
                     || newest.Stamp == null
                     || !double.IsPositiveInfinity(newest.Stamp.For(vantage)))

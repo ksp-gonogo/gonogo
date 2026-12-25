@@ -98,6 +98,32 @@ namespace Sitrep.Core.Tests
         }
 
         [Fact]
+        public void ACopyRecordedForAnotherVantageAloneIsNotTheOneSent()
+        {
+            var (courier, network, clock, seen) = Silent();
+            courier.Record(Node, Topic, 999.0, 2.0, sentUnder: DelayStamp.DeliveredTo("aboard", 0.0));
+
+            network.SetDelay(Centre, Node, 3.0);
+            courier.ReissueUnheard(Node, Centre);
+            clock.AdvanceTo(20.0);
+
+            Assert.Equal(new[] { 250.0 }, seen);
+        }
+
+        [Fact]
+        public void NothingOlderThanACopyRecordedForThisVantageIsSent()
+        {
+            var (courier, network, clock, seen) = Silent();
+            courier.Record(Node, Topic, 300.0, 10.0, sentUnder: DelayStamp.DeliveredTo(Centre, 1.0));
+
+            network.SetDelay(Centre, Node, 3.0);
+            courier.ReissueUnheard(Node, Centre);
+            clock.AdvanceTo(20.0);
+
+            Assert.Equal(new[] { 300.0 }, seen);
+        }
+
+        [Fact]
         public void AFactTheCentreAlreadyHasIsNotSentAgain()
         {
             var clock = new ManualClock();
