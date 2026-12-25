@@ -18,8 +18,9 @@ import { useViewUt } from "./context";
 import type { HermiteState } from "./hermite";
 import { canPropagate, type Vec3Tuple } from "./kepler";
 import { buildElements } from "./kepler-reckoning";
-import { useOrbitStates } from "./orbit-states";
+import { type OrbitStates, useOrbitStates } from "./orbit-states";
 import { phaseAngleBetween } from "./phase-angle";
+import { seedAtEpoch } from "./state-at-epoch";
 import { useProcessor } from "./use-processor";
 import { useSystemInstant } from "./use-system-instant";
 import { useTelemetry } from "./use-telemetry";
@@ -65,12 +66,10 @@ function carriesForwardTo(
 /**
  * The angle from the vessel to `body`, with the poses it rests on, or
  * undefined where one is missing or the vessel's orbit is not an ellipse.
- * `vessel` is the vessel's state relative to the body it orbits, at the
- * instant of `poses`.
+ * The vessel is placed at the instant of `poses`.
  */
 function phaseAngleAt(
-  vessel: HermiteState | null,
-  orbit: OrbitInput,
+  { state: vessel, orbit }: PlacedVessel,
   body: CelestialBody,
   facts: CelestialFacts,
   poses: SystemPoses,
@@ -112,18 +111,37 @@ function phaseAngleAt(
   return { degrees, poses: [target, observer, craftParent] };
 }
 
+/** The vessel at one instant, and the orbit whose body its place is relative to. */
+interface PlacedVessel {
+  state: HermiteState | null;
+  orbit: OrbitInput;
+}
+
 /**
- * The observation overlaid by what the conic moved (the phase), or undefined
- * before one arrives; the reckoned part alone is not an orbit. The same curve
- * as the observation, so the provider's path asked from the observation's
- * own epoch answers for both.
+ * The vessel at `at`. Where the model states its orbit at that instant, the
+ * place is the one those elements describe there. Everywhere else it is the
+ * provider's path of the observed orbit, which is the only curve the provider
+ * is asked for: the model's elements differ from the observation's at every
+ * instant, so a path looked up by them is never found.
  */
-function carriedOrbit<Observed extends object>(
-  observed: Observed | undefined,
-  reckoned: Partial<Observed> | undefined,
-): Observed | undefined {
-  if (observed === undefined) return undefined;
-  return reckoned === undefined ? observed : { ...observed, ...reckoned };
+function placedVessel(
+  states: OrbitStates,
+  observed: OrbitInput,
+  modelled: OrbitInput | undefined,
+  at: number,
+): PlacedVessel {
+  if (modelled !== undefined) {
+    const elements = buildElements(modelled);
+    const state =
+      Math.abs(elements.epoch - at) <= EPSILON_S ? seedAtEpoch(elements) : null;
+    if (state !== null) {
+      return {
+        state: { position: state.pos, velocity: state.vel },
+        orbit: modelled,
+      };
+    }
+  }
+  return { state: states.stateAt(observed, at), orbit: observed };
 }
 
 /** A pose that places its body where it is, rather than where it was or nowhere. */
@@ -210,8 +228,7 @@ export function usePhaseAngle(
       (orbit) => {
         if (!carried) return undefined;
         const angle = phaseAngleAt(
-          states.stateAt(orbit, ut),
-          orbit,
+          placedVessel(states, orbit, undefined, ut),
           body,
           facts,
           poses,
@@ -229,8 +246,7 @@ export function usePhaseAngle(
           catalogueAsOfUt,
         );
         const angle = phaseAngleAt(
-          states.stateAt(orbit, at),
-          orbit,
+          placedVessel(states, observed ?? orbit, orbit, at),
           body,
           facts,
           posesAt,
@@ -342,33 +358,27 @@ export function useLivePhaseAngles(
     orbitReading.state === "observed" || orbitReading.state === "held"
       ? orbitReading.value
       : undefined;
-  const orbit = carriedOrbit(
-    observed,
-    orbitReading.reckoning.status === "available"
-      ? orbitReading.reckoning.value
-      : undefined,
-  );
+  const modelled =
+    observed !== undefined && orbitReading.reckoning.status === "available"
+      ? { ...observed, ...orbitReading.reckoning.value }
+      : undefined;
   const carriedTo = carriesForwardTo(orbitReading, ut);
   const states = useOrbitStates([observed], ut ?? undefined);
 
   return useMemo(() => {
-    if (!orbit || facts === undefined || poses === undefined) return NO_ANGLES;
+    if (!observed || facts === undefined || poses === undefined)
+      return NO_ANGLES;
     if (ut === null || !carriedTo) return NO_ANGLES;
     // The same horizon question the vessel's own solve asks, so scrubbing past an integrator's horizon cannot leave a live mark without a vessel dot. Shape is not consulted: a position at one instant needs none.
-    if (!canPropagate(orbit.horizon, ut, ut).propagatable) return NO_ANGLES;
+    if (!canPropagate(observed.horizon, ut, ut).propagatable) return NO_ANGLES;
 
+    const vessel = placedVessel(states, observed, modelled, ut);
     const out = new Map<number, number>();
     for (const b of bodies) {
-      const angle = phaseAngleAt(
-        states.stateAt(orbit, ut),
-        orbit,
-        b,
-        facts,
-        poses,
-      );
+      const angle = phaseAngleAt(vessel, b, facts, poses);
       if (angle === undefined || angle.poses.some((p) => !isLive(p))) continue;
       out.set(b.index, wrap360(angle.degrees));
     }
     return out.size > 0 ? out : NO_ANGLES;
-  }, [bodies, facts, poses, orbit, ut, carriedTo, states]);
+  }, [bodies, facts, poses, observed, modelled, ut, carriedTo, states]);
 }
