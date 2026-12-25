@@ -178,7 +178,7 @@ namespace Sitrep.Host
             {
                 return AddressedNode;
             }
-            if (_heldAtHomeTopics.Contains(topic) || UnderHeldAtHomePrefix(topic))
+            if (SaysWhatTheGameFlies(topic) || _heldAtHomeTopics.Contains(topic) || UnderHeldAtHomePrefix(topic))
             {
                 return HomeCommandNode;
             }
@@ -1082,6 +1082,15 @@ namespace Sitrep.Host
         }
 
         private DepartedCraft? _departedCraft;
+
+        /*
+         * The craft the flown one came apart from, while the news of that is still
+         * crossing to somebody: when the game moved focus and the delay the old
+         * craft was measured at. The game moved, not the player, so a centre is
+         * told at the old craft's delay and reads the old craft until then.
+         * Courier-thread-only.
+         */
+        private DepartedCraft? _brokenFrom;
 
         /// <summary>The craft the game destroyed while it was flown, until the player leaves it or flies one.</summary>
         private string? _destroyedUnderThePlayer;
@@ -2071,7 +2080,7 @@ namespace Sitrep.Host
             _ledger = stubNetwork;
             // A craft's crew have no delay to it. Not the active-craft node, whose craft changes and whose seat has a row of its own.
             stubNetwork.SetAboard(node => string.Equals(node, NodeId, StringComparison.Ordinal) ? null : CraftIdFor(node));
-            _courier = new Courier(_clock, _network) { NewestWins = IsFreezeExempt, CrossesBlackout = CrossesBlackout, KeepFrom = KeptForFarthestCentreFrom, IsEvent = topic => DeclarationOf(topic)?.Kind == SampleKind.Event };
+            _courier = new Courier(_clock, _network) { NewestWins = topic => IsFreezeExempt(topic) || SaysWhatTheGameFlies(topic), CrossesBlackout = CrossesBlackout, KeepFrom = KeptForFarthestCentreFrom, IsEvent = topic => DeclarationOf(topic)?.Kind == SampleKind.Event };
             _courier.ReissueSkipped = skips => LogHost("reset: nothing re-sent for " + skips.Describe());
             // A break in a craft's route catches the light the craft sent. A
             // TrueNow channel is the ground's own state, and a freeze-exempt
@@ -7417,7 +7426,8 @@ namespace Sitrep.Host
         private string ObservationVantageFor(string topic, string selectedVantage)
         {
             var isInstantClass = _channelDeclarations.TryGetValue(topic, out var declaration)
-                && declaration.Delay == DelayRole.TrueNow;
+                && declaration.Delay == DelayRole.TrueNow
+                && !SaysWhatTheGameFlies(topic);
             if (!isInstantClass)
             {
                 return selectedVantage;
@@ -10520,6 +10530,32 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// Whether <paramref name="topic"/> names the craft the game flies or the others it offers.
+        /// Every centre is told at once, so it is read from the screen's own vantage with each sample
+        /// stamped at no delay, except after the game moves to a craft that came apart from the one
+        /// flown: see <see cref="_brokenFrom"/>.
+        /// </summary>
+        private static bool SaysWhatTheGameFlies(string topic) =>
+            topic == SystemViewProvider.ActiveVesselTopic || topic == SystemViewProvider.SwitchableVesselsTopic;
+
+        /// <summary>
+        /// Courier thread, at a switch and before the last craft's measured delay is forgotten:
+        /// whether the game moved to <paramref name="activeVesselId"/> because it came apart from
+        /// that craft, which is news from the craft and not a choice made on the ground.
+        /// </summary>
+        private void NoteCameApart(TickJob tick, string activeVesselId)
+        {
+            var from = SystemViewProvider.TryGetCameApartFrom(tick.Snapshot);
+            _brokenFrom = from != null && SameCraft(from, _lastActiveVesselId!) && _lastMeasuredStamp != null
+                ? new DepartedCraft(
+                    _lastActiveVesselId!,
+                    InstantBefore(tick.Ut),
+                    // Whoever rides the new half was there.
+                    _lastMeasuredStamp.With("vessel:" + activeVesselId, 0.0))
+                : null;
+        }
+
+        /// <summary>
         /// Hand one sample to the Courier, carrying whatever
         /// <see cref="Meta.GapSinceUt"/> is owed on this topic and remembering
         /// its UT as the record's new right-hand edge. The single funnel every
@@ -10535,6 +10571,12 @@ namespace Sitrep.Host
                 _pendingGapSinceUt.Remove(topic);
             }
             _lastRecordedUt[topic] = ut;
+            if (SaysWhatTheGameFlies(topic))
+            {
+                sentUnder = _brokenFrom is { } broken && ut < broken.WithdrawnUt + broken.Stamp.LongestSeconds()
+                    ? broken.Stamp
+                    : new DelayStamp(0.0);
+            }
             NoteFirstReading(topic, value, ut, sentUnder);
             _courier.Record(NodeFor(topic), topic, value, ut, DeliveryFor(topic), IsKeyframeFor(topic, value), gap, sentUnder);
         }
@@ -11594,7 +11636,7 @@ namespace Sitrep.Host
                      */
                     var recordedBefore = _lastRecordedUt.TryGetValue(topic, out var lastUt) ? lastUt : (double?)null;
                     var before = InstantBefore(ut);
-                    RecordThrough(topic, null, before, (leftFlight ? _departedCraft?.Stamp : null) ?? new DelayStamp(0.0));
+                    RecordThrough(topic, null, before, (leftFlight ? _departedCraft?.Stamp : _brokenFrom?.Stamp) ?? new DelayStamp(0.0));
                     if (recordedBefore.HasValue && recordedBefore.Value > before)
                     {
                         _lastRecordedUt[topic] = recordedBefore.Value;
@@ -12478,6 +12520,7 @@ namespace Sitrep.Host
                 LogHost("timeline reset at UT " + resetUt.ToString("F2", ic) + ", " + why + ": " + ResetDelivery(tick.Ut, tick.Save, pendingBefore, dispatchersBefore));
                 RecomputeChannelBirthFromArchive();
                 _failedCommands.Clear();
+                _brokenFrom = null;
                 _recoveryWithdrawalPending = false;
                 BroadcastTimelineReset(resetUt);
                 AnnounceTimelineEpoch();
@@ -12529,6 +12572,7 @@ namespace Sitrep.Host
             {
                 _craftLeftFor = _lastActiveVesselId;
                 _activeVesselLeft = true;
+                _brokenFrom = null;
                 // No delay to a craft that is gone will ever be measured.
                 DiscardUntimed(NodeId);
                 var measured = _lastMeasuredStamp;
@@ -12569,6 +12613,7 @@ namespace Sitrep.Host
                 if (_lastActiveVesselId != null && _lastActiveVesselId != activeVesselId)
                 {
                     _activeVesselSwitched = true;
+                    NoteCameApart(tick, activeVesselId);
                     _lastMeasuredStamp = null;
                     _unmeasuredSinceUt = null;
                     _awaitingFirstMeasuredPath = true;

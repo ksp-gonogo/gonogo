@@ -762,6 +762,21 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// The key of the raw <c>"activeVessel"</c> group naming the craft the one now flown came apart
+        /// from as the game moved to it, by bare guid. Absent where the player chose the craft. It never
+        /// reaches the wire.
+        /// </summary>
+        public const string CameApartFromKey = "cameApartFrom";
+
+        /// <summary>The <see cref="CameApartFromKey"/> fact of <paramref name="snapshot"/>, or null.</summary>
+        public static string? TryGetCameApartFrom(KspSnapshot? snapshot) =>
+            snapshot?.Values != null
+            && snapshot.Values.TryGetValue("activeVessel", out var rawGroup)
+            && rawGroup is IDictionary<string, object?> raw
+                ? GetString(raw, CameApartFromKey)
+                : null;
+
+        /// <summary>
         /// The id <see cref="BuildActiveVessel"/> names, or null where it names none. The game names the
         /// craft of a flight scene while the scene is still loading, before any reading of the craft exists.
         /// </summary>

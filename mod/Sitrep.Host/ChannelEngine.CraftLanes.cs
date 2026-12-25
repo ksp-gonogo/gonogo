@@ -422,7 +422,7 @@ namespace Sitrep.Host
             {
                 return null;
             }
-            var craft = _laneViewCraft ?? DepartedCraftStillShownAt(vantage);
+            var craft = CraftBrokenFromStillShownAt(vantage) ?? _laneViewCraft ?? DepartedCraftStillShownAt(vantage);
             if (craft == null)
             {
                 return null;
@@ -430,6 +430,12 @@ namespace Sitrep.Host
             var lane = LaneTopic(craft, topic);
             return (NodeFor(lane), lane);
         }
+
+        /// <summary>The craft the flown one came apart from, while the word of that is still on its way to <paramref name="vantage"/>.</summary>
+        private string? CraftBrokenFromStillShownAt(string vantage) =>
+            _laneViewCraft != null && _brokenFrom is { } broken && _clock.Now() < LossDueAt(broken, vantage)
+                ? broken.VesselId
+                : null;
 
         /// <summary>The craft the game no longer flies, while the word of that is still on its way to <paramref name="vantage"/>. Null once it has arrived.</summary>
         private string? DepartedCraftStillShownAt(string vantage) =>

@@ -248,6 +248,8 @@ namespace Gonogo.KSP
             GameEvents.onGameSceneLoadRequested.Add(OnGameSceneLoadRequested);
             GameEvents.onFlightReady.Add(OnFlightReady);
             GameEvents.onVesselChange.Add(OnVesselChange);
+            GameEvents.onVesselsUndocking.Add(OnCameApart);
+            GameEvents.onPartDeCoupleNewVesselComplete.Add(OnCameApart);
             GameEvents.onGameStateLoad.Add(OnGameStateLoad);
             GameEvents.OnTechnologyResearched.Add(OnPartAvailabilityChanged);
             GameEvents.OnPartPurchased.Add(OnPartAvailabilityChanged);
@@ -266,6 +268,8 @@ namespace Gonogo.KSP
             GameEvents.onGameSceneLoadRequested.Remove(OnGameSceneLoadRequested);
             GameEvents.onFlightReady.Remove(OnFlightReady);
             GameEvents.onVesselChange.Remove(OnVesselChange);
+            GameEvents.onVesselsUndocking.Remove(OnCameApart);
+            GameEvents.onPartDeCoupleNewVesselComplete.Remove(OnCameApart);
             GameEvents.onGameStateLoad.Remove(OnGameStateLoad);
             GameEvents.OnTechnologyResearched.Remove(OnPartAvailabilityChanged);
             GameEvents.OnPartPurchased.Remove(OnPartAvailabilityChanged);
@@ -708,7 +712,13 @@ namespace Gonogo.KSP
                         var reported = ActiveVesselScope.Current;
                         if (reported != null)
                         {
-                            values["activeVessel"] = BuildActiveVessel(reported);
+                            var named = BuildActiveVessel(reported);
+                            var cameApartFrom = _breakaways.CameApartFrom(reported.id.ToString());
+                            if (cameApartFrom != null)
+                            {
+                                named[SystemViewProvider.CameApartFromKey] = cameApartFrom;
+                            }
+                            values["activeVessel"] = named;
                         }
                     }
                 }
@@ -11169,8 +11179,23 @@ namespace Gonogo.KSP
             Emit("flight-ready", new Dictionary<string, object?>());
         }
 
+        private readonly Breakaways _breakaways = new Breakaways();
+
+        private void OnCameApart(Vessel from, Vessel craft)
+        {
+            if (from != null && craft != null)
+            {
+                _breakaways.CameApart(from.id.ToString(), craft.id.ToString(), Time.frameCount);
+            }
+        }
+
         private void OnVesselChange(Vessel vessel)
         {
+            if (vessel != null)
+            {
+                _breakaways.MovedTo(vessel.id.ToString(), Time.frameCount);
+            }
+
             Emit("vessel-change", new Dictionary<string, object?>
             {
                 ["vesselId"] = vessel != null ? vessel.id.ToString() : null,

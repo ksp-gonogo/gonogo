@@ -453,6 +453,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>The craft the game has active now, which a test can switch.</summary>
         public string ActiveNow { get; set; } = ActiveGuid;
 
+        /// <summary>The craft the one on screen came apart from as the game moved to it, by bare guid, or null where the player chose it.</summary>
+        public string? CameApartFrom { get; set; }
+
         /// <summary>The craft a decoupling makes. Once <see cref="Split"/> is set it is in the game, and the craft it came off stays as an unflown command centre.</summary>
         public const string SplitGuid = "B";
 
@@ -883,6 +886,14 @@ namespace Sitrep.Host.IntegrationTests
                 Delay = DelayRole.Delayed,
             });
             channels.Add(new ChannelDeclaration
+            {
+                Kind = SampleKind.Discrete,
+                Topic = SystemViewProvider.ActiveVesselTopic,
+                Delivery = Delivery.LossyLatest,
+                Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                Delay = DelayRole.TrueNow,
+            });
+            channels.Add(new ChannelDeclaration
             { Kind = SampleKind.Continuous,
                 Topic = ActiveTelemetryTopic,
                 Delivery = Delivery.LossyLatest,
@@ -976,6 +987,7 @@ namespace Sitrep.Host.IntegrationTests
             host.AddSampledSource(snapshot => new Ledger(_game, snapshot?.Ut ?? 0.0), captured => Apply((Ledger)captured!));
             _source.Register(host);
             host.AddChannelSource(RelayStateTopic, _ => null);
+            host.AddChannelSource(SystemViewProvider.ActiveVesselTopic, SystemViewProvider.BuildActiveVessel);
             _craftReport = host.Publisher(CraftReportTopic);
             host.AddChannelSource(ActiveTelemetryTopic, snapshot => snapshot != null && snapshot.Values.TryGetValue("activeValue", out var value) ? value : null);
             host.AddChannelSource(ChannelEngine.ConnectivityMetaTopic, _ => new CommsLink { Connected = _game.ActiveConnected });
@@ -1347,6 +1359,12 @@ namespace Sitrep.Host.IntegrationTests
         public List<(double Value, double ValidAt, double DeliveredAt, Staleness Staleness, double? GapSinceUt)> Telemetry { get; } =
             new List<(double, double, double, Staleness, double?)>();
 
+        /// <summary>Every statement of which craft is being flown this screen has received, in order.</summary>
+        public List<(string VesselId, double DeliveredAt)> Flown { get; } = new List<(string, double)>();
+
+        /// <summary>When each withdrawal of the active craft's telemetry topic arrived at this screen.</summary>
+        public List<double> TelemetryWithdrawals { get; } = new List<double>();
+
         /// <summary>Every report of the active craft's link this screen has received, in order: whether it said connected, when it was true and when it arrived.</summary>
         public List<(bool Connected, double ValidAt, double DeliveredAt, Staleness Staleness)> LinkReports { get; } =
             new List<(bool, double, double, Staleness)>();
@@ -1535,7 +1553,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 if (!Game.InEditor)
                 {
-                    values["activeVessel"] = new Dictionary<string, object?> { ["vesselId"] = Game.ActiveNow, ["name"] = Game.ActiveNow };
+                    values["activeVessel"] = NamedActiveCraft();
                 }
                 return;
             }
@@ -1553,6 +1571,17 @@ namespace Sitrep.Host.IntegrationTests
             {
                 ["identity"] = new Dictionary<string, object?> { ["id"] = Game.ActiveNow },
             };
+            values["activeVessel"] = NamedActiveCraft();
+        }
+
+        private Dictionary<string, object?> NamedActiveCraft()
+        {
+            var named = new Dictionary<string, object?> { ["vesselId"] = Game.ActiveNow, ["name"] = Game.ActiveNow };
+            if (Game.CameApartFrom != null)
+            {
+                named[SystemViewProvider.CameApartFromKey] = Game.CameApartFrom;
+            }
+            return named;
         }
 
         /// <param name="waited">False hands the tick over as the game does, without waiting for it, and then waits until the Courier has finished every tick it holds.</param>
@@ -1651,6 +1680,14 @@ namespace Sitrep.Host.IntegrationTests
                             (Staleness)meta.GetProperty("staleness").GetInt32(),
                             meta.TryGetProperty("gapSinceUt", out var gap) && gap.ValueKind == JsonValueKind.Number ? gap.GetDouble() : (double?)null));
                     }
+                    if (root.GetProperty("topic").GetString() == SystemViewProvider.ActiveVesselTopic && payload.ValueKind == JsonValueKind.Object)
+                    {
+                        view.Flown.Add((payload.GetProperty("vesselId").GetString()!, meta.GetProperty("deliveredAt").GetDouble()));
+                    }
+                    if (root.GetProperty("topic").GetString() == ScriptedContactUplink.ActiveTelemetryTopic && payload.ValueKind == JsonValueKind.Null)
+                    {
+                        view.TelemetryWithdrawals.Add(meta.GetProperty("deliveredAt").GetDouble());
+                    }
                     view.Received(
                         root.GetProperty("topic").GetString()!,
                         payload.GetRawText(),
@@ -1692,6 +1729,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 Assert.Equal("subscribed", (await SubscribeAsync(client, ScriptedContactUplink.ActiveTelemetryTopic, Timeout)).Name);
                 Assert.Equal("subscribed", (await SubscribeAsync(client, ChannelEngine.ConnectivityMetaTopic, Timeout)).Name);
+                Assert.Equal("subscribed", (await SubscribeAsync(client, SystemViewProvider.ActiveVesselTopic, Timeout)).Name);
             }
             return client;
         }

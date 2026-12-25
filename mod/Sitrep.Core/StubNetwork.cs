@@ -231,6 +231,14 @@ namespace Sitrep.Core
             return _baseSeconds;
         }
 
+        /// <summary>This stamp with the delay to <paramref name="vantage"/> stated as <paramref name="seconds"/>.</summary>
+        public DelayStamp With(string vantage, double seconds)
+        {
+            var rows = ByVantage() ?? new Dictionary<string, double>();
+            rows[vantage] = seconds;
+            return new DelayStamp(_baseSeconds, rows, _centresThen, _centresNow);
+        }
+
         /// <summary>
         /// The longest finite delay this stamp holds, 0 when it holds none: how
         /// long after the instant it describes a sample can still be on its way

@@ -86,6 +86,7 @@
     <Compile Include="..\Gonogo.KSP\RecentCrashWindow.cs" />
     <Compile Include="..\Gonogo.KSP\TidalLock.cs" />
     <Compile Include="..\Gonogo.KSP\BoardedVessels.cs" />
+    <Compile Include="..\Gonogo.KSP\Breakaways.cs" />
     <Compile Include="..\Gonogo.KSP\BoundsPathLogGate.cs" />
     <Compile Include="..\Gonogo.KSP\BreakingGroundReads.cs" />
     <Compile Include="..\Gonogo.KSP\RealChuteReads.cs" />
