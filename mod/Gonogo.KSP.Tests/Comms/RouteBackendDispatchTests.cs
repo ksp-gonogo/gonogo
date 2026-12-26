@@ -20,10 +20,9 @@ namespace Gonogo.KSP.Tests.Comms
     /// different signal delays, and only one of them is the route the game is
     /// using.</para>
     ///
-    /// <para>Stock's walk here is the real one: the network is a plain
-    /// <see cref="CommNetwork"/> and <c>FindPath</c> is left inherited, exactly
-    /// as RealAntennas leaves it. Only <see cref="RelayGatedNetwork.FindClosestWhere"/>
-    /// is overridden, which is the one routing method RA does override.</para>
+    /// <para>The network is a plain <see cref="CommNetwork"/> with only
+    /// <see cref="RelayGatedNetwork.FindClosestWhere"/> overridden, which is the
+    /// one routing method RA does override.</para>
     /// </summary>
     public class RouteBackendDispatchTests
     {
@@ -95,9 +94,6 @@ namespace Gonogo.KSP.Tests.Comms
         {
             private readonly HashSet<CommNode> _belowMinimumRelayTechLevel = new HashSet<CommNode>();
 
-            /// <summary>How many times stock's own two-node router was entered.</summary>
-            internal int StockSolves { get; private set; }
-
             internal CommNode AddNodeAt(Vector3d position, bool canRelay = true)
             {
                 var node = new CommNode { precisePosition = position };
@@ -108,12 +104,6 @@ namespace Gonogo.KSP.Tests.Comms
                     _belowMinimumRelayTechLevel.Add(node);
                 }
                 return node;
-            }
-
-            public override bool FindPath(CommNode start, CommPath path, CommNode end)
-            {
-                StockSolves++;
-                return base.FindPath(start, path, end);
             }
 
             internal void Join(CommNode a, CommNode b, double strength)
@@ -235,8 +225,6 @@ namespace Gonogo.KSP.Tests.Comms
 
             Assert.NotNull(seconds);
             Assert.Equal(farSeconds, seconds!.Value, 6);
-            // Not merely a different number: stock's router was never entered.
-            Assert.Equal(0, net.StockSolves);
         }
 
         [Fact]
@@ -248,7 +236,6 @@ namespace Gonogo.KSP.Tests.Comms
 
             Assert.NotNull(seconds);
             Assert.Equal(nearSeconds, seconds!.Value, 6);
-            Assert.Equal(1, net.StockSolves);
         }
 
         private static double LightSeconds(CommPath path)

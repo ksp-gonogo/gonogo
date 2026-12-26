@@ -10,13 +10,11 @@ namespace Gonogo.KSP.Tests.Comms
     /// <summary>
     /// <see cref="FleetCommsReader.ReadNodePath"/> against the real CommNet
     /// types (CommNode / CommLink / CommPath are plain classes, no scene
-    /// needed) and the real stock backend, with only the solver itself faked:
-    /// the network subclass below overrides <c>FindPath</c>, which is the entry
-    /// point <see cref="CommNetBackend.RouteBetween"/> routes through, so a test
-    /// can say "these two are unroutable" or "the route is this chain of nodes"
-    /// without standing up antennas, occlusion, or a range model. What is under
-    /// test is the reader's own decisions -- which absences stay absent, and
-    /// whether the whole walked route is measured -- not stock's Dijkstra.
+    /// needed) and the real stock backend. A test links the nodes it wants
+    /// joined, so "these two are unroutable" or "the route is this chain of
+    /// nodes" needs no antennas, occlusion or range model. What is under test
+    /// is the reader's own decisions (which absences stay absent, and whether
+    /// the whole walked route is measured), not the route search.
     ///
     /// <para>Which router answers at all is a separate question, and it is
     /// <see cref="RouteBackendDispatchTests"/>'s.</para>
@@ -29,33 +27,37 @@ namespace Gonogo.KSP.Tests.Comms
         private static SignalDelayConfig Enabled() =>
             new SignalDelayConfig { Enabled = true, LightSpeedScale = 1.0 };
 
-        /// <summary>The real vanilla backend, whose router is stock's <c>FindPath</c>.</summary>
+        /// <summary>The real vanilla backend, which searches the nodes' own links.</summary>
         private static CommNetBackend Stock() => new CommNetBackend();
 
-        /// <summary>A CommNetwork whose pathfinding is scripted: null route = unroutable.</summary>
+        /// <summary>A CommNetwork that counts its rebuilds, which a search of a dirty one runs first.</summary>
         private sealed class ScriptedNetwork : CommNetwork
         {
-            private readonly Func<CommNode, CommNode, CommNode[]?> _route;
+            internal int Rebuilds { get; private set; }
 
-            internal ScriptedNetwork(Func<CommNode, CommNode, CommNode[]?> route) => _route = route;
+            internal void MarkDirty() => isDirty = true;
 
-            internal List<(CommNode Start, CommNode End)> Requests { get; } =
-                new List<(CommNode, CommNode)>();
+            internal bool TornDown { get; set; }
 
-            public override bool FindPath(CommNode start, CommPath path, CommNode end)
+            public override void Rebuild()
             {
-                Requests.Add((start, end));
-                var chain = _route(start, end);
-                if (chain == null)
+                if (TornDown)
                 {
-                    return false;
+                    throw new InvalidOperationException("torn down");
                 }
+                isDirty = false;
+                Rebuilds++;
+            }
+        }
 
-                for (var i = 0; i + 1 < chain.Length; i++)
-                {
-                    path.Add(new CommLink { a = chain[i], b = chain[i + 1] });
-                }
-                return true;
+        /// <summary>Links each node to the next, so the chain is the only route there is.</summary>
+        private static void Chain(params CommNode[] nodes)
+        {
+            for (var i = 0; i + 1 < nodes.Length; i++)
+            {
+                var link = new CommLink { a = nodes[i], b = nodes[i + 1], strengthAR = 1.0, strengthBR = 1.0, strengthRR = 1.0 };
+                nodes[i].Add(nodes[i + 1], link);
+                nodes[i + 1].Add(nodes[i], link);
             }
         }
 
@@ -73,7 +75,7 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void UnroutablePair_IsNull_NeverZero()
         {
-            var net = new ScriptedNetwork((_, __) => null);
+            var net = new ScriptedNetwork();
             var from = NodeAt(net, 0);
             var to = NodeAt(net, C);
 
@@ -83,33 +85,33 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void SameNodeAtBothEnds_IsNotARoute_AndNeverAsksTheSolver()
         {
-            var net = new ScriptedNetwork((_, __) => throw new InvalidOperationException("must not solve"));
+            var net = new ScriptedNetwork();
             var node = NodeAt(net, 0);
+            net.MarkDirty();
 
             Assert.Null(FleetCommsReader.ReadNodePath(Stock(), node, node, Enabled()));
-            Assert.Empty(net.Requests);
+            Assert.Equal(0, net.Rebuilds);
         }
 
         [Fact]
         public void MissingNode_IsNull()
         {
-            var net = new ScriptedNetwork((_, __) => throw new InvalidOperationException("must not solve"));
+            var net = new ScriptedNetwork();
             var node = NodeAt(net, 0);
+            net.MarkDirty();
 
             Assert.Null(FleetCommsReader.ReadNodePath(Stock(), null, node, Enabled()));
             Assert.Null(FleetCommsReader.ReadNodePath(Stock(), node, null, Enabled()));
-            Assert.Empty(net.Requests);
+            Assert.Equal(0, net.Rebuilds);
         }
 
         [Fact]
         public void SingleHop_IsTheDistanceBetweenTheTwoNodes()
         {
-            ScriptedNetwork? net = null;
-            CommNode? from = null;
-            CommNode? to = null;
-            net = new ScriptedNetwork((_, __) => new[] { from!, to! });
-            from = NodeAt(net, 0);
-            to = NodeAt(net, C);
+            var net = new ScriptedNetwork();
+            var from = NodeAt(net, 0);
+            var to = NodeAt(net, C);
+            Chain(from, to);
 
             var seconds = FleetCommsReader.ReadNodePath(Stock(), from, to, Enabled());
 
@@ -120,18 +122,15 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void MultiHopRoute_SumsEveryLeg_NotTheEndToEndChord()
         {
-            ScriptedNetwork? net = null;
-            CommNode? a = null;
-            CommNode? relay = null;
-            CommNode? b = null;
-            net = new ScriptedNetwork((_, __) => new[] { a!, relay!, b! });
-            a = NodeAt(net, 0);
+            var net = new ScriptedNetwork();
+            var a = NodeAt(net, 0);
             // The relay sits off to one side, so the route walked (2c + 2c) is
             // four times the 1c chord between the endpoints: measuring the chord
             // would understate the delay by a factor of four.
-            relay = new CommNode { precisePosition = new Vector3d(0.5 * C, 2 * C, 0.0) };
+            var relay = new CommNode { precisePosition = new Vector3d(0.5 * C, 2 * C, 0.0) };
             relay.SetNet(net);
-            b = NodeAt(net, C, isHome: true);
+            var b = NodeAt(net, C, isHome: true);
+            Chain(a, relay, b);
 
             var seconds = FleetCommsReader.ReadNodePath(Stock(), a, b, Enabled());
 
@@ -167,7 +166,7 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void ABackendBuiltForAnotherContract_IsReportedAsAFaultNotAsNoPath()
         {
-            var net = new ScriptedNetwork((_, __) => null);
+            var net = new ScriptedNetwork();
             var from = NodeAt(net, 0);
             var to = NodeAt(net, C);
             var backend = new SkewedBackend();
@@ -235,9 +234,10 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void AnOrdinaryFailure_StaysNoPathAndIsNotAFault()
         {
-            var net = new ScriptedNetwork((_, __) => throw new InvalidOperationException("torn down"));
+            var net = new ScriptedNetwork { TornDown = true };
             var from = NodeAt(net, 0);
             var to = NodeAt(net, C);
+            net.MarkDirty();
             var faults = new List<object>();
             var previous = FleetCommsReader.ProviderFault;
             FleetCommsReader.ProviderFault = (provider, _) => faults.Add(provider);
@@ -257,40 +257,41 @@ namespace Gonogo.KSP.Tests.Comms
         [Fact]
         public void SolvesFromTheGivenStartNode_NotFromWhateverIsHome()
         {
-            ScriptedNetwork? net = null;
-            CommNode? from = null;
-            CommNode? to = null;
-            net = new ScriptedNetwork((_, __) => new[] { from!, to! });
-            from = NodeAt(net, 0);
-            to = NodeAt(net, C);
+            var net = new ScriptedNetwork();
+            var from = NodeAt(net, 0);
+            var to = NodeAt(net, C);
+            Chain(from, to);
 
-            FleetCommsReader.ReadNodePath(Stock(), from, to, Enabled());
+            var home = NodeAt(net, 2 * C, isHome: true);
+            Chain(to, home);
 
-            var request = Assert.Single(net.Requests);
-            Assert.Same(from, request.Start);
-            Assert.Same(to, request.End);
+            var (_, hops) = FleetCommsReader.ReadNodeRoute(Stock(), from, to, Enabled());
+
+            var hop = Assert.Single(hops!);
+            Assert.True(ReferenceEquals(from, hop.FromHandle?.As<CommNode>()), "the route does not start at the given node");
+            Assert.True(ReferenceEquals(to, hop.ToHandle?.As<CommNode>()), "the route does not end at the given node");
         }
 
         [Fact]
         public void NoElectedBackend_IsNull_AndNeverSolvesItself()
         {
-            var net = new ScriptedNetwork((_, __) => throw new InvalidOperationException("must not solve"));
+            var net = new ScriptedNetwork();
             var from = NodeAt(net, 0);
             var to = NodeAt(net, C);
+            Chain(from, to);
+            net.MarkDirty();
 
             Assert.Null(FleetCommsReader.ReadNodePath(null, from, to, Enabled()));
-            Assert.Empty(net.Requests);
+            Assert.Equal(0, net.Rebuilds);
         }
 
         [Fact]
         public void DelayDisabled_OverARoutedPath_IsAppliedZero()
         {
-            ScriptedNetwork? net = null;
-            CommNode? from = null;
-            CommNode? to = null;
-            net = new ScriptedNetwork((_, __) => new[] { from!, to! });
-            from = NodeAt(net, 0);
-            to = NodeAt(net, C);
+            var net = new ScriptedNetwork();
+            var from = NodeAt(net, 0);
+            var to = NodeAt(net, C);
+            Chain(from, to);
 
             Assert.Equal(0.0, FleetCommsReader.ReadNodePath(Stock(), from, to, SignalDelayConfig.Off()));
         }

@@ -251,26 +251,13 @@ namespace Gonogo.KSP
         /// end, which is what a command centre addressing another centre (or a
         /// subject that is not its own home) needs.
         ///
-        /// <para><b>The route is the backend's, never stock's.</b> This used to
-        /// call <c>CommNetwork.FindPath</c> itself, on the stated premise that
-        /// "RealAntennas overrides only link CONSTRUCTION, never the pathfinder".
-        /// That premise was false and it hid a live wrong number for as long as
-        /// it stood. RA overrides <c>FindClosestWhere</c>, not <c>FindPath</c>.
-        /// <c>FindHome</c> and <c>FindClosestControlSource</c> both call through
-        /// <c>FindClosestWhere</c>, which is why a vessel's <c>ControlPath</c>
-        /// (and therefore <c>comms.delay</c>) is RA-correct with nobody doing
-        /// anything, and why the two look interchangeable. They are not:
-        /// <c>FindPath</c> has its own <c>CreateShortestPathTree</c> walk that RA
-        /// never touches, so it solved RA's link set by stock's rules, which know
-        /// nothing of RA's minimum relay tech level (2 on an RSS/RO career) and
-        /// nothing of its directional forward/reverse link costs. The delay that
-        /// came back was a real signal delay over real links, and it was measured
-        /// along a route the game itself refuses to carry.</para>
-        ///
-        /// <para>So the question goes to <see cref="ICommsBackend.RouteBetween"/>,
-        /// the same way occlusion geometry goes to
-        /// <see cref="ICommsBackend.OcclusionModel"/>: each backend routes in its
-        /// own terms, and core measures whatever comes back.</para>
+        /// <para><b>The route is the backend's, never core's.</b> Each backend
+        /// routes in its own terms, as it shapes occlusion in
+        /// <see cref="ICommsBackend.OcclusionModel"/>, and core measures
+        /// whatever <see cref="ICommsBackend.RouteBetween"/> returns. A search
+        /// under stock's rules over RealAntennas' links would price a route the
+        /// game refuses to carry: it knows nothing of RA's minimum relay tech
+        /// level or its separate forward and reverse link costs.</para>
         ///
         /// <para>Null covers every not-a-number case and never collapses to
         /// zero: no elected backend, a missing node, the same node at both ends

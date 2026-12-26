@@ -348,25 +348,20 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// Stock's own route between two nodes: <c>CommNetwork.FindPath</c>,
-        /// which is where bare CommNet's router actually lives. It runs
-        /// stock's Dijkstra (<c>CreateShortestPathTree</c>, maximising a product
-        /// of per-link signal strength) from <paramref name="from"/> over the
-        /// whole node list and walks back from <paramref name="to"/>, so it is
-        /// not vessel-rooted and needs no special casing for a ground-station
-        /// start.
+        /// The strongest route between two CommNet nodes under the game's own
+        /// rule: the greatest product of per-link signal strength, over links
+        /// whose strength is above zero. It runs from any node, so a ground
+        /// station start needs no special casing, and it leaves the game's nodes
+        /// and links as it found them. Null when nothing joins the two.
         ///
-        /// <para>Correct here and nowhere else. Under this backend stock's rules
-        /// are the rules, so calling stock's router is not an assumption; under
-        /// a network-replacing backend it is a different answer from the one the
-        /// game is using, which is why routing is asked of the elected backend
-        /// rather than solved by core (see <see cref="ICommsBackend.RouteBetween"/>).</para>
+        /// <para>The game's <c>CommNetwork.FindPath</c> is not called. Its range
+        /// curve returns a strength a rounding step above 1 for craft close
+        /// together, and two nodes joined by such a link each take the other as
+        /// their parent, so its walk back from the far end never finishes and the
+        /// game freezes. A strength above 1 counts as 1 here.</para>
         ///
-        /// <para>Stock's <c>FindPath</c> opens with <c>if (isDirty) Rebuild()</c>,
-        /// so a telemetry read can drive a network rebuild. Accepted here, where
-        /// it rebuilds stock's own graph; it is one more reason a
-        /// network-replacing backend should not be routed through this method,
-        /// since there the same line re-enters that mod's update chain mid-frame.</para>
+        /// <para>A network marked dirty is rebuilt first, as the game's search
+        /// does, so a telemetry read can drive a rebuild of stock's graph.</para>
         ///
         /// <para>Fail-soft: a torn-down node mid-solve yields null, the correct
         /// "no route" meaning, rather than an exception that would take comms
@@ -387,8 +382,13 @@ namespace Gonogo.KSP
                     return null;
                 }
 
-                var path = new CommPath();
-                return net.FindPath(start, path, end) && !CrossesUnpowered(path) ? RouteHops(path) : null;
+                if (net.IsDirty)
+                {
+                    net.Rebuild();
+                }
+
+                var path = StrongestPath(start, end);
+                return path != null && !CrossesUnpowered(path) ? RouteHops(path) : null;
             }
             catch (Exception ex)
             {
@@ -397,11 +397,94 @@ namespace Gonogo.KSP
             }
         }
 
+        private sealed class Reached
+        {
+            internal double Strength;
+            internal CommNode? Parent;
+            internal CommLink? Link;
+            internal bool Settled;
+        }
+
+        /// <summary>
+        /// The links of the strongest route from <paramref name="start"/> to
+        /// <paramref name="end"/>, in that order, or null when there is none. Of
+        /// two routes of equal strength, the one found first is kept.
+        /// </summary>
+        private static CommPath? StrongestPath(CommNode start, CommNode end)
+        {
+            var reached = new Dictionary<CommNode, Reached> { [start] = new Reached { Strength = 1.0 } };
+            var open = new List<CommNode> { start };
+            while (open.Count > 0)
+            {
+                var best = 0;
+                for (var i = 1; i < open.Count; i++)
+                {
+                    if (reached[open[i]].Strength > reached[open[best]].Strength)
+                    {
+                        best = i;
+                    }
+                }
+                var node = open[best];
+                open.RemoveAt(best);
+                var here = reached[node];
+                here.Settled = true;
+                if (ReferenceEquals(node, end))
+                {
+                    break;
+                }
+
+                foreach (var pair in node)
+                {
+                    var strength = pair.Value.GetSignalStrength(start);
+                    // Written this way round so that NaN is skipped too
+                    if (!(strength > 0.0))
+                    {
+                        continue;
+                    }
+                    var through = here.Strength * Math.Min(strength, 1.0);
+                    if (reached.TryGetValue(pair.Key, out var next) && (next.Settled || !(through > next.Strength)))
+                    {
+                        continue;
+                    }
+                    if (next == null)
+                    {
+                        reached[pair.Key] = next = new Reached();
+                        open.Add(pair.Key);
+                    }
+                    next.Strength = through;
+                    next.Parent = node;
+                    next.Link = pair.Value;
+                }
+            }
+
+            if (!reached.TryGetValue(end, out var last) || !last.Settled)
+            {
+                return null;
+            }
+
+            var path = new CommPath();
+            var at = end;
+            for (var steps = 0; !ReferenceEquals(at, start); steps++)
+            {
+                var step = reached[at];
+                if (steps >= reached.Count || step.Parent == null || step.Link == null)
+                {
+                    return null;
+                }
+                var hop = new CommLink();
+                hop.Set(step.Parent, at, step.Link.signalStrength, step.Link.GetSignalStrength(start));
+                path.Insert(0, hop);
+                at = step.Parent;
+            }
+            return path;
+        }
+
         /// <summary>
         /// Whether any node on <paramref name="path"/> is the radio of a craft with
         /// no electric charge. Stock routes through such a craft, but it can
-        /// neither send nor relay, so the route is not one. Stock picked this
-        /// route as its best; a live alternative it passed over is not searched for.
+        /// neither send nor relay, so the route is not one. The route was picked
+        /// without regard to power; a live alternative passed over is not
+        /// searched for.
         /// </summary>
         internal static bool CrossesUnpowered(IEnumerable<CommLink>? path)
         {
