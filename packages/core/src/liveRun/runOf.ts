@@ -305,6 +305,12 @@ function eventsOf(made: RunMade, span: number): LiveRunEvent[] {
 /** The run the reckonings of flight and orbit read, from the prediction's main run. */
 export function liveRunOf(made: RunMade): LiveRunFlown {
   const { run, baseUt, envelope, regime } = made;
+  /*
+   * The methods returned below read these and never `made` itself: a method
+   * naming it would hold the whole flight, the craft it was flown from among
+   * it, for as long as the run is kept, and hundreds of runs are kept.
+   */
+  const { ground, stores, delay, gaps, generation } = made;
   const columns = columnsOf(
     run.samples,
     made.indexOfBody,
@@ -331,23 +337,21 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
   const aimed = made.target && "id" in made.target ? made.target : undefined;
   const targetNotKnown =
     made.target && "notKnown" in made.target ? made.target.notKnown : undefined;
-  const timed = made.delay && "t" in made.delay ? made.delay : undefined;
+  const timed = delay && "t" in delay ? delay : undefined;
   const delayNotKnown =
-    made.delay && "notKnown" in made.delay ? made.delay.notKnown : undefined;
+    delay && "notKnown" in delay ? delay.notKnown : undefined;
   return {
     startUt: baseUt,
     endUt: baseUt + span,
     endReason,
     ...(terminal ? {} : { endsForWantOfTime: true }),
-    gaps: made.gaps,
+    gaps,
     terminal,
     stateAt,
     figuresAt: (ut) => {
       if (ut > baseUt + span) return undefined;
       const figures = figuresAtColumns(columns, ut - baseUt);
-      const under = made.ground
-        ? groundAt(made.ground, ut - baseUt)
-        : undefined;
+      const under = ground ? groundAt(ground, ut - baseUt) : undefined;
       const height = under === undefined ? undefined : stateAt(ut)?.altitudeAsl;
       return figures && height !== undefined && under !== undefined
         ? { ...figures, altitudeTerrain: height - under }
@@ -369,19 +373,15 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
         ...(round === undefined ? {} : { meanAnomalyAtEpoch: round }),
       };
     },
-    ...(made.stores
+    ...(stores
       ? {
           storeAt: (ut: number, resource: string) =>
             ut > baseUt + span
               ? undefined
-              : storeAtColumns(
-                  made.stores as StoreColumns,
-                  ut - baseUt,
-                  resource,
-                ),
+              : storeAtColumns(stores, ut - baseUt, resource),
         }
       : {}),
-    ...(made.delay
+    ...(delay
       ? {
           delayAt: (ut: number) =>
             ut > baseUt + span
@@ -410,13 +410,13 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
     relayed: () => ({
       ...(aimed ? { target: aimed } : {}),
       ...(targetNotKnown === undefined ? {} : { targetNotKnown }),
-      ...(made.stores ? { stores: made.stores } : {}),
-      ...(made.delay ? { delay: made.delay } : {}),
-      generation: made.generation,
+      ...(stores ? { stores } : {}),
+      ...(delay ? { delay } : {}),
+      generation,
       startUt: baseUt,
       endUt: baseUt + span,
       endReason,
-      gaps: made.gaps,
+      gaps,
       terminal,
       columns,
       ...(outcome ? { outcome } : {}),
