@@ -349,10 +349,12 @@ public class CommandCentreActiveVesselDelay
     /// with this set has no link to report on and should say so rather than wait
     /// for a first signal.
     /// <internal>
-    /// Read from the ledger's route-carried set, the same one that holds the
-    /// centre's delay to the craft at "never", and not from the centre's contact
-    /// plan: the plan omits a centre that has not heard the craft yet, which
-    /// looks the same as a centre with no route.
+    /// For a centre other than home, a route lost or found is told when the news
+    /// of it reaches that centre, from the same received routes as its
+    /// <c>comms.delay</c>. A centre that has never had a route, and home, read the
+    /// ledger's route-carried set. Neither reads the centre's contact plan: the
+    /// plan omits a centre that has not heard the craft yet, which looks the same
+    /// as a centre with no route.
     /// </internal>
     /// </summary>
     [SitrepUnit(Units.Flag)]

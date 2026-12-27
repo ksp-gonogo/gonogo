@@ -1747,6 +1747,7 @@ namespace Sitrep.Host.Comms
                 Knowledge.Reset();
                 _rosterMemory.Clear();
                 _unreachableSent.Clear();
+                _ownDelaySent.Clear();
                 _vesselsNews.Clear();
                 _outsideSent.Clear();
                 _catalogDueAt.Clear();
@@ -2181,7 +2182,8 @@ namespace Sitrep.Host.Comms
         /// how far apart they are and how far each is from the active craft.
         /// The roster and what has left it go when they change, the two sets
         /// of signal delays once a second, and all four at once where a session
-        /// has just sat down. What has left is remembered whether or not
+        /// has just sat down. The delays to the active craft also go at once when
+        /// the centre learns that its own route is lost or found. What has left is remembered whether or not
         /// anyone is watching, so a centre's last time on a roster does not
         /// depend on who was subscribed when it went.
         /// </summary>
@@ -2228,7 +2230,12 @@ namespace Sitrep.Host.Comms
                 }
 
                 var separationDue = _host.IsAnyTopicSubscribed(SeparationTopic) && (looked.RoutesDue || _figuresAsked[SeparationTopic].Contains(centre));
-                var delaysDue = _host.IsAnyTopicSubscribed(ActiveVesselDelayTopic) && (looked.RoutesDue || _figuresAsked[ActiveVesselDelayTopic].Contains(centre));
+                var delaysWatched = _host.IsAnyTopicSubscribed(ActiveVesselDelayTopic);
+                var craft = ActiveCraftAt(looked, centre) ?? (looked.ActiveCraft == null ? looked.CraftOfUnreadScene : null);
+                var own = delaysWatched ? OwnDelay(centre, craft, home, lightFactor) : default;
+                var ownNow = (craft, own.NoRoute, own.Seconds != null);
+                var ownChanged = looked.ActiveCraft != null && (!_ownDelaySent.TryGetValue(centre, out var ownSent) || ownSent != ownNow);
+                var delaysDue = delaysWatched && (looked.RoutesDue || ownChanged || _figuresAsked[ActiveVesselDelayTopic].Contains(centre));
                 if (!separationDue && !delaysDue)
                 {
                     continue;
@@ -2246,9 +2253,10 @@ namespace Sitrep.Host.Comms
                 }
                 if (delaysDue)
                 {
+                    _ownDelaySent[centre] = ownNow;
                     _streams!.PublishAddressedTo(
                         ActiveVesselDelayTopic,
-                        CentreFigures.ActiveVesselDelays(roster, plan, ActiveCraftAt(looked, centre), home, stations, looked.Ut, lightFactor, _audience!.HasNoRouteToActiveCraft(centre)),
+                        CentreFigures.ActiveVesselDelays(roster, plan, craft, home, stations, looked.Ut, lightFactor, own.NoRoute, centre, own.Seconds),
                         looked.Ut,
                         to);
                 }
@@ -2258,6 +2266,39 @@ namespace Sitrep.Host.Comms
             {
                 ForgetAsks(asked, centres);
             }
+        }
+
+        /// <summary>The craft each centre was last told its own delay to, whether it was told it has no route, and whether a figure had reached it.</summary>
+        private readonly Dictionary<string, (string? Craft, bool NoRoute, bool Reached)> _ownDelaySent =
+            new Dictionary<string, (string? Craft, bool NoRoute, bool Reached)>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// What has reached <paramref name="centre"/> of its own route to
+        /// <paramref name="craft"/>: whether it knows it has none, and the signal
+        /// delay it is told on <c>comms.delay</c> while one is open to it, or null
+        /// where only its plan can say. Both come from the routes
+        /// <see cref="PublishPaths"/> has noted, so they change with that centre's
+        /// path and with the craft's own report of its link. The home centre, a
+        /// centre aboard the craft and one the craft has never had a route to go by
+        /// the ledger.
+        /// </summary>
+        private (bool NoRoute, double? Seconds) OwnDelay(string centre, string? craft, string? home, double lightFactor)
+        {
+            var ledgerHasNone = _audience!.HasNoRouteToActiveCraft(centre);
+            if (craft == null || centre == home || centre == craft || _routes == null || !_audience.NetworkModelled())
+            {
+                return (ledgerHasNone, null);
+            }
+            var route = _receivedRoutes.OpenRoute(centre, craft);
+            if (route != null)
+            {
+                return (false, lightFactor > 0.0 ? CentreDelay.Over(new CommsPath { Hops = new List<CommsHop>(route) }, lightFactor, craft).OneWaySeconds : 0.0);
+            }
+            if (_arriving.TryGetValue(centre, out var arriving) && arriving.Craft == craft && arriving.Seconds != null)
+            {
+                return (false, arriving.Seconds);
+            }
+            return (_receivedRoutes.KnownToHaveNone(centre, craft) ?? ledgerHasNone, null);
         }
 
         /// <summary>Keeps a copy of what every centre has heard whenever any of it changes, so a save on the main thread reads a whole one.</summary>

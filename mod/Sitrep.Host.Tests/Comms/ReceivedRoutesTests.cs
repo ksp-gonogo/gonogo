@@ -211,6 +211,50 @@ namespace Sitrep.Host.Tests.Comms
             Assert.Null(routes.Note(Ksc, "vessel:launched", DeletedAt + 201.0, later.Hops, 1.0, later));
         }
 
+        [Fact]
+        public void ALostRouteAndARegainedOneAreEachKnownWhenTheyReachTheCentre()
+        {
+            const double delay = 286.49;
+            var routes = new ReceivedRoutes();
+            for (var ut = 0.0; ut < 3000.0; ut += 1.0)
+            {
+                routes.Note(Ksc, Probe, ut, ut >= 1000.0 && ut < 2000.0 ? null : Chain, 1.0);
+
+                if (ut > delay + 1.0)
+                {
+                    var none = ut >= 1000.0 + delay && ut < 2000.0 + delay;
+                    Assert.Equal(none, routes.KnownToHaveNone(Ksc, Probe));
+                    Assert.Equal(none, routes.OpenRoute(Ksc, Probe) == null);
+                }
+            }
+        }
+
+        [Fact]
+        public void AFirstRouteStillCrossingLeavesACraftWithoutOneKnownToHaveNone()
+        {
+            var routes = new ReceivedRoutes();
+            Assert.Null(routes.KnownToHaveNone(Ksc, Probe));
+            routes.Note(Ksc, Probe, 1.0, null, 1.0);
+            routes.Note(Ksc, Probe, 2.0, null, 1.0);
+            Assert.Null(routes.KnownToHaveNone(Ksc, Probe));
+
+            routes.Note(Ksc, Probe, 3.0, Chain, 1.0);
+            Assert.True(routes.KnownToHaveNone(Ksc, Probe));
+
+            routes.Note(Ksc, Probe, 300.0, Chain, 1.0);
+            Assert.False(routes.KnownToHaveNone(Ksc, Probe));
+        }
+
+        [Fact]
+        public void OneLookBeforeTheRadioIsUpDoesNotSayTheCraftHasNoRoute()
+        {
+            var routes = new ReceivedRoutes();
+            routes.Note(Ksc, Probe, 1.0, null, 1.0);
+            routes.Note(Ksc, Probe, 2.0, Chain, 1.0);
+
+            Assert.False(routes.KnownToHaveNone(Ksc, Probe));
+        }
+
         private static PlacedRoute Placed(IReadOnlyList<CommsHop> hops, double ut = DeletedAt) =>
             new PlacedRoute(hops, hops.Select(_ => new HopEnds(null, null)).ToList(), ut);
 

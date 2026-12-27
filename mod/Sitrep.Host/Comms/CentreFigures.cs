@@ -67,11 +67,13 @@ namespace Sitrep.Host.Comms
 
         /// <summary>
         /// Each centre on <paramref name="roster"/>'s own delay to the active
-        /// craft, as the receiving centre's plan has it. <paramref name="noRoute"/>
-        /// is the ledger's word that the receiving centre has none. The home centre is
+        /// craft, as the receiving centre's plan has it. The home centre is
         /// never listed, a centre with no open route is not listed, and the
         /// centre that is the active craft is listed at zero.
         /// </summary>
+        /// <param name="noRoute">Whether the receiving centre knows it has no route to the craft, which leaves it off the list.</param>
+        /// <param name="receiver">The receiving centre, or null to list it as any other.</param>
+        /// <param name="receiverSeconds">The delay the receiving centre is told on <c>comms.delay</c>, or null to go by its plan.</param>
         public static CommandCentreActiveVesselDelay ActiveVesselDelays(
             IReadOnlyList<CommandCentreEntry> roster,
             ContactPlan? plan,
@@ -80,7 +82,9 @@ namespace Sitrep.Host.Comms
             IReadOnlyCollection<string>? antennas,
             double ut,
             double lightFactor,
-            bool noRoute = false)
+            bool noRoute = false,
+            string? receiver = null,
+            double? receiverSeconds = null)
         {
             var centres = new List<CentreDelayEntry>();
             if (activeCraft == null)
@@ -95,7 +99,14 @@ namespace Sitrep.Host.Comms
                 {
                     continue;
                 }
-                var seconds = AsHeardBy(activeCraft, centre.Id, plan, home, antennas, ut, lightFactor, ref leavingNow);
+                var isReceiver = centre.Id == receiver && centre.Id != activeCraft;
+                if (isReceiver && noRoute)
+                {
+                    continue;
+                }
+                var seconds = isReceiver && receiverSeconds != null
+                    ? receiverSeconds
+                    : AsHeardBy(activeCraft, centre.Id, plan, home, antennas, ut, lightFactor, ref leavingNow);
                 if (seconds != null)
                 {
                     centres.Add(new CentreDelayEntry { Id = centre.Id, OneWaySeconds = seconds.Value });

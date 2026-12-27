@@ -146,6 +146,39 @@ namespace Sitrep.Host.Tests.Comms
             Assert.Equal(0.0, own.OneWaySeconds);
         }
 
+        /// <summary>The forward station's own route opens at 1000 and is five seconds long.</summary>
+        [Theory]
+        [InlineData(1004.0, false)]
+        [InlineData(1006.0, true)]
+        public void ACentreIsQuotedNoDelayOverARouteThatHasOpenedUntilASignalOverItArrives(double ut, bool quoted)
+        {
+            var opening = new ContactPlan(0.0, Horizon, Step, new[] { Pair("ground:forward", "vessel:probe", 5.0, new ContactWindow(1000.0, null)) }, 0, 0);
+
+            var delays = CentreFigures.ActiveVesselDelays(Roster, opening, "vessel:probe", "ground:ksc", Stations, ut, 1.0, receiver: "ground:forward");
+
+            Assert.Equal(quoted, delays.Centres.Any(c => c.Id == "ground:forward"));
+        }
+
+        [Fact]
+        public void TheReceivingCentreIsQuotedTheDelayItIsToldAndTheOthersThePlans()
+        {
+            var delays = CentreFigures.ActiveVesselDelays(
+                Roster, Plan, "vessel:probe", "ground:ksc", Stations, 10.0, 1.0, receiver: "ground:forward", receiverSeconds: 7.0);
+
+            Assert.Equal(7.0, delays.Centres.Single(c => c.Id == "ground:forward").OneWaySeconds, 6);
+            Assert.Equal(3.0, delays.Centres.Single(c => c.Id == "vessel:crewed").OneWaySeconds, 6);
+        }
+
+        [Fact]
+        public void AReceivingCentreThatKnowsItHasNoRouteIsLeftOffItsOwnListAndNotTheOthers()
+        {
+            var delays = CentreFigures.ActiveVesselDelays(
+                Roster, Plan, "vessel:probe", "ground:ksc", Stations, 10.0, 1.0, noRoute: true, receiver: "ground:forward");
+
+            Assert.True(delays.NoRoute);
+            Assert.Equal("vessel:crewed", Assert.Single(delays.Centres).Id);
+        }
+
         [Fact]
         public void WithNoActiveCraftNoCentreHasADelayToQuote()
         {

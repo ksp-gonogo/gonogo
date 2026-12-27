@@ -55,6 +55,9 @@ namespace Sitrep.Host.Comms
             public double LatestSeconds;
             public bool Any;
             public bool Routed;
+
+            /// <summary>How many looks found no route before one ever did.</summary>
+            public int LooksBeforeAnyRoute;
         }
 
         private readonly Dictionary<(string Centre, string Craft), Heard> _heard = new Dictionary<(string Centre, string Craft), Heard>();
@@ -125,6 +128,11 @@ namespace Sitrep.Host.Comms
                 held.Taken.Add(new Taken(ut + seconds, route, placed != null && ReferenceEquals(placed.Hops, route) ? placed : null, radioRead));
             }
 
+            if (route == null && !settling && !held.Routed && !held.Taken.Exists(taken => taken.Route != null))
+            {
+                held.LooksBeforeAnyRoute++;
+            }
+
             var reached = -1;
             for (var i = 0; i < held.Taken.Count; i++)
             {
@@ -160,6 +168,36 @@ namespace Sitrep.Host.Comms
         /// </summary>
         public double? OpenSeconds(string centre, string craft) =>
             _heard.TryGetValue((centre, craft), out var held) && held.Latest != null ? held.LatestSeconds : (double?)null;
+
+        /// <summary>
+        /// The route the game has from <paramref name="craft"/> that has reached
+        /// <paramref name="centre"/>, or null when none has or the newest news is
+        /// that the game has none.
+        /// </summary>
+        public IReadOnlyList<CommsHop>? OpenRoute(string centre, string craft) =>
+            _heard.TryGetValue((centre, craft), out var held) ? held.Latest : null;
+
+        /// <summary>
+        /// Whether <paramref name="centre"/> knows that <paramref name="craft"/> has
+        /// no route to it, or null when the game has never been seen to have one,
+        /// which only the game itself can answer. A lost route is known when the loss
+        /// reaches the centre, and a regained one when the route does. While the first
+        /// route is crossing, a craft that had been without one is still known to have
+        /// none. One look without a route is not enough to say so: a craft just put on
+        /// screen can be read before its radio is up.
+        /// </summary>
+        public bool? KnownToHaveNone(string centre, string craft)
+        {
+            if (!_heard.TryGetValue((centre, craft), out var held))
+            {
+                return null;
+            }
+            if (held.Routed)
+            {
+                return held.Latest == null;
+            }
+            return held.Taken.Exists(taken => taken.Route != null) ? held.LooksBeforeAnyRoute > 1 : (bool?)null;
+        }
 
         /// <summary>
         /// Whether nothing of the craft has yet reached <paramref name="centre"/>
@@ -323,6 +361,7 @@ namespace Sitrep.Host.Comms
                 LatestSeconds = held.LatestSeconds,
                 Any = held.Any,
                 Routed = held.Routed,
+                LooksBeforeAnyRoute = held.LooksBeforeAnyRoute,
             };
             copy.Taken.AddRange(taken);
             return copy;

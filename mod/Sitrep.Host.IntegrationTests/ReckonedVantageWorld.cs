@@ -861,6 +861,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>A telemetry topic of the active craft: Delayed, recordable, and read off the game's <see cref="ScriptedContactGame.ActiveValue"/>.</summary>
         public const string ActiveTelemetryTopic = "reckoned.active.value";
 
+        /// <summary>The snapshot key that says whether a craft that is not on screen has a link; without it the link report is the active craft's.</summary>
+        public const string CraftLinkKey = "craftLinked";
+
         /// <summary>An event a craft says of itself over its own link, as a lost craft reports its end.</summary>
         public const string CraftReportTopic = "reckoned.craft.report";
 
@@ -1036,7 +1039,9 @@ namespace Sitrep.Host.IntegrationTests
             host.AddChannelSource(SystemViewProvider.ActiveVesselTopic, SystemViewProvider.BuildActiveVessel);
             _craftReport = host.Publisher(CraftReportTopic);
             host.AddChannelSource(ActiveTelemetryTopic, snapshot => snapshot != null && snapshot.Values.TryGetValue("activeValue", out var value) ? value : null);
-            host.AddChannelSource(ChannelEngine.ConnectivityMetaTopic, _ => new CommsLink { Connected = _game.ActiveConnected });
+            host.AddChannelSource(
+                ChannelEngine.ConnectivityMetaTopic,
+                snapshot => new CommsLink { Connected = snapshot != null && snapshot.Values.TryGetValue(CraftLinkKey, out var linked) ? linked as bool? : _game.ActiveConnected });
             host.AddCommandHandler<string, string>(RelayCommand, args =>
             {
                 Interlocked.Increment(ref _handled);
