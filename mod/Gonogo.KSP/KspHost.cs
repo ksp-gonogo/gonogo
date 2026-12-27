@@ -10008,9 +10008,8 @@ namespace Gonogo.KSP
         /// <c>isOn</c> is false), reading it unconditionally would report a
         /// switched-off light's last active draw forever. So each consumer
         /// below is still gated on its own "is this actually consuming right
-        /// now" signal: <c>ModuleReactionWheel.State == Active</c> (decompile
-        /// of <c>FixedUpdate</c> confirms the resHandler update itself is
-        /// nested behind this exact check), <c>ModuleLight.useResources &amp;&amp;
+        /// now" signal: a reaction wheel's own steering input (see
+        /// <see cref="RunningFlow.ReactionWheel"/>), <c>ModuleLight.useResources &amp;&amp;
         /// isOn</c>, <c>ModuleDataTransmitter.IsBusy()</c>.
         /// <c>ModuleCommand.UpdateControlState()</c> is the one exception,
         /// decompile shows it runs unconditionally every flight FixedUpdate
@@ -10153,18 +10152,20 @@ namespace Gonogo.KSP
                     {
                         foreach (var wheel in wheels)
                         {
-                            // Gate matches decompile: FixedUpdate only calls
-                            // into resHandler.UpdateModuleResourceInputs while
-                            // State == Active - see BuildPartResources' doc
-                            // comment.
-                            if (wheel == null || wheel.State != ModuleReactionWheel.WheelState.Active)
+                            if (wheel == null)
                             {
                                 continue;
                             }
-                            var draw = EcInputRatePerSecond(wheel.resHandler);
+                            var draw = RunningFlow.ReactionWheel(
+                                EcInputRatePerSecond(wheel.resHandler),
+                                wheel.moduleIsEnabled && wheel.State == ModuleReactionWheel.WheelState.Active,
+                                wheel.actuatorModeCycle == (int)VesselActuatorMode.SAS,
+                                part.vessel != null && part.vessel.Autopilot != null && part.vessel.Autopilot.Enabled,
+                                wheel.inputSum);
                             if (draw > 0)
                             {
                                 ApplyResourceFlow(result, "ElectricCharge", -draw, null);
+                                NoteTurningDraw(result, draw);
                             }
                         }
                     }
@@ -10401,6 +10402,16 @@ namespace Gonogo.KSP
                 result[resourceName!] = row;
             }
             row["unratedProcess"] = true;
+        }
+
+        /// <summary>Adds a wheel's draw to the share of the part's charge row that is only for turning the craft.</summary>
+        private static void NoteTurningDraw(Dictionary<string, object?> result, double draw)
+        {
+            if (result.TryGetValue("ElectricCharge", out var existing) && existing is Dictionary<string, object?> row)
+            {
+                row.TryGetValue(VesselPartsHold.TurningDrawKey, out var before);
+                row[VesselPartsHold.TurningDrawKey] = (before as double? ?? 0.0) + draw;
+            }
         }
 
         private static void ApplyResourceFlow(Dictionary<string, object?> result, string resourceName, double flow, float? nominalFlow)

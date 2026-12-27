@@ -4419,6 +4419,199 @@ describe("the live run's controller, where the game departs from the run", () =>
     expect(predictions - flown).toBe(1);
   }, 60_000);
 
+  describe("for a craft whose charge hardly falls", () => {
+    /* A crewed pod and a script computer: 55 units, and a wheel that draws 0.24 a second for each axis fully worked. The computer draws 0.04 a second while a script runs flat out and 0.0002 while it waits. */
+    const CAPACITY = 55;
+    const BUSY = 0.04;
+    const IDLE = 0.0002;
+    const WHEEL = 0.24;
+    const rows = [
+      { ...powerRow("reactionWheel", -WHEEL, false), demand: "steering" },
+    ];
+    const outNow = () =>
+      liveRunNow()?.events?.find((e) => e.condition === "out-of-power")?.ut;
+    const begin = async (charge: number) => {
+      mount();
+      hear({ craft: poweredCraft(rows, charge, CAPACITY) });
+      await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    };
+    const read = async (at: number, charge: number, worked = 0) => {
+      h.say("vessel.control", control({ pitch: worked }), at);
+      h.say("vessel.orbit", orbitAtTime(at), at);
+      h.say(
+        "vessel.parts",
+        poweredCraft(rows, charge, CAPACITY)["vessel.parts"],
+        at,
+      );
+      await landed();
+    };
+
+    /** The charge the run that stands has at `at`. */
+    const modelled = (at: number) =>
+      liveRunNow()?.storeAt?.(at, "ElectricCharge") ?? Number.NaN;
+
+    it("lets go of a rate the store drained at before it was filled, once the store stays near full", async () => {
+      await begin(50);
+      for (let at = UT + 5; at <= UT + 60; at += 5)
+        await read(at, 50 - BUSY * (at - UT));
+      expect(outNow()).toBeDefined();
+      /* Filled, and then a loss of contact five minutes into the drain a craft was recorded at, 54.99 units down to 54.68 over 1547 seconds. */
+      const filled = UT + 65;
+      const stored = (at: number) => 54.99 - IDLE * (at - filled);
+      for (let at = filled; at <= filled + 300; at += 50)
+        await read(at, stored(at));
+      expect(outNow()).toBeUndefined();
+      expect(modelled(filled + 1547)).toBeCloseTo(54.68, 1);
+    }, 60_000);
+
+    it("lets go of a drain for a store that stays full to the brim", async () => {
+      await begin(50);
+      for (let at = UT + 5; at <= UT + 60; at += 5)
+        await read(at, 50 - BUSY * (at - UT));
+      for (let at = UT + 65; at <= UT + 365; at += 50) await read(at, CAPACITY);
+      expect(outNow()).toBeUndefined();
+      expect(modelled(UT + 1500)).toBeCloseTo(CAPACITY, 2);
+    }, 60_000);
+
+    it.each([
+      { load: 0, span: 1500, of: "nothing else drawing" },
+      { load: BUSY, span: 300, of: "a steady 0.04 a second on top" },
+    ])("drains a craft that holds its attitude in pulses as the game does, with $of", async ({
+      load,
+      span,
+    }) => {
+      /* The wheels are worked for a moment every half minute, which comes to the recorded drain. */
+      const stored = (at: number) =>
+        50 - load * (at - UT) - Math.floor((at - UT) / 30) * 30 * IDLE;
+      await begin(50);
+      for (let at = UT + 2; at <= UT + span; at += 2)
+        await read(at, stored(at), (at - UT) % 30 === 0 ? 0.0125 : 0);
+      const now = UT + span;
+      /* A quarter of an hour on with no more readings, as in a loss of contact. */
+      const drain = load + IDLE;
+      expect(modelled(now + 900)).toBeGreaterThan(
+        stored(now) - drain * 900 - 0.5,
+      );
+      expect(modelled(now + 900)).toBeLessThan(stored(now) - load * 900 + 0.5);
+      if (load === 0) return expect(outNow()).toBeUndefined();
+      const emptyAt = now + stored(now) / drain;
+      expect(Math.abs((outNow() ?? 0) - emptyAt)).toBeLessThan(15);
+    }, 120_000);
+
+    it("does not carry the draw of a hard turn past the turn", async () => {
+      await begin(50);
+      for (let at = UT + 2; at <= UT + 60; at += 2)
+        await read(at, 50 - IDLE * (at - UT));
+      /* Twenty seconds with two axes hard over, and contact lost before the turn ends. */
+      const from = UT + 60;
+      for (let at = from + 2; at <= from + 20; at += 2)
+        await read(at, 49.988 - 2 * WHEEL * (at - from), 2);
+      expect(outNow()).toBeUndefined();
+      expect(modelled(from + 20)).toBeCloseTo(40.4, 0);
+      expect(modelled(from + 900)).toBeGreaterThan(40);
+    }, 60_000);
+
+    it("takes up a load that starts during a turn, and not the turn", async () => {
+      await begin(50);
+      for (let at = UT + 2; at <= UT + 60; at += 2) await read(at, 50);
+      /* A draw of 0.1 a second starts as the craft begins to turn. */
+      const from = UT + 60;
+      for (let at = from + 2; at <= from + 20; at += 2)
+        await read(at, 50 - (WHEEL + 0.1) * (at - from), 1);
+      const left = 50 - (WHEEL + 0.1) * 20;
+      expect(Math.abs((outNow() ?? 0) - (from + 20 + left / 0.1))).toBeLessThan(
+        40,
+      );
+    }, 60_000);
+
+    it("counts the wheels in full where they are worked without a break", async () => {
+      await begin(50);
+      const drain = WHEEL * 0.5;
+      for (let at = UT + 2; at <= UT + 120; at += 2)
+        await read(at, 50 - drain * (at - UT), 0.5);
+      expect(Math.abs((outNow() ?? 0) - (UT + 50 / drain))).toBeLessThan(5);
+    }, 60_000);
+
+    it("takes up a new draw at once while the wheels are idle", async () => {
+      await begin(50);
+      for (let at = UT + 2; at <= UT + 20; at += 2)
+        await read(at, 50 - 0.5 * (at - UT));
+      expect(Math.abs((outNow() ?? 0) - (UT + 100))).toBeLessThan(5);
+    }, 60_000);
+
+    it("shows when the charge runs out soon after a load starts on a full store", async () => {
+      await begin(CAPACITY);
+      for (let at = UT + 5; at <= UT + 60; at += 5) await read(at, CAPACITY);
+      expect(outNow()).toBeUndefined();
+      const from = UT + 60;
+      for (let at = from + 2; at <= from + 30; at += 2)
+        await read(at, CAPACITY - BUSY * (at - from));
+      expect(Math.abs((outNow() ?? 0) - (from + CAPACITY / BUSY))).toBeLessThan(
+        20,
+      );
+    }, 60_000);
+
+    it("shows when the charge runs out at once for a light turned on with the store full", async () => {
+      await begin(CAPACITY);
+      for (let at = UT + 5; at <= UT + 60; at += 5) await read(at, CAPACITY);
+      const lit = [...rows, powerRow("light", -BUSY, false)];
+      const from = UT + 60;
+      h.say(
+        "vessel.flightModel",
+        poweredCraft(lit, CAPACITY, CAPACITY)["vessel.flightModel"],
+        from + 1,
+      );
+      for (let at = from + 2; at <= from + 6; at += 2)
+        await read(at, CAPACITY - BUSY * (at - from));
+      expect(Math.abs((outNow() ?? 0) - (from + CAPACITY / BUSY))).toBeLessThan(
+        5,
+      );
+    }, 60_000);
+
+    it("lets go of a drain a model states and the game does not make, for a store near full", async () => {
+      const wire = poweredCraft(rows, CAPACITY, CAPACITY);
+      const partId = wire["vessel.parts"].parts[0].id;
+      clearPredictionModels();
+      registerPredictionModel({
+        id: "test.computer",
+        deps: [],
+        build: () => ({
+          id: "test.computer",
+          resources: [{ partId, resource: "ElectricCharge", perSecond: -BUSY }],
+        }),
+      });
+      try {
+        await begin(54.99);
+        expect(outNow()).toBeDefined();
+        const stored = (at: number) => 54.99 - IDLE * (at - UT);
+        for (let at = UT + 1; at <= UT + 60; at++) await read(at, stored(at));
+        expect(outNow()).toBeUndefined();
+        expect(modelled(UT + 1547)).toBeCloseTo(54.68, 1);
+      } finally {
+        clearPredictionModels();
+      }
+    }, 60_000);
+
+    it("has a probe core with no sun run out when it does", async () => {
+      const probe = [powerRow("command", -0.03, false), ...rows];
+      mount();
+      hear({ craft: poweredCraft(probe, 54.9, CAPACITY) });
+      await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+      for (let at = UT + 5; at <= UT + 300; at += 5) {
+        h.say("vessel.orbit", orbitAtTime(at), at);
+        h.say(
+          "vessel.parts",
+          poweredCraft(probe, 54.9 - 0.03 * (at - UT), CAPACITY)[
+            "vessel.parts"
+          ],
+          at,
+        );
+        await landed();
+      }
+      expect(Math.abs((outNow() ?? 0) - (UT + 54.9 / 0.03))).toBeLessThan(10);
+    }, 60_000);
+  });
+
   describe("with one reading outside what the run gives", () => {
     /** Readings of the craft's flight and orbit at `at`: where the run has it, but for a speed `faster` and a place `further` round the orbit, in metres. */
     const read = (at: number, { faster = 0, further = 0 } = {}) => {

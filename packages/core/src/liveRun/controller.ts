@@ -244,6 +244,19 @@ const STORE_WITHIN = 0.005;
 /* A bound on what is kept for each store, and no figure of the physics: the list is thinned by half when full and keeps its first and last reading, so it always spans everything read and this number sets only how finely the readings between are kept. */
 const RATE_READINGS = 32;
 
+/** An amount of a store as read at a game time, and what turning the craft had drawn from it by then beyond what the runs flew. */
+interface StoreReading {
+  at: number;
+  amount: number;
+  turning: number;
+}
+
+/** What a list of readings keeps once it is full: every other one and the last, so it reaches back twice as far each time and never loses its ends. */
+const thinnedReadings = <T>(kept: T[]): T[] =>
+  kept.length > RATE_READINGS
+    ? kept.filter((_, i) => i % 2 === 0 || i === kept.length - 1)
+    : kept;
+
 /**
  * What the readings showed the game to move a store by beyond what the run
  * gave: for the run's own path, and for both ends of its range. Per second,
@@ -255,6 +268,15 @@ interface MeasuredRate {
   ends: number;
   by?: string;
 }
+
+/** How hard a craft is being turned: the sum of its turning controls about its three axes, each from 0 to 1, which its reaction wheels draw in proportion to. */
+const effortOf = (
+  control: Readonly<{ pitch?: unknown; yaw?: unknown; roll?: unknown }>,
+) =>
+  [control.pitch, control.yaw, control.roll].reduce<number>(
+    (sum, axis) => sum + Math.abs(num(axis) ?? 0),
+    0,
+  );
 
 /** The mean of two amounts that a store draining in proportion to itself holds on average between them, and the plain mean where either is nothing. */
 const meanHeld = (a: number, b: number) =>
@@ -425,6 +447,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
         flows: ReadonlyMap<string, number>;
         /** What the readings had shown each store to move by beyond the models when the run was flown, per second. */
         rates: ReadonlyMap<string, MeasuredRate>;
+        /** What the run was flown with for the turning the craft usually does beyond it, per second for each store. */
+        turning: ReadonlyMap<string, number>;
         /** The least and the most of the run's stores along the paths it was flown, where it was flown along more than one. */
         ends?: StoreEnds;
         /** The room of each store a model publishes a field of, for those the run began at the amount the field read. */
@@ -998,6 +1022,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const levels = levelsOf(models.build());
     const flows = flowsStated();
     const rates = new Map(measured);
+    const turning = turningRates();
 
     const answer = await flyFrom(
       {
@@ -1022,7 +1047,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         client: context.client,
         paths: context.paths(),
         terrain: context.terrain?.(),
-        models: [...models.build(), ...measuredModels(parts)],
+        models: [...models.build(), ...measuredModels(parts, turning)],
         aeroOf,
         bodyPlaces,
         stale,
@@ -1060,6 +1085,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       run: given,
       flows,
       rates,
+      turning,
       names: [...carriedBy(parts)].flatMap(([name, held]) => {
         const begun = given.storeAt?.(base, name);
         return begun !== undefined &&
@@ -1446,11 +1472,91 @@ export function startLiveRun(context: LiveRunContext): () => void {
     );
 
   /** The readings of each store the game gives an amount of, oldest first, kept to tell the rate the game moves the store at. */
-  const storeReadings = new Map<string, { at: number; amount: number }[]>();
+  const storeReadings = new Map<string, StoreReading[]>();
+  /**
+   * How hard the craft has been turned beyond how hard the runs had it turn,
+   * summed over game time, with the game time of each sum. A coast is flown
+   * with the wheels idle. Kept through a burn and after, so that what is usual
+   * is told from more than the turn that follows one.
+   */
+  let efforts: { at: number; sum: number }[] = [];
+  /** How hard the craft was turned at the last reading of its controls, and how hard the run then had it turn. */
+  let effortNow = 0;
   /** The capacity of each store with readings kept, and whether a part of the craft holds it. */
   const storeRooms = new Map<string, { capacity: number; held: boolean }>();
   /** What the readings showed the game to move each store by beyond what the run gave. */
   const measured = new Map<string, MeasuredRate>();
+
+  /** What turning the craft draws from a store a second for each control fully worked, as the craft's own charge model states it. */
+  const turningDraw = (name: string) => {
+    const { parts, model } = heard;
+    if (!parts || !model) return 0;
+    const stock = stockPowerModel(
+      { parts: parts.parts },
+      { parts: model.parts },
+      true,
+    );
+    return (stock?.resources ?? [])
+      .filter(
+        (flow) => flow.resource === name && flow.when?.kind === "steering",
+      )
+      .reduce((sum, flow) => sum - flow.perSecond, 0);
+  };
+
+  /** Adds the time up to `at` to {@link efforts}, at the effort last read. */
+  const noteEffort = (at: number) => {
+    const last = efforts[efforts.length - 1];
+    if (last && at <= last.at) return;
+    efforts = thinnedReadings([
+      ...efforts,
+      { at, sum: last ? last.sum + effortNow * (at - last.at) : 0 },
+    ]);
+  };
+
+  /** Takes up how hard the craft is read to be turned at `at`, less how hard the run that stands has it turn then. */
+  const noteTurning = (control: VesselControl, at: number) => {
+    noteEffort(at);
+    const run = standing?.made;
+    const past = run?.run.samples.filter((x) => run.baseUt + x.t <= at) ?? [];
+    const flown = past[past.length - 1];
+    effortNow = effortOf(control) - (flown ? effortOf(flown.control) : 0);
+  };
+
+  /**
+   * The effort the craft is usually turned with beyond the runs: the one that
+   * half the time kept was at or under. A turn is over in a small share of
+   * that time and does not move it. An effort that is held, as against a
+   * steady torque, is all of it.
+   */
+  const effortUsual = () => {
+    const spans = efforts
+      .slice(1)
+      .map((e, i) => ({
+        seconds: e.at - efforts[i].at,
+        effort: (e.sum - efforts[i].sum) / (e.at - efforts[i].at),
+      }))
+      .sort((a, b) => a.effort - b.effort);
+    const half = spans.reduce((sum, x) => sum + x.seconds, 0) / 2;
+    let seconds = 0;
+    for (const span of spans) {
+      seconds += span.seconds;
+      if (seconds >= half) return span.effort;
+    }
+    return 0;
+  };
+
+  /** What the turning the craft usually does beyond the runs moves each store by, per second. */
+  const turningRates = () => {
+    const usual = effortUsual();
+    return new Map(
+      usual === 0
+        ? []
+        : [...storeRooms.keys()].flatMap((name): [string, number][] => {
+            const draw = turningDraw(name);
+            return draw === 0 ? [] : [[name, -usual * draw]];
+          }),
+    );
+  };
 
   /** Keeps a reading of a store, a later one than the last kept. */
   const noteStore = (
@@ -1464,18 +1570,17 @@ export function startLiveRun(context: LiveRunContext): () => void {
     const kept = storeReadings.get(name) ?? [];
     const last = kept[kept.length - 1];
     if (last && at <= last.at) return;
-    kept.push({ at, amount });
-    /* Every other reading goes once the list is full, so it reaches back twice as far each time and never loses its ends. */
-    storeReadings.set(
-      name,
-      kept.length > RATE_READINGS
-        ? kept.filter((_, i) => i % 2 === 0 || i === kept.length - 1)
-        : kept,
-    );
+    kept.push({
+      at,
+      amount,
+      turning: (efforts[efforts.length - 1]?.sum ?? 0) * turningDraw(name),
+    });
+    storeReadings.set(name, thinnedReadings(kept));
   };
 
   /** Keeps a reading of the stores the craft's parts hold. */
   const noteStores = (parts: VesselParts, validAt: number) => {
+    noteEffort(validAt);
     for (const [name, { amount, capacity }] of carriedBy(parts))
       noteStore(name, validAt, amount, capacity, true);
   };
@@ -1599,10 +1704,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * for the run's own path and for the nearer end of its range, where the
    * latest readings show one steady rate: per second, or with `by`, per
    * second for each unit held of that store. There is none while the store is
-   * full or empty, which holds an amount still whatever moves it, nor from
-   * fewer than three readings since it last was, nor where
-   * the difference has not yet moved the store by `within`, the distance a
-   * reading may lie off the run.
+   * full or empty, which holds an amount still whatever moves it, unless the
+   * run has it leave that end faster than it is read to. Nor is there one from
+   * fewer than three readings, nor where the difference has not yet moved the
+   * store by `within`, the distance a reading may lie off the run.
+   * What turning the craft drew is taken out of the readings, and what the run
+   * was given for it out of the run, so neither is counted in the difference.
    */
   const rateOff = (
     name: string,
@@ -1619,6 +1726,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
       by === undefined
         ? undefined
         : (ut: number) => readingAt(by, ut) ?? flownBy?.(ut);
+    const movedBetween = (a: StoreReading, b: StoreReading) =>
+      b.amount - a.amount + (by === undefined ? b.turning - a.turning : 0);
     const steady = () => {
       /* Where the rate changed in the time kept, the earlier half says nothing of the rate now, and it goes until what is left ran at one rate. */
       for (;;) {
@@ -1630,6 +1739,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
           if (r.amount <= within || r.amount >= capacity - within) rested = i;
         });
         const kept = rested < 0 ? all : all.slice(rested + 1);
+        /* The stretch at an end the store is still at is left for what it does say. */
+        if (kept.length === 0) return undefined;
         if (rested >= 0) storeReadings.set(name, kept);
         if (kept.length < 3) return undefined;
         const first = kept[0];
@@ -1643,19 +1754,49 @@ export function startLiveRun(context: LiveRunContext): () => void {
         const before = weightOver(first.at, mid.at, nodes, readBy);
         const after = weightOver(mid.at, last.at, nodes, readBy);
         if (!before || !after) return undefined;
-        const early = (mid.amount - first.amount) / before;
-        const late = (last.amount - mid.amount) / after;
+        const early = movedBetween(first, mid) / before;
+        const late = movedBetween(mid, last) / after;
         if (Math.abs(late - early) * (before + after) <= within)
           return { first, mid, last, nodes, span: before + after };
         storeReadings.set(name, kept.slice(kept.indexOf(mid)));
       }
     };
-    const kept = steady();
+    /*
+     * A store at one end can be held there by it, so its readings do not say
+     * how fast it would fill past full or drain past empty. They do say it is
+     * not leaving that end any faster than they show, which a run that has it
+     * leave faster is wrong about.
+     */
+    const atAnEnd = () => {
+      const all = storeReadings.get(name) ?? [];
+      const last = all[all.length - 1];
+      if (!last) return undefined;
+      const full = last.amount >= capacity - within;
+      if (!full && last.amount > within) return undefined;
+      let left = -1;
+      all.forEach((r, i) => {
+        if (full ? r.amount < capacity - within : r.amount > within) left = i;
+      });
+      const stretch = all.slice(left + 1);
+      if (stretch.length < 3) return undefined;
+      const nodes = stretch.map((r) => r.at);
+      const span = weightOver(stretch[0].at, last.at, nodes, readBy);
+      return span
+        ? { first: stretch[0], last, nodes, span, end: full ? 1 : -1 }
+        : undefined;
+    };
+    const kept = steady() ?? atAnEnd();
     if (!kept) return undefined;
     const { first, last, nodes, span } = kept;
     const from = Math.max(first.at, run.startUt);
     if (last.at - from <= 0) return undefined;
-    const read = (last.amount - first.amount) / span;
+    const end = "end" in kept ? kept.end : 0;
+    const shown = movedBetween(first, last) / span;
+    const read = end * shown > 0 ? 0 : shown;
+    const turned =
+      by === undefined && carried?.run === run
+        ? (carried.turning.get(name) ?? 0)
+        : 0;
     const rateOf = (at: (ut: number, store: string) => number | undefined) => {
       const until = restsFrom(from, last.at, (ut) => at(ut, name), capacity);
       const overOf = (a: number, b: number) =>
@@ -1684,11 +1825,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
         if (Math.abs(late - early) * over <= within) break;
         since = half;
       }
-      return between(since, until);
+      const moved = between(since, until);
+      return moved === undefined ? undefined : moved - turned;
     };
     const flown = rateOf((ut, store) => run.storeAt?.(ut, store));
     if (flown === undefined || Math.abs(read - flown) * span < within)
       return undefined;
+    if (end * (read - flown) < 0) return undefined;
     /* What the models state has moved since the run was flown is in the next run already, and is not taken up a second time. */
     const restated =
       carried?.run === run && by === undefined
@@ -1771,9 +1914,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * only by what the readings lay outside it. A plain rate is a flow on a
    * part that holds the store, or that a model moves it on, and a rate in
    * proportion to another store is a process on the part whose process the
-   * models move it by.
+   * models move it by. The turning the craft usually does is one more plain
+   * rate, on every path alike.
    */
-  const measuredModels = (parts: VesselParts): PredictionModel[] => {
+  const measuredModels = (
+    parts: VesselParts,
+    turning: ReadonlyMap<string, number>,
+  ): PredictionModel[] => {
     const built = models.build();
     const rates = [...measured].flatMap(([resource, rate]) => {
       const scaling = scalingOf(resource);
@@ -1782,6 +1929,12 @@ export function startLiveRun(context: LiveRunContext): () => void {
       const partId = rateHome(parts, resource);
       return partId === undefined ? [] : [{ partId, resource, rate }];
     });
+    for (const [resource, perSecond] of turning) {
+      const partId = rateHome(parts, resource);
+      if (partId === undefined) continue;
+      const rate: MeasuredRate = { middle: perSecond, ends: perSecond };
+      rates.push({ partId, resource, rate });
+    }
     if (rates.length === 0) return [];
     const moving = (pick: (rate: MeasuredRate) => number) => ({
       id: MEASURED_MODEL,
@@ -2205,6 +2358,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     measured.clear();
     storeReadings.clear();
     storeRooms.clear();
+    efforts = [];
     levelJudged.clear();
   };
 
@@ -2336,6 +2490,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       measured.clear();
       storeReadings.clear();
       storeRooms.clear();
+      efforts = [];
     }
     /*
      * A rate the readings showed beyond the models is one of the craft as it
@@ -2377,6 +2532,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
           ? undefined
           : wrapTopicPayload(topic as never, payload as never);
       models.heard(topic, (heard as Record<string, unknown>)[field], validAt);
+      if (field === "control" && heard.control && validAt !== undefined)
+        noteTurning(heard.control, validAt);
       awaitCraft(field);
       if (!GROUND_FIELDS.has(field)) rested = undefined;
       const later = validAt !== undefined && validAt > newest;
@@ -2682,7 +2839,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       /* A span drains each store at the rate the run does, with what the readings showed beyond the models. */
       models: (parts) => [
         ...models.build(),
-        ...(parts ? measuredModels(parts) : []),
+        ...(parts ? measuredModels(parts, turningRates()) : []),
       ],
       aeroOf,
       bodyPlaces: heldBodyPlaces(SPAN_PLACES_AT_LEAST),

@@ -20,7 +20,8 @@ namespace Sitrep.Host
     /// last read while the craft was loaded, for each part still there: the flows, the
     /// state of a module the save cannot tell, how the part's meshes stand, and a
     /// temperature the save leaves out. A craft not loaded since the game was has none.
-    /// An engine that was burning draws no propellant, since nothing burns on rails.</para>
+    /// An engine that was burning draws no propellant, since nothing burns on rails, and a
+    /// reaction wheel that was turning the craft draws nothing, since nothing turns it there.</para>
     /// </summary>
     public sealed class VesselPartsHold
     {
@@ -44,6 +45,9 @@ namespace Sitrep.Host
         /// <summary>The key of a <c>vessel</c> entry whose part rows were read from the craft's saved snapshot, true when they were.</summary>
         public const string FromSaveKey = "topologyFromSave";
 
+        /// <summary>The key of a part's resource row for the share of its draw, in units a second, that turning the craft takes. It is not sent.</summary>
+        public const string TurningDrawKey = "turningDraw";
+
         /// <summary>Gives <paramref name="host"/> the <c>vessel.parts</c> source, and lets it say when a load or a craft leaving the game drops what is held.</summary>
         public static void AddTo(IUplinkHost host)
         {
@@ -63,7 +67,46 @@ namespace Sitrep.Host
             _loaded.Forget(vesselId);
         }
 
-        private readonly LoadedReadings<object> _loaded = new LoadedReadings<object>();
+        private readonly LoadedReadings<Loaded> _loaded = new LoadedReadings<Loaded>();
+
+        /* What a craft was last given as while loaded, with what turning it drew from each part's rows, by part id and resource. */
+        private readonly struct Loaded
+        {
+            public Loaded(object wire, Dictionary<(string Part, string Resource), double>? turning)
+            {
+                Wire = wire;
+                Turning = turning;
+            }
+
+            public object Wire { get; }
+            public Dictionary<(string Part, string Resource), double>? Turning { get; }
+        }
+
+        private static Dictionary<(string Part, string Resource), double>? TurningDraws(IDictionary<string, object?>? vessel)
+        {
+            if (vessel == null || !vessel.TryGetValue("topology", out var raw) || !(raw is IEnumerable<object?> parts))
+            {
+                return null;
+            }
+            Dictionary<(string Part, string Resource), double>? draws = null;
+            foreach (var item in parts)
+            {
+                if (!(item is IDictionary<string, object?> part)
+                    || !part.TryGetValue("id", out var id) || !(id is string partId)
+                    || !part.TryGetValue("resources", out var rows) || !(rows is IDictionary<string, object?> resources))
+                {
+                    continue;
+                }
+                foreach (var resource in resources)
+                {
+                    if (resource.Value is IDictionary<string, object?> row && row.TryGetValue(TurningDrawKey, out var draw) && draw is double rate && rate > 0)
+                    {
+                        (draws ??= new Dictionary<(string Part, string Resource), double>())[(partId, resource.Key)] = rate;
+                    }
+                }
+            }
+            return draws;
+        }
 
         private sealed class Held
         {
@@ -91,7 +134,7 @@ namespace Sitrep.Host
             var fromSave = vessel != null && vessel.TryGetValue(FromSaveKey, out var saved) && saved is true;
             if (fromSave && _loaded.TryNewest(craft, out var loaded))
             {
-                KeepWhatTheSaveLacks(loaded, next);
+                KeepWhatTheSaveLacks(loaded.Wire, next, loaded.Turning);
             }
 
             if (!_heldByCraft.TryGetValue(craft, out var held))
@@ -109,7 +152,7 @@ namespace Sitrep.Host
 
             if (!fromSave && held.Wire != null)
             {
-                _loaded.Note(craft, held.Wire, snapshot.Ut);
+                _loaded.Note(craft, new Loaded(held.Wire, TurningDraws(vessel)), snapshot.Ut);
             }
 
             return held.Wire;
@@ -119,7 +162,10 @@ namespace Sitrep.Host
         private static readonly string[] TemperatureKeys = { "currentTemp", "skinTemp" };
 
         /* The loaded tree may be on its way to a screen, and the new one is written to later, so what is taken is copied. */
-        internal static void KeepWhatTheSaveLacks(object loadedWire, object savedWire)
+        internal static void KeepWhatTheSaveLacks(
+            object loadedWire,
+            object savedWire,
+            IReadOnlyDictionary<(string Part, string Resource), double>? turning = null)
         {
             var loadedById = new Dictionary<string, IDictionary<string, object?>>(StringComparer.Ordinal);
             foreach (var part in PartsOf(loadedWire))
@@ -134,7 +180,7 @@ namespace Sitrep.Host
             {
                 if (part["id"] is string id && loadedById.TryGetValue(id, out var loaded))
                 {
-                    KeepFlows(loaded, part);
+                    KeepFlows(loaded, part, turning);
                     KeepPoses(loaded, part);
                     KeepModuleStates(loaded, part);
                     foreach (var key in TemperatureKeys)
@@ -156,9 +202,21 @@ namespace Sitrep.Host
             }
         }
 
-        private static void KeepFlows(IDictionary<string, object?> loaded, IDictionary<string, object?> saved)
+        private static void KeepFlows(
+            IDictionary<string, object?> loaded,
+            IDictionary<string, object?> saved,
+            IReadOnlyDictionary<(string Part, string Resource), double>? turning)
         {
             var burning = Burning(loaded);
+            void Settle(string resource, IDictionary<string, object?> row)
+            {
+                StopIf(burning, row);
+                if (turning != null && turning.TryGetValue(((string)loaded["id"]!, resource), out var draw))
+                {
+                    StopTurning(row, draw);
+                }
+            }
+
             var rows = (IDictionary<string, object?>)saved["resources"]!;
             foreach (var resource in (IDictionary<string, object?>)loaded["resources"]!)
             {
@@ -175,7 +233,7 @@ namespace Sitrep.Host
                     {
                         raw = new Dictionary<string, object?>(from);
                         rows[resource.Key] = raw;
-                        StopIf(burning, (IDictionary<string, object?>)raw);
+                        Settle(resource.Key, (IDictionary<string, object?>)raw);
                     }
                     continue;
                 }
@@ -188,7 +246,7 @@ namespace Sitrep.Host
                 {
                     to[key] = from[key];
                 }
-                StopIf(burning, to);
+                Settle(resource.Key, to);
             }
         }
 
@@ -198,6 +256,17 @@ namespace Sitrep.Host
             {
                 row["flow"] = 0.0;
             }
+        }
+
+        /* The flow given can be a hundredth off the one the draw was read with, which is what is then left of a part that draws for nothing else. */
+        private static void StopTurning(IDictionary<string, object?> row, double draw)
+        {
+            if (!(row["flow"] is double flow))
+            {
+                return;
+            }
+            var left = flow + draw;
+            row["flow"] = Math.Abs(left) <= Math.Max(FlowResolution, FlowShare * Math.Abs(flow)) ? 0.0 : left;
         }
 
         /* A module the save has in another state has moved the meshes since, and the save does not say to where. */

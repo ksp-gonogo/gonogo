@@ -24,6 +24,26 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
+        public void AWheelNothingSteersDrawsNothingWhateverItsLastPulseDrew()
+        {
+            Assert.Equal(0.0, RunningFlow.ReactionWheel(0.12, active: true, sasOnly: false, sasOn: true, inputSum: 0f));
+        }
+
+        [Fact]
+        public void AWheelBeingSteeredDrawsTheGamesOwnFigure()
+        {
+            Assert.Equal(0.12, RunningFlow.ReactionWheel(0.12, active: true, sasOnly: false, sasOn: false, inputSum: 0.5f));
+            Assert.Equal(0.12, RunningFlow.ReactionWheel(0.12, active: true, sasOnly: true, sasOn: true, inputSum: 0.5f));
+        }
+
+        [Fact]
+        public void AWheelSwitchedOffOrLeftToSasWhileSasIsOffDrawsNothing()
+        {
+            Assert.Equal(0.0, RunningFlow.ReactionWheel(0.12, active: false, sasOnly: false, sasOn: true, inputSum: 0.5f));
+            Assert.Equal(0.0, RunningFlow.ReactionWheel(0.12, active: true, sasOnly: true, sasOn: false, inputSum: 0.5f));
+        }
+
+        [Fact]
         public void AnEngineMakingNoThrustUsesNoPropellant()
         {
             Assert.Equal(0.0, RunningFlow.Propellant(LeftLiquidFuel, ignited: true, flameout: false, finalThrust: 0f, Step));

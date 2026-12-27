@@ -93,6 +93,25 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void AWheelThatWasTurningTheCraftDrawsNothingOnRails()
+        {
+            /* A pod whose wheel drew alone, and a probe core whose wheel drew beside its computer. */
+            var hold = new VesselPartsHold();
+            var pod = Row(50, 50, -0.12);
+            pod[VesselPartsHold.TurningDrawKey] = 0.12;
+            var core = Row(10, 10, -0.15);
+            core[VesselPartsHold.TurningDrawKey] = 0.12;
+
+            var flown = hold.BuildWire(Craft(100, false, CraftA, Part("1", Res("ElectricCharge", pod)), Part("2", Res("ElectricCharge", core))));
+            Assert.Equal(-0.12, Resource(flown, "1")!["flow"]);
+            Assert.False(Resource(flown, "1")!.ContainsKey(VesselPartsHold.TurningDrawKey));
+
+            var onRails = hold.BuildWire(Craft(200, true, CraftA, Part("1", Res("ElectricCharge", Row(50, 50))), Part("2", Res("ElectricCharge", Row(10, 10)))));
+            Assert.Equal(0.0, Resource(onRails, "1")!["flow"]);
+            Assert.Equal(-0.03, (double)Resource(onRails, "2")!["flow"]!, 9);
+        }
+
+        [Fact]
         public void AProcessWithNoRateIsStillSaidToRun()
         {
             var hold = new VesselPartsHold();

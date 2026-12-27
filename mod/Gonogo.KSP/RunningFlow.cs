@@ -38,5 +38,17 @@ namespace Gonogo.KSP
 
             return lastRequirement / stepSeconds;
         }
+
+        /// <summary>
+        /// A reaction wheel's draw in units a second. <paramref name="lastRate"/> is what the
+        /// game last asked for, which it writes only on a step the wheel is steered.
+        /// <paramref name="inputSum"/> is how hard it is steered now, which a wheel left to SAS
+        /// alone keeps from its last step once SAS is off. Zero while the wheel is not
+        /// <paramref name="active"/> or nothing steers it.
+        /// </summary>
+        public static double ReactionWheel(double lastRate, bool active, bool sasOnly, bool sasOn, float inputSum)
+        {
+            return active && (!sasOnly || sasOn) && inputSum > 0f ? lastRate : 0.0;
+        }
     }
 }
