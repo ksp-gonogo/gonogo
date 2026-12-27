@@ -217,7 +217,7 @@ namespace Sitrep.Host
             foreach (var sample in span.Samples)
             {
                 var held = (RecordedSample)sample.Payload.Held!;
-                run.AddSorted(new RecordedSample(sample.Ut, held.Value, held.Packed, 0, sample.Payload.ReleaseCost, sample.Payload));
+                run.AddSorted(new RecordedSample(sample.Ut, held.Value, held.Packed, 0, sample.Payload.ReleaseCost, held.SampleId, sample.Payload));
             }
             ContinueInbound(atUt);
         }
@@ -334,7 +334,7 @@ namespace Sitrep.Host
                     _releaseBytesCredit -= sample.ReleaseCost;
                     _releaseSamplesCredit -= 1;
                     onTaken(sample);
-                    lump.Add(new ArchiveSample(ValueOf(sample, unpacked), sample.Ut, epoch));
+                    lump.Add(new ArchiveSample(ValueOf(sample, unpacked), sample.Ut, epoch, null, sample.SampleId));
                 }
                 while (run.Count > 0 && run.HeadUt <= runnerUpUt && _releaseBytesCredit > 0 && _releaseSamplesCredit > 0);
             }

@@ -213,7 +213,7 @@ namespace Sitrep.Host
             {
                 _untimedReadAboard[topic] = (seat, ut);
             }
-            HoldIn(_untimed, topic, value, ut);
+            HoldIn(_untimed, topic, value, ut, _courier.ClaimSampleId(node));
             return true;
         }
 

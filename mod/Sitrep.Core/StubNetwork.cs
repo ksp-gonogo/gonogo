@@ -102,6 +102,23 @@ namespace Sitrep.Core
             new DelayStamp(double.PositiveInfinity, new Dictionary<string, double> { [vantage] = arrivalSeconds }) { IsDeliveryIndexed = true };
 
         /// <summary>
+        /// This stamp for a sample that has now reached <paramref name="vantage"/> as well,
+        /// <paramref name="arrivalSeconds"/> after the instant it describes. A vantage
+        /// that already had it keeps its first arrival.
+        /// </summary>
+        public DelayStamp AlsoDeliveredTo(string vantage, double arrivalSeconds)
+        {
+            var rows = ByVantage() ?? new Dictionary<string, double>();
+            rows[vantage] = rows.TryGetValue(vantage, out var earlier) ? Math.Min(earlier, arrivalSeconds) : arrivalSeconds;
+            return new DelayStamp(_baseSeconds, rows, _centresThen, _centresNow) { IsDeliveryIndexed = IsDeliveryIndexed, IncludesWait = IncludesWait };
+        }
+
+        /// <summary>How many vantages have a row of their own, each read with <see cref="RowAt"/>.</summary>
+        internal int RowCount => _vantages?.Length ?? 0;
+
+        internal (string Vantage, double Seconds) RowAt(int index) => (_vantages![index], _seconds![index]);
+
+        /// <summary>
         /// The explicit per-vantage rows as a fresh map, or <c>null</c> when
         /// there were none. For <see cref="Archive.Snapshot"/>, which has to
         /// write the stamp out as plain BCL data rather than as a reference.

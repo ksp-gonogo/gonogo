@@ -852,12 +852,14 @@ namespace Sitrep.Core
                 {
                     archive.Record(topic, sample.Value, sample.ValidAt, sample.Epoch, DelayStamp.DeliveredTo(vantage, arrivedAtUt - sample.ValidAt), sample.SampleId);
                 }
+                _recordsSincePrune += samples.Count;
                 foreach (var subscriber in subscribers)
                 {
                     if (!_subscribers.TryGetValue(node, out var live) || !live.TryGetValue(topic, out var current) || !current.Contains(subscriber))
                     {
                         continue;
                     }
+                    archive.NoteRead(topic, vantage, samples[samples.Count - 1].ValidAt);
                     for (var i = 0; i < samples.Count; i++)
                     {
                         subscriber.OnData(StreamDataFor(
@@ -915,7 +917,8 @@ namespace Sitrep.Core
             Delivery delivery = Delivery.LossyLatest,
             bool isKeyframe = false,
             double? gapSinceUt = null,
-            DelayStamp? sentUnder = null)
+            DelayStamp? sentUnder = null,
+            long? sampleId = null)
         {
             // The delay ledger as it stands right now, pinned to this sample and
             // to every delivery scheduled from it. This is the only instant at
@@ -926,7 +929,7 @@ namespace Sitrep.Core
             // went with it) hands over the stamp it was last measured under.
             var stamp = sentUnder ?? _network.StampFor(node);
 
-            var sampleId = ArchiveFor(node).Record(topic, value, validAtUt, _epoch, stamp);
+            var recordedId = ArchiveFor(node).Record(topic, value, validAtUt, _epoch, stamp, sampleId);
             NoteGapOpeningSample(node, topic, validAtUt, gapSinceUt);
 
             // Bound the archives as time moves, so a long session does not make
@@ -946,7 +949,7 @@ namespace Sitrep.Core
                     stickyByTopic = new Dictionary<string, ArchiveSample>();
                     _stickyKeyframes[node] = stickyByTopic;
                 }
-                stickyByTopic[topic] = new ArchiveSample(value, validAtUt, _epoch, stamp, sampleId);
+                stickyByTopic[topic] = new ArchiveSample(value, validAtUt, _epoch, stamp, recordedId);
             }
 
             if (!_subscribers.TryGetValue(node, out var byTopic) || !byTopic.TryGetValue(topic, out var subs))
@@ -990,7 +993,7 @@ namespace Sitrep.Core
                     // same topic. A rewind still drops this scheduled callback
                     // wholesale (ManualClock.Reset), exactly as the re-read lane
                     // would have returned nothing for an abandoned sample.
-                    var forwarded = new ArchiveSample(value, validAtUt, epoch, stamp, sampleId);
+                    var forwarded = new ArchiveSample(value, validAtUt, epoch, stamp, recordedId);
                     // Owed until it lands, so a prune keeps the archive's copy
                     // of a sample a delayed vantage has not yet received.
                     NoteOwedScene(node, topic, validAtUt);
@@ -1017,7 +1020,7 @@ namespace Sitrep.Core
                         }
                         if (stamp.IncludesWait && SupersededOnArrival(node, topic, validAtUt, subscriber.Vantage, fireAt))
                         {
-                            DeliverSample(node, topic, subscriber, new ArchiveSample(value, validAtUt, epoch, stamp, sampleId), fireAt, Staleness.Recorded);
+                            DeliverSample(node, topic, subscriber, new ArchiveSample(value, validAtUt, epoch, stamp, recordedId), fireAt, Staleness.Recorded);
                             return;
                         }
                         Deliver(node, topic, subscriber, fireAt, delay, sampleInstant: validAtUt);
@@ -1766,7 +1769,14 @@ namespace Sitrep.Core
             return _seq;
         }
 
-        /// <summary>The same samples, each given an id from <paramref name="node"/>'s archive, which they are archived under when they arrive.</summary>
+        /// <summary>
+        /// Hands out the id a reading about to be recorded on <paramref name="node"/> takes,
+        /// for one that reaches different vantages in different ways: recorded under one id
+        /// each time, it is one sample in the archive, as a reading sent to all of them at once is.
+        /// </summary>
+        public long ClaimSampleId(string node) => ArchiveFor(node).ClaimSampleId();
+
+        /// <summary>The same samples, each under the id it came with or one from <paramref name="node"/>'s archive, which they are archived under when they arrive.</summary>
         private IReadOnlyList<ArchiveSample> WithSampleIds(string node, IReadOnlyList<ArchiveSample> samples)
         {
             var archive = ArchiveFor(node);
@@ -1774,7 +1784,7 @@ namespace Sitrep.Core
             for (var i = 0; i < samples.Count; i++)
             {
                 var sample = samples[i];
-                stamped[i] = new ArchiveSample(sample.Value, sample.ValidAt, sample.Epoch, sample.Stamp, archive.ClaimSampleId());
+                stamped[i] = new ArchiveSample(sample.Value, sample.ValidAt, sample.Epoch, sample.Stamp, sample.SampleId != 0 ? sample.SampleId : archive.ClaimSampleId());
             }
             return stamped;
         }
@@ -1798,7 +1808,7 @@ namespace Sitrep.Core
         /// <summary>How far behind now a kept save's history may reach, so a save nobody loads does not pin the archive for the whole session.</summary>
         private const double HistoryKeptUt = 900;
 
-        private double _historyFloorUt = double.NegativeInfinity;
+        private IReadOnlyList<double> _savedUts = Array.Empty<double>();
 
         /// <summary>
         /// Told once by each <see cref="ReissueRetainedAfterReset"/> that sent nothing
@@ -1872,7 +1882,30 @@ namespace Sitrep.Core
         /// thread; negative infinity releases it. The reach is capped at
         /// <see cref="HistoryKeptUt"/> behind the clock.
         /// </summary>
-        public void RetainHistoryFrom(double ut) => Volatile.Write(ref _historyFloorUt, ut);
+        public void RetainHistoryFrom(double ut) =>
+            RetainHistoryFor(double.IsNegativeInfinity(ut) ? Array.Empty<double>() : new[] { ut });
+
+        /// <summary>
+        /// As <see cref="RetainHistoryFrom"/>, for a quickload to any of
+        /// <paramref name="savedUts"/>: what reached everybody is kept from the oldest of
+        /// them on, and what reached only some vantages where one of them needs it.
+        /// None releases it. The list is read later, so the caller must not change it.
+        /// </summary>
+        public void RetainHistoryFor(IReadOnlyList<double> savedUts) => Volatile.Write(ref _savedUts, savedUts);
+
+        /// <summary>The saves no further behind the clock than the history is kept.</summary>
+        private IReadOnlyList<double> SavesWithinReach()
+        {
+            var within = new List<double>();
+            foreach (var ut in Volatile.Read(ref _savedUts))
+            {
+                if (ut >= _clock.Now() - HistoryKeptUt)
+                {
+                    within.Add(ut);
+                }
+            }
+            return within;
+        }
 
         /*
          * What a vantage had heard at the save was recorded a delay earlier, so the
@@ -1880,10 +1913,15 @@ namespace Sitrep.Core
          */
         private double HistoryFloorFor(string node)
         {
-            var floor = Volatile.Read(ref _historyFloorUt);
-            if (double.IsNegativeInfinity(floor))
+            var savedUts = Volatile.Read(ref _savedUts);
+            if (savedUts.Count == 0)
             {
-                return floor;
+                return double.NegativeInfinity;
+            }
+            var floor = double.PositiveInfinity;
+            foreach (var ut in savedUts)
+            {
+                floor = Math.Min(floor, ut);
             }
             var longest = 0.0;
             if (_subscribers.TryGetValue(node, out var byTopic))
@@ -2439,6 +2477,9 @@ namespace Sitrep.Core
             }
         }
 
+        /// <summary>Whether any vantage reads <paramref name="topic"/> on <paramref name="node"/>, so that the archive's own prune bounds it.</summary>
+        public bool IsRead(string node, string topic) => _archives.TryGetValue(node, out var archive) && archive.IsRead(topic);
+
         /// <summary>
         /// Spaces out what <paramref name="topic"/> on <paramref name="node"/> holds from
         /// before <paramref name="beforeUt"/> to one reading each <paramref name="spacingUt"/>.
@@ -2478,6 +2519,7 @@ namespace Sitrep.Core
         /// </summary>
         private void PruneArchives()
         {
+            var savedUts = SavesWithinReach();
             foreach (var entry in _archives)
             {
                 var node = entry.Key;
@@ -2486,7 +2528,9 @@ namespace Sitrep.Core
                     OwedFloorsFor(node),
                     (topic, vantage) => Subscribed(node, topic, vantage),
                     HistoryFloorFor(node),
-                    keepFrom == null ? null : topic => keepFrom(node, topic) ?? double.MaxValue);
+                    keepFrom == null ? null : topic => keepFrom(node, topic) ?? double.MaxValue,
+                    savedUts,
+                    _clock.Now());
             }
         }
 

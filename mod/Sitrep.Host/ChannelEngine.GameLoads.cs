@@ -236,7 +236,7 @@ namespace Sitrep.Host
             lock (_ownSavesGate)
             {
                 _ownSaves[token] = ut;
-                KeepHistoryFromOldestOwnSave();
+                KeepHistoryForOwnSaves();
             }
         }
 
@@ -249,13 +249,12 @@ namespace Sitrep.Host
                 {
                     _ownSaves.Remove(token);
                 }
-                KeepHistoryFromOldestOwnSave();
+                KeepHistoryForOwnSaves();
             }
         }
 
         /// <summary>Under <see cref="_ownSavesGate"/>: the archive keeps what a load of any save it holds would rewind to.</summary>
-        private void KeepHistoryFromOldestOwnSave() =>
-            _courier.RetainHistoryFrom(_ownSaves.Count == 0 ? double.NegativeInfinity : _ownSaves.Values.Min());
+        private void KeepHistoryForOwnSaves() => _courier.RetainHistoryFor(_ownSaves.Values.ToArray());
 
         private bool TakeGameRewound() => Interlocked.Exchange(ref _gameRewound, 0) == 1;
 

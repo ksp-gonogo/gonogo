@@ -10298,7 +10298,8 @@ namespace Sitrep.Host
                     return;
                 }
 
-                RecordForOwnSeat(topic, value, ut);
+                var sampleId = _courier.ClaimSampleId(NodeFor(topic));
+                RecordForOwnSeat(topic, value, ut, sampleId);
                 if (IsUnpowered(NodeFor(topic)))
                 {
                     // A craft with no charge records nothing, so its dark window comes back as a gap.
@@ -10310,7 +10311,7 @@ namespace Sitrep.Host
                     LogLimitedPerTopic("held ", topic, "held " + topic + " at UT " + ut.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
                         + ": " + NodeFor(topic) + " is out of contact, so it reaches no centre until a link returns");
                 }
-                Hold(topic, value, ut);
+                Hold(topic, value, ut, sampleId);
                 return;
             }
 
@@ -10334,8 +10335,9 @@ namespace Sitrep.Host
         /// it. So the sample is recorded for that vantage alone, at no delay, while
         /// the held copy still waits for a link to carry it to everyone else.
         /// </summary>
+        /// <param name="sampleId">The id the held copy of the sample carries too, or null for a sample the seat alone is given.</param>
         /// <returns>The vantage it was recorded for, or null when the craft seats nobody for this topic.</returns>
-        private string? RecordForOwnSeat(string topic, object? value, double ut)
+        private string? RecordForOwnSeat(string topic, object? value, double ut, long? sampleId = null)
         {
             if (!IsRecordable(topic))
             {
@@ -10356,7 +10358,8 @@ namespace Sitrep.Host
                 DeliveryFor(topic),
                 IsKeyframeFor(topic, value),
                 null,
-                DelayStamp.DeliveredTo(seat, 0.0));
+                DelayStamp.DeliveredTo(seat, 0.0),
+                sampleId);
             return seat;
         }
 
@@ -11809,24 +11812,24 @@ namespace Sitrep.Host
         }
 
         /// <summary>Hold one sample taken while the craft is out of contact, shedding the oldest held samples if that takes the recorder over its budget.</summary>
-        private void Hold(string topic, object? value, double ut)
+        private void Hold(string topic, object? value, double ut, long sampleId)
         {
             _recordedWhileDark.Add(topic);
-            HoldIn(_recordings, topic, value, ut);
+            HoldIn(_recordings, topic, value, ut, sampleId);
         }
 
         /// <summary>Hold one sample at the end of its topic's run in <paramref name="runs"/>, charged to the recorder's budget.</summary>
-        private void HoldIn(Dictionary<string, Recording> runs, string topic, object? value, double ut)
+        private void HoldIn(Dictionary<string, Recording> runs, string topic, object? value, double ut, long sampleId)
         {
             RecordedSample sample;
             if (_heldSampleCodec.TryPack(value, out var packed, out var unpackedLength))
             {
-                sample = new RecordedSample(ut, null, packed, packed!.Length + 24 + RecordedSample.SlotBytes, unpackedLength * (long)WireQuartersPerPackedByte / 4);
+                sample = new RecordedSample(ut, null, packed, packed!.Length + 24 + RecordedSample.SlotBytes, unpackedLength * (long)WireQuartersPerPackedByte / 4, sampleId);
             }
             else
             {
                 var held = HeldBytesFor(topic, value);
-                sample = new RecordedSample(ut, value, null, held, held / HeldTreeToWireRatio);
+                sample = new RecordedSample(ut, value, null, held, held / HeldTreeToWireRatio, sampleId);
             }
             if (!runs.TryGetValue(topic, out var run))
             {
@@ -12308,6 +12311,7 @@ namespace Sitrep.Host
                 _lastWarmAskedUt.Clear();
                 _keptUnwatched.Clear();
                 _nextUnwatchedTrimUt = double.NegativeInfinity;
+                _nextLaneTrimUt = double.NegativeInfinity;
                 ResetLensDelivery();
                 // Drop every un-revealed buffered sample: they belong to the
                 // abandoned pre-rewind timeline and must never surface on the
@@ -15415,8 +15419,8 @@ namespace Sitrep.Host
         /// <summary>One sample a craft took while out of contact, with the heap it was charged. Packed when it can be.</summary>
         private readonly struct RecordedSample
         {
-            /// <summary>What the list slot holding the sample costs: the UT, the two references and the charge.</summary>
-            public const int SlotBytes = 32;
+            /// <summary>What the list slot holding the sample costs: the UT, the two references, the charge and the id.</summary>
+            public const int SlotBytes = 40;
 
             public readonly double Ut;
 
@@ -15432,16 +15436,20 @@ namespace Sitrep.Host
             /// <summary>What releasing the sample costs against the release's allowance: about its size on the wire.</summary>
             public readonly long ReleaseCost;
 
+            /// <summary>The id every delivery of the sample carries and the archive keeps it under, whichever centre it reaches.</summary>
+            public readonly long SampleId;
+
             /// <summary>The payload a span delivered the sample in, which every centre it went to shares; null for a sample still held by the craft that took it.</summary>
             public readonly Sitrep.Core.StoreAndForward.SpanPayload? Payload;
 
-            public RecordedSample(double ut, object? value, byte[]? packed, long bytes, long releaseCost, Sitrep.Core.StoreAndForward.SpanPayload? payload = null)
+            public RecordedSample(double ut, object? value, byte[]? packed, long bytes, long releaseCost, long sampleId, Sitrep.Core.StoreAndForward.SpanPayload? payload = null)
             {
                 Ut = ut;
                 Value = value;
                 Packed = packed;
                 Bytes = bytes;
                 ReleaseCost = releaseCost;
+                SampleId = sampleId;
                 Payload = payload;
             }
         }

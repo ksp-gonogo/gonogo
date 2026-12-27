@@ -129,6 +129,9 @@ namespace Sitrep.Core
          */
         private readonly Dictionary<string, double> _wholeFromNextRecord = new Dictionary<string, double>();
 
+        // The topics that hold, or have held, a sample only some vantages have received.
+        private readonly HashSet<string> _reachedSome = new HashSet<string>();
+
         // topic -> the newest instant whose run of samples sharing it a prune has already settled.
         private readonly Dictionary<string, double> _settledThrough = new Dictionary<string, double>();
 
@@ -152,6 +155,7 @@ namespace Sitrep.Core
             _wholeFrom.Remove(topic);
             _wholeFromNextRecord.Remove(topic);
             _settledThrough.Remove(topic);
+            _reachedSome.Remove(topic);
             _cursors.Remove(topic);
             _readSincePrune.RemoveWhere(read => read.Topic == topic);
         }
@@ -198,6 +202,11 @@ namespace Sitrep.Core
                 return;
             }
             var newest = list[shownNow].ValidAt;
+            while (shownNow > 0 && list[shownNow - 1].ValidAt == newest)
+            {
+                shownNow--;
+            }
+            var stillCurrent = StillCurrentBefore(list, shownNow);
             var kept = list[0].ValidAt;
             var write = 1;
             for (var read = 1; read < list.Count; read++)
@@ -205,6 +214,10 @@ namespace Sitrep.Core
                 var ut = list[read].ValidAt;
                 if (ut < newest && ut != kept && ut - kept < spacingUt)
                 {
+                    if (stillCurrent != null && stillCurrent.Contains(read))
+                    {
+                        list[write++] = list[read];
+                    }
                     continue;
                 }
                 kept = ut;
@@ -212,6 +225,9 @@ namespace Sitrep.Core
             }
             list.RemoveRange(write, list.Count - write);
         }
+
+        /// <summary>Whether any vantage reads <paramref name="topic"/>, or has since the last prune.</summary>
+        public bool IsRead(string topic) => _cursors.TryGetValue(topic, out var byVantage) && byVantage.Count > 0;
 
         /// <summary>Whether anything recorded for <paramref name="topic"/> has yet, at <paramref name="nowUt"/>, to reach everywhere it was sent.</summary>
         public bool IsCrossing(string topic, double nowUt) =>
@@ -314,6 +330,15 @@ namespace Sitrep.Core
                 _samplesByTopic[topic] = list;
             }
 
+            if (stamp != null && stamp.IsDeliveryIndexed)
+            {
+                _reachedSome.Add(topic);
+                if (sampleId != null && TryAddArrival(list, sampleId.Value, validAtUt, stamp))
+                {
+                    return sampleId.Value;
+                }
+            }
+
             var sample = new Sample { Value = value, ValidAt = validAtUt, Epoch = epoch, Stamp = stamp, Id = sampleId ?? ClaimSampleId() };
             if (_wholeFromNextRecord.TryGetValue(topic, out var resetTo) && validAtUt >= resetTo)
             {
@@ -341,6 +366,30 @@ namespace Sitrep.Core
             var insertAt = IndexAtOrBefore(list, validAtUt) + 1;
             list.Insert(insertAt, sample);
             return sample.Id;
+        }
+
+        /// <summary>
+        /// Notes on the sample already held under <paramref name="id"/> that it has
+        /// reached the vantages of <paramref name="stamp"/> too, so one reading is one
+        /// sample however many command centres receive it.
+        /// </summary>
+        private static bool TryAddArrival(List<Sample> list, long id, double validAtUt, DelayStamp stamp)
+        {
+            for (var i = IndexAtOrBefore(list, validAtUt); i >= 0 && list[i].ValidAt == validAtUt; i--)
+            {
+                var held = list[i];
+                if (held.Id != id || held.Stamp == null || !held.Stamp.IsDeliveryIndexed)
+                {
+                    continue;
+                }
+                for (var row = 0; row < stamp.RowCount; row++)
+                {
+                    var (vantage, seconds) = stamp.RowAt(row);
+                    held.Stamp = held.Stamp.AlsoDeliveredTo(vantage, seconds);
+                }
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -625,9 +674,80 @@ namespace Sitrep.Core
             if (keepFrom > 1)
             {
                 var wholeFrom = list[keepFrom].ValidAt;
-                list.RemoveRange(1, keepFrom - 1);
-                _wholeFrom[topic] = _wholeFrom.TryGetValue(topic, out var earlier) ? Math.Max(earlier, wholeFrom) : wholeFrom;
+                var stillCurrent = StillCurrentBefore(list, keepFrom);
+                if (stillCurrent == null)
+                {
+                    list.RemoveRange(1, keepFrom - 1);
+                }
+                else
+                {
+                    var write = 1;
+                    for (var read = 1; read < keepFrom; read++)
+                    {
+                        if (stillCurrent.Contains(read))
+                        {
+                            list[write++] = list[read];
+                        }
+                    }
+                    if (write == keepFrom)
+                    {
+                        return;
+                    }
+                    list.RemoveRange(write, keepFrom - write);
+                }
+                NoteWholeFrom(topic, wholeFrom);
             }
+        }
+
+        private void NoteWholeFrom(string topic, double wholeFrom) =>
+            _wholeFrom[topic] = _wholeFrom.TryGetValue(topic, out var earlier) ? Math.Max(earlier, wholeFrom) : wholeFrom;
+
+        /*
+         * The samples before the run at keepFrom that are still the newest one some
+         * vantage may read. A run every vantage may read leaves none. Behind one that
+         * only the craft's own seat has, a command centre is still being shown the
+         * last sample from before the link was lost.
+         */
+        private static HashSet<int>? StillCurrentBefore(List<Sample> list, int keepFrom)
+        {
+            var had = new HashSet<string>();
+            var at = keepFrom;
+            for (; at < list.Count && list[at].ValidAt == list[keepFrom].ValidAt; at++)
+            {
+                if (!NoteHad(list[at], had, out _))
+                {
+                    return null;
+                }
+            }
+            HashSet<int>? kept = null;
+            for (at = keepFrom - 1; at > 0; at--)
+            {
+                var forSome = NoteHad(list[at], had, out var isNew);
+                if (!forSome || isNew)
+                {
+                    (kept ??= new HashSet<int>()).Add(at);
+                }
+                if (!forSome)
+                {
+                    break;
+                }
+            }
+            return kept;
+        }
+
+        /// <summary>Adds the vantages <paramref name="sample"/> has reached to <paramref name="had"/>, or returns false for a sample any vantage may read.</summary>
+        private static bool NoteHad(Sample sample, HashSet<string> had, out bool isNew)
+        {
+            isNew = false;
+            if (sample.Stamp == null || !sample.Stamp.IsDeliveryIndexed)
+            {
+                return false;
+            }
+            for (var i = 0; i < sample.Stamp.RowCount; i++)
+            {
+                isNew |= had.Add(sample.Stamp.RowAt(i).Vantage);
+            }
+            return true;
         }
 
         public void PruneBefore(double cutoffUt)
@@ -673,12 +793,18 @@ namespace Sitrep.Core
         /// that no read has moved since the last prune is dropped first: its
         /// vantage has gone, and left standing it would hold every later sample
         /// on its topic for the rest of the timeline.</para>
+        ///
+        /// <para>A sample only some vantages have received is held for those alone (see
+        /// <see cref="RetainForWhoeverHasThem"/>). <paramref name="savedUts"/> are the
+        /// instants of the saves that can still be loaded, which it is also held for.</para>
         /// </summary>
         public void PruneToVantageCursors(
             IDictionary<string, double>? owedFloorByTopic = null,
             Func<string, string, bool>? stillReading = null,
             double historyFloorUt = double.NegativeInfinity,
-            Func<string, double>? keptFromByTopic = null)
+            Func<string, double>? keptFromByTopic = null,
+            IReadOnlyList<double>? savedUts = null,
+            double nowUt = double.PositiveInfinity)
         {
             if (stillReading != null)
             {
@@ -719,9 +845,122 @@ namespace Sitrep.Core
                     oldest = keptFrom;
                 }
 
-                RetainFrom(entry.Key, entry.Value, oldest);
+                if (_reachedSome.Contains(entry.Key))
+                {
+                    RetainForWhoeverHasThem(entry.Key, entry.Value, oldest, Math.Min(owedFrom, keptFrom), byVantage, savedUts, nowUt);
+                }
+                else
+                {
+                    RetainFrom(entry.Key, entry.Value, oldest);
+                }
                 SettleSharedInstants(entry.Key, entry.Value, passed, Math.Min(owedFrom, keptFrom));
             }
+        }
+
+        /// <summary>
+        /// <see cref="RetainFrom"/> for a topic holding samples only some vantages have
+        /// received, which a craft out of contact makes one of every reading.
+        ///
+        /// <para>A sample every vantage may read goes by <paramref name="cutoffUt"/>, and
+        /// the newest at or before it stays. Any other is held only by the vantages that
+        /// have it: while it is the newest one of those can be shown at its own cursor
+        /// or later, so a cursor standing at a centre the craft cannot reach holds
+        /// none of them, and the newest each vantage has always stays for a screen that
+        /// opens there next. It also stays while it is still on its way, from
+        /// <paramref name="wholeFromUt"/> on, and where a load of one of
+        /// <paramref name="savedUts"/> would show it or still have it on its way.</para>
+        /// </summary>
+        private void RetainForWhoeverHasThem(
+            string topic,
+            List<Sample> list,
+            double cutoffUt,
+            double wholeFromUt,
+            Dictionary<string, double> cursors,
+            IReadOnlyList<double>? savedUts,
+            double nowUt)
+        {
+            var drop = new List<int>();
+            var newerAt = new Dictionary<string, double>();
+            var shownAtSave = new HashSet<(double SavedUt, string Vantage)>();
+            Sample? newerForAll = null;
+            var currentForAll = double.NaN;
+            for (var at = list.Count - 1; at > 0; at--)
+            {
+                var sample = list[at];
+                var stamp = sample.Stamp;
+                if (stamp == null || !stamp.IsDeliveryIndexed)
+                {
+                    if (sample.ValidAt <= cutoffUt)
+                    {
+                        if (sample.ValidAt < currentForAll)
+                        {
+                            drop.Add(at);
+                            continue;
+                        }
+                        currentForAll = sample.ValidAt;
+                    }
+                    if (stamp == null || sample.ValidAt + stamp.LongestSeconds() <= nowUt)
+                    {
+                        newerForAll = sample;
+                    }
+                    continue;
+                }
+
+                var keep = sample.ValidAt >= wholeFromUt;
+                for (var row = 0; row < stamp.RowCount; row++)
+                {
+                    var (vantage, seconds) = stamp.RowAt(row);
+                    var arrivedAt = sample.ValidAt + seconds;
+                    if (savedUts != null)
+                    {
+                        foreach (var savedUt in savedUts)
+                        {
+                            keep |= sample.ValidAt <= savedUt && (arrivedAt > savedUt || shownAtSave.Add((savedUt, vantage)));
+                        }
+                    }
+                    if (arrivedAt > nowUt)
+                    {
+                        keep = true;
+                        continue;
+                    }
+                    var newer = newerAt.TryGetValue(vantage, out var own) ? own : double.PositiveInfinity;
+                    if (newerForAll != null && !double.IsPositiveInfinity(newerForAll.Stamp?.For(vantage) ?? 0.0))
+                    {
+                        newer = Math.Min(newer, newerForAll.ValidAt);
+                    }
+                    // Without the clock nothing says what has arrived, so a vantage with no cursor is taken to read from the cutoff.
+                    var unread = double.IsPositiveInfinity(nowUt) ? cutoffUt : double.MaxValue;
+                    var shownFrom = Math.Min(wholeFromUt, cursors.TryGetValue(vantage, out var cursor) ? cursor : unread);
+                    keep |= newer > shownFrom;
+                    newerAt[vantage] = sample.ValidAt;
+                }
+                if (!keep)
+                {
+                    drop.Add(at);
+                }
+            }
+            if (drop.Count == 0)
+            {
+                return;
+            }
+
+            var wholeFrom = IndexAtOrBefore(list, cutoffUt);
+            if (wholeFrom > 0 && list[drop[drop.Count - 1]].ValidAt < list[wholeFrom].ValidAt)
+            {
+                NoteWholeFrom(topic, list[wholeFrom].ValidAt);
+            }
+            var next = drop.Count - 1;
+            var write = drop[next];
+            for (var read = write; read < list.Count; read++)
+            {
+                if (next >= 0 && drop[next] == read)
+                {
+                    next--;
+                    continue;
+                }
+                list[write++] = list[read];
+            }
+            list.RemoveRange(write, list.Count - write);
         }
 
         /// <summary>

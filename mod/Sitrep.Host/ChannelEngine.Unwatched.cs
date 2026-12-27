@@ -74,11 +74,12 @@ namespace Sitrep.Host
         /// </summary>
         private void TrimUnwatched(double ut)
         {
-            if (_keptUnwatched.Count == 0 || ut < _nextUnwatchedTrimUt)
+            if ((_keptUnwatched.Count == 0 && _followsActiveCraft.Count == 0) || ut < _nextUnwatchedTrimUt)
             {
                 return;
             }
             _nextUnwatchedTrimUt = ut + UnwatchedTrimIntervalUt;
+            TrimReadOnlyInLanes(ut);
             foreach (var topic in _keptUnwatched.ToList())
             {
                 if (_subscriptions.IsSubscribed(topic) || DeclarationOf(topic) == null)
@@ -90,14 +91,17 @@ namespace Sitrep.Host
                 /*
                  * A craft gone from the roster has lost its delays, so nothing here can say
                  * what is still crossing: its release lets go of it all once the last has
-                 * landed. An event taken out of contact has not been sent yet.
+                 * landed. An event taken out of contact has not been sent yet, while a
+                 * state topic is trimmed all the same: the recorder holds its own copy of
+                 * each reading, and what is archived meanwhile is for the seat aboard.
                  */
-                if (_craftDeparted.ContainsKey(node) || _recordings.ContainsKey(topic) || _untimed.ContainsKey(topic))
+                var lossy = DeliveryFor(topic) == Delivery.LossyLatest;
+                if (_craftDeparted.ContainsKey(node) || (!lossy && (_recordings.ContainsKey(topic) || _untimed.ContainsKey(topic))))
                 {
                     continue;
                 }
                 var cutoff = ut - Longest(_network.StampFor(node)) - 2 * WarmIntervalUt;
-                if (DeliveryFor(topic) == Delivery.LossyLatest)
+                if (lossy)
                 {
                     _courier.TrimTopic(node, topic, cutoff);
                     continue;
@@ -106,6 +110,28 @@ namespace Sitrep.Host
                 {
                     _courier.ForgetTopic(node, topic);
                     _keptUnwatched.Remove(topic);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Courier thread: drops what has landed of a state topic that follows the active
+        /// craft while no screen reads the topic itself. A screen subscribed to one is
+        /// shown the craft's lane, which holds its own copy, so no read ever moves a cursor
+        /// here for the archive's prune to go by.
+        /// </summary>
+        private void TrimReadOnlyInLanes(double ut)
+        {
+            foreach (var topic in _followsActiveCraft)
+            {
+                if (DeliveryFor(topic) != Delivery.LossyLatest)
+                {
+                    continue;
+                }
+                var node = NodeFor(topic);
+                if (!_courier.IsRead(node, topic))
+                {
+                    _courier.TrimTopic(node, topic, ut - Longest(_network.StampFor(node)) - 2 * WarmIntervalUt);
                 }
             }
         }
