@@ -1114,7 +1114,7 @@ namespace Sitrep.Host
         /// <summary>
         /// <paramref name="left"/>, the leaving of a wreck, timed so that a centre
         /// the craft's end reaches hears it when that end arrives: at once where it
-        /// has arrived already, and never later than it was due where it has not.
+        /// has arrived already, and exactly when it was due where it has not.
         /// A centre the end never reaches hears of the leaving at its own delay.
         /// Courier thread only.
         /// </summary>
@@ -1123,7 +1123,7 @@ namespace Sitrep.Host
             double Seconds(double leaving, double ending)
             {
                 var endDue = _courier.ArrivalUt(ended.WithdrawnUt, ending);
-                return double.IsInfinity(endDue) ? leaving : Math.Max(0.0, Math.Min(leaving, endDue - left.WithdrawnUt));
+                return double.IsInfinity(endDue) ? leaving : Math.Max(0.0, endDue - left.WithdrawnUt);
             }
             var rows = new Dictionary<string, double>();
             var vantages = new HashSet<string>(_activeCentreIds, StringComparer.Ordinal) { MetaVantage };
@@ -11525,7 +11525,7 @@ namespace Sitrep.Host
         {
             if (leftFlight && _departedCraft is { } destroyed && _destroyedUnderThePlayer == destroyed.VesselId)
             {
-                EndTheLanesOf(destroyed, ut);
+                EndTheLanesOf(destroyed, InstantBefore(ut));
             }
             foreach (var entry in _channelDeclarations.ToList())
             {
@@ -11603,7 +11603,7 @@ namespace Sitrep.Host
         /// was only left, for the Space Center or for another craft, still flies
         /// and keeps its lanes. Courier thread only.
         /// </summary>
-        private void EndTheLanesOf(DepartedCraft destroyed, double ut)
+        private void EndTheLanesOf(DepartedCraft destroyed, double endedUt)
         {
             foreach (var topic in _followsActiveCraft)
             {
@@ -11612,7 +11612,7 @@ namespace Sitrep.Host
                 {
                     continue;
                 }
-                RecordThrough(lane, null, InstantBefore(ut), destroyed.Stamp);
+                RecordThrough(lane, null, endedUt, destroyed.Stamp);
                 _lanesStanding.Remove(lane);
                 _emitter.Rebaseline(lane);
             }
@@ -12504,7 +12504,8 @@ namespace Sitrep.Host
             NoteLaneViewCraft(tick.Snapshot, activeVesselId, noActiveVessel);
             // Leaving a destroyed craft is the player's act, and clears the screens even of centres its end never reached.
             var leftItsWreck = noActiveVessel && _destroyedUnderThePlayer != null && destroyedId == null;
-            if (noActiveVessel && _lastActiveVesselId != null && (_craftLeftFor != _lastActiveVesselId || leftItsWreck))
+            var departing = noActiveVessel && _lastActiveVesselId != null && (_craftLeftFor != _lastActiveVesselId || leftItsWreck);
+            if (departing)
             {
                 _craftLeftFor = _lastActiveVesselId;
                 _activeVesselLeft = true;
@@ -12523,6 +12524,20 @@ namespace Sitrep.Host
                     ? NoLaterThanItsEndIsHeard(departed, ended)
                     : departed;
                 ModeBoard.SetActiveCraft(null);
+            }
+            if (!departing && noActiveVessel && destroyedId != null && destroyedId == _craftLeftFor)
+            {
+                /*
+                 * The game named the wreck after it stopped naming the craft: the same
+                 * end, already timed. The lanes end under the delays measured at that
+                 * leaving, so a centre with no route to the craft at its end is told as
+                 * an ordinary leaving tells it, where a wreck named at once would not be.
+                 */
+                if (_destroyedUnderThePlayer != destroyedId && _departedCraft is { } ended && ended.VesselId == destroyedId)
+                {
+                    EndTheLanesOf(ended, ended.WithdrawnUt);
+                }
+                _destroyedUnderThePlayer = destroyedId;
             }
             if (leftItsWreck || activeVesselId != null)
             {

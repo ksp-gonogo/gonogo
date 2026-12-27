@@ -29,6 +29,8 @@ namespace Sitrep.Host.IntegrationTests
             Flying,
             OutOfContact,
             Destroyed,
+            DestroyedWithAShorterRoute,
+            NoCraftInFlight,
             AtTheSpaceCenter,
         }
 
@@ -36,9 +38,14 @@ namespace Sitrep.Host.IntegrationTests
         {
             var flying = game == Game.Flying || game == Game.OutOfContact;
             var values = new Dictionary<string, object?> { ["scene"] = game == Game.AtTheSpaceCenter ? "SPACECENTER" : "FLIGHT" };
-            if (game == Game.Destroyed)
+            if (game == Game.Destroyed || game == Game.DestroyedWithAShorterRoute)
             {
                 values[VesselViewProvider.DestroyedActiveVesselKey] = Craft;
+            }
+            if (game == Game.DestroyedWithAShorterRoute)
+            {
+                values["delay"] = Delay / 3;
+                values["connected"] = true;
             }
             if (!flying)
             {
@@ -110,6 +117,90 @@ namespace Sitrep.Host.IntegrationTests
                     Assert.NotEmpty(frames);
                     Assert.Null(frames[^1].Payload);
                 }
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        public enum Reported
+        {
+            CrashFirst,
+            NoCraftFirst,
+        }
+
+        [Theory]
+        [InlineData(Reported.CrashFirst)]
+        [InlineData(Reported.NoCraftFirst)]
+        public async Task TheEndIsHeardOnceOneDelayAfterItWhateverOrderTheGameReportsItIn(Reported reported)
+        {
+            using var engine = Started();
+            try
+            {
+                Ticks(engine, Start, Start + 50.0, Game.Flying);
+                await using var lane = await ReadTheLane(engine);
+                await using var topic = await TestClient.ConnectAsync(engine.BoundPort, TestBudgets.Op);
+                await topic.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = Flight }));
+                Ticks(engine, Start + 51.0, EndedAt - 1.0, Game.Flying);
+                var first = reported == Reported.CrashFirst ? Game.Destroyed : Game.NoCraftInFlight;
+                Ticks(engine, EndedAt, EndedAt, first);
+                Ticks(engine, EndedAt + 1.0, EndedAt + 4.0, Game.Destroyed);
+                Ticks(engine, EndedAt + 5.0, EndedAt + (3 * Delay), Game.NoCraftInFlight);
+
+                var onTheLane = await Frames(lane);
+                var onTheTopic = (await DrainAllStreamDataAsync(topic, TestBudgets.Quiet)).Where(frame => frame.Topic == Flight).ToList();
+                foreach (var frames in new[] { onTheLane, onTheTopic })
+                {
+                    var heard = frames.First(frame => frame.Payload == null);
+                    Assert.Equal(EndedAt + Delay, heard.Meta.DeliveredAt, 0);
+                    Assert.DoesNotContain(frames, frame => frame.Payload != null && frame.Meta.DeliveredAt > heard.Meta.DeliveredAt);
+                }
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task ATickThatNamesNoCraftAndNoWreckLeavesALivingCraftsLaneAlone()
+        {
+            using var engine = Started();
+            try
+            {
+                Ticks(engine, Start, Start + 50.0, Game.Flying);
+                await using var lane = await ReadTheLane(engine);
+                Ticks(engine, Start + 51.0, EndedAt - 1.0, Game.Flying);
+                Ticks(engine, EndedAt, EndedAt, Game.NoCraftInFlight);
+                Ticks(engine, EndedAt + 1.0, EndedAt + (3 * Delay), Game.Flying);
+
+                var frames = await Frames(lane);
+                Assert.NotEmpty(frames);
+                Assert.DoesNotContain(frames, frame => frame.Payload == null);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task ARouteThatShortensAfterTheEndDoesNotBringTheNewsEarly()
+        {
+            using var engine = Started();
+            try
+            {
+                Ticks(engine, Start, Start + 50.0, Game.Flying);
+                await using var topic = await TestClient.ConnectAsync(engine.BoundPort, TestBudgets.Op);
+                await topic.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = Flight }));
+                Ticks(engine, Start + 51.0, EndedAt - 1.0, Game.Flying);
+                Ticks(engine, EndedAt, EndedAt + 4.0, Game.DestroyedWithAShorterRoute);
+                Ticks(engine, EndedAt + 5.0, EndedAt + (3 * Delay), Game.NoCraftInFlight);
+
+                var frames = (await DrainAllStreamDataAsync(topic, TestBudgets.Quiet)).Where(frame => frame.Topic == Flight).ToList();
+                var heard = frames.First(frame => frame.Payload == null);
+                Assert.Equal(EndedAt + Delay, heard.Meta.DeliveredAt, 0);
             }
             finally
             {
