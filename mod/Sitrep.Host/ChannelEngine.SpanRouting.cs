@@ -204,6 +204,15 @@ namespace Sitrep.Host
         /// <summary>A span reached its command centre: its samples wait for the release to hand them to the centre's screens.</summary>
         private void OnSpanDelivered(SpanMessage span, double atUt)
         {
+            if (IsAboutTheCraftOnScreen(span.Topic) && _lastActiveVesselId != null && span.Craft != CraftPrefix + _lastActiveVesselId)
+            {
+                // Recorded for the active-vessel topics by a craft that is no longer the active one. Its own topics carry the same readings.
+                foreach (var sample in span.Samples)
+                {
+                    ReleasePayload(sample.Payload);
+                }
+                return;
+            }
             var key = (span.Centre, span.Topic);
             if (!_inbound.TryGetValue(key, out var run))
             {
@@ -418,6 +427,47 @@ namespace Sitrep.Host
                 return;
             }
             FreeLetGo(_delivery.DiscardHeldAt(craft));
+        }
+
+        /// <summary>
+        /// Whether <paramref name="topic"/> is about whichever craft is active, so that one
+        /// craft's readings on it must not be read as another's. A channel kept at home is
+        /// about no craft on screen, and its readings stand whichever craft made them.
+        /// </summary>
+        private bool IsAboutTheCraftOnScreen(string topic) => NodeFor(topic) == NodeId && !IsKeptAtHome(topic);
+
+        /// <summary>
+        /// Drops the active-vessel topics' copies of what the craft switched away from
+        /// recorded, both what is still aboard it and what has reached a command centre
+        /// and waits to be shown. A copy between the two is refused when it lands: see
+        /// <see cref="OnSpanDelivered"/>.
+        /// </summary>
+        private void DropTheOnScreenCopiesOfTheCraftSwitchedAwayFrom(double ut)
+        {
+            _releasing.Remove(NodeId);
+            if (!SpanRoutingOn)
+            {
+                DiscardRecordings(topic => NodeFor(topic) == NodeId);
+                return;
+            }
+            DiscardRecordings(IsAboutTheCraftOnScreen);
+            // What is left was recorded for topics kept at home, and has to leave under the name of the craft that recorded it.
+            OffloadRecordings(ut, NodeId);
+            FreeLetGo(_delivery.DiscardOwnSpans(CraftPrefix + _lastActiveVesselId, IsAboutTheCraftOnScreen));
+
+            foreach (var key in _inbound.Keys.Where(key => IsAboutTheCraftOnScreen(key.Topic)).ToList())
+            {
+                foreach (var sample in _inbound[key].Samples)
+                {
+                    ReleasePayload(sample.Payload!);
+                }
+                _inbound.Remove(key);
+            }
+            _holeAhead.RemoveWhere(key => IsAboutTheCraftOnScreen(key.Topic));
+            foreach (var key in _lastDeliveredUt.Keys.Where(key => IsAboutTheCraftOnScreen(key.Topic)).ToList())
+            {
+                _lastDeliveredUt.Remove(key);
+            }
         }
 
         private void ResetSpanState()

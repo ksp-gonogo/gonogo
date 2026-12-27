@@ -512,6 +512,45 @@ namespace Sitrep.Core.Tests.StoreAndForward
         }
 
         /// <summary>
+        /// Letting go of a craft's own history on one topic leaves the rest of what
+        /// it holds: its history on other topics, the reply it owes, and the history
+        /// it carries for another craft on the same topic.
+        /// </summary>
+        [Fact]
+        public void LettingGoOfOneTopicOfACraftsHistoryLeavesEverythingElseAboard()
+        {
+            var clock = new ManualClock();
+            var links = new Links();
+            links.Up(Ksc, Probe, 1.0);
+            var network = new DeliveryNetwork(clock, links, new Routes(), (c, ut) =>
+            {
+                links.Down(Ksc, Probe);
+                return "done";
+            }, _ => { });
+            network.SendCommand(Lane, "c", null, "system", null, 0.0, null);
+            clock.AdvanceTo(2.0);
+            network.Tick(2.0);
+
+            SpanPayload Add(string craft, string topic)
+            {
+                var payload = new SpanPayload { Bytes = 100, ReleaseCost = 10, Carriers = 1 };
+                var span = new SpanMessage { Craft = craft, Centre = Ksc, Topic = topic };
+                span.Samples.Add(new SpanSample(2.0, payload));
+                network.AddSpan(Probe, span);
+                return payload;
+            }
+            var dropped = Add(Probe, "on.screen");
+            Add(Probe, "its.own");
+            Add(Relay, "on.screen");
+
+            Assert.Same(dropped, Assert.Single(network.DiscardOwnSpans(Probe, topic => topic == "on.screen")));
+
+            Assert.Equal(0, dropped.Carriers);
+            Assert.Equal(new[] { (Probe, "its.own"), (Relay, "on.screen") }, network.Spans().Select(held => (held.Span.Craft, held.Span.Topic)).OrderBy(held => held.Topic));
+            Assert.Contains(network.HeldMessages(), held => held.Node == Probe && held.Message is ReportMessage);
+        }
+
+        /// <summary>
         /// Random sends, link flaps, plan changes and cancels: whatever happens,
         /// each lane runs its numbers in strictly increasing order and never runs
         /// one twice.

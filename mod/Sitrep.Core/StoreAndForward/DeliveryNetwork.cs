@@ -784,28 +784,48 @@ namespace Sitrep.Core.StoreAndForward
         {
             lock (_gate)
             {
-                var freed = new List<SpanPayload>();
                 _storedCancels.Remove(node);
-                if (!_held.TryGetValue(node, out var list))
+                return _held.TryGetValue(node, out var list) ? LetGo(list, _ => true) : new List<SpanPayload>();
+            }
+        }
+
+        /// <summary>
+        /// Lets go of <paramref name="craft"/>'s own history still aboard it, for
+        /// the topics <paramref name="which"/> admits, and returns the span payloads
+        /// that lost a carrier. Everything else it holds stays: its other history,
+        /// replies, and whatever it carries for another craft.
+        /// </summary>
+        public IReadOnlyList<SpanPayload> DiscardOwnSpans(string craft, Func<string, bool> which)
+        {
+            lock (_gate)
+            {
+                if (!_held.TryGetValue(craft, out var list))
                 {
-                    return freed;
+                    return new List<SpanPayload>();
                 }
-                foreach (var held in list.Where(h => h.Away == null).ToList())
+                return LetGo(list, held => held.Message is SpanMessage span && string.Equals(span.Craft, craft, StringComparison.Ordinal) && which(span.Topic));
+            }
+        }
+
+        /// <summary>Lets go of what <paramref name="list"/> holds and <paramref name="which"/> admits, less what is already on its way, and returns the span payloads that lost a carrier.</summary>
+        private static List<SpanPayload> LetGo(List<Held> list, Func<Held, bool> which)
+        {
+            var freed = new List<SpanPayload>();
+            foreach (var held in list.Where(h => h.Away == null && which(h)).ToList())
+            {
+                list.Remove(held);
+                held.EndWatch?.Invoke();
+                held.CancelWake?.Invoke();
+                if (held.Message is SpanMessage span)
                 {
-                    list.Remove(held);
-                    held.EndWatch?.Invoke();
-                    held.CancelWake?.Invoke();
-                    if (held.Message is SpanMessage span)
+                    foreach (var sample in span.Samples)
                     {
-                        foreach (var sample in span.Samples)
-                        {
-                            sample.Payload.Carriers--;
-                            freed.Add(sample.Payload);
-                        }
+                        sample.Payload.Carriers--;
+                        freed.Add(sample.Payload);
                     }
                 }
-                return freed;
             }
+            return freed;
         }
 
         /// <summary>The spans held at nodes and in flight, for tests and diagnostics.</summary>

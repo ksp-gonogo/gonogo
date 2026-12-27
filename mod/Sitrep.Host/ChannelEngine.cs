@@ -11347,12 +11347,21 @@ namespace Sitrep.Host
             _releasing.Remove(node);
             DiscardHeldAboard(node);
             DiscardUntimed(node);
+            DiscardRecordings(topic => NodeFor(topic) == node);
+        }
+
+        /// <summary>
+        /// Drop what the topics <paramref name="which"/> admits have recorded and not yet
+        /// handed on, and the gap each still owes.
+        /// </summary>
+        private void DiscardRecordings(Func<string, bool> which)
+        {
             var topics = new HashSet<string>(_recordings.Keys);
             topics.UnionWith(_pendingGapSinceUt.Keys);
             topics.UnionWith(_recordedWhileDark);
             foreach (var topic in topics)
             {
-                if (IsFreezeExempt(topic) || NodeFor(topic) != node)
+                if (IsFreezeExempt(topic) || !which(topic))
                 {
                     continue;
                 }
@@ -11435,19 +11444,21 @@ namespace Sitrep.Host
         /// The active-vessel node is one subject whatever craft it shows, so a switch away
         /// from a craft that was dark would read this tick's link as that craft coming
         /// back: its recording would be dumped as the new craft's history and its
-        /// loss-of-signal mark carried onto it. The recording is dropped with the craft and
-        /// the node starts the new one connected, so a dark new craft begins its own outage.
+        /// loss-of-signal mark carried onto it. The active-vessel topics' own copy of that
+        /// recording is dropped and the node starts the new craft connected, so a dark new
+        /// craft begins its own outage. The craft left behind still holds everything else:
+        /// the recording under its own name, the replies it owes, and whatever it carries
+        /// for another craft.
         /// </summary>
         private void ForgetTheDarkCraftSwitchedAwayFrom(double ut)
         {
+            DropTheOnScreenCopiesOfTheCraftSwitchedAwayFrom(ut);
             if (SubjectConnected(NodeId))
             {
                 return;
             }
-            DiscardInBlackoutBacklog(NodeId);
             _subjectDarkSinceUt.Remove(NodeId);
             _courier.MarkSubjectLinkUp(NodeId);
-            _releasing.Remove(NodeId);
             _subjectConnected[NodeId] = true;
             if (_subjectConnectivityHistory.TryGetValue(NodeId, out var history))
             {
