@@ -355,12 +355,16 @@ namespace Sitrep.Host.IntegrationTests
 
         /// <summary>
         /// A load to before the history the archive still holds leaves a topic's
-        /// first value as the only one from before the load. It is not what was
-        /// current at the save, so a screen that subscribes is not sent it, and is
-        /// sent what the topic says next.
+        /// first value as the only one from before the load. When later values
+        /// said before the save were dropped, it is not what was current at the
+        /// save, so a screen that subscribes is not sent it, and is sent what the
+        /// topic says next. When nothing else had been said by the save it was
+        /// current, and the screen is sent it.
         /// </summary>
-        [Fact]
-        public async Task AScreenThatSubscribesAfterALoadIntoDroppedHistoryIsNotSentTheTopicsFirstValue()
+        [Theory]
+        [InlineData(1002.0, false)]
+        [InlineData(2.0, true)]
+        public async Task AScreenThatSubscribesAfterALoadIntoDroppedHistoryIsSentTheFirstValueOnlyIfItWasCurrent(double savedAt, bool wasCurrent)
         {
             using var engine = NewEngine(out var uplink);
             try
@@ -377,18 +381,24 @@ namespace Sitrep.Host.IntegrationTests
                 await DrainAllStreamDataAsync(other, Quiet);
 
                 engine.SetGameState(GamePhase.Loading, "FLIGHT");
-                Tick(engine, 2.0, value: null);
-                Tick(engine, 2.1, value: null);
+                Tick(engine, savedAt, value: null);
+                Tick(engine, savedAt + 0.1, value: null);
                 engine.SetGameState(GamePhase.Ready, "FLIGHT");
-                Tick(engine, 2.2, value: "saved");
-                Tick(engine, 2.3, value: "saved");
+                Tick(engine, savedAt + 0.2, value: "saved");
+                Tick(engine, savedAt + 0.3, value: "saved");
                 await using var late = await TestClient.ConnectAsync(engine.BoundPort, Timeout);
                 await AskFor(late, LoadWorldUplink.Pushed);
-                Tick(engine, 2.4, value: "saved");
-                Assert.Empty(await DrainAllStreamDataAsync(late, Quiet));
+                Tick(engine, savedAt + 0.4, value: "saved");
+                var onSubscribing = await DrainAllStreamDataAsync(late, Quiet);
+                Assert.Equal(wasCurrent, onSubscribing.Count > 0);
+                Assert.All(onSubscribing, frame =>
+                {
+                    Assert.Equal("first", frame.Payload);
+                    Assert.Equal(1, frame.Meta.TimelineEpoch);
+                });
 
-                uplink.Push("said again", 2.5);
-                Tick(engine, 2.5, value: "saved");
+                uplink.Push("said again", savedAt + 0.5);
+                Tick(engine, savedAt + 0.5, value: "saved");
                 var said = Assert.Single(await DrainAllStreamDataAsync(late, Quiet));
                 Assert.Equal("said again", said.Payload);
                 Assert.Equal(1, said.Meta.TimelineEpoch);

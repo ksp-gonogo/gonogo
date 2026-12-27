@@ -27,7 +27,7 @@ namespace Sitrep.Host.IntegrationTests
         private const string B = ScriptedContactGame.RelayGuid;
 
         /// <summary>A topic that follows the active craft, as every reading of a craft on a screen does.</summary>
-        private const string Following = "switch.flight";
+        internal const string Following = "switch.flight";
 
         /// <summary>A topic of whichever craft is active, with no lane for each craft.</summary>
         private const string ActiveOnly = ScriptedContactUplink.ActiveTelemetryTopic;
@@ -381,7 +381,7 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>The following topic, which says which craft it was read from.</summary>
-        private sealed class FlightUplink : ISitrepUplink
+        internal sealed class FlightUplink : ISitrepUplink
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
 

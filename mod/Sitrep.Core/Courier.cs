@@ -324,6 +324,12 @@ namespace Sitrep.Core
         /// </summary>
         public Func<string, string, double?>? KeepFrom { get; set; }
 
+        /// <summary>
+        /// Which topics carry events, each sample news of its own. A prune never drops
+        /// one for a later one having arrived.
+        /// </summary>
+        public Func<string, bool>? IsEvent { get; set; }
+
         public Courier(IClock clock, INetwork network)
         {
             _clock = clock;
@@ -1275,12 +1281,12 @@ namespace Sitrep.Core
                 }
 
                 /*
-                 * After a reset to before the history still held, the topic's first
-                 * sample is the newest at or before now only because what was current
-                 * then was dropped. It says nothing about now, so the subscriber is
-                 * handed nothing until the topic next speaks.
+                 * After a reset into a stretch this vantage's history no longer
+                 * covers, the newest sample left is not what was current then. It
+                 * says nothing about now, so the subscriber is handed nothing until
+                 * the topic next speaks.
                  */
-                if (arrived != null && ArchiveFor(node).FirstSampleStandsInGap(topic, arrived.Value, now))
+                if (arrived != null && ArchiveFor(node).IsMissingSince(topic, arrived.Value.ValidAt, vantage, now))
                 {
                     arrived = null;
                 }
@@ -2152,11 +2158,6 @@ namespace Sitrep.Core
                     {
                         continue;
                     }
-                    if (ArchiveFor(node).HistoryMissingAt(topic, _lastResetUt))
-                    {
-                        Skipped(topic, "all", "history missing at the reset UT " + _lastResetUt.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-                        continue;
-                    }
                     var archived = ArchiveFor(node).Samples(topic);
                     foreach (var subscriber in subs.ToList())
                     {
@@ -2204,6 +2205,11 @@ namespace Sitrep.Core
                         if (held == null && !wholeHistoryDropped)
                         {
                             Skipped(topic, subscriber.Vantage, "no reading had reached that vantage by the reset");
+                        }
+                        if (held != null && ArchiveFor(node).IsMissingSince(topic, held.Value.ValidAt, subscriber.Vantage, now))
+                        {
+                            Skipped(topic, subscriber.Vantage, "history missing at the reset UT " + _lastResetUt.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+                            held = null;
                         }
                         if (held != null)
                         {
@@ -2447,7 +2453,7 @@ namespace Sitrep.Core
                         crossing = Math.Max(crossing, sample.ValidAt);
                         return true;
                     }
-                    if (archive.FirstSampleStandsInGap(topic, sample, now))
+                    if (archive.IsMissingSince(topic, sample.ValidAt, vantage, now))
                     {
                         return false;
                     }
@@ -2530,7 +2536,8 @@ namespace Sitrep.Core
                     HistoryFloorFor(node),
                     keepFrom == null ? null : topic => keepFrom(node, topic) ?? double.MaxValue,
                     savedUts,
-                    _clock.Now());
+                    _clock.Now(),
+                    IsEvent);
             }
         }
 

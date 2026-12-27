@@ -2035,7 +2035,7 @@ namespace Sitrep.Host
             stubNetwork.SetNodeDelay(HomeCommandNode, 0.0);
             _network = stubNetwork;
             _ledger = stubNetwork;
-            _courier = new Courier(_clock, _network) { NewestWins = IsFreezeExempt, CrossesBlackout = CrossesBlackout, KeepFrom = LaneKeptFrom };
+            _courier = new Courier(_clock, _network) { NewestWins = IsFreezeExempt, CrossesBlackout = CrossesBlackout, KeepFrom = LaneKeptFrom, IsEvent = topic => DeclarationOf(topic)?.Kind == SampleKind.Event };
             _courier.ReissueSkipped = skips => LogHost("reset: nothing re-sent for " + skips.Describe());
             // A break in a craft's route catches the light the craft sent. A
             // TrueNow channel is the ground's own state, and a freeze-exempt

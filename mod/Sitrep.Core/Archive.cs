@@ -103,6 +103,42 @@ namespace Sitrep.Core
             public int Epoch;
             public DelayStamp? Stamp;
             public long Id;
+
+            // What a prune dropped between this sample and the next one, by who could read it. Null with nothing dropped.
+            public List<Dropped>? DroppedAfter;
+        }
+
+        /*
+         * The stretch of samples dropped after one that stayed, which would have
+         * reached the one vantage named or, with none named, every vantage the stamp
+         * has a delay for.
+         */
+        private readonly struct Dropped
+        {
+            public Dropped(string? vantage, double firstUt, double lastUt, DelayStamp? stamp)
+            {
+                Vantage = vantage;
+                FirstUt = firstUt;
+                LastUt = lastUt;
+                Stamp = stamp;
+            }
+
+            public string? Vantage { get; }
+            public double FirstUt { get; }
+            public double LastUt { get; }
+            public DelayStamp? Stamp { get; }
+
+            public bool IsFor(string vantage) =>
+                Vantage == null ? Stamp == null || !double.IsPositiveInfinity(Stamp.For(vantage)) : Vantage == vantage;
+
+            public bool IsForAnyWithNoRow => Stamp == null || !double.IsPositiveInfinity(Stamp.BaseSeconds);
+
+            public Dropped For(string? vantage) => new Dropped(vantage, FirstUt, LastUt, Stamp);
+
+            public Dropped Joined(Dropped other) =>
+                new Dropped(Vantage, Math.Min(FirstUt, other.FirstUt), Math.Max(LastUt, other.LastUt), Stamp);
+
+            public Dropped EndingBy(double ut) => new Dropped(Vantage, FirstUt, Math.Min(LastUt, ut), Stamp);
         }
 
         // The id the next recorded sample takes. Never reused, so a pruned or reset sample's id never names a later one.
@@ -112,22 +148,8 @@ namespace Sitrep.Core
         private readonly Dictionary<string, List<Sample>> _samplesByTopic =
             new Dictionary<string, List<Sample>>();
 
-        /*
-         * topic -> the instant from which the topic's record is whole again after a
-         * prune dropped samples between its first and its newest-at-the-cutoff. A
-         * rewind to an earlier instant has only the birth sample left, which is not
-         * what was current there.
-         */
-        private readonly Dictionary<string, double> _wholeFrom = new Dictionary<string, double>();
-
-        /*
-         * topic -> the instant a reset took it back to, where that is before its
-         * record was whole and nothing has been recorded since. The next sample at
-         * or after that instant starts a record that is whole from its own instant.
-         * An older instant archived again for another vantage does not: it fills
-         * none of the gap.
-         */
-        private readonly Dictionary<string, double> _wholeFromNextRecord = new Dictionary<string, double>();
+        // Where the last reset took the record back to. What a prune drops on the way forward is missed by nobody it was shown to.
+        private double _resetTo = double.NegativeInfinity;
 
         // The topics that hold, or have held, a sample only some vantages have received.
         private readonly HashSet<string> _reachedSome = new HashSet<string>();
@@ -152,8 +174,6 @@ namespace Sitrep.Core
         public void ForgetTopic(string topic)
         {
             _samplesByTopic.Remove(topic);
-            _wholeFrom.Remove(topic);
-            _wholeFromNextRecord.Remove(topic);
             _settledThrough.Remove(topic);
             _reachedSome.Remove(topic);
             _cursors.Remove(topic);
@@ -175,7 +195,7 @@ namespace Sitrep.Core
         {
             if (_samplesByTopic.TryGetValue(topic, out var list))
             {
-                RetainFrom(topic, list, Math.Min(cutoffUt, CurrentBeforeTheOldestCrossing(list, nowUt)));
+                RetainFrom(list, Math.Min(cutoffUt, CurrentBeforeTheOldestCrossing(list, nowUt)));
             }
         }
 
@@ -208,22 +228,22 @@ namespace Sitrep.Core
             }
             var stillCurrent = StillCurrentBefore(list, shownNow);
             var kept = list[0].ValidAt;
-            var write = 1;
-            for (var read = 1; read < list.Count; read++)
+            var drop = new List<int>();
+            for (var at = 1; at < shownNow; at++)
             {
-                var ut = list[read].ValidAt;
-                if (ut < newest && ut != kept && ut - kept < spacingUt)
+                var ut = list[at].ValidAt;
+                if (ut == kept || ut - kept >= spacingUt)
                 {
-                    if (stillCurrent != null && stillCurrent.Contains(read))
-                    {
-                        list[write++] = list[read];
-                    }
+                    kept = ut;
                     continue;
                 }
-                kept = ut;
-                list[write++] = list[read];
+                if (stillCurrent == null || !stillCurrent.Contains(at))
+                {
+                    drop.Add(at);
+                }
             }
-            list.RemoveRange(write, list.Count - write);
+            // A reading spaced out stands for those dropped after it, so only what an earlier prune dropped is carried on.
+            Drop(list, drop, noteThem: false);
         }
 
         /// <summary>Whether any vantage reads <paramref name="topic"/>, or has since the last prune.</summary>
@@ -340,14 +360,6 @@ namespace Sitrep.Core
             }
 
             var sample = new Sample { Value = value, ValidAt = validAtUt, Epoch = epoch, Stamp = stamp, Id = sampleId ?? ClaimSampleId() };
-            if (_wholeFromNextRecord.TryGetValue(topic, out var resetTo) && validAtUt >= resetTo)
-            {
-                _wholeFromNextRecord.Remove(topic);
-                if (_wholeFrom.TryGetValue(topic, out var wholeFrom) && validAtUt < wholeFrom)
-                {
-                    _wholeFrom[topic] = validAtUt;
-                }
-            }
 
             // Common case: appended in ascending order already.
             if (list.Count == 0 || validAtUt >= list[list.Count - 1].ValidAt)
@@ -646,7 +658,7 @@ namespace Sitrep.Core
         /// channels re-record continuously; the alternative is keeping every sample
         /// forever against a rewind that may never come.</para>
         /// </summary>
-        private void RetainFrom(string topic, List<Sample> list, double cutoffUt)
+        private static void RetainFrom(List<Sample> list, double cutoffUt)
         {
             if (list.Count < 3)
             {
@@ -673,34 +685,146 @@ namespace Sitrep.Core
             // Index 0 is the birth sample and is kept, so the drop starts at 1.
             if (keepFrom > 1)
             {
-                var wholeFrom = list[keepFrom].ValidAt;
                 var stillCurrent = StillCurrentBefore(list, keepFrom);
-                if (stillCurrent == null)
+                var drop = new List<int>();
+                for (var at = 1; at < keepFrom; at++)
                 {
-                    list.RemoveRange(1, keepFrom - 1);
-                }
-                else
-                {
-                    var write = 1;
-                    for (var read = 1; read < keepFrom; read++)
+                    if (stillCurrent == null || !stillCurrent.Contains(at))
                     {
-                        if (stillCurrent.Contains(read))
-                        {
-                            list[write++] = list[read];
-                        }
+                        drop.Add(at);
                     }
-                    if (write == keepFrom)
-                    {
-                        return;
-                    }
-                    list.RemoveRange(write, keepFrom - write);
                 }
-                NoteWholeFrom(topic, wholeFrom);
+                Drop(list, drop);
             }
         }
 
-        private void NoteWholeFrom(string topic, double wholeFrom) =>
-            _wholeFrom[topic] = _wholeFrom.TryGetValue(topic, out var earlier) ? Math.Max(earlier, wholeFrom) : wholeFrom;
+        /// <summary>
+        /// Drops the samples at <paramref name="drop"/>, which is ascending and never names
+        /// the first, and notes on the ones that stay what each vantage has lost after them
+        /// (see <see cref="IsMissingSince"/>).
+        /// </summary>
+        private static void Drop(List<Sample> list, List<int> drop, bool noteThem = true)
+        {
+            if (drop.Count == 0)
+            {
+                return;
+            }
+            NoteDropped(list, drop, noteThem);
+            var next = 0;
+            var write = drop[0];
+            for (var read = write; read < list.Count; read++)
+            {
+                if (next < drop.Count && drop[next] == read)
+                {
+                    next++;
+                    continue;
+                }
+                list[write++] = list[read];
+            }
+            list.RemoveRange(write, list.Count - write);
+        }
+
+        /*
+         * Each dropped stretch is noted on the sample just before it, whoever that one
+         * was for. A vantage holding it or an older one has lost what came after, and a
+         * vantage holding a newer one has not.
+         */
+        private static void NoteDropped(List<Sample> list, List<int> drop, bool noteThem)
+        {
+            var stayed = drop[0] - 1;
+            for (var i = 0; i < drop.Count; i++)
+            {
+                if (i > 0 && drop[i] != drop[i - 1] + 1)
+                {
+                    stayed = drop[i] - 1;
+                }
+                var sample = list[drop[i]];
+                if (sample.DroppedAfter != null)
+                {
+                    Note(list[stayed], sample.DroppedAfter);
+                }
+                if (!noteThem)
+                {
+                    continue;
+                }
+                var notes = list[stayed].DroppedAfter ??= new List<Dropped>();
+                var dropped = new Dropped(null, sample.ValidAt, sample.ValidAt, sample.Stamp);
+                if (sample.Stamp == null || !sample.Stamp.IsDeliveryIndexed)
+                {
+                    NoteForAll(notes, dropped);
+                    continue;
+                }
+                for (var row = 0; row < sample.Stamp.RowCount; row++)
+                {
+                    NoteForOne(notes, dropped.For(sample.Stamp.RowAt(row).Vantage));
+                }
+            }
+        }
+
+        private static void Note(Sample stayed, List<Dropped> dropped)
+        {
+            var notes = stayed.DroppedAfter ??= new List<Dropped>();
+            foreach (var note in dropped)
+            {
+                if (note.Vantage == null)
+                {
+                    NoteForAll(notes, note);
+                    continue;
+                }
+                NoteForOne(notes, note);
+            }
+        }
+
+        private static void NoteForOne(List<Dropped> notes, Dropped dropped)
+        {
+            var at = notes.FindIndex(held => held.Vantage == dropped.Vantage);
+            if (at < 0)
+            {
+                notes.Add(dropped);
+                return;
+            }
+            notes[at] = notes[at].Joined(dropped);
+        }
+
+        /*
+         * One note stands for every vantage, so it keeps the stamp that reaches those
+         * with no row of their own, and a vantage only the other stamp reaches gets a
+         * note to itself.
+         */
+        private static void NoteForAll(List<Dropped> notes, Dropped dropped)
+        {
+            var at = notes.FindIndex(held => held.Vantage == null);
+            if (at < 0)
+            {
+                notes.Add(dropped);
+                return;
+            }
+            var stays = notes[at];
+            if (ReferenceEquals(stays.Stamp, dropped.Stamp))
+            {
+                notes[at] = stays.Joined(dropped);
+                return;
+            }
+            var other = dropped;
+            if (!stays.IsForAnyWithNoRow && dropped.IsForAnyWithNoRow)
+            {
+                other = stays;
+                stays = dropped;
+            }
+            var joined = other.IsForAnyWithNoRow;
+            notes[at] = joined ? stays.Joined(other) : stays;
+            foreach (var stamp in new[] { stays.Stamp, other.Stamp })
+            {
+                for (var row = 0; stamp != null && row < stamp.RowCount; row++)
+                {
+                    var vantage = stamp.RowAt(row).Vantage;
+                    if (other.IsFor(vantage) && !(joined && notes[at].IsFor(vantage)))
+                    {
+                        NoteForOne(notes, other.For(vantage));
+                    }
+                }
+            }
+        }
 
         /*
          * The samples before the run at keepFrom that are still the newest one some
@@ -759,7 +883,7 @@ namespace Sitrep.Core
                     continue;
                 }
 
-                RetainFrom(entry.Key, entry.Value, cutoffUt);
+                RetainFrom(entry.Value, cutoffUt);
             }
         }
 
@@ -796,7 +920,9 @@ namespace Sitrep.Core
         ///
         /// <para>A sample only some vantages have received is held for those alone (see
         /// <see cref="RetainForWhoeverHasThem"/>). <paramref name="savedUts"/> are the
-        /// instants of the saves that can still be loaded, which it is also held for.</para>
+        /// instants of the saves that can still be loaded, which it is also held for. That
+        /// rests on a newer sample replacing an older one, so a topic
+        /// <paramref name="isEvent"/> names is held for its slowest reader instead.</para>
         /// </summary>
         public void PruneToVantageCursors(
             IDictionary<string, double>? owedFloorByTopic = null,
@@ -804,7 +930,8 @@ namespace Sitrep.Core
             double historyFloorUt = double.NegativeInfinity,
             Func<string, double>? keptFromByTopic = null,
             IReadOnlyList<double>? savedUts = null,
-            double nowUt = double.PositiveInfinity)
+            double nowUt = double.PositiveInfinity,
+            Func<string, bool>? isEvent = null)
         {
             if (stillReading != null)
             {
@@ -845,13 +972,13 @@ namespace Sitrep.Core
                     oldest = keptFrom;
                 }
 
-                if (_reachedSome.Contains(entry.Key))
+                if (_reachedSome.Contains(entry.Key) && isEvent?.Invoke(entry.Key) != true)
                 {
-                    RetainForWhoeverHasThem(entry.Key, entry.Value, oldest, Math.Min(owedFrom, keptFrom), byVantage, savedUts, nowUt);
+                    RetainForWhoeverHasThem(entry.Value, oldest, Math.Min(owedFrom, keptFrom), byVantage, savedUts, nowUt);
                 }
                 else
                 {
-                    RetainFrom(entry.Key, entry.Value, oldest);
+                    RetainFrom(entry.Value, oldest);
                 }
                 SettleSharedInstants(entry.Key, entry.Value, passed, Math.Min(owedFrom, keptFrom));
             }
@@ -870,8 +997,7 @@ namespace Sitrep.Core
         /// <paramref name="wholeFromUt"/> on, and where a load of one of
         /// <paramref name="savedUts"/> would show it or still have it on its way.</para>
         /// </summary>
-        private void RetainForWhoeverHasThem(
-            string topic,
+        private static void RetainForWhoeverHasThem(
             List<Sample> list,
             double cutoffUt,
             double wholeFromUt,
@@ -939,28 +1065,8 @@ namespace Sitrep.Core
                     drop.Add(at);
                 }
             }
-            if (drop.Count == 0)
-            {
-                return;
-            }
-
-            var wholeFrom = IndexAtOrBefore(list, cutoffUt);
-            if (wholeFrom > 0 && list[drop[drop.Count - 1]].ValidAt < list[wholeFrom].ValidAt)
-            {
-                NoteWholeFrom(topic, list[wholeFrom].ValidAt);
-            }
-            var next = drop.Count - 1;
-            var write = drop[next];
-            for (var read = write; read < list.Count; read++)
-            {
-                if (next >= 0 && drop[next] == read)
-                {
-                    next--;
-                    continue;
-                }
-                list[write++] = list[read];
-            }
-            list.RemoveRange(write, list.Count - write);
+            drop.Reverse();
+            Drop(list, drop);
         }
 
         /// <summary>
@@ -1019,6 +1125,14 @@ namespace Sitrep.Core
                     {
                         keep = i;
                         break;
+                    }
+                }
+                for (var i = read; i < keep; i++)
+                {
+                    var notes = list[i].DroppedAfter;
+                    if (notes != null)
+                    {
+                        Note(list[keep], notes);
                     }
                 }
                 for (var i = keep; i <= end; i++)
@@ -1101,12 +1215,18 @@ namespace Sitrep.Core
         /// </summary>
         public void ResetTimeline(double ut)
         {
+            _resetTo = ut;
             foreach (var entry in _samplesByTopic)
             {
                 entry.Value.RemoveAll(s => s.ValidAt > ut);
-                if (_wholeFrom.TryGetValue(entry.Key, out var wholeFrom) && ut < wholeFrom)
+                foreach (var sample in entry.Value)
                 {
-                    _wholeFromNextRecord[entry.Key] = ut;
+                    var notes = sample.DroppedAfter;
+                    notes?.RemoveAll(dropped => dropped.FirstUt > ut);
+                    for (var i = 0; notes != null && i < notes.Count; i++)
+                    {
+                        notes[i] = notes[i].EndingBy(ut);
+                    }
                 }
             }
 
@@ -1116,25 +1236,33 @@ namespace Sitrep.Core
         }
 
         /// <summary>
-        /// Whether a prune has dropped the samples that described <paramref name="topic"/>
-        /// at <paramref name="ut"/>, so that the birth sample is all that is left from
-        /// before it and is not what was current then.
+        /// Whether a prune has dropped a sample of <paramref name="topic"/> newer than the
+        /// one at <paramref name="heldUt"/>, made at or before <paramref name="sceneUt"/> and
+        /// sent to <paramref name="vantage"/>. The one held is then the newest left there
+        /// and not what was current, which only a rewind into a pruned stretch brings
+        /// about. A vantage that was never sent the dropped samples has lost nothing, and
+        /// neither has any once a later sample has reached it.
         /// </summary>
-        public bool HistoryMissingAt(string topic, double ut) =>
-            _wholeFrom.TryGetValue(topic, out var wholeFrom) && ut < wholeFrom;
-
-        /// <summary>
-        /// Whether <paramref name="sample"/> is the topic's first sample, read at an
-        /// instant inside the gap a prune left after it. It is then the newest sample at
-        /// or before <paramref name="ut"/> only because what was current there was
-        /// dropped, which a rewind into the gap brings about. A sample recorded since,
-        /// on the new timeline, is never this one.
-        /// </summary>
-        public bool FirstSampleStandsInGap(string topic, ArchiveSample sample, double ut) =>
-            HistoryMissingAt(topic, ut)
-            && _samplesByTopic.TryGetValue(topic, out var list)
-            && list.Count > 0
-            && list[0].Id == sample.SampleId;
+        public bool IsMissingSince(string topic, double heldUt, string vantage, double sceneUt)
+        {
+            if (!_samplesByTopic.TryGetValue(topic, out var list))
+            {
+                return false;
+            }
+            var throughUt = Math.Min(sceneUt, _resetTo);
+            for (var at = IndexAtOrBefore(list, throughUt); at >= 0 && list[at].ValidAt >= heldUt; at--)
+            {
+                var notes = list[at].DroppedAfter;
+                for (var i = 0; notes != null && i < notes.Count; i++)
+                {
+                    if (notes[i].FirstUt <= throughUt && notes[i].LastUt > heldUt && notes[i].IsFor(vantage))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
 
         /// <summary>
         /// C#-ONLY addition, for the M2 "archive-derived birth" rewind fix,

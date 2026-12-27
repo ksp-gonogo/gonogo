@@ -70,7 +70,7 @@ namespace Sitrep.Core
                         + "about the observer rather than about the craft.");
             }
 
-            if (archive.FirstSampleStandsInGap(topic, sample.Value, sceneUt))
+            if (archive.IsMissingSince(topic, sample.Value.ValidAt, vantage, sceneUt))
             {
                 return DelayedObservation.Refused(
                     DelayedStateRefusal.BeyondRetainedHistory,
