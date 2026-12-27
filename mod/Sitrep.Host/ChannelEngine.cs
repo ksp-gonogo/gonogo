@@ -10358,7 +10358,7 @@ namespace Sitrep.Host
                 DeliveryFor(topic),
                 IsKeyframeFor(topic, value),
                 null,
-                DelayStamp.DeliveredTo(seat, 0.0),
+                DelayStamp.DeliveredTo(seat, 0.0, seat),
                 sampleId);
             return seat;
         }
@@ -11777,7 +11777,7 @@ namespace Sitrep.Host
                 }
             }
 
-            var lumps = TakeOldestFirst(runs, _ => { });
+            var lumps = TakeOldestFirst(runs, (_, __) => { });
 
             var releasedSamples = 0;
             foreach (var kv in lumps)
@@ -11798,7 +11798,7 @@ namespace Sitrep.Host
                     _lastRecordedUt[topic] = lastUt;
                 }
 
-                _courier.ReplayRecorded(node, topic, recorded, ut, gap);
+                _courier.ReplayRecorded(node, topic, recorded, ut, gap, TakerOf(topic));
             }
             if (releasedSamples > 0)
             {
@@ -11832,16 +11832,7 @@ namespace Sitrep.Host
         /// <summary>Hold one sample at the end of its topic's run in <paramref name="runs"/>, charged to the recorder's budget.</summary>
         private void HoldIn(Dictionary<string, Recording> runs, string topic, object? value, double ut, long sampleId)
         {
-            RecordedSample sample;
-            if (_heldSampleCodec.TryPack(value, out var packed, out var unpackedLength))
-            {
-                sample = new RecordedSample(ut, null, packed, packed!.Length + 24 + RecordedSample.SlotBytes, unpackedLength * (long)WireQuartersPerPackedByte / 4, sampleId);
-            }
-            else
-            {
-                var held = HeldBytesFor(topic, value);
-                sample = new RecordedSample(ut, value, null, held, held / HeldTreeToWireRatio, sampleId);
-            }
+            var sample = ToHold(topic, value, ut, sampleId);
             if (!runs.TryGetValue(topic, out var run))
             {
                 run = new Recording();
@@ -11854,6 +11845,17 @@ namespace Sitrep.Host
             {
                 ShedOldestRecordings();
             }
+        }
+
+        /// <summary>One sample as it is held aboard, packed where it can be, with what it costs.</summary>
+        private RecordedSample ToHold(string topic, object? value, double ut, long sampleId)
+        {
+            if (_heldSampleCodec.TryPack(value, out var packed, out var unpackedLength))
+            {
+                return new RecordedSample(ut, null, packed, packed!.Length + 24 + RecordedSample.SlotBytes, unpackedLength * (long)WireQuartersPerPackedByte / 4, sampleId);
+            }
+            var held = HeldBytesFor(topic, value);
+            return new RecordedSample(ut, value, null, held, held / HeldTreeToWireRatio, sampleId);
         }
 
         private long HeldBytesFor(string topic, object? value)
@@ -12068,7 +12070,7 @@ namespace Sitrep.Host
 
         /// <summary>Test hook: what <see cref="RecordedBytes"/> should say, added up from the samples themselves.</summary>
         internal long ReallyHeldBytesForTests =>
-            _recordings.Values.Concat(_untimed.Values).Sum(run => run.Bytes)
+            _recordings.Values.Concat(_untimed.Values).Sum(run => run.Bytes) + OwedAgainBytes
             + HeldSpansForTests.SelectMany(span => span.Samples).Select(sample => sample.Payload).Concat(ArrivedForTests()).Distinct().Sum(payload => payload.Bytes);
 
         /// <summary>Test hook: the budget the recorder is enforcing now.</summary>
@@ -12296,6 +12298,7 @@ namespace Sitrep.Host
                         resetUt = Math.Min(resetUt, savedUt);
                     }
                 }
+                IReadOnlyList<UndoneArrival> undone = Array.Empty<UndoneArrival>();
                 if (saveChanged)
                 {
                     resetUt = double.NegativeInfinity;
@@ -12304,8 +12307,9 @@ namespace Sitrep.Host
                 }
                 else
                 {
-                    _courier.ResetTimeline(resetUt);
+                    undone = _courier.ResetTimeline(resetUt);
                 }
+                OweAgain(resetUt, undone);
                 ForgetOwnSavesAfter(resetUt);
                 // The reset emptied the clock, so nothing from the old timeline is owed.
                 _clockBehind = false;
@@ -12335,7 +12339,7 @@ namespace Sitrep.Host
                 _untimed.Clear();
                 _untimedReadAboard.Clear();
                 _uplinkDelayHistory.Clear();
-                _recordedBytes = 0;
+                _recordedBytes = OwedAgainBytes;
                 _heldSampleBytes.Clear();
                 _releasing.Clear();
                 ResetSpanState();
@@ -15427,6 +15431,20 @@ namespace Sitrep.Host
             }
         }
 
+        /// <summary>How a sample reached a command centre: the payload it came in, and the hops it made.</summary>
+        private sealed class SpanArrival
+        {
+            public SpanArrival(Sitrep.Core.StoreAndForward.SpanPayload payload, IReadOnlyList<Sitrep.Core.StoreAndForward.SpanHop> journey)
+            {
+                Payload = payload;
+                Journey = journey;
+            }
+
+            public Sitrep.Core.StoreAndForward.SpanPayload Payload { get; }
+
+            public IReadOnlyList<Sitrep.Core.StoreAndForward.SpanHop> Journey { get; }
+        }
+
         /// <summary>One sample a craft took while out of contact, with the heap it was charged. Packed when it can be.</summary>
         private readonly struct RecordedSample
         {
@@ -15450,10 +15468,13 @@ namespace Sitrep.Host
             /// <summary>The id every delivery of the sample carries and the archive keeps it under, whichever centre it reaches.</summary>
             public readonly long SampleId;
 
-            /// <summary>The payload a span delivered the sample in, which every centre it went to shares; null for a sample still held by the craft that took it.</summary>
-            public readonly Sitrep.Core.StoreAndForward.SpanPayload? Payload;
+            /// <summary>How a span brought the sample to a centre, or null for a sample still held by the craft that took it.</summary>
+            public readonly SpanArrival? Arrival;
 
-            public RecordedSample(double ut, object? value, byte[]? packed, long bytes, long releaseCost, long sampleId, Sitrep.Core.StoreAndForward.SpanPayload? payload = null)
+            /// <summary>The payload a span delivered the sample in, which every centre it went to shares; null for a sample still held by the craft that took it.</summary>
+            public Sitrep.Core.StoreAndForward.SpanPayload? Payload => Arrival?.Payload;
+
+            public RecordedSample(double ut, object? value, byte[]? packed, long bytes, long releaseCost, long sampleId, SpanArrival? arrival = null)
             {
                 Ut = ut;
                 Value = value;
@@ -15461,7 +15482,7 @@ namespace Sitrep.Host
                 Bytes = bytes;
                 ReleaseCost = releaseCost;
                 SampleId = sampleId;
-                Payload = payload;
+                Arrival = arrival;
             }
         }
 

@@ -569,7 +569,7 @@ namespace Sitrep.Core.StoreAndForward
                 var held = WaitingSpanToJoin(node, span);
                 if (held != null)
                 {
-                    ((SpanMessage)held.Message).Samples.AddRange(span.Samples);
+                    Join(held, span);
                 }
                 else
                 {
@@ -838,6 +838,64 @@ namespace Sitrep.Core.StoreAndForward
                     .ToList();
                 spans.AddRange(_flights.Where(f => f.Message is SpanMessage).Select(f => (f.To, (SpanMessage)f.Message, true)));
                 return spans;
+            }
+        }
+
+        /// <summary>
+        /// Every span anywhere on the network with the hops it has made, one in flight
+        /// with the hop it is making as well. The copies a node keeps until it hears that
+        /// the next one has them are included, so the same samples can be listed more than
+        /// once.
+        /// </summary>
+        public IReadOnlyList<(SpanMessage Span, IReadOnlyList<SpanHop> Journey)> EverySpan()
+        {
+            lock (_gate)
+            {
+                var all = new List<(SpanMessage, IReadOnlyList<SpanHop>)>();
+                foreach (var span in _held.SelectMany(n => n.Value.Select(h => h.Message)).OfType<SpanMessage>().Distinct())
+                {
+                    all.Add((span, span.Journey));
+                }
+                foreach (var flight in _flights)
+                {
+                    if (flight.Message is SpanMessage span)
+                    {
+                        all.Add((span, WithHop(span.Journey, flight)));
+                    }
+                }
+                return all;
+            }
+        }
+
+        private static IReadOnlyList<SpanHop> WithHop(IReadOnlyList<SpanHop> journey, Flight flight) =>
+            journey.Append(new SpanHop(flight.From, flight.To, flight.DepartUt, flight.ArriveUt)).ToArray();
+
+        /// <summary>
+        /// Puts <paramref name="span"/> in flight on <paramref name="hop"/>, for one a load
+        /// found on its way. The node it left keeps its copy, as it does of anything it sends.
+        /// </summary>
+        public void ResumeSpan(SpanMessage span, SpanHop hop) => Locked(() =>
+        {
+            span.Id = MintId("span");
+            span.Plan = PlanAt(span.Centre);
+            var custody = new Held(span, hop.LeftUt, null) { Away = hop.To, CustodyUntilUt = hop.LeftUt + (2 * (hop.ArriveUt - hop.LeftUt)) };
+            List(_held, hop.From).Add(custody);
+            Fly(new Flight(span, hop.From, hop.To, hop.LeftUt, hop.ArriveUt, endToEnd: string.Equals(hop.To, span.Centre, StringComparison.Ordinal)) { Custody = custody });
+            WatchCustody(hop.From, custody);
+        });
+
+        /// <summary>
+        /// Adds <paramref name="span"/>'s samples to one waiting at the same node. The two
+        /// go by the later journey from then on, so no sample is said to have been here
+        /// before it was.
+        /// </summary>
+        private static void Join(Held waiting, SpanMessage span)
+        {
+            var into = (SpanMessage)waiting.Message;
+            into.Samples.AddRange(span.Samples);
+            if (span.Journey.Count > 0 && (into.Journey.Count == 0 || span.Journey[span.Journey.Count - 1].ArriveUt > into.Journey[into.Journey.Count - 1].ArriveUt))
+            {
+                into.Journey = span.Journey;
             }
         }
 
@@ -1234,6 +1292,10 @@ namespace Sitrep.Core.StoreAndForward
             {
                 flight.Custody.Landed = true;
             }
+            if (flight.Message is SpanMessage landed)
+            {
+                landed.Journey = WithHop(landed.Journey, flight);
+            }
             Deliver(flight.To, flight.Message, flight.ArriveUt, flight.From);
         }
 
@@ -1280,7 +1342,7 @@ namespace Sitrep.Core.StoreAndForward
                     // waits. The copy that flew stays its sender's, untouched.
                     if (WaitingSpanToJoin(node, span) is { } waiting)
                     {
-                        ((SpanMessage)waiting.Message).Samples.AddRange(span.Samples);
+                        Join(waiting, span);
                         break;
                     }
                     Hold(node, span, atUt, cameFrom);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Sitrep.Contract;
+using Sitrep.Core.StoreAndForward;
 
 // Sitrep.Core has no reason to carry the TS StreamData<T>/CommandResponse<TResult>
 // type parameter: Payload/Result are object?, matching how Archive already
@@ -560,7 +561,8 @@ namespace Sitrep.Core
         /// <see cref="Archive.ResetTimeline"/> gives ordinary archived
         /// samples).
         /// </summary>
-        public void ResetTimeline(double ut)
+        /// <returns>What had been recorded by <paramref name="ut"/> and was sent only after it, taken back out of the archives for the caller to owe again.</returns>
+        public IReadOnlyList<UndoneArrival> ResetTimeline(double ut)
         {
             // Bump FIRST: every sample recorded from here on (the caller's
             // own immediately-following Record on the new timeline) must
@@ -586,9 +588,10 @@ namespace Sitrep.Core
             // UT has moved backwards, so a schedule set on the abandoned timeline
             // would sit in the future and suppress pruning for the rest of the run.
             _nextPruneUt = double.NegativeInfinity;
-            foreach (var archive in _archives.Values)
+            var undone = new List<UndoneArrival>();
+            foreach (var entry in _archives)
             {
-                archive.ResetTimeline(ut);
+                undone.AddRange(entry.Value.ResetTimeline(ut).Select(u => new UndoneArrival(entry.Key, u.Topic, u.Vantage, u.Sample, u.Journey)));
             }
             foreach (var stickyByTopic in _stickyKeyframes.Values)
             {
@@ -626,6 +629,7 @@ namespace Sitrep.Core
             // INetwork.ForgetDrops.
             _network.ForgetDrops();
             _clock.Reset(ut);
+            return undone;
         }
 
         /// <summary>
@@ -733,7 +737,8 @@ namespace Sitrep.Core
             string topic,
             IReadOnlyList<ArchiveSample> samples,
             double dumpedAtUt,
-            double? gapSinceUt = null)
+            double? gapSinceUt = null,
+            string? takenBy = null)
         {
             if (samples.Count == 0)
             {
@@ -786,7 +791,7 @@ namespace Sitrep.Core
                                 sample.Value,
                                 sample.ValidAt,
                                 sample.Epoch,
-                                dumpStamp.Plus(dumpedAtUt - sample.ValidAt),
+                                dumpStamp.Plus(dumpedAtUt - sample.ValidAt, takenBy),
                                 sample.SampleId);
                         }
                     }
@@ -809,6 +814,10 @@ namespace Sitrep.Core
             }
         }
 
+        /// <summary>Whether <paramref name="vantage"/> has been handed the held sample <paramref name="sampleId"/> (see <see cref="Archive.HasReached"/>).</summary>
+        public bool HasReached(string node, string topic, long sampleId, double validAtUt, string vantage) =>
+            _archives.TryGetValue(node, out var archive) && archive.HasReached(topic, sampleId, validAtUt, vantage);
+
         /// <summary>
         /// Deliver a span of samples that reached command centre
         /// <paramref name="vantage"/> by travelling the network, to the subscribers
@@ -824,6 +833,10 @@ namespace Sitrep.Core
         /// reaches a distant centre must not be served to that centre first (see
         /// <see cref="DelayStamp.IsDeliveryIndexed"/>).</para>
         ///
+        /// <para><paramref name="journeys"/> gives the hops that brought each
+        /// sample here. A <see cref="ResetTimeline"/> hands a sample that carries it
+        /// back to the caller, and leaves one that does not to arrive as it did.</para>
+        ///
         /// <para>C#-ONLY, like <see cref="ReplayRecorded"/>'s per-vantage stamps.</para>
         /// </summary>
         public void ReplayRecordedTo(
@@ -832,7 +845,9 @@ namespace Sitrep.Core
             string vantage,
             IReadOnlyList<ArchiveSample> samples,
             double arrivedAtUt,
-            double? gapSinceUt = null)
+            double? gapSinceUt = null,
+            string? takenBy = null,
+            IReadOnlyList<IReadOnlyList<SpanHop>>? journeys = null)
         {
             if (samples.Count == 0)
             {
@@ -854,9 +869,11 @@ namespace Sitrep.Core
             _clock.Schedule(arrivedAtUt, () =>
             {
                 var archive = ArchiveFor(node);
-                foreach (var sample in samples)
+                for (var i = 0; i < samples.Count; i++)
                 {
-                    archive.Record(topic, sample.Value, sample.ValidAt, sample.Epoch, DelayStamp.DeliveredTo(vantage, arrivedAtUt - sample.ValidAt), sample.SampleId);
+                    var sample = samples[i];
+                    var stamp = DelayStamp.DeliveredTo(vantage, arrivedAtUt - sample.ValidAt, takenBy, journeys?[i]);
+                    archive.Record(topic, sample.Value, sample.ValidAt, sample.Epoch, stamp, sample.SampleId);
                 }
                 _recordsSincePrune += samples.Count;
                 foreach (var subscriber in subscribers)

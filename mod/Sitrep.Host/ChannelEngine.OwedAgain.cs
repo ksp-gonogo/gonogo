@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Sitrep.Core;
+using Sitrep.Core.StoreAndForward;
+
+namespace Sitrep.Host
+{
+    /// <summary>
+    /// What a load leaves owed: readings a craft took before the save which had not
+    /// reached a command centre by then. On the timeline the load starts, the contact
+    /// that brought them home has not happened, so each is put back where it was at the
+    /// save: aboard the craft until it is next heard, at the relay that held it, or in
+    /// flight to land when it was due. Courier-thread state throughout.
+    /// </summary>
+    public sealed partial class ChannelEngine
+    {
+        /// <summary>One reading a craft took before the save, and who still waits for it.</summary>
+        private sealed class OwedReading
+        {
+            public OwedReading(string craft, string topic, RecordedSample sample)
+            {
+                Craft = craft;
+                Topic = topic;
+                Sample = sample;
+            }
+
+            public string Craft { get; }
+
+            public string Topic { get; }
+
+            public RecordedSample Sample { get; }
+
+            /// <summary>The command centres it had been sent towards or had reached since, or null for one that had not left the craft and is owed to all.</summary>
+            public HashSet<string>? Centres { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>The hops it had begun by the save towards each command centre; none for one it had not left the craft for.</summary>
+            public Dictionary<string, IReadOnlyList<SpanHop>> Journeys { get; } = new Dictionary<string, IReadOnlyList<SpanHop>>(StringComparer.Ordinal);
+
+            /// <summary>Whether what was recorded just before it had been shed.</summary>
+            public bool AfterAHole { get; set; }
+
+            /// <summary>The last reading before that hole, where the recording still knew it.</summary>
+            public double? HoleSinceUt { get; set; }
+        }
+
+        // What the last load left owed, until the loaded world stands and says which craft is flown.
+        private readonly Dictionary<(string Topic, long Id), OwedReading> _owedAgain = new Dictionary<(string Topic, long Id), OwedReading>();
+
+        private long OwedAgainBytes => _owedAgain.Values.Sum(owed => owed.Sample.Bytes);
+
+        /// <summary>
+        /// The craft whose reading a sample held for <paramref name="topic"/> is, or null
+        /// for a topic of no craft. A topic of whichever craft is active only ever holds
+        /// the active one's, since a switch drops the rest.
+        /// </summary>
+        private string? TakerOf(string topic) =>
+            IsAboutTheCraftOnScreen(topic) && _lastActiveVesselId != null ? CraftPrefix + _lastActiveVesselId : CraftIdFor(NodeFor(topic));
+
+        /// <summary>
+        /// Notes everything recorded by <paramref name="resetUt"/> that had not reached a
+        /// command centre's screens by then: still aboard, on its way, waiting to be shown,
+        /// or arrived since. Called before a reset clears any of it. What was recorded later
+        /// never happened, and a reset to no history at all owes nothing.
+        /// </summary>
+        private void OweAgain(double resetUt, IReadOnlyList<UndoneArrival> undone)
+        {
+            var begunBy = new Dictionary<IReadOnlyList<SpanHop>, IReadOnlyList<SpanHop>>();
+            var stillOwed = _owedAgain.Values.Where(owed => owed.Sample.Ut <= resetUt).ToList();
+            _owedAgain.Clear();
+            if (double.IsNegativeInfinity(resetUt))
+            {
+                return;
+            }
+            foreach (var owed in stillOwed)
+            {
+                _owedAgain[(owed.Topic, owed.Sample.SampleId)] = owed;
+                foreach (var made in owed.Journeys.ToList())
+                {
+                    owed.Journeys[made.Key] = ByTheReset(made.Value);
+                }
+            }
+
+            foreach (var runs in new[] { _recordings, _untimed })
+            {
+                foreach (var run in runs)
+                {
+                    double? holeSince = _pendingGapSinceUt.TryGetValue(run.Key, out var since) ? since : (double?)null;
+                    foreach (var sample in run.Value.Samples)
+                    {
+                        Owe(TakerOf(run.Key), run.Key, null, sample, holeSince != null, holeSince);
+                        holeSince = null;
+                    }
+                }
+            }
+            foreach (var (span, journey) in _delivery?.EverySpan() ?? Array.Empty<(SpanMessage, IReadOnlyList<SpanHop>)>())
+            {
+                var afterAHole = span.StartsAfterAHole;
+                foreach (var sample in span.Samples)
+                {
+                    Owe(span.Craft, span.Topic, span.Centre, (RecordedSample)sample.Payload.Held!, afterAHole, journey: journey);
+                    afterAHole = false;
+                }
+            }
+            foreach (var run in _inbound)
+            {
+                var afterAHole = _holeAhead.Contains(run.Key);
+                foreach (var sample in run.Value.Samples)
+                {
+                    Owe(TakerOf(run.Key.Topic), run.Key.Topic, run.Key.Centre, (RecordedSample)sample.Payload!.Held!, afterAHole, journey: sample.Arrival!.Journey);
+                    afterAHole = false;
+                }
+            }
+            foreach (var arrival in undone)
+            {
+                var sample = arrival.Sample;
+                var craft = sample.Stamp?.TakenBy ?? (arrival.Node == NodeId ? null : CraftIdFor(arrival.Node));
+                if (_owedAgain.TryGetValue((arrival.Topic, sample.SampleId), out var known))
+                {
+                    OweTo(known, arrival.Vantage, arrival.Journey);
+                    continue;
+                }
+                if (craft != null)
+                {
+                    Owe(craft, arrival.Topic, arrival.Vantage, ToHold(arrival.Topic, sample.Value, sample.ValidAt, sample.SampleId), false, journey: arrival.Journey);
+                }
+            }
+
+            void Owe(string? craft, string topic, string? centre, RecordedSample sample, bool afterAHole, double? holeSince = null, IReadOnlyList<SpanHop>? journey = null)
+            {
+                if (craft == null || sample.Ut > resetUt)
+                {
+                    return;
+                }
+                if (!_owedAgain.TryGetValue((topic, sample.SampleId), out var owed))
+                {
+                    owed = new OwedReading(craft, topic, sample);
+                    _owedAgain[(topic, sample.SampleId)] = owed;
+                }
+                owed.AfterAHole |= afterAHole;
+                owed.HoleSinceUt ??= holeSince;
+                OweTo(owed, centre, journey);
+            }
+
+            void OweTo(OwedReading owed, string? centre, IReadOnlyList<SpanHop>? journey)
+            {
+                if (centre == null)
+                {
+                    owed.Centres = null;
+                    return;
+                }
+                owed.Centres?.Add(centre);
+                var begun = ByTheReset(journey ?? Array.Empty<SpanHop>());
+                // The node before keeps a copy for a while, so the one that had got furthest says where it was.
+                if (begun.Count > 0 && (!owed.Journeys.TryGetValue(centre, out var known) || known.Count < begun.Count))
+                {
+                    owed.Journeys[centre] = begun;
+                }
+            }
+
+            // One list for each journey, so the samples that made it together stay one span.
+            IReadOnlyList<SpanHop> ByTheReset(IReadOnlyList<SpanHop> journey)
+            {
+                if (!begunBy.TryGetValue(journey, out var begun))
+                {
+                    begun = journey.Count == 0 || journey[journey.Count - 1].LeftUt <= resetUt ? journey : journey.TakeWhile(hop => hop.LeftUt <= resetUt).ToArray();
+                    begunBy[journey] = begun;
+                }
+                return begun;
+            }
+        }
+
+        /// <summary>
+        /// Puts what the load left owed back where it was at the save, once the loaded
+        /// world stands. A reading on a topic of whichever craft is active is
+        /// dropped when that is no longer the craft it was made by: its own topics carry
+        /// the same reading.
+        /// </summary>
+        private void PutBackWhatIsOwedAgain()
+        {
+            if (_owedAgain.Count == 0)
+            {
+                return;
+            }
+            var all = _owedAgain.Values.OrderBy(owed => owed.Sample.Ut).ThenBy(owed => owed.Sample.SampleId).ToList();
+            _recordedBytes -= OwedAgainBytes;
+            _owedAgain.Clear();
+
+            var spans = new Dictionary<(string Craft, string Topic, string Centre, IReadOnlyList<SpanHop> Journey), SpanMessage>();
+            foreach (var owed in all)
+            {
+                var topic = owed.Topic;
+                if (IsAboutTheCraftOnScreen(topic) && owed.Craft != CraftPrefix + _lastActiveVesselId)
+                {
+                    continue;
+                }
+                _recordedWhileDark.Add(topic);
+                if (owed.Centres == null || !SpanRoutingOn)
+                {
+                    PutBackInRecording(owed);
+                    continue;
+                }
+
+                var node = NodeFor(topic);
+                var centres = owed.Centres.Where(centre => !_courier.HasReached(node, topic, owed.Sample.SampleId, owed.Sample.Ut, centre)).ToList();
+                if (centres.Count == 0)
+                {
+                    continue;
+                }
+                var payload = new SpanPayload { Held = owed.Sample, Bytes = owed.Sample.Bytes, ReleaseCost = owed.Sample.ReleaseCost, Carriers = centres.Count };
+                _payloadBytes += payload.Bytes;
+                foreach (var centre in centres)
+                {
+                    var journey = owed.Journeys.TryGetValue(centre, out var known) ? known : Array.Empty<SpanHop>();
+                    if (!spans.TryGetValue((owed.Craft, topic, centre, journey), out var span))
+                    {
+                        span = new SpanMessage { Craft = owed.Craft, Centre = centre, Topic = topic, StartsAfterAHole = owed.AfterAHole };
+                        spans[(owed.Craft, topic, centre, journey)] = span;
+                    }
+                    span.Samples.Add(new SpanSample(owed.Sample.Ut, payload));
+                }
+            }
+            foreach (var entry in spans)
+            {
+                PutBackOnTheNetwork(entry.Value, entry.Key.Journey);
+            }
+            if (HeldTotalBytes > _recorderBudgetBytes)
+            {
+                ShedOldestRecordings();
+            }
+        }
+
+        private void PutBackOnTheNetwork(SpanMessage span, IReadOnlyList<SpanHop> journey)
+        {
+            if (journey.Count == 0)
+            {
+                _delivery.AddSpan(span.Craft, span);
+                return;
+            }
+            var last = journey[journey.Count - 1];
+            var now = _clock.Now();
+            if (last.ArriveUt <= now && last.To != span.Centre)
+            {
+                span.Journey = journey;
+                _delivery.AddSpan(last.To, span);
+                return;
+            }
+            span.Journey = journey.Take(journey.Count - 1).ToArray();
+            _delivery.ResumeSpan(span, new SpanHop(last.From, last.To, last.LeftUt, Math.Max(last.ArriveUt, now)));
+        }
+
+        private void PutBackInRecording(OwedReading owed)
+        {
+            if (!_recordings.TryGetValue(owed.Topic, out var run))
+            {
+                run = new Recording();
+                _recordings[owed.Topic] = run;
+                if (owed.HoleSinceUt != null)
+                {
+                    _pendingGapSinceUt[owed.Topic] = owed.HoleSinceUt.Value;
+                }
+            }
+            run.AddSorted(owed.Sample);
+            _recordedBytes += owed.Sample.Bytes;
+            // A craft in contact in the loaded world gets no link return to release it on.
+            _heldForUnknownDelay.Add(owed.Topic);
+        }
+    }
+}

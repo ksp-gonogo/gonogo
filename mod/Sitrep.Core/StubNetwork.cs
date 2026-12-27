@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Sitrep.Core.StoreAndForward;
 
 namespace Sitrep.Core
 {
@@ -97,20 +98,85 @@ namespace Sitrep.Core
         /// </summary>
         public bool IncludesWait { get; private set; }
 
+        /// <summary>
+        /// The craft that took the sample, for one that was held aboard before it was
+        /// sent, or null. A topic of whichever craft is active names no craft of its
+        /// own, so this is what says whose reading it is once another craft is active.
+        /// </summary>
+        public string? TakenBy { get; private set; }
+
+        /// <summary>
+        /// How long after the instant it describes the sample was sent, for one that
+        /// waited first (<see cref="IncludesWait"/>); zero for any other.
+        /// </summary>
+        public double SentSeconds { get; private set; }
+
+        // On a delivery-indexed stamp, the hops that brought the sample to each vantage, in the order of _vantages. Null where nobody said.
+        private IReadOnlyList<SpanHop>?[]? _journeys;
+
         /// <summary>A stamp for a sample that reached <paramref name="vantage"/> <paramref name="arrivalSeconds"/> after the instant it describes and has reached no other.</summary>
-        public static DelayStamp DeliveredTo(string vantage, double arrivalSeconds) =>
-            new DelayStamp(double.PositiveInfinity, new Dictionary<string, double> { [vantage] = arrivalSeconds }) { IsDeliveryIndexed = true };
+        /// <param name="vantage">The vantage it reached.</param>
+        /// <param name="arrivalSeconds">When it arrived, in seconds after the instant it describes.</param>
+        /// <param name="takenBy">The craft that took the sample, or null.</param>
+        /// <param name="journey">The hops that brought it there, or null where they are not known.</param>
+        public static DelayStamp DeliveredTo(string vantage, double arrivalSeconds, string? takenBy = null, IReadOnlyList<SpanHop>? journey = null) =>
+            new DelayStamp(double.PositiveInfinity, new Dictionary<string, double> { [vantage] = arrivalSeconds })
+            {
+                IsDeliveryIndexed = true, TakenBy = takenBy, _journeys = journey == null ? null : new[] { journey },
+            };
+
+        /// <summary>The hops that brought the sample to the vantage of row <paramref name="index"/>, or null where they are not known.</summary>
+        internal IReadOnlyList<SpanHop>? JourneyAt(int index) => _journeys?[index];
+
+        private IReadOnlyList<SpanHop>? JourneyTo(string vantage)
+        {
+            var at = _vantages == null ? -1 : Array.IndexOf(_vantages, vantage);
+            return at < 0 ? null : JourneyAt(at);
+        }
+
+        /// <summary>A delivery-indexed stamp of <paramref name="rows"/>, each with the hops <paramref name="journeyTo"/> gives for it.</summary>
+        private DelayStamp WithDeliveries(Dictionary<string, double> rows, Func<string, IReadOnlyList<SpanHop>?> journeyTo)
+        {
+            var stamp = new DelayStamp(_baseSeconds, rows, _centresThen, _centresNow)
+            {
+                IsDeliveryIndexed = IsDeliveryIndexed, IncludesWait = IncludesWait, TakenBy = TakenBy, SentSeconds = SentSeconds,
+            };
+            var journeys = Array.ConvertAll(stamp._vantages!, vantage => journeyTo(vantage));
+            stamp._journeys = Array.TrueForAll(journeys, journey => journey == null) ? null : journeys;
+            return stamp;
+        }
 
         /// <summary>
         /// This stamp for a sample that has now reached <paramref name="vantage"/> as well,
         /// <paramref name="arrivalSeconds"/> after the instant it describes. A vantage
         /// that already had it keeps its first arrival.
         /// </summary>
-        public DelayStamp AlsoDeliveredTo(string vantage, double arrivalSeconds)
+        public DelayStamp AlsoDeliveredTo(string vantage, double arrivalSeconds, IReadOnlyList<SpanHop>? journey = null)
         {
             var rows = ByVantage() ?? new Dictionary<string, double>();
-            rows[vantage] = rows.TryGetValue(vantage, out var earlier) ? Math.Min(earlier, arrivalSeconds) : arrivalSeconds;
-            return new DelayStamp(_baseSeconds, rows, _centresThen, _centresNow) { IsDeliveryIndexed = IsDeliveryIndexed, IncludesWait = IncludesWait };
+            if (rows.TryGetValue(vantage, out var earlier) && earlier <= arrivalSeconds)
+            {
+                return this;
+            }
+            rows[vantage] = arrivalSeconds;
+            return WithDeliveries(rows, other => other == vantage ? journey : JourneyTo(other));
+        }
+
+        /// <summary>
+        /// This stamp without the rows <paramref name="gone"/> picks by their index, or
+        /// null when that leaves none.
+        /// </summary>
+        internal DelayStamp? Without(Func<int, bool> gone)
+        {
+            var rows = new Dictionary<string, double>();
+            for (var i = 0; i < RowCount; i++)
+            {
+                if (!gone(i))
+                {
+                    rows[_vantages![i]] = _seconds![i];
+                }
+            }
+            return rows.Count == RowCount ? this : rows.Count == 0 ? null : WithDeliveries(rows, JourneyTo);
         }
 
         /// <summary>How many vantages have a row of their own, each read with <see cref="RowAt"/>.</summary>
@@ -195,12 +261,14 @@ namespace Sitrep.Core
         /// a stamp carrying only the signal delay would date its arrival to the
         /// middle of the outage.
         /// </summary>
-        public DelayStamp Plus(double extraSeconds)
+        /// <param name="extraSeconds">How long the sample waited before it was sent.</param>
+        /// <param name="takenBy">The craft that took the sample, or null.</param>
+        public DelayStamp Plus(double extraSeconds, string? takenBy = null)
         {
             var rows = ByVantage();
             if (rows == null)
             {
-                return new DelayStamp(_baseSeconds + extraSeconds, null, _centresThen, _centresNow) { IncludesWait = true };
+                return new DelayStamp(_baseSeconds + extraSeconds, null, _centresThen, _centresNow) { IncludesWait = true, TakenBy = takenBy, SentSeconds = extraSeconds };
             }
 
             var shifted = new Dictionary<string, double>(rows.Count);
@@ -208,7 +276,7 @@ namespace Sitrep.Core
             {
                 shifted[pair.Key] = pair.Value + extraSeconds;
             }
-            return new DelayStamp(_baseSeconds + extraSeconds, shifted, _centresThen, _centresNow) { IncludesWait = true };
+            return new DelayStamp(_baseSeconds + extraSeconds, shifted, _centresThen, _centresNow) { IncludesWait = true, TakenBy = takenBy, SentSeconds = extraSeconds };
         }
 
         /// <summary>
@@ -218,7 +286,8 @@ namespace Sitrep.Core
         /// </summary>
         /// <param name="seconds">How long after the instant it describes the sample is handed over.</param>
         /// <param name="except">A vantage that already has the sample and is not sent it again, or null.</param>
-        public DelayStamp NoSoonerThan(double seconds, string? except = null)
+        /// <param name="takenBy">The craft that took the sample, or null.</param>
+        public DelayStamp NoSoonerThan(double seconds, string? except = null, string? takenBy = null)
         {
             var rows = ByVantage();
             var waited = _baseSeconds < seconds;
@@ -242,7 +311,7 @@ namespace Sitrep.Core
                 rows ??= new Dictionary<string, double>(1);
                 rows[except] = double.PositiveInfinity;
             }
-            return new DelayStamp(Math.Max(_baseSeconds, seconds), rows, _centresThen, _centresNow) { IncludesWait = waited };
+            return new DelayStamp(Math.Max(_baseSeconds, seconds), rows, _centresThen, _centresNow) { IncludesWait = waited, TakenBy = takenBy, SentSeconds = waited ? seconds : 0.0 };
         }
     }
 

@@ -298,7 +298,7 @@ namespace Sitrep.Host
                     var sample = run.TakeHead();
                     var value = sample.Packed != null ? _heldSampleCodec.Unpack(sample.Packed) : sample.Value;
                     var seat = readAboard && sample.Ut >= aboard.FromUt ? aboard.Seat : null;
-                    RecordThrough(topic, value, sample.Ut, known.NoSoonerThan(ut - sample.Ut, seat));
+                    RecordThrough(topic, value, sample.Ut, known.NoSoonerThan(ut - sample.Ut, seat, TakerOf(topic)));
                 }
             }
         }

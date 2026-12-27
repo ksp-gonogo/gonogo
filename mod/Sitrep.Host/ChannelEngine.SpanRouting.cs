@@ -226,7 +226,7 @@ namespace Sitrep.Host
             foreach (var sample in span.Samples)
             {
                 var held = (RecordedSample)sample.Payload.Held!;
-                run.AddSorted(new RecordedSample(sample.Ut, held.Value, held.Packed, 0, sample.Payload.ReleaseCost, held.SampleId, sample.Payload));
+                run.AddSorted(new RecordedSample(sample.Ut, held.Value, held.Packed, 0, sample.Payload.ReleaseCost, held.SampleId, new SpanArrival(sample.Payload, span.Journey)));
             }
             ContinueInbound(atUt);
         }
@@ -253,7 +253,17 @@ namespace Sitrep.Host
                     runs.Add(kv);
                 }
             }
-            var lumps = TakeOldestFirst(runs, sample => ReleasePayload(sample.Payload!));
+            var journeys = new Dictionary<(string Centre, string Topic), List<IReadOnlyList<SpanHop>>>();
+            var lumps = TakeOldestFirst(runs, (key, sample) =>
+            {
+                ReleasePayload(sample.Payload!);
+                if (!journeys.TryGetValue(key, out var made))
+                {
+                    made = new List<IReadOnlyList<SpanHop>>();
+                    journeys[key] = made;
+                }
+                made.Add(sample.Arrival!.Journey);
+            });
 
             var released = 0;
             foreach (var kv in lumps)
@@ -271,7 +281,7 @@ namespace Sitrep.Host
                 }
                 _lastDeliveredUt[key] = Math.Max(knownDelivered, lump[lump.Count - 1].ValidAt);
 
-                _courier.ReplayRecordedTo(NodeFor(key.Topic), key.Topic, key.Centre, lump, ut, gap);
+                _courier.ReplayRecordedTo(NodeFor(key.Topic), key.Topic, key.Centre, lump, ut, gap, TakerOf(key.Topic), journeys[key]);
             }
             if (released > 0)
             {
@@ -297,7 +307,7 @@ namespace Sitrep.Host
         /// one bigger than the allowance still goes. Each run is oldest first.
         /// </summary>
         private Dictionary<TKey, List<ArchiveSample>> TakeOldestFirst<TKey>(
-            IList<KeyValuePair<TKey, Recording>> runs, Action<RecordedSample> onTaken)
+            IList<KeyValuePair<TKey, Recording>> runs, Action<TKey, RecordedSample> onTaken)
             where TKey : notnull
         {
             var lumps = new Dictionary<TKey, List<ArchiveSample>>();
@@ -342,7 +352,7 @@ namespace Sitrep.Host
                     _recordedBytes -= sample.Bytes;
                     _releaseBytesCredit -= sample.ReleaseCost;
                     _releaseSamplesCredit -= 1;
-                    onTaken(sample);
+                    onTaken(runs[next].Key, sample);
                     lump.Add(new ArchiveSample(ValueOf(sample, unpacked), sample.Ut, epoch, null, sample.SampleId));
                 }
                 while (run.Count > 0 && run.HeadUt <= runnerUpUt && _releaseBytesCredit > 0 && _releaseSamplesCredit > 0);

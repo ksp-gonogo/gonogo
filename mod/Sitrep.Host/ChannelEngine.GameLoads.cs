@@ -152,6 +152,7 @@ namespace Sitrep.Host
         private void SettleFirstFrames()
         {
             ReleaseHeldUntilWorldStands();
+            PutBackWhatIsOwedAgain();
             _courier.ReissueRetainedAfterReset(
                 topic => DeclarationOf(topic)?.Kind != SampleKind.Event,
                 topic => _channelSources.ContainsKey(topic));

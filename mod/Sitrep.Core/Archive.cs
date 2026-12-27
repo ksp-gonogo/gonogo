@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Sitrep.Core.StoreAndForward;
 
 namespace Sitrep.Core
 {
@@ -63,6 +65,37 @@ namespace Sitrep.Core
             Stamp = stamp;
             SampleId = sampleId;
         }
+    }
+
+    /// <summary>
+    /// A sample taken before a reset whose arrival at <see cref="Vantage"/> came after
+    /// it, so on the timeline now current it has not arrived there: see
+    /// <see cref="Archive.ResetTimeline"/>. <see cref="Vantage"/> is null for one sent
+    /// to everybody at once, which had been sent to nobody by the reset.
+    /// </summary>
+    public readonly struct UndoneArrival
+    {
+        public UndoneArrival(string node, string topic, string? vantage, ArchiveSample sample, IReadOnlyList<SpanHop>? journey)
+        {
+            Journey = journey;
+            Node = node;
+            Topic = topic;
+            Vantage = vantage;
+            Sample = sample;
+        }
+
+        /// <summary>The node whose archive held it; empty from <see cref="Archive.ResetTimeline"/>, which does not know its own.</summary>
+        public string Node { get; }
+
+        public string Topic { get; }
+
+        public string? Vantage { get; }
+
+        /// <summary>The hops that brought it to <see cref="Vantage"/>, which say where it was at the reset; null for one sent to everybody.</summary>
+        public IReadOnlyList<SpanHop>? Journey { get; }
+
+        /// <summary>The sample, with the id it was archived under and its stamp as it was before the reset.</summary>
+        public ArchiveSample Sample { get; }
     }
 
     /// <summary>
@@ -397,7 +430,7 @@ namespace Sitrep.Core
                 for (var row = 0; row < stamp.RowCount; row++)
                 {
                     var (vantage, seconds) = stamp.RowAt(row);
-                    held.Stamp = held.Stamp.AlsoDeliveredTo(vantage, seconds);
+                    held.Stamp = held.Stamp.AlsoDeliveredTo(vantage, seconds, stamp.JourneyAt(row));
                 }
                 return true;
             }
@@ -1212,13 +1245,20 @@ namespace Sitrep.Core
         /// one channel's slice of it, and <see cref="Courier.ResetTimeline"/>
         /// already resets its own unrelated state (pending commands, the
         /// clock) unconditionally for the same reason.
+        ///
+        /// A sample at or before <paramref name="ut"/> that waited before it was sent,
+        /// and was sent or carried to one vantage after it, is taken back from every
+        /// vantage it had not reached by then and handed to the caller, which owes it
+        /// again. One sent to everybody by <paramref name="ut"/> stays and is on its way.
         /// </summary>
-        public void ResetTimeline(double ut)
+        public IReadOnlyList<UndoneArrival> ResetTimeline(double ut)
         {
             _resetTo = ut;
+            var undone = new List<UndoneArrival>();
             foreach (var entry in _samplesByTopic)
             {
                 entry.Value.RemoveAll(s => s.ValidAt > ut);
+                TakeBackArrivalsAfter(ut, entry.Key, entry.Value, undone);
                 foreach (var sample in entry.Value)
                 {
                     var notes = sample.DroppedAfter;
@@ -1233,6 +1273,82 @@ namespace Sitrep.Core
             _cursors.Clear();
             _readSincePrune.Clear();
             _settledThrough.Clear();
+            return undone;
+        }
+
+        // An arrival is kept as seconds after ValidAt, so adding the two back can miss the instant by a rounding.
+        private const double ArrivalToleranceSeconds = 1e-6;
+
+        private static void TakeBackArrivalsAfter(double ut, string topic, List<Sample> list, List<UndoneArrival> undone)
+        {
+            var kept = 0;
+            for (var i = 0; i < list.Count; i++)
+            {
+                var sample = list[i];
+                if (StaysAfterReset(ut, topic, sample, undone))
+                {
+                    list[kept++] = sample;
+                    continue;
+                }
+                if (sample.DroppedAfter != null && kept > 0)
+                {
+                    var before = list[kept - 1];
+                    before.DroppedAfter = before.DroppedAfter == null
+                        ? sample.DroppedAfter
+                        : before.DroppedAfter.Concat(sample.DroppedAfter).ToList();
+                }
+            }
+            list.RemoveRange(kept, list.Count - kept);
+        }
+
+        private static bool StaysAfterReset(double ut, string topic, Sample sample, List<UndoneArrival> undone)
+        {
+            var stamp = sample.Stamp;
+            var within = ut - sample.ValidAt + ArrivalToleranceSeconds;
+            if (stamp == null || !(stamp.IsDeliveryIndexed || stamp.IncludesWait))
+            {
+                return true;
+            }
+            var was = new ArchiveSample(sample.Value, sample.ValidAt, sample.Epoch, stamp, sample.Id);
+            if (!stamp.IsDeliveryIndexed)
+            {
+                if (stamp.SentSeconds <= within)
+                {
+                    return true;
+                }
+                undone.Add(new UndoneArrival("", topic, null, was, null));
+                return false;
+            }
+            sample.Stamp = stamp.Without(i =>
+            {
+                var (vantage, seconds) = stamp.RowAt(i);
+                var journey = stamp.JourneyAt(i);
+                // One whose journey nobody stated is taken to have been on its way.
+                if (seconds <= within || journey == null)
+                {
+                    return false;
+                }
+                undone.Add(new UndoneArrival("", topic, vantage, was, journey));
+                return true;
+            });
+            return sample.Stamp != null;
+        }
+
+        /// <summary>Whether the sample of <paramref name="topic"/> under <paramref name="id"/>, made at <paramref name="validAtUt"/>, is one <paramref name="vantage"/> has been handed.</summary>
+        public bool HasReached(string topic, long id, double validAtUt, string vantage)
+        {
+            if (!_samplesByTopic.TryGetValue(topic, out var list))
+            {
+                return false;
+            }
+            for (var i = IndexAtOrBefore(list, validAtUt); i >= 0 && list[i].ValidAt == validAtUt; i--)
+            {
+                if (list[i].Id == id && list[i].Stamp is { IsDeliveryIndexed: true } stamp && !double.IsPositiveInfinity(stamp.For(vantage)))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>

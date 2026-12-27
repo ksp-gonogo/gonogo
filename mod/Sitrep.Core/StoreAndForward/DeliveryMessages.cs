@@ -310,9 +310,36 @@ namespace Sitrep.Core.StoreAndForward
         /// <summary>Whether samples older than the first were dropped to stay in the hold store's budget, so the first sample delivered must state the hole before it.</summary>
         public bool StartsAfterAHole { get; set; }
 
+        /// <summary>
+        /// The hops that brought it to where it is, first to last; empty aboard the craft
+        /// that took the samples. A new list each time it lands, so one handed out never
+        /// changes. Not saved with the game.
+        /// </summary>
+        public IReadOnlyList<SpanHop> Journey { get; set; } = Array.Empty<SpanHop>();
+
         public override string Destination => Centre;
 
         public override double ExpiresUt => double.PositiveInfinity;
+    }
+
+    /// <summary>One hop a span made: the light left one node and landed at the next.</summary>
+    public readonly struct SpanHop
+    {
+        public SpanHop(string from, string to, double leftUt, double arriveUt)
+        {
+            From = from;
+            To = to;
+            LeftUt = leftUt;
+            ArriveUt = arriveUt;
+        }
+
+        public string From { get; }
+
+        public string To { get; }
+
+        public double LeftUt { get; }
+
+        public double ArriveUt { get; }
     }
 
     /// <summary>A sample a span lost to the hold store's budget, so its holder can state the hole.</summary>
