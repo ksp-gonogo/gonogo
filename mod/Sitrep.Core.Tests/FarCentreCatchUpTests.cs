@@ -47,7 +47,7 @@ namespace Sitrep.Core.Tests
         [InlineData(1, 600)]
         [InlineData(1, 7200)]
         [InlineData(500, 600)]
-        public void WithANearerScreenWatchingItIsShownNothingUntilACurrentReadingArrives(double near, double far)
+        public void WithANearerScreenWatchingItIsShownNothingButTheNewestToHaveArrived(double near, double far)
         {
             _network.SetDelay(Near, Craft, near);
             _network.SetDelay(Far, Craft, far);
@@ -56,7 +56,6 @@ namespace Sitrep.Core.Tests
             Fly(0, opened);
 
             var shown = Watch(Far);
-            Assert.Empty(shown);
 
             Fly(opened + Step, opened + far + 2 * Step);
             Assert.NotEmpty(shown);
