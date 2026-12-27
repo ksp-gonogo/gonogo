@@ -1104,6 +1104,31 @@ namespace Sitrep.Host
             return new DelayStamp(SubjectConnected(NodeId) ? measured.BaseSeconds : double.PositiveInfinity, rows);
         }
 
+        /// <summary>
+        /// <paramref name="left"/>, the leaving of a wreck, timed so that a centre
+        /// the craft's end reaches hears it when that end arrives: at once where it
+        /// has arrived already, and never later than it was due where it has not.
+        /// A centre the end never reaches hears of the leaving at its own delay.
+        /// Courier thread only.
+        /// </summary>
+        private DepartedCraft NoLaterThanItsEndIsHeard(DepartedCraft left, DepartedCraft ended)
+        {
+            double Seconds(double leaving, double ending)
+            {
+                var endDue = _courier.ArrivalUt(ended.WithdrawnUt, ending);
+                return double.IsInfinity(endDue) ? leaving : Math.Max(0.0, Math.Min(leaving, endDue - left.WithdrawnUt));
+            }
+            var rows = new Dictionary<string, double>();
+            var vantages = new HashSet<string>(_activeCentreIds, StringComparer.Ordinal) { MetaVantage };
+            vantages.UnionWith(left.Stamp.ByVantage()?.Keys ?? Enumerable.Empty<string>());
+            vantages.UnionWith(ended.Stamp.ByVantage()?.Keys ?? Enumerable.Empty<string>());
+            foreach (var vantage in vantages)
+            {
+                rows[vantage] = Seconds(left.Stamp.For(vantage), ended.Stamp.For(vantage));
+            }
+            return new DepartedCraft(left.VesselId, left.WithdrawnUt, new DelayStamp(Seconds(left.Stamp.BaseSeconds, ended.Stamp.BaseSeconds), rows));
+        }
+
         // Per-subject last-connected delay, keyed by NodeForTopic: what
         // RefreshLedgerDelays holds a dark subject's node default at.
         private readonly Dictionary<string, double> _subjectLastConnectedDelay =
@@ -11491,12 +11516,28 @@ namespace Sitrep.Host
         /// </summary>
         private void WithdrawTheCraftSwitchedAwayFrom(double ut, bool leftFlight = false)
         {
+            if (leftFlight && _departedCraft is { } destroyed && _destroyedUnderThePlayer == destroyed.VesselId)
+            {
+                EndTheLanesOf(destroyed, ut);
+            }
             foreach (var entry in _channelDeclarations.ToList())
             {
                 var topic = entry.Key;
-                if (!leftFlight && ActiveLinkReports.Contains(topic))
+                if (ActiveLinkReports.Contains(topic))
                 {
-                    // Not withdrawn, since a link report stands through a blackout, but said again: these payloads need not name their craft, so an equal one is still news of the new craft.
+                    /*
+                     * A switch leaves a link report standing, since it stands
+                     * through a blackout, and has it said again: these payloads
+                     * need not name their craft, so an equal one is still news of
+                     * the new craft. With no craft left the report goes when the
+                     * craft does, at each centre that hears of its end, where its
+                     * last "connected" would otherwise stand for a craft that
+                     * centre knows is gone.
+                     */
+                    if (leftFlight && _departedCraft is { } gone && _courier.HasAnyArchiveTail(NodeId, topic))
+                    {
+                        RecordThrough(topic, null, InstantBefore(ut), gone.Stamp);
+                    }
                     _emitter.Rebaseline(topic);
                     continue;
                 }
@@ -11545,6 +11586,28 @@ namespace Sitrep.Host
                 // ever recorded (a dark craft's samples are held, then discarded), so an equal
                 // first sample from the new craft would be suppressed.
                 _emitter.Rebaseline(topic);
+            }
+        }
+
+        /// <summary>
+        /// A destroyed craft's own lanes say it is gone, at each centre when that
+        /// centre hears of its end and never at one its end does not reach, so a
+        /// screen shown the craft's lane after that reads no craft. A craft that
+        /// was only left, for the Space Center or for another craft, still flies
+        /// and keeps its lanes. Courier thread only.
+        /// </summary>
+        private void EndTheLanesOf(DepartedCraft destroyed, double ut)
+        {
+            foreach (var topic in _followsActiveCraft)
+            {
+                var lane = LaneTopic(destroyed.VesselId, topic);
+                if (DeliveryFor(topic) != Delivery.LossyLatest || !_lanesWritten.Contains(lane))
+                {
+                    continue;
+                }
+                RecordThrough(lane, null, InstantBefore(ut), destroyed.Stamp);
+                _lanesStanding.Remove(lane);
+                _emitter.Rebaseline(lane);
             }
         }
 
@@ -12436,9 +12499,12 @@ namespace Sitrep.Host
                     _destroyedUnderThePlayer = destroyedId;
                     measured = WhereItsEndIsHeard(measured ?? new DelayStamp(0.0));
                 }
-                _departedCraft = measured != null && !_recoveryWithdrawalPending
+                var departed = measured != null && !_recoveryWithdrawalPending
                     ? new DepartedCraft(_lastActiveVesselId, InstantBefore(tick.Ut), measured)
                     : null;
+                _departedCraft = departed != null && leftItsWreck && _departedCraft is { } ended && ended.VesselId == departed.VesselId
+                    ? NoLaterThanItsEndIsHeard(departed, ended)
+                    : departed;
                 ModeBoard.SetActiveCraft(null);
             }
             if (leftItsWreck || activeVesselId != null)

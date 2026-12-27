@@ -91,6 +91,48 @@ namespace Sitrep.Host.IntegrationTests
             Assert.InRange(world.Engine.UnpackedForTests, held, held + burst);
         }
 
+        /// <summary>A craft's end outranks the readings of an earlier blackout that are still being handed over when it is heard.</summary>
+        [Fact]
+        public async Task AScreenOpenedAfterACraftsEndIsHeardIsNotHandedItsOlderRecording()
+        {
+            const double delay = 60.0;
+            var game = new ScriptedContactGame { ActiveSeconds = delay, RelayConnected = false, FarLinkedToRelay = false };
+            await using var world = await ReckonedVantageWorld.StartAsync(
+                game, watchTelemetry: true, beforeStart: e => e.RegisterUplink(new PartsUplink { EndsWithCraft = true }));
+            var meters = delay / ScriptedContactGame.LightFactor * PairPlan.SpeedOfLight;
+            var home = new PairPlan(
+                ScriptedContactGame.Active, ScriptedContactGame.Home, 100_000.0,
+                new[] { new ContactWindow(0.0, DarkFrom), new ContactWindow(LongDarkUntil, null) },
+                0.0, 1000.0, Enumerable.Repeat(meters, 101).ToArray());
+            var plan = new ContactPlan(0.0, 100_000.0, 1000.0, new List<PairPlan> { home }, 0, 0);
+            world.Engine.SetCentrePlans(_ => plan, () => 1);
+            var (watching, _) = await world.SitDownAtAsync(ScriptedContactGame.Home, Parts);
+            await using var first = watching;
+            for (var ut = 1.0; ut < LongDarkUntil; ut++)
+            {
+                game.ActiveConnected = ut < DarkFrom;
+                world.Tick(ut);
+            }
+            game.ActiveConnected = true;
+            game.ActiveLinkedToHomeSeconds = delay;
+            var ended = LongDarkUntil + 20.0;
+            for (var ut = LongDarkUntil; ut <= ended; ut++)
+            {
+                world.Tick(ut);
+            }
+            game.ActiveDestroyed = true;
+            for (var ut = ended + 1.0; ut <= ended + delay + 10.0; ut++)
+            {
+                world.Tick(ut);
+            }
+
+            var (late, view) = await world.SitDownAtAsync(ScriptedContactGame.Home, Parts);
+            await using var second = late;
+            await ReckonedVantageWorld.SettleAsync(late, view);
+
+            Assert.Equal("null", view.Latest(Parts));
+        }
+
         public enum Ending
         {
             CentreGone,
@@ -197,6 +239,9 @@ namespace Sitrep.Host.IntegrationTests
 
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
+            /// <summary>Whether the part list reads nothing once the snapshot holds no craft.</summary>
+            public bool EndsWithCraft { get; set; }
+
             public UplinkManifest Manifest { get; } = new UplinkManifest
             {
                 Id = "held-parts",
@@ -213,7 +258,7 @@ namespace Sitrep.Host.IntegrationTests
 
             public void Register(IUplinkHost host) => host.AddChannelSource(Parts, snapshot =>
             {
-                if (snapshot == null)
+                if (snapshot == null || (EndsWithCraft && !snapshot.Values.ContainsKey("vessel")))
                 {
                     return null;
                 }

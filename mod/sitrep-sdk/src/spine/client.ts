@@ -1,4 +1,9 @@
-import type { LimitBreach, Meta, StreamData } from "../__generated__/contract";
+import {
+  type LimitBreach,
+  type Meta,
+  Staleness,
+  type StreamData,
+} from "../__generated__/contract";
 import { CommandErrorCode, FaultCode } from "../__generated__/error-codes";
 import { COMMAND_LOST, COMMAND_REFUSED } from "../api/command-rejection";
 import type { Transport } from "../api/transport";
@@ -555,12 +560,21 @@ export class TelemetryClient {
    * view clock back and freeze every delayed readout. A new epoch, a new
    * vantage or another craft starts the topic afresh, since each legitimately
    * moves which instant is the newest this screen may know: a craft switched to
-   * is heard under its own signal delay. Emptied when the game restarts,
-   * because the new run's epochs count from zero and would all read as older.
+   * is heard under its own signal delay. A withdrawal is the exception: a
+   * recorded reading made before it is history whichever craft it names, since
+   * the recording of a blackout can still be arriving after its craft is lost.
+   * Emptied when the game restarts, because the new run's epochs count from
+   * zero and would all read as older.
    */
   private readonly newestRaw = new Map<
     string,
-    { epoch: number; vantage: string; validAt: number; craft?: string }
+    {
+      epoch: number;
+      vantage: string;
+      validAt: number;
+      craft?: string;
+      withdrawn: boolean;
+    }
   >();
   private readonly storeListeners = new Set<StoreListener>();
   /** Clients whose commands this one reads as its own screen's, as {@link carryCommandsFrom} lends them. */
@@ -2173,11 +2187,20 @@ export class TelemetryClient {
     if (prior !== undefined && prior.epoch > epoch) return false;
     const continues = prior?.epoch === epoch && prior.vantage === vantage;
     /* A withdrawn reading names no craft, and is of the one before it. */
-    const craft =
-      craftOfPoint({ payload, meta }) ?? (continues ? prior.craft : undefined);
+    const named = craftOfPoint({ payload, meta });
+    const craft = named ?? (continues ? prior.craft : undefined);
+    /* A recording that names another craft than the one withdrawn is the next craft's, not the withdrawn one's history. */
+    const ofAnotherCraft =
+      named !== undefined &&
+      prior?.craft !== undefined &&
+      named !== prior.craft;
+    const recordedBeforeAWithdrawal =
+      prior?.withdrawn === true &&
+      meta.staleness === Staleness.Recorded &&
+      !ofAnotherCraft;
     if (
       continues &&
-      (prior.craft === craft || replayed) &&
+      (prior.craft === craft || replayed || recordedBeforeAWithdrawal) &&
       meta.validAt < prior.validAt
     ) {
       return false;
@@ -2187,6 +2210,7 @@ export class TelemetryClient {
       vantage,
       validAt: meta.validAt,
       craft,
+      withdrawn: payload === null,
     });
     return true;
   }

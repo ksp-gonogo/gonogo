@@ -16,6 +16,7 @@ import {
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render } from "@ksp-gonogo/test-utils";
+import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignalDelayReadout } from "../components/SignalDelayReadout";
 import {
@@ -194,5 +195,70 @@ describe("a craft whose delay says there is no path home", () => {
       header = text("header");
     });
     expect(header).not.toContain("4min");
+  });
+});
+
+describe("a craft destroyed in contact, once the ground has heard", () => {
+  const destroyedAt = 600;
+  /* What the stream says of a craft that is gone: nothing where each of its topics stood. */
+  const gone = (
+    send: (topic: string, payload: unknown, validAt: number) => void,
+    ut: number,
+  ) => {
+    send("ksp.activeVessel", null, ut);
+    for (const topic of [
+      "vessel.identity",
+      "vessel.crew",
+      "vessel.comms",
+      "comms.link",
+      "comms.connectivity",
+    ]) {
+      send(topic, null, ut);
+    }
+  };
+
+  it.each([
+    ["on a screen open all along", 0],
+    ["on a screen opened after", destroyedAt],
+  ])("claims no signal, no delay and no wait for one %s", async (_, openedAt) => {
+    const { send, shared, run, text } = screen();
+    const report = (ut: number) => {
+      if (ut < openedAt) return;
+      send(
+        "commandCentre.roster",
+        [{ id: "ksc", displayName: "KSC", active: true, isHome: true }],
+        ut,
+      );
+      if (ut >= destroyedAt) {
+        gone(send, ut);
+        return;
+      }
+      shared(ut);
+      send("comms.delay", { oneWaySeconds: DELAY, meta }, ut);
+      send("commandCentre.activeVesselDelay", { centres: [], meta }, ut);
+      send("comms.link", { connected: true, meta }, ut);
+      send("comms.connectivity", { connected: true, meta }, ut);
+      send(
+        "vessel.identity",
+        { vesselId: "abc", name: "Probe", vesselType: 8 },
+        ut,
+      );
+      send("vessel.crew", { count: 1, capacity: 1, crew: [], meta }, ut);
+      send("vessel.comms", { connected: true, signalStrength: 0.5 }, ut);
+    };
+    const heard = destroyedAt + DELAY;
+    const marks = [10, 60, 600].map((s) => heard + s);
+
+    let read = 0;
+    await run(report, marks, () => {
+      read += 1;
+      expect(text("header")).toBe(
+        `Signal delay unknown, no link report yet${NULL_DISPLAY}`,
+      );
+      expect(text("strip")).toBe("");
+      expect(text("comm-signal")).not.toMatch(/Awaiting|Signal connected/);
+      expect(text("crew-status")).not.toContain("Awaiting");
+    });
+    expect(read).toBe(marks.length);
   });
 });

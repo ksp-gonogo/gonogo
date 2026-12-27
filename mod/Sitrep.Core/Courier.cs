@@ -1270,32 +1270,13 @@ namespace Sitrep.Core
                  * after a reroute onto a LONGER one it resolves behind samples
                  * the vantage already holds.
                  *
-                 * The newest ARRIVAL wins, not the newest ValidAt. A shortened
-                 * route lets a later sample overtake the tail still crossing the
-                 * old path, and what a receiver holds is the last thing that
-                 * actually came down the wire, which is the same rule the
-                 * scheduled lane already delivers on.
-                 *
-                 * A sample a break caught never came down the wire at all, so it
-                 * is not a candidate for "the last thing that did"
-                 * (INetwork.DropPath). The scheduled lane gets the same refusal
-                 * inside Deliver; here there is no later delivery to catch it.
+                 * Among those the one made last is what the vantage holds, see
+                 * LastMadeOfWhatHasArrived. The two checks below ask the same
+                 * question of what the archive no longer keeps: when anything
+                 * made after that sample has also reached this vantage, the
+                 * sample is not its latest and nothing is handed over.
                  */
-                ArchiveSample? arrived = null;
-                var arrivedAt = double.NegativeInfinity;
-                foreach (var sample in archived)
-                {
-                    if (LostInFlight(node, topic, sample.ValidAt, vantage))
-                    {
-                        continue;
-                    }
-                    var at = ArrivalOf(sample.ValidAt, sample.ValidAt + DelayOf(sample, vantage, liveDelay));
-                    if (at <= now && at >= arrivedAt)
-                    {
-                        arrived = sample;
-                        arrivedAt = at;
-                    }
-                }
+                var arrived = LastMadeOfWhatHasArrived(node, topic, archived, vantage, liveDelay, now);
 
                 /*
                  * After a reset into a stretch this vantage's history no longer
@@ -2161,6 +2142,49 @@ namespace Sitrep.Core
         }
 
         /// <summary>
+        /// The sample of <paramref name="topic"/> made last among those that have
+        /// reached <paramref name="vantage"/> by <paramref name="now"/>, each by
+        /// its own record-time delay, or null when none has. Of two made at one
+        /// instant the later arrival is taken.
+        /// </summary>
+        private ArchiveSample? LastMadeOfWhatHasArrived(
+            string node, string topic, IReadOnlyList<ArchiveSample> archived, string vantage, double liveDelay, double now)
+        {
+            /*
+             * Arrival order is not the order the samples were made in. A
+             * shortened route lets a later sample overtake the tail still
+             * crossing the old path, and the tail is older when it lands. The
+             * recording of a blackout is handed over at its own pace and can
+             * still be arriving after a withdrawal made later has landed. In
+             * both the late arrival says nothing of what the topic holds now.
+             *
+             * A sample a break caught never came down the wire at all, so it
+             * is no candidate (INetwork.DropPath). The scheduled lane gets the
+             * same refusal inside Deliver.
+             */
+            ArchiveSample? last = null;
+            var lastAt = double.NegativeInfinity;
+            foreach (var sample in archived)
+            {
+                if (LostInFlight(node, topic, sample.ValidAt, vantage))
+                {
+                    continue;
+                }
+                var at = ArrivalOf(sample.ValidAt, sample.ValidAt + DelayOf(sample, vantage, liveDelay));
+                if (at > now)
+                {
+                    continue;
+                }
+                if (last == null || sample.ValidAt > last.Value.ValidAt || (sample.ValidAt == last.Value.ValidAt && at >= lastAt))
+                {
+                    last = sample;
+                    lastAt = at;
+                }
+            }
+            return last;
+        }
+
+        /// <summary>
         /// Sends every subscriber the newest sample it already holds for each topic,
         /// stamped with the current epoch. Called after <see cref="ResetTimeline"/>,
         /// once the world the reset describes can be read: a client marks every topic
@@ -2202,22 +2226,8 @@ namespace Sitrep.Core
                         }
                         else
                         {
-                            var liveDelay = _network.DelayTo(subscriber.Vantage, node);
-                            var arrivedAt = double.NegativeInfinity;
-                            foreach (var sample in archived)
-                            {
-                                if (LostInFlight(node, topic, sample.ValidAt, subscriber.Vantage))
-                                {
-                                    continue;
-                                }
-                                var at = ArrivalOf(sample.ValidAt, sample.ValidAt + DelayOf(sample, subscriber.Vantage, liveDelay));
-                                if (at <= now && at >= arrivedAt)
-                                {
-                                    held = sample;
-                                    arrivedAt = at;
-                                    toldSinceReset = sample.Epoch >= _epoch;
-                                }
-                            }
+                            held = LastMadeOfWhatHasArrived(node, topic, archived, subscriber.Vantage, _network.DelayTo(subscriber.Vantage, node), now);
+                            toldSinceReset = held != null && held.Value.Epoch >= _epoch;
                         }
                         // A reading of the new timeline has already reached this vantage, which is newer than anything a reset kept.
                         if (toldSinceReset)

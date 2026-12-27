@@ -157,8 +157,9 @@ namespace Sitrep.Host
         }
 
         /*
-         * A link report is never withdrawn, so the last one made aboard is still the newest
-         * home holds when a follower goes there, and would read as a craft in contact. A
+         * A link report is withdrawn only at its craft's end, so the last one made aboard is
+         * still the newest home holds when a follower goes there, and would read as a craft
+         * in contact. A
          * clock set back to before the seat went is on another flight, whose reports stand.
          */
         private bool IsLinkReportFromAboard(string topic, StreamData<object?> reading) =>
