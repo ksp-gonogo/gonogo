@@ -1089,17 +1089,24 @@ namespace Sitrep.Host
         /// <summary>
         /// <paramref name="measured"/> for the centres a craft has a radio route
         /// to, and never for the rest: a craft that is destroyed is heard to have
-        /// ended only where it could be heard. Read before the tick's own routes
-        /// are worked out, so these are the routes it had when it ended. Courier
-        /// thread only.
+        /// ended only where it could be heard. Its own crew hear of it at once,
+        /// in contact or not, whether they read from its seat or, once the seat is
+        /// gone, from <see cref="MetaVantage"/>, where no screen on the ground reads
+        /// a craft. Read before the tick's own routes are worked out, so these are
+        /// the routes it had when it ended. Courier thread only.
         /// </summary>
         private DelayStamp WhereItsEndIsHeard(DelayStamp measured)
         {
             double Seconds(string vantage) => CanHear(vantage, NodeId) ? measured.For(vantage) : double.PositiveInfinity;
-            var rows = new Dictionary<string, double> { [MetaVantage] = Seconds(MetaVantage) };
+            var rows = new Dictionary<string, double> { [MetaVantage] = 0.0 };
             foreach (var centre in _activeCentreIds)
             {
                 rows[centre] = Seconds(centre);
+            }
+            if (_lastActiveVesselId != null)
+            {
+                // Its own seat is no longer listed as a centre by now, and its crew have no delay to it.
+                rows[VesselCentrePrefix + _lastActiveVesselId] = 0.0;
             }
             return new DelayStamp(SubjectConnected(NodeId) ? measured.BaseSeconds : double.PositiveInfinity, rows);
         }
