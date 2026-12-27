@@ -50,6 +50,8 @@ export interface DelaySubscribable {
   readonly selectedVantage?: string;
   /** The centre the latest ordinary frame was delayed from. */
   readonly observedVantage?: string;
+  /** Whether this session stays at the active craft, whichever that is. */
+  readonly followsActiveCraft?: boolean;
   /** Taps every raw frame, which is where the timeline epoch of each is read. */
   onRawMessage?(listener: (message: ServerMessage) => void): () => void;
 }
@@ -553,7 +555,8 @@ export class DelayAuthority {
    * when handed off as a bare function reference.
    *
    * Zero while the session is at its own craft's vantage, per
-   * `setOwnCraftVantage`. Otherwise the selected centre's own row, or the
+   * `setOwnCraftVantage`, and for as long as it follows the active craft, with
+   * or without one. Otherwise the selected centre's own row, or the
    * observed one's before this session has chosen. A centre whose row has gone
    * has lost its own route, which is not home's, so it holds the delay it was
    * last listed at, as `comms.delay` holds home's through a blackout; playing
@@ -569,6 +572,12 @@ export class DelayAuthority {
    */
   delaySeconds = (): number => {
     if (this.ownCraftVantage) return 0;
+    /*
+     * With no active craft the mod reads a following session from home. Taking
+     * home's delay then would stop the view just before the word that the craft
+     * is gone, and leave the craft flying on screen for that whole delay.
+     */
+    if (this.vantageSource?.followsActiveCraft) return 0;
     const vantage =
       this.vantageSource?.selectedVantage ??
       this.vantageSource?.observedVantage;

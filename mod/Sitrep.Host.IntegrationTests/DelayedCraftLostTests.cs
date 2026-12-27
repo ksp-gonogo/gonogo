@@ -458,6 +458,59 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>
+        /// The reports of the active craft's link cross a blackout that holds everything else,
+        /// so home is sent them until the loss is due. A screen that was aboard is sent none of
+        /// them after the loss, or it would read the lost craft's link as up at home's distance.
+        /// </summary>
+        [Fact]
+        public async Task AScreenThatWasAboardIsNotSentHomesOlderReportsOfTheLostCraftsLink()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var seat = new ActiveCraftSeat();
+            engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far));
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
+            engine.RegisterUplink(new Up());
+            engine.RegisterUplink(new LinkReports());
+            engine.Start();
+            try
+            {
+                Ticks(engine, seat, Start, Start, Flying);
+                await using var follower = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                await using var home = await Open(engine);
+                foreach (var screen in new[] { follower, home })
+                {
+                    foreach (var topic in LinkReports.Topics)
+                    {
+                        await screen.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
+                    }
+                }
+                await Drain(follower);
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
+                var aboard = await Drain(follower);
+                Assert.All(LinkReports.Topics, topic => Assert.Equal(LostAt - 1.0, Convert.ToDouble(Newest(aboard, topic)!.Payload), 3));
+                await Drain(home);
+
+                Ticks(engine, seat, LostAt, LostAt + Delay - 5.0, ut => Gone(ut, After.FlightWithNoPath));
+                var told = await Drain(follower);
+                Assert.All(CraftTopics, topic => Assert.Null(Newest(told, topic)!.Payload));
+                Assert.DoesNotContain(told, f => LinkReports.Topics.Contains(f.Topic) && f.Payload != null);
+                var atHome = await Drain(home);
+                Assert.All(LinkReports.Topics, topic => Assert.Equal(LostAt - 5.0, Convert.ToDouble(Newest(atHome, topic)!.Payload), 3));
+
+                Ticks(engine, seat, LostAt + Delay - 4.0, LostAt + Delay + 5.0, ut => Gone(ut, After.FlightWithNoPath));
+                Assert.DoesNotContain(await Drain(follower), f => (LinkReports.Topics.Contains(f.Topic) || CraftTopics.Contains(f.Topic)) && f.Payload != null);
+                Ticks(engine, seat, LostAt + Delay + 6.0, LostAt + Delay + 8.0, ut => Flying(ut, OtherCraft));
+                var next = await Drain(follower);
+                Assert.All(LinkReports.Topics, topic => Assert.Equal(LostAt + Delay + 8.0, Convert.ToDouble(Newest(next, topic)!.Payload), 3));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>
         /// A command centre source that fails leaves the engine with the seats it last read, so
         /// a craft can be active in a tick that lists no seat for it. A follower is not shown
         /// the craft it was aboard then either, and reads the new one once its seat is listed.
@@ -800,6 +853,43 @@ namespace Sitrep.Host.IntegrationTests
                     host.SetActiveVesselDelays(active);
                     ((ICommandReachWriter)host).SetAuthorityDelays(fleet);
                 });
+        }
+
+        /// <summary>The active craft's link reports, each holding the instant it was made, and silent once the craft is destroyed.</summary>
+        private sealed class LinkReports : ISitrepUplink
+        {
+            public static readonly string[] Topics = { "comms.connectivity", "comms.control", "comms.link" };
+
+            public UplinkHealth Health() => UplinkHealth.Healthy;
+
+            public UplinkManifest Manifest { get; } = new UplinkManifest
+            {
+                Id = "delayed-loss-link-test",
+                Version = "1.0.0",
+                Channels = Topics.Select(topic => new ChannelDeclaration
+                {
+                    Kind = SampleKind.Discrete,
+                    Topic = topic,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.Delayed,
+                    FollowsActiveCraft = topic == "comms.link",
+                }).ToList(),
+            };
+
+            public void Register(IUplinkHost host)
+            {
+                var publishers = Topics.Select(host.Publisher).ToList();
+                host.AddSampledSource(
+                    snapshot => snapshot != null && snapshot.Values.ContainsKey("vessel") ? snapshot.Ut : null,
+                    captured =>
+                    {
+                        if (captured is double ut)
+                        {
+                            publishers.ForEach(publisher => publisher.Publish(ut, ut));
+                        }
+                    });
+            }
         }
 
         private sealed class Up : ISitrepUplink

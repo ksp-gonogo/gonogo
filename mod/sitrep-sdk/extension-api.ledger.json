@@ -41251,6 +41251,10 @@
         "note": "system.uplinks rows gain an optional stoppedWhileRunning, true for an Uplink that threw while the game was running"
       },
       {
+        "key": "sitrep-sdk ./testing ~TelemetryClient@mod/sitrep-sdk/src/spine/client#get followsActiveCraft",
+        "note": "Says whether the connection stays at the active craft, so the delay authority can run such a screen with no delay"
+      },
+      {
         "key": "sitrep-sdk ./testing ~TelemetryClient@mod/sitrep-sdk/src/spine/client#onConnectionChange",
         "note": "Tells a caller when the stream to the game drops or reconnects, so it can end a wait on an answer the game can no longer send"
       },
@@ -49725,6 +49729,10 @@
         "note": "DelayColumns: part of the relayed form of a flown live run, moved here from the app so a recording of a run can be read where no prediction runs"
       },
       {
+        "key": "sitrep-sdk ./spine DelaySubscribable#followsActiveCraft?",
+        "note": "New optional member on DelaySubscribable: whether the session stays at the active craft, which DelayAuthority reads to run it with no delay"
+      },
+      {
         "key": "sitrep-sdk ./spine DelaySubscribable#onRawMessage?",
         "note": "New optional member on DelaySubscribable: a tap on every raw frame, which DelayAuthority reads for the timeline epoch"
       },
@@ -55221,6 +55229,10 @@
       {
         "key": "sitrep-sdk ./spine ReplaySessionSnapshot#store",
         "note": "Old Replay's screen-local controller left the sdk: Replay is a mode the mod holds, and the player now lives in the private test helpers"
+      },
+      {
+        "key": "sitrep-sdk ./spine TelemetryClient#get followsActiveCraft",
+        "note": "Says whether the connection stays at the active craft, so the delay authority can run such a screen with no delay"
       },
       {
         "key": "sitrep-sdk ./spine TelemetryClient#onConnectionChange",

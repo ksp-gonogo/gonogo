@@ -1058,6 +1058,16 @@ export class TelemetryClient {
   }
 
   /**
+   * Whether the mod was asked to keep this connection at the active craft and
+   * no centre has been chosen since. True while there is no active craft too,
+   * when the frames name the home command centre. Useful for telling a screen
+   * aboard the craft from one at a command centre. Used by the delay authority.
+   */
+  get followsActiveCraft(): boolean {
+    return this.followingActiveCraft;
+  }
+
+  /**
    * Whether {@link setVantage} can do anything on this connection. False on a
    * station, whose frames are relayed from a host session it does not own, so a
    * surface there states {@link observedVantage} rather than offering a choice

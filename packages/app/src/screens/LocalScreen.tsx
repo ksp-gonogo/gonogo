@@ -232,7 +232,9 @@ function JoinedLocalScreen({
   code: string;
   settings: SettingsService;
 }) {
-  const [client] = useState(() => new PeerClientService({ seat }));
+  const [client] = useState(
+    () => new PeerClientService({ seat, fliesOwnRun: true }),
+  );
   const [status, setStatus] = useState<ConnStatus>("idle");
   const [hostNotFound, setHostNotFound] = useState(false);
 

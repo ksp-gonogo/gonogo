@@ -35,6 +35,9 @@ namespace Sitrep.Host
         /// <summary>The seat followers stood at when it last moved. Courier-thread-only.</summary>
         private string? _followersSeat;
 
+        /// <summary>The instant the followers' last seat went. Courier-thread-only.</summary>
+        private double _followersSeatWentUt = double.NaN;
+
         private bool _noActiveVesselThisTick;
 
         private bool FollowsWithoutASeat(ClientSession session) =>
@@ -42,10 +45,10 @@ namespace Sitrep.Host
             && session.FollowsActiveCraft
             && _activeCraftVantage == null;
 
-        /// <summary>Whether <paramref name="topic"/> describes whichever craft is active.</summary>
+        /// <summary>Whether <paramref name="topic"/> describes whichever craft is active, the reports of its link included.</summary>
         private bool IsOfTheCraftFollowed(string topic) =>
             _channelDeclarations.TryGetValue(topic, out var declaration)
-            && (FollowsActiveCraft(topic) || IsActiveCraftTopic(topic, declaration));
+            && (FollowsActiveCraft(topic) || ActiveLinkReports.Contains(topic) || IsActiveCraftTopic(topic, declaration));
 
         /// <summary>Courier thread, before the followers are bound again: holds them back when their seat went, and lets them go when there is a new one.</summary>
         private void NoteFollowersSeatMoved()
@@ -59,6 +62,7 @@ namespace Sitrep.Host
             }
             if (left != null && left.StartsWith(VesselCentrePrefix, StringComparison.Ordinal))
             {
+                _followersSeatWentUt = _clock.Now();
                 _craftFollowersLeft = new CraftLeft(left.Substring(VesselCentrePrefix.Length));
             }
         }
@@ -131,8 +135,16 @@ namespace Sitrep.Host
         /// </summary>
         private bool WithheldFromFollower(ClientSession session, string topic, string boundNode, StreamData<object?> reading)
         {
+            if (!FollowsWithoutASeat(session))
+            {
+                return false;
+            }
+            if (IsLinkReportFromAboard(topic, reading))
+            {
+                return true;
+            }
             var left = _craftFollowersLeft;
-            if (left == null || !FollowsWithoutASeat(session))
+            if (left == null)
             {
                 return false;
             }
@@ -143,6 +155,16 @@ namespace Sitrep.Host
             }
             return SameCraft(boundNode, FleetNodePrefix + left.VesselId);
         }
+
+        /*
+         * A link report is never withdrawn, so the last one made aboard is still the newest
+         * home holds when a follower goes there, and would read as a craft in contact. A
+         * clock set back to before the seat went is on another flight, whose reports stand.
+         */
+        private bool IsLinkReportFromAboard(string topic, StreamData<object?> reading) =>
+            ActiveLinkReports.Contains(topic)
+            && _clock.Now() >= _followersSeatWentUt
+            && reading.Meta.ValidAt <= _followersSeatWentUt;
 
         private static bool SameCraft(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
     }

@@ -188,6 +188,12 @@ export interface PeerClientOptions {
    * raises it for approval and serves it nothing.
    */
   lookupOnly?: boolean;
+  /**
+   * This page flies the live run from its own readings, so it reads none of
+   * the runs the host sends. The host flies its run from what its own command
+   * centre has heard, which is older than what a page aboard the craft reads.
+   */
+  fliesOwnRun?: boolean;
 }
 
 /** Whether what a packed run unpacked to is a run the host sent: its span, its samples and its measured spread, or `null` for none. */
@@ -334,6 +340,7 @@ export class PeerClientService {
   private readonly stationKey: string;
   private readonly seat: string | undefined;
   private readonly lookupOnly: boolean;
+  private readonly fliesOwnRun: boolean;
   /** The host screen's seat, from its `host-seat`; mission control until it says. */
   private hostSeat: HostSeat = "main";
   /** Override id supplied via constructor opts, used by tests. When set,
@@ -439,8 +446,10 @@ export class PeerClientService {
     peerId,
     seat,
     lookupOnly = false,
+    fliesOwnRun = false,
   }: PeerClientOptions = {}) {
     this.lookupOnly = lookupOnly;
+    this.fliesOwnRun = fliesOwnRun;
     this.attemptDeadlineMs = attemptDeadlineMs;
     this.fixedPeerIdOverride = peerId ?? null;
     this.seat = seat;
@@ -2580,11 +2589,16 @@ export class PeerClientService {
   /* The host's run as this station holds it, which the host's later changes are made to. */
   private heldRun: RelayedRun | null = null;
 
+  private readRun(run: RelayedRun | null): void {
+    if (this.fliesOwnRun) return;
+    setLiveRun(run ? runFromRelay(run) : undefined);
+  }
+
   /** The station reads the host's run as if it had flown it, or reads none once the host has none. */
   private takeRun(run: RelayedRun | null): void {
     this.arrivingRun = null;
     this.heldRun = run;
-    setLiveRun(run ? runFromRelay(run) : undefined);
+    this.readRun(run);
   }
 
   /* A run whose later pieces are still to come: the pieces held so far, how far they reach, and which piece is next. */
@@ -2605,9 +2619,7 @@ export class PeerClientService {
       return;
     }
     this.heldRun = arriving.run;
-    setLiveRun(
-      runFromRelay(partRun(arriving.run, arriving.until, RUN_STILL_ARRIVING)),
-    );
+    this.readRun(partRun(arriving.run, arriving.until, RUN_STILL_ARRIVING));
   }
 
   private takeRunHead(piece: RunHead): void {

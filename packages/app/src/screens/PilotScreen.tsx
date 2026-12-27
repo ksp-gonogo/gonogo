@@ -34,7 +34,9 @@ type ConnStatus = Parameters<
  * a reason to stop rendering the instruments.
  */
 export function PilotScreen({ code }: { code: string }) {
-  const [client] = useState(() => new PeerClientService({ seat: "pilot" }));
+  const [client] = useState(
+    () => new PeerClientService({ seat: "pilot", fliesOwnRun: true }),
+  );
   const [status, setStatus] = useState<ConnStatus>("idle");
   const [hostNotFound, setHostNotFound] = useState(false);
   const [brokerUnreachable, setBrokerUnreachable] = useState(false);
