@@ -703,5 +703,213 @@ namespace Sitrep.Core.Tests
             Assert.True(decision.ShouldEmit);
             Assert.Equal(EmissionReason.Change, decision.Reason);
         }
+
+        /// <summary>A career's shape: one figure that moves beside a large part that does not.</summary>
+        private static Dictionary<string, object?> Career(double funds, double deepest = 1) => new Dictionary<string, object?>
+        {
+            ["funds"] = funds,
+            ["contracts"] = new List<object?> { new Dictionary<string, object?> { ["parameters"] = new List<object?> { deepest } } },
+        };
+
+        private static ChannelEmitter Keeping(System.Func<bool> keeps, System.Func<string, bool>? repeatIsData = null) =>
+            new ChannelEmitter(_ => Policy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)), repeatIsData, RealTimeNeverBinding(), _ => keeps());
+
+        private static Dictionary<string, object?> Sent(ChannelEmitter emitter, object? value, double ut) =>
+            Assert.IsType<Dictionary<string, object?>>(emitter.Decide("career.status", value, ut).Value);
+
+        [Fact]
+        public void ARepeatOfAnEqualValueGoesOutAtItsOwnTimeAsTheObjectAlreadySent()
+        {
+            var emitter = Keeping(() => true);
+            var sent = Sent(emitter, Career(1), 0);
+
+            for (var ut = 30.0; ut <= 120; ut += 30)
+            {
+                var repeat = emitter.Decide("career.status", Career(1), ut);
+
+                Assert.True(repeat.ShouldEmit);
+                Assert.Equal(EmissionReason.Keyframe, repeat.Reason);
+                Assert.Equal(ut, repeat.Ut);
+                Assert.Same(sent, repeat.Value);
+            }
+        }
+
+        [Fact]
+        public void AChangeCarriesWhatDidNotMoveAsThePartAlreadySent()
+        {
+            var emitter = Keeping(() => true);
+            var first = Sent(emitter, Career(funds: 1), 0);
+            var offered = Career(funds: 2);
+            var own = offered["contracts"];
+
+            var second = Sent(emitter, offered, 5);
+
+            Assert.Equal(2.0, second["funds"]);
+            Assert.Same(first["contracts"], second["contracts"]);
+            Assert.Equal(1.0, first["funds"]);
+            Assert.Same(own, offered["contracts"]);
+        }
+
+        [Fact]
+        public void ADifferenceInTheDeepestValueIsCarriedAndLeavesTheReadingBeforeAlone()
+        {
+            var emitter = Keeping(() => true);
+            var first = Sent(emitter, Career(1, deepest: 1), 0);
+
+            var second = Sent(emitter, Career(1, deepest: 2), 30);
+
+            Assert.True(StructuralEquality.Equal(Career(1, deepest: 2), second));
+            Assert.True(StructuralEquality.Equal(Career(1, deepest: 1), first));
+        }
+
+        [Fact]
+        public void KeysAndEntriesThatComeAndGoAreCarriedAsOffered()
+        {
+            var emitter = Keeping(() => true);
+            var offers = new object?[]
+            {
+                new Dictionary<string, object?> { ["a"] = 1.0, ["list"] = new List<object?> { 1.0, 2.0 } },
+                new Dictionary<string, object?> { ["b"] = null, ["a"] = 1.0, ["list"] = new List<object?> { 1.0 } },
+                new Dictionary<string, object?> { ["a"] = 1.0, ["list"] = new List<object?> { 1.0, 2.0, 3.0 } },
+                new Dictionary<string, object?> { ["c"] = 1.0, ["list"] = new List<object?>() },
+                null,
+                new Dictionary<string, object?> { ["list"] = new[] { 1.0, 2.0 } },
+                4.0,
+            };
+
+            for (var i = 0; i < offers.Length; i++)
+            {
+                var decision = emitter.Decide("career.status", offers[i], i);
+
+                Assert.True(decision.ShouldEmit);
+                Assert.True(StructuralEquality.Equal(offers[i], decision.Value), "offer " + i);
+            }
+        }
+
+        /// <summary>
+        /// A producer that keeps its payload, edits it and offers it again must not
+        /// change what an earlier reading says.
+        /// </summary>
+        [Fact]
+        public void APayloadEditedAndOfferedAgainDoesNotChangeTheReadingBeforeIt()
+        {
+            var emitter = Keeping(() => true);
+            var parts = new[] { "tank" };
+            var names = new List<string> { "engine" };
+            var figures = new[] { 1.0 };
+            var held = Career(funds: 1, deepest: 1);
+            held["parts"] = parts;
+            held["names"] = names;
+            held["figures"] = figures;
+            var first = Sent(emitter, held, 0);
+
+            held["funds"] = 2.0;
+            ((List<object?>)((Dictionary<string, object?>)((List<object?>)held["contracts"]!)[0]!)["parameters"]!)[0] = 9.0;
+            parts[0] = "fin";
+            names[0] = "strut";
+            figures[0] = 7.0;
+            var second = Sent(emitter, held, 30);
+
+            var before = Career(funds: 1, deepest: 1);
+            before["parts"] = new[] { "tank" };
+            before["names"] = new List<string> { "engine" };
+            before["figures"] = new[] { 1.0 };
+            Assert.True(StructuralEquality.Equal(before, first));
+            Assert.True(StructuralEquality.Equal(held, second));
+        }
+
+        [Fact]
+        public void TheSamePayloadOfferedAgainIsNotAChange()
+        {
+            var emitter = Keeping(() => true);
+            var held = Career(1);
+            emitter.Decide("career.status", held, 0);
+
+            Assert.False(emitter.Decide("career.status", held, 5).ShouldEmit);
+        }
+
+        [Fact]
+        public void ARepeatOnAChannelWhereARepeatIsNewsIsNeverSwappedForTheOneBefore()
+        {
+            var emitter = Keeping(() => true, repeatIsData: _ => true);
+            emitter.Decide("terminal.frames", Career(1), 0);
+            var again = Career(1);
+
+            Assert.Same(again, emitter.Decide("terminal.frames", again, 30).Value);
+        }
+
+        [Fact]
+        public void TheFirstReadingKeptIsWholeAndNothingIsSharedWithTheOneBeforeIt()
+        {
+            var keeps = false;
+            var emitter = Keeping(() => keeps);
+            var before = Career(funds: 1);
+            Assert.Same(before, emitter.Decide("career.status", before, 0).Value);
+
+            keeps = true;
+            var first = Sent(emitter, Career(funds: 2), 5);
+
+            Assert.True(StructuralEquality.Equal(Career(funds: 2), first));
+            Assert.NotSame(before["contracts"], first["contracts"]);
+        }
+
+        [Fact]
+        public void TurningTheKeepingOnAndOffNeitherLosesNorRepeatsAReading()
+        {
+            var keeps = false;
+            var kept = Keeping(() => keeps);
+            var plain = new ChannelEmitter(Policy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)), RealTimeNeverBinding());
+
+            for (var i = 0; i < 400; i++)
+            {
+                keeps = i / 7 % 2 == 1;
+                var funds = i / 60 % 2 == 0 ? i / 3 : i;
+                var expected = plain.Decide("career.status", Career(funds), i);
+                var actual = kept.Decide("career.status", Career(funds), i);
+
+                Assert.Equal((expected.ShouldEmit, expected.Reason, expected.Ut), (actual.ShouldEmit, actual.Reason, actual.Ut));
+                Assert.True(StructuralEquality.Equal(expected.Value, actual.Value), "UT " + i);
+            }
+        }
+
+        private sealed class CountedLeaf
+        {
+            private readonly int[] _count;
+
+            public CountedLeaf(int[] count) => _count = count;
+
+            public override bool Equals(object? obj)
+            {
+                _count[0]++;
+                return obj is CountedLeaf;
+            }
+
+            public override int GetHashCode() => 0;
+        }
+
+        /// <summary>With nobody far away the emitter compares exactly what it always did, and sends the producer's own objects.</summary>
+        [Fact]
+        public void AChannelWhoseReadingsAreNotKeptIsComparedNoMoreThanBefore()
+        {
+            int Compared(ChannelEmitter emitter)
+            {
+                var count = new int[1];
+                for (var ut = 0.0; ut <= 600; ut += 5)
+                {
+                    var offered = new Dictionary<string, object?> { ["leaf"] = new CountedLeaf(count), ["funds"] = ut >= 300 ? ut : 0 };
+                    var decision = emitter.Decide("career.status", offered, ut);
+                    if (decision.ShouldEmit)
+                    {
+                        Assert.Same(offered, decision.Value);
+                    }
+                }
+                return count[0];
+            }
+
+            var plain = Compared(new ChannelEmitter(Policy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)), RealTimeNeverBinding()));
+
+            Assert.True(plain > 0);
+            Assert.Equal(plain, Compared(Keeping(() => false)));
+        }
     }
 }

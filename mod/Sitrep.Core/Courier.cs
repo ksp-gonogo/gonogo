@@ -1308,6 +1308,22 @@ namespace Sitrep.Core
                     arrived = null;
                 }
 
+                /*
+                 * With nobody reading here, a nearer vantage's prune drops what was
+                 * still crossing to this one. Once any of that would have arrived, the
+                 * newest sample left is out of date, so nothing is handed over until a
+                 * reading still kept arrives.
+                 */
+                if (arrived != null
+                    && ArchiveFor(node).HasLostWhatReached(
+                        topic, arrived.Value.ValidAt, vantage,
+                        (firstUt, lastUt, stamp) =>
+                            ArrivalOf(firstUt, firstUt + (stamp?.For(vantage) ?? liveDelay)) <= now
+                            && !(LostInFlight(node, topic, firstUt, vantage) && LostInFlight(node, topic, lastUt, vantage))))
+                {
+                    arrived = null;
+                }
+
                 if (arrived != null)
                 {
                     // Delivered through the stamped lane, whose scene is exactly

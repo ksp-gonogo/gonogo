@@ -67,6 +67,10 @@ namespace Sitrep.Core
             public double? LastEmittedUt;
             public object? LastEmittedValue;
 
+            // Whether LastEmittedValue is a copy of this emitter's own making, and the offered payload it was made from.
+            public bool OwnsLastEmitted;
+            public object? LastEmittedCopyOf;
+
             // True for a channel that has never emitted yet, and re-armed by
             // NotifySubscribed / Reset. Checked before every other gate in
             // Decide, so it always wins.
@@ -136,6 +140,7 @@ namespace Sitrep.Core
         private readonly Func<double> _nowRealSec;
         private readonly Func<string, EmissionPolicy> _policyFor;
         private readonly Func<string, bool>? _repeatIsDataFor;
+        private readonly Func<string, bool>? _readingsPileUpFor;
         private readonly Dictionary<string, ChannelState> _channels = new Dictionary<string, ChannelState>();
 
         /// <summary>Every channel uses the same policy.</summary>
@@ -164,11 +169,20 @@ namespace Sitrep.Core
         /// Defaults to a stopwatch; a test passes its own to step real time
         /// independently of UT.
         /// </param>
+        /// <param name="readingsPileUpFor">
+        /// Whether so many of this channel's readings are kept at once that they must
+        /// share what they have in common. While it answers true, what is sent is the
+        /// emitter's own copy, holding the parts of the reading before that did not
+        /// move, and the offered payload is neither kept nor edited. Asked only as a
+        /// reading goes out. Null, or false, sends the offered payload itself.
+        /// </param>
         public ChannelEmitter(
             Func<string, EmissionPolicy> policyFor,
             Func<string, bool>? repeatIsDataFor = null,
-            Func<double>? nowRealSec = null)
+            Func<double>? nowRealSec = null,
+            Func<string, bool>? readingsPileUpFor = null)
         {
+            _readingsPileUpFor = readingsPileUpFor;
             _policyFor = policyFor;
             _repeatIsDataFor = repeatIsDataFor;
             _nowRealSec = nowRealSec ?? StopwatchSeconds();
@@ -187,7 +201,7 @@ namespace Sitrep.Core
 
             if (state.ForceKeyframe)
             {
-                return EmitKeyframe(state, value, ut, _nowRealSec());
+                return EmitKeyframe(state, ToKeep(channelId, state, value), ut, _nowRealSec());
             }
 
             var policy = _policyFor(channelId);
@@ -204,7 +218,7 @@ namespace Sitrep.Core
                         || nowReal - state.LastKeyframeRealSec.Value >= KeyframeFloorRealSec));
             if (keyframeDue)
             {
-                return EmitKeyframe(state, value, ut, nowReal);
+                return EmitKeyframe(state, ToKeep(channelId, state, value), ut, nowReal);
             }
 
             if (state.LastSampledUt.HasValue && ut - state.LastSampledUt.Value < policy.MinSampleIntervalUt)
@@ -224,7 +238,7 @@ namespace Sitrep.Core
                 return EmissionDecision.Skip(ut);
             }
 
-            return EmitChange(state, value, ut);
+            return EmitChange(state, ToKeep(channelId, state, value), ut);
         }
 
         /// <summary>
@@ -321,6 +335,28 @@ namespace Sitrep.Core
             return state;
         }
 
+        /// <summary>
+        /// What goes out for <paramref name="value"/>: the payload itself, or, while
+        /// this channel's readings pile up, a copy sharing what did not move with the
+        /// reading before. The first such copy is whole, because the reading before it
+        /// still belongs to its producer.
+        /// </summary>
+        private object? ToKeep(string channelId, ChannelState state, object? value)
+        {
+            if (_readingsPileUpFor == null
+                || (_repeatIsDataFor != null && _repeatIsDataFor(channelId))
+                || !_readingsPileUpFor(channelId))
+            {
+                state.OwnsLastEmitted = false;
+                state.LastEmittedCopyOf = null;
+                return value;
+            }
+            var kept = StructuralSharing.Keep(state.OwnsLastEmitted ? state.LastEmittedValue : null, value);
+            state.OwnsLastEmitted = true;
+            state.LastEmittedCopyOf = value;
+            return kept;
+        }
+
         private static EmissionDecision EmitKeyframe(ChannelState state, object? value, double ut, double nowRealSec)
         {
             state.ForceKeyframe = false;
@@ -377,6 +413,11 @@ namespace Sitrep.Core
         private static bool HasChangedBeyondQuantum(ChannelState state, object? value, EmissionQuantum quantum, bool repeatIsData)
         {
             var lastEmitted = state.LastEmittedValue;
+            if (value != null && ReferenceEquals(value, state.LastEmittedCopyOf))
+            {
+                // The payload the last copy was made from: the same instance, as if it had gone out itself.
+                value = lastEmitted;
+            }
 
             if (TryToDouble(lastEmitted, out var lastNum) && TryToDouble(value, out var num))
             {

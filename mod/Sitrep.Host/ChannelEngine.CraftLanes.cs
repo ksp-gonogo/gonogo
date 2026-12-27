@@ -593,19 +593,33 @@ namespace Sitrep.Host
         }
 
         /// <summary>
-        /// Courier thread, as the archive is pruned: a lane is kept back to what the
-        /// farthest centre its craft is stamped for has received, so a screen that
-        /// moves to that centre is shown it at once rather than only what crosses
-        /// after the move. Null for any topic that is not a lane.
+        /// Courier thread, as the archive is pruned: a lane, and a topic held at the
+        /// home command, is kept back to what the farthest centre its node is stamped
+        /// for has received, so a screen that opens at that centre is shown it at once
+        /// rather than only what crosses after. Null for any other topic.
         /// </summary>
-        private double? LaneKeptFrom(string node, string topic)
+        private double? KeptForFarthestCentreFrom(string node, string topic)
         {
-            if (!topic.StartsWith(CraftLanePrefix, StringComparison.Ordinal))
+            if (node != HomeCommandNode && !topic.StartsWith(CraftLanePrefix, StringComparison.Ordinal))
             {
                 return null;
             }
             return _clock.Now() - Longest(_network.StampFor(node)) - 2 * WarmIntervalUt;
         }
+
+        /// <summary>
+        /// The delay to home, in seconds, above which the readings
+        /// <see cref="KeptForFarthestCentreFrom"/> keeps are many enough to share what
+        /// they have in common.
+        /// </summary>
+        private const double FarFromHomeSeconds = 60.0;
+
+        /// <summary>
+        /// Courier thread: whether <paramref name="topic"/> is held at the home command
+        /// while some centre is far enough away for its readings to pile up.
+        /// </summary>
+        private bool HomeReadingsPileUpFor(string topic) =>
+            NodeFor(topic) == HomeCommandNode && Longest(_network.StampFor(HomeCommandNode)) > FarFromHomeSeconds;
 
         /// <summary>
         /// Courier thread: drops from every lane what no centre can be owed any more

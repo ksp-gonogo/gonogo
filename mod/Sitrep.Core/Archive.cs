@@ -1366,12 +1366,35 @@ namespace Sitrep.Core
                 return false;
             }
             var throughUt = Math.Min(sceneUt, _resetTo);
-            for (var at = IndexAtOrBefore(list, throughUt); at >= 0 && list[at].ValidAt >= heldUt; at--)
+            return AnyDroppedAfter(
+                list, IndexAtOrBefore(list, throughUt), heldUt, vantage,
+                dropped => dropped.FirstUt <= throughUt && dropped.LastUt > heldUt);
+        }
+
+        /// <summary>
+        /// Whether a prune has dropped a sample of <paramref name="topic"/> newer than the
+        /// one at <paramref name="heldUt"/> that has reached <paramref name="vantage"/>.
+        /// The one held is then the newest left there and not the newest it was sent,
+        /// which a prune for a nearer vantage brings about while nobody reads at this one.
+        /// </summary>
+        /// <param name="topic">The topic the held sample is of.</param>
+        /// <param name="heldUt">The instant the held sample describes.</param>
+        /// <param name="vantage">The vantage the held sample is about to be shown at.</param>
+        /// <param name="hasReached">Whether the samples from the first instant to the second, sent under the stamp, have begun to arrive at <paramref name="vantage"/>.</param>
+        public bool HasLostWhatReached(string topic, double heldUt, string vantage, Func<double, double, DelayStamp?, bool> hasReached) =>
+            _samplesByTopic.TryGetValue(topic, out var list)
+            && AnyDroppedAfter(
+                list, list.Count - 1, heldUt, vantage,
+                dropped => dropped.LastUt > heldUt && hasReached(dropped.FirstUt, dropped.LastUt, dropped.Stamp));
+
+        private static bool AnyDroppedAfter(List<Sample> list, int from, double heldUt, string vantage, Func<Dropped, bool> counts)
+        {
+            for (var at = from; at >= 0 && list[at].ValidAt >= heldUt; at--)
             {
                 var notes = list[at].DroppedAfter;
                 for (var i = 0; notes != null && i < notes.Count; i++)
                 {
-                    if (notes[i].FirstUt <= throughUt && notes[i].LastUt > heldUt && notes[i].IsFor(vantage))
+                    if (notes[i].IsFor(vantage) && counts(notes[i]))
                     {
                         return true;
                     }

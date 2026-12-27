@@ -379,7 +379,8 @@ namespace Sitrep.Core.Tests
             // has no effect any current vantage can see. A vantage that arrives
             // LATE, with a delay large enough to put its scene below every existing
             // cursor, is the one thing that can tell: unpruned it would catch up on
-            // mid-history, and pruned it gets the birth value.
+            // mid-history, and pruned it is handed nothing, since what is left is
+            // older than readings that would have reached it by now.
             var clock = new ManualClock();
             var network = new StubNetwork();
             var courier = new Courier(clock, network);
@@ -407,10 +408,9 @@ namespace Sitrep.Core.Tests
             var far = new List<object?>();
             courier.SubscribeStream("n", "t", "far", data => far.Add(data.Payload));
 
-            // far's scene is 300 - 250 = 50. The sample valid at 50 was pruned, so
-            // the honest answer is the birth value rather than a mid one.
-            Assert.NotEmpty(far);
-            Assert.Equal("v0", far[0]);
+            // far's scene is 300 - 250 = 50. The sample valid at 50 was pruned, and
+            // the birth value left is not what far would have been told by now.
+            Assert.Empty(far);
         }
 
         [Fact]
@@ -441,8 +441,7 @@ namespace Sitrep.Core.Tests
             var far = new List<object?>();
             courier.SubscribeStream("n", "t", "far", data => far.Add(data.Payload));
 
-            Assert.NotEmpty(far);
-            Assert.Equal("v0", far[0]);
+            Assert.Empty(far);
         }
 
         [Fact]
@@ -452,7 +451,7 @@ namespace Sitrep.Core.Tests
             // last read, and retention prunes to the oldest cursor, so left
             // standing it would keep every later sample. The late arrival is how
             // that shows: with the history kept it catches up on a mid sample,
-            // and with it pruned it gets the birth value.
+            // and with it pruned it is handed nothing.
             var clock = new ManualClock();
             var network = new StubNetwork();
             var courier = new Courier(clock, network);
@@ -477,8 +476,7 @@ namespace Sitrep.Core.Tests
             var far = new List<object?>();
             courier.SubscribeStream("n", "t", "far", data => far.Add(data.Payload));
 
-            Assert.NotEmpty(far);
-            Assert.Equal("v0", far[0]);
+            Assert.Empty(far);
         }
 
         [Fact]

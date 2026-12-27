@@ -2035,7 +2035,7 @@ namespace Sitrep.Host
             stubNetwork.SetNodeDelay(HomeCommandNode, 0.0);
             _network = stubNetwork;
             _ledger = stubNetwork;
-            _courier = new Courier(_clock, _network) { NewestWins = IsFreezeExempt, CrossesBlackout = CrossesBlackout, KeepFrom = LaneKeptFrom, IsEvent = topic => DeclarationOf(topic)?.Kind == SampleKind.Event };
+            _courier = new Courier(_clock, _network) { NewestWins = IsFreezeExempt, CrossesBlackout = CrossesBlackout, KeepFrom = KeptForFarthestCentreFrom, IsEvent = topic => DeclarationOf(topic)?.Kind == SampleKind.Event };
             _courier.ReissueSkipped = skips => LogHost("reset: nothing re-sent for " + skips.Describe());
             // A break in a craft's route catches the light the craft sent. A
             // TrueNow channel is the ground's own state, and a freeze-exempt
@@ -2081,7 +2081,8 @@ namespace Sitrep.Host
             _emitter = new ChannelEmitter(
                 topic => _channelDeclarations[topic].Emission,
                 topic => _channelDeclarations[topic].Delivery == Delivery.ReliableOrdered,
-                () => _nowRealSec());
+                () => _nowRealSec(),
+                HomeReadingsPileUpFor);
 
             // Built-in system.uplinks declaration + source: see
             // UplinksTopic's doc comment for why this is registered directly
