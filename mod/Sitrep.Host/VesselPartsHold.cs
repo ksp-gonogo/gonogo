@@ -84,7 +84,7 @@ namespace Sitrep.Host
 
         private static Dictionary<(string Part, string Resource), double>? TurningDraws(IDictionary<string, object?>? vessel)
         {
-            if (vessel == null || !vessel.TryGetValue("topology", out var raw) || !(raw is IEnumerable<object?> parts))
+            if (vessel == null || !vessel.TryGetValue(SnapshotGroups.Topology, out var raw) || !(raw is IEnumerable<object?> parts))
             {
                 return null;
             }

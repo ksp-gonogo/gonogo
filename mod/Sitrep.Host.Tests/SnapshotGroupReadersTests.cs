@@ -32,6 +32,7 @@ namespace Sitrep.Host.Tests
             ["Sitrep.Host/SpaceCenterViewProvider.cs"] = "builders of the Space Center Uplink's Topics, listed by owner",
             ["Sitrep.Host/PartsViewProvider.cs"] = "parts.power, listed by Topic",
             ["Sitrep.Host/VesselPartsViewProvider.cs"] = "vessel.parts, listed by Topic",
+            ["Sitrep.Host/VesselPartsHold.cs"] = "vessel.parts, listed by Topic, and keeps what it has of a craft where a sample has no part tree",
             ["Sitrep.Host/VesselViewProvider.cs"] = "vessel.landing, listed by Topic",
             ["Sitrep.Host/Alarms/ScetThresholdSources.cs"] = "an alarm reads the career through career.status's builder and treats an unbuilt payload as not observable",
             ["Gonogo.KSP/CareerUplink.cs"] = "the Uplink id and its doc comment",

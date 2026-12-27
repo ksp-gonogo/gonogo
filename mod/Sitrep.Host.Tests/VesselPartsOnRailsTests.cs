@@ -112,6 +112,22 @@ namespace Sitrep.Host.Tests
         }
 
         [Fact]
+        public void ASampleWithNoPartTreeKeepsWhatTheWheelWasLastReadToDraw()
+        {
+            var hold = new VesselPartsHold();
+            var pod = Row(50, 50, -0.12);
+            pod[VesselPartsHold.TurningDrawKey] = 0.12;
+            hold.BuildWire(Craft(100, false, CraftA, Part("1", Res("ElectricCharge", pod))));
+
+            var without = Craft(101, false, CraftA);
+            ((IDictionary<string, object?>)without.Values["vessel"]!).Remove(SnapshotGroups.Topology);
+            Assert.Null(hold.BuildWire(without));
+
+            var onRails = hold.BuildWire(Craft(200, true, CraftA, Part("1", Res("ElectricCharge", Row(50, 50)))));
+            Assert.Equal(0.0, Resource(onRails, "1")!["flow"]);
+        }
+
+        [Fact]
         public void AProcessWithNoRateIsStillSaidToRun()
         {
             var hold = new VesselPartsHold();
