@@ -278,6 +278,25 @@ const effortOf = (
     0,
   );
 
+/** Efforts closer than this are counted as one, which bounds what is kept of them: it is far finer than any difference in effort that moves a store by a reading's width. */
+const EFFORT_STEP = 0.01;
+
+/**
+ * The seconds a craft goes without being turned before it is taken as still.
+ * SAS works the wheels in pulses, and the longest a craft it held was recorded
+ * to go between two of them is 9.4 seconds, so a craft in the middle of being
+ * held or swung is never taken as still.
+ */
+const STILL_AFTER = 10;
+
+/** How hard a craft has been turned, before any of it is read. */
+const noTurning = () => ({
+  at: undefined as number | undefined,
+  sum: 0,
+  lately: [] as { until: number; effort: number }[],
+  spent: new Map<number, { seconds: number; sum: number }>(),
+});
+
 /** The mean of two amounts that a store draining in proportion to itself holds on average between them, and the plain mean where either is nothing. */
 const meanHeld = (a: number, b: number) =>
   a > 0 && b > 0 && a !== b ? (b - a) / Math.log(b / a) : (a + b) / 2;
@@ -1475,11 +1494,13 @@ export function startLiveRun(context: LiveRunContext): () => void {
   const storeReadings = new Map<string, StoreReading[]>();
   /**
    * How hard the craft has been turned beyond how hard the runs had it turn,
-   * summed over game time, with the game time of each sum. A coast is flown
-   * with the wheels idle. Kept through a burn and after, so that what is usual
-   * is told from more than the turn that follows one.
+   * summed over game time up to `at`, with the seconds spent at each effort. A
+   * coast is flown with the wheels idle. Kept through a burn and after, so that
+   * what is usual is told from more than the turn that follows one. The seconds
+   * are kept by effort and not by when, so still time and turning are never
+   * averaged into an effort the craft was not turned with.
    */
-  let efforts: { at: number; sum: number }[] = [];
+  let effortRead = noTurning();
   /** How hard the craft was turned at the last reading of its controls, and how hard the run then had it turn. */
   let effortNow = 0;
   /** The capacity of each store with readings kept, and whether a part of the craft holds it. */
@@ -1503,14 +1524,22 @@ export function startLiveRun(context: LiveRunContext): () => void {
       .reduce((sum, flow) => sum - flow.perSecond, 0);
   };
 
-  /** Adds the time up to `at` to {@link efforts}, at the effort last read. */
+  /** Adds the time up to `at` to {@link effortRead}, at the effort last read. */
   const noteEffort = (at: number) => {
-    const last = efforts[efforts.length - 1];
-    if (last && at <= last.at) return;
-    efforts = thinnedReadings([
-      ...efforts,
-      { at, sum: last ? last.sum + effortNow * (at - last.at) : 0 },
-    ]);
+    if (effortRead.at !== undefined && at <= effortRead.at) return;
+    const seconds = effortRead.at === undefined ? 0 : at - effortRead.at;
+    const step = Math.round(effortNow / EFFORT_STEP);
+    const spent = effortRead.spent.get(step) ?? { seconds: 0, sum: 0 };
+    effortRead.spent.set(step, {
+      seconds: spent.seconds + seconds,
+      sum: spent.sum + effortNow * seconds,
+    });
+    effortRead.sum += effortNow * seconds;
+    effortRead.at = at;
+    effortRead.lately = [
+      ...effortRead.lately.filter((x) => x.until > at - STILL_AFTER),
+      { until: at, effort: Math.abs(effortNow) },
+    ];
   };
 
   /** Takes up how hard the craft is read to be turned at `at`, less how hard the run that stands has it turn then. */
@@ -1526,21 +1555,24 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * The effort the craft is usually turned with beyond the runs: the one that
    * half the time kept was at or under. A turn is over in a small share of
    * that time and does not move it. An effort that is held, as against a
-   * steady torque, is all of it.
+   * steady torque, is all of it. It is never harder than the craft has been
+   * turned at any moment of the last {@link STILL_AFTER} seconds, so a craft
+   * that has come to rest is flown at rest however long it was turned before.
    */
   const effortUsual = () => {
-    const spans = efforts
-      .slice(1)
-      .map((e, i) => ({
-        seconds: e.at - efforts[i].at,
-        effort: (e.sum - efforts[i].sum) / (e.at - efforts[i].at),
-      }))
-      .sort((a, b) => a.effort - b.effort);
-    const half = spans.reduce((sum, x) => sum + x.seconds, 0) / 2;
+    const hardest = Math.max(0, ...effortRead.lately.map((x) => x.effort));
+    const spent = [...effortRead.spent.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, each]) => each)
+      .filter((each) => each.seconds > 0);
+    const half = spent.reduce((sum, x) => sum + x.seconds, 0) / 2;
     let seconds = 0;
-    for (const span of spans) {
-      seconds += span.seconds;
-      if (seconds >= half) return span.effort;
+    for (const each of spent) {
+      seconds += each.seconds;
+      if (seconds >= half) {
+        const usual = each.sum / each.seconds;
+        return Math.sign(usual) * Math.min(Math.abs(usual), hardest);
+      }
     }
     return 0;
   };
@@ -1558,6 +1590,26 @@ export function startLiveRun(context: LiveRunContext): () => void {
     );
   };
 
+  /**
+   * Whether the run that stands has the craft turned at least twice as hard as
+   * it is usually turned now, and that moves a store by more than a reading may
+   * lie off the run before the run ends. Asked by halves, since a craft coming
+   * to rest is turned less at every reading and a run is not flown for each.
+   */
+  const turnsLess = (at: number) => {
+    const run = current;
+    if (!run || carried?.run !== run) return false;
+    const now = turningRates();
+    return [...carried.turning].some(([name, flown]) => {
+      const less = Math.abs(flown) - Math.abs(now.get(name) ?? 0);
+      const { capacity } = storeRooms.get(name) ?? { capacity: 0 };
+      return (
+        less >= Math.abs(flown) / 2 &&
+        less * (run.endUt - at) > capacity * STORE_WITHIN
+      );
+    });
+  };
+
   /** Keeps a reading of a store, a later one than the last kept. */
   const noteStore = (
     name: string,
@@ -1573,7 +1625,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     kept.push({
       at,
       amount,
-      turning: (efforts[efforts.length - 1]?.sum ?? 0) * turningDraw(name),
+      turning: effortRead.sum * turningDraw(name),
     });
     storeReadings.set(name, thinnedReadings(kept));
   };
@@ -2358,7 +2410,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     measured.clear();
     storeReadings.clear();
     storeRooms.clear();
-    efforts = [];
+    effortRead = noTurning();
     levelJudged.clear();
   };
 
@@ -2490,7 +2542,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
       measured.clear();
       storeReadings.clear();
       storeRooms.clear();
-      efforts = [];
+      effortRead = noTurning();
     }
     /*
      * A rate the readings showed beyond the models is one of the craft as it
@@ -2743,6 +2795,10 @@ export function startLiveRun(context: LiveRunContext): () => void {
         (heard as Record<string, unknown>)[field],
         validAt,
       );
+      if (field === "orbit" && validAt !== undefined) {
+        noteEffort(validAt);
+        if (turnsLess(validAt)) want("the craft is turned less than the run");
+      }
       if (field === "orbit" && heard.orbit) {
         const orbit = heard.orbit;
         const m = num(orbit.meanAnomalyAtEpoch);

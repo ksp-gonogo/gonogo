@@ -4,7 +4,7 @@ import { render, screen } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import { chargeRun } from "./__fixtures__/chargeRun";
 import { ChargeTrendBox, chargeTrendBadges } from "./ChargeTrendBox";
-import { chargeOutlook } from "./chargeTrend";
+import { type ChargeTrend, chargeOutlook } from "./chargeTrend";
 
 describe("chargeOutlook", () => {
   it("is absent with no run, no instant, or a run that keeps no charge", () => {
@@ -213,6 +213,84 @@ describe("chargeOutlook", () => {
   });
 });
 
+describe("a store whose net flow reads as 0.00", () => {
+  /** What the badge and the box say of a trend. */
+  const words = (trend: ChargeTrend | undefined) => ({
+    badge: chargeTrendBadges(trend)?.[0].label,
+    box: render(<ChargeTrendBox trend={trend} />).container.textContent,
+  });
+
+  it("is steady and holding in a loss of contact, though the run has it creep up", () => {
+    /* A craft dark for 15 minutes at 33 of 55, which its run has gain 0.4 in that time. */
+    const run = chargeRun([
+      [0, 33],
+      [900, 33.4],
+      [1800, 33.8],
+    ]);
+    const { trend } = chargeOutlook(run, 900, 55, { caption: "held" }) ?? {};
+    expect(trend).toMatchObject({ direction: "steady", atLimit: false });
+    expect(words(trend)).toEqual({
+      badge: "Steady",
+      box: "Chargeholding, held",
+    });
+  });
+
+  it("is full, not draining, where the store reads as its capacity", () => {
+    /* Recorded with SAS holding the craft still. */
+    const run = chargeRun([
+      [0, 54.98669],
+      [1800, 54.93],
+    ]);
+    const { trend } =
+      chargeOutlook(run, 10, 55, undefined, 54.98669, -3.2054e-5) ?? {};
+    expect(trend).toMatchObject({ direction: "charging", atLimit: true });
+    expect(words(trend)).toEqual({
+      badge: "Full",
+      box: "Chargefull, predicted",
+    });
+  });
+
+  it("is steady, not draining, short of full", () => {
+    /* Recorded with the craft still again after a turn. */
+    const run = chargeRun([
+      [0, 32.958],
+      [1800, 32.7],
+    ]);
+    const { trend } =
+      chargeOutlook(run, 10, 55, undefined, 32.958, -0.00014) ?? {};
+    expect(words(trend)).toEqual({
+      badge: "Steady",
+      box: "Chargeholding, predicted",
+    });
+  });
+
+  it("still gives the time of a slow drain that runs out inside the run", () => {
+    const run = chargeRun(
+      [
+        [0, 4],
+        [1000, 0],
+        [1800, 0],
+      ],
+      { emptyAt: [1000] },
+    );
+    expect(
+      chargeOutlook(run, 0, 55, undefined, 4, -0.004)?.trend,
+    ).toMatchObject({ direction: "draining", secondsToEmpty: 1000 });
+  });
+
+  it("is draining again from the first flow that reads as one", () => {
+    const run = chargeRun([
+      [0, 33],
+      [1800, 20],
+    ]);
+    const at = (net: number) =>
+      chargeOutlook(run, 0, 55, undefined, 33, net)?.trend.direction;
+    expect(at(-0.0049)).toBe("steady");
+    expect(at(-0.0051)).toBe("draining");
+    expect(at(0.0051)).toBe("charging");
+  });
+});
+
 describe("ChargeTrendBox", () => {
   const none = { secondsToEmpty: undefined, secondsToFull: undefined };
 
@@ -248,6 +326,15 @@ describe("ChargeTrendBox", () => {
       />,
     );
     expect(screen.getByText(/full in/).textContent).toContain("1min 30s");
+  });
+
+  it("says charging, not full, for a store that rises with no time to give", () => {
+    const { container } = render(
+      <ChargeTrendBox
+        trend={{ ...none, direction: "charging", atLimit: false }}
+      />,
+    );
+    expect(container.textContent).toBe("Chargecharging, predicted");
   });
 
   it("says holding when level and full when already full, with no time", () => {

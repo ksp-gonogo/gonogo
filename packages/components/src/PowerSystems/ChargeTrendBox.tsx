@@ -36,8 +36,9 @@ export function shownSeconds(trend: ChargeTrend, seconds: number): number {
   return seconds >= 120 ? Math.round(seconds / 60) * 60 : Math.round(seconds);
 }
 
-/** The words on the header badge for a charge trend: the time to empty while draining, "empty" at zero, "likely empty" once a model has crossed it. */
+/** The words on the header badge for a charge trend: the time to empty while draining, "full" at capacity, "empty" at zero, "likely empty" once a model has crossed it. */
 function badgeLabel(trend: ChargeTrend): string {
+  if (trend.direction === "charging" && trend.atLimit) return "Full";
   if (trend.direction !== "draining") return WORD[trend.direction];
   if (trend.secondsToEmpty !== undefined) {
     const shown = writeQuantity(
@@ -76,10 +77,10 @@ export function chargeTrendBadges(
 /**
  * What the vessel's stored electric charge is doing, in the tone of the header
  * badge: the time until it is empty while it falls, the time until it is full
- * while it rises, "holding" while it is level, "draining" while it falls with
- * no loss of power predicted, and "full" or "empty" once the store is at that
- * limit, always with the modelled mark since every one of those comes from
- * the prediction. Draws nothing while there is no trend. Useful for
+ * while it rises, "holding" while it is level, "draining" or "charging" while
+ * it falls or rises with no time predicted for it to run out or fill, and
+ * "full" or "empty" once the store is at that limit, always with the modelled
+ * mark since every one of those comes from the prediction. Draws nothing while there is no trend. Useful for
  * telling the operator how long the batteries last or take to fill at the
  * present rate. Used by the Power Systems widget at its smallest size.
  */
@@ -132,6 +133,8 @@ function TrendWords({ trend }: Readonly<{ trend: ChargeTrend }>) {
     );
   }
   if (trend.direction === "steady") return <>holding</>;
-  if (trend.direction === "charging") return <>full</>;
+  if (trend.direction === "charging") {
+    return <>{trend.atLimit ? "full" : "charging"}</>;
+  }
   return <>{trend.atLimit ? "empty" : "draining"}</>;
 }

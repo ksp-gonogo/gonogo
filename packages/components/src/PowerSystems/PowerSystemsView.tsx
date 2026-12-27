@@ -19,7 +19,13 @@ import { ChargeTrendBox, chargeTrendBadges } from "./ChargeTrendBox";
 import { ContributionSection } from "./ContributionSection";
 import { netRate, netUnit } from "./chargeRate";
 import type { PowerSystemsConfig } from "./config";
-import { formatUnits, type NetTone, netToneOf } from "./flow";
+import {
+  formatUnits,
+  NET_DECIMALS,
+  type NetTone,
+  netToneOf,
+  readsAsNoFlow,
+} from "./flow";
 import { OtherDrawRow } from "./OtherDrawRow";
 import { PowerTotals } from "./PowerTotals";
 import { ResourceTrend } from "./ResourceTrend";
@@ -216,13 +222,9 @@ export function PowerSystemsComponent({
         trend?.direction,
       );
   /* The words read out for NET name the rate's own sign, which the tone no longer follows. */
-  const netWord: NetTone = drawUnknown
-    ? "neutral"
-    : shownNet > 1e-6
-      ? "go"
-      : shownNet < -1e-6
-        ? "warn"
-        : "neutral";
+  const signWord: NetTone = shownNet > 0 ? "go" : "warn";
+  const netWord: NetTone =
+    drawUnknown || readsAsNoFlow(shownNet) ? "neutral" : signWord;
 
   if (!showFullList) {
     return (
@@ -254,7 +256,7 @@ export function PowerSystemsComponent({
                       value={readingOf(partsReading, () =>
                         netRate(resource, shownNet),
                       )}
-                      decimals={2}
+                      decimals={NET_DECIMALS}
                     />
                   </>
                 ) : (

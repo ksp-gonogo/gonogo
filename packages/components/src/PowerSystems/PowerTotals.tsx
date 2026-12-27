@@ -7,7 +7,7 @@ import {
   UnitSharedFormat,
 } from "@ksp-gonogo/ui-kit";
 import type { ComponentProps } from "react";
-import { formatUnits, type NetTone } from "./flow";
+import { formatUnits, NET_DECIMALS, type NetTone } from "./flow";
 import { UNKNOWN_DRAW_TEXT } from "./OtherDrawRow";
 import {
   CELL_LABEL,
@@ -80,7 +80,11 @@ export function PowerTotals({
             <UnitSharedFormat>
               <span style={NO_BREAK}>
                 {net >= 0 ? "+" : ""}
-                <Unit value={netFigure} decimals={2} hideUnitInGroup />
+                <Unit
+                  value={netFigure}
+                  decimals={NET_DECIMALS}
+                  hideUnitInGroup
+                />
               </span>{" "}
               <Unit>{netUnit}</Unit>
             </UnitSharedFormat>

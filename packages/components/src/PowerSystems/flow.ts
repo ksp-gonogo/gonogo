@@ -11,6 +11,14 @@ export interface Contribution {
   nominalFlow?: number;
 }
 
+/** The decimals a net rate is written with. */
+export const NET_DECIMALS = 2;
+
+/** Whether a net rate, in units a second, is written as 0.00, which every label that says which way a store moves takes as not moving. */
+export function readsAsNoFlow(net: number): boolean {
+  return Number(net.toFixed(NET_DECIMALS)) === 0;
+}
+
 export type NetTone = "go" | "warn" | "neutral";
 
 /**

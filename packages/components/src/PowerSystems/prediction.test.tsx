@@ -236,6 +236,35 @@ describe("PowerSystems reads the end of the charge from the live run", () => {
     );
   });
 
+  it("says the power is balanced and the store full where NET reads 0.00 and the store reads full", async () => {
+    setLiveRun(
+      chargeRun([
+        [1000, 139.98],
+        [3000, 139.9],
+      ]),
+    );
+    const { fixture, container } = mount();
+    act(() => {
+      fixture.emit("vessel.parts", batteryOnly(139.98), AT_1000);
+      fixture.emit("parts.power", { netChargeRateEc: -0.00003 }, AT_1000);
+    });
+    await waitFor(() => expect(visibleText(container)).toContain("full"));
+    expect(container.textContent).toContain("Power balanced");
+    expect(container.textContent).not.toMatch(/Power deficit|Draining/i);
+  });
+
+  it("says the power is in deficit from the first net rate that reads as one", async () => {
+    drainsIn(18, 450);
+    const { fixture, container } = mount();
+    act(() => {
+      fixture.emit("vessel.parts", batteryOnly(18), AT_1000);
+      fixture.emit("parts.power", { netChargeRateEc: -0.01 }, AT_1000);
+    });
+    await waitFor(() =>
+      expect(container.textContent).toContain("Power deficit"),
+    );
+  });
+
   it("shows only the net rate and the time to empty at the smallest size", async () => {
     drainsIn(18, 450);
     const { fixture, container } = mount({ w: 4, h: 3 });

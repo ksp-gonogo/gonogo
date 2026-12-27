@@ -4511,6 +4511,70 @@ describe("the live run's controller, where the game departs from the run", () =>
       expect(modelled(from + 900)).toBeGreaterThan(40);
     }, 60_000);
 
+    it("gives no time to empty through a long turn, nor once the craft is still again, where it was still for longer before", async () => {
+      await begin(CAPACITY);
+      for (let at = UT + 8; at <= UT + 240; at += 8)
+        await read(at, 54.95, 0.0001);
+      /* A recorded turn: SAS swings a craft from one hard yaw to the other for two minutes, with the wheels eased between them. */
+      const swing = [1, 1, 0.3];
+      let left = 54.95;
+      let worked = 0;
+      const times: (number | undefined)[] = [];
+      for (let i = 0; i < 116; i++) {
+        left -= WHEEL * worked;
+        worked = swing[i % swing.length];
+        await read(UT + 241 + i, left, worked);
+        times.push(outNow());
+      }
+      left -= WHEEL * worked;
+      for (let at = UT + 357; at <= UT + 477; at += 8) {
+        await read(at, left);
+        times.push(outNow());
+      }
+      expect(times.filter((ut) => ut !== undefined)).toEqual([]);
+    }, 60_000);
+
+    it("lets go of the draw of a ten minute turn within seconds of the craft going still, with contact lost a minute later", async () => {
+      await begin(50);
+      const swing = [0.4, 0.4, 0.1];
+      let left = 50;
+      let worked = 0;
+      for (let i = 1; i <= 600; i++) {
+        left -= WHEEL * worked;
+        worked = swing[i % swing.length];
+        await read(UT + i, left, worked);
+      }
+      expect(outNow()).toBeDefined();
+      left -= WHEEL * worked;
+      const still = UT + 601;
+      await read(still, left);
+      /* Nothing the craft holds or does changes from here, so only its orbit goes on being read. */
+      const times: [number, number | undefined][] = [];
+      for (let at = still + 1; at <= still + 60; at++) {
+        h.say("vessel.orbit", orbitAtTime(at), at);
+        await landed();
+        times.push([at - still, outNow()]);
+      }
+      expect(times.filter(([after, ut]) => after > 12 && ut)).toEqual([]);
+      expect(modelled(still + 960)).toBeCloseTo(left, 0);
+    }, 60_000);
+
+    it("keeps its time for a craft worked in pulses with rests as long as SAS leaves", async () => {
+      await begin(50);
+      let left = 50;
+      let worked = 0;
+      const known: boolean[] = [];
+      for (let i = 1; i <= 300; i++) {
+        left -= WHEEL * worked;
+        /* Eleven seconds worked and nine at rest. */
+        worked = i % 20 < 11 ? 0.3 : 0;
+        await read(UT + i, left, worked);
+        known.push(outNow() !== undefined);
+      }
+      const changes = known.filter((x, i) => i > 0 && x !== known[i - 1]);
+      expect(changes).toEqual([true]);
+    }, 60_000);
+
     it("takes up a load that starts during a turn, and not the turn", async () => {
       await begin(50);
       for (let at = UT + 2; at <= UT + 60; at += 2) await read(at, 50);

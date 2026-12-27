@@ -1,5 +1,6 @@
 import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import type { LiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import { formatUnits, readsAsNoFlow } from "./flow";
 
 /** The resource a craft's batteries hold, as the prediction names it. */
 const ELECTRIC_CHARGE = "ElectricCharge";
@@ -7,8 +8,8 @@ const ELECTRIC_CHARGE = "ElectricCharge";
 /** The condition the prediction states when the craft's charge is gone. */
 const OUT_OF_POWER = "out-of-power";
 
-/** Two amounts of charge closer than this share of the capacity read as the same amount. */
-const LEVEL_WITHIN = 1e-6;
+/** Two amounts of charge closer than this share of the capacity are the same amount, to within rounding. */
+const SAME_WITHIN = 1e-6;
 
 export type ChargeTrendDirection = "charging" | "draining" | "steady";
 
@@ -39,17 +40,19 @@ export interface ChargeOutlook {
 
 /**
  * What the live run predicts of the stored charge at `nowUt`: when it next
- * runs out or fills, or which way it moves by the end of the run when it does
- * neither. Undefined while there is no run, the run does not cover that
- * instant, or no model in it keeps the craft's charge, so an absent prediction
- * is never drawn as a level store. `measured` is the stored charge a current
+ * runs out or fills, or which way it is moving when it does neither. Undefined
+ * while there is no run, the run does not cover that instant, or no model in it
+ * keeps the craft's charge, so an absent prediction is never drawn as a level
+ * store. `measured` is the stored charge a current
  * report gives: a run that has the store empty while the report has charge in
  * it is behind the report, and nothing is said of the store from it.
- * `measuredNet` is the net flow a current report gives, in units a second:
- * while it is falling and the run has no loss of power ahead, the store reads
- * as draining with no time, never as filling or level. With no current flow, a
- * store the run has falling over the next second reads the same way. A store
- * the report has at capacity reads as full, with no time to full.
+ * `measuredNet` is the net flow a current report gives, in units a second, and
+ * with none the flow is what the run moves the store by over the next second.
+ * While that is falling and the run has no loss of power ahead, the store reads
+ * as draining with no time, never as filling or level. A flow that is written
+ * as 0.00 is level: the store is full where it is written as its capacity, and
+ * steady where it is not and the run does not fill it. A store the report has
+ * at capacity reads as full, with no time to full.
  */
 export function chargeOutlook(
   run: LiveRun | undefined,
@@ -68,9 +71,9 @@ export function chargeOutlook(
   const none = { secondsToEmpty: undefined, secondsToFull: undefined };
   const events = run.events ?? [];
   const outs = events.filter((e) => e.condition === OUT_OF_POWER);
-  const level = capacity * LEVEL_WITHIN;
-  if (stored <= level) {
-    if (measured !== undefined && measured > level) return undefined;
+  const same = capacity * SAME_WITHIN;
+  if (stored <= same) {
+    if (measured !== undefined && measured > same) return undefined;
     const since = outs.filter((e) => e.ut <= nowUt).at(-1);
     return {
       stored,
@@ -99,59 +102,56 @@ export function chargeOutlook(
       },
     };
   }
-  const soon = run.storeAt?.(Math.min(nowUt + 1, run.endUt), ELECTRIC_CHARGE);
-  /* A current report says which way the store is moving; with none, the run's next second does. */
-  const falling =
-    measuredNet !== undefined
-      ? measuredNet < -level
-      : soon !== undefined && soon < stored - level;
-  if (falling) {
+  /* A current report says how fast the store is moving; with none, the run's next second does. */
+  const next = Math.min(nowUt + 1, run.endUt);
+  const soon = run.storeAt?.(next, ELECTRIC_CHARGE);
+  const net =
+    measuredNet ??
+    (soon === undefined || next <= nowUt
+      ? 0
+      : (soon - stored) / (next - nowUt));
+  const level = readsAsNoFlow(net);
+  const amount = measured ?? stored;
+  const full =
+    capacity - amount <= same ||
+    (level && formatUnits(amount) === formatUnits(capacity));
+  const ahead = { stored, runsOut: false };
+  if (net < 0 && !level) {
     return {
-      stored,
-      runsOut: false,
+      ...ahead,
       trend: { direction: "draining", ...none, atLimit: false, ...mark },
     };
   }
-  if (measured !== undefined && capacity - measured <= level) {
+  if (full) {
     return {
-      stored,
-      runsOut: false,
+      ...ahead,
       trend: { direction: "charging", ...none, atLimit: true, ...mark },
     };
   }
-  const full = events.find(
+  const fills = events.find(
     (e) =>
       e.kind === "resource-full" &&
       e.resource === ELECTRIC_CHARGE &&
       e.ut > nowUt,
   );
-  if (full) {
+  if (fills) {
     return {
-      stored,
-      runsOut: false,
+      ...ahead,
       trend: {
         direction: "charging",
         ...none,
-        secondsToFull: Number(value("ut", full.ut).minus(now)),
+        secondsToFull: Number(value("ut", fills.ut).minus(now)),
         atLimit: false,
         ...mark,
       },
     };
   }
-  const atEnd = run.storeAt?.(run.endUt, ELECTRIC_CHARGE) ?? stored;
-  const direction: ChargeTrendDirection =
-    atEnd < stored - level
-      ? "draining"
-      : atEnd > stored + level || capacity - stored <= level
-        ? "charging"
-        : "steady";
   return {
-    stored,
-    runsOut: false,
+    ...ahead,
     trend: {
-      direction,
+      direction: level ? "steady" : "charging",
       ...none,
-      atLimit: direction === "charging" && capacity - stored <= level,
+      atLimit: false,
       ...mark,
     },
   };
