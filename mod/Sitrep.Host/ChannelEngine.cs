@@ -4881,7 +4881,7 @@ namespace Sitrep.Host
                 // stays at the fresh-connection vantage until there is one.
                 session.ChosenVantage = null;
                 session.FollowsActiveCraft = true;
-                EnqueueJob(new FreshConnectionVantageMovedJob(false, true));
+                EnqueueJob(new FollowsActiveCraftJob(session));
                 return;
             }
 
@@ -10147,6 +10147,9 @@ namespace Sitrep.Host
                                 break;
                             case FreshConnectionVantageMovedJob:
                                 ProcessFreshConnectionVantageMoved((FreshConnectionVantageMovedJob)job);
+                                break;
+                            case FollowsActiveCraftJob follows:
+                                ResubscribeAll(follows.Session);
                                 break;
                             case KeepJob keep:
                                 keep.Kept.Keep(keep.SubTopic, keep.Payload);
@@ -15847,6 +15850,14 @@ namespace Sitrep.Host
                 Fresh = fresh;
                 ActiveCraft = activeCraft;
             }
+        }
+
+        /// <summary>Queued when a connection asks to follow the active craft: its own streams are bound again where it now stands, and no other connection's.</summary>
+        private sealed class FollowsActiveCraftJob : IEngineJob
+        {
+            public readonly ClientSession Session;
+
+            public FollowsActiveCraftJob(ClientSession session) => Session = session;
         }
 
         private sealed class AdvanceJob : IEngineJob

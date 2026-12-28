@@ -1763,10 +1763,15 @@ namespace Sitrep.Core
         /// The defensive fallback (link down but the served sample's
         /// <c>ValidAt</c> is somehow after the known blackout start, should
         /// not happen if the link genuinely dropped every delivery, but
-        /// costs nothing to guard) is <see cref="Staleness.Held"/>.
+        /// costs nothing to guard) is <see cref="Staleness.Held"/>. A vantage aboard
+        /// the node reads it over no link, so what it is served is always Fresh.
         /// </summary>
         private Staleness ResolveStaleness(string node, string vantage, ArchiveSample sample)
         {
+            if (_aboard != null && _aboard(node, vantage))
+            {
+                return Staleness.Fresh;
+            }
             if ((_linkDownSince.TryGetValue(node, out var byVantage) && byVantage.TryGetValue(vantage, out var sinceUt))
                 || _subjectLinkDownSince.TryGetValue(node, out sinceUt))
             {

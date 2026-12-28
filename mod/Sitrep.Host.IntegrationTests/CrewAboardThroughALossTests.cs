@@ -387,6 +387,51 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>
+        /// The crew read their craft where they sit, so a page they open while the craft is out
+        /// of contact starts on a current reading. A page opened on the ground then starts on
+        /// the last reading that got out, and says so.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task APageOpenedAtTheSeatInTheLossStartsOnACurrentReadingAndOneOnTheGroundDoesNot(bool routed)
+        {
+            await using var rig = await Rig.StartAsync(routed, 5);
+            await rig.RunToAsync(10);
+            await rig.OpenAsync(Home);
+            await rig.RunToAsync(185);
+            var seat = await rig.OpenAsync(Seat);
+            var pilot = await rig.OpenAsync(Pilot);
+            var ground = await rig.OpenAsync(Home);
+
+            foreach (var (who, screen) in new[] { ("the seat", seat), ("the pilot", pilot) })
+            {
+                Assert.Contains(screen.Frames, f => f.Topic == OnChange);
+                Assert.Contains(screen.Frames, f => f.Topic == EachSecond);
+                var marked = screen.Frames.Where(f => f.Staleness == Staleness.Held || f.Staleness == Staleness.LastBeforeBlackout).ToList();
+                Assert.True(marked.Count == 0, who + " was told its own craft is out of contact: " + marked.FirstOrDefault());
+            }
+            foreach (var topic in new[] { EachSecond, OnChange })
+            {
+                var opening = ground.Frames.Where(f => f.Topic == topic).MaxBy(f => f.ValidAt);
+                Assert.True(opening.ValidAt <= Lost, "the ground was sent " + opening + " from inside the loss");
+                Assert.Equal(Staleness.LastBeforeBlackout, opening.Staleness);
+            }
+
+            await rig.RunToAsync(190);
+            var again = await rig.OpenAsync(Pilot);
+            await rig.RunToAsync(195);
+            foreach (var (who, screen) in new[] { ("the seat", seat), ("the pilot", pilot), ("the second pilot", again) })
+            {
+                var marked = screen.Frames.Where(f => f.Staleness == Staleness.Held || f.Staleness == Staleness.LastBeforeBlackout).ToList();
+                Assert.True(marked.Count == 0, who + " was told its own craft is out of contact: " + marked.FirstOrDefault());
+            }
+            // One pilot's page asking to follow the craft sends another's nothing it already has.
+            var twice = pilot.Frames.GroupBy(f => (f.Topic, f.SampleId)).Where(sent => sent.Count() > 1).Select(sent => sent.First()).ToList();
+            Assert.True(twice.Count == 0, "the pilot was sent again " + twice.FirstOrDefault());
+        }
+
+        /// <summary>
         /// Craft B is flown from 130 to 160. The crew of craft A are not aboard a loaded craft
         /// then, so what it recorded in that time is news to its seat.
         /// </summary>
