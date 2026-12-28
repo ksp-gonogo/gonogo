@@ -10332,7 +10332,7 @@ namespace Sitrep.Host
                 }
 
                 var sampleId = _courier.ClaimSampleId(NodeFor(topic));
-                RecordForOwnSeat(topic, value, ut, sampleId);
+                var readAboardBy = RecordForOwnSeat(topic, value, ut, sampleId);
                 if (IsUnpowered(NodeFor(topic)))
                 {
                     // A craft with no charge records nothing, so its dark window comes back as a gap.
@@ -10344,7 +10344,7 @@ namespace Sitrep.Host
                     LogLimitedPerTopic("held ", topic, "held " + topic + " at UT " + ut.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
                         + ": " + NodeFor(topic) + " is out of contact, so it reaches no centre until a link returns");
                 }
-                Hold(topic, value, ut, sampleId);
+                Hold(topic, value, ut, sampleId, readAboardBy);
                 return;
             }
 
@@ -11848,7 +11848,16 @@ namespace Sitrep.Host
                 }
             }
 
-            var lumps = TakeOldestFirst(runs, (_, __) => { });
+            var readAboard = new Dictionary<string, List<string?>>();
+            var lumps = TakeOldestFirst(runs, (topic, sample) =>
+            {
+                if (!readAboard.TryGetValue(topic, out var seats))
+                {
+                    seats = new List<string?>();
+                    readAboard[topic] = seats;
+                }
+                seats.Add(sample.ReadAboardBy);
+            });
 
             var releasedSamples = 0;
             foreach (var kv in lumps)
@@ -11869,7 +11878,7 @@ namespace Sitrep.Host
                     _lastRecordedUt[topic] = lastUt;
                 }
 
-                _courier.ReplayRecorded(node, topic, recorded, ut, gap, TakerOf(topic));
+                _courier.ReplayRecorded(node, topic, recorded, ut, gap, TakerOf(topic), readAboard[topic]);
             }
             if (releasedSamples > 0)
             {
@@ -11894,16 +11903,17 @@ namespace Sitrep.Host
         }
 
         /// <summary>Hold one sample taken while the craft is out of contact, shedding the oldest held samples if that takes the recorder over its budget.</summary>
-        private void Hold(string topic, object? value, double ut, long sampleId)
+        /// <param name="readAboardBy">The craft's own seat when it read the sample as it was taken, or null when nobody aboard did.</param>
+        private void Hold(string topic, object? value, double ut, long sampleId, string? readAboardBy)
         {
             _recordedWhileDark.Add(topic);
-            HoldIn(_recordings, topic, value, ut, sampleId);
+            HoldIn(_recordings, topic, value, ut, sampleId, readAboardBy);
         }
 
         /// <summary>Hold one sample at the end of its topic's run in <paramref name="runs"/>, charged to the recorder's budget.</summary>
-        private void HoldIn(Dictionary<string, Recording> runs, string topic, object? value, double ut, long sampleId)
+        private void HoldIn(Dictionary<string, Recording> runs, string topic, object? value, double ut, long sampleId, string? readAboardBy = null)
         {
-            var sample = ToHold(topic, value, ut, sampleId);
+            var sample = ToHold(topic, value, ut, sampleId, readAboardBy);
             if (!runs.TryGetValue(topic, out var run))
             {
                 run = new Recording();
@@ -11919,14 +11929,14 @@ namespace Sitrep.Host
         }
 
         /// <summary>One sample as it is held aboard, packed where it can be, with what it costs.</summary>
-        private RecordedSample ToHold(string topic, object? value, double ut, long sampleId)
+        private RecordedSample ToHold(string topic, object? value, double ut, long sampleId, string? readAboardBy = null)
         {
             if (_heldSampleCodec.TryPack(value, out var packed, out var unpackedLength))
             {
-                return new RecordedSample(ut, null, packed, packed!.Length + 24 + RecordedSample.SlotBytes, unpackedLength * (long)WireQuartersPerPackedByte / 4, sampleId);
+                return new RecordedSample(ut, null, packed, packed!.Length + 24 + RecordedSample.SlotBytes, unpackedLength * (long)WireQuartersPerPackedByte / 4, sampleId, readAboardBy: readAboardBy);
             }
             var held = HeldBytesFor(topic, value);
-            return new RecordedSample(ut, value, null, held, held / HeldTreeToWireRatio, sampleId);
+            return new RecordedSample(ut, value, null, held, held / HeldTreeToWireRatio, sampleId, readAboardBy: readAboardBy);
         }
 
         private long HeldBytesFor(string topic, object? value)
@@ -15522,8 +15532,8 @@ namespace Sitrep.Host
         /// <summary>One sample a craft took while out of contact, with the heap it was charged. Packed when it can be.</summary>
         private readonly struct RecordedSample
         {
-            /// <summary>What the list slot holding the sample costs: the UT, the two references, the charge and the id.</summary>
-            public const int SlotBytes = 40;
+            /// <summary>What the list slot holding the sample costs: the UT, the two references, the charge, the id and the seat.</summary>
+            public const int SlotBytes = 48;
 
             public readonly double Ut;
 
@@ -15548,7 +15558,10 @@ namespace Sitrep.Host
             /// <summary>The payload a span delivered the sample in, which every centre it went to shares; null for a sample still held by the craft that took it.</summary>
             public Sitrep.Core.StoreAndForward.SpanPayload? Payload => Arrival?.Payload;
 
-            public RecordedSample(double ut, object? value, byte[]? packed, long bytes, long releaseCost, long sampleId, SpanArrival? arrival = null)
+            /// <summary>The craft's own seat when it read the sample as it was taken, so it is not sent it again; null when nobody aboard did.</summary>
+            public readonly string? ReadAboardBy;
+
+            public RecordedSample(double ut, object? value, byte[]? packed, long bytes, long releaseCost, long sampleId, SpanArrival? arrival = null, string? readAboardBy = null)
             {
                 Ut = ut;
                 Value = value;
@@ -15557,6 +15570,7 @@ namespace Sitrep.Host
                 ReleaseCost = releaseCost;
                 SampleId = sampleId;
                 Arrival = arrival;
+                ReadAboardBy = readAboardBy;
             }
         }
 

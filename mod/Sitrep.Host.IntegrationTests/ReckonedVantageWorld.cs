@@ -1111,7 +1111,8 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     _engine.SetVesselDelay(craft.Key, fromHome);
                 }
-                _engine.SetVesselConnectivity(craft.Key, craft.Value.Count > 0);
+                // A seat aboard always reads its own craft, which says nothing of a link.
+                _engine.SetVesselConnectivity(craft.Key, craft.Value.Keys.Any(centre => centre != "vessel:" + craft.Key));
             }
             _engine.SetAuthorityDelays(rows);
             var unroutable = new Dictionary<string, List<string>>();

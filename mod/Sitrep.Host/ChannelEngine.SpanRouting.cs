@@ -157,29 +157,30 @@ namespace Sitrep.Host
                     {
                         spans.Add(new SpanMessage { Craft = craft, Centre = centre, Topic = topic });
                     }
-                    if (_pendingGapSinceUt.Remove(topic))
-                    {
-                        foreach (var span in spans)
-                        {
-                            span.StartsAfterAHole = true;
-                        }
-                    }
+                    var afterAHole = _pendingGapSinceUt.Remove(topic);
 
                     while (run.Value.Count > 0)
                     {
                         var sample = run.Value.TakeHead();
                         _recordedBytes -= sample.Bytes;
-                        _payloadBytes += sample.Bytes;
-                        offloaded++;
-                        offloadedBytes += sample.Bytes;
-                        var payload = new SpanPayload { Held = sample, Bytes = sample.Bytes, ReleaseCost = sample.ReleaseCost, Carriers = spans.Count };
-                        foreach (var span in spans)
+                        // The craft's own seat may be a command centre too, and has already read what it read live.
+                        var carriers = spans.Where(span => sample.ReadAboardBy == null || span.Centre != sample.ReadAboardBy).ToList();
+                        if (carriers.Count > 0)
                         {
+                            _payloadBytes += sample.Bytes;
+                            offloaded++;
+                            offloadedBytes += sample.Bytes;
+                        }
+                        var payload = new SpanPayload { Held = sample, Bytes = sample.Bytes, ReleaseCost = sample.ReleaseCost, Carriers = carriers.Count };
+                        foreach (var span in carriers)
+                        {
+                            span.StartsAfterAHole |= afterAHole;
                             span.Samples.Add(new SpanSample(sample.Ut, payload));
                         }
+                        afterAHole = false;
                     }
                     _recordings.Remove(topic);
-                    foreach (var span in spans)
+                    foreach (var span in spans.Where(span => span.Samples.Count > 0))
                     {
                         _delivery.AddSpan(craft, span);
                     }

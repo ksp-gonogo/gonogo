@@ -122,7 +122,7 @@ namespace Sitrep.Host
                 }
                 if (craft != null)
                 {
-                    Owe(craft, arrival.Topic, arrival.Vantage, ToHold(arrival.Topic, sample.Value, sample.ValidAt, sample.SampleId), false, journey: arrival.Journey);
+                    Owe(craft, arrival.Topic, arrival.Vantage, ToHold(arrival.Topic, sample.Value, sample.ValidAt, sample.SampleId, sample.Stamp?.ReadAboardBy), false, journey: arrival.Journey);
                 }
             }
 

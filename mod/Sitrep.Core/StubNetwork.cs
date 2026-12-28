@@ -105,6 +105,9 @@ namespace Sitrep.Core
         /// </summary>
         public string? TakenBy { get; private set; }
 
+        /// <summary>The vantage that read the sample live as it was taken, for one that was also held aboard, or null.</summary>
+        public string? ReadAboardBy { get; private set; }
+
         /// <summary>
         /// How long after the instant it describes the sample was sent, for one that
         /// waited first (<see cref="IncludesWait"/>); zero for any other.
@@ -263,12 +266,13 @@ namespace Sitrep.Core
         /// </summary>
         /// <param name="extraSeconds">How long the sample waited before it was sent.</param>
         /// <param name="takenBy">The craft that took the sample, or null.</param>
-        public DelayStamp Plus(double extraSeconds, string? takenBy = null)
+        /// <param name="readAboardBy">The vantage that read the sample live as it was taken, or null.</param>
+        public DelayStamp Plus(double extraSeconds, string? takenBy = null, string? readAboardBy = null)
         {
             var rows = ByVantage();
             if (rows == null)
             {
-                return new DelayStamp(_baseSeconds + extraSeconds, null, _centresThen, _centresNow) { IncludesWait = true, TakenBy = takenBy, SentSeconds = extraSeconds };
+                return new DelayStamp(_baseSeconds + extraSeconds, null, _centresThen, _centresNow) { IncludesWait = true, TakenBy = takenBy, ReadAboardBy = readAboardBy, SentSeconds = extraSeconds };
             }
 
             var shifted = new Dictionary<string, double>(rows.Count);
@@ -276,7 +280,7 @@ namespace Sitrep.Core
             {
                 shifted[pair.Key] = pair.Value + extraSeconds;
             }
-            return new DelayStamp(_baseSeconds + extraSeconds, shifted, _centresThen, _centresNow) { IncludesWait = true, TakenBy = takenBy, SentSeconds = extraSeconds };
+            return new DelayStamp(_baseSeconds + extraSeconds, shifted, _centresThen, _centresNow) { IncludesWait = true, TakenBy = takenBy, ReadAboardBy = readAboardBy, SentSeconds = extraSeconds };
         }
 
         /// <summary>
