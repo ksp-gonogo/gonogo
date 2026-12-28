@@ -25,7 +25,7 @@ namespace Gonogo.KSP.Tests
         private static JsonElement Recording([CallerFilePath] string here = "") =>
             JsonDocument.Parse(File.ReadAllText(Path.Combine(
                 Path.GetDirectoryName(here)!,
-                "..", "..", "packages", "components", "src", "LandingStatus", "__fixtures__", "replaced-engine-burn.json"))).RootElement;
+                "..", "..", "packages", "components", "src", "LandingStatus", "__fixtures__", "rig", "replaced-engine-burn.json"))).RootElement;
 
         private static double Number(JsonElement row, string name) => row.GetProperty(name).GetDouble();
 

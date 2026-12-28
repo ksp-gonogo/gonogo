@@ -13,7 +13,7 @@ import {
   installSizedResizeObserver,
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
-import recording from "./__fixtures__/replaced-engine-burn.json";
+import recording from "./__fixtures__/rig/replaced-engine-burn.json";
 import { LandingStatusComponent } from "./index";
 
 /*
