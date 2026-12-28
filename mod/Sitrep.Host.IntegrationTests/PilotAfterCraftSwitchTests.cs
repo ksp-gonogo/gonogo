@@ -23,7 +23,6 @@ namespace Sitrep.Host.IntegrationTests
         private const string B = "bbbbbbbb-0000-0000-0000-000000000000";
         private const string Home = ScriptedContactGame.Home;
         private const double SwitchAt = 1020;
-        private static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
         private static readonly string[] Topics = { "swap.crew", "swap.resources", "swap.parts" };
         private readonly ITestOutputHelper _out;
 
@@ -50,10 +49,10 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     world.Tick(ut);
                 }
-                await DrainAllStreamDataAsync(ksc, Brief);
+                await DrainAllStreamDataAsync(ksc, TestBudgets.Quiet);
                 if (pilot != null)
                 {
-                    await DrainAllStreamDataAsync(pilot, Brief);
+                    await DrainAllStreamDataAsync(pilot, TestBudgets.Quiet);
                 }
 
                 world.Active = B;
@@ -95,13 +94,12 @@ namespace Sitrep.Host.IntegrationTests
             try
             {
                 await using var ksc = await world.Join(Home);
-                var frames = new List<StreamData<object?>>();
                 for (var ut = 1000.0; ut <= SwitchAt + 40; ut += 1)
                 {
                     world.Active = ut < SwitchAt ? A : B;
                     world.Tick(ut);
-                    frames.AddRange(await DrainAllStreamDataAsync(ksc, Brief));
                 }
+                var frames = await DrainAllStreamDataAsync(ksc, TestBudgets.Quiet);
                 Assert.Contains(frames, f => f.Payload?.ToString()?.EndsWith(B, StringComparison.Ordinal) == true);
                 Assert.All(frames, f => Assert.True(f.Meta.DeliveredAt - f.Meta.ValidAt >= delay - 1e-6, f.Topic + " taken at " + f.Meta.ValidAt + " reached KSC at " + f.Meta.DeliveredAt));
             }
@@ -124,7 +122,6 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     await pilot.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ChannelEngine.LaneTopic(B, topic) }));
                 }
-                var frames = new List<StreamData<object?>>();
                 for (var ut = 1000.0; ut <= 1070; ut += 1)
                 {
                     if (ut == 1010)
@@ -132,8 +129,8 @@ namespace Sitrep.Host.IntegrationTests
                         engine.SetVesselConnectivity(B, false);
                     }
                     world.Tick(ut);
-                    frames.AddRange(await DrainAllStreamDataAsync(pilot, Brief));
                 }
+                var frames = await DrainAllStreamDataAsync(pilot, TestBudgets.Quiet);
                 Assert.Contains(frames, f => f.Payload?.ToString()?.EndsWith(A, StringComparison.Ordinal) == true);
                 Assert.DoesNotContain(frames, f => f.Payload?.ToString()?.EndsWith(B, StringComparison.Ordinal) == true);
             }
@@ -148,7 +145,7 @@ namespace Sitrep.Host.IntegrationTests
 
         private static async Task Note(TestClient screen, double ut, Dictionary<string, double> has)
         {
-            foreach (var frame in await DrainAllStreamDataAsync(screen, Brief))
+            foreach (var frame in await DrainAllStreamDataAsync(screen, TestBudgets.Quiet))
             {
                 if (frame.Payload?.ToString()?.EndsWith(B, StringComparison.Ordinal) == true && !has.ContainsKey(frame.Topic))
                 {
