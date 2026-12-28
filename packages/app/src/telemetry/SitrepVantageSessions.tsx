@@ -232,6 +232,14 @@ export function SitrepVantageSessions({
           runKnown = true;
           return;
         }
+        // A load drops readings the station holds from after the instant gone back to, and this says which.
+        if (message.type === "event" && message.name === "timeline-reset") {
+          peerHost.broadcastToVantage(vantage, {
+            type: "sitrep-frame",
+            message,
+          } satisfies PeerMessage);
+          return;
+        }
         if (isSubscribedAck(message)) {
           if (typeof message.keyframeIntervalUt === "number") {
             acks.set(message.topic, message);

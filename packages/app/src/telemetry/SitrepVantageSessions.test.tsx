@@ -178,6 +178,26 @@ describe("SitrepVantageSessions", () => {
     f.view.unmount();
   });
 
+  it("passes a load's reset on to the peers at that vantage", () => {
+    const f = mount();
+    f.want([CRAFT, RELAY]);
+    const reset: ServerMessage = {
+      type: "event",
+      topic: "vessel.orbit",
+      name: "timeline-reset",
+      keptThroughUt: 100,
+      meta: makeMeta({ timelineEpoch: 2 }),
+    };
+
+    f.frameListeners.get(CRAFT)?.(reset);
+
+    expect(f.sent).toEqual([
+      { vantage: CRAFT, msg: { type: "sitrep-frame", message: reset } },
+    ]);
+
+    f.view.unmount();
+  });
+
   it("answers a late subscriber from the cache, so a low-rate topic is not blank until it next changes", () => {
     const f = mount();
     f.want([CRAFT]);
