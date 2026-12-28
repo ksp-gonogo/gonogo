@@ -86,6 +86,7 @@ function joinedPilot(
       <TelemetryProvider client={client}>
         <PilotVantage />
         <CraftNamed />
+        <LinkShown />
       </TelemetryProvider>
     </>,
   );
@@ -112,6 +113,19 @@ function CraftNamed() {
       {identity.state === "observed" || identity.state === "held"
         ? identity.value.name
         : identity.state}
+    </p>
+  );
+}
+
+function LinkShown() {
+  const link = useTelemetry("comms.link");
+  return (
+    <p data-testid="link">
+      {link.state === "observed" || link.state === "held"
+        ? link.value.connected
+          ? "connected"
+          : "lost"
+        : link.state}
     </p>
   );
 }
@@ -229,6 +243,36 @@ describe("a pilot joined through a host far from the craft", () => {
 
     expect(shown).toEqual(shown.map(() => "absent"));
     expect(clock).toBeGreaterThanOrEqual(lost + DELAY + 5);
+    view.unmount();
+    await act(async () => {});
+  });
+
+  it("reads connected at once when the ground's word of a lost link came first", async () => {
+    const { say, view } = joinedPilot();
+    const at = { validAt: START, meta: source };
+    await act(async () => {
+      say(
+        "comms.link",
+        { connected: false, meta: source },
+        { validAt: START, deliveredAt: START + DELAY, vantage: HOME, seq: 20 },
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("link").textContent).toBe("lost"),
+    );
+
+    /* The seat's report of the same instant, numbered before the ground's delayed copy of it. */
+    await act(async () => {
+      aboard(say, START);
+      say(
+        "comms.link",
+        { connected: true, meta: at.meta },
+        { validAt: at.validAt, deliveredAt: START, vantage: CRAFT, seq: 10 },
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("link").textContent).toBe("connected"),
+    );
     view.unmount();
     await act(async () => {});
   });

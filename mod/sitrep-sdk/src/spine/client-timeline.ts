@@ -166,7 +166,11 @@ export class ClientTimeline<Payload = unknown> {
     this.bridged = this.points.length > 0;
   }
 
-  /** Insert a delivered sample, sorted by `validAt` (tie-break: `meta.seq`). */
+  /**
+   * Insert a delivered sample, sorted by `validAt`. Two samples of one instant
+   * from one vantage are ordered by `meta.seq`; from two vantages, the one that
+   * arrived later is the newer.
+   */
   append(point: TimelinePoint<Payload>): void {
     if (point.epoch < this.currentEpoch) {
       // Stale-epoch straggler (queued behind a rewind broadcast); never let pre-rewind data re-enter a post-rewind timeline.
@@ -510,7 +514,10 @@ export class ClientTimeline<Payload = unknown> {
       const prev = this.points[i - 1];
       if (
         prev.validAt < point.validAt ||
-        (prev.validAt === point.validAt && prev.meta.seq <= point.meta.seq)
+        (prev.validAt === point.validAt &&
+          /* The mod numbers every vantage's frames from one count, so a delayed vantage's copy outnumbers the seat's own of the same instant. */
+          (prev.meta.vantage !== point.meta.vantage ||
+            prev.meta.seq <= point.meta.seq))
       ) {
         break;
       }
