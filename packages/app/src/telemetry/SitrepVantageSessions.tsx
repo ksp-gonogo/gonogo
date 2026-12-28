@@ -60,6 +60,13 @@ function isStreamFrame(message: ServerMessage): message is StreamFrame {
   return message.type === "stream-data" || message.type === "stream-binary";
 }
 
+type SubscribedAck = Extract<ServerMessage, { type: "event" }>;
+
+/** The mod's answer to a subscribe, which carries how often it repeats a quiet Topic. */
+function isSubscribedAck(message: ServerMessage): message is SubscribedAck {
+  return message.type === "event" && message.name === "subscribed";
+}
+
 /**
  * The slice of the host this component drives: open a session for a vantage,
  * serve that vantage's subscriptions, and send its frames to the peers reading
@@ -193,6 +200,14 @@ export function SitrepVantageSessions({
        */
       const cache = new Map<string, StreamFrame>();
       /*
+       * The newest `subscribed` ack per Topic that declared a keyframe
+       * interval. The mod sends it once per subscribe of this session, so a
+       * peer that subscribes a Topic the session already holds never sees it
+       * live, and without the declared interval it would call a quiet Topic
+       * held after the short gaps it learned from a burst.
+       */
+      const acks = new Map<string, SubscribedAck>();
+      /*
        * A game that is started again counts its timeline epochs from zero, and
        * a station's store refuses every frame of an epoch below one it has
        * taken. So the cache answers only with frames of the run the session's
@@ -210,10 +225,23 @@ export function SitrepVantageSessions({
         if (message.type === "hello") {
           if (run !== undefined && message.bootId !== run) {
             cache.clear();
+            acks.clear();
             newestEpoch = 0;
           }
           run = message.bootId;
           runKnown = true;
+          return;
+        }
+        if (isSubscribedAck(message)) {
+          if (typeof message.keyframeIntervalUt === "number") {
+            acks.set(message.topic, message);
+          } else {
+            acks.delete(message.topic);
+          }
+          peerHost.broadcastToVantage(vantage, {
+            type: "sitrep-frame",
+            message,
+          } satisfies PeerMessage);
           return;
         }
         if (!isStreamFrame(message)) return;
@@ -232,11 +260,16 @@ export function SitrepVantageSessions({
         requestRate: (topic, tier) =>
           requestRateUnderChoice(client, topic, tier),
         cachedFrames: (topic) => {
-          const frame = runKnown ? cache.get(topic) : undefined;
+          if (!runKnown) return [];
+          const ack = acks.get(topic);
+          const frame = cache.get(topic);
           /* A Topic with nothing new since a load still holds a frame of the timeline before it, which the station's store would refuse. */
-          return frame && (frame.meta.timelineEpoch ?? 0) >= newestEpoch
-            ? [{ type: "sitrep-frame", message: frame } satisfies PeerMessage]
-            : [];
+          const current =
+            frame && (frame.meta.timelineEpoch ?? 0) >= newestEpoch;
+          return [...(ack ? [ack] : []), ...(current ? [frame] : [])].map(
+            (message) =>
+              ({ type: "sitrep-frame", message }) satisfies PeerMessage,
+          );
         },
         command: client.command,
       });
