@@ -323,6 +323,10 @@ namespace Sitrep.Host
             {
                 return Cadence.NextDueUt(topic);
             }
+            if (FirstReadingOwed(topic, _tickUt))
+            {
+                return double.NegativeInfinity;
+            }
             if (_channelDeclarations.TryGetValue(topic, out var declaration) && declaration.Delay == DelayRole.Delayed)
             {
                 return _lastWarmUt.TryGetValue(topic, out var last) ? last + WarmIntervalUt : double.NegativeInfinity;

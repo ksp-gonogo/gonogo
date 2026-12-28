@@ -10532,6 +10532,7 @@ namespace Sitrep.Host
                 _pendingGapSinceUt.Remove(topic);
             }
             _lastRecordedUt[topic] = ut;
+            NoteFirstReading(topic, value, ut, sentUnder);
             _courier.Record(NodeFor(topic), topic, value, ut, DeliveryFor(topic), IsKeyframeFor(topic, value), gap, sentUnder);
         }
 
@@ -12479,6 +12480,11 @@ namespace Sitrep.Host
                 AnnounceTimelineEpoch();
                 AwaitLoadedWorld();
                 SendKeptAfterTimelineReset(resetUt);
+                _craftFirstReadUt = double.NaN;
+                if (gameRewound && !saveChanged && loadedToken?.Token is string rewoundTo)
+                {
+                    SendOwedFirstReadings(rewoundTo, resetUt);
+                }
                 TimelineResetChangedSave = folderChanged;
                 NotifyTimelineResetListeners();
                 if (gameRewound)
@@ -12502,6 +12508,10 @@ namespace Sitrep.Host
                 && _worldWait != WorldWait.Loading
                 && !VesselViewProvider.IsVesselPresentButUnidentified(tick.Snapshot);
             _laneCraftThisTick = activeVesselId;
+            if (activeVesselId == null && !VesselViewProvider.IsVesselPresentButUnidentified(tick.Snapshot))
+            {
+                _craftFirstReadUt = double.NaN;
+            }
             var destroyedId = VesselViewProvider.TryGetDestroyedActiveVesselId(tick.Snapshot);
             NoteDestroyedCraft(activeVesselId, destroyedId);
             if (activeVesselId != null || _lastMeasuredStamp == null)
@@ -12767,7 +12777,7 @@ namespace Sitrep.Host
 
                 var map = channelSource.Value;
                 var warm = !_subscriptions.IsSubscribed(topic);
-                if (warm ? !WarmSampleDue(topic, tick.Ut) : !Cadence.IsDue(topic, tick.Ut))
+                if (warm ? !(FirstReadingOwed(topic, tick.Ut) || WarmSampleDue(topic, tick.Ut)) : !Cadence.IsDue(topic, tick.Ut))
                 {
                     continue;
                 }

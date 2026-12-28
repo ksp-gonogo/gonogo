@@ -21,13 +21,6 @@ const WHOLE_SHARE = 1 / 2;
 /** The share of the point bound one round of thinning frees beyond what it must, so it runs once in many appends. */
 const THINNING_SLACK = 1 / 16;
 
-/*
- * The game saves the launch one physics tick (0.02 s) before the craft's first
- * sample, so a load of that save keeps history ending just short of the craft.
- * The margin covers the rounding of the two game times.
- */
-const FIRST_SAMPLE_TICK_SECONDS = 0.025;
-
 export interface ClientTimelineOptions {
   /**
    * An OPT-IN ceiling on how far behind the latest ingested `validAt` points
@@ -109,12 +102,6 @@ export class ClientTimeline<Payload = unknown> {
   /** How many of the oldest points `supersedeBefore` has already passed over. */
   private superseded = 0;
   private bridged = false;
-  /** The newest point that arrived with no value before it, held after the point bound has dropped it. */
-  private appeared: TimelinePoint<Payload> | undefined;
-  /** The craft's first sample, kept for the loads that go back to the instant just before it. */
-  private firstAtLoad:
-    | { keptThroughUt: number; point: TimelinePoint<Payload> }
-    | undefined;
   /** What the payloads of the points held write as JSON between them, or `undefined` until it is next summed. */
   private writtenSum: number | undefined = 0;
 
@@ -164,62 +151,19 @@ export class ClientTimeline<Payload = unknown> {
    * Answer a `timeline-reset` for this Topic: keep the points validated at or
    * before `keptThroughUt` and drop the rest. With no `keptThroughUt` the load
    * kept no history and everything goes at once.
-   *
-   * Where the history kept holds no value and a value first appeared one physics
-   * tick later, that first point is kept too, dated `keptThroughUt`, and is kept again by
-   * a later load to the same instant.
    */
   retainThrough(keptThroughUt: number | undefined): void {
     const keep =
       keptThroughUt === undefined
         ? 0
         : this.firstIndexAfter(keptThroughUt, true);
-    const first = this.firstSampleAt(keptThroughUt, keep);
     if (keep < this.points.length) {
       this.points.splice(keep);
       this.writtenSum = undefined;
       this.superseded = Math.min(this.superseded, keep);
       this.revision++;
     }
-    // A first sample from after the instant loaded belongs to a flight that has been undone.
-    if (
-      keptThroughUt === undefined ||
-      (this.appeared &&
-        this.appeared.validAt - keptThroughUt > FIRST_SAMPLE_TICK_SECONDS)
-    ) {
-      this.appeared = undefined;
-    }
-    if (first) {
-      this.points.push(first);
-      this.writtenSum = undefined;
-      this.revision++;
-    }
     this.bridged = this.points.length > 0;
-  }
-
-  /** The point to stand at `keptThroughUt` where the `keep` points before it hold no value. */
-  private firstSampleAt(
-    keptThroughUt: number | undefined,
-    keep: number,
-  ): TimelinePoint<Payload> | undefined {
-    if (this.firstAtLoad?.keptThroughUt !== keptThroughUt) {
-      this.firstAtLoad = undefined;
-    }
-    if (keptThroughUt === undefined || this.points[keep - 1]?.payload != null) {
-      return undefined;
-    }
-    const first = this.appeared;
-    if (
-      first &&
-      first.validAt > keptThroughUt &&
-      first.validAt - keptThroughUt <= FIRST_SAMPLE_TICK_SECONDS
-    ) {
-      this.firstAtLoad = {
-        keptThroughUt,
-        point: { ...first, validAt: keptThroughUt },
-      };
-    }
-    return this.firstAtLoad?.point;
   }
 
   /** Insert a delivered sample, sorted by `validAt` (tie-break: `meta.seq`). */
@@ -238,15 +182,9 @@ export class ClientTimeline<Payload = unknown> {
       this.droppedThrough = undefined;
       this.superseded = 0;
       this.bridged = false;
-      this.appeared = undefined;
     }
 
     const index = this.insertionIndex(point);
-    const noneBefore =
-      index === 0
-        ? this.droppedThrough === undefined
-        : this.points[index - 1].payload == null;
-    if (noneBefore && point.payload != null) this.appeared = point;
     this.points.splice(index, 0, point);
     if (this.writtenSum !== undefined) this.writtenSum += this.weigh(point);
     this.superseded = Math.min(this.superseded, index);
