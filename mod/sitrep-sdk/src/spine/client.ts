@@ -247,6 +247,12 @@ interface PendingCommand {
    * delay figure arrives.
    */
   awaitingDelay?: { at: number; ut: number | undefined };
+  /**
+   * The one-way delay the loss deadline was worked from, and how many seconds
+   * it has since been put back for the delay having grown. Absent for a command
+   * whose deadline does not rest on the signal delay.
+   */
+  delayTimed?: { oneWay: number; stretched: number };
   /** True for a command read back from the outstanding store rather than dispatched by this client. */
   restored: boolean;
   /** The promise a restored command settles, handed to the first `useCommand` that adopts it. */
@@ -1715,6 +1721,10 @@ export class TelemetryClient {
         cancelLossTimer: null,
         etaConfirm,
         replyDueUt,
+        delayTimed:
+          transportEta === undefined && sourceDelay !== undefined
+            ? { oneWay: sourceDelay, stretched: 0 }
+            : undefined,
         restored: false,
         taken: false,
         unclaimable: false,
@@ -1733,7 +1743,7 @@ export class TelemetryClient {
       } else {
         pendingNow.cancelLossTimer = this.clock.schedule(
           predictedEta + (atOnce ? ANSWER_ALLOWANCE_SECONDS : LOSS_MARGIN),
-          () => this.handleLoss(requestId),
+          () => this.handleDeadline(requestId),
         );
       }
     }
@@ -2347,6 +2357,13 @@ export class TelemetryClient {
         this.awaitingDelayCount -= 1;
       }
     }
+    const delayNow = this.knownSourceDelay();
+    if (
+      (gameDeadlineUt !== undefined || roundTrip !== undefined) &&
+      delayNow !== undefined
+    ) {
+      pending.delayTimed = { oneWay: delayNow, stretched: 0 };
+    }
     if (gameDeadlineUt !== undefined) {
       pending.gameDeadlineUt = gameDeadlineUt;
       pending.replyDueUt = gameDeadlineUt;
@@ -2372,7 +2389,7 @@ export class TelemetryClient {
       this.setStatus(pending, { ...pending.status, etaConfirm: roundTrip });
     }
     pending.cancelLossTimer = this.clock.schedule(roundTrip + LOSS_MARGIN, () =>
-      this.handleLoss(requestId),
+      this.handleDeadline(requestId),
     );
     this.notifyStore();
   }
@@ -2393,6 +2410,7 @@ export class TelemetryClient {
       if (!pending.resolve || pending.status.phase !== "in-flight") continue;
       changed = true;
       this.outstandingDirty = true;
+      pending.delayTimed = { oneWay: sourceDelay, stretched: 0 };
       if (waiting.ut !== undefined) {
         pending.gameDeadlineUt = waiting.ut + 2 * sourceDelay;
         pending.replyDueUt = pending.gameDeadlineUt;
@@ -2403,7 +2421,7 @@ export class TelemetryClient {
       pending.etaConfirm = dueAt;
       this.setStatus(pending, { ...pending.status, etaConfirm: dueAt });
       pending.cancelLossTimer = this.clock.schedule(dueAt + LOSS_MARGIN, () =>
-        this.handleLoss(requestId),
+        this.handleDeadline(requestId),
       );
     }
     if (changed) this.notifyStore();
@@ -2783,7 +2801,7 @@ export class TelemetryClient {
       () => {
         const due = this.clockTimeOfLoss(pending);
         if (due === undefined || this.clock.now() >= due - GAME_UT_TOLERANCE) {
-          this.handleLoss(requestId);
+          this.handleDeadline(requestId);
           return;
         }
         this.armGameDeadline(requestId, pending);
@@ -2986,6 +3004,49 @@ export class TelemetryClient {
           };
     this.traceSettled(pending);
     this.notifyStore();
+  }
+
+  /**
+   * A command's loss deadline has come. It is called lost unless the delay has
+   * grown since the deadline was worked out, which puts the deadline back by
+   * the growth of the round trip: the reply travels from where the craft is by
+   * then. A shrinking delay never brings it forward, since the reply may have
+   * left while the craft was further off.
+   */
+  private handleDeadline(requestId: string): void {
+    if (!this.putBackForDelay(requestId)) this.handleLoss(requestId);
+  }
+
+  private putBackForDelay(requestId: string): boolean {
+    const pending = this.commands.get(requestId);
+    const timed = pending?.delayTimed;
+    const oneWay = this.knownSourceDelay();
+    if (!pending || !timed || oneWay === undefined) return false;
+    if (pending.status.phase !== "in-flight") return false;
+    const extra = 2 * (oneWay - timed.oneWay) - timed.stretched;
+    if (!(extra > GAME_UT_TOLERANCE)) return false;
+    timed.stretched += extra;
+    this.outstandingDirty = true;
+    if (pending.replyDueUt !== undefined) pending.replyDueUt += extra;
+    if (pending.gameDeadlineUt !== undefined) {
+      pending.gameDeadlineUt += extra;
+      if (this.placeGameDeadline(requestId, pending)) {
+        this.notifyStore();
+        return true;
+      }
+    }
+    pending.etaConfirm += extra;
+    this.setStatus(pending, {
+      ...pending.status,
+      etaConfirm: pending.etaConfirm,
+    });
+    pending.cancelLossTimer?.();
+    pending.cancelLossTimer = this.clock.schedule(
+      pending.etaConfirm + LOSS_MARGIN,
+      () => this.handleDeadline(requestId),
+    );
+    this.notifyStore();
+    return true;
   }
 
   /**
