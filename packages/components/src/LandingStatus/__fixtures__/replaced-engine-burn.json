@@ -1,0 +1,623 @@
+{
+  "beforeIgnition": {
+    "ut": 276450.80000047944,
+    "stages": [
+      {
+        "stage": 2,
+        "dvVac": 1241.4041748046875,
+        "dvAsl": 1241.4041748046875,
+        "dvActual": 1241.4041748046875,
+        "burnTime": 32.77861022949219,
+        "thrustVac": 220.00001525878906,
+        "thrustAsl": 220.00001525878906,
+        "thrustActual": 220.00001525878906,
+        "startMass": 6.9955363273620605,
+        "endMass": 4.76484489440918,
+        "dryMass": 4.260439395904541,
+        "fuelMass": 2.7350969314575195
+      },
+      {
+        "stage": 1,
+        "dvVac": 0,
+        "dvAsl": 0,
+        "dvActual": 0,
+        "burnTime": 5,
+        "thrustVac": 29.999998092651367,
+        "thrustAsl": 29.999998092651367,
+        "thrustActual": 29.999998092651367,
+        "startMass": 3.5998916625976562,
+        "endMass": 3.5998916625976562,
+        "dryMass": 3.095486640930176,
+        "fuelMass": 0.5044057369232178
+      },
+      {
+        "stage": 0,
+        "dvVac": 0,
+        "dvAsl": 0,
+        "dvActual": 0,
+        "burnTime": 5,
+        "thrustVac": 29.999998092651367,
+        "thrustAsl": 29.999998092651367,
+        "thrustActual": 29.999998092651367,
+        "startMass": 3.314101219177246,
+        "endMass": 3.314101219177246,
+        "dryMass": 2.8256962299346924,
+        "fuelMass": 0.5044050216674805
+      }
+    ]
+  },
+  "burning": [
+    {
+      "ut": 276452.8800004814,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 32.77835464477539,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.995518207550049,
+          "endMass": 6.995518207550049,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.735078811645508
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998916625976562,
+          "endMass": 3.5998916625976562,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 0.5044057369232178
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 1241.4,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276453.92000048235,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 31.97220802307129,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.940657615661621,
+          "endMass": 6.940657615661621,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.68021821975708
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998916625976562,
+          "endMass": 3.5998916625976562,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 0.5044057369232178
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 1215.94,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276454.9600004833,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 30.892208099365234,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.867159843444824,
+          "endMass": 6.867159843444824,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.6067206859588623
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998916625976562,
+          "endMass": 3.5998916625976562,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 0.5044057369232178
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 1181.53,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276456.0000004843,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 29.79220962524414,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.792301654815674,
+          "endMass": 6.792301654815674,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.531862258911133
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998916625976562,
+          "endMass": 3.5998916625976562,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 0.5044057369232178
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 1146.09,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276457.04000048526,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 28.932207107543945,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.733775615692139,
+          "endMass": 6.733775615692139,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.4733362197875977
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998916625976562,
+          "endMass": 3.5998916625976562,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 0.5044057369232178
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 1118.12,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276458.0800004862,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 27.832210540771484,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.658917427062988,
+          "endMass": 6.658917427062988,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.398477792739868
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998916625976562,
+          "endMass": 3.5998916625976562,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 0.5044057369232178
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 1081.98,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276459.1200004872,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 26.752208709716797,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.585419654846191,
+          "endMass": 6.585419654846191,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.3249802589416504
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998916625976562,
+          "endMass": 3.5998916625976562,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 0.5044057369232178
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 1046.1,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276460.16000048816,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 25.672208786010742,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.5119218826293945,
+          "endMass": 6.5119218826293945,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.2514827251434326
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998916625976562,
+          "endMass": 3.5998916625976562,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 0.5044057369232178
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 1009.82,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276461.20000048913,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 24.732208251953125,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.4479522705078125,
+          "endMass": 6.4479522705078125,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.1875126361846924
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 0,
+          "thrustAsl": 0,
+          "thrustActual": 0,
+          "startMass": 3.5998921394348145,
+          "endMass": 3.5998921394348145,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 2.1875126361846924
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 0,
+          "thrustAsl": 0,
+          "thrustActual": 0,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 977.9,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276462.2400004901,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 23.63220977783203,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.373093605041504,
+          "endMass": 6.373093605041504,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.112654209136963
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998921394348145,
+          "endMass": 3.5998921394348145,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 2.1793463230133057
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 940.15,
+        "endMass": 4.7648
+      }
+    },
+    {
+      "ut": 276463.28000049107,
+      "stages": [
+        {
+          "stage": 2,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 22.532207489013672,
+          "thrustVac": 220.00001525878906,
+          "thrustAsl": 220.00001525878906,
+          "thrustActual": 220.00001525878906,
+          "startMass": 6.298234939575195,
+          "endMass": 6.298234939575195,
+          "dryMass": 4.260439395904541,
+          "fuelMass": 2.037795305252075
+        },
+        {
+          "stage": 1,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.5998921394348145,
+          "endMass": 3.5998921394348145,
+          "dryMass": 3.095486640930176,
+          "fuelMass": 2.1793463230133057
+        },
+        {
+          "stage": 0,
+          "dvVac": 0,
+          "dvAsl": 0,
+          "dvActual": 0,
+          "burnTime": 5,
+          "thrustVac": 29.999998092651367,
+          "thrustAsl": 29.999998092651367,
+          "thrustActual": 29.999998092651367,
+          "startMass": 3.314101219177246,
+          "endMass": 3.314101219177246,
+          "dryMass": 2.8256962299346924,
+          "fuelMass": 0.5044050216674805
+        }
+      ],
+      "published": {
+        "stage": 2,
+        "dvVac": 901.96,
+        "endMass": 4.7648
+      }
+    }
+  ]
+}

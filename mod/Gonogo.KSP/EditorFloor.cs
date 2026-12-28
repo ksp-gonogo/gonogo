@@ -115,7 +115,7 @@ namespace Gonogo.KSP
                 ["dvReady"] = dvReady,
                 ["dvBody"] = appValues?.body != null ? appValues.body.bodyName : null,
                 ["dvAltitude"] = appValues != null ? appValues.altitude : (double?)null,
-                ["deltaV"] = dvReady && ship.vesselDeltaV != null ? KspHost.DeltaVGroup(ship.vesselDeltaV) : null,
+                ["deltaV"] = dvReady && ship.vesselDeltaV != null ? StageFigureRows.Group(ship.vesselDeltaV) : null,
                 ["customGroups"] = CustomGroups(),
             };
 

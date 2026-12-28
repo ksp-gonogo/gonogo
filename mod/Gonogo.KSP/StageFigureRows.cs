@@ -1,0 +1,202 @@
+using System.Collections.Generic;
+
+namespace Gonogo.KSP
+{
+    /// <summary>
+    /// The raw <c>deltaV</c> group for a finished stock simulation: its stages that produce ΔV
+    /// and the whole-craft totals. Shared by the active vessel and the craft on the editor floor.
+    /// </summary>
+    internal static class StageFigureRows
+    {
+        private const double StandardGravity = 9.80665;
+
+        public static Dictionary<string, object?> Group(VesselDeltaV dv) =>
+            Group(dv.OperatingStageInfo, dv.TotalDeltaVVac, dv.TotalDeltaVASL, dv.TotalDeltaVActual, dv.TotalBurnTime);
+
+        public static Dictionary<string, object?> Group(
+            List<DeltaVStageInfo>? stages, double totalDvVac, double totalDvAsl, double totalDvActual, double totalBurnTime)
+        {
+            var stageList = new List<object?>();
+            var found = new Figures(0, 0, 0);
+            var anyUnknown = false;
+            if (stages != null)
+            {
+                foreach (var s in stages)
+                {
+                    if (s == null)
+                    {
+                        continue;
+                    }
+
+                    var row = new Dictionary<string, object?>
+                    {
+                        ["stage"] = s.stage,
+                        ["dvVac"] = (double)s.deltaVinVac,
+                        ["dvAsl"] = (double)s.deltaVatASL,
+                        ["dvActual"] = (double)s.deltaVActual,
+                        ["burnTime"] = s.stageBurnTime,
+                        ["twrVac"] = (double)s.TWRVac,
+                        ["twrAsl"] = (double)s.TWRASL,
+                        ["twrActual"] = (double)s.TWRActual,
+                        ["thrustVac"] = (double)s.thrustVac,
+                        ["thrustAsl"] = (double)s.thrustASL,
+                        ["thrustActual"] = (double)s.thrustActual,
+                        ["startMass"] = (double)s.startMass,
+                        ["endMass"] = (double)s.endMass,
+                        ["dryMass"] = (double)s.dryMass,
+                        ["fuelMass"] = (double)s.fuelMass,
+                        ["resources"] = StageResources.Build(s),
+                        ["thrustBuildUp"] = StageThrustBuildUp(s, stages),
+                    };
+
+                    if (NothingDrawn(s))
+                    {
+                        var burnt = BurntWhileFiring(s);
+                        var endMass = s.startMass - burnt;
+                        var vac = DeltaV(s.startMass, endMass, s.ispVac, s.vectoredThrustVac, s.thrustVac);
+                        var asl = DeltaV(s.startMass, endMass, s.ispASL, s.vectoredThrustASL, s.thrustASL);
+                        var actual = DeltaV(s.startMass, endMass, s.ispActual, s.vectoredThrustActual, s.thrustActual);
+                        row["dvVac"] = vac;
+                        row["dvAsl"] = asl;
+                        row["dvActual"] = actual;
+                        row["endMass"] = endMass;
+                        found = new Figures(found.Vac + (vac ?? 0), found.Asl + (asl ?? 0), found.Actual + (actual ?? 0));
+                        anyUnknown |= burnt == null;
+                    }
+
+                    stageList.Add(row);
+                }
+            }
+
+            // A total is what could be worked out; with nothing worked out and a stage unknown, it is not zero
+            double? Total(double stock, double added)
+            {
+                var total = stock + added;
+                return anyUnknown && total <= 0 ? (double?)null : total;
+            }
+
+            return new Dictionary<string, object?>
+            {
+                ["stages"] = stageList,
+                ["summary"] = new Dictionary<string, object?>
+                {
+                    ["stageCount"] = stageList.Count,
+                    ["totalDvVac"] = Total(totalDvVac, found.Vac),
+                    ["totalDvAsl"] = Total(totalDvAsl, found.Asl),
+                    ["totalDvActual"] = Total(totalDvActual, found.Actual),
+                    ["totalBurnTime"] = totalBurnTime,
+                },
+            };
+        }
+
+        /*
+         * The stock simulation takes a firing engine's fuel draw from ModuleEngines.requestedMassFlow.
+         * An engine module that replaces the game's thrust code never
+         * writes it, so the simulation runs the burn time down while drawing nothing, and reports
+         * the unchanged mass as no ΔV. The game's own engine module is left exactly as reported.
+         */
+        private static bool NothingDrawn(DeltaVStageInfo s)
+        {
+            if (s.deltaVinVac != 0f || s.deltaVatASL != 0f || s.deltaVActual != 0f
+                || !(s.thrustVac > 0f) || !(s.stageBurnTime > 0) || s.endMass != s.startMass
+                || s.enginesActiveInStage == null)
+            {
+                return false;
+            }
+
+            foreach (var info in s.enginesActiveInStage)
+            {
+                // "is", because Unity's own null comparison asks the native object
+                if (info?.engine is ModuleEngines engine && engine.GetType().Assembly != typeof(ModuleEngines).Assembly)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /*
+         * The mass a firing stage will burn in its remaining burn time, in tonnes, by the same
+         * flow the simulation divided its fuel by to get that time. Null when no engine of the
+         * stage is firing, where the burn time is one simulation step and says nothing, or when
+         * the answer is more than the stage holds.
+         */
+        private static double? BurntWhileFiring(DeltaVStageInfo s)
+        {
+            var flow = 0.0;
+            var firing = false;
+            foreach (var info in s.enginesActiveInStage)
+            {
+                if (!(info?.engine is ModuleEngines engine) || !(info.ispActual > 0))
+                {
+                    continue;
+                }
+
+                firing |= engine.EngineIgnited && engine.finalThrust > 0f && !(engine.requestedMassFlow > 0f);
+                flow += info.thrustActual / (info.ispActual * StandardGravity) * (engine.thrustPercentage * 0.01);
+            }
+
+            var burnt = flow * s.stageBurnTime;
+            return firing && burnt > 0 && burnt <= s.fuelMass * 1.001 && burnt < s.startMass ? burnt : (double?)null;
+        }
+
+        /* The game's own sum: the rocket equation, shortened by how far the engines point apart. */
+        private static double? DeltaV(double startMass, double? endMass, double isp, double vectoredThrust, double thrust) =>
+            endMass is double end && isp > 0 && thrust > 0 && vectoredThrust > 0
+                ? System.Math.Log(startMass / end) * isp * StandardGravity * (vectoredThrust / thrust)
+                : (double?)null;
+
+        /// <summary>
+        /// How the thrust of the engines <paramref name="stage"/> lights builds. An engine that
+        /// also burns in the stage flown just before it is already at thrust and is left out.
+        /// </summary>
+        private static List<object?>? StageThrustBuildUp(DeltaVStageInfo stage, List<DeltaVStageInfo> stages)
+        {
+            if (stage.enginesActiveInStage == null)
+            {
+                return null;
+            }
+
+            DeltaVStageInfo? before = null;
+            foreach (var other in stages)
+            {
+                if (other != null && other.stage > stage.stage && (before == null || other.stage < before.stage))
+                {
+                    before = other;
+                }
+            }
+
+            var total = 0.0;
+            var lights = new List<KeyValuePair<object, double>>();
+            foreach (var info in stage.enginesActiveInStage)
+            {
+                if (info?.engine == null)
+                {
+                    continue;
+                }
+
+                total += info.thrustVac;
+                if (before?.enginesActiveInStage?.Exists(e => e?.engine == info.engine) != true)
+                {
+                    lights.Add(new KeyValuePair<object, double>(info.engine, info.thrustVac));
+                }
+            }
+
+            return EngineThrottleResponses.Rows(lights, total);
+        }
+
+        private readonly struct Figures
+        {
+            public Figures(double vac, double asl, double actual)
+            {
+                Vac = vac;
+                Asl = asl;
+                Actual = actual;
+            }
+
+            public double Vac { get; }
+            public double Asl { get; }
+            public double Actual { get; }
+        }
+    }
+}
