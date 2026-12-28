@@ -49,6 +49,7 @@ import { greatCircle } from "./geo";
 import { isGroundedSituation, isSplashedSituation } from "./grounded";
 import { groundRotationOf } from "./groundRotation";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
+import { surfaceGravityOf } from "./seaSurface";
 import { terrainAheadOf } from "./terrainAhead";
 import { followTouchdown, NO_TOUCHDOWN } from "./touchdown";
 import { widenTrendDomain } from "./trendDomain";
@@ -499,9 +500,17 @@ export function useLandingModel(): LandingModel {
     craftHeight !== undefined && body?.hasOcean && altitudeAsl !== undefined
       ? Math.min(craftHeight, Math.max(altitudeAsl, 0))
       : (craftHeight ?? null);
-  const thrustAcceleration =
+  // Gravity takes its share of the thrust first: an engine holding a hover slows nothing.
+  const gravity = body ? surfaceGravityOf(body) : null;
+  const brakingAcceleration =
     propulsion?.currentThrust != null && propulsion.totalMass?.isPositive()
-      ? propulsion.currentThrust.per(propulsion.totalMass).in("m/s²").valueOf()
+      ? Math.max(
+          0,
+          propulsion.currentThrust
+            .per(propulsion.totalMass)
+            .in("m/s²")
+            .valueOf() - (gravity ?? 0),
+        )
       : null;
   const airCanBrake = onWheels || landing?.fullDeployTouchdownSpeed != null;
   useEffect(() => {
@@ -513,7 +522,7 @@ export function useLandingModel(): LandingModel {
         verticalSpeed: sinkRate,
         speed: speedNow,
         height: surfaceGap,
-        thrustAcceleration,
+        brakingAcceleration,
         airCanBrake,
         landed,
       }),
@@ -523,7 +532,7 @@ export function useLandingModel(): LandingModel {
     sinkRate,
     speedNow,
     surfaceGap,
-    thrustAcceleration,
+    brakingAcceleration,
     airCanBrake,
     landed,
   ]);

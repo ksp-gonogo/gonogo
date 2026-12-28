@@ -4,7 +4,20 @@ import { describe, expect, it } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { useLandingModel } from "./useLandingModel";
 
-const KERBIN = { index: 1, name: "Kerbin", radius: 600_000, mu: 3.5316e12 };
+const KERBIN = {
+  index: 1,
+  name: "Kerbin",
+  radius: 600_000,
+  mu: 3.5316e12,
+  gravParameter: 3.5316e12,
+};
+const MUN = {
+  index: 2,
+  name: "Mun",
+  radius: 200_000,
+  mu: 6.5138398e10,
+  gravParameter: 6.5138398e10,
+};
 
 interface Reading {
   t: number;
@@ -20,6 +33,7 @@ const ENGINE_BRAKING = { currentThrust: 25, totalMass: 1.5, dryMass: 1.2 };
 async function descent({
   propulsion = ENGINE_OFF as object | null,
   landing = null as object | null,
+  body = KERBIN,
 } = {}) {
   const fixture = setupStreamFixture({ suspendFrames: true, pinnedUt: 100 });
   const { result } = renderHook(() => useLandingModel(), {
@@ -33,20 +47,20 @@ async function descent({
         name: "Capsule",
         vesselType: 0,
         situation,
-        parentBodyIndex: KERBIN.index,
+        parentBodyIndex: body.index,
       },
       { validAt: t },
     );
   await act(async () => {
     fixture.emit(
       "trackingStation.bodies",
-      { bodies: [{ ...KERBIN, parentIndex: 0, orbit: null }] },
+      { bodies: [{ ...body, parentIndex: 0, orbit: null }] },
       { validAt: 0 },
     );
     fixture.emit(
       "vessel.orbit",
       {
-        referenceBodyIndex: KERBIN.index,
+        referenceBodyIndex: body.index,
         sma: 300_000,
         ecc: 0.99,
         inc: 0,
@@ -54,7 +68,7 @@ async function descent({
         argPe: 0,
         meanAnomalyAtEpoch: 0,
         epoch: 0,
-        mu: KERBIN.mu,
+        mu: body.mu,
       },
       { validAt: 0 },
     );
@@ -119,6 +133,31 @@ describe("the touchdown speed Landing Status keeps", () => {
     await craft.fly(...UNDER_CHUTE, MID_IMPACT);
     await craft.comeToRest(78.08);
     expect(craft.touchdownSpeed()).toBeCloseTo(2.064, 3);
+  });
+
+  it("is the speed of the fall on a recorded Mun landing, whose engine at hover could not have slowed it", async () => {
+    const craft = await descent({
+      body: MUN,
+      propulsion: { currentThrust: 10.35, totalMass: 6.56, dryMass: 4 },
+    });
+    await craft.fly(
+      { t: 74.96, height: 9.3, vertical: -2.99 },
+      { t: 76, height: 6.39, vertical: -1.61, speed: 1.64 },
+    );
+    await craft.comeToRest(77.04);
+    expect(craft.touchdownSpeed()).toBeCloseTo(2.99, 3);
+  });
+
+  it("follows a late braking burn that a strong engine can make, down to the speed it reached", async () => {
+    const craft = await descent({
+      propulsion: { currentThrust: 60, totalMass: 1.5, dryMass: 1.2 },
+    });
+    await craft.fly(
+      { t: 74.96, height: 40, vertical: -30 },
+      { t: 76, height: 6, vertical: -5 },
+    );
+    await craft.comeToRest(77.04);
+    expect(craft.touchdownSpeed()).toBeCloseTo(5, 3);
   });
 
   it("is kept through a bounce, which lasts less than the time that counts as flying again", async () => {

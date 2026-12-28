@@ -7,8 +7,8 @@ export interface DescentSample {
   speed: number;
   /** Height of the craft's lowest point above the surface, m. */
   height: number | null;
-  /** Thrust now over mass now, m/s². Zero with the engines off, null when not reported. */
-  thrustAcceleration: number | null;
+  /** The most the engines can be slowing the fall: thrust over mass less gravity where that is known, m/s². Zero where they cannot, null when no thrust is reported. */
+  brakingAcceleration: number | null;
   /** Wings or a parachute still to open can take the sink off a craft just above the ground. */
   airCanBrake: boolean;
   landed: boolean;
@@ -55,11 +55,11 @@ function struck(prior: DescentSample, now: DescentSample): boolean {
     return false;
   const lost = now.verticalSpeed - prior.verticalSpeed;
   if (prior.verticalSpeed >= 0 || lost <= STEADY_FALL_WAVER) return false;
-  const thrust = [prior.thrustAcceleration, now.thrustAcceleration].filter(
+  const braking = [prior.brakingAcceleration, now.brakingAcceleration].filter(
     (a) => a !== null,
   );
-  if (thrust.length === 0) return false;
-  return Math.max(...thrust) * (now.ut - prior.ut) < lost;
+  if (braking.length === 0) return false;
+  return Math.max(...braking) * (now.ut - prior.ut) + STEADY_FALL_WAVER < lost;
 }
 
 /** A reading of a craft still in the air: a descending one gives the figure, a rising or level one leaves it. */
