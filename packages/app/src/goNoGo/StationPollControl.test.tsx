@@ -330,6 +330,17 @@ describe("GO/NO-GO in a station's header", () => {
     ).toBeInTheDocument();
   });
 
+  it("says the abort is sent at the press, before the main screen has answered", async () => {
+    const client: PeerClient = {
+      ...idlePeerClient(),
+      getApproval: () => "approved",
+    };
+    const { fixture } = station(client, "Flight", { pinnedUt: 100 });
+    act(() => fixture.emit("vessel.identity", { launchUt: 10 }));
+    fireEvent.click(await voteButton("ABORT"));
+    expect(screen.getByText("Abort sent")).toBeInTheDocument();
+  });
+
   it("says why an abort was refused, in the same line as a refused T-0 action", async () => {
     let outcome: (action: string | null, sent: boolean, why?: string) => void =
       () => {};

@@ -168,6 +168,8 @@ export class GoNoGoHostService {
   private launched = false;
   private reopened = false;
   private abortInFlight = false;
+  /** The screens that pressed the abort now on its way, each owed its refusal. */
+  private abortPressers = new Set<string>();
   /** The epoch each store showed at its last frame, so a frame can tell a new timeline from one more frame of the same. */
   private epochs = new WeakMap<object, number>();
   /** Counts flights started over, so a T-0 outcome that settles after a revert is not shown against the new flight. */
@@ -274,13 +276,25 @@ export class GoNoGoHostService {
 
     this.unsubs.push(
       host.onGonogoAbort((peerId, epoch) => {
-        if (!this.launched) return;
         // A station that was away during a load resends the abort it pressed on the flight the load left.
-        if (this.castBeforeThisTimeline(epoch)) {
+        if (this.launched && this.castBeforeThisTimeline(epoch)) {
           this.host.sendToPeer(peerId, {
             type: "gonogo-reset",
             reopened: this.reopened,
           });
+          return;
+        }
+        if (!this.launched) {
+          this.host.sendToPeer(peerId, {
+            type: "gonogo-outcome",
+            action: "Abort",
+            sent: false,
+          });
+          return;
+        }
+        // One abort is on its way to the craft: a second press adds nothing but a screen to tell if it is refused.
+        if (this.abortInFlight) {
+          this.abortPressers.add(peerId);
           return;
         }
         // If an abort is already on record, treat this as a re-notification
@@ -296,8 +310,6 @@ export class GoNoGoHostService {
           });
           return;
         }
-        // One abort is on its way to the craft: a second press adds nothing until its outcome is known.
-        if (this.abortInFlight) return;
         const stationName = this.peerIdToName.get(peerId) ?? "Unknown station";
         void this.sendAbort(peerId, stationName);
       }),
@@ -449,14 +461,20 @@ export class GoNoGoHostService {
   }
 
   /**
-   * Send the abort and, only once the craft has taken it, record it, sound the
-   * alert and tell every station who aborted. An abort that had no stream to
-   * travel on, or that the game refused, is recorded nowhere, so the next press
-   * from any station sends it again. It leaves from the centre of the screen
-   * that pressed it.
+   * Show and sound the abort on this screen at the press, send it, and tell
+   * every station who aborted once the craft has taken it. An abort that had no
+   * stream to travel on, or that the game refused, is taken off the record and
+   * the screens that pressed it are told why, so the next press from any station
+   * sends it again. It leaves from the centre of the screen that pressed it.
    */
   private async sendAbort(peerId: string, stationName: string): Promise<void> {
     this.abortInFlight = true;
+    this.abortPressers = new Set([peerId]);
+    const abort = { peerId, stationName, at: Date.now() };
+    this.abort = abort;
+    // Internally gated by isSoundEnabled(); main-only.
+    playAbortTone();
+    this.emit();
     const centre = this.voterCentre(peerId);
     const refused = await this.dispatchCommand(
       "vessel.control.setAbort",
@@ -468,7 +486,30 @@ export class GoNoGoHostService {
       logger.warn(
         `[GoNoGoHost] abort from ${stationName} not sent: ${refused.message}`,
       );
-      const why = refusalWhy("Abort", refused.message, refused.refusal);
+      if (this.abort === abort) this.abort = null;
+      this.tellAbortRefused(
+        refusalWhy("Abort", refused.message, refused.refusal),
+      );
+      return;
+    }
+    // A new flight, or a craft back on the pad, has no abort to show.
+    if (this.abort !== abort) return;
+    if (!this.launched) {
+      this.abort = null;
+      this.emit();
+      return;
+    }
+    this.host.broadcast({
+      type: "gonogo-abort-notify",
+      stationName,
+      t: abort.at,
+    });
+  }
+
+  private tellAbortRefused(why: string): void {
+    const centres = new Set<string>();
+    for (const peerId of this.abortPressers) {
+      const centre = this.voterCentre(peerId);
       if (centre === null) {
         // A pilot votes in no poll, so the refusal goes to the pilot who pressed it.
         this.host.sendToPeer(peerId, {
@@ -478,20 +519,12 @@ export class GoNoGoHostService {
           why,
         });
       } else {
-        this.announceOutcome(centre, "Abort", false, why);
+        centres.add(centre);
       }
-      return;
     }
-    // A craft back on the pad by the time the outcome arrived has no abort to show.
-    if (!this.launched || this.abort) return;
-    this.abort = { peerId, stationName, at: Date.now() };
-    // Internally gated by isSoundEnabled(); main-only.
-    playAbortTone();
-    this.host.broadcast({
-      type: "gonogo-abort-notify",
-      stationName,
-      t: this.abort.at,
-    });
+    for (const centre of centres) {
+      this.announceOutcome(centre, "Abort", false, why);
+    }
     this.emit();
   }
 

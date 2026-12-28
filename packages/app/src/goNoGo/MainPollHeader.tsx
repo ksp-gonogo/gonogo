@@ -40,9 +40,21 @@ export function MainPollHeader() {
   const { inFlight } = useGameContext();
   const snapshot = useGoNoGoSnapshot();
   const secondsLeft = useSecondsLeft(snapshot?.countdown?.t0Ms ?? null);
-  if (!inFlight || !snapshot || snapshot.centre === null) return null;
+  if (!snapshot || snapshot.centre === null) return null;
   const notice =
     snapshot.notice && secondsLeft === null ? noticeLabel(snapshot.notice) : "";
+  if (!inFlight) {
+    // A refused abort can arrive after the flight it was for has ended.
+    const refusedAbort =
+      snapshot.notice?.kind === "outcome" &&
+      snapshot.notice.action === "Abort" &&
+      !snapshot.notice.sent;
+    return refusedAbort ? (
+      <Centre>
+        <PollNotice>{notice}</PollNotice>
+      </Centre>
+    ) : null;
+  }
   // A station's box already shows its "NO-GO", so that hold is announced and not drawn.
   const repeatsBox =
     notice !== "" &&

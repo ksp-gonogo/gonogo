@@ -1,7 +1,7 @@
 import { ScreenProvider } from "@ksp-gonogo/core";
 import { act, fireEvent, render, screen } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { asHostService } from "../test/peerFakes";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { GoNoGoHostProvider } from "./GoNoGoHostContext";
@@ -125,6 +125,24 @@ describe("GO/NO-GO in the main screen's header", () => {
     mainHeader(hostWith(MIXED), "SpaceCenter");
     expect(screen.queryByText("Flight Director")).toBeNull();
     expect(screen.queryByRole("button", { name: /On go:/ })).toBeNull();
+  });
+
+  it("shows a refused abort outside the flight scene, without the stations", () => {
+    const service = hostWith(MIXED);
+    vi.spyOn(service, "getSnapshot").mockReturnValue({
+      ...service.getSnapshot(),
+      notice: {
+        kind: "outcome",
+        action: "Abort",
+        sent: false,
+        why: "Abort refused: there is no active craft.",
+      },
+    });
+    mainHeader(service, "SpaceCenter");
+    expect(
+      screen.getByText("Abort refused: there is no active craft."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Flight Director")).toBeNull();
   });
 
   it("replaces the stations with the countdown once every station is GO", async () => {

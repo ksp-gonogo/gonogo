@@ -151,7 +151,10 @@ export function useStationPoll(client: PeerClient | null): StationPoll {
       if (effectiveVoteRef.current !== null) {
         client.sendGonogoVote(effectiveVoteRef.current, voteEpochRef.current);
       }
-      if (iAbortedRef.current) client.sendGonogoAbort(abortEpochRef.current);
+      if (iAbortedRef.current) {
+        client.sendGonogoAbort(abortEpochRef.current);
+        setNotice({ kind: "outcome", action: "Abort", sent: true });
+      }
     });
   }, [client]);
   const launchedRef = useRef(launched);
@@ -204,9 +207,11 @@ export function useStationPoll(client: PeerClient | null): StationPoll {
         setCountdownT0(null);
         setNotice(hold ? { kind: "held", ...hold } : null);
       }),
-      client.onGonogoOutcome((action, sent, why) =>
-        setNotice({ kind: "outcome", action, sent, ...(why ? { why } : {}) }),
-      ),
+      client.onGonogoOutcome((action, sent, why) => {
+        // A refused abort is not one to send again to a new main screen.
+        if (action === "Abort" && !sent) iAbortedRef.current = false;
+        setNotice({ kind: "outcome", action, sent, ...(why ? { why } : {}) });
+      }),
       client.onGonogoReset((reopened) => {
         // The host has forgotten every vote, and a vote already at NO-GO would not change and so would not be sent again: resend it, or this screen drops out of the poll.
         const next =
@@ -242,7 +247,10 @@ export function useStationPoll(client: PeerClient | null): StationPoll {
     if (!inFlight || !launched || !inPoll || !client) return;
     iAbortedRef.current = true;
     abortEpochRef.current = getActiveTimelineEpoch()?.epoch;
-    if (approvedRef.current) client.sendGonogoAbort(abortEpochRef.current);
+    if (!approvedRef.current) return;
+    client.sendGonogoAbort(abortEpochRef.current);
+    // Said at the press: the main screen's answer is two signal delays away.
+    setNotice({ kind: "outcome", action: "Abort", sent: true });
   };
 
   const voteRef = useRef(vote);

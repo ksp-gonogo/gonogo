@@ -803,7 +803,46 @@ describe("GoNoGoHostService", () => {
     expect(notify.stationName).toBe("CAPCOM");
   });
 
-  it("records no abort the game refused, announces nothing, and sends the next press again", async () => {
+  it("shows the abort and sounds it at the press, before the craft has answered", () => {
+    host.fireConnect("peer-1");
+    host.fireStationInfo("peer-1", "CAPCOM");
+    timeline.emitMet(10);
+    host.fireAbort("peer-1");
+    expect(svc.getSnapshot().abort?.stationName).toBe("CAPCOM");
+    expect(oscillators.length).toBeGreaterThan(0);
+    expect(host.broadcasts.map((b) => b.type)).not.toContain(
+      "gonogo-abort-notify",
+    );
+  });
+
+  it("tells a second station that pressed while the first press was on its way why it was refused", async () => {
+    transport.setCommandHandler(() => ({
+      success: false,
+      errorCode: "wrongScene",
+      detail: "there is no active craft",
+    }));
+    host.fireConnect("peer-1");
+    host.fireConnect("peer-2");
+    timeline.emitMet(10);
+    host.fireAbort("peer-1");
+    host.fireAbort("peer-2");
+    await drainDispatch();
+    const told = host.sent.filter((s) => s.msg.type === "gonogo-outcome");
+    expect(told.map((s) => s.peerId).sort()).toEqual(["peer-1", "peer-2"]);
+  });
+
+  it("tells a station it was not sent when this screen reads no flight", () => {
+    host.fireConnect("peer-1");
+    host.fireAbort("peer-1");
+    expect(lastBroadcast(host, "gonogo-outcome")).toEqual({
+      type: "gonogo-outcome",
+      action: "Abort",
+      sent: false,
+    });
+    expect(svc.getSnapshot().abort).toBeNull();
+  });
+
+  it("records no abort the game refused, announces no abort, and sends the next press again", async () => {
     let refuse = true;
     transport.setCommandHandler((command, args) => {
       dispatched.push({ command, args });
@@ -819,11 +858,10 @@ describe("GoNoGoHostService", () => {
     await drainDispatch();
     expect(abortDispatches()).toHaveLength(1);
     expect(svc.getSnapshot().abort).toBeNull();
-    // Only the refusal is announced: no abort notice, and no alert tone.
+    // Only the refusal is announced to the stations: nobody is told the craft aborted.
     expect(host.broadcasts.slice(broadcastsBefore).map((b) => b.type)).toEqual([
       "gonogo-outcome",
     ]);
-    expect(oscillators).toHaveLength(0);
 
     refuse = false;
     host.fireAbort("peer-1");
@@ -881,7 +919,7 @@ describe("GoNoGoHostService", () => {
     host.fireAbort("peer-1");
     await drainDispatch();
     expect(svc.getSnapshot().abort).toBeNull();
-    expect(oscillators).toHaveLength(0);
+    expect(svc.getSnapshot().notice).toMatchObject({ sent: false });
   });
 
   it("plays the abort alert tone on the genuine first abort, but not on re-notify", async () => {
