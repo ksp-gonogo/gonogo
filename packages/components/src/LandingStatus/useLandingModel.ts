@@ -449,6 +449,10 @@ export function useLandingModel(): LandingModel {
   const [touchdown, setTouchdown] = useState(NO_TOUCHDOWN);
   const [heldLimit, setHeldLimit] = useState<Value<"m/s"> | null>(null);
   const [heldOnWheels, setHeldOnWheels] = useState(false);
+  const [heldGround, setHeldGround] = useState<{
+    slope?: number;
+    roughness?: number;
+  } | null>(null);
   // A revert or a load takes the descent back, onto the same craft.
   const epoch = useTimelineEpoch();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the vessel or the timeline changing is the whole trigger
@@ -458,6 +462,7 @@ export function useLandingModel(): LandingModel {
     setTouchdown(NO_TOUCHDOWN);
     setHeldLimit(null);
     setHeldOnWheels(false);
+    setHeldGround(null);
   }, [vesselId, epoch]);
   useEffect(() => {
     if (currentVs == null || !Number.isFinite(currentVs)) return;
@@ -481,6 +486,13 @@ export function useLandingModel(): LandingModel {
       setHeldOnWheels(onWheels);
     }
   }, [landed, limitNow, onWheels]);
+  // A prediction can reappear for a craft already down, so the ground it is judged on is the one read on the way. A screen opened after the landing saw none, and reads it as reported.
+  const slopeNow = landing?.predictedSlopeAngle?.magnitude;
+  const roughnessNow = landing?.predictedRoughness?.magnitude;
+  useEffect(() => {
+    if (!landed && (slopeNow !== undefined || roughnessNow !== undefined))
+      setHeldGround({ slope: slopeNow, roughness: roughnessNow });
+  }, [landed, slopeNow, roughnessNow]);
 
   // The speed it came down at, which every speed reading loses in the impact and reads as zero on the ground.
   const sampleUt =
@@ -541,8 +553,8 @@ export function useLandingModel(): LandingModel {
   // `no-path` is not live: with no comms telemetry at all the hero must not claim the loop is closed.
   const live = clocks.regime === "live";
   const hazardVerdict = deriveHazardVerdict({
-    slopeDeg: landing?.predictedSlopeAngle?.magnitude,
-    roughnessSigma: landing?.predictedRoughness?.magnitude,
+    slopeDeg: landed && heldGround ? heldGround.slope : slopeNow,
+    roughnessSigma: landed && heldGround ? heldGround.roughness : roughnessNow,
     // The speed it will touch down at: the atmosphere's own projection where there is one, else the best burn's (or, with no engine, the coast).
     touchdownSpeed: landed
       ? heldOnWheels

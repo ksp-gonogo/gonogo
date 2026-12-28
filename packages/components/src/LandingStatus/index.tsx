@@ -63,7 +63,7 @@ import { useLandingModel } from "./useLandingModel";
 import "./crossSectionPlot";
 import "./vesselViewPlot";
 import "./touchdownReticlePlot";
-import "./descentLayers";
+import { touchdownCaption } from "./descentLayers";
 import { useLandingEssentials } from "./useLandingEssentials";
 
 export type { FlightReading } from "./CarriedAltitude";
@@ -288,6 +288,15 @@ function LiveLandingStatus({
       reserve={reservedPlots}
       minPlotPx={MIN_LEGIBLE_PLOT_PX}
       fitHeight={stacked?.room}
+      added={
+        model.landed && model.touchdownSpeed !== null
+          ? {
+              "descent-profile": [
+                touchdownCaption(model.touchdownSpeed, "neutral"),
+              ],
+            }
+          : undefined
+      }
     />
   );
 

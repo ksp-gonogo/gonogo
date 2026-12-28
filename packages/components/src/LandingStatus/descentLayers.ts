@@ -11,6 +11,7 @@ import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import { drawnFrom, lastValue } from "../shared/drawnFrom";
 import { parentBodyFromTopics } from "../shared/streamBody";
 import { isPowered, judgedTouchdown, touchdownSpeedOf } from "./fullDeployFall";
+import { isGroundedSituation } from "./grounded";
 import { touchdownBand } from "./hazardVerdict";
 
 /**
@@ -132,6 +133,8 @@ const DRAG_MAX_SCALE = 1.4;
 const DECEL_WASH_OPACITY = 0.1;
 
 export interface DescentProfileInputs {
+  /** The craft is on the ground or the water: the plot states no urgency and no touchdown speed of its own. */
+  landed?: boolean;
   /** Current surface speed, m/s. */
   currentSpeed: number | null;
   /** Current height above terrain, m (0 = touchdown). */
@@ -267,6 +270,18 @@ function plain(reading: Value | null | undefined): number | null {
   return reading?.magnitude ?? null;
 }
 
+/** The "TOUCHDOWN SPEED" corner of the descent profile. */
+export function touchdownCaption(speed: number, tone: Tone): PlotLayer {
+  return {
+    kind: "caption",
+    id: "touchdown",
+    anchor: "bottom-right",
+    caption: "TOUCHDOWN SPEED",
+    text: fmtSpeed(speed),
+    tone,
+  };
+}
+
 /** Every mark the descent profile draws in the plot's data space; empty when the plot cannot be drawn, never a substituted zero. */
 export function buildDescentLayers(
   inputs: Readonly<DescentProfileInputs>,
@@ -287,7 +302,7 @@ export function buildDescentLayers(
       false,
       inputs.touchdownLimit,
     );
-  const tone = URGENCY_TONE[urgency];
+  const tone = inputs.landed ? "neutral" : URGENCY_TONE[urgency];
   const layers: PlotLayer[] = [];
 
   const tint =
@@ -462,7 +477,7 @@ export function buildDescentLayers(
       emphasis: "bright",
       description: `${fmtSpeed(speed)} at ${fmtAlt(altitude)}, ${
         speed > vtNow ? "above" : "below"
-      } terminal; ${URGENCY_COPY[urgency]}`,
+      } terminal${inputs.landed ? "" : `; ${URGENCY_COPY[urgency]}`}`,
     });
 
     // Drag pulls the vessel back, so the chevron sits above the dot and carries only a size, not a direction.
@@ -488,7 +503,8 @@ export function buildDescentLayers(
 
   // The vessel mark's position against the labelled Y axis is the height, so no corner readout repeats it.
   // Both in the bottom-right, stacked: the plot's other corners are where the curve starts and ends.
-  if (vtGround === null) return layers;
+  // A prediction for a craft already down describes a fall it is not making.
+  if (vtGround === null || inputs.landed) return layers;
   layers.push(
     {
       kind: "caption",
@@ -497,14 +513,7 @@ export function buildDescentLayers(
       text: URGENCY_WORD[urgency],
       tone,
     },
-    {
-      kind: "caption",
-      id: "touchdown",
-      anchor: "bottom-right",
-      caption: "TOUCHDOWN SPEED",
-      text: fmtSpeed(vtGround),
-      tone,
-    },
+    touchdownCaption(vtGround, tone),
   );
 
   return layers;
@@ -608,6 +617,9 @@ CORE_UPLINK_CLIENT.registerContribution({
           ? body.gm / (body.radius * body.radius)
           : null),
       mach: plain(flight?.mach),
+      landed:
+        surface?.landedAt != null ||
+        isGroundedSituation(lastValue(topics["vessel.identity"])?.situation),
     };
     const frame = descentFrame(inputs);
     if (!frame) {

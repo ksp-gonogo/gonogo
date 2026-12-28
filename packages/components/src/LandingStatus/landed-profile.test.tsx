@@ -1,0 +1,123 @@
+import { DashboardItemContext, registerStockBodies } from "@ksp-gonogo/core";
+import { Situation } from "@ksp-gonogo/sitrep-sdk";
+import { act, render, waitFor } from "@ksp-gonogo/test-utils";
+import { visibleText } from "@ksp-gonogo/ui-kit/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setupStreamFixture } from "../test/setupStreamFixture";
+import {
+  installSizedResizeObserver,
+  WidgetContributions,
+} from "../test/widgetDomSnapshot";
+import { LandingStatusComponent } from "./index";
+
+const KERBIN = {
+  index: 1,
+  name: "Kerbin",
+  radius: 600_000,
+  gravParameter: 3.5316e12,
+  hasAtmosphere: true,
+  maxAtmosphere: 70_000,
+  parentIndex: 0,
+  orbit: null,
+};
+
+/** The landing prediction under a parachute, and the one made for the same capsule on the ground with its canopy gone. */
+const UNDER_CHUTE = {
+  terminalVelocity: 8.5,
+  projectedTouchdownSpeed: 8.4,
+  touchdownLimit: 12,
+  predictedSlopeAngle: 2,
+};
+const CANOPY_GONE = {
+  terminalVelocity: 40,
+  projectedTouchdownSpeed: 36,
+  touchdownLimit: 12,
+  predictedSlopeAngle: 40,
+};
+
+let restore: () => void;
+beforeEach(() => {
+  restore = installSizedResizeObserver({ w: 720, h: 640 });
+  registerStockBodies();
+});
+afterEach(() => restore());
+
+async function parachuteLanding() {
+  const fixture = setupStreamFixture({ suspendFrames: true, pinnedUt: 100 });
+  const view = render(
+    <fixture.Provider>
+      <DashboardItemContext.Provider value={{ instanceId: "landed" }}>
+        <WidgetContributions Widget={LandingStatusComponent}>
+          <LandingStatusComponent id="landed" w={14} h={24} />
+        </WidgetContributions>
+      </DashboardItemContext.Provider>
+    </fixture.Provider>,
+  );
+  const sample = async (
+    t: number,
+    situation: number,
+    height: number,
+    sink: number,
+    landing: object,
+  ) => {
+    await act(async () => {
+      const at = { validAt: t };
+      fixture.emit(
+        "vessel.identity",
+        {
+          vesselId: "capsule",
+          name: "Capsule",
+          vesselType: 0,
+          situation,
+          parentBodyIndex: KERBIN.index,
+        },
+        at,
+      );
+      fixture.emit("vessel.landing", landing, at);
+      fixture.emit(
+        "vessel.flight",
+        {
+          altitudeAsl: 70 + height,
+          altitudeTerrain: height,
+          verticalSpeed: -sink,
+          surfaceSpeed: sink,
+        },
+        at,
+      );
+    });
+  };
+  await act(async () => {
+    fixture.emit(
+      "trackingStation.bodies",
+      { bodies: [KERBIN] },
+      { validAt: 0 },
+    );
+  });
+  await sample(90, Situation.Flying, 60, 8.5, UNDER_CHUTE);
+  await sample(96, Situation.Flying, 9, 8.5, UNDER_CHUTE);
+  const layer = (id: string) =>
+    view.container.querySelector(`[data-plot-layer="${id}"]`)?.textContent ??
+    null;
+  return { sample, layer, view };
+}
+
+describe("the descent profile once the craft is down", () => {
+  it.each([
+    ["landed", Situation.Landed],
+    ["splashed", Situation.Splashed],
+  ])("keeps the held touchdown speed and drops the urgency on a %s craft", async (_, down) => {
+    const { sample, layer, view } = await parachuteLanding();
+    await waitFor(() => expect(layer("urgency")).not.toBeNull());
+
+    await sample(97, down, 0.3, 0.01, CANOPY_GONE);
+
+    // The plot writes whole m/s, as it does in flight.
+    await waitFor(() =>
+      expect(layer("touchdown")).toMatch(/^TOUCHDOWN SPEED9\sm\/s$/),
+    );
+    expect(layer("urgency")).toBeNull();
+    expect(visibleText(view.container)).not.toContain("URGENT");
+    expect(visibleText(view.container)).not.toContain("DIVERT");
+    await act(async () => {});
+  });
+});

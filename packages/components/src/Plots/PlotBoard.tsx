@@ -1,4 +1,5 @@
 import { useContributions } from "@ksp-gonogo/core";
+import type { PlotLayer } from "@ksp-gonogo/sitrep-sdk";
 import {
   Grid,
   HeldFigure,
@@ -112,6 +113,8 @@ export interface PlotBoardProps {
   fitHeight?: number;
   /** Plots the host expects through its whole life, in the order they sit: each keeps its place, drawn as an empty frame while its plot is absent, so a plot arriving or leaving moves nothing. Plots contributed beyond them follow. */
   reserve?: readonly PlotSlot[];
+  /** Marks the host adds to a contributed plot, by its subject, for a figure only the host holds. */
+  added?: Readonly<Record<string, readonly PlotLayer[]>>;
 }
 
 interface Slot {
@@ -142,8 +145,17 @@ export function PlotBoard({
   minPlotPx = MIN_PLOT_PX,
   fitHeight,
   reserve = [],
+  added,
 }: Readonly<PlotBoardProps>) {
-  const slots = usePlotSlots(reserve);
+  const slots = usePlotSlots(reserve).map((slot) => {
+    const extra = slot.plot && added?.[slot.plot.subject];
+    return slot.plot && extra
+      ? {
+          ...slot,
+          plot: { ...slot.plot, layers: [...slot.plot.layers, ...extra] },
+        }
+      : slot;
+  });
   if (slots.length === 0) return null;
   return (
     <PlotGrid
