@@ -50,6 +50,7 @@ import { isGroundedSituation, isSplashedSituation } from "./grounded";
 import { groundRotationOf } from "./groundRotation";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
 import { terrainAheadOf } from "./terrainAhead";
+import { followTouchdown, NO_TOUCHDOWN } from "./touchdown";
 import { widenTrendDomain } from "./trendDomain";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
 import { useRunImpactUt } from "./useRunImpact";
@@ -128,7 +129,7 @@ export interface LandingModel {
   descentHistory: number[];
   /** The scale the trend is drawn on: the widest the vertical speed has been, with zero in it. */
   descentDomain: [number, number] | null;
-  /** The speed the craft was last seen moving at before it touched down, m/s, kept once it is down: the touchdown speed, not the zero every speed reads on the ground. */
+  /** The speed the craft had when it first touched the ground, m/s: the last reading of it still falling freely, kept through the impact, a bounce and the rest on the surface. */
   touchdownSpeed: number | null;
 }
 
@@ -444,8 +445,7 @@ export function useLandingModel(): LandingModel {
   const currentVs = verticalSpeedMps;
   // One craft's descent is not another's: switching vessels starts the trend, the domain and the held touchdown speed over.
   const vesselId = identity?.vesselId;
-  const [heldSpeed, setHeldSpeed] = useState<number | null>(null);
-  const [heldSink, setHeldSink] = useState<number | null>(null);
+  const [touchdown, setTouchdown] = useState(NO_TOUCHDOWN);
   const [heldLimit, setHeldLimit] = useState<Value<"m/s"> | null>(null);
   const [heldOnWheels, setHeldOnWheels] = useState(false);
   // A revert or a load takes the descent back, onto the same craft.
@@ -454,8 +454,7 @@ export function useLandingModel(): LandingModel {
   useEffect(() => {
     setDescentHistory([]);
     setDescentDomain(null);
-    setHeldSpeed(null);
-    setHeldSink(null);
+    setTouchdown(NO_TOUCHDOWN);
     setHeldLimit(null);
     setHeldOnWheels(false);
   }, [vesselId, epoch]);
@@ -470,20 +469,6 @@ export function useLandingModel(): LandingModel {
     });
   }, [currentVs]);
 
-  // The speed it came down at, held once it is down: the last speed seen while it was still moving.
-  const speedNow =
-    solution.verticalSpeed != null
-      ? Math.hypot(solution.verticalSpeed, solution.horizontalSpeed ?? 0)
-      : null;
-  const sinkNow =
-    solution.verticalSpeed != null ? Math.abs(solution.verticalSpeed) : null;
-  useEffect(() => {
-    if (!landed && speedNow != null && Number.isFinite(speedNow)) {
-      setHeldSpeed(speedNow);
-      setHeldSink(sinkNow);
-    }
-  }, [landed, speedNow, sinkNow]);
-
   // Held with it, since `vessel.landing` ends at the touchdown: the speed the craft survived coming down at, as it was last read.
   // Outside an atmosphere the solver gives one speed, with no sink apart from it, so there the whole speed is judged.
   const judged = judgedTouchdown(landing);
@@ -496,6 +481,54 @@ export function useLandingModel(): LandingModel {
     }
   }, [landed, limitNow, onWheels]);
 
+  // The speed it came down at, which every speed reading loses in the impact and reads as zero on the ground.
+  const sampleUt =
+    flightReading.state === "observed"
+      ? mag(flightReading.atUt)
+      : flightReading.state === "held"
+        ? mag(flightReading.asOfUt)
+        : undefined;
+  const sinkRate = verticalSpeedMps;
+  const speedNow =
+    sinkRate === undefined
+      ? undefined
+      : Math.max(burnSolve.surfaceSpeed ?? 0, Math.abs(sinkRate));
+  const craftHeight = burnSolve.heightFromTerrain;
+  // Over water the height above terrain is to the sea bed.
+  const surfaceGap =
+    craftHeight !== undefined && body?.hasOcean && altitudeAsl !== undefined
+      ? Math.min(craftHeight, Math.max(altitudeAsl, 0))
+      : (craftHeight ?? null);
+  const thrustAcceleration =
+    propulsion?.currentThrust != null && propulsion.totalMass?.isPositive()
+      ? propulsion.currentThrust.per(propulsion.totalMass).in("m/s²").valueOf()
+      : null;
+  const airCanBrake = onWheels || landing?.fullDeployTouchdownSpeed != null;
+  useEffect(() => {
+    if (sampleUt === undefined || sinkRate === undefined) return;
+    if (speedNow === undefined || !Number.isFinite(speedNow)) return;
+    setTouchdown((track) =>
+      followTouchdown(track, {
+        ut: sampleUt,
+        verticalSpeed: sinkRate,
+        speed: speedNow,
+        height: surfaceGap,
+        thrustAcceleration,
+        airCanBrake,
+        landed,
+      }),
+    );
+  }, [
+    sampleUt,
+    sinkRate,
+    speedNow,
+    surfaceGap,
+    thrustAcceleration,
+    airCanBrake,
+    landed,
+  ]);
+  const held = touchdown.after.held;
+
   // `no-path` is not live: with no comms telemetry at all the hero must not claim the loop is closed.
   const live = clocks.regime === "live";
   const hazardVerdict = deriveHazardVerdict({
@@ -503,7 +536,9 @@ export function useLandingModel(): LandingModel {
     roughnessSigma: landing?.predictedRoughness?.magnitude,
     // The speed it will touch down at: the atmosphere's own projection where there is one, else the best burn's (or, with no engine, the coast).
     touchdownSpeed: landed
-      ? ((heldOnWheels ? heldSink : heldSpeed) ?? undefined)
+      ? heldOnWheels
+        ? held?.sink
+        : held?.speed
       : atmospheric
         ? judged.speed?.magnitude
         : (solution.bestSpeedAtImpact ?? solution.speedAtImpact),
@@ -571,6 +606,6 @@ export function useLandingModel(): LandingModel {
           availableThrust?.isPositive(),
     descentHistory,
     descentDomain,
-    touchdownSpeed: heldSpeed,
+    touchdownSpeed: held?.speed ?? null,
   };
 }
