@@ -50,6 +50,7 @@ namespace Sitrep.Host.IntegrationTests
             public TestClient Client { get; }
 
             public List<Frame> Frames { get; } = new List<Frame>();
+            public List<string> Links { get; } = new List<string>();
 
             /// <summary>The instants of craft A this screen has been shown on <paramref name="topic"/>, in order.</summary>
             public double[] InstantsOfA(string topic) =>
@@ -245,6 +246,10 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     using var doc = JsonDocument.Parse(raw);
                     var frame = doc.RootElement;
+                    if (frame.GetProperty("type").GetString() == "stream-data" && frame.GetProperty("topic").GetString() == ChannelEngine.ConnectivityMetaTopic)
+                    {
+                        screen.Links.Add(frame.GetProperty("meta").GetProperty("validAt").GetDouble() + " " + frame.GetProperty("payload").GetRawText());
+                    }
                     if (frame.GetProperty("type").GetString() != "stream-data" || frame.GetProperty("payload").ValueKind != JsonValueKind.Number)
                     {
                         continue;
@@ -484,6 +489,67 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(
                 Seconds(Lost, Back),
                 ground.Frames.Skip(groundAtTheLoad).Where(f => f.Topic == EachSecond && f.ValidAt >= Lost && f.ValidAt < Back).Select(f => f.ValidAt).Distinct().OrderBy(ut => ut));
+        }
+
+        [Theory]
+        [InlineData(true, 170)]
+        [InlineData(true, 230)]
+        [InlineData(false, 170)]
+        [InlineData(false, 230)]
+        public async Task TheSeatReadsTheFirstTickAfterALoadInTheLossAsItIsTaken(bool routed, double loaded)
+        {
+            const double saved = 150;
+            await using var rig = await Rig.StartAsync(routed, 5);
+            await rig.RunToAsync(10);
+            var seat = await rig.OpenAsync(Seat);
+            await seat.Client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = ChannelEngine.ConnectivityMetaTopic }));
+            await rig.RunToAsync(saved);
+            rig.Save();
+            await rig.RunToAsync(loaded);
+            await rig.LoadAsync(saved);
+            var atTheLoad = seat.Frames.Count;
+            var linksAtTheLoad = seat.Links.Count;
+            await rig.RunToAsync(saved + 30);
+
+            var late = seat.Frames.Skip(atTheLoad).Where(f => f.Staleness == Staleness.Recorded && f.ValidAt > saved).Select(f => f.ToString()).ToList();
+            var links = seat.Links.Skip(linksAtTheLoad).ToList();
+            Assert.True(late.Count == 0 && links.All(link => link.Contains("\"connected\":true")), string.Join(" | ", late.Concat(links.Take(4))));
+        }
+
+        /// <summary>
+        /// The craft flown changes at <paramref name="switched"/>, while craft A is out of contact
+        /// or back in it. The new craft's crew read its first tick as it is taken, and nobody else
+        /// reads that tick sooner than the signal takes to reach them.
+        /// </summary>
+        [Theory]
+        [InlineData(true, 150)]
+        [InlineData(true, 250)]
+        [InlineData(false, 150)]
+        [InlineData(false, 250)]
+        public async Task TheNewCraftsSeatReadsTheFirstTickAfterASwitchAsItIsTaken(bool toA, double switched)
+        {
+            const double delay = 5;
+            await using var rig = await Rig.StartAsync(routed: true, delay);
+            rig.Flown = ut => (ut < switched) == toA ? B : A;
+            await rig.RunToAsync(10);
+            var crew = await rig.OpenAsync(toA ? Seat : OtherSeat);
+            var left = await rig.OpenAsync(toA ? OtherSeat : Seat);
+            var ground = await rig.OpenAsync(Home);
+            await rig.RunToAsync(switched);
+            await rig.RunToAsync(Back + 90);
+
+            bool OfTheNewCraftsFirstTick(Frame f) => f.ValidAt == switched && f.Value < OfB == toA;
+            var first = crew.Frames.Where(f => f.Topic == EachSecond && OfTheNewCraftsFirstTick(f)).ToList();
+            Assert.True(first.Count == 1 && first[0].Staleness == Staleness.Fresh && first[0].DeliveredAt == switched, "the crew got " + string.Join(" | ", first));
+
+            var dark = toA && switched < Back;
+            var others = new[] { (Screen: ground, Soonest: delay), (Screen: left, Soonest: 1.0) };
+            foreach (var (screen, soonest) in others)
+            {
+                Assert.All(
+                    screen.Frames.Where(OfTheNewCraftsFirstTick),
+                    f => Assert.True(f.DeliveredAt >= (dark ? Back : switched + soonest), "sent early: " + f));
+            }
         }
 
         private sealed class Aboard : ISitrepUplink

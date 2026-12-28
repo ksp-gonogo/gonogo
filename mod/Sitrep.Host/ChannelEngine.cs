@@ -10383,9 +10383,12 @@ namespace Sitrep.Host
             {
                 return null;
             }
-            var seat = _activeCraftId;
+            /*
+             * The tick's snapshot names its craft before the engine notes it as the
+             * loaded one, which is late for the first tick after a load or a switch.
+             */
+            var seat = _laneCraftThisTick != null ? "vessel:" + _laneCraftThisTick : _activeCraftLoaded ? _activeCraftId : null;
             if (seat == null
-                || !_activeCraftLoaded
                 || !(string.Equals(NodeFor(topic), NodeId, StringComparison.Ordinal) || IsLaneOfSeat(topic, seat)))
             {
                 return null;
