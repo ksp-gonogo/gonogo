@@ -5392,7 +5392,7 @@ namespace Gonogo.KSP
         /// <summary>
         /// The highest warp rung the game allows right now, or null where there
         /// is no warp controller or no active vessel to read an altitude limit
-        /// for. High warp is limited by the active vessel's altitude over its
+        /// for. High warp is limited by a flying vessel's altitude over its
         /// reference body; physics warp has one fixed ceiling.
         /// </summary>
         private static int? ReadMaxWarpRateIndex()
@@ -5410,12 +5410,66 @@ namespace Gonogo.KSP
 
             var vessel = ActiveVesselScope.Current;
             var body = vessel?.mainBody;
-            if (vessel == null || body == null)
+            var rates = warp.warpRates;
+            if (vessel == null || body == null || rates == null || rates.Length == 0)
             {
                 return null;
             }
 
-            return warp.GetMaxRateForAltitude(vessel.altitude, body);
+            var orbit = vessel.orbit;
+            var now = Planetarium.GetUniversalTime();
+            var transitions = GameSettings.ORBIT_WARP_DOWN_AT_SOI
+                && vessel.PatchedConicsAttached
+                && orbit.patchEndTransition != Orbit.PatchTransitionType.FINAL;
+            var craft = new WarpCap.Craft
+            {
+                KerbalOnLadder = AnyKerbalOnLadder(),
+                LandedOrSplashed = vessel.LandedOrSplashed,
+                SurfaceSpeedSquared = vessel.srf_velocity.sqrMagnitude,
+                StaticPressure = body.GetPressure(vessel.altitude),
+                GeeForce = vessel.geeForce,
+                Altitude = vessel.altitude,
+                PeriapsisAltitude = orbit.PeA,
+                SecondsToTransition = transitions ? orbit.EndUT - now : (double?)null,
+            };
+            var surface = body.hasSolidSurface && body.pqsController != null
+                ? Math.Max(body.pqsController.radiusMax - body.pqsController.radius, body.pqsController.meshVertMax)
+                : 0;
+            var rules = new WarpCap.Rules
+            {
+                TopIndex = rates.Length - 1,
+                PhysicsIndex = warp.maxPhysicsRate_index,
+                GeeThreshold = TimeWarp.GThreshold,
+                LimitByCraftAltitude = GameSettings.ORBIT_WARP_MAXRATE_MODE == TimeWarp.MaxRailsRateMode.VesselAltitude,
+                FreePeriapsisAltitude = Math.Max(surface, body.atmosphere ? body.atmosphereDepth : 0)
+                    + GameSettings.ORBIT_WARP_PEMODE_SURFACE_MARGIN,
+                Rate = i => rates[i],
+                AltitudeLimit = i => warp.GetAltitudeLimit(i, body),
+                RungForAltitude = () => warp.GetMaxRateForAltitude(vessel.altitude, body),
+                Ahead = i =>
+                {
+                    var step = Time.fixedDeltaTime * (double)rates[i];
+                    var toPe = orbit.timeToPe < 0 ? double.MaxValue : orbit.timeToPe;
+                    var altitude = step > toPe
+                        ? orbit.PeA
+                        : orbit.getRelativePositionAtUT(now + step).magnitude - body.Radius;
+                    return (altitude, body.GetPressure(altitude));
+                },
+            };
+            return WarpCap.HighWarp(craft, rules);
+        }
+
+        private static bool AnyKerbalOnLadder()
+        {
+            foreach (var loaded in FlightGlobals.VesselsLoaded)
+            {
+                if (loaded.isEVA && loaded.GetComponent<KerbalEVA>() is { } kerbal && kerbal.OnALadder)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

@@ -77,8 +77,9 @@ public class WarpState
     /// is a rung the game is bringing down. Null when the game has no warp
     /// controller or no active craft to read a limit for.
     /// <internal>
-    /// High warp: <c>TimeWarp.GetMaxRateForAltitude</c> for the active vessel's
-    /// altitude over its reference body. Physics warp: the fixed
+    /// High warp: <c>TimeWarp.GetMaxRateForAltitude</c> for a flying vessel's
+    /// altitude over its reference body; a vessel down and at rest has the whole
+    /// table, as <c>TimeWarp</c> applies no altitude limit to it. Physics warp: the fixed
     /// <c>TimeWarp.maxPhysicsRate_index</c>.
     /// </internal>
     /// </summary>
