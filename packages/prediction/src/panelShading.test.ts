@@ -396,3 +396,80 @@ describe("the panels of a recorded craft, against the game's own readings", () =
     ).toBeLessThan(5);
   });
 });
+
+describe("a solar panel under a fairing or in a cargo bay", () => {
+  const panel: PredictionPanel = {
+    shape: "flat",
+    tracking: false,
+    normal: [0, 0, 1],
+    ray: { origin: [0, 0, 0.5], offset: 0.25 },
+  };
+  const star = sunAt(mirrored([0, 0, 1]));
+  const under = (by: string) =>
+    part("root", [0, 0, 0], { ...battery, shieldedBy: [by] });
+  /* The shell stands between the panel and the star until its panels are thrown. */
+  const fairing = (jettisonedByStage: boolean) =>
+    part("fairing", mirrored([0, 0, 5]), {
+      stage: 0,
+      fairingPanels: { mass: 0.2, jettisonedByStage },
+      colliders: [box([0, 0, 0], [1, 1, 0.1])],
+    });
+
+  it("makes nothing while the fairing is closed, and its rating once a stage has thrown the panels off", () => {
+    const craft = [under("fairing"), fairing(true)];
+    expect(made(craft, { root: panel }, star).root).toBe(0);
+    expect(made(craft, { root: panel }, star, true).root).toBeCloseTo(
+      RATING,
+      9,
+    );
+  });
+
+  it("makes nothing behind a fairing no stage opens", () => {
+    const craft = [under("fairing"), fairing(false)];
+    expect(made(craft, { root: panel }, star, true).root).toBe(0);
+  });
+
+  it("makes nothing inside a closed cargo bay, and its rating in one that is open", () => {
+    const bay = part("bay", mirrored([5, 0, 0]));
+    expect(made([under("bay"), bay], { root: panel }, star).root).toBe(0);
+    /* The game names no part over a panel in an open bay. */
+    const open = part("root", [0, 0, 0], { ...battery, shieldedBy: [] });
+    expect(made([open, bay], { root: panel }, star).root).toBeCloseTo(
+      RATING,
+      9,
+    );
+  });
+
+  it("makes nothing on a part the game only says is shielded, and names no cover for", () => {
+    const covered = part("root", [0, 0, 0], {
+      ...battery,
+      thermal: { shieldedFromAirstream: true } as CraftPart["thermal"],
+    });
+    expect(made([covered], { root: panel }, star).root).toBe(0);
+  });
+
+  it("makes nothing from a panel that says nothing about its shape", () => {
+    const bay = part("bay", mirrored([5, 0, 0]));
+    const model: PredictionModel = {
+      id: "test.plain",
+      resources: [
+        {
+          partId: "root",
+          resource: "ElectricCharge",
+          perSecond: RATING,
+          when: { kind: "sunlit" },
+        },
+      ],
+    };
+    const parts = [under("bay"), bay];
+    const run = new ModelRun([model], parts, undefined, true);
+    const live = new LiveCraft({
+      name: "test",
+      rootPartId: "root",
+      parts,
+      aerodynamics: "stock",
+    });
+    run.advance(live, step(star), 0);
+    expect(run.series[0].parts.root?.ElectricCharge ?? 0).toBe(0);
+  });
+});

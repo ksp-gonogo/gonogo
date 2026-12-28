@@ -2327,8 +2327,9 @@ export class ModelRun {
   /*
    * A panel's output against the star: the shape's own rule for how the face
    * meets the light, and how its output falls off with the star's distance, and
-   * nothing while another part of the craft stands between the panel and the
-   * star. With no star known a panel is taken to face the light.
+   * nothing while a closed fairing or cargo bay covers it or another part of
+   * the craft stands between it and the star. With no star known a panel out in
+   * the open is taken to face the light.
    *
    * The craft's attitude is the step's: the one the run flies while it is
    * flown, and past its end the one it ended in, held against the stars, since
@@ -2343,7 +2344,7 @@ export class ModelRun {
     live: LiveCraft,
   ): number {
     const star = step.star;
-    if (star?.shadowed) return 0;
+    if (star?.shadowed || live.isCovered(rate.partId)) return 0;
     const panel: PredictionPanel | undefined = rate.panel;
     if (!panel) return star?.light ?? 1;
     if (!star) return 1;
@@ -2433,7 +2434,8 @@ export class ModelRun {
       { origin: ray.origin as Vec3, offset: ray.offset, pivot },
       toStar,
       turned,
-      (id) => live.has(id),
+      /* A fairing's solids are its shell, which leaves with its panels. */
+      (id) => live.has(id) && !live.panelsThrown(id),
     );
   }
 

@@ -4,7 +4,7 @@ import { AreaCanopy } from "./areaCanopy";
 import { type Curve, evaluate, makeCurve } from "./curve";
 import { HEATING } from "./heating";
 import { add, type Mat3, rotate, scale, type Vec3 } from "./math";
-import type { AeroPartState } from "./providers";
+import { type AeroPartState, isShielded } from "./providers";
 import type {
   CraftPart,
   ParachuteMark,
@@ -558,6 +558,35 @@ export class LiveCraft {
     for (const l of this.parts)
       if (l.attached && !l.jettisoned) shut.add(l.part.id);
     return shut;
+  }
+
+  /* The parts under cover and the fairings whose panels are thrown, as of one shape of the craft. */
+  private coverKept:
+    | { version: number; covered: Set<string>; thrown: Set<string> }
+    | undefined;
+
+  private cover(): { covered: Set<string>; thrown: Set<string> } {
+    if (this.coverKept?.version === this.shapeVersion) return this.coverKept;
+    const shut = this.shields();
+    const covered = new Set<string>();
+    const thrown = new Set<string>();
+    for (const l of this.parts) {
+      if (l.jettisoned) thrown.add(l.part.id);
+      const under = l.part.shieldedBy?.some((id) => shut.has(id));
+      if (isShielded({ part: l.part, shielded: under })) covered.add(l.part.id);
+    }
+    this.coverKept = { version: this.shapeVersion, covered, thrown };
+    return this.coverKept;
+  }
+
+  /** True while a closed fairing or cargo bay covers the part, which keeps the light off it as it does the air. */
+  isCovered(partId: string): boolean {
+    return this.cover().covered.has(partId);
+  }
+
+  /** True once the run has thrown the panels off this fairing. */
+  panelsThrown(partId: string): boolean {
+    return this.cover().thrown.has(partId);
   }
 
   /** The attached parts in a fixed order, with each parachute's state and whether the air reaches the part, for the aero model. */
