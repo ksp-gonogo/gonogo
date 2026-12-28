@@ -1402,7 +1402,9 @@ namespace Sitrep.Host
         /// <summary>
         /// The pace a recording is released at, in bytes of the sample's packed
         /// form before deflate (within a tenth of its wire size) per second,
-        /// across every craft: 1 MiB. That is ten times the live stream's 97 KB/s
+        /// across every craft and every command centre with a screen to send it
+        /// to: 1 MiB. A centre with no screen adds nothing (see
+        /// <see cref="TakeOldestFirst"/>). That is ten times the live stream's 97 KB/s
         /// on one client and nine times under the 9 MB in one second an unpaced
         /// three day release put on the wire. A 27 MB release (the rig's three
         /// day outage) takes under half a minute, and an hour of one craft at 1x
@@ -11852,7 +11854,7 @@ namespace Sitrep.Host
             }
 
             var readAboard = new Dictionary<string, List<string?>>();
-            var lumps = TakeOldestFirst(runs, (topic, sample) =>
+            var lumps = TakeOldestFirst(runs, runs.Count, out _, (topic, sample) =>
             {
                 if (!readAboard.TryGetValue(topic, out var seats))
                 {

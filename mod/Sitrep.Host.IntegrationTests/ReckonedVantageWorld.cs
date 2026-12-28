@@ -485,6 +485,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>The signal delay of a direct radio link between the active craft and the relay, in seconds, or null for none.</summary>
         public double? ActiveLinkedToRelaySeconds { get; set; }
 
+        /// <summary>Further command centres that have a direct radio link to the active craft whenever the home centre has one, of the same signal delay.</summary>
+        public IReadOnlyList<string> ActiveLinkedAlongsideHome { get; set; } = Array.Empty<string>();
+
         /// <summary>The game's own target list for the active craft: the relay as it stands this instant, and one body.</summary>
         public Dictionary<string, object?> TargetsSnapshot()
         {
@@ -1177,6 +1180,7 @@ namespace Sitrep.Host.IntegrationTests
             if (ledger.ActiveLinkedToHomeSeconds != null)
             {
                 links.Add((ScriptedContactGame.Home, ScriptedContactGame.Active, ledger.ActiveLinkedToHomeSeconds.Value));
+                links.AddRange(ledger.ActiveLinkedAlongsideHome.Select(centre => (centre, ScriptedContactGame.Active, ledger.ActiveLinkedToHomeSeconds.Value)));
             }
             if (ledger.RelayExists && ledger.ActiveLinkedToRelaySeconds != null)
             {
@@ -1212,6 +1216,7 @@ namespace Sitrep.Host.IntegrationTests
                 FarLinkedToRelay = game.FarLinkedToRelay;
                 ActiveLinkedToRelaySeconds = game.ActiveLinkedToRelaySeconds;
                 ActiveLinkedToHomeSeconds = game.ActiveLinkedToHomeSeconds;
+                ActiveLinkedAlongsideHome = game.ActiveLinkedAlongsideHome;
                 FarRoutedToRelay = game.FarRoutedToRelay;
                 RelayOffTheGround = game.RelayOffTheGround;
                 RelayIsEngineCentre = game.RelayIsEngineCentre;
@@ -1284,6 +1289,8 @@ namespace Sitrep.Host.IntegrationTests
             public double? ActiveLinkedToRelaySeconds { get; }
 
             public double? ActiveLinkedToHomeSeconds { get; }
+
+            public IReadOnlyList<string> ActiveLinkedAlongsideHome { get; }
         }
     }
 

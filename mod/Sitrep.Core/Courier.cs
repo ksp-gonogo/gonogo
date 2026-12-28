@@ -2578,6 +2578,23 @@ namespace Sitrep.Core
         /// <summary>Whether any vantage reads <paramref name="topic"/> on <paramref name="node"/>, so that the archive's own prune bounds it.</summary>
         public bool IsRead(string node, string topic) => _archives.TryGetValue(node, out var archive) && archive.IsRead(topic);
 
+        /// <summary>Whether anyone at <paramref name="vantage"/> is subscribed to <paramref name="topic"/> on <paramref name="node"/>, so that a sample released there goes to a screen.</summary>
+        internal bool HasSubscriberAt(string node, string topic, string vantage)
+        {
+            if (!_subscribers.TryGetValue(node, out var byTopic) || !byTopic.TryGetValue(topic, out var subscribers))
+            {
+                return false;
+            }
+            foreach (var subscriber in subscribers)
+            {
+                if (string.Equals(subscriber.Vantage, vantage, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>
         /// Spaces out what <paramref name="topic"/> on <paramref name="node"/> holds from
         /// before <paramref name="beforeUt"/> to one reading each <paramref name="spacingUt"/>.

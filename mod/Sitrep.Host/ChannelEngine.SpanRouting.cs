@@ -67,7 +67,7 @@ namespace Sitrep.Host
         /// <summary>Everything held for a link: still aboard a craft, in a span at a node, and arrived but not yet released.</summary>
         private long HeldTotalBytes => _recordedBytes + _payloadBytes;
 
-        /// <summary>The command centres a craft's history is carried to: home, and every centre with a screen open.</summary>
+        /// <summary>The command centres a craft's history is carried to: home, and every active centre whether or not it has a screen open.</summary>
         private HashSet<string> SpanCentres()
         {
             var centres = new HashSet<string>(StringComparer.Ordinal);
@@ -245,17 +245,26 @@ namespace Sitrep.Host
                 return;
             }
             RefillReleaseCredit();
+            if (_releaseBytesCredit <= 0 || _releaseSamplesCredit <= 0)
+            {
+                // Called for every span that lands, and hundreds can land in one tick.
+                return;
+            }
 
-            var runs = new List<KeyValuePair<(string Centre, string Topic), Recording>>();
+            // Runs that go to a screen come first, so of the copies of one reading it is those that spend the allowance.
+            var watched = new List<KeyValuePair<(string Centre, string Topic), Recording>>();
+            var unwatched = new List<KeyValuePair<(string Centre, string Topic), Recording>>();
             foreach (var kv in _inbound)
             {
                 if (kv.Value.Count > 0)
                 {
-                    runs.Add(kv);
+                    (_courier.HasSubscriberAt(NodeFor(kv.Key.Topic), kv.Key.Topic, kv.Key.Centre) ? watched : unwatched).Add(kv);
                 }
             }
+            var runs = new List<KeyValuePair<(string Centre, string Topic), Recording>>(watched);
+            runs.AddRange(unwatched);
             var journeys = new Dictionary<(string Centre, string Topic), List<IReadOnlyList<SpanHop>>>();
-            var lumps = TakeOldestFirst(runs, (key, sample) =>
+            var lumps = TakeOldestFirst(runs, watched.Count, out var charged, (key, sample) =>
             {
                 ReleasePayload(sample.Payload!);
                 if (!journeys.TryGetValue(key, out var made))
@@ -266,12 +275,10 @@ namespace Sitrep.Host
                 made.Add(sample.Arrival!.Journey);
             });
 
-            var released = 0;
             foreach (var kv in lumps)
             {
                 var key = kv.Key;
                 var lump = kv.Value;
-                released += lump.Count;
 
                 double? gap = null;
                 var knownDelivered = _lastDeliveredUt.TryGetValue(key, out var delivered) ? delivered : double.NegativeInfinity;
@@ -284,9 +291,9 @@ namespace Sitrep.Host
 
                 _courier.ReplayRecordedTo(NodeFor(key.Topic), key.Topic, key.Centre, lump, ut, gap, TakerOf(key.Topic), journeys[key]);
             }
-            if (released > 0)
+            if (charged > 0)
             {
-                _blackoutReplayBudget?.Record(released, ut);
+                _blackoutReplayBudget?.Record(charged, ut);
             }
             foreach (var kv in runs)
             {
@@ -306,39 +313,36 @@ namespace Sitrep.Host
         /// release's allowance is spent, and return them grouped by run in the
         /// order taken. A sample is always taken while any allowance remains, so
         /// one bigger than the allowance still goes. Each run is oldest first.
+        ///
+        /// <para>A copy that goes to no screen costs nothing when this release has
+        /// already unpacked the reading for another centre: it puts nothing on the
+        /// wire, and the archive only notes one more centre the reading reached.</para>
         /// </summary>
+        /// <param name="sent">How many of the runs, counted from the first, go to a screen.</param>
+        /// <param name="charged">How many of the samples taken were charged to the allowance.</param>
         private Dictionary<TKey, List<ArchiveSample>> TakeOldestFirst<TKey>(
-            IList<KeyValuePair<TKey, Recording>> runs, Action<TKey, RecordedSample> onTaken)
+            IList<KeyValuePair<TKey, Recording>> runs, int sent, out int charged, Action<TKey, RecordedSample> onTaken)
             where TKey : notnull
         {
+            charged = 0;
             var lumps = new Dictionary<TKey, List<ArchiveSample>>();
             var epoch = _courier.CurrentEpoch;
             var unpacked = _unpacked.ToDictionary(kept => kept.Packed, kept => kept.Value);
-            while (_releaseBytesCredit > 0 && _releaseSamplesCredit > 0)
+            // The runs by the instant of their oldest sample, and by their place in the list where two share one.
+            var waiting = new SortedSet<(double HeadUt, int Run)>();
+            for (var i = 0; i < runs.Count; i++)
             {
-                var next = -1;
-                var nextUt = double.PositiveInfinity;
-                var runnerUpUt = double.PositiveInfinity;
-                for (var i = 0; i < runs.Count; i++)
+                if (runs[i].Value.Count > 0)
                 {
-                    if (runs[i].Value.Count == 0)
-                    {
-                        continue;
-                    }
-                    var headUt = runs[i].Value.HeadUt;
-                    if (headUt < nextUt)
-                    {
-                        runnerUpUt = nextUt;
-                        nextUt = headUt;
-                        next = i;
-                        continue;
-                    }
-                    runnerUpUt = Math.Min(runnerUpUt, headUt);
+                    waiting.Add((runs[i].Value.HeadUt, i));
                 }
-                if (next < 0)
-                {
-                    break;
-                }
+            }
+            while (_releaseBytesCredit > 0 && _releaseSamplesCredit > 0 && waiting.Count > 0)
+            {
+                var oldest = waiting.Min;
+                waiting.Remove(oldest);
+                var next = oldest.Run;
+                var runnerUpUt = waiting.Count > 0 ? waiting.Min.HeadUt : double.PositiveInfinity;
 
                 var key = runs[next].Key;
                 var run = runs[next].Value;
@@ -351,12 +355,20 @@ namespace Sitrep.Host
                 {
                     var sample = run.TakeHead();
                     _recordedBytes -= sample.Bytes;
-                    _releaseBytesCredit -= sample.ReleaseCost;
-                    _releaseSamplesCredit -= 1;
+                    if (next < sent || sample.Packed == null || !unpacked.ContainsKey(sample.Packed))
+                    {
+                        _releaseBytesCredit -= sample.ReleaseCost;
+                        _releaseSamplesCredit -= 1;
+                        charged++;
+                    }
                     onTaken(runs[next].Key, sample);
                     lump.Add(new ArchiveSample(ValueOf(sample, unpacked), sample.Ut, epoch, null, sample.SampleId));
                 }
                 while (run.Count > 0 && run.HeadUt <= runnerUpUt && _releaseBytesCredit > 0 && _releaseSamplesCredit > 0);
+                if (run.Count > 0)
+                {
+                    waiting.Add((run.HeadUt, next));
+                }
             }
             return lumps;
         }
