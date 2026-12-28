@@ -47,7 +47,16 @@ namespace Gonogo.KSP.Career
             if (names.Count == 0) return null;
 
             return CommandResult.Fail(
-                CommandErrorCode.SiteOccupied, lead + string.Join(", ", names.ToArray()) + tail);
+                CommandErrorCode.SiteOccupied,
+                WithoutSpaceBeforeColon(lead) + string.Join(", ", names.ToArray()) + tail);
+        }
+
+        /// <summary>The game's lead sentence ends "Runway :", which reads as a typing slip.</summary>
+        private static string WithoutSpaceBeforeColon(string lead)
+        {
+            var sentence = lead.TrimEnd();
+            if (!sentence.EndsWith(" :", System.StringComparison.Ordinal)) return lead;
+            return sentence.Substring(0, sentence.Length - 1).TrimEnd() + ":" + lead.Substring(sentence.Length);
         }
     }
 }

@@ -432,6 +432,7 @@
     <Compile Remove="StrategyActivateBodyTests.cs" />
     <Compile Remove="HarmonyPatchProbeMirrorTests.cs" />
     <Compile Remove="FacilityLivenessTests.cs" />
+    <Compile Remove="FacilityGroundsTests.cs" />
     <Compile Remove="IlSteps.cs" />
     <Compile Remove="UnityStandIns.cs" />
     <!-- CraftCatalogueBackendTests.cs exercises the real CraftCatalogueBackend,
@@ -726,6 +727,8 @@
          before it will finish an upgrade. -->
     <Compile Include="..\Gonogo.KSP\Career\FacilityLiveness.cs" />
     <Compile Include="FacilityLivenessTests.cs" />
+    <Compile Include="..\Gonogo.KSP\Career\FacilityGrounds.cs" />
+    <Compile Include="FacilityGroundsTests.cs" />
     <!-- The facility upgrade where no component is registered: the save write, the one debit, both events. -->
     <Compile Include="..\Gonogo.KSP\Career\FacilityLadder.cs" />
     <Compile Include="..\Gonogo.KSP\Career\OffSceneFacilityUpgrade.cs" />

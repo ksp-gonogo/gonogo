@@ -30,6 +30,16 @@ namespace Gonogo.KSP.Tests.Career
         }
 
         [Fact]
+        public void TheGamesSpaceBeforeItsColonIsDropped()
+        {
+            var refusal = FacilityObstruction.Refusal(
+                new List<string> { "Kerbal X" }, "These vessels are landed at the Runway :\n\n", "\n\nPlease remove them.");
+
+            Assert.Equal(
+                "These vessels are landed at the Runway:\n\nKerbal X\n\nPlease remove them.", refusal!.Detail);
+        }
+
+        [Fact]
         public void AParkedCraftRefusesTheUpgrade()
         {
             var refusal = FacilityObstruction.Refusal(

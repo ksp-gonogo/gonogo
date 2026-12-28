@@ -392,11 +392,10 @@ namespace Gonogo.KSP
 
                 var obstructing = new List<string>();
                 AddVesselNames(obstructing, building.FindVesselsAtFacility(flightState, building.destructibles));
-                if (building.BuildingTransform != null)
+                var grounds = FacilityGrounds.Root(building);
+                if (grounds != null)
                 {
-                    AddVesselNames(
-                        obstructing,
-                        building.FindVesselsAtGrounds(flightState, building.BuildingTransform.parent));
+                    AddVesselNames(obstructing, building.FindVesselsAtGrounds(flightState, grounds));
                 }
 
                 return FacilityObstruction.Refusal(
