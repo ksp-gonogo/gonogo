@@ -118,7 +118,7 @@ describe("Navball toggles over a delayed link", () => {
     expect(screen.queryByRole("group", { name: "Toggle RCS" })).toBeNull();
     view.rerender(tile(10, 21));
     expect(rcsWord()).toBe("SENT");
-    await act(async () => {});
+    await afterSentFlash();
   });
 
   it("says an RCS toggle is sent until the mod answers the press", async () => {
@@ -165,7 +165,7 @@ describe("Navball toggles over a delayed link", () => {
       ["vessel.control.setRcs", { enabled: true }],
       ["vessel.control.setRcs", { enabled: false }],
     ]);
-    await act(async () => {});
+    await afterSentFlash();
   });
 
   it("sends the side pressed second while the first travels, accepted by the mod", async () => {
@@ -185,7 +185,7 @@ describe("Navball toggles over a delayed link", () => {
       ["vessel.control.setRcs", { enabled: true }],
       ["vessel.control.setRcs", { enabled: false }],
     ]);
-    await act(async () => {});
+    await afterSentFlash();
   });
 
   it("wears the held mark on an RCS toggle, keeping its state, while the route has it waiting for a link", async () => {
@@ -237,7 +237,7 @@ describe("Navball toggles over a delayed link", () => {
     expect(fixture.transport.sentCommands.at(-1)?.args).toEqual({
       enabled: false,
     });
-    await act(async () => {});
+    await afterSentFlash();
   });
 });
 
@@ -322,6 +322,6 @@ describe("Navball toggles once a command is predicted to have reached the craft"
     expect(fixture.transport.sentCommands.map((c) => c.args)).toEqual([
       { enabled: false },
     ]);
-    await act(async () => {});
+    await afterSentFlash();
   });
 });
