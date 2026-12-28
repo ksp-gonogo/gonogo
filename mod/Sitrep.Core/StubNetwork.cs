@@ -831,6 +831,12 @@ namespace Sitrep.Core
                 baseDelay = double.PositiveInfinity;
             }
 
+            if (_aboardOf?.Invoke(node) is { } aboard)
+            {
+                byVantage ??= new Dictionary<string, double>();
+                byVantage[aboard] = 0.0;
+            }
+
             var stamp = new DelayStamp(baseDelay, byVantage, _centres.Now, _centres);
             _stamps[node] = stamp;
             return stamp;
@@ -954,6 +960,19 @@ namespace Sitrep.Core
                 return;
             }
             _vantageDelays[vantage] = seconds;
+            _revision++;
+        }
+
+        private Func<string, string?>? _aboardOf;
+
+        /// <summary>
+        /// C#-ONLY. Names the vantage aboard a node, or null where a node has none.
+        /// Every stamp of that node gives that vantage no delay, so what was taken
+        /// before anyone stood there reaches them as soon as they do.
+        /// </summary>
+        public void SetAboard(Func<string, string?> aboardOf)
+        {
+            _aboardOf = aboardOf;
             _revision++;
         }
 

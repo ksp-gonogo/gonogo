@@ -2069,6 +2069,8 @@ namespace Sitrep.Host
             stubNetwork.SetNodeDelay(HomeCommandNode, 0.0);
             _network = stubNetwork;
             _ledger = stubNetwork;
+            // A craft's crew have no delay to it. Not the active-craft node, whose craft changes and whose seat has a row of its own.
+            stubNetwork.SetAboard(node => string.Equals(node, NodeId, StringComparison.Ordinal) ? null : CraftIdFor(node));
             _courier = new Courier(_clock, _network) { NewestWins = IsFreezeExempt, CrossesBlackout = CrossesBlackout, KeepFrom = KeptForFarthestCentreFrom, IsEvent = topic => DeclarationOf(topic)?.Kind == SampleKind.Event };
             _courier.ReissueSkipped = skips => LogHost("reset: nothing re-sent for " + skips.Describe());
             // A break in a craft's route catches the light the craft sent. A
