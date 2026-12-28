@@ -256,4 +256,59 @@ describe("a restarted game that refuses the screen's vantage while it loads", ()
       screen.getByRole("button", { name: /Command centre vantage/ }),
     ).toHaveAccessibleName("Command centre vantage: Sally-Hut 1");
   });
+
+  it("goes home, named as home, when the centre it was seated at is gone", async () => {
+    const HOME = "ground:Kerbal Space Center";
+    const sockets: LinkClient[] = [];
+    server.use(
+      link.addEventListener("connection", ({ client }) => {
+        sockets.push(client);
+      }),
+    );
+    const home = {
+      id: HOME,
+      displayName: "Kerbal Space Center",
+      active: true,
+      isHome: true,
+    };
+
+    render(
+      <SitrepTelemetryProvider enabled host="localhost" port={8090}>
+        <Seat />
+        <VantageControl />
+      </SitrepTelemetryProvider>,
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    await act(async () => {
+      sockets[0].send(
+        frame(
+          "commandCentre.roster",
+          [home, { id: CENTRE, displayName: "Sally-Hut 1", active: true }],
+          CENTRE,
+        ),
+      );
+      await nextFrame();
+    });
+
+    await act(async () => {
+      sockets[0].send(
+        JSON.stringify({
+          type: "error",
+          code: "unknownVantage",
+          message: `'${CENTRE}' is not an active command centre`,
+        }),
+      );
+      sockets[0].send(frame("commandCentre.roster", [home], HOME));
+      await nextFrame();
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Command centre vantage/ }),
+      ).toHaveAccessibleName(
+        "Command centre vantage: Kerbal Space Center (home)",
+      ),
+    );
+    expect(screen.queryByText("Not seated")).not.toBeInTheDocument();
+  }, 30_000);
 });

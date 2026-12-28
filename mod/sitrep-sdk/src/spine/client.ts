@@ -613,6 +613,8 @@ export class TelemetryClient {
   private observedVantageId: string | undefined;
   /** The epoch and `deliveredAt` of the frame that last moved the observed vantage. */
   private observedStampedAt: { epoch: number; deliveredAt: number } | undefined;
+  /** Whether a frame on this connection has come from the chosen centre, so the mod has had us there. */
+  private seatedAtSelected = false;
   /** Whether the mod was asked to keep this connection at the active craft: see {@link followActiveCraft}. */
   private followingActiveCraft = false;
   /** Raw-frame tap listeners: see `onRawMessage`. */
@@ -776,7 +778,11 @@ export class TelemetryClient {
       ) ?? (() => undefined);
     this.connected = transport.status === "connected";
     this.unsubscribeFromTransportStatus = transport.onStatusChange((status) => {
-      if (status === "connected") this.scheduleClaim();
+      if (status === "connected") {
+        this.scheduleClaim();
+        /* A new connection has seated nobody yet: a game still loading refuses a centre that is about to exist. */
+        this.seatedAtSelected = false;
+      }
       this.setConnected(status === "connected");
       /* Every attached store reads link-down from here: a reading's grade is
          `disconnected` only while the transport says `connected` is false. */
@@ -1149,6 +1155,7 @@ export class TelemetryClient {
     // a request nothing will act on.
     if (!this.canSetVantage) return;
     this.followingActiveCraft = false;
+    this.seatedAtSelected = false;
     this.selectedVantageId = centreId;
     for (const listener of this.vantageListeners) listener();
     this.sendVantage(centreId);
@@ -1972,6 +1979,7 @@ export class TelemetryClient {
       return;
     }
     this.observedStampedAt = stamp;
+    if (vantage === this.selectedVantageId) this.seatedAtSelected = true;
     if (vantage === this.observedVantageId) return;
     this.observedVantageId = vantage;
     this.notifyObservedVantage();
@@ -2044,6 +2052,22 @@ export class TelemetryClient {
           message.code,
           message.message,
         );
+        return;
+      }
+      /*
+       * The mod refusing a centre it had this connection at says the centre is
+       * gone, and it has already moved the connection home, so the choice goes
+       * with it.
+       */
+      if (
+        !message.requestId &&
+        message.code === FaultCode.UnknownVantage &&
+        this.seatedAtSelected &&
+        !this.followingActiveCraft
+      ) {
+        this.seatedAtSelected = false;
+        this.selectedVantageId = undefined;
+        for (const listener of this.vantageListeners) listener();
         return;
       }
       // Neither a command's reply nor a channel's fault: a refusal about the

@@ -342,6 +342,8 @@ export function SitrepTelemetryProvider({
     }
     const unsubVantage = telemetryClient.onSelectedVantageChange(() => {
       setChosenSitrepVantage(telemetryClient.selectedVantage);
+      // A refusal is of the choice it answered, not of the one now in force.
+      setVantageRefused(false);
     });
     setClient(telemetryClient);
     return () => {
@@ -360,6 +362,9 @@ export function SitrepTelemetryProvider({
    */
   if (!client) return enabled ? null : <>{children}</>;
 
+  // With no choice in force there is nothing to be refused: the transport can still send a dropped one again as it reconnects.
+  const refused = vantageRefused && client.selectedVantage !== undefined;
+
   return (
     <TelemetryProvider client={client}>
       {/* Inside the provider, so it can read the stream; before the children,
@@ -369,8 +374,8 @@ export function SitrepTelemetryProvider({
       <PlanningPredictionFeeder />
       {flyLiveRun ? <LiveRunFeeder /> : null}
       <StreamSummaryLog />
-      <VantageRestore refused={vantageRefused} onRetry={clearVantageRefused} />
-      <VantageRefusedContext.Provider value={vantageRefused}>
+      <VantageRestore refused={refused} onRetry={clearVantageRefused} />
+      <VantageRefusedContext.Provider value={refused}>
         {children}
       </VantageRefusedContext.Provider>
     </TelemetryProvider>
