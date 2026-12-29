@@ -17,6 +17,7 @@ import {
   type AnsweredPatches,
   answeredPatches,
   chainFollowsOn,
+  legsStillHeld,
   lookupAnswered,
   PATCH_CHAIN_ASKS,
   type PatchChainAsks,
@@ -31,12 +32,10 @@ const MAX_SAMPLES = 128;
 /** The least real time between two asks for one chain, however often it changes under thrust. */
 const LEAST_MS_BETWEEN_ASKS = 1000;
 
-/** One craft's chain through one run of bodies, on one timeline, from one command centre and one provider. Told from another by identity. */
+/** One craft's chain, on one timeline, from one command centre and one provider. Told from another by identity. */
 interface Subject {
   /** The chain's latest asks, which the next have to follow on from. */
   last: PatchChainAsks;
-  /** The bodies the chain runs past, in order. */
-  bodies: string;
   epoch: number | undefined;
   vantage: string | undefined;
   source: PathSource | undefined;
@@ -138,13 +137,11 @@ export function usePatchChain({
   // gonogo:reads none
   const epoch = useTelemetryStoreOptional()?.clock.getEpoch();
   const vantage = useObservedVantage();
-  const bodies = patches?.map((p) => p.referenceBody).join("|") ?? "";
   const known = useRef<Subject | null>(null);
   if (asked !== null && asked.asks.length > 0) {
     const was = known.current;
     if (
       was !== null &&
-      was.bodies === bodies &&
       was.epoch === epoch &&
       was.vantage === vantage &&
       was.source === source &&
@@ -152,7 +149,7 @@ export function usePatchChain({
     ) {
       was.last = asked;
     } else {
-      known.current = { last: asked, bodies, epoch, vantage, source };
+      known.current = { last: asked, epoch, vantage, source };
     }
   }
   const subject = known.current;
@@ -216,7 +213,9 @@ export function usePatchChain({
         patches: answeredPatches(
           chain,
           answers,
-          was?.subject === subject ? was.patches : undefined,
+          was?.subject === subject
+            ? legsStillHeld(was.asked, was.patches, chain)
+            : undefined,
         ),
       }));
     };
@@ -234,7 +233,10 @@ export function usePatchChain({
     ) {
       return null;
     }
-    const held = answered?.patches ?? new Map();
+    const held =
+      answered === null || asked === null
+        ? new Map()
+        : legsStillHeld(answered.asked, answered.patches, asked);
     return patchChainWith(
       {
         patches,
@@ -255,5 +257,6 @@ export function usePatchChain({
     samplesPerPatch,
     ephemerisRevision,
     answered,
+    asked,
   ]);
 }

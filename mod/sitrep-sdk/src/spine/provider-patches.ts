@@ -143,6 +143,27 @@ export function chainFollowsOn(
   );
 }
 
+/**
+ * The answered states that still draw `now`, the chain `was` has become: every
+ * patch up to the first about another body. A craft under thrust gains and
+ * loses encounters ahead of it while the leg it is on goes on, and the patches
+ * past the change are another route's.
+ */
+export function legsStillHeld(
+  was: PatchChainAsks,
+  held: AnsweredPatches,
+  now: PatchChainAsks,
+): AnsweredPatches {
+  const still = new Map<number, readonly PathState[]>();
+  for (const [n, patch] of now.patchIndex.entries()) {
+    const before = was.asks[was.patchIndex.indexOf(patch)];
+    if (before?.bodyIndex !== now.asks[n].bodyIndex) break;
+    const states = held.get(patch);
+    if (states !== undefined) still.set(patch, states);
+  }
+  return still;
+}
+
 /** The provider's answers to a chain's asks, by patch; a refused patch has none, and one it is still working on keeps the states `held` has. */
 export function answeredPatches(
   asked: PatchChainAsks,

@@ -6,10 +6,16 @@ import {
 } from "../__generated__/contract";
 import { type WireOf, wrapTypePayload } from "../wrap-units";
 import { deriveCelestialFacts } from "./celestial-facts";
-import { answeredPatches, patchChainAsks } from "./provider-patches";
+import {
+  answeredPatches,
+  legsStillHeld,
+  patchChainAsks,
+} from "./provider-patches";
 
 const FACTS = deriveCelestialFacts([
   { index: 0, name: "Kerbin", gravParameter: { magnitude: 3.5316e12 } },
+  { index: 1, name: "Mun", gravParameter: { magnitude: 6.5138e10 } },
+  { index: 2, name: "Sun", gravParameter: { magnitude: 1.1723e18 } },
 ] as never);
 
 function patch(overrides: Partial<WireOf<OrbitPatch>> = {}): OrbitPatch {
@@ -88,5 +94,30 @@ describe("patchChainAsks", () => {
     ]);
     expect(answered.has(0)).toBe(false);
     expect(answered.get(1)).toBe(states);
+  });
+});
+
+describe("legsStillHeld", () => {
+  it("keeps the legs up to the first about another body, and none past it", () => {
+    const through = (...bodies: string[]) =>
+      patchChainAsks(
+        bodies.map((referenceBody) => patch({ referenceBody })),
+        FACTS,
+        0,
+        8,
+      );
+    const was = through("Kerbin", "Mun", "Kerbin");
+    const states = [
+      { ut: 0, pos: [1, 0, 0] as const, vel: [0, 1, 0] as const },
+      { ut: 1, pos: [0, 1, 0] as const, vel: [-1, 0, 0] as const },
+    ];
+    const held = new Map([0, 1, 2].map((n) => [n, states]));
+    const kept = (...bodies: string[]) => [
+      ...legsStillHeld(was, held, through(...bodies)).keys(),
+    ];
+    expect(kept("Kerbin", "Mun", "Kerbin")).toEqual([0, 1, 2]);
+    expect(kept("Kerbin", "Sun", "Kerbin")).toEqual([0]);
+    expect(kept("Kerbin")).toEqual([0]);
+    expect(kept("Mun", "Kerbin")).toEqual([]);
   });
 });
