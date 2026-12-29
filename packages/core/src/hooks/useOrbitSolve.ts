@@ -9,10 +9,16 @@ import {
   useViewUt,
 } from "@ksp-gonogo/sitrep-client";
 import { deriveReading, type Reading } from "@ksp-gonogo/sitrep-sdk";
-import { useTelemetry } from "@ksp-gonogo/sitrep-sdk/spine";
+import { LIVE_RUN_INPUT, useTelemetry } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useEffect, useMemo, useRef } from "react";
 
 const reckonLog = logger.tag("orbit:reckon");
+
+/** What a reckoning says where the live run does not reach the instant asked about. */
+const NOT_COVERED = {
+  status: "declined",
+  declined: { reason: "input-absent", input: LIVE_RUN_INPUT },
+} as const;
 
 /**
  * The self vessel's orbit solved at the received edge: apsides, their
@@ -112,8 +118,13 @@ export function useOrbitSolve(): OrbitalSolve | null {
      is the cost otherwise, and several widgets read this. */
   const observedAtUt = reading.state === "observed" ? reading.atUt : undefined;
   return useMemo(
-    () => solveSelfOrbit(elements, reckoning, bodies, solveUt, observedAtUt),
-    [elements, reckoning, bodies, solveUt, observedAtUt],
+    () =>
+      solveSelfOrbit(elements, reckoning, bodies, solveUt, observedAtUt) ??
+      /* The run answers for the craft's present and may still start after the instant shown, where the observation stands on its own. */
+      (reckoning.status === "available"
+        ? solveSelfOrbit(observed, NOT_COVERED, bodies, solveUt, observedAtUt)
+        : null),
+    [elements, observed, reckoning, bodies, solveUt, observedAtUt],
   );
 }
 

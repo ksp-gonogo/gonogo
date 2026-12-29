@@ -50265,6 +50265,10 @@
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
       },
       {
+        "key": "sitrep-sdk ./spine RelayedRun#after?",
+        "note": "the run of the craft at rest from where this one lands it"
+      },
+      {
         "key": "sitrep-sdk ./spine RelayedRun#columns",
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
       },
@@ -50967,6 +50971,10 @@
       {
         "key": "sitrep-sdk ./spine isWorldTopicFor",
         "note": "New: whether a Topic is about the world and not a craft, by the roles the mod has stated to a store"
+      },
+      {
+        "key": "sitrep-sdk ./spine joinRuns",
+        "note": "reads a run and the one that starts where it ends as one run"
       },
       {
         "key": "sitrep-sdk ./spine labDataStore",
@@ -52035,6 +52043,10 @@
       {
         "key": "sitrep-sdk ./testing RelayedRun",
         "note": "The relayed form of a flown live run, for reading a recording of one in a test"
+      },
+      {
+        "key": "sitrep-sdk ./testing RelayedRun#after?",
+        "note": "the run of the craft at rest from where this one lands it"
       },
       {
         "key": "sitrep-sdk ./testing RelayedRun#columns",

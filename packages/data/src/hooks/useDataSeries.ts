@@ -7,7 +7,7 @@ import { sampleModeBands, subscribeTopicRead } from "@ksp-gonogo/sitrep-client";
 import type { StreamStatusValue, Value } from "@ksp-gonogo/sitrep-sdk";
 import { Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetrySourceFor } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import type {
   SeriesBridge,
   SeriesInterpolation,
@@ -248,15 +248,18 @@ function occurrencesOf<Payload>(
  * The samples from the one that opens the window onward. A chart ends its time
  * axis on the newest sample, which can trail the view time, so the window opens
  * `windowSec` before that sample where it reaches further back. Nothing is led
- * in to a window with no sample inside it.
+ * in to a window with no sample inside it, unless `keepLatest` asks for the
+ * latest samples there are.
  */
 function fromLeadIn<Payload>(
   points: readonly TimelinePoint<Payload>[],
   fromUt: number,
   windowSec: number,
+  keepLatest: boolean,
 ): TimelinePoint<Payload>[] {
   const newest = points[points.length - 1];
-  if (!newest || newest.validAt < fromUt) return [];
+  if (!newest) return [];
+  if (newest.validAt < fromUt && !keepLatest) return [];
   const opensAt = Math.min(fromUt, newest.validAt - windowSec);
   let first = 0;
   while (first + 1 < points.length && points[first + 1].validAt <= opensAt) {
@@ -282,6 +285,19 @@ function withSampleBefore<Payload>(
   if (!first || first.validAt <= fromUt) return points;
   const before = readRange(Number.NEGATIVE_INFINITY, fromUt)?.at(-1);
   return before ? [before, ...points] : points;
+}
+
+/** `points`, or the last two samples up to `toUt` where they hold fewer than two. */
+function atLeastLatestTwo<Payload>(
+  points: readonly TimelinePoint<Payload>[],
+  toUt: number,
+  readRange: (
+    from: number,
+    to: number,
+  ) => readonly TimelinePoint<Payload>[] | undefined,
+): readonly TimelinePoint<Payload>[] {
+  if (points.length >= 2) return points;
+  return readRange(Number.NEGATIVE_INFINITY, toUt)?.slice(-2) ?? points;
 }
 
 /** A sample as a plottable value: a quantity's magnitude, anything else as-is. */
@@ -317,6 +333,33 @@ export interface SeriesWindowOptions {
    * compares the samples of the window leaves it off.
    */
   leadIn?: boolean;
+  /**
+   * With `leadIn`, hand back the latest two samples where the window holds
+   * none. Under time warp readings stand further apart than a short window is
+   * wide, so a trend drawn only from samples inside it would come and go with
+   * each reading.
+   */
+  keepLatest?: boolean;
+}
+
+/**
+ * The plottable values of a Topic or field path over the last `windowSec`,
+ * led in by the sample before the window and never fewer than the latest two
+ * there are. Used for the small trend lines, which draw values and no times.
+ */
+export function useTrendValues(key: string, windowSec: number): number[] {
+  const { v } = useSeriesWindow(key, windowSec, undefined, {
+    leadIn: true,
+    keepLatest: true,
+  });
+  return useMemo(
+    () =>
+      v.filter(
+        (value): value is number =>
+          typeof value === "number" && Number.isFinite(value),
+      ),
+    [v],
+  );
 }
 
 /**
@@ -328,7 +371,7 @@ export function useSeriesWindow(
   key: string,
   windowSec: number,
   endUt: number | undefined,
-  { leadIn = false }: SeriesWindowOptions = {},
+  { leadIn = false, keepLatest = false }: SeriesWindowOptions = {},
 ): SeriesRange {
   /*
    * The last `SeriesRange` built, so an unchanged read reuses the same object
@@ -379,7 +422,7 @@ export function useSeriesWindow(
     }
     const frame = store.currentFrame();
     const toUt = endUt ?? frame.viewUt;
-    const builtFor = `${topic}\0${leadIn}\0${windowSec}\0${toUt}\0${store.clock.getEpoch()}\0${store.sampleStatus(topic, frame)}\0${store.dataRevision()}`;
+    const builtFor = `${topic}\0${leadIn}\0${keepLatest}\0${windowSec}\0${toUt}\0${store.clock.getEpoch()}\0${store.sampleStatus(topic, frame)}\0${store.dataRevision()}`;
     if (builtForRef.current === builtFor) return lastSnapshotRef.current;
     const snapshot = buildSeries(
       store,
@@ -388,11 +431,12 @@ export function useSeriesWindow(
       toUt,
       lastSnapshotRef.current,
       leadIn,
+      keepLatest,
     );
     builtForRef.current = builtFor;
     lastSnapshotRef.current = snapshot;
     return snapshot;
-  }, [store, topic, windowSec, endUt, leadIn]);
+  }, [store, topic, windowSec, endUt, leadIn, keepLatest]);
 
   return useSyncExternalStore(subscribeStream, getStreamSnapshot);
 }
@@ -404,6 +448,7 @@ function buildSeries(
   toUt: number,
   previous: SeriesRange,
   leadIn: boolean,
+  keepLatest: boolean,
 ): SeriesRange {
   const fromUt = toUt - windowSec;
   // A DERIVED topic (`system.state.*` and friends) has no stored range of
@@ -421,9 +466,16 @@ function buildSeries(
   const read = readRange(leads ? fromUt - windowSec : fromUt, toUt);
   const points = leads
     ? fromLeadIn(
-        withSampleBefore(read ?? [], fromUt, readRange),
+        withSampleBefore(
+          keepLatest
+            ? atLeastLatestTwo(read ?? [], toUt, readRange)
+            : (read ?? []),
+          fromUt,
+          readRange,
+        ),
         fromUt,
         windowSec,
+        keepLatest,
       )
     : read;
   /*

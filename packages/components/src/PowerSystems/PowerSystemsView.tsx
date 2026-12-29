@@ -1,6 +1,6 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import { useTelemetry } from "@ksp-gonogo/core";
-import { useDataSeries } from "@ksp-gonogo/data";
+import { useTrendValues } from "@ksp-gonogo/data";
 import { readingOf } from "@ksp-gonogo/sitrep-client";
 import { VisuallyHidden } from "@ksp-gonogo/ui";
 import {
@@ -153,14 +153,7 @@ export function PowerSystemsComponent({
     });
 
   const seriesKey = `vessel.resources.resources.${resource}.current`;
-  const series = useDataSeries(seriesKey, SPARKLINE_WINDOW_SEC);
-  const sparkValues = useMemo(
-    () =>
-      series.v.filter(
-        (v): v is number => typeof v === "number" && Number.isFinite(v),
-      ),
-    [series.v],
-  );
+  const sparkValues = useTrendValues(seriesKey, SPARKLINE_WINDOW_SEC);
   // Anchored to capacity so a half-full battery reads as half-full.
   const sparkDomain = useMemo<[number, number] | undefined>(
     () =>

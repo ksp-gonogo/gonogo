@@ -53,6 +53,7 @@ export function LiveRunFeeder() {
             payload,
             meta?.validAt,
             (meta?.staleness ?? Staleness.Fresh) === Staleness.Fresh,
+            meta?.deliveredAt,
           ),
         ),
       client: predictions,

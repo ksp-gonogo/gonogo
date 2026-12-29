@@ -1,7 +1,7 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import { defineTopicManifest, registerComponent } from "@ksp-gonogo/core";
 
-import { useDataSeries } from "@ksp-gonogo/data";
+import { useTrendValues } from "@ksp-gonogo/data";
 import {
   readingOf,
   useStream,
@@ -36,10 +36,7 @@ const SPARK_WINDOW_SEC = 300;
 
 /** The last few minutes of the semi-major axis, for the trend under the figure. */
 function useSmaTrend(): number[] {
-  const series = useDataSeries("vessel.orbit.sma", SPARK_WINDOW_SEC);
-  return series.v.filter(
-    (v): v is number => typeof v === "number" && Number.isFinite(v),
-  );
+  return useTrendValues("vessel.orbit.sma", SPARK_WINDOW_SEC);
 }
 
 /**

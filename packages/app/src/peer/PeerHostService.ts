@@ -2156,6 +2156,7 @@ export class PeerHostService {
    */
   setLiveRun(run: RelayedRun | null): void {
     this.liveRun = run;
+    if (!run) this.runTakenAway = true;
     /* One send waits at a time and takes whatever is latest when its turn comes, so runs set faster than they can go out are merged. */
     if (this.runDue) return;
     this.runDue = true;
@@ -2165,13 +2166,17 @@ export class PeerHostService {
   /* The run every station holds, or is being sent ahead of anything sent after it. */
   private sentRun: RelayedRun | null = null;
   private runDue = false;
+  /* Whether the host has had no run since the last send. A station reads on in the run before while the next arrives, so it is told of this even where a run has followed. */
+  private runTakenAway = false;
   private runQueue: Promise<void> = Promise.resolve();
   private readonly runsSentLately = new SentWindow();
 
   private async sendLatestRun(): Promise<void> {
     this.runDue = false;
-    const held = this.sentRun;
     const run = this.liveRun;
+    const takenAway = this.runTakenAway && this.sentRun !== null;
+    this.runTakenAway = false;
+    const held = takenAway ? null : this.sentRun;
     this.sentRun = run;
     if (this.connections.size === 0) return;
     const patch = held && run ? runPatch(held, run) : undefined;
@@ -2181,6 +2186,12 @@ export class PeerHostService {
       recipients: () => this.connections.size,
       counted: true,
     };
+    if (takenAway && run)
+      await this.sendRunMessage(
+        null,
+        { type: "live-run", run: null },
+        everyone,
+      );
     if (run && (!patch || changesSamples(patch))) {
       const now = this.layerNow();
       const spread = this.runSpread.next(now);

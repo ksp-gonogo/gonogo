@@ -22,7 +22,11 @@ import {
   setRelayedModeLayer,
 } from "@ksp-gonogo/sitrep-client";
 import type { DataRateTier } from "@ksp-gonogo/sitrep-sdk";
-import { type CommandSeen, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  type CommandSeen,
+  joinRuns,
+  setLiveRun,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import type { ConnectProgress } from "@ksp-gonogo/ui";
 import Peer, { type DataConnection } from "peerjs";
 import { localDeadline } from "../goNoGo/countdownClock";
@@ -816,6 +820,7 @@ export class PeerClientService {
   ): void {
     this.hostPeerId = candidate.id;
     this.hostGeneration = generation ?? -1;
+    this.wholeRun = null;
     // Approval belongs to one link: the host just chosen has not yet answered for this station, and its hello is handled after this.
     this.setApproval("unknown");
     logger.setIdentity({ hostPeerId: candidate.id });
@@ -2589,16 +2594,16 @@ export class PeerClientService {
   /* The host's run as this station holds it, which the host's later changes are made to. */
   private heldRun: RelayedRun | null = null;
 
-  private readRun(run: RelayedRun | null): void {
-    if (this.fliesOwnRun) return;
-    setLiveRun(run ? runFromRelay(run) : undefined);
-  }
+  /* The last run of this host's that arrived whole, read past the pieces of a newer one that have landed. */
+  private wholeRun: RelayedRun | null = null;
 
   /** The station reads the host's run as if it had flown it, or reads none once the host has none. */
   private takeRun(run: RelayedRun | null): void {
     this.arrivingRun = null;
     this.heldRun = run;
-    this.readRun(run);
+    this.wholeRun = run;
+    if (this.fliesOwnRun) return;
+    setLiveRun(run ? runFromRelay(run) : undefined);
   }
 
   /* A run whose later pieces are still to come: the pieces held so far, how far they reach, and which piece is next. */
@@ -2610,7 +2615,11 @@ export class PeerClientService {
     of: number;
   } | null = null;
 
-  /** Reads the pieces held so far as a run that ends where they end. */
+  /**
+   * Reads the pieces held so far, and past where they end the run before, so
+   * a figure further ahead than the first piece reaches stays while the rest
+   * arrives. With no run before, the run ends where the pieces do.
+   */
   private readArriving(): void {
     const arriving = this.arrivingRun;
     if (!arriving) return;
@@ -2619,7 +2628,17 @@ export class PeerClientService {
       return;
     }
     this.heldRun = arriving.run;
-    this.readRun(partRun(arriving.run, arriving.until, RUN_STILL_ARRIVING));
+    if (this.fliesOwnRun) return;
+    const { after: _after, ...near } = arriving.run;
+    const part = runFromRelay(
+      partRun(near, arriving.until, RUN_STILL_ARRIVING),
+    );
+    const before = this.wholeRun ? runFromRelay(this.wholeRun) : undefined;
+    setLiveRun(
+      before && before.endUt > part.endUt
+        ? { ...joinRuns(part, before), events: part.events }
+        : part,
+    );
   }
 
   private takeRunHead(piece: RunHead): void {

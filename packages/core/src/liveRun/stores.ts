@@ -8,6 +8,21 @@ export {
 
 type ResourceSample = NonNullable<PredictionRun["resources"]>[number];
 
+/**
+ * The resource samples of a run, the last amounts held to the moment the craft
+ * lands. The engine samples them up to its last whole step, a fraction of a
+ * second before it, and a store the run ends holding is still held then.
+ */
+export function heldToLanding(
+  run: PredictionRun,
+): readonly ResourceSample[] | undefined {
+  const last = run.resources?.at(-1);
+  const { kind, t } = run.outcome;
+  return run.resources && last && kind === "impact" && last.t < t
+    ? [...run.resources, { ...last, t }]
+    : run.resources;
+}
+
 /** The amounts of the named stores at each resource sample of a run, or `undefined` where the run kept none of them. */
 export function storesOf(
   samples: readonly ResourceSample[] | undefined,

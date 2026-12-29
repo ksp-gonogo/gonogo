@@ -6,6 +6,7 @@ import {
   type LiveRunFigure,
   type LiveRunFigures,
   type LiveRunOutcome,
+  type LiveRunSpread,
   type LiveRunState,
   type LiveRunTarget,
 } from "./live-run";
@@ -590,10 +591,76 @@ export interface RelayedRun {
   regime: RegimeInputs;
   /** The measured differences between the run and the readings, by regime and figure. */
   steps: Steps;
+  /** The run of the craft at rest from where this one brings it down, when one was flown. */
+  after?: RelayedRun;
+}
+
+/** The larger of two measured errors, figure by figure. */
+function widerOf(
+  a: LiveRunSpread | undefined,
+  b: LiveRunSpread | undefined,
+): LiveRunSpread | undefined {
+  if (!a || !b) return a ?? b;
+  const wider: Record<string, number | undefined> = { ...a };
+  for (const [figure, most] of Object.entries(b))
+    if (most !== undefined) wider[figure] = Math.max(wider[figure] ?? 0, most);
+  return wider;
+}
+
+/**
+ * One run made of two, where `next` starts from the state `first` ends in:
+ * read from `first` up to its end and from `next` after it. It ends where
+ * `next` does and keeps the outcome of `first`, such as the touchdown the
+ * craft is at rest after. Past the end of `first` the measured error is never
+ * less than it was there. Used for a craft predicted to have come down before
+ * the news of it could have arrived.
+ *
+ * @category Reckoners
+ */
+export function joinRuns(first: LiveRun, next: LiveRun): LiveRun {
+  const on = (ut: number) => (ut > first.endUt ? next : first);
+  const atEnd = first.spreadAt(first.endUt);
+  const events = [...(first.events ?? []), ...(next.events ?? [])];
+  return {
+    startUt: first.startUt,
+    endUt: next.endUt,
+    endReason: next.endReason,
+    ...(next.endsForWantOfTime ? { endsForWantOfTime: true } : {}),
+    gaps: [...new Set([...first.gaps, ...next.gaps])],
+    stateAt: (ut) => on(ut).stateAt(ut),
+    figuresAt: (ut) => on(ut).figuresAt?.(ut),
+    ...(first.outcome ? { outcome: first.outcome } : {}),
+    ...(events.length > 0 ? { events } : {}),
+    ...(first.storeAt || next.storeAt
+      ? {
+          storeAt: (ut: number, resource: string) =>
+            on(ut).storeAt?.(ut, resource),
+        }
+      : {}),
+    spreadAt: (ut) =>
+      ut > first.endUt ? widerOf(atEnd, next.spreadAt(ut)) : first.spreadAt(ut),
+    ...(first.targetAt || next.targetAt
+      ? { targetAt: (ut: number) => on(ut).targetAt?.(ut) }
+      : {}),
+    ...(first.targetNotKnown === undefined
+      ? {}
+      : { targetNotKnown: first.targetNotKnown }),
+    ...((first.targetEndReason ?? next.targetEndReason)
+      ? { targetEndReason: first.targetEndReason ?? next.targetEndReason }
+      : {}),
+    ...(first.delayAt || next.delayAt
+      ? { delayAt: (ut: number) => on(ut).delayAt?.(ut) }
+      : {}),
+  };
 }
 
 /** A run built from what was relayed, read the way the run it came from is. */
 export function runFromRelay(relayed: RelayedRun): LiveRun {
+  const run = oneFromRelay(relayed);
+  return relayed.after ? joinRuns(run, runFromRelay(relayed.after)) : run;
+}
+
+function oneFromRelay(relayed: RelayedRun): LiveRun {
   const { columns, regime, steps, startUt } = relayed;
   const stateAt = (ut: number) =>
     ut > relayed.endUt + 1e-9

@@ -105,7 +105,11 @@ describe("a capsule that comes down with no link home", () => {
     const rest = liveRunNow();
     const after = down.endUt + 100;
     expect(rest?.notKnown).toBeUndefined();
-    expect(rest?.startUt).toBe(down.endUt);
+    /* The way down and the rest after it are one run, with no instant between them that it has no state at. */
+    expect(rest?.startUt).toBe(down.startUt);
+    for (const at of [down.endUt - 1, down.endUt, down.endUt + 1e-3])
+      expect(rest?.stateAt(at)).toBeDefined();
+    expect(rest?.outcome).toEqual(down.outcome);
     const state = rest?.stateAt(after);
     expect(state?.altitudeAsl).toBeCloseTo(before.altitudeAsl ?? Number.NaN, 0);
     /* At rest the capsule moves only as Kerbin's surface does under it. */

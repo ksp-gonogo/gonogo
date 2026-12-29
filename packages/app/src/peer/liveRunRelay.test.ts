@@ -382,11 +382,8 @@ describe("the host sending the live run to a station", () => {
       expect(liveRunNow()?.endReason).toBe(run.endReason);
     });
 
-    it("says, while pieces are still to come, that the rest of the run is on its way", async () => {
-      const { host, took, pass, landed } = onAClock();
-      host.setLiveRun(coast(1));
-      await landed();
-      await pass(60_000);
+    it("says, while pieces of a first run are still to come, that the rest of it is on its way", async () => {
+      const { host, took, landed } = onAClock();
       const run = coast(2);
       host.setLiveRun(run);
       await vi.waitFor(() => expect(took.at(-1)).toMatchObject({ run: 2 }));
@@ -399,6 +396,41 @@ describe("the host sending the live run to a station", () => {
       expect(read?.stateAt(run.endUt - 1)).toBeUndefined();
       await landed();
       expect(liveRunNow()?.endReason).toBe(run.endReason);
+    }, 30_000);
+
+    it("goes on reading the run before past the pieces that have landed, at every instant until the last has", async () => {
+      const { host, took, pass, landed } = onAClock();
+      const before = coast(1);
+      host.setLiveRun(before);
+      await landed();
+      await pass(60_000);
+      const run = coast(2);
+      host.setLiveRun(run);
+      await vi.waitFor(() => expect(took.at(-1)).toMatchObject({ run: 2 }));
+      const far = run.endUt - 1;
+      expect(liveRunNow()?.stateAt(far)).toEqual(
+        runFromRelay(before).stateAt(far),
+      );
+      expect(liveRunNow()?.stateAt(run.startUt + 20)).toEqual(
+        runFromRelay(run).stateAt(run.startUt + 20),
+      );
+      await landed();
+      expect(liveRunNow()?.stateAt(far)).toEqual(
+        runFromRelay(run).stateAt(far),
+      );
+    }, 30_000);
+
+    it("reads nothing of a run the host took away past the pieces of the next, however soon the next follows", async () => {
+      const { host, took, pass, landed } = onAClock();
+      host.setLiveRun(coast(1));
+      await landed();
+      await pass(60_000);
+      const run = coast(2);
+      host.setLiveRun(null);
+      host.setLiveRun(run);
+      await vi.waitFor(() => expect(took.at(-1)).toMatchObject({ run: 2 }));
+      expect(liveRunNow()?.stateAt(run.endUt - 1)).toBeUndefined();
+      await landed();
     }, 30_000);
 
     it("spreads the rest of a run across the time to the next, well under what a station is sent of one in a lump", async () => {

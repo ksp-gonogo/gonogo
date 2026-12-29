@@ -35,7 +35,7 @@ import { type HoldAnswer, liveHoldOf } from "./hold";
 import { reasons } from "./reasons";
 import type { RunMade } from "./runOf";
 import { type Span, spanOf } from "./span";
-import { storeEndsOf, storesOf } from "./stores";
+import { heldToLanding, storeEndsOf, storesOf } from "./stores";
 import { targetAsked, targetColumnsOf } from "./target";
 
 /** The craft as it was heard at one instant, which a run is flown from. */
@@ -390,8 +390,9 @@ export async function flyFrom(
         ]),
       ),
     ];
-    const kept = storesOf(r.resources, names);
-    const ends = storeEndsOf(r.resources, names);
+    const series = heldToLanding(r);
+    const kept = storesOf(series, names);
+    const ends = storeEndsOf(series, names);
     return {
       ...(kept ? { stores: kept } : {}),
       ...(ends ? { storeEnds: ends } : {}),

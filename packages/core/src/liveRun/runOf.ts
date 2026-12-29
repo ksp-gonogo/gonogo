@@ -1,5 +1,6 @@
 import type { PredictionRun, Vec3 } from "@ksp-gonogo/prediction";
 import {
+  joinRuns,
   type LiveRun,
   type LiveRunEvent,
   type LiveRunOutcome,
@@ -424,6 +425,23 @@ export function liveRunOf(made: RunMade): LiveRunFlown {
       regime,
       steps: envelope.export(),
     }),
+  };
+}
+
+/** The run of a craft down to where it lands with the run of it at rest from there, as one run. */
+export function withRest(down: LiveRunFlown, rest: LiveRunFlown): LiveRunFlown {
+  return {
+    ...joinRuns(down, rest),
+    terminal: rest.terminal,
+    relayed: () => {
+      const first = down.relayed();
+      const after = rest.relayed();
+      return {
+        ...first,
+        generation: Math.max(first.generation, after.generation),
+        after,
+      };
+    },
   };
 }
 

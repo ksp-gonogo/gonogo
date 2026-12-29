@@ -454,6 +454,19 @@ describe("useOrbitSolve under signal delay", () => {
     expect(behind).toBeCloseTo(lagDeg, 3);
   });
 
+  it("goes on solving the observation while the run that stands starts just after the received edge", async () => {
+    const startUt = UT_NOW - 73 + 0.5;
+    setLiveRun({
+      ...CIRCULAR_RUN,
+      startUt,
+      stateAt: (at) => (at < startUt ? undefined : CIRCULAR_RUN.stateAt(at)),
+    });
+    const { observed, reading } = await solvedAtLightTime(73);
+    expect(reading.reckoning.status).toBe("available");
+    expect(observed?.apoapsisRadius).toBe(700_000);
+    expect(observed?.periapsisRadius).toBe(700_000);
+  });
+
   it("draws the craft's present only as the conic's reckoning, beyond the received edge", async () => {
     const atCraft = await solvedAtLightTime(0);
     const delayed = await solvedAtLightTime(240);
