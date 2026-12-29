@@ -1363,7 +1363,8 @@ export class LiveCraft {
    * the craft as it is now, in vacuum and at the given air pressure. A stage is
    * fired once nothing burns, or as soon as the engines or the tanks it
    * separates are spent. Each row's resources are everything aboard as its burn
-   * starts. An engine with no ignitions left counts for nothing, unless
+   * starts. Every engine counts at full thrust, lit or not, however far it has
+   * built up. An engine with no ignitions left counts for nothing, unless
    * `relit` asks for what the propellant would give if every engine could
    * light.
    */
@@ -1401,9 +1402,9 @@ export class LiveCraft {
 
   /*
    * What the burns still to come follow from: the stage, the mass to the gram,
-   * the engines alight and how far each has spooled, and those left out. A
-   * craft whose engines draw a propellant without mass is told apart by every
-   * amount as well, since its mass does not say what is left.
+   * the engines alight, and those left out. A craft whose engines draw a
+   * propellant without mass is told apart by every amount as well, since its
+   * mass does not say what is left.
    */
   private burnsKey(leftOut: ReadonlySet<string>): string {
     let key = `${this.stage}:${this.massNow().toFixed(6)}:${[...leftOut].join()}`;
@@ -1411,7 +1412,7 @@ export class LiveCraft {
     for (const l of this.parts) {
       const e = l.part.engine;
       if (!e || !l.attached) continue;
-      if (l.lit) key += `:${l.part.id}@${l.response}`;
+      if (l.lit) key += `:${l.part.id}`;
       weightless ||= e.propellants.some((p) => this.density.get(p.name) === 0);
     }
     return weightless ? `${key}:${this.amountsVersion}` : key;
@@ -1434,9 +1435,11 @@ export class LiveCraft {
     const sim = new LiveCraft(this);
     sim.leftOut = leftOut;
     const curves = new Map(sim.parts.map((l) => [l.part, l.isp]));
+    /* What is left is counted at full thrust, so an engine not yet lit or still building thrust counts for all it will give. */
+    const fullBurns = () => sim.burns(1, 0, undefined, true);
     const out: StageBurn[] = [];
     for (let stages = 0; stages < 200; stages++) {
-      if (sim.spentAhead || sim.burns(1, 0).length === 0) {
+      if (sim.spentAhead || fullBurns().length === 0) {
         if (!sim.fireStage()) break;
         continue;
       }
@@ -1459,7 +1462,7 @@ export class LiveCraft {
       let stalled = false;
       /* Burn in slices short enough that the first tank to empty ends its engine close to on time. */
       for (let slices = 0; slices < 10_000; slices++) {
-        const vac = sim.burns(1, 0);
+        const vac = fullBurns();
         if (vac.length === 0 || sim.spentAhead) break;
         const flow = vac.reduce((s, b) => s + b.massFlow, 0);
         const thrustVac = vac.reduce((s, b) => s + b.thrust, 0);

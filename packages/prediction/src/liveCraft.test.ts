@@ -462,6 +462,50 @@ describe("the Δv of a craft put together by hand, against the rocket equation",
   });
 });
 
+describe("the Δv of engines that take time to answer the throttle", () => {
+  /* Four RT-10s under a Swivel. The game gives an RT-10 an acceleration speed of 10. */
+  const withResponse = (named: string, accelerationSpeed: number) => {
+    const { craft }: PredictionInput = JSON.parse(
+      readFileSync(
+        new URL(
+          "./__fixtures__/turning-upper-stage.input.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    return {
+      ...craft,
+      parts: craft.parts.map((p) =>
+        p.engine && p.name === named
+          ? { ...p, engine: { ...p.engine, accelerationSpeed } }
+          : p,
+      ),
+    };
+  };
+
+  it("counts solid boosters that have not been lit", () => {
+    const live = new LiveCraft(withResponse("solidBooster.v2", 10));
+    const rows = live.remainingDv(0);
+    expect(rows.map((r) => r.stage)).toEqual([3, 2]);
+    expect(rows[0].dvVac).toBeCloseTo(1686, 0);
+    expect(rows[1].dvVac).toBeCloseTo(1641, 0);
+    expect(rows[0].thrustVac).toBeCloseTo(4 * 227, 3);
+  });
+
+  it("counts a lit engine part way through its spool at full thrust, and no more", () => {
+    const live = new LiveCraft(withResponse("liquidEngine2.v2", 0.2));
+    live.fireStage();
+    live.fireStage();
+    const full = live.remainingDv(0);
+    live.spool(1, 1);
+    const [burning] = live.burns(1, 0);
+    expect(burning.thrust).toBeCloseTo(full[0].thrustVac * 0.2, 3);
+    expect(live.remainingDv(0)).toEqual(full);
+    expect(full[0].thrustVac).toBeCloseTo(215 * 0.6, 3);
+  });
+});
+
 describe("the Δv and fuel of each stage of an asparagus-staged craft", () => {
   const kerbalX: PredictionInput = JSON.parse(
     readFileSync(
