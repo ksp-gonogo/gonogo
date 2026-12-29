@@ -13,6 +13,7 @@ import {
   type FlightSample,
   KERBIN_MU,
   KERBIN_RADIUS,
+  KERBIN_ROTATION_PERIOD,
   LAUNCH_UT,
   LF_FRACTION,
   STAGES,
@@ -98,9 +99,12 @@ function bodiesPayload(): unknown {
     "trackingStation.bodies",
   ).value as { bodies: Record<string, unknown>[] };
   const groundKerbin = kerbin.bodies.find((b) => b.name === "Kerbin") ?? {};
+  /* The model's longitudes count Kerbin's turn from lift-off, and the orbit track is turned by this angle, so it has to say the same or the track misses the craft. */
+  const turned = (360 * LAUNCH_UT) / KERBIN_ROTATION_PERIOD;
+  const initialRotation = round((360 - (turned % 360)) % 360, 6);
   return {
     bodies: system.bodies.map((b) =>
-      b.name === "Kerbin" ? { ...b, ...groundKerbin } : b,
+      b.name === "Kerbin" ? { ...b, ...groundKerbin, initialRotation } : b,
     ),
   };
 }
@@ -141,6 +145,19 @@ function impactAfter(el: Elements): number | null {
   return delta / n;
 }
 
+/** Seconds until the craft next reaches each apsis of the orbit it is on. */
+function apsisCountdowns(el: Elements) {
+  const n = (2 * Math.PI) / el.period;
+  const until = (meanAnomaly: number) =>
+    round(
+      ((((meanAnomaly - el.meanAnomaly) % (2 * Math.PI)) + 2 * Math.PI) %
+        (2 * Math.PI)) /
+        n,
+      2,
+    );
+  return { timeToAp: until(Math.PI), timeToPe: until(0) };
+}
+
 function orbitPayload(s: FlightSample) {
   const el = s.elements;
   const horizon = { kind: 1, trajectoryKind: 1 };
@@ -158,6 +175,7 @@ function orbitPayload(s: FlightSample) {
     referenceBodyIndex: 1,
     ...elements,
     mu: KERBIN_MU,
+    ...apsisCountdowns(el),
     horizon,
     patches: [
       {

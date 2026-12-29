@@ -20,11 +20,16 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { platform } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { chromium, type Page } from "playwright";
 import { makeTempDir } from "../../../scripts/temp-dir.mjs";
+import {
+  assertMapImagery,
+  KERBIN_MAP_TOPIC,
+  kerbinMapBase64,
+} from "./homepageMap";
 import type { HeroSpec } from "./probe/hero-entry";
 import type { StageSpec } from "./probe/readme-entry";
 import { HERO_COMPOSITIONS, heroSpec } from "./readmeHero";
@@ -322,7 +327,8 @@ async function animate(
 
 async function mountHero(page: Page, spec: HeroSpec): Promise<void> {
   await page.setViewportSize({ width: spec.width, height: spec.height });
-  await page.evaluate((s) => window.__hero.mount(s), spec);
+  const maps = [{ topic: KERBIN_MAP_TOPIC, png: kerbinMapBase64() }];
+  await page.evaluate((s) => window.__hero.mount(s), { ...spec, maps });
 }
 
 /** The frame a hero still is taken at: the craft in orbit with the ascent still on the graph. */
@@ -337,6 +343,8 @@ async function heroStill(
 ): Promise<void> {
   await mountHero(page, spec);
   await page.evaluate((i) => window.__hero.seek(i), stillIndex(spec));
+  await page.evaluate(() => window.__hero.rest());
+  await assertMapImagery(page, `the dashboard still ${basename(out)}`);
   await mkdir(dirname(out), { recursive: true });
   await page.locator("#root").screenshot({ path: out });
   console.log(`wrote ${out}`);

@@ -31,6 +31,7 @@ import {
 } from "./coveredEssentials";
 import { findFaceShifts, proveFaceCheckWorks } from "./faceShiftChecks";
 import { FACE_DEBT, seedFaceDebt, settleFaceDebt } from "./faceShiftDebt";
+import { assertMapImagery } from "./homepageMap";
 import { jetbrainsMonoFontFace } from "./jetbrainsMonoFontFace";
 import { type ProbePayload, probePayload } from "./probe/payload";
 import {
@@ -229,8 +230,10 @@ export interface WidgetRenderConfig {
   label?: string;
   /** Filename slug used for the tmpdir probe HTML; defaults to widgetId. */
   slug?: string;
-  /** Fixtures directory path relative to `packages/components/src/`. */
+  /** Fixtures directory: absolute, or relative to `packages/components/src/`. */
   fixturesPath: string;
+  /** The picture this render becomes, which must show map imagery: a map that draws none fails the run with a sentence naming it. */
+  requireMapImagery?: string;
   /**
    * Also fail a chart caption that a line, polyline or small mark of its own
    * drawing runs through. Off by default: charts with gridlines or discs
@@ -350,6 +353,7 @@ export interface ScreenRenderConfig {
  * run in the browser, where the probe bundle has already put them there.
  */
 declare global {
+  var __probeWithoutEmptyMap: boolean | undefined;
   var __renderProbe: ((payload: ProbePayload) => Promise<void>) | undefined;
   var __auditTinyFit: (() => MinFitFinding[] | null) | undefined;
   var __probeActions:
@@ -490,6 +494,11 @@ export async function renderWidgets(
       });
 
       await installFixedClock(page);
+      if (configs.some((config) => config.requireMapImagery)) {
+        await page.addInitScript(() => {
+          window.__probeWithoutEmptyMap = true;
+        });
+      }
       // The browser reports a ResizeObserver loop to `window.onerror` only, which Playwright does not surface as a page error.
       await page.addInitScript(() => {
         window.addEventListener("error", (e) => {
@@ -3156,6 +3165,12 @@ async function renderOneWidget(
       // animations:"disabled" cancels any still-running CSS animation to its
       // initial state and fast-forwards finite transitions, so the capture is
       // deterministic even for anything not covered by reducedMotion.
+      if (config.requireMapImagery) {
+        await assertMapImagery(
+          page,
+          `${config.requireMapImagery} (${mode.name}, ${sceneLabel})`,
+        );
+      }
       if (capture) {
         await root.screenshot({ path: outPath, animations: "disabled" });
       }

@@ -16,7 +16,7 @@ import {
   registerStockBodies,
   ScreenProvider,
 } from "@ksp-gonogo/core";
-import { MockDataSource } from "@ksp-gonogo/sitrep-sdk/testing";
+import { MockDataSource, makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { ModalProvider } from "@ksp-gonogo/ui";
 import {
   DomainAvailabilityProvider,
@@ -72,6 +72,8 @@ export interface HeroSpec {
   frames: HeroFrame[];
   /** The first UT, which pins the view clock before anything arrives. */
   startUt: number;
+  /** Body surface maps the game would send: each one a Topic and its PNG in base64. */
+  maps?: readonly { topic: string; png: string }[];
 }
 
 declare global {
@@ -80,6 +82,8 @@ declare global {
       mount: (spec: HeroSpec) => Promise<void>;
       /** Replays every frame up to and including `index`, then waits for the paint. */
       seek: (index: number) => Promise<void>;
+      /** For a still, after a seek: redraws once the widgets' throttles have run out, so none is left drawing an earlier moment. */
+      rest: () => Promise<void>;
       /** The mounted scene's stream fixture, for a scene that plays its own readings. */
       stream: () => StreamFixture | null;
     };
@@ -230,14 +234,36 @@ window.__hero = {
     await settle(150);
     emitFrame(frames[0]);
     replayed = 0;
+    for (const map of spec.maps ?? []) {
+      stream.transport.emitRaw({
+        type: "stream-binary",
+        topic: map.topic,
+        segments: [Uint8Array.from(atob(map.png), (c) => c.charCodeAt(0))],
+        meta: makeMeta(),
+      });
+    }
     await settle(300);
   },
   async seek(index) {
     if (index < replayed) throw new Error("Hero: a replay only moves forward");
-    for (let i = replayed + 1; i <= index; i++) emitFrame(frames[i]);
+    /* A paint between frames, as between samples on a live screen, or a widget that builds from what it sees draws a straight line across the whole replay. */
+    for (let i = replayed + 1; i <= index; i++) {
+      emitFrame(frames[i]);
+      await nextFrame();
+    }
     replayed = index;
     await nextFrame();
     await nextFrame();
     await settle(40);
+  },
+  async rest() {
+    /* A throttled recompute only happens on a redraw, and nothing redraws once a replay stops. The longest throttle is a second */
+    for (let i = 0; i < 2; i++) {
+      await settle(1100);
+      emitFrame(frames[replayed]);
+      await nextFrame();
+      await nextFrame();
+    }
+    await settle(300);
   },
 };

@@ -13,12 +13,19 @@
  * font rasteriser differs by platform.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { platform } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { makeTempDir } from "../../../scripts/temp-dir.mjs";
+import { KERBIN_MAP_TOPIC, kerbinMapBase64 } from "./homepageMap";
 import {
   PROBE_PAGES,
   prepareProbePage,
@@ -46,6 +53,8 @@ interface Picture {
   size: "default" | { mode: string } | Size;
   /** Cut the empty ground below the widget's last content. */
   trim?: boolean;
+  /** The picture shows Kerbin's surface map, so the scene is sent it and the render fails without it. */
+  map?: boolean;
 }
 
 /** The widget wall, and the phone's one still. */
@@ -107,6 +116,7 @@ const PICTURES: readonly Picture[] = [
     widget: "ground-track",
     fixture: "kerbin-mun-encounter",
     size: { mode: "mobile-9x8" },
+    map: true,
   },
   {
     file: "fuel",
@@ -147,6 +157,7 @@ const PICTURES: readonly Picture[] = [
     widget: "ground-track",
     fixture: "kerbin-mun-encounter",
     size: { mode: "wide-18x10" },
+    map: true,
   },
 ];
 
@@ -204,8 +215,28 @@ function outPath(p: Picture): string {
   return p.scenes ? `${config.outPath}-homepage` : config.outPath;
 }
 
+/** A copy of `p`'s scene, in a folder of its own, that also sends Kerbin's map. */
+function sceneWithMap(p: Picture, scenes: string, tmp: string): string {
+  const name = `${p.fixture}.json`;
+  const scene = JSON.parse(
+    readFileSync(resolve(HERE, "../src", scenes, name), "utf8"),
+  );
+  scene._stream.emits.push({
+    channel: KERBIN_MAP_TOPIC,
+    value: null,
+    segments: [kerbinMapBase64()],
+  });
+  const dir = join(tmp, "scenes", p.widget);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, name), JSON.stringify(scene));
+  return dir;
+}
+
 /** One config per widget and scene folder, cut to the modes and fixtures the pictures name. */
-function configs(defaults: Map<string, Size>): WidgetRenderConfig[] {
+function configs(
+  defaults: Map<string, Size>,
+  tmp: string,
+): WidgetRenderConfig[] {
   const byOut = new Map<string, WidgetRenderConfig>();
   for (const p of PICTURES) {
     const config = getWidget(p.widget);
@@ -219,10 +250,12 @@ function configs(defaults: Map<string, Size>): WidgetRenderConfig[] {
           : { name, w: p.size.w, h: p.size.h };
     if (!mode) throw new Error(`${p.widget} has no mode "${name}"`);
     const out = outPath(p);
+    const scenes = p.scenes ?? config.fixturesPath;
     const entry = byOut.get(out) ?? {
       ...config,
       outPath: out,
-      fixturesPath: p.scenes ?? config.fixturesPath,
+      fixturesPath: p.map ? sceneWithMap(p, scenes, tmp) : scenes,
+      requireMapImagery: p.map ? `${p.file}.webp` : undefined,
       modes: [],
     };
     entry.modes.push({ ...mode, forFixtures: [p.fixture] });
@@ -336,7 +369,10 @@ async function main(): Promise<void> {
     (p) => (getWidget(p.widget) as WidgetRenderConfig).widgetId,
   );
   const defaults = await defaultSizes([...new Set(widgetIds)]);
-  await renderWidgets(configs(defaults), { outBase: tmp, fullContent: true });
+  await renderWidgets(configs(defaults, tmp), {
+    outBase: tmp,
+    fullContent: true,
+  });
 
   const hero = spawnSync(
     "pnpm",
@@ -358,7 +394,9 @@ async function main(): Promise<void> {
       env: { ...process.env, TSX_TSCONFIG_PATH: "tsconfig.json" },
     },
   );
-  if (hero.status !== 0) throw new Error("the dashboard still did not render");
+  const heroStill = join(tmp, "hero-compact-clean.png");
+  if (hero.status !== 0 || !existsSync(heroStill))
+    throw new Error("dashboard.webp did not render: see the reason above");
 
   const cuts: Cut[] = PICTURES.map((p) => {
     return {
@@ -369,7 +407,7 @@ async function main(): Promise<void> {
     };
   });
   cuts.push({
-    src: join(tmp, "hero-compact-clean.png"),
+    src: heroStill,
     out: join(OUT, "dashboard.webp"),
     maxWidth: DASHBOARD_WIDTH,
     trim: false,
