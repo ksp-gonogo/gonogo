@@ -1,4 +1,8 @@
-import type { BodyDefinition, ManeuverSequence } from "@ksp-gonogo/core";
+import type {
+  BodyDefinition,
+  ManeuverPlan,
+  ManeuverSequence,
+} from "@ksp-gonogo/core";
 import {
   type CarriedCurrency,
   type Value,
@@ -10,6 +14,7 @@ import {
   SectionTitle,
   Unit,
 } from "@ksp-gonogo/ui-kit";
+import { Fragment } from "react";
 import { AvailableRow } from "./AvailableRow";
 import { ProjectedRows } from "./ProjectedRows";
 import { Label, PreviewGrid, PreviewValue } from "./styles";
@@ -37,8 +42,6 @@ export function SequencePreview({
   marking,
   from,
 }: SequencePreviewProps) {
-  const burn1 = seq.burns[0];
-  const burn2 = seq.burns[1];
   return (
     <>
       <PreviewGrid>
@@ -54,60 +57,55 @@ export function SequencePreview({
         <AvailableRow availableDeltaV={availableDeltaV} feasible={feasible} />
       </PreviewGrid>
 
-      <SectionTitle as="h4">Burn 1</SectionTitle>
-      <PreviewGrid>
-        <Label>ΔV</Label>
-        <PreviewValue>
-          <Unit
-            value={value("m/s", Math.abs(burn1.prograde))}
-            marked={marking}
-            decimals={1}
-          />{" "}
-          {directionOf(burn1.prograde)}
-        </PreviewValue>
-        <Label>Burn in</Label>
-        <PreviewValue>
-          <Countdown value={untilBurn(burn1.ut, currentUT, from)} />
-        </PreviewValue>
-        <ProjectedRows
-          projected={seq.transferEllipse}
-          body={body}
-          marking={marking}
-          prefix="Transfer"
-        />
-      </PreviewGrid>
-
-      {burn2 && (
-        <>
-          <SectionTitle as="h4">Burn 2</SectionTitle>
-          <PreviewGrid>
-            <Label>ΔV</Label>
-            <PreviewValue>
-              <Unit
-                value={value("m/s", Math.abs(burn2.prograde))}
-                marked={marking}
-                decimals={1}
-              />{" "}
-              {directionOf(burn2.prograde)}
-            </PreviewValue>
-            <Label>Burn in</Label>
-            <PreviewValue>
-              <Countdown value={untilBurn(burn2.ut, currentUT, from)} />
-            </PreviewValue>
-            <ProjectedRows
-              projected={seq.finalProjected}
-              body={body}
-              marking={marking}
-              prefix="Final"
-            />
-          </PreviewGrid>
-        </>
-      )}
+      {seq.burns.map((burn, index) => {
+        const orbit = orbitAfter(seq, index);
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a burn's place in the sequence is what it is
+          <Fragment key={index}>
+            <SectionTitle as="h4">Burn {index + 1}</SectionTitle>
+            <PreviewGrid>
+              <Label>ΔV</Label>
+              <PreviewValue>
+                <Unit
+                  value={value("m/s", burn.requiredDeltaV)}
+                  marked={marking}
+                  decimals={1}
+                />{" "}
+                {directionOf(burn)}
+              </PreviewValue>
+              <Label>Burn in</Label>
+              <PreviewValue>
+                <Countdown value={untilBurn(burn.ut, currentUT, from)} />
+              </PreviewValue>
+              <ProjectedRows
+                projected={orbit.projected}
+                body={body}
+                marking={marking}
+                prefix={orbit.prefix}
+              />
+            </PreviewGrid>
+          </Fragment>
+        );
+      })}
     </>
   );
 }
 
-/** Which way along the orbit a burn pushes: its ΔV is shown as a size, so the direction is the word. */
-function directionOf(prograde: number): string {
+/** The orbit shown beside a burn: the sequence ends with the raise onto its transfer orbit and the burn onto its final one, and any burn before those only turns the plane. */
+function orbitAfter(seq: ManeuverSequence, index: number) {
+  if (index === seq.burns.length - 1) {
+    return { prefix: "Final", projected: seq.finalProjected };
+  }
+  if (index === seq.burns.length - 2) {
+    return { prefix: "Transfer", projected: seq.transferEllipse };
+  }
+  return { prefix: "New", projected: seq.burns[index].projected };
+}
+
+/** Which way a burn pushes: its ΔV is shown as a size, so the direction is the word. */
+function directionOf({ prograde, normal }: ManeuverPlan): string {
+  if (Math.abs(normal) > Math.abs(prograde)) {
+    return normal < 0 ? "antinormal" : "normal";
+  }
   return prograde < 0 ? "retrograde" : "prograde";
 }
