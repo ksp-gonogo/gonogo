@@ -42,33 +42,33 @@ export const warpActions = [
     label: "Warp to signal return",
     accepts: ["button"],
     description:
-      "Set an alarm for when the craft's signal is predicted to return.",
+      "Set an alarm for when the craft's signal is predicted to return, and warp to it.",
   },
   {
     id: "warp-to-soi",
     label: "Warp to sphere of influence change",
     accepts: ["button"],
     description:
-      "Set an alarm for the craft's next sphere-of-influence change.",
+      "Set an alarm for the craft's next sphere-of-influence change and warp to it.",
   },
   {
     id: "warp-to-loss",
     label: "Warp to loss of signal",
     accepts: ["button"],
     description:
-      "Set an alarm for when the craft is next predicted to lose contact with this command centre.",
+      "Set an alarm for when the craft is next predicted to lose contact with this command centre, and warp to it.",
   },
   {
     id: "warp-to-sunrise",
     label: "Warp to sunrise",
     accepts: ["button"],
-    description: "Set an alarm for the craft's next sunrise.",
+    description: "Set an alarm for the craft's next sunrise and warp to it.",
   },
   {
     id: "warp-to-sunset",
     label: "Warp to sunset",
     accepts: ["button"],
-    description: "Set an alarm for the craft's next sunset.",
+    description: "Set an alarm for the craft's next sunset and warp to it.",
   },
 ] as const satisfies readonly ActionDefinition[];
 
