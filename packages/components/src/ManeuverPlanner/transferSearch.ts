@@ -1,7 +1,7 @@
 import type { ManeuverPlan } from "@ksp-gonogo/core";
 import { DEFAULT_LEAD_SECONDS, type PathSource } from "@ksp-gonogo/prediction";
 import { value } from "@ksp-gonogo/sitrep-sdk";
-import { DROP_TOLERANCE, sameOrbit } from "./orbitDrift";
+import { DROP_TOLERANCE, sameOrbit } from "../shared/orbitDrift";
 import {
   planBodyTransferOn,
   type TransferContext,

@@ -1,4 +1,5 @@
-import { useViewUt } from "@ksp-gonogo/sitrep-client";
+import { useTimelineEpoch } from "@ksp-gonogo/data";
+import { useObservedVantage, useViewUt } from "@ksp-gonogo/sitrep-client";
 import { TargetKind, type VesselTarget } from "@ksp-gonogo/sitrep-sdk";
 import { useMemo } from "react";
 import { bare } from "../shared/dockAngles";
@@ -94,7 +95,6 @@ export function useRendezvousGeometry(
     return { chaser: orbitalPeriod(chaser), target: orbitalPeriod(theirs) };
   }, [orbit, targetOrbit]);
   const approach = target ? approachOf(target) : null;
-  /* The paths reach one lap of the longer orbit, and past the closest approach. */
   /* The paths reach one lap of the longer orbit and the longest track the circles draw; the approach is asked for on its own. */
   const reachUt =
     ut === undefined || periods === null
@@ -105,7 +105,17 @@ export function useRendezvousGeometry(
           periods.target ?? OPEN_REACH_S,
           OPEN_REACH_S,
         );
+  const vantage = useObservedVantage();
+  const timeline = useTimelineEpoch();
   const paths = useRendezvousPaths(
+    /* A port is named by its craft here, since the two are on one orbit and taking one as the target asks nothing new. */
+    JSON.stringify([
+      target?.vesselId,
+      target?.bodyIndex,
+      orbit?.referenceBodyIndex,
+      vantage,
+      timeline,
+    ]),
     sharesBody ? orbit : undefined,
     sharesBody ? targetOrbit : undefined,
     ut,

@@ -11,7 +11,14 @@ import {
   stateAtEpoch,
 } from "@ksp-gonogo/prediction";
 import { orbitsBySentence, type VesselOrbit } from "@ksp-gonogo/sitrep-sdk";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  DROP_TOLERANCE,
+  NOISE_TOLERANCE,
+  type OrbitShape,
+  sameOrbit,
+} from "../shared/orbitDrift";
+import { type SearchRules, useHeldSearch } from "../shared/useHeldSearch";
 
 /** Points each craft's path is asked for. */
 const PATH_POINTS = 360;
@@ -19,9 +26,9 @@ const PATH_POINTS = 360;
 const REACH_MARGIN_S = 600;
 /** Milliseconds before a provider still working on a path is asked again. */
 const STILL_WORKING_MS = 500;
-/** The fewest milliseconds between two asks, however often the orbits move under thrust. */
+/** The fewest milliseconds between an answer and the next ask, however often the orbits move under thrust. */
 const LEAST_ASK_GAP_MS = 1_000;
-/** Milliseconds the last paths stay drawn after an orbit moves, while the provider is asked for the new ones. */
+/** Milliseconds paths stay drawn once an orbit has moved off the one they were asked for, while the provider is asked again. */
 const KEPT_WHILE_ASKING_MS = 3_000;
 
 const RENDEZVOUS_PATH_BUDGET = new PerfBudget({
@@ -64,17 +71,27 @@ type Orbit = Pick<
   | "mu"
 >;
 
+const DEG = Math.PI / 180;
+
 const num = (v: { valueOf(): number } | null | undefined) =>
   v == null ? undefined : v.valueOf();
 
-/* The orbit's shape, which moves only when the craft's path does, so the epoch ticking over on rails asks nothing. */
-function shapeOf(o: Orbit): string | undefined {
-  const parts = [o.sma, o.ecc, o.inc, o.lan, o.argPe].map(num);
-  if (parts.some((p) => p === undefined)) return undefined;
-  return [
-    o.referenceBodyIndex,
-    ...parts.map((p) => (p as number).toPrecision(9)),
-  ].join(",");
+/* The orbit's shape in radians, or undefined where the wire leaves a figure out. */
+function shapeOf(o: Orbit): OrbitShape | undefined {
+  const sma = num(o.sma);
+  const ecc = num(o.ecc);
+  const inc = num(o.inc);
+  const lan = num(o.lan);
+  const argPe = num(o.argPe);
+  if (
+    sma === undefined ||
+    ecc === undefined ||
+    inc === undefined ||
+    lan === undefined ||
+    argPe === undefined
+  )
+    return undefined;
+  return { sma, ecc, inc: inc * DEG, lan: lan * DEG, argPe: argPe * DEG };
 }
 
 /* The craft at its orbit's own epoch, as the seed the provider carries it on from. */
@@ -131,15 +148,84 @@ const coastOf = (states: CoastPoints, body: string): SuppliedCoast => ({
 /** Seconds an orbit's epoch may lie before now and the seed still stand for now, and that now may lie before the paths' start and they still stand. */
 const SAME_MOMENT_S = 1;
 
+/** Seconds a closest approach may move by and still be the one asked for: the game works it out afresh on every reading. */
+const SAME_APPROACH_S = 1;
+
+/** What the two paths are asked about, at the moment they are wanted for. */
+interface Wanted {
+  /** What the paths are for. None asked for one subject is shown for another. */
+  subject: string;
+  chaser: Orbit;
+  target: Orbit;
+  ut: number;
+  reachUt: number;
+  approachUt: number | undefined;
+}
+
+interface Answer {
+  /** What `paths` were asked about. */
+  of: Wanted;
+  paths: RendezvousPaths;
+  /** Whether the provider is still working on newer ones. */
+  stillWorking: boolean;
+}
+
+function sameShape(a: Orbit, b: Orbit, tolerance: number): boolean {
+  const [was, is] = [shapeOf(a), shapeOf(b)];
+  return was !== undefined && is !== undefined && sameOrbit(was, is, tolerance);
+}
+
+function sameApproach(a: number | undefined, b: number | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return Math.abs(a - b) <= SAME_APPROACH_S;
+}
+
+/** Whether paths asked for `of` are still about the two orbits and the approach of `now`. */
+const stillAbout = (of: Wanted, now: Wanted, tolerance: number): boolean =>
+  sameShape(of.chaser, now.chaser, tolerance) &&
+  sameShape(of.target, now.target, tolerance) &&
+  sameApproach(of.approachUt, now.approachUt);
+
+/** Whether paths asked for `of` run from `now` to as far as it needs. A load can put now before they begin, on the same two orbits. */
+const spans = (of: Wanted, now: Wanted): boolean =>
+  now.reachUt <= of.reachUt + REACH_MARGIN_S && now.ut >= of.ut - SAME_MOMENT_S;
+
+const RULES: SearchRules<Wanted, Answer> = {
+  holdStillMs: 0,
+  /* Under thrust the orbits move at every reading, so a move of either ends no ask: the answer is drawn, and asked for again. */
+  same: (held, now) => held.subject === now.subject,
+  usable: (_input, { of, paths }, now) =>
+    paths.kind === "paths" &&
+    spans(of, now) &&
+    stillAbout(of, now, DROP_TOLERANCE),
+  askAgainIn: ({ result }, now) => {
+    if (result.stillWorking) return STILL_WORKING_MS;
+    return spans(result.of, now) && stillAbout(result.of, now, NOISE_TOLERANCE)
+      ? null
+      : LEAST_ASK_GAP_MS;
+  },
+  run: async (input, source, last) => {
+    const paths = await ask(source, input);
+    if (paths !== "still-working")
+      return { of: input, paths, stillWorking: false };
+    return last
+      ? { ...last.result, stillWorking: true }
+      : { of: input, paths: WAITING, stillWorking: true };
+  },
+};
+
 /**
  * The chaser's and the target's paths from the elected propagation provider,
  * from now to at least `reachUt`, both about the body the chaser orbits.
- * Asked once for each pair of orbits, and again when either orbit's shape
- * changes, now comes within a margin of the paths' end, or now is before
- * their start. `waiting` until the
- * provider answers, and the provider's own words when it will not.
+ * Asked once for each pair of orbits, and again when either orbit moves, now
+ * comes within a margin of the paths' end, or now is before their start. One
+ * ask runs at a time, to its end, so an answer is drawn however long it takes.
+ * `subject` says what the paths are for: a change of it drops the paths held
+ * and the ask in flight. `waiting` until the provider answers, and the
+ * provider's own words when it will not.
  */
 export function useRendezvousPaths(
+  subject: string,
   chaser: Orbit | undefined,
   target: Orbit | undefined,
   ut: number | undefined,
@@ -148,83 +234,27 @@ export function useRendezvousPaths(
   approachUt?: number,
 ): RendezvousPaths {
   const source = useSyncExternalStore(subscribePathSource, getPathSource);
-  const [held, setHeld] = useState<{
-    key: string;
-    fromUt: number;
-    toUt: number;
-    paths: RendezvousPaths;
-  }>();
-  /* The paths held when their time kept on screen while a new ask is answered ran out; a timer marks it, so no clock is read. */
-  const [lapsed, setLapsed] = useState<unknown>();
-  /* The orbits change identity on every reading, so the ask reads them through a ref and runs on their shape alone. */
-  const orbits = useRef({ chaser, target });
-  orbits.current = { chaser, target };
-  const nowUt = useRef(ut);
-  nowUt.current = ut;
-  const [retry, setRetry] = useState(0);
-  /* The approach is part of what is asked, to the second: on rails it holds still, under thrust it is asked again with the orbits. */
-  const shapes =
-    chaser && target
-      ? [
-          shapeOf(chaser),
-          shapeOf(target),
-          approachUt === undefined ? "" : Math.round(approachUt),
-        ].join("|")
-      : undefined;
-  const wantedTo =
-    ut === undefined || reachUt === undefined ? undefined : reachUt;
-  const stale =
-    shapes === undefined ||
-    wantedTo === undefined ||
-    held === undefined ||
-    held.key !== shapes ||
-    held.toUt < wantedTo ||
-    /* A load can put now before the paths begin, on the same two orbits. */
-    (ut !== undefined && ut < held.fromUt - SAME_MOMENT_S);
+  const wanted: Wanted | null =
+    chaser && target && ut !== undefined && reachUt !== undefined
+      ? { subject, chaser, target, ut, reachUt, approachUt }
+      : null;
+  const answer = useHeldSearch(wanted, source, RULES)?.result;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of retry asks a provider still working on the paths again
+  const behind =
+    answer !== undefined &&
+    wanted !== null &&
+    !stillAbout(answer.of, wanted, DROP_TOLERANCE);
+  /* The paths whose time on screen behind the orbits ran out; a timer marks them, so no clock is read. */
+  const [lapsed, setLapsed] = useState<RendezvousPaths>();
+  const paths = answer?.paths;
   useEffect(() => {
-    if (!stale || !source) return;
-    if (shapes === undefined || wantedTo === undefined) return;
-    let cancelled = false;
-    const toUt = wantedTo + REACH_MARGIN_S;
-    const timer = setTimeout(
-      () => {
-        const { chaser: now, target: theirs } = orbits.current;
-        const first = now && seedFor(now);
-        const second = theirs && seedFor(theirs);
-        const from = nowUt.current;
-        if (!first || !second || from === undefined) return;
-        RENDEZVOUS_PATH_BUDGET.record();
-        void ask(source, [first, second], from, toUt, approachUt).then(
-          (paths) => {
-            if (cancelled) return;
-            if (paths === "still-working") {
-              setTimeout(() => setRetry((n) => n + 1), STILL_WORKING_MS);
-              return;
-            }
-            setHeld({ key: shapes, fromUt: from, toUt, paths });
-          },
-        );
-      },
-      held === undefined ? 0 : LEAST_ASK_GAP_MS,
-    );
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [stale, source, shapes, wantedTo, held, retry, approachUt]);
-
-  const keptOnScreen = held !== undefined && held.key !== shapes;
-  useEffect(() => {
-    if (!keptOnScreen) return;
-    const timer = setTimeout(() => setLapsed(held), KEPT_WHILE_ASKING_MS);
+    if (!behind) return;
+    const timer = setTimeout(() => setLapsed(paths), KEPT_WHILE_ASKING_MS);
     return () => clearTimeout(timer);
-  }, [keptOnScreen, held]);
+  }, [behind, paths]);
 
-  if (!source || held === undefined) return WAITING;
-  if (held.key === shapes) return held.paths;
-  return lapsed === held ? WAITING : held.paths;
+  if (paths === undefined || (behind && lapsed === paths)) return WAITING;
+  return paths;
 }
 
 /*
@@ -234,11 +264,14 @@ export function useRendezvousPaths(
  */
 async function ask(
   source: PathSource,
-  seeds: readonly [CoastAsk, CoastAsk],
-  nowUt: number,
-  toUt: number,
-  approachUt: number | undefined,
+  { chaser, target, ut: nowUt, reachUt, approachUt }: Wanted,
 ): Promise<RendezvousPaths | "still-working"> {
+  const first = seedFor(chaser);
+  const second = seedFor(target);
+  if (!first || !second) return WAITING;
+  RENDEZVOUS_PATH_BUDGET.record();
+  const seeds = [first, second];
+  const toUt = reachUt + REACH_MARGIN_S;
   const stale = seeds.map((s) => s.ut < nowUt - SAME_MOMENT_S);
   const carried = stale.some(Boolean)
     ? await answered(

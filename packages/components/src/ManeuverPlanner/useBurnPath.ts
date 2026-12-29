@@ -4,14 +4,14 @@ import {
   ProviderRefused,
   Unanswered,
 } from "@ksp-gonogo/prediction";
-import { askBurnPath, type BurnPathSeed, pathEnd } from "./burnPath";
 import {
   DROP_TOLERANCE,
   NOISE_TOLERANCE,
   type OrbitShape,
   sameOrbit,
-} from "./orbitDrift";
-import { type SearchRules, useHeldSearch } from "./useHeldSearch";
+} from "../shared/orbitDrift";
+import { type SearchRules, useHeldSearch } from "../shared/useHeldSearch";
+import { askBurnPath, type BurnPathSeed, pathEnd } from "./burnPath";
 
 /** The least real time between two asks for the same orbit, since under time warp game seconds pass far faster than a provider answers. */
 const LEAST_MS_BETWEEN_ASKS = 5000;

@@ -1,8 +1,8 @@
 import type { PathSource } from "@ksp-gonogo/prediction";
-import { DROP_TOLERANCE, NOISE_TOLERANCE } from "./orbitDrift";
+import { DROP_TOLERANCE, NOISE_TOLERANCE } from "../shared/orbitDrift";
+import { type SearchRules, useHeldSearch } from "../shared/useHeldSearch";
 import type { TransferContext, TransferResult } from "./transferPlan";
 import { outOfDate, sameTransfer, searchTransfer } from "./transferSearch";
-import { type SearchRules, useHeldSearch } from "./useHeldSearch";
 
 /** How long the search's inputs hold still before the provider is asked, so an edit typed a key at a time makes one search. */
 const HOLD_STILL_MS = 400;
