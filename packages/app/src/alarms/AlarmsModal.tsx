@@ -125,6 +125,8 @@ export interface AlarmsModalProps {
     trigger: AlarmTrigger;
     /** Set only on the Uplink request path; the modal itself never sends one. */
     requestedBy?: AlarmRequestedBy;
+    /** Set only by a warp-to choice; the modal itself never sends one. */
+    eventKey?: string;
     onFire?: AlarmFireAction[];
   }) => void;
   onUpdate: (

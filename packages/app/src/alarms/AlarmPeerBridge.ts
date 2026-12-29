@@ -51,6 +51,7 @@ export interface AlarmPeerBridgeHandlers {
     trigger: Alarm["trigger"];
     createdBy?: string;
     requestedBy?: AlarmRequestedBy;
+    eventKey?: string;
     onFire?: AlarmFireAction[];
   }): void;
   updateAlarm(
@@ -117,6 +118,7 @@ export class AlarmPeerBridge {
           // screen the request came from, `requestedBy` is which Uplink asked
           // for it. An Uplink widget on a station answers both at once.
           requestedBy: msg.requestedBy,
+          eventKey: msg.eventKey,
           onFire: msg.onFire,
         });
       }),

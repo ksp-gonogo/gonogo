@@ -1052,6 +1052,22 @@ describe("AlarmHostService", () => {
       ).toEqual([]);
     });
 
+    it("keeps one alarm for one event, moved to the latest instant asked for", () => {
+      const { svc } = makeService();
+      const ask = (ut: number) =>
+        svc.addAlarm({
+          name: "Sunrise",
+          trigger: { kind: "time", ut, leadSeconds: 10 },
+          eventKey: "v1:sunrise",
+        });
+      const first = ask(20_000);
+      const second = ask(20_003);
+
+      expect(second.id).toBe(first.id);
+      expect(svc.snapshot().alarms).toHaveLength(1);
+      expect(svc.snapshot().alarms[0].trigger).toMatchObject({ ut: 20_003 });
+    });
+
     it("retargets to a sooner alarm added mid-session", async () => {
       const { svc } = makeService();
       const far = svc.addAlarm({

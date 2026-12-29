@@ -401,6 +401,8 @@ export type PeerMessage =
       // without it an alarm an Uplink requested from a station would arrive
       // anonymous, and the host's dedupe would have nothing to key on.
       requestedBy?: import("../alarms/types").AlarmRequestedBy;
+      /** The event a station's warp-to choice set the alarm for, which the host keeps to one row. */
+      eventKey?: string;
       onFire?: import("../alarms/types").AlarmFireAction[];
     }
   | {

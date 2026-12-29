@@ -212,7 +212,7 @@ export function WarpToRow({
                 size="sm"
                 disabled={e.instant === null}
                 disabledReason={e.absent ?? "No prediction"}
-                onClick={() => warpToEvent(e, { createAlarm, pending, warpTo })}
+                onClick={() => warpToEvent(e, { createAlarm, warpTo })}
               >
                 {e.label}
               </Button>

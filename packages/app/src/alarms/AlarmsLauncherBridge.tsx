@@ -67,6 +67,7 @@ export function AlarmsLauncherBridge({
         name: req.name?.trim() || defaultNameForTrigger(req.trigger),
         trigger: req.trigger,
         requestedBy: req.requestedBy,
+        eventKey: req.eventKey,
       });
     },
     [onAdd],

@@ -247,6 +247,8 @@ export interface Alarm {
    * produces both: the station's peer id here, and the Uplink there.
    */
   requestedBy?: AlarmRequestedBy;
+  /** The event this alarm was set for, when a warp-to choice set it: asking for the same event again moves this row. */
+  eventKey?: string;
   /**
    * The plan step that armed this alarm, when one did: an Action group step of
    * the plan applied to a craft, which asks the craft to fire its group when
@@ -515,6 +517,7 @@ export function parseAlarm(raw: unknown): Alarm | null {
     state,
     createdBy: r.createdBy,
     requestedBy: parseRequestedBy(r.requestedBy),
+    eventKey: typeof r.eventKey === "string" ? r.eventKey : undefined,
     ...(parseOwner(r.owner) ? { owner: parseOwner(r.owner) } : {}),
     createdAt: r.createdAt,
     save: typeof r.save === "string" && r.save !== "" ? r.save : undefined,

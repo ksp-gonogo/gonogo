@@ -235,7 +235,7 @@ function useWarpControl(config: WarpControlConfig | undefined) {
     if (
       !createAlarm ||
       !target ||
-      !warpToEvent(target, { createAlarm, pending, warpTo })
+      !warpToEvent(target, { createAlarm, warpTo })
     ) {
       return undefined;
     }

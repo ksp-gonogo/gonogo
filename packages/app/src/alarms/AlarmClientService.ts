@@ -61,6 +61,7 @@ export class AlarmClientService {
     notes?: string;
     trigger: AlarmTrigger;
     requestedBy?: AlarmRequestedBy;
+    eventKey?: string;
     onFire?: AlarmFireAction[];
   }): void {
     this.client.sendAlarmAdd(input);

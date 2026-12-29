@@ -386,7 +386,7 @@ describe("WarpControl: event targets", () => {
 
   it("sets the alarm and starts the warp on one press", async () => {
     const user = userEvent.setup();
-    const { creator, warpTo, setPending } = await mount({
+    const { creator, warpTo } = await mount({
       light: { sunlit: false, sunriseUt: VIEW_UT + 1_200, sunsetUt: null },
     });
 
@@ -398,11 +398,12 @@ describe("WarpControl: event targets", () => {
     expect(choice("Sunrise").getAttribute("aria-pressed")).toBeNull();
     expect(choice("For").getAttribute("aria-pressed")).toBe("true");
 
-    // A second press warps to the alarm already set, and sets no second one.
-    setPending([{ id: "a", name: "Sunrise", ut: VIEW_UT + 1_200 }]);
+    // A second press asks for the same event, which the alarm pipeline keeps as one alarm.
     await user.click(choice("Sunrise"));
 
-    expect(creator).toHaveBeenCalledTimes(1);
+    expect(creator).toHaveBeenCalledTimes(2);
+    expect(creator.mock.calls[0][0].eventKey).toBe(`${VESSEL}:sunrise`);
+    expect(creator.mock.calls[1][0].eventKey).toBe(`${VESSEL}:sunrise`);
     expect(warpTo).toHaveBeenCalledTimes(2);
   });
 

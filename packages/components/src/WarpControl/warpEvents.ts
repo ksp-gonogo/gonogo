@@ -10,10 +10,7 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
-import type {
-  AlarmCreator,
-  PendingAlarmSummary,
-} from "../shared/AlarmsLauncher";
+import type { AlarmCreator } from "../shared/AlarmsLauncher";
 import type { TimeTrigger } from "../TransferWindow/config";
 
 /** Seconds before the alarm's instant at which the warp steps down, matching the alarm modal's own default. */
@@ -33,6 +30,8 @@ export interface WarpEventTarget {
   label: string;
   /** The name the armed alarm carries. */
   alarmName: string;
+  /** Names this event of this craft to the alarm pipeline, so it is never set twice. */
+  eventKey: string;
   /** The UT the event is published for, or null while no Topic gives one. */
   instant: number | null;
   /** Which body or craft the instant concerns, when more than a label is worth saying. */
@@ -56,13 +55,16 @@ export interface WarpEventReadings {
   viewUt: number | undefined;
 }
 
+/** A target as one Topic reads it, before it is named for the craft. */
+type EventReading = Omit<WarpEventTarget, "eventKey">;
+
 function finiteUt(raw: Value<"ut"> | null | undefined): number | null {
   const ut = raw?.valueOf();
   return ut !== undefined && Number.isFinite(ut) ? ut : null;
 }
 
 /** The next sphere-of-influence change on the current trajectory, from the patch chain KSP has already solved. */
-function soiTarget({ orbit, viewUt }: WarpEventReadings): WarpEventTarget {
+function soiTarget({ orbit, viewUt }: WarpEventReadings): EventReading {
   const patches = orbit?.patches ?? [];
   const current = patches[0];
   const crossing =
@@ -96,7 +98,7 @@ function contactTarget({
   loss,
   oneWaySeconds,
   viewUt,
-}: WarpEventReadings): WarpEventTarget {
+}: WarpEventReadings): EventReading {
   const entry = catalog?.entries.find(
     (v) =>
       v.vesselId === identity?.vesselId && v.contact === CatalogContact.Silent,
@@ -126,7 +128,7 @@ const LOSS_ABSENT: Readonly<Record<string, string>> = {
 };
 
 /** The next moment the whole route between the active craft and this centre is predicted to close, relays included. */
-function lossTarget({ loss, viewUt }: WarpEventReadings): WarpEventTarget {
+function lossTarget({ loss, viewUt }: WarpEventReadings): EventReading {
   const ut = finiteUt(loss?.ut);
   const ahead = ut !== null && viewUt !== undefined && ut > viewUt;
   return {
@@ -147,7 +149,7 @@ function lossTarget({ loss, viewUt }: WarpEventReadings): WarpEventTarget {
 function lightTarget(
   { light, viewUt }: WarpEventReadings,
   change: "sunrise" | "sunset",
-): WarpEventTarget {
+): EventReading {
   const rising = change === "sunrise";
   const ut = finiteUt(rising ? light?.nextSunriseUt : light?.nextSunsetUt);
   const ahead = ut !== null && viewUt !== undefined && ut > viewUt;
@@ -175,39 +177,36 @@ function lightTarget(
 export function warpEventTargets(
   readings: WarpEventReadings,
 ): readonly WarpEventTarget[] {
+  const craft = readings.identity?.vesselId ?? "";
   return [
     contactTarget(readings),
     soiTarget(readings),
     lossTarget(readings),
     lightTarget(readings, "sunrise"),
     lightTarget(readings, "sunset"),
-  ];
+  ].map((target) => ({ ...target, eventKey: `${craft}:${target.id}` }));
 }
 
 /**
- * Sets the time alarm for an event and starts the warp toward it, and reports whether there was an instant to warp to. An alarm already set for that instant is warped to and not set twice.
+ * Sets the time alarm for an event and starts the warp toward it, and reports whether there was an instant to warp to.
  */
 export function warpToEvent(
   target: WarpEventTarget,
   {
     createAlarm,
-    pending,
     warpTo,
   }: {
     createAlarm: AlarmCreator<TimeTrigger>;
-    pending: readonly PendingAlarmSummary[] | null;
     warpTo: (() => void) | null;
   },
 ): boolean {
-  const { instant, alarmName } = target;
+  const { instant, alarmName, eventKey } = target;
   if (instant === null) return false;
-  const set = pending?.some((a) => a.name === alarmName && a.ut === instant);
-  if (set !== true) {
-    createAlarm({
-      name: alarmName,
-      trigger: { kind: "time", ut: instant, leadSeconds: STEP_DOWN_SECONDS },
-    });
-  }
+  createAlarm({
+    name: alarmName,
+    eventKey,
+    trigger: { kind: "time", ut: instant, leadSeconds: STEP_DOWN_SECONDS },
+  });
   warpTo?.();
   return true;
 }

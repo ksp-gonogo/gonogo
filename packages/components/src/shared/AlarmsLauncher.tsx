@@ -36,6 +36,8 @@ export interface AlarmCreateRequest<Trigger> {
   trigger: Trigger;
   /** One `(uplinkId, key)` pair is one alarm: a repeated request retargets the existing row. */
   requestedBy?: AlarmRequestedBy;
+  /** Names the event the alarm is for. One key is one alarm: a repeated request moves the existing row to the new trigger. */
+  eventKey?: string;
 }
 
 export type AlarmCreator<Trigger> = (req: AlarmCreateRequest<Trigger>) => void;

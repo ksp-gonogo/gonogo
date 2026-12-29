@@ -539,11 +539,14 @@ export class AlarmHostService {
     trigger: AlarmTrigger;
     createdBy?: string;
     requestedBy?: import("./types").AlarmRequestedBy;
+    eventKey?: string;
     onFire?: import("./types").AlarmFireAction[];
   }): Alarm {
     const existing = input.requestedBy
       ? this.findRequested(input.requestedBy)
-      : undefined;
+      : input.eventKey !== undefined
+        ? this.alarms.find((a) => a.eventKey === input.eventKey)
+        : undefined;
     if (existing) {
       // `onFire` is deliberately not in the patch. A request carries no side
       // effects, so anything attached to this row was attached by the operator,
@@ -569,6 +572,7 @@ export class AlarmHostService {
       state: "pending",
       createdBy: input.createdBy ?? "main",
       requestedBy: input.requestedBy,
+      eventKey: input.eventKey,
       createdAt: this.opts.nowMs(),
       matchSinceUT: null,
       onFire:
