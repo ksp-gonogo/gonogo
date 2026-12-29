@@ -33,7 +33,7 @@ export interface ReservedLinesProps {
  * A block that always takes the height of `lines` lines of the `sm` text step,
  * with words in it or without, and ends what runs past them with an ellipsis. Useful for a
  * caution that comes and goes under a figure, so its arrival moves nothing
- * else in the widget. Used by the Rendezvous widget's refusal caution.
+ * else in the widget.
  *
  * @example
  * ```tsx

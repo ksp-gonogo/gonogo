@@ -58,6 +58,8 @@ export interface ReadoutFiguresProps {
   noDockingData: boolean;
   /** The unlock the save needs before docking readings arrive, where it lacks it. */
   dockingLock?: LockSummary;
+  /** Why the circle has no paths to draw, in the words of the orbits' author, to show inside it. */
+  refusal?: string;
 }
 
 /** The gap before a figure's tail. */
@@ -69,6 +71,9 @@ const TAIL_GAP = 6;
  * needs more height than a wide one with them in the corners.
  */
 const STACK_BELOW = { compact: 300, wide: 160 } as const;
+
+/** The smallest circle that holds a sentence inside it. */
+const SMALLEST_CIRCLE_FOR_WORDS = 100;
 
 /** The line height of a name wrapped over the circle. */
 const NAME_LINE_HEIGHT = 14;
@@ -718,11 +723,16 @@ export function ReadoutFigures(props: Readonly<ReadoutFiguresProps>) {
     </Text>
   );
   const bottomRowShown = banded && layout.bottomBand > 0;
+  /* A circle this small, or one with the name and range over it, cannot hold the refusal clear of them. */
+  const refusalStacked =
+    props.refusal !== undefined &&
+    (layout.overlay || layout.diameter < SMALLEST_CIRCLE_FOR_WORDS);
   const stacked =
     named &&
-    notice !== null &&
-    props.noDockingData &&
-    layout.lane < STACK_BELOW[layout.compact ? "compact" : "wide"];
+    (refusalStacked ||
+      (notice !== null &&
+        props.noDockingData &&
+        layout.lane < STACK_BELOW[layout.compact ? "compact" : "wide"]));
   const words = (
     <LiveRegion>
       {notice !== null && <NoticeTag notice={notice} />}
@@ -749,7 +759,16 @@ export function ReadoutFigures(props: Readonly<ReadoutFiguresProps>) {
           height={layout.lane}
           name={nameSmall}
           range={range}
-          words={<div data-readout-notice="">{words}</div>}
+          words={
+            <div data-readout-notice="">
+              {words}
+              {refusalStacked && (
+                <Text size="xs" tone="caution" style={{ display: "block" }}>
+                  {props.refusal}
+                </Text>
+              )}
+            </div>
+          }
           bottom={layout.compact ? undefined : bottoms}
         />
       ) : named ? (
@@ -832,6 +851,13 @@ export function ReadoutFigures(props: Readonly<ReadoutFiguresProps>) {
       {frameRoom !== null && reading.orbitFrame !== undefined && (
         <FrameReadout axes={reading.orbitFrame} room={frameRoom} />
       )}
+      {props.refusal !== undefined && !stacked && (
+        <CircleWords
+          words={props.refusal}
+          layout={layout}
+          underTag={notice !== null}
+        />
+      )}
       {stacked ? null : (
         <div
           data-readout-notice=""
@@ -849,6 +875,76 @@ export function ReadoutFigures(props: Readonly<ReadoutFiguresProps>) {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Words no taller than `maxHeight`, scrolled where they run past it. Useful
+ * for showing the operator a sentence of any length in a fixed room. Used by
+ * the Rendezvous widget.
+ */
+export function CappedScroll({
+  maxHeight,
+  children,
+}: Readonly<{ maxHeight: string; children: ReactNode }>) {
+  /* The cap sits on a wrapper: an unframed scroll area takes its height from its parent. */
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        flex: "none",
+        maxHeight,
+        fontSize: "var(--font-size-value)",
+      }}
+    >
+      <ScrollArea>{children}</ScrollArea>
+    </div>
+  );
+}
+
+/** The share of the circle's diameter a square inside it spans. */
+const INSCRIBED = 0.7;
+/** Below this diameter the words take the smaller text step. */
+const SMALL_WORDS_BELOW = 200;
+
+/**
+ * A sentence in the middle of an empty circle, scrolled where the circle
+ * cannot show it whole, stopping short of a tag at the circle's head.
+ */
+function CircleWords({
+  words,
+  layout,
+  underTag,
+}: Readonly<{
+  words: string;
+  layout: Layout;
+  underTag: boolean;
+}>) {
+  const d = layout.diameter;
+  const inscribed = (d * INSCRIBED) / 2;
+  const half = underTag
+    ? Math.min(inscribed, d / 2 - d * 0.07 - ROW_HEIGHT)
+    : inscribed;
+  return (
+    <div
+      data-readout-refusal=""
+      style={{
+        position: "absolute",
+        left: layout.large.x,
+        top: layout.large.y,
+        transform: "translate(-50%, -50%)",
+        width: d * INSCRIBED,
+        textAlign: "center",
+        pointerEvents: "auto",
+      }}
+    >
+      <CappedScroll maxHeight={`${Math.max(half * 2, NAME_LINE_HEIGHT)}px`}>
+        <Text size={d < SMALL_WORDS_BELOW ? "xs" : "sm"} tone="caution">
+          {words}
+        </Text>
+      </CappedScroll>
+    </div>
   );
 }
 

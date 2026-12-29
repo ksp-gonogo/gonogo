@@ -6,7 +6,6 @@ import {
   LockScope,
   type LockSummary,
   Panel,
-  ReservedLines,
   Section,
   Text,
 } from "@ksp-gonogo/ui-kit";
@@ -24,7 +23,7 @@ import { recallPortName, rememberPortName } from "./dockedName";
 import { DRAWN_PICTURE, dockEdgeCue, dockMarkCues } from "./edgeCue";
 import { LEVEL_NAMES } from "./LensStack";
 import { DOCKING_ENTER_M } from "./levels";
-import { ReadoutFigures } from "./ReadoutFigures";
+import { CappedScroll, ReadoutFigures } from "./ReadoutFigures";
 import { RendezvousConfigForm } from "./RendezvousConfigForm";
 import { RendezvousLevels } from "./RendezvousLevels";
 import { TargetPanel } from "./RendezvousView";
@@ -37,6 +36,9 @@ import {
 } from "./useRendezvousReading";
 
 export type { RendezvousHudContext } from "./slots";
+
+/* The grid height up to which a refusal under the circles takes two lines, so the circle above it survives. */
+const SHORT_TILE_ROWS = 6;
 
 function RendezvousComponent(
   props: Readonly<ComponentProps<RendezvousConfig>>,
@@ -56,9 +58,6 @@ function RendezvousComponent(
 function WithDock(props: Readonly<ComponentProps<RendezvousConfig>>) {
   return <Rendezvous {...props} dock={useDockReading()} />;
 }
-
-/* The grid height up to which the tile has no room to hold the refusal's lines empty under the missing docking data's words. */
-const NO_SPARE_ROWS = 6;
 
 function Rendezvous({
   config,
@@ -197,6 +196,8 @@ function Rendezvous({
       ? (unit: number) => encounterView(encounter, bodyIsMoon, unit)
       : null,
   };
+  /* A level with nothing drawn has its circle free for the words; the docking reticle and a drawn path do not. */
+  const refusalInCircle = shownLevel !== "docking" && !views[shownLevel];
 
   return (
     <Panel
@@ -260,21 +261,20 @@ function Rendezvous({
                 noTarget={cleared && !docked}
                 noDockingData={noDockingData}
                 dockingLock={dockingLock}
+                refusal={refusalInCircle ? geometry.pathRefusal : undefined}
               />
             )}
           />
-          {/* The circles draw only what the orbits' author says, so when it will not give the paths they say why in its words. The slot is held with or without a refusal so its arrival moves nothing. */}
-          {noDockingData &&
-          geometry.pathRefusal === undefined &&
-          h !== undefined &&
-          h <= NO_SPARE_ROWS ? null : (
-            <ReservedLines lines={3} title={geometry.pathRefusal}>
-              {geometry.pathRefusal !== undefined && (
-                <Text size="sm" tone="caution">
-                  {geometry.pathRefusal}
-                </Text>
-              )}
-            </ReservedLines>
+          {geometry.pathRefusal !== undefined && !refusalInCircle && (
+            <CappedScroll
+              maxHeight={
+                h !== undefined && h <= SHORT_TILE_ROWS ? "2.6em" : "3.9em"
+              }
+            >
+              <Text size="sm" tone="caution">
+                {geometry.pathRefusal}
+              </Text>
+            </CappedScroll>
           )}
         </Section>
       }
