@@ -275,19 +275,6 @@ describe("a boot script and the plan's Launch on the pad", () => {
     expect(planStages.every((e) => e.t > 20)).toBe(true);
     expect(reachedAt("orbit")).toBeDefined();
   });
-
-  it("keeps a Stage step waiting until the script lets go", async () => {
-    const steps = [
-      boot,
-      up,
-      { id: "stage", kind: "stage", inputs: {} },
-      wait("last", 1),
-    ];
-    const held = await fly(ASCENT, steps, 30);
-    expect(held.reachedAt("stage")).toBeUndefined();
-    const let_go = await fly({ ...ASCENT, letsGoAt: 500 }, steps, 60);
-    expect(let_go.reachedAt("stage")).toBeDefined();
-  });
 });
 
 describe("a plan step with only a script's steps before it", () => {
@@ -309,6 +296,37 @@ describe("a plan step with only a script's steps before it", () => {
     },
     120_000,
   );
+
+  const controls: [string, Script][] = [
+    ["the steering", { steering: true }],
+    ["the throttle", { throttle: true }],
+    ["both", { steering: true, throttle: true }],
+  ];
+  it.each(
+    controls.flatMap(([what, holds]) =>
+      [...Object.values(fired), wait("own", 0.2)].map(
+        (step) => [step.kind, what, holds, step] as const,
+      ),
+    ),
+  )("is flown on the pad where its kind is %s and the script holds %s", async (_kind, _what, holds, step) => {
+    const { reachedAt, run } = await fly(holds, [boot, step], 5);
+
+    expect(reachedAt("own")).toBeLessThan(1);
+    expect(run.events.filter((e) => e.step === "own" && e.tone)).toEqual([]);
+  });
+
+  it("flies a craft on from its Stage step while the script still holds the steering", async () => {
+    const { planStages, reachedAt, run } = await fly(
+      { steering: true, stallsAt: 1_000 },
+      [boot, { id: "own", kind: "stage", inputs: {} }],
+      30,
+      [],
+      solidOnly(),
+    );
+    expect(reachedAt("own")).toBeLessThan(1);
+    expect(planStages).toHaveLength(1);
+    expect(run.apex.altitude).toBeGreaterThan(1_000);
+  });
 
   it("is waited on where it is an action group step with a reading still to cross its limit", async () => {
     const step: PlanStep = {
@@ -454,6 +472,16 @@ describe("a script that stops on an error while holding a control", () => {
     /* Coasting from five seconds up, it is soon back on the ground. */
     expect(run.outcome.kind).toBe("impact");
     expect(run.outcome.t).toBeLessThan(60);
+  });
+
+  it("is not followed by a Stage step on the pad", async () => {
+    const { planStages, reachedAt } = await fly(
+      { steering: true, errorsAt: BEGINS_AT },
+      [boot, { id: "drop", kind: "stage", inputs: {} }],
+      10,
+    );
+    expect(planStages).toEqual([]);
+    expect(reachedAt("drop")).toBeUndefined();
   });
 
   it("is not followed by a Launch press on the pad", async () => {

@@ -110,7 +110,7 @@ describe("a Stage step", () => {
     expect(run.finished).toBe(true);
   });
 
-  it("says it is left to the script while one holds a control, once, and fires nothing", () => {
+  it("says once, and fires nothing, where a script stopped on an error with a control held and nobody is to fly", () => {
     const reached = new Map<string, number>();
     const inner: Pilot = {
       id: "core",
@@ -129,6 +129,7 @@ describe("a Stage step", () => {
       const state: Partial<AlongsideState> = {
         t,
         alongsideHolds: ["attitude"],
+        alongsideAbandoned: true,
         alongsideSource: "boot/tester.ks",
       };
       return state as PilotState;

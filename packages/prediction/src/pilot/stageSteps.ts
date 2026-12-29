@@ -9,7 +9,7 @@ import {
 } from "../types";
 import {
   type AlongsideState,
-  heldAlongside,
+  abandonedAlongside,
   type StandingOff,
 } from "./handOver";
 import {
@@ -28,8 +28,9 @@ export const STAGE_KIND = CORE_STEPS.stage.id;
  * The plan's Stage steps taken out of what `pilot` flies, and flown here: each
  * is reached, and fires the next stage, the first moment it is the active step
  * (the step before it, of any kind, has been reached, or the run has started
- * for a plan that opens with one). The flight carries on: the steps after it
- * are flown as they would be without it.
+ * for a plan that opens with one), whatever a pilot flying alongside holds.
+ * Once nobody is to fly the craft it fires nothing. The flight carries on: the
+ * steps after it are flown as they would be without it.
  */
 export function withStageSteps(pilot: Pilot): Pilot {
   return {
@@ -120,8 +121,8 @@ class Stages implements PilotRun, CatchesUp {
   /** How many Stage steps are reached at this moment, each of which fires one stage. */
   private settle(s: PilotState): number {
     this.started ??= s.t;
-    /* A Stage step waits while a pilot alongside holds a control, since the stages are that pilot's to fire then. */
-    if (heldAlongside(s)) {
+    /* Firing a stage needs neither the throttle nor the steering, so a pilot alongside that holds one does not hold a Stage step back. */
+    if (abandonedAlongside(s)) {
       for (const [index, step] of this.plan.entries()) {
         if (step.kind !== STAGE_KIND || this.at.has(step.id)) continue;
         if (this.left.has(step.id) || this.anchor(index) === undefined)
@@ -151,7 +152,7 @@ class Stages implements PilotRun, CatchesUp {
   catchUp(state: PilotState, c: PilotCommand): PilotCommand {
     const fired = withStages(c, this.settle(state));
     const held =
-      heldAlongside(state) &&
+      abandonedAlongside(state) &&
       this.plan.some(
         (s, i) =>
           s.kind === STAGE_KIND &&
