@@ -39,7 +39,9 @@ const nextFrame = (): Promise<void> =>
   new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
 /** The orbit as the game refits it under physics: the same conic, its epoch and mean anomaly at epoch moved on by `seconds`. */
-function refit(seconds: number): Record<string, unknown> {
+function refit(
+  seconds: number,
+): Record<string, unknown> & { patches: Record<string, unknown>[] } {
   const emit = orbiting._stream.emits.find((e) => e.channel === "vessel.orbit");
   const orbit = emit?.value as Record<string, unknown> & {
     patches: Record<string, unknown>[];
@@ -115,6 +117,28 @@ describe("the predicted ground track", () => {
       await deliver(taken + i / 4, refit(i / 4));
       expect(segments).toBeGreaterThan(0);
     }
+  });
+
+  // A save that has not unlocked patched conics reports one patch with no window: it starts and ends at zero.
+  it("is drawn for a patch no patched conic solver has given a window", async () => {
+    setPathSource(pathSourceStandIn);
+    const { deliver } = mount();
+    const orbit = refit(0);
+    const [first] = orbit.patches;
+    await deliver(taken, {
+      ...orbit,
+      patches: [
+        {
+          ...first,
+          startUt: 0,
+          endUt: 0,
+          patchStartTransition: 0,
+          patchEndTransition: 0,
+        },
+      ],
+    });
+    expect(segments).toBeGreaterThan(0);
+    await rested();
   });
 
   it("is asked for again after an ask that failed", async () => {

@@ -90,6 +90,12 @@ function isDecline(held: Held | undefined): held is ReckoningDecline {
   return held !== undefined && !Array.isArray(held);
 }
 
+/** When a patch ends. One that no patched conic solver has given a window, as in a save that has not unlocked patched conics, has an empty one and no end. */
+function endOf(patch: OrbitPatch): number {
+  const end = mag(patch.endUt);
+  return end > mag(patch.startUt) ? end : Number.POSITIVE_INFINITY;
+}
+
 /** The tracks the view time asks for, or null when there is no body to draw them over. */
 function planOf(
   trajectory: OrbitTrajectory | null,
@@ -116,7 +122,7 @@ function planOf(
       node.ut.minus(value("ut", viewUt)),
     );
     if (horizon <= 0) return null;
-    const toUt = Math.min(viewUt + horizon, mag(patch.endUt));
+    const toUt = Math.min(viewUt + horizon, endOf(patch));
     return segmentOf(
       `node|${node.id}`,
       `node|${node.id}|${patchKey(patch)}`,
@@ -153,7 +159,7 @@ function mainSegment(
     };
   }
   if (trajectory?.shape !== "conic") return null;
-  const toUt = Math.min(viewUt + loopHorizon(first.period), mag(first.endUt));
+  const toUt = Math.min(viewUt + loopHorizon(first.period), endOf(first));
   return segmentOf(
     "main",
     `main|${patchKey(first)}`,
@@ -173,12 +179,7 @@ function segmentOf(
   analytic: boolean,
 ): Segment | null {
   const reach = viewUt + (toUt - viewUt) * ASK_AHEAD;
-  const ask = trackAsk(
-    patch,
-    viewUt,
-    Math.min(reach, mag(patch.endUt)),
-    analytic,
-  );
+  const ask = trackAsk(patch, viewUt, Math.min(reach, endOf(patch)), analytic);
   return ask === null ? null : { slot, key, ask, toUt };
 }
 
