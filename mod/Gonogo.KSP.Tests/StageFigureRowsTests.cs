@@ -180,6 +180,22 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
+        public void a_burn_is_given_the_stages_before_the_first_unknown_one_and_none_after_it()
+        {
+            var rows = Recording().GetProperty("beforeIgnition").GetProperty("stages").EnumerateArray();
+            var group = Group(rows.Select(r => Stage(r, firing: false)));
+            Assert.Null(Row(group, 1)["dvVac"]);
+
+            var budget = Assert.Single(StageFigureRows.Budgets(group));
+
+            var known = Row(group, Burning);
+            Assert.Equal((double)known["dvVac"]!, budget.DeltaV);
+            Assert.Equal((double)known["burnTime"]!, budget.BurnTime);
+            Assert.Equal((double)known["startMass"]!, budget.StartMass);
+            Assert.Equal((double)known["endMass"]!, budget.EndMass);
+        }
+
+        [Fact]
         public void a_burn_time_longer_than_the_stages_fuel_gives_no_figure()
         {
             var stage = Stage(Recording().GetProperty("burning")[1].GetProperty("stages")[0], firing: true);

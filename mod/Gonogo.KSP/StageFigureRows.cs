@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Sitrep.Host.Maneuver;
 
 namespace Gonogo.KSP
 {
@@ -88,6 +89,45 @@ namespace Gonogo.KSP
                 },
             };
         }
+
+        /// <summary>
+        /// What a burn has to work with in each stage of a group made here, up to the first stage
+        /// that is not known: a burn that reaches that one has no time to give, and must not be
+        /// timed on the stage after it.
+        /// </summary>
+        public static List<BurnTiming.StageBudget> Budgets(IDictionary<string, object?> group)
+        {
+            var budgets = new List<BurnTiming.StageBudget>();
+            if (!group.TryGetValue("stages", out var raw) || !(raw is IEnumerable<object?> stages))
+            {
+                return budgets;
+            }
+            foreach (var item in stages)
+            {
+                if (!(item is IDictionary<string, object?> stage))
+                {
+                    continue;
+                }
+                if (!(Figure(stage, "dvVac") is double deltaV)
+                    || !(Figure(stage, "burnTime") is double burnTime)
+                    || !(Figure(stage, "startMass") is double startMass)
+                    || !(Figure(stage, "endMass") is double endMass))
+                {
+                    break;
+                }
+                budgets.Add(new BurnTiming.StageBudget
+                {
+                    DeltaV = deltaV,
+                    BurnTime = burnTime,
+                    StartMass = startMass,
+                    EndMass = endMass,
+                });
+            }
+            return budgets;
+        }
+
+        private static double? Figure(IDictionary<string, object?> stage, string name) =>
+            stage.TryGetValue(name, out var value) ? value as double? : null;
 
         /*
          * The stock simulation takes a firing engine's fuel draw from ModuleEngines.requestedMassFlow.

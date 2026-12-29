@@ -1402,10 +1402,18 @@ namespace Gonogo.KSP
             // ONE Plan() call per capture: it reads live KSP, so asking twice
             // is both wasted work and an invitation for the two answers to
             // disagree within a single tick.
-            IList<Sitrep.Contract.ManeuverNode>? plan;
-            using (SampleTiming.Part("maneuverPlan"))
+            IList<Sitrep.Contract.ManeuverNode>? plan = null;
+            try
             {
-                plan = maneuverPlanSource?.Plan();
+                using (SampleTiming.Part("maneuverPlan"))
+                {
+                    plan = maneuverPlanSource?.Plan();
+                }
+            }
+            catch (Exception ex)
+            {
+                // A planner that fails takes its own burns away, never the rest of the snapshot
+                GonogoLog.WarnLimited("the maneuver planner failed, omitting its burns", ex, "maneuverPlan");
             }
             TryBuildGroup(entry, "maneuverNodes", () => BuildManeuverNodes(plan));
             if (plan != null)

@@ -85,26 +85,8 @@ namespace Gonogo.KSP
 
         private static List<BurnTiming.StageBudget> LastFlownBudgets(Vessel vessel, double ut)
         {
-            var budgets = new List<BurnTiming.StageBudget>();
             var figures = KspHost.LastFlownStageFigures(vessel, ut);
-            if (figures == null || !figures.TryGetValue("stages", out var raw) || raw is not IEnumerable<object?> stages)
-            {
-                return budgets;
-            }
-            foreach (var item in stages)
-            {
-                if (item is IDictionary<string, object?> stage)
-                {
-                    budgets.Add(new BurnTiming.StageBudget
-                    {
-                        DeltaV = (double)stage["dvVac"]!,
-                        BurnTime = (double)stage["burnTime"]!,
-                        StartMass = (double)stage["startMass"]!,
-                        EndMass = (double)stage["endMass"]!,
-                    });
-                }
-            }
-            return budgets;
+            return figures == null ? new List<BurnTiming.StageBudget>() : StageFigureRows.Budgets(figures);
         }
 
         /* In axes that do not turn: the game's own vectors are in axes that turn with a body the flown craft is low over. */
