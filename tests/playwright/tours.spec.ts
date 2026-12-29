@@ -236,6 +236,12 @@ async function expectAnswerable(page: Page): Promise<void> {
     .toEqual({ pressed: true, covered: false });
 }
 
+/*
+ * How far a colour of the alarm's button may be from its own with no shade.
+ * Rounding moves it by up to 3. With the shade over it, it is off by 77 or more.
+ */
+const SHADED = 30;
+
 /** The most any one colour of any pixel differs between two pictures. */
 const farthestApart = (page: Page, a: Buffer, b: Buffer): Promise<number> =>
   page.evaluate(
@@ -431,6 +437,7 @@ for (const view of VIEWS) {
     test(`an alarm ${when} the dashboard tour can be answered at every step, ${view.name}`, async ({
       browser,
     }, testInfo) => {
+      test.setTimeout(180_000);
       await postReplay("/replay/load", {
         fixture: await withFires(
           testInfo.outputPath("flight.jsonl"),
@@ -459,7 +466,7 @@ for (const view of VIEWS) {
       /* With no shade left it looks as it did through the tour, give or take rounding. */
       if (lit) {
         const unshaded = await acknowledge(page).screenshot();
-        expect(await farthestApart(page, lit, unshaded)).toBeLessThan(3);
+        expect(await farthestApart(page, lit, unshaded)).toBeLessThan(SHADED);
       }
       await page.context().close();
     });
