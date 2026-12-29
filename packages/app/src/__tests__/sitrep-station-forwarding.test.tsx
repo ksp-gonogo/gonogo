@@ -1093,7 +1093,8 @@ describe("station subscription intent reaches the mod", () => {
     );
   });
 
-  it("a station's SAS press on its Navball reaches the host's command sink after the station was approved late and reconnected", async () => {
+  /** A station with a Navball, approved late, whose link has dropped and come back, with its SAS switch ready to press. */
+  async function reconnectedNavballStation() {
     const { peerHost, hostTransport, hostClient } = setupHost();
     hostTransport.setCommandHandler(() => ({ ok: true }));
     /* Both screens mount in one process here, so the host's jobs connection is attached to keep the station's own client from being the one commands route through. */
@@ -1138,11 +1139,9 @@ describe("station subscription intent reaches the mod", () => {
       hostTransport.emit("comms.delay", { oneWaySeconds: 0, source: 1 }, at);
       hostTransport.emit("vessel.control", control, at);
     };
+    const sasSwitch = () => screen.getByRole("group", { name: "Toggle SAS" });
     const sasButton = () =>
-      within(screen.getByRole("group", { name: "Toggle SAS" })).getByRole(
-        "button",
-        { name: "ON" },
-      );
+      within(sasSwitch()).getByRole("button", { name: "ON" });
 
     act(() => peerHost.closeAllConnections());
     await waitFor(() =>
@@ -1153,9 +1152,16 @@ describe("station subscription intent reaches the mod", () => {
     });
     await emitUntilArrived(
       () => emitFlight(1),
-      () => expect(sasButton()).toBeTruthy(),
+      // Drawn from the first render, and dimmed and unpressable until its state has been read
+      () => expect(sasButton().getAttribute("aria-disabled")).toBeNull(),
       8000,
     );
+    return { hostTransport, hostClient, jobs, view, sasSwitch, sasButton };
+  }
+
+  it("a station's SAS press on its Navball reaches the host's command sink after the station was approved late and reconnected", async () => {
+    const { hostTransport, view, sasButton } =
+      await reconnectedNavballStation();
     expect(document.body.textContent).not.toMatch(/OFFLINE/);
 
     act(() => {
@@ -1167,6 +1173,31 @@ describe("station subscription intent reaches the mod", () => {
       ),
     );
     // The stub never answers the press, so the in-flight clock keeps ticking past the body
+    act(() => view.unmount());
+  });
+
+  it("a station's SAS press says it was never sent while the host has no connection for commands, and the next one goes", async () => {
+    const { hostTransport, hostClient, jobs, view, sasSwitch, sasButton } =
+      await reconnectedNavballStation();
+    jobs.setClient(undefined);
+
+    act(() => sasButton().click());
+    await waitFor(() =>
+      expect(sasSwitch().getAttribute("data-command-edge")).toBe("warn"),
+    );
+    expect(document.body.textContent).toContain("Toggle SAS: never sent.");
+    expect(hostTransport.sentCommands).toEqual([]);
+
+    jobs.setClient(hostClient);
+    act(() => sasButton().click());
+    await waitFor(() =>
+      expect(hostTransport.sentCommands.map((c) => c.command)).toEqual([
+        "vessel.control.setSas",
+      ]),
+    );
+    await waitFor(() =>
+      expect(document.body.textContent).not.toContain("never sent"),
+    );
     act(() => view.unmount());
   });
 

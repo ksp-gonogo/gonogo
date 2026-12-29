@@ -155,6 +155,16 @@ function isModFault(code: string): boolean {
 }
 
 /**
+ * The faults a transport answers a press with when it had no connection to
+ * send it over: a station with no link to its host, or a host or main screen
+ * with none to the mod.
+ */
+const NO_CONNECTION_FAULTS: ReadonlySet<string> = new Set([
+  FaultCode.NoClient,
+  FaultCode.PeerDisconnected,
+]);
+
+/**
  * The delay, in seconds, below which a likely refusal stops the press at the
  * control. A verdict held for less than this is as good as the game's own
  * answer; one held for this long or longer is advice and the press is sent. Zero
@@ -337,10 +347,11 @@ export interface UseCommandResult<Args = unknown, Reply = AnyCommandReply> {
    */
   founds: CommandFound[];
   /**
-   * Dispatches that never left the operator's machine, newest last: the
-   * connection stayed down until the transport gave up. An entry here has left
-   * `losses`. The command did not run, so it is safe to send again once there
-   * is a connection.
+   * Dispatches that never reached the mod, newest last: there was no connection
+   * to send them over, or it stayed down until the transport gave up. An entry
+   * here has left `losses`. The command did not run, so it is safe to send
+   * again once there is a connection. A handle made with `rail: false` lists
+   * only those the transport gave up on.
    */
   undelivered: CommandUndelivered[];
   /**
@@ -1387,9 +1398,14 @@ export function useCommand(
         // because there is no loss to promote, the deadline having never come
         // round (or never been armed). Classified `failed`, so this reads the
         // code, since nothing was decided over there and so it is not a `kind` of its own.
+        //
+        // A press refused for want of a connection never left either. A handle
+        // off the rail keeps none of those: a control stream sends its value
+        // again ten times a second until one gets through.
         if (
           rejection.kind === "failed" &&
-          rejection.code === FaultCode.Undelivered
+          (rejection.code === FaultCode.Undelivered ||
+            (railed && NO_CONNECTION_FAULTS.has(rejection.code)))
         ) {
           setUndelivered((prev) => [
             ...prev,
@@ -1446,6 +1462,7 @@ export function useCommand(
     [
       command,
       outcomeStore,
+      railed,
       setLosses,
       setUndelivered,
       setFailures,

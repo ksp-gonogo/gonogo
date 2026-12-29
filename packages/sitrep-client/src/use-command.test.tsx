@@ -1,5 +1,5 @@
 import type { ServerMessage } from "@ksp-gonogo/sitrep-sdk";
-import { CommandErrorCode, Staleness } from "@ksp-gonogo/sitrep-sdk";
+import { CommandErrorCode, FaultCode, Staleness } from "@ksp-gonogo/sitrep-sdk";
 import {
   type RailedCommand,
   type RailRegistry,
@@ -1302,6 +1302,60 @@ describe("useCommand undelivered", () => {
     expect(screen.getByText("losses:0")).toBeTruthy();
     expect(screen.getByText("undelivered:1")).toBeTruthy();
     expect(screen.getByText("phase:undelivered")).toBeTruthy();
+  });
+
+  it.each([
+    ["the host has no connection to the game", FaultCode.NoClient],
+    ["a station has no link to its host", FaultCode.PeerDisconnected],
+  ])("collects one refused before it was sent because %s", async (reason, code) => {
+    const { transport } = renderQueued();
+    await act(async () => {
+      transport.deliver({
+        type: "error",
+        requestId: ONLY_REQUEST,
+        code,
+        message: reason,
+      });
+    });
+
+    expect(screen.getByText("losses:0")).toBeTruthy();
+    expect(screen.getByText("undelivered:1")).toBeTruthy();
+    expect(screen.getByText("unsentCommands:deploy")).toBeTruthy();
+    expect(screen.getByText(`unsentReasons:${reason}`)).toBeTruthy();
+  });
+
+  it("collects none from a handle off the rail, whose sends may repeat many times a second", async () => {
+    const transport = new EtaTransport(4);
+    const client = new TelemetryClient(transport, new FakeClock(0), {
+      idPrefix: "t",
+    });
+    function OffTheRail() {
+      const cmd = useCommand("deploy", { rail: false });
+      return (
+        <button
+          type="button"
+          onClick={() => void cmd.dangerouslySendWithoutInput(1)}
+        >
+          {`undelivered:${cmd.undelivered.length}`}
+        </button>
+      );
+    }
+    render(
+      <TelemetryProvider client={client}>
+        <OffTheRail />
+      </TelemetryProvider>,
+    );
+    fireEvent.click(screen.getByText("undelivered:0"));
+    await act(async () => {
+      transport.deliver({
+        type: "error",
+        requestId: ONLY_REQUEST,
+        code: FaultCode.NoClient,
+        message: "the host has no connection to the game",
+      });
+    });
+
+    expect(screen.getByText("undelivered:0")).toBeTruthy();
   });
 
   it("clears one through the same dismiss the losses and founds use", async () => {
