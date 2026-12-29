@@ -92,7 +92,7 @@ describe("ProfileDashboard autosave", () => {
     vi.advanceTimersByTime(AUTOSAVE_DELAY_MS);
     expect(svc.list()).toHaveLength(1);
     const [draft] = svc.list();
-    expect(draft.name).toBe("Unsaved layout");
+    expect(draft.name).toBe("Untitled layout");
     expect(draft.draft).toBe(true);
     expect(svc.getCurrentId()).toBe(draft.id);
 

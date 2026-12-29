@@ -93,7 +93,10 @@ export interface MissionProfile {
 }
 
 /** What an unnamed autosaved layout is called until it is renamed. */
-export const DRAFT_NAME = "Unsaved layout";
+export const DRAFT_NAME = "Untitled layout";
+
+/** What 1.0 called an unnamed layout, alone or at the start of a duplicate's name. A stored one reads as {@link DRAFT_NAME}. */
+const ONE_OH_DRAFT_NAME = /^Unsaved layout(?=( copy)*$)/;
 
 /** The name given to a screen's base dashboard when it is migrated into a profile. */
 const MIGRATED_BASE_NAME = "Layout";
@@ -473,6 +476,7 @@ export class MissionProfilesService {
       .map((saved) => {
         const p = {
           ...saved,
+          name: saved.name.replace(ONE_OH_DRAFT_NAME, DRAFT_NAME),
           items: Array.isArray(saved.items)
             ? saved.items.filter(
                 (it): it is DashboardItem =>

@@ -136,7 +136,7 @@ describe("autosaving dashboards across scene changes", () => {
     svc.save("Ascent", ASCENT_ITEMS, ASCENT_LAYOUT, ["Flight"], true);
     arrange();
     const arranged = svc.getCurrent();
-    expect(arranged?.name).toBe("Unsaved layout");
+    expect(arranged?.name).toBe("Untitled layout");
     if (!arranged) throw new Error("no layout was created");
     svc.update(arranged.id, {
       sceneBindings: ["SpaceCenter"],

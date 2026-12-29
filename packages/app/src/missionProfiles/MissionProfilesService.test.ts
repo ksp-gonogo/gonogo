@@ -81,7 +81,7 @@ describe("MissionProfilesService", () => {
     svc.update(draft.id, { name: "   " });
 
     expect(svc.get(draft.id)?.draft).toBe(true);
-    expect(svc.get(draft.id)?.name).toBe("Unsaved layout");
+    expect(svc.get(draft.id)?.name).toBe("Untitled layout");
   });
 
   it("starts empty for a fresh screen", () => {
@@ -290,11 +290,38 @@ describe("MissionProfilesService", () => {
   });
 
   describe("the unnamed layout", () => {
+    it("reads one 1.0 stored, and a duplicate of it, by the name it has now", () => {
+      const stored = (id: string, name: string) => ({
+        id,
+        name,
+        screen: "main",
+        items: ITEMS,
+        layout: LAYOUT,
+        updatedAt: 1,
+      });
+      storage.setItem(
+        "gonogo.missionProfiles.main",
+        JSON.stringify([
+          { ...stored("a", "Unsaved layout"), draft: true },
+          stored("b", "Unsaved layout copy"),
+          stored("c", "Unsaved layout, docking"),
+        ]),
+      );
+      storage.setItem("gonogo.missionProfiles.schema.main", "3");
+
+      const svc = new MissionProfilesService("main", storage);
+
+      expect(svc.get("a")?.name).toBe("Untitled layout");
+      expect(svc.get("a")?.draft).toBe(true);
+      expect(svc.get("b")?.name).toBe("Untitled layout copy");
+      expect(svc.get("c")?.name).toBe("Unsaved layout, docking");
+    });
+
     it("is created current and flagged, and renaming makes it ordinary", () => {
       const svc = new MissionProfilesService("main", storage);
       const draft = svc.createDraft(ITEMS, LAYOUT);
       expect(svc.getCurrentId()).toBe(draft.id);
-      expect(draft.name).toBe("Unsaved layout");
+      expect(draft.name).toBe("Untitled layout");
       expect(draft.draft).toBe(true);
 
       svc.update(draft.id, { name: "Docking" });

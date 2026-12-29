@@ -152,7 +152,7 @@ async function renderScene(scene: Scene): Promise<void> {
   client = new TelemetryClient(transport);
 
   const profiles = new MissionProfilesService(scene.screen, memoryStorage());
-  const layoutName = scene.joined ? "Unsaved layout" : "Ascent";
+  const layoutName = scene.joined ? "Untitled layout" : "Ascent";
   profiles.setCurrent(profiles.save(layoutName, [], []).id);
   const dashboard = new ProfileDashboard(profiles, () => {}, {
     items: [],
