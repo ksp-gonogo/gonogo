@@ -22,7 +22,7 @@ export function BannerStackScope({ children }: { children: ReactNode }) {
   return (
     <BannerStackTarget.Provider value={target}>
       {children}
-      <ToastStack ref={setTarget} />
+      <ToastStack ref={setTarget} data-banner-stack="" />
     </BannerStackTarget.Provider>
   );
 }
@@ -35,7 +35,7 @@ export interface BannerStackProps {
 export function BannerStack({ children }: BannerStackProps) {
   const target = useBannerStackTarget();
   if (target) return createPortal(children, target);
-  return <ToastStack>{children}</ToastStack>;
+  return <ToastStack data-banner-stack="">{children}</ToastStack>;
 }
 
 const ToastStack = styled.div`

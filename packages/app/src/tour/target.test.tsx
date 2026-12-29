@@ -1,6 +1,7 @@
 import { ScreenProvider } from "@ksp-gonogo/core";
 import { act, render, screen } from "@ksp-gonogo/test-utils";
-import { describe, expect, it } from "vitest";
+import { BannerStack } from "@ksp-gonogo/ui";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AlarmBanner } from "../alarms/AlarmBanner";
 import { AlarmHostProvider } from "../alarms/AlarmHostContext";
 import { AlarmHostService } from "../alarms/AlarmHostService";
@@ -13,7 +14,7 @@ import {
 import { MainPollHeader } from "../goNoGo/MainPollHeader";
 import { asHostService } from "../test/peerFakes";
 import { setupStreamFixture } from "../test/setupStreamFixture";
-import { mustWait } from "./target";
+import { keptClear, mustWait } from "./target";
 
 const quiet = () => () => {};
 
@@ -39,7 +40,10 @@ function banner(state: Alarm["state"]) {
   });
   render(
     <AlarmHostProvider service={service}>
-      <AlarmBanner />
+      <BannerStack>
+        <AlarmBanner />
+        <span>Awaiting first signal</span>
+      </BannerStack>
     </AlarmHostProvider>,
   );
 }
@@ -94,5 +98,38 @@ describe("what a tour waits for", () => {
     poll(null);
     expect(screen.getByLabelText(/^Flight Director/)).toBeInTheDocument();
     expect(mustWait()).toBe(false);
+  });
+});
+
+describe("what a tour never covers", () => {
+  /** jsdom lays nothing out, so every element is given a size of its own. */
+  const laidOut = () =>
+    vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(0, 0, this.textContent?.length, 10);
+      });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is a fired alarm, and no banner that asks for nothing", () => {
+    banner("fired");
+    laidOut();
+    const alarm = screen.getByRole("alert");
+    expect(keptClear()).toEqual([alarm.getBoundingClientRect()]);
+  });
+
+  it("is an ABORT, and no other part of the poll", () => {
+    poll({ peerId: "a", stationName: "Flight Director", at: 0 });
+    laidOut();
+    const box = screen.getByLabelText("Flight Director: ABORT");
+    expect(keptClear()).toEqual([box.getBoundingClientRect()]);
+  });
+
+  it("is nothing in a poll with no ABORT", () => {
+    poll(null);
+    laidOut();
+    expect(keptClear()).toEqual([]);
   });
 });

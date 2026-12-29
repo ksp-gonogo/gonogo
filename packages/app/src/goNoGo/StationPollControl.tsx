@@ -80,6 +80,7 @@ function PollButtons({ poll }: Readonly<{ poll: StationPoll }>) {
         <Button
           variant="primary"
           tone="nogo"
+          data-abort=""
           onClick={poll.abort}
           disabled={!poll.inPoll}
           disabledReason={

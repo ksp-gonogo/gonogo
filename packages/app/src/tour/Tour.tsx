@@ -15,19 +15,34 @@ import {
   countOf,
   dialogIsUp,
   gapBeside,
+  keptClear,
   placeCard,
   pointOf,
+  type Rect,
   rectInSight,
+  standClear,
 } from "./target";
 import { TOURS, type TourId } from "./tours";
 
 const RING_PAD = 6;
 
+/** Cuts these out of the shade round a ring whose corner is at `left`, `top`, so they show at full strength. */
+const shadeWithout = (kept: readonly Rect[], left: number, top: number) =>
+  kept.length === 0
+    ? ""
+    : `path(evenodd, "M-9999 -9999H9999V9999H-9999Z${kept
+        .map(
+          (r) =>
+            `M${r.left - left} ${r.top - top}h${r.width}v${r.height}h${-r.width}Z`,
+        )
+        .join("")}")`;
+
 /**
  * A guided tour: a card with one step's words beside a ring round the control
  * they are about. The page stays usable, so the operator can do what a step
- * says while it is up. The card steps aside while a dialog is open. Escape or
- * Leave tour ends it at any step.
+ * says while it is up. The card steps aside while a dialog is open, and while
+ * a screen too small for both has a banner to answer. Escape or Leave tour ends
+ * it at any step.
  */
 export function Tour({
   id,
@@ -89,15 +104,19 @@ export function Tour({
     };
     let shown: HTMLElement | undefined;
     /* State is set only when it changes: React can draw the card again for a value it already has. */
-    let wasUp: boolean | undefined;
+    let wasAside: boolean | undefined;
     let words: string | undefined;
     let frame = 0;
+    const stepAside = (aside: boolean) => {
+      if (aside !== wasAside) setCovered(aside);
+      wasAside = aside;
+    };
     const follow = () => {
       frame = requestAnimationFrame(follow);
-      const up = dialogIsUp();
-      if (up !== wasUp) setCovered(up);
-      wasUp = up;
-      if (up) return;
+      if (dialogIsUp()) {
+        stepAside(true);
+        return;
+      }
       const now = dashboard.current;
       if (step.nextOnNew && countOf(step.nextOnNew) > had) {
         goOn(index + 1);
@@ -124,13 +143,24 @@ export function Tour({
       const box = card.current;
       const mark = ring.current;
       if (!box || !mark) return;
-      const at = placeCard(
+      const size = { width: box.offsetWidth, height: box.offsetHeight };
+      const view = { width: window.innerWidth, height: window.innerHeight };
+      const kept = keptClear();
+      const at = standClear(
+        placeCard(
+          rect,
+          size,
+          view,
+          gapBeside(point.target),
+          bottomOf(step.under),
+        ),
+        size,
+        view,
+        kept,
         rect,
-        { width: box.offsetWidth, height: box.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight },
-        gapBeside(point.target),
-        bottomOf(step.under),
       );
+      stepAside(!at);
+      if (!at) return;
       box.style.left = `${at.left}px`;
       box.style.top = `${at.top}px`;
       mark.hidden = !rect;
@@ -150,6 +180,7 @@ export function Tour({
       mark.style.top = `${top}px`;
       mark.style.width = `${right - left}px`;
       mark.style.height = `${bottom - top}px`;
+      mark.style.clipPath = shadeWithout(kept, left, top);
     };
     follow();
     return () => {
@@ -158,10 +189,11 @@ export function Tour({
     };
   }, [step, steps, index]);
 
-  /* A dialog, menu or field that takes Escape for itself has already answered it. */
+  /* A dialog, menu or field that takes Escape for itself has already answered it, and a card that has stepped aside has nothing to leave. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !dialogIsUp()) onEnd();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (!dialogIsUp() && !card.current?.hidden) onEnd();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -242,8 +274,10 @@ const Tour__Card = styled.div`
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+  /* Still laid out, so its size is known when deciding whether there is room for it again. */
   &[hidden] {
-    display: none;
+    display: block;
+    visibility: hidden;
   }
 `;
 

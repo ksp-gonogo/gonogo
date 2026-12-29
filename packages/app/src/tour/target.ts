@@ -59,7 +59,29 @@ export const mustWait = (): boolean =>
 export const dialogIsUp = (): boolean =>
   document.querySelector('[role="dialog"], [aria-modal="true"]') !== null;
 
-interface Rect {
+/**
+ * Where everything a tour must never cover is drawn now: each banner that is a
+ * warning or holds a control, an `ABORT` in the poll and the button that sends one.
+ * A banner the open menu hides is left out.
+ */
+export const keptClear = (): Rect[] =>
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-banner-stack] > *, [data-tour="poll"] [aria-live="assertive"], [data-abort]',
+    ),
+  ]
+    .filter(
+      (el) =>
+        el.matches('button, [role="alert"], [aria-live="assertive"]') ||
+        el.querySelector("button, a[href], input") !== null,
+    )
+    .filter(
+      (el) => onScreen(el) && getComputedStyle(el).visibility !== "hidden",
+    )
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0);
+
+export interface Rect {
   left: number;
   top: number;
   width: number;
@@ -138,4 +160,64 @@ export function placeCard(
       maxTop,
     ),
   };
+}
+
+/** Whether a card with its corner at `at` comes within `room` of this. */
+const meets = (
+  at: { left: number; top: number },
+  card: { width: number; height: number },
+  rect: Rect,
+  room = 0,
+) =>
+  at.left < rect.left + rect.width + room &&
+  at.left + card.width > rect.left - room &&
+  at.top < rect.top + rect.height + room &&
+  at.top + card.height > rect.top - room;
+
+/**
+ * The nearest place to `at` where the card covers nothing in `kept`, off the
+ * target as well where there is room for that. Undefined when no place on the
+ * screen is clear of `kept`.
+ */
+export function standClear(
+  at: { left: number; top: number },
+  card: { width: number; height: number },
+  view: { width: number; height: number },
+  kept: readonly Rect[],
+  target?: Rect,
+): { left: number; top: number } | undefined {
+  const isClear = (place: { left: number; top: number }) =>
+    !kept.some((rect) => meets(place, card, rect));
+  if (isClear(at)) return at;
+  const maxLeft = view.width - card.width - EDGE;
+  const maxTop = view.height - card.height - EDGE;
+  const around = target ? [...kept, target] : kept;
+  const lefts = [
+    at.left,
+    EDGE,
+    maxLeft,
+    ...around.flatMap((r) => [
+      r.left - GAP - card.width,
+      r.left + r.width + GAP,
+    ]),
+  ].filter((left) => left >= EDGE && left <= Math.max(maxLeft, at.left));
+  const tops = [
+    at.top,
+    EDGE,
+    maxTop,
+    ...around.flatMap((r) => [
+      r.top - GAP - card.height,
+      r.top + r.height + GAP,
+    ]),
+  ].filter((top) => top >= EDGE && top <= maxTop);
+  const far = (place: { left: number; top: number }) =>
+    Math.hypot(place.left - at.left, place.top - at.top);
+  const places = lefts
+    .flatMap((left) => tops.map((top) => ({ left, top })))
+    .filter(isClear)
+    .sort((a, b) => far(a) - far(b));
+  return (
+    places.find((place) => !target || !meets(place, card, target, GAP / 2)) ??
+    places[0]
+  );
 }

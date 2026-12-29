@@ -27,7 +27,7 @@ import { MissionProfilesService } from "../missionProfiles/MissionProfilesServic
 import { ProfileDashboard } from "../missionProfiles/ProfileDashboard";
 import { ProfileDashboardProvider } from "../missionProfiles/ProfileDashboardContext";
 import { TourHost } from "./TourHost";
-import { placeCard } from "./target";
+import { placeCard, standClear } from "./target";
 import { hasSeenTour, markTourSeen, requestTour } from "./tourStore";
 import { TOURS } from "./tours";
 
@@ -400,5 +400,46 @@ describe("where the card goes", () => {
     expect(placeCard(undefined, size, view).top).toBe(342);
     expect(placeCard(undefined, size, view, undefined, 562).top).toBe(576);
     expect(placeCard(undefined, size, view, undefined, 800).top).toBe(672);
+  });
+});
+
+describe("where the card goes to leave a banner clear", () => {
+  const size = { width: 340, height: 160 };
+  const view = { width: 390, height: 844 };
+  const bar = { left: 16, top: 700, width: 358, height: 56 };
+
+  it("is where it was, when it covers no banner", () => {
+    const at = { left: 25, top: 12 };
+    expect(standClear(at, size, view, [bar])).toBe(at);
+  });
+  it("is just over a bar at the bottom of a phone", () => {
+    expect(standClear({ left: 25, top: 672 }, size, view, [bar])).toEqual({
+      left: 25,
+      top: 700 - 14 - size.height,
+    });
+  });
+  it("is just under an ABORT at the top", () => {
+    const abort = { left: 100, top: 20, width: 120, height: 40 };
+    expect(standClear({ left: 25, top: 12 }, size, view, [abort])).toEqual({
+      left: 25,
+      top: 20 + 40 + 14,
+    });
+  });
+  it("is off the target too, where there is room", () => {
+    const target = { left: 16, top: 560, width: 358, height: 40 };
+    const at = standClear({ left: 25, top: 672 }, size, view, [bar], target);
+    expect(at?.top).toBe(560 - 14 - size.height);
+  });
+  it("is over the target rather than the banner, where only one can be clear", () => {
+    const target = { left: 0, top: 0, width: 390, height: 690 };
+    const at = standClear({ left: 25, top: 672 }, size, view, [bar], target);
+    expect(at?.top).toBeLessThanOrEqual(700 - size.height);
+  });
+  it("is nowhere, on a screen too small for both", () => {
+    const small = { width: 390, height: 280 };
+    const low = { ...bar, top: 136 };
+    expect(standClear({ left: 25, top: 60 }, size, small, [low])).toBe(
+      undefined,
+    );
   });
 });
