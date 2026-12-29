@@ -4620,7 +4620,8 @@ export interface EditorPartPhysics
 	* mass (m², along the part's own axes): the tensor's `xx`, `yy`, `zz`, `xy`,
 	* `xz` and `yz`. Always six. The game turns a part lighter than one tonne as
 	* if it weighed one tonne, so multiply by the part's mass in tonnes or by 1,
-	* whichever is larger. `null` for a part the game gives no body of its own.
+	* whichever is larger. `null` for a part with no body or no solid shape to
+	* work it out from.
 	*/
 	inertia?: Value<"m²">[] | null;
 	/**

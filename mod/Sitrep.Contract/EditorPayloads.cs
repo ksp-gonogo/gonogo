@@ -340,7 +340,7 @@ public class EditorPartPhysics
     /// <c>yy</c>, <c>zz</c>, <c>xy</c>, <c>xz</c> and <c>yz</c>. Always six. The
     /// game turns a part lighter than one tonne as if it weighed one tonne, so
     /// multiply by the part's mass in tonnes or by 1, whichever is larger.
-    /// <c>null</c> for a part the game gives no body of its own.
+    /// <c>null</c> for a part with no body or no solid shape to work it out from.
     /// </summary>
     [SitrepUnit(Units.SquareMetres)]
     public List<double>? Inertia { get; set; }

@@ -474,6 +474,7 @@ namespace Gonogo.KSP
             }
 
             var drag = DragFigureOf(part, atRest);
+            var colliders = Colliders(part);
             return new Dictionary<string, object?>
             {
                 ["id"] = id(part),
@@ -487,13 +488,13 @@ namespace Gonogo.KSP
                 ["shieldedBy"] = ShieldedBy(part, id),
                 ["fairingPanels"] = FairingPanels(part),
                 ["centreOfMassOffset"] = Vec(part.CoMOffset),
-                ["inertia"] = Inertia(part),
+                ["inertia"] = atRest ? SolidInertia.PerTonne(Solids(colliders)) : Inertia(part),
                 ["centreOfPressureOffset"] = Vec(part.CoPOffset),
                 ["centreOfLiftOffset"] = Vec(part.CoLOffset),
                 ["dragCube"] = drag.Cube is { } blend ? Cube(blend.Area, blend.Drag, blend.Depth, blend.Center, blend.Size) : null,
                 ["dragModel"] = drag.Model,
                 ["shroud"] = Shroud(part, id, atRest),
-                ["colliders"] = Colliders(part),
+                ["colliders"] = colliders,
                 ["resources"] = resources,
                 ["stackAttachments"] = attachments,
                 ["engines"] = engines,
@@ -826,6 +827,28 @@ namespace Gonogo.KSP
             }
 
             return turned ? sum / count : (Vector3?)null;
+        }
+
+        /*
+         * In the editor the tensor of a part's body is not the part's own: several
+         * parts stacked on each other read one figure, and a small part reads 1
+         * about every axis. Each part's is worked out from its own solid shapes,
+         * which gives close to what the game holds it at in flight.
+         */
+        private static List<(float[] Positions, int[] Triangles)> Solids(List<object?>? colliders)
+        {
+            var solids = new List<(float[] Positions, int[] Triangles)>();
+            foreach (var row in colliders ?? new List<object?>())
+            {
+                if (row is Dictionary<string, object?> shape
+                    && shape["positions"] is float[] positions
+                    && shape["triangles"] is int[] triangles)
+                {
+                    solids.Add((positions, triangles));
+                }
+            }
+
+            return solids;
         }
 
         /*
