@@ -504,6 +504,32 @@ describe("the Δv of engines that take time to answer the throttle", () => {
     expect(live.remainingDv(0)).toEqual(full);
     expect(full[0].thrustVac).toBeCloseTo(215 * 0.6, 3);
   });
+
+  it("leaves the fuel to the rocket while a jet beside it is idle in space", () => {
+    const craft = withResponse("liquidEngine2.v2", 0.2);
+    const swivel = craft.parts.find((p) => p.name === "liquidEngine2.v2");
+    if (!swivel?.engine) throw new Error("no Swivel");
+    const alone = new LiveCraft(craft);
+    const jet = {
+      ...swivel,
+      id: "jet",
+      dryMass: 0,
+      resources: [],
+      engine: {
+        ...swivel.engine,
+        propellants: [
+          { name: "LiquidFuel", ratio: 1 },
+          { name: "IntakeAir", ratio: 15 },
+        ],
+      },
+    };
+    const beside = new LiveCraft({ ...craft, parts: [...craft.parts, jet] });
+    for (const live of [alone, beside]) live.resumeAt(swivel.stage);
+    const [rocket] = alone.remainingDv(0);
+    const [both] = beside.remainingDv(0);
+    expect(both.thrustVac).toBeCloseTo(rocket.thrustVac, 6);
+    expect(both.dvVac).toBeCloseTo(rocket.dvVac, 6);
+  });
 });
 
 describe("the Δv and fuel of each stage of an asparagus-staged craft", () => {
