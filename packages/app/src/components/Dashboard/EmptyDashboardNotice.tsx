@@ -59,11 +59,13 @@ export function EmptyDashboardNotice() {
             </Button>
           )}
           {screen !== "station" && (
-            <Switch
-              checked={analytics}
-              onChange={setAnalytics}
-              label="Send anonymous logs and errors"
-            />
+            <EmptyDashboardNotice__Analytics {...tourTarget("empty-analytics")}>
+              <Switch
+                checked={analytics}
+                onChange={setAnalytics}
+                label="Send anonymous logs and errors"
+              />
+            </EmptyDashboardNotice__Analytics>
           )}
         </Stack>
       </EmptyState>
@@ -86,4 +88,8 @@ function useNoLayoutsYet(layouts: ProfileDashboard | null): boolean {
 const EmptyDashboardNotice__Frame = styled.div`
   display: flex;
   height: 60vh;
+`;
+
+const EmptyDashboardNotice__Analytics = styled.div`
+  display: grid;
 `;

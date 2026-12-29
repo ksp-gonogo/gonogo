@@ -341,7 +341,7 @@ for (const view of VIEWS) {
   test(`the dashboard tour, ${view.name}`, async ({ browser }) => {
     const page = await openInFlight(browser, view);
 
-    await onStep(page, "Your dashboard", "1 of 7");
+    await onStep(page, "Your dashboard", "1 of 8");
     await expect(card(page)).toBeFocused();
     await expectStill(card(page));
     const notice = await target(page, "empty-notice").boundingBox();
@@ -349,10 +349,23 @@ for (const view of VIEWS) {
     expect(box?.y).toBeGreaterThan((notice?.y ?? 0) + (notice?.height ?? 0));
     await press(page, "Next");
 
-    await onStep(page, "Default layouts", "2 of 7", "empty-default-layouts");
+    await onStep(page, "Sharing logs (optional)", "2 of 8", "empty-analytics");
+    const sharing = page.getByRole("checkbox", {
+      name: "Send anonymous logs and errors",
+    });
+    await expect(sharing).not.toBeChecked();
+    /* A press on its words, which the operator can reach with the card up. */
+    await target(page, "empty-analytics").click();
+    await expect(sharing).toBeChecked();
+    await onStep(page, "Sharing logs (optional)", "2 of 8", "empty-analytics");
+    await target(page, "empty-analytics").click();
+    await expect(sharing).not.toBeChecked();
+    await press(page, "Next");
+
+    await onStep(page, "Default layouts", "3 of 8", "empty-default-layouts");
     await target(page, "empty-default-layouts").click();
 
-    await onStep(page, "Add a widget", "3 of 7", "menu");
+    await onStep(page, "Add a widget", "4 of 8", "menu");
     await target(page, "menu").click();
     await page.getByRole("button", { name: /^Add widget/ }).click();
     await page.getByPlaceholder(/Search widgets/).fill("vessel");
@@ -361,7 +374,7 @@ for (const view of VIEWS) {
     await onStep(
       page,
       "Move and resize",
-      "4 of 7",
+      "5 of 8",
       view.phone ? "widget-options" : "widget-bar",
     );
     const added = page
@@ -376,16 +389,16 @@ for (const view of VIEWS) {
       .toEqual(view.phone ? {} : { [addedId]: 8 });
     await press(page, "Next");
 
-    await onStep(page, "Widget settings", "5 of 7", "widget-gear");
+    await onStep(page, "Widget settings", "6 of 8", "widget-gear");
     await press(page, "Next");
-    await onStep(page, "GO/NO-GO", "6 of 7", "poll-settings");
+    await onStep(page, "GO/NO-GO", "7 of 8", "poll-settings");
     if (!view.phone) {
       const station = await joinedStation(browser, page);
-      await onStep(page, "GO/NO-GO", "6 of 7", "poll");
+      await onStep(page, "GO/NO-GO", "7 of 8", "poll");
       await station.context().close();
     }
     await press(page, "Next");
-    await onStep(page, "Add a station", "7 of 7", "menu");
+    await onStep(page, "Add a station", "8 of 8", "menu");
     await press(page, "Done");
     await expect(card(page)).toHaveCount(0);
 
@@ -422,6 +435,7 @@ for (const view of VIEWS) {
 
 const DASHBOARD_STEPS = [
   "Your dashboard",
+  "Sharing logs (optional)",
   "Default layouts",
   "Add a widget",
   "Move and resize",
@@ -527,7 +541,7 @@ test("the tour steps aside for an alarm on a screen too small for both, and come
   await expect(card(page)).toBeHidden();
   await page.keyboard.press("Escape");
   await acknowledge(page).click();
-  await expect(card(page)).toHaveAccessibleName("Default layouts");
+  await expect(card(page)).toHaveAccessibleName("Sharing logs (optional)");
   await expect(card(page)).toBeInViewport({ ratio: 1 });
   await page.context().close();
 });
@@ -536,15 +550,17 @@ test("the tours for someone who adds a widget first and has not opened Planning"
   browser,
 }) => {
   const page = await openInFlight(browser, VIEWS[0]);
-  await onStep(page, "Your dashboard", "1 of 7");
+  await onStep(page, "Your dashboard", "1 of 8");
   await press(page, "Next");
-  await onStep(page, "Default layouts", "2 of 7", "empty-default-layouts");
+  await onStep(page, "Sharing logs (optional)", "2 of 8", "empty-analytics");
   await press(page, "Next");
-  await onStep(page, "Add a widget", "3 of 7", "empty-add-widget");
+  await onStep(page, "Default layouts", "3 of 8", "empty-default-layouts");
+  await press(page, "Next");
+  await onStep(page, "Add a widget", "4 of 8", "empty-add-widget");
   await target(page, "empty-add-widget").click();
   await page.getByPlaceholder(/Search widgets/).fill("vessel");
   await page.locator("#component-overlay-option-vessel-schematic").click();
-  await onStep(page, "Move and resize", "4 of 7", "widget-bar");
+  await onStep(page, "Move and resize", "5 of 8", "widget-bar");
   await press(page, "Leave tour");
   await expect(card(page)).toHaveCount(0);
 

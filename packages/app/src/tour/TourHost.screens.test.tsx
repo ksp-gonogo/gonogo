@@ -68,6 +68,34 @@ describe("the dashboard tour on a real screen", () => {
   });
 
   it.each([
+    ["has the step about sharing logs where it hosts the game", true, 8],
+    ["leaves that step out where it does not", false, 7],
+  ])("%s", async (_, hosting, steps) => {
+    const { unmount } = await mount(
+      <MainScreen hosting={hosting} transport={new StubTransport()} />,
+    );
+    const user = userEvent.setup();
+    const titles: (string | null | undefined)[] = [];
+    for (let n = 1; n <= steps; n++) {
+      expect(card()).toHaveTextContent(`${n} of ${steps}`);
+      titles.push(card()?.querySelector("h2")?.textContent);
+      await user.click(
+        within(card() as HTMLElement).getByRole("button", {
+          name: n === steps ? "Done" : "Next",
+        }),
+      );
+      await settle(50);
+    }
+    expect(card()).toBeNull();
+    expect(titles.slice(0, 3)).toEqual(
+      hosting
+        ? ["Your dashboard", "Sharing logs (optional)", "Default layouts"]
+        : ["Your dashboard", "Default layouts", "Add a widget"],
+    );
+    unmount();
+  });
+
+  it.each([
     "gonogo:dashboard:main",
     "gonogo:dashboard:main:Flight",
     "gonogo:dashboard:main:SpaceCenter",

@@ -46,18 +46,24 @@ const shadeWithout = (kept: readonly Rect[], left: number, top: number) =>
  */
 export function Tour({
   id,
+  hosting,
   layouts,
   added,
   onEnd,
 }: {
   id: TourId;
+  /** Whether this screen hosts the game. */
+  hosting: boolean;
   /** Whether this screen has any saved layout. */
   layouts: boolean;
   /** The id of the widget last added by hand, if one has been. */
   added?: string;
   onEnd: () => void;
 }) {
-  const steps = TOURS[id];
+  /* Kept for the whole tour, so a step is never added or lost part way through it. */
+  const [steps] = useState(() =>
+    TOURS[id].filter((s) => hosting || !s.hostOnly),
+  );
   const [index, setIndex] = useState(0);
   const step = steps[index];
   const last = index === steps.length - 1;

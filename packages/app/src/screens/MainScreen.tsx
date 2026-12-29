@@ -720,6 +720,7 @@ function MainDashboard({
             {screen === "main" && !joined ? (
               <TourHost
                 screen={screen}
+                hosting={hosting}
                 widgets={dashboard.items.length > 0}
                 layouts={controller.hasLayouts()}
                 lastAddedId={dashboard.lastAddedId}

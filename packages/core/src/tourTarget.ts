@@ -5,6 +5,7 @@
  */
 export const TOUR_TARGETS = [
   "empty-notice",
+  "empty-analytics",
   "empty-default-layouts",
   "empty-add-widget",
   "menu",

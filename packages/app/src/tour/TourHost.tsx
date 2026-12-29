@@ -18,11 +18,14 @@ const LOOK_AGAIN_MS = 500;
  */
 export function TourHost({
   screen,
+  hosting,
   widgets,
   layouts,
   lastAddedId,
 }: {
   screen: Screen;
+  /** Whether this screen hosts the game, and so owns the settings its stations follow. */
+  hosting: boolean;
   /** Whether this screen shows any widget. */
   widgets: boolean;
   /** Whether this screen has any saved layout. */
@@ -82,6 +85,7 @@ export function TourHost({
     <Tour
       key={running}
       id={running}
+      hosting={hosting}
       layouts={layouts}
       added={added}
       onEnd={end}

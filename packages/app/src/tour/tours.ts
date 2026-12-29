@@ -20,6 +20,8 @@ export interface TourStep {
   nextOnNew?: readonly TourTarget[];
   /** Goes on once this screen has saved layouts, or once a widget is added, which also passes over a step that asks for one. */
   nextOnce?: "layouts" | "widget";
+  /** Left out, and not counted, on a screen that does not host the game: the step is about a setting the host owns. */
+  hostOnly?: true;
 }
 
 /** The sheet lowered on a phone, or the pane minimised on a wide screen, hides what most Planning steps point at. */
@@ -36,6 +38,18 @@ export const TOURS: Readonly<Record<TourId, readonly TourStep[]>> = {
       otherwise:
         "This screen shows the flight through widgets. You choose which widgets are on it and where they go. Your layout saves by itself. To manage your layouts, open the menu and press Dashboard layouts.",
       under: "empty-notice",
+    },
+    {
+      title: "Sharing logs (optional)",
+      at: [
+        {
+          target: "empty-analytics",
+          body: "This is optional, and off unless you turn it on. It sends anonymous logs and errors to the developer, which helps them find the cause if you have a problem. You can change it at any time in Settings, under General.",
+        },
+      ],
+      otherwise:
+        "This is optional, and off unless you turn it on in Settings, under General. It sends anonymous logs and errors to the developer, which helps them find the cause if you have a problem. You can change it at any time.",
+      hostOnly: true,
     },
     {
       title: "Default layouts",

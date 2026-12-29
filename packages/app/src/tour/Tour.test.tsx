@@ -23,6 +23,7 @@ import {
   OverlayProvider,
 } from "../components/ComponentOverlay";
 import { Dashboard } from "../components/Dashboard";
+import { EmptyDashboardNotice } from "../components/Dashboard/EmptyDashboardNotice";
 import { MissionProfilesService } from "../missionProfiles/MissionProfilesService";
 import { ProfileDashboard } from "../missionProfiles/ProfileDashboard";
 import { ProfileDashboardProvider } from "../missionProfiles/ProfileDashboardContext";
@@ -37,6 +38,7 @@ const NOOP = () => {};
 const Host = (props: Partial<ComponentProps<typeof TourHost>>) => (
   <TourHost
     screen="main"
+    hosting
     widgets={false}
     layouts={false}
     lastAddedId={null}
@@ -152,6 +154,7 @@ describe("tour targets", () => {
       </ModalProvider>
     );
     const view = render(dashboard([]));
+    expect(marks("empty-analytics")).toBe(1);
     expect(marks("empty-default-layouts")).toBe(1);
     expect(marks("empty-add-widget")).toBe(1);
     expect(marks("menu")).toBe(1);
@@ -271,7 +274,7 @@ describe("a running tour", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
     await user.keyboard("{Enter}");
-    expect(title()).toBe("Default layouts");
+    expect(title()).toBe("Sharing logs (optional)");
     expect(region()).toHaveFocus();
     await user.tab();
     await user.tab();
@@ -300,6 +303,71 @@ describe("a running tour", () => {
     act(() => requestTour("planning"));
     await settle(50);
     expect(card()).toHaveTextContent(TOURS.planning[0].otherwise);
+  });
+});
+
+describe("the step about sharing logs", () => {
+  const next = async () => {
+    await userEvent.setup().click(screen.getByRole("button", { name: "Next" }));
+    await settle(50);
+  };
+
+  it("points at the switch, which works by keyboard and leaves the step up", async () => {
+    render(
+      <>
+        <EmptyDashboardNotice />
+        <Host />
+      </>,
+    );
+    await settle();
+    await next();
+    expect(title()).toBe("Sharing logs (optional)");
+    expect(card()).toHaveTextContent("2 of 8");
+    expect(card()).toHaveAccessibleDescription(
+      "This is optional, and off unless you turn it on. It sends anonymous logs and errors to the developer, which helps them find the cause if you have a problem. You can change it at any time in Settings, under General.",
+    );
+    const toggle = screen.getByRole("checkbox", {
+      name: "Send anonymous logs and errors",
+    });
+    expect(document.querySelector("[data-tour-now]")).toContainElement(toggle);
+    expect(toggle).not.toBeChecked();
+
+    const user = userEvent.setup();
+    await user.tab({ shift: true });
+    expect(toggle).toHaveFocus();
+    await user.keyboard(" ");
+    await settle(50);
+    expect(toggle).toBeChecked();
+    expect(title()).toBe("Sharing logs (optional)");
+    expect(card()).toBeVisible();
+    await user.click(toggle);
+    await settle(50);
+    expect(toggle).not.toBeChecked();
+    expect(title()).toBe("Sharing logs (optional)");
+
+    await next();
+    expect(title()).toBe("Default layouts");
+    expect(toggle).not.toBeChecked();
+  });
+
+  it("says where the setting is when the switch is not on the screen", async () => {
+    render(<Host widgets />);
+    act(() => requestTour("dashboard"));
+    await settle(50);
+    await next();
+    expect(document.querySelector("[data-tour-now]")).toBeNull();
+    expect(card()).toHaveAccessibleDescription(
+      "This is optional, and off unless you turn it on in Settings, under General. It sends anonymous logs and errors to the developer, which helps them find the cause if you have a problem. You can change it at any time.",
+    );
+  });
+
+  it("is left out, and not counted, on a screen that does not host the game", async () => {
+    render(<Host hosting={false} />);
+    await settle();
+    expect(card()).toHaveTextContent("1 of 7");
+    await next();
+    expect(title()).toBe("Default layouts");
+    expect(card()).toHaveTextContent("2 of 7");
   });
 });
 
@@ -345,6 +413,7 @@ describe("a step the operator does", () => {
   const atLayouts = async () => {
     render(<Screen />);
     await settle();
+    await press("Next");
     await press("Next");
     expect(title()).toBe("Default layouts");
   };
