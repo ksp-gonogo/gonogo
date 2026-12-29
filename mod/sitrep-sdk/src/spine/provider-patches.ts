@@ -6,6 +6,7 @@ import { mag } from "./kepler-reckoning";
 import { canPropagatePatch, type PropagablePatch } from "./orbit-patches";
 import type { PatchArcLookup, PatchChainPatch } from "./patch-chain";
 import type { CoastAnswer, CoastAsk, PathState } from "./path-source";
+import { apart, followsOn, placeOn, SAME_CURVE, sameShape } from "./same-curve";
 import { seedAtEpoch } from "./state-at-epoch";
 
 /** Patch chains asked of the provider per second: one ask for the whole chain each time it changes, at most once a second. */
@@ -104,14 +105,56 @@ export function patchChainAsks(
 /** The answered states of each patch, by its index in the chain. */
 export type AnsweredPatches = ReadonlyMap<number, readonly PathState[]>;
 
-/** The provider's answers to a chain's asks, by patch; a refused patch has none. */
+/**
+ * How far a patch's start and end may each move, as a share of its length, and
+ * still be drawn from the path answered for it. A closed orbit's end moves on
+ * with every reading, and an encounter's with the least change to the transfer.
+ */
+const SAME_WINDOW = 2e-3;
+
+/** Whether the path answered for `was` still draws the patch `now` asks about: one orbit, over one window, with the craft at the same place on it. A refused patch, with no path, is judged by its orbit and window. */
+export function patchStillAnswered(
+  was: CoastAsk,
+  states: readonly PathState[] | undefined,
+  now: CoastAsk,
+): boolean {
+  if (!sameShape(was, now, SAME_CURVE)) return false;
+  const starts = [was.fromUt ?? was.ut, now.fromUt ?? now.ut];
+  const slack = SAME_WINDOW * (was.toUt - starts[0]);
+  /* A start later than the one answered is inside the path held. */
+  if (starts[0] - starts[1] > slack || Math.abs(was.toUt - now.toUt) > slack)
+    return false;
+  const there = states === undefined ? null : placeOn(states, now.ut);
+  return (
+    there === null ||
+    apart(there, now.pos) <= SAME_CURVE * Math.hypot(...now.pos)
+  );
+}
+
+/** Whether `now` can be the chain `was` asked about a reading earlier, by the first patch both hold. */
+export function chainFollowsOn(
+  was: PatchChainAsks,
+  now: PatchChainAsks,
+): boolean {
+  const n = now.patchIndex.findIndex((patch) => was.patchIndex.includes(patch));
+  return (
+    n !== -1 &&
+    followsOn(was.asks[was.patchIndex.indexOf(now.patchIndex[n])], now.asks[n])
+  );
+}
+
+/** The provider's answers to a chain's asks, by patch; a refused patch has none, and one it is still working on keeps the states `held` has. */
 export function answeredPatches(
   asked: PatchChainAsks,
   answers: readonly (CoastAnswer | undefined)[] | undefined,
+  held?: AnsweredPatches,
 ): AnsweredPatches {
   const byPatch = new Map<number, readonly PathState[]>();
   asked.patchIndex.forEach((patch, n) => {
     const answer = answers?.[n];
+    const before = held?.get(patch);
+    if (answer?.kind === "refused" && answer.stillWorking && before)
+      byPatch.set(patch, before);
     if (answer === undefined || answer.kind === "refused") return;
     if (answer.states.length >= 2) byPatch.set(patch, answer.states);
   });

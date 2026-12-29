@@ -13,6 +13,7 @@ import { useTelemetryClientOptional } from "./context";
  * selection never moves off the default while the host's can be anywhere.
  */
 export function useObservedVantage(): string | undefined {
+  // gonogo:reads none
   const client = useTelemetryClientOptional();
   const subscribe = useCallback(
     (onChange: () => void) =>

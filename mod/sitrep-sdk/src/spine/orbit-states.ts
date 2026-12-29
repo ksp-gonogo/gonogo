@@ -14,10 +14,12 @@ import {
   type CoastAsk,
   getPathSource,
   type PathSource,
+  type PathState,
   usePathSource,
 } from "./path-source";
 import { orbitalPeriod } from "./propagation";
 import { arcKey } from "./provider-arc";
+import { apart, followsOn } from "./same-curve";
 import { seedAtEpoch } from "./state-at-epoch";
 import { useProcessor } from "./use-processor";
 
@@ -56,6 +58,9 @@ export interface OrbitStates {
 /** How much of a closed orbit's period each ask covers ahead of the view instant. */
 const SHARE_OF_PERIOD = 0.25;
 
+/** How much faster than at either of two readings a craft may have moved between them. */
+const MOST_SPEED_GAIN = 1.5;
+
 /** Points in each ask. Even in anomaly at this count an eccentric orbit is read within metres between them. */
 const POINTS = 128;
 
@@ -88,7 +93,25 @@ interface Entry {
   asking: boolean;
   /** The stretch the provider would not answer, which is not asked again until `retryAfterMs`, or ever when that is null. */
   refused: { from: number; to: number; retryAfterMs: number | null } | null;
+  /** The ask last sent for the curve. */
+  lastAsk: CoastAsk | null;
 }
+
+/**
+ * How far from where an orbit puts its craft, as a share of its distance from
+ * the body and of its speed, an answered path may have it and still be that
+ * craft's. A coasting craft's readings stay well inside this of the path
+ * answered for the first of them.
+ */
+const SAME_PATH = 2e-5;
+
+/**
+ * How far the same may be out while the next path is fetched: what thrust moves
+ * a craft off the path answered for it in the few seconds an answer takes. The
+ * place it is drawn at is never further out than this.
+ */
+const HELD_PLACE = 1e-3;
+const HELD_SPEED = 0.1;
 
 /* One table for the page, so every figure reading the same curve shares one ask. */
 const entries = new Map<string, Entry>();
@@ -120,6 +143,96 @@ function subscribe(listener: () => void): () => void {
 }
 
 const versionNow = () => version;
+
+/** The provider the table was answered by. */
+let answeredBy: PathSource | undefined;
+
+/** The seeds of the orbits asked about, so one read on every frame is solved once. */
+const seeds = new WeakMap<OrbitStatesInput, PathState | null>();
+
+function seedOf(orbit: OrbitStatesInput): PathState | null {
+  const known = seeds.get(orbit);
+  if (known !== undefined) return known;
+  const seed = seedAtEpoch(buildElements(orbit));
+  seeds.set(orbit, seed);
+  return seed;
+}
+
+/**
+ * The entry whose answered path has the craft nearest where `orbit` puts it at
+ * its own epoch, within `place` of its distance and `speed` of its speed, or
+ * null. Read by place because a circular orbit's angles are noise, so one craft
+ * coasting on one is keyed anew with every reading.
+ */
+function nearestTo(
+  orbit: OrbitStatesInput,
+  { place, speed }: { place: number; speed: number },
+): Entry | null {
+  const seed = seedOf(orbit);
+  if (seed === null) return null;
+  const mu = buildElements(orbit).mu;
+  let nearest: Entry | null = null;
+  let least = place * Math.hypot(...seed.pos);
+  for (const entry of entries.values()) {
+    const { answered, lastAsk } = entry;
+    if (answered === null || lastAsk === null) continue;
+    if (lastAsk.bodyIndex !== orbit.referenceBodyIndex || lastAsk.mu !== mu)
+      continue;
+    const there = readAt(answered, seed.ut);
+    if (there === null) continue;
+    const off = apart(there.position, seed.pos);
+    const faster = apart(there.velocity, seed.vel);
+    if (off > least || faster > speed * Math.hypot(...seed.vel)) continue;
+    nearest = entry;
+    least = off;
+  }
+  return nearest;
+}
+
+/** The entry asks and refusals for `orbit` are held under: its own curve's, or the answered one its craft is on. */
+function entryFor(orbit: OrbitStatesInput, key: string): Entry | undefined {
+  return (
+    entries.get(key) ??
+    nearestTo(orbit, { place: SAME_PATH, speed: SAME_PATH }) ??
+    undefined
+  );
+}
+
+/** The path `orbit`'s craft is read from: its own, or the one answered for its last reading while its own is fetched. */
+function pathFor(orbit: OrbitStatesInput, key: string): Answered | null {
+  const own = entries.get(key);
+  if (own?.answered) return own.answered;
+  if (own?.refused?.retryAfterMs === null) return null;
+  return (
+    nearestTo(orbit, { place: HELD_PLACE, speed: HELD_SPEED })?.answered ?? null
+  );
+}
+
+/** Whether an ask is out that can be for `orbit`'s craft at an earlier reading: an orbit thrust could have moved to this one, and a place the craft could have come from since. */
+function beingAsked(orbit: OrbitStatesInput): boolean {
+  const seed = seedOf(orbit);
+  if (seed === null || orbit.referenceBodyIndex == null) return false;
+  const mu = buildElements(orbit).mu;
+  const now = {
+    bodyIndex: orbit.referenceBodyIndex,
+    mu,
+    ...seed,
+    toUt: seed.ut,
+    maxPoints: 2,
+  };
+  for (const { asking, lastAsk } of entries.values()) {
+    if (!asking || lastAsk === null || !followsOn(lastAsk, now)) continue;
+    const fastest = Math.max(
+      Math.hypot(...lastAsk.vel),
+      Math.hypot(...seed.vel),
+    );
+    const reach =
+      MOST_SPEED_GAIN * fastest * Math.abs(seed.ut - lastAsk.ut) +
+      HELD_PLACE * Math.hypot(...seed.pos);
+    if (apart(lastAsk.pos, seed.pos) <= reach) return true;
+  }
+  return false;
+}
 
 function keyOf(orbit: OrbitStatesInput): string | null {
   if (orbit.referenceBodyIndex == null) return null;
@@ -243,20 +356,28 @@ function ensure(
   ut: number,
   facts: CelestialFacts | undefined,
 ): void {
+  if (source !== answeredBy) {
+    /* What another provider answered, and what it is still asked, is not this one's. */
+    entries.clear();
+    asked.clear();
+    answeredBy = source;
+  }
   const due = wanted.filter(({ orbit, key }) => {
-    const entry = entries.get(key);
+    const entry = entryFor(orbit, key);
+    if (entry === undefined) return !beingAsked(orbit);
     return (
-      entry === undefined ||
-      (!entry.asking &&
-        !covers(entry.answered, ut) &&
-        !beforeEpoch(entry.answered, ut) &&
-        !hasLeft(entry.answered, ut, sphereOf(orbit, facts)) &&
-        !heldBack(entry, ut))
+      !entry.asking &&
+      !covers(entry.answered, ut) &&
+      !beforeEpoch(entry.answered, ut) &&
+      !hasLeft(entry.answered, ut, sphereOf(orbit, facts)) &&
+      !heldBack(entry, ut)
     );
   });
   if (due.length === 0) return;
   const since = performance.now() - lastAskAt;
-  if (due.some(({ key }) => !asked.has(key)) && since < LEAST_MS_BETWEEN_ASKS) {
+  const isNew = ({ orbit, key }: (typeof due)[number]) =>
+    !asked.has(key) && entryFor(orbit, key) === undefined;
+  if (due.some(isNew) && since < LEAST_MS_BETWEEN_ASKS) {
     retryTimer ??= setTimeout(() => {
       retryTimer = null;
       notify();
@@ -273,14 +394,16 @@ function ensure(
   for (const { orbit, key } of due) {
     if (orbit.referenceBodyIndex == null) continue;
     const elements = buildElements(orbit);
-    const seed = seedAtEpoch(elements);
+    const seed = seedOf(orbit);
     if (seed === null) continue;
     const from = Math.max(seed.ut, ut);
     const until = askUntil(orbit, elements, from, sphereOf(orbit, facts));
     if (until === null) continue;
-    let entry = entries.get(key);
+    let entry = entryFor(orbit, key);
+    /* Two orbits in one batch can be read from one path, which is asked for once. */
+    if (entry?.asking) continue;
     if (entry === undefined) {
-      entry = { answered: null, asking: false, refused: null };
+      entry = { answered: null, asking: false, refused: null, lastAsk: null };
       entries.set(key, entry);
       if (entries.size > MOST_ORBITS) {
         const oldest = entries.keys().next().value;
@@ -290,7 +413,7 @@ function ensure(
     entry.asking = true;
     asked.add(key);
     askedFor.push({ entry, from, until, fromEpoch: from === seed.ut });
-    asks.push({
+    entry.lastAsk = {
       bodyIndex: orbit.referenceBodyIndex,
       mu: elements.mu,
       ut: seed.ut,
@@ -301,7 +424,8 @@ function ensure(
       maxPoints: POINTS,
       analytic: true,
       spacing: PathSpacing.EvenAnomaly,
-    });
+    };
+    asks.push(entry.lastAsk);
   }
   if (asks.length === 0) return;
   lastAskAt = performance.now();
@@ -395,8 +519,7 @@ export function useOrbitStates(
     () => ({
       stateAt: (orbit, at) => {
         const key = keyOf(orbit);
-        const answered =
-          key === null ? null : (entries.get(key)?.answered ?? null);
+        const answered = key === null ? null : pathFor(orbit, key);
         return answered === null
           ? null
           : stateIn(answered, at, sphereOf(orbit, catalogue));
@@ -419,7 +542,7 @@ export function orbitStateNow(
 ): { position: Vec3Tuple; velocity: Vec3Tuple } | null {
   const key = keyOf(orbit);
   if (key === null) return null;
-  const answered = entries.get(key)?.answered ?? null;
+  const answered = pathFor(orbit, key);
   const state =
     answered === null ? null : stateIn(answered, ut, sphereOf(orbit, facts));
   if (state !== null) return state;

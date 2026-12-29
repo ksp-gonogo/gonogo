@@ -33,6 +33,7 @@
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
     "!src/**/*.test-d.ts",
+    "!src/**/__fixtures__/*.json",
     "tsconfig.base.json"
   ],
   "publishConfig": {

@@ -1,9 +1,11 @@
 import { PerfBudget, useTelemetry } from "@ksp-gonogo/core";
+import { useTimelineEpoch } from "@ksp-gonogo/data";
 import {
   type ImpactPointInput,
   impactPathAsk,
   impactPointOnPath,
   type OrbitTrajectory,
+  useObservedVantage,
   useOrbitTrajectory,
   usePathSource,
   useStream,
@@ -19,7 +21,7 @@ import type {
 } from "@ksp-gonogo/sitrep-sdk";
 import { readingSource, unlessLocked } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetryOverlaySelector } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isGroundedSituation } from "../LandingStatus/grounded";
 import { type EncounterKind, encounterKindOf } from "../shared/encounterKind";
 import { magnitudeOf } from "../shared/magnitude";
@@ -294,10 +296,39 @@ export function useMapTelemetry(
     [impactReady, bodies, impactBucket],
   );
   const paths = usePathSource();
-  const [impactAnswer, setImpactAnswer] = useState<{
+  const vantage = useObservedVantage();
+  const timeline = useTimelineEpoch();
+  /* What a point is worked out for: one craft, over one body, on one timeline and from one centre. */
+  const impactSubject = JSON.stringify([
+    identity?.vesselId,
+    bodyName,
+    vantage,
+    timeline,
+  ]);
+  const [impactSolved, setImpactSolved] = useState<{
+    subject: string;
+    source: typeof paths;
     input: ImpactPointInput;
     answer: CoastAnswer | undefined;
   } | null>(null);
+  const impactAnswer =
+    impactSolved?.subject === impactSubject && impactSolved.source === paths
+      ? impactSolved
+      : null;
+  /** The last ask sent, and whether it is still out. */
+  const impactAsked = useRef<{
+    samples: typeof impactSamples;
+    subject: string;
+    source: typeof paths;
+    out: boolean;
+  } | null>(null);
+  useEffect(
+    () => () => {
+      impactAsked.current = null;
+    },
+    [],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a point that has landed is what lets the next be asked for
   useEffect(() => {
     /*
      * The walk is calibrated on the flight sample's place, so it needs the
@@ -309,23 +340,41 @@ export function useMapTelemetry(
     const impactInput = impactSamples?.input ?? null;
     const ask = impactInput === null ? null : impactPathAsk(impactInput);
     if (impactInput === null || ask === null || paths === undefined) {
-      setImpactAnswer(null);
+      impactAsked.current = null;
+      setImpactSolved(null);
       return;
     }
-    IMPACT_PREDICTION_BUDGET.record();
-    let live = true;
-    paths.paths([ask]).then(
-      (answers) => {
-        if (live) setImpactAnswer({ input: impactInput, answer: answers?.[0] });
-      },
-      () => {
-        if (live) setImpactAnswer(null);
-      },
-    );
-    return () => {
-      live = false;
+    const last = impactAsked.current;
+    /* An ask runs to its end however many samples come meanwhile, and the newest is asked for when it lands. */
+    if (
+      last?.subject === impactSubject &&
+      last.source === paths &&
+      (last.out || last.samples === impactSamples)
+    )
+      return;
+    const mine = {
+      samples: impactSamples,
+      subject: impactSubject,
+      source: paths,
+      out: true,
     };
-  }, [impactSamples, paths]);
+    impactAsked.current = mine;
+    IMPACT_PREDICTION_BUDGET.record();
+    const land = (answer: CoastAnswer | undefined) => {
+      if (impactAsked.current !== mine) return;
+      mine.out = false;
+      setImpactSolved({
+        subject: impactSubject,
+        source: paths,
+        input: impactInput,
+        answer,
+      });
+    };
+    paths.paths([ask]).then(
+      (answers) => land(answers?.[0]),
+      () => land(undefined),
+    );
+  }, [impactSamples, paths, impactSubject, impactSolved]);
   /* A point on the surface, so it stands where it was solved until the next solve. */
   const impact = useMemo(
     () =>

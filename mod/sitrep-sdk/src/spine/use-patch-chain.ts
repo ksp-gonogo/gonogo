@@ -1,26 +1,69 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBodyEphemerisRevision } from "./body-ephemeris";
 import type { CelestialFacts } from "./celestial-facts";
+import { useTelemetryStoreOptional } from "./context";
 import {
   bodyOffsetAt,
   type PatchChain,
   type PatchChainPatch,
   patchChainWith,
 } from "./patch-chain";
-import { usePathSource } from "./path-source";
+import {
+  type CoastAnswer,
+  type PathSource,
+  usePathSource,
+} from "./path-source";
 import {
   type AnsweredPatches,
   answeredPatches,
+  chainFollowsOn,
   lookupAnswered,
   PATCH_CHAIN_ASKS,
+  type PatchChainAsks,
   patchChainAsks,
+  patchStillAnswered,
 } from "./provider-patches";
+import { useObservedVantage } from "./use-observed-vantage";
 
 const DEFAULT_SAMPLES = 64;
 const MAX_SAMPLES = 128;
 
 /** The least real time between two asks for one chain, however often it changes under thrust. */
 const LEAST_MS_BETWEEN_ASKS = 1000;
+
+/** One craft's chain through one run of bodies, on one timeline, from one command centre and one provider. Told from another by identity. */
+interface Subject {
+  /** The chain's latest asks, which the next have to follow on from. */
+  last: PatchChainAsks;
+  /** The bodies the chain runs past, in order. */
+  bodies: string;
+  epoch: number | undefined;
+  vantage: string | undefined;
+  source: PathSource | undefined;
+}
+
+interface Answered {
+  subject: Subject;
+  asked: PatchChainAsks;
+  /** Whether the provider answered at all, a refusal included. */
+  complete: boolean;
+  /** Whether it was still working on any patch. */
+  stillWorking: boolean;
+  patches: AnsweredPatches;
+}
+
+/** Whether what was answered still stands for the chain wanted. A chain given no answer at all stands only for the very same one. */
+function chainAnswered(held: Answered, wanted: PatchChainAsks): boolean {
+  if (held.stillWorking) return false;
+  if (!held.complete) return held.asked.key === wanted.key;
+  return wanted.patchIndex.every((patch, n) => {
+    const was = held.asked.asks[held.asked.patchIndex.indexOf(patch)];
+    return (
+      was !== undefined &&
+      patchStillAnswered(was, held.patches.get(patch), wanted.asks[n])
+    );
+  });
+}
 
 /**
  * What {@link usePatchChain} is asked: a chain you have already read, the body
@@ -92,50 +135,93 @@ export function usePatchChain({
         : patchChainAsks(patches, facts, ut, steps),
     [patches, facts, ut, steps],
   );
-  const [answered, setAnswered] = useState<{
-    key: string;
-    patches: AnsweredPatches;
-  } | null>(null);
-  const lastAsk = useRef<{ key: string; at: number } | null>(null);
+  // gonogo:reads none
+  const epoch = useTelemetryStoreOptional()?.clock.getEpoch();
+  const vantage = useObservedVantage();
+  const bodies = patches?.map((p) => p.referenceBody).join("|") ?? "";
+  const known = useRef<Subject | null>(null);
+  if (asked !== null && asked.asks.length > 0) {
+    const was = known.current;
+    if (
+      was !== null &&
+      was.bodies === bodies &&
+      was.epoch === epoch &&
+      was.vantage === vantage &&
+      was.source === source &&
+      chainFollowsOn(was.last, asked)
+    ) {
+      was.last = asked;
+    } else {
+      known.current = { last: asked, bodies, epoch, vantage, source };
+    }
+  }
+  const subject = known.current;
+  const [stored, setStored] = useState<Answered | null>(null);
+  const answered = stored?.subject === subject ? stored : null;
+  /** The one ask out, which runs to its end however the chain is restated meanwhile. */
+  const out = useRef<{ subject: Subject } | null>(null);
+  /** The page's own time before which nothing more is asked. */
+  const notBefore = useRef(0);
   const [retry, setRetry] = useState(0);
-  const askKey = asked === null || asked.asks.length === 0 ? null : asked.key;
+  const needsAsking = useMemo(
+    () =>
+      asked !== null &&
+      asked.asks.length > 0 &&
+      (answered === null || !chainAnswered(answered, asked)),
+    [asked, answered],
+  );
   const askRef = useRef(asked);
   askRef.current = asked;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` asks again once the least gap has passed, and `askRef` carries the asks themselves
+  useEffect(
+    () => () => {
+      out.current = null;
+      notBefore.current = 0;
+    },
+    [],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `retry` and `stored` ask again once the least gap has passed or an answer has landed, and `askRef` carries the asks themselves
   useEffect(() => {
     const chain = askRef.current;
-    if (askKey === null || chain === null || source === undefined) return;
-    if (answered?.key === askKey) return;
+    if (!needsAsking || chain === null || subject === null) return;
+    if (source === undefined || out.current?.subject === subject) return;
     const now = performance.now();
-    const last = lastAsk.current;
-    if (last !== null && now - last.at < LEAST_MS_BETWEEN_ASKS) {
+    if (now < notBefore.current) {
       const timer = setTimeout(
         () => setRetry((n) => n + 1),
-        LEAST_MS_BETWEEN_ASKS - (now - last.at),
+        notBefore.current - now,
       );
       return () => clearTimeout(timer);
     }
-    lastAsk.current = { key: askKey, at: now };
-    PATCH_CHAIN_ASKS.record(1, performance.now());
-    let live = true;
-    source.paths(chain.asks).then(
-      (answers) => {
-        if (live) {
-          setAnswered({
-            key: chain.key,
-            patches: answeredPatches(chain, answers),
-          });
-        }
-      },
-      () => {
-        if (live) setAnswered({ key: chain.key, patches: new Map() });
-      },
-    );
-    return () => {
-      live = false;
+    const mine = { subject };
+    out.current = mine;
+    notBefore.current = now + LEAST_MS_BETWEEN_ASKS;
+    PATCH_CHAIN_ASKS.record(1, now);
+    const land = (
+      answers: readonly (CoastAnswer | undefined)[] | undefined,
+    ) => {
+      if (out.current !== mine) return;
+      out.current = null;
+      const stillWorking = answers?.some(
+        (a) => a?.kind === "refused" && a.stillWorking,
+      );
+      if (stillWorking)
+        notBefore.current = performance.now() + LEAST_MS_BETWEEN_ASKS;
+      setStored((was) => ({
+        subject,
+        asked: chain,
+        complete: answers !== undefined,
+        stillWorking: stillWorking === true,
+        patches: answeredPatches(
+          chain,
+          answers,
+          was?.subject === subject ? was.patches : undefined,
+        ),
+      }));
     };
-  }, [askKey, source, retry]);
+    source.paths(chain.asks).then(land, () => land(undefined));
+  }, [needsAsking, subject, source, stored, retry]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new answer about the bodies is the change `ephemerisRevision` stands for
   return useMemo(() => {
@@ -148,10 +234,7 @@ export function usePatchChain({
     ) {
       return null;
     }
-    const held =
-      answered !== null && answered.key === askKey
-        ? answered.patches
-        : new Map();
+    const held = answered?.patches ?? new Map();
     return patchChainWith(
       {
         patches,
@@ -172,6 +255,5 @@ export function usePatchChain({
     samplesPerPatch,
     ephemerisRevision,
     answered,
-    askKey,
   ]);
 }

@@ -1,4 +1,5 @@
 import { PerfBudget, useTelemetry } from "@ksp-gonogo/core";
+import type { PathSource } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import {
   type ImpactPointInput,
@@ -78,8 +79,12 @@ function Probe() {
   return null;
 }
 
-async function mount() {
-  const fixture = setupStreamFixture({ pinnedUt: taken, suspendFrames: true });
+async function mount(paths?: PathSource) {
+  const fixture = setupStreamFixture({
+    pinnedUt: taken,
+    suspendFrames: true,
+    ...(paths ? { paths } : {}),
+  });
   for (const emit of scene) fixture.client.subscribe(emit.channel, () => {});
   render(
     <fixture.Provider>
@@ -241,5 +246,46 @@ describe("GroundTrack's impact prediction", () => {
       ),
     ).toBeLessThan(1);
     await act(async () => {});
+  });
+
+  it("is marked and kept marked from answers that take longer than the samples are apart", async () => {
+    let asked = 0;
+    const waiting: (() => void)[] = [];
+    const late: PathSource = {
+      ...keplerSource,
+      paths: (asks) =>
+        new Promise((resolve) => {
+          asked += 1;
+          waiting.push(() => resolve(keplerSource.paths(asks)));
+        }),
+    };
+    const fixture = await mount(late);
+    expect(captured.marker?.lat).toBeUndefined();
+    /* A sample a second, each ask answered three seconds after it is sent. */
+    for (let second = 1; second <= 12; second++) {
+      await act(async () => {
+        fixture.wall.advanceBy(1);
+        for (const emit of scene) {
+          if (
+            emit.channel !== "vessel.flight" &&
+            emit.channel !== "vessel.orbit"
+          )
+            continue;
+          fixture.emit(emit.channel, emit.value, {
+            validAt: taken + second,
+            deliveredAt: taken + second,
+          });
+        }
+        fixture.scrubTo(taken + second);
+      });
+      if (second % 3 === 0) {
+        await act(async () => {
+          for (const answer of waiting.splice(0)) answer();
+        });
+      }
+      if (second >= 3) expect(captured.marker?.lat).toBeDefined();
+    }
+    /* One ask at a time, the next as the last lands. */
+    expect(asked).toBe(5);
   });
 });
