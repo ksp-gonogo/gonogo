@@ -1,5 +1,5 @@
 import { useCraftPlanId, useCraftPlanUnsent } from "@ksp-gonogo/components";
-import { useGameContext, useTelemetry } from "@ksp-gonogo/core";
+import { tourTarget, useGameContext, useTelemetry } from "@ksp-gonogo/core";
 import { stillTrue, useModes } from "@ksp-gonogo/sitrep-sdk";
 import { exitScreenMode, useScreenMode } from "@ksp-gonogo/sitrep-sdk/spine";
 import { MarkedIconButton, PlanIcon } from "@ksp-gonogo/ui-kit";
@@ -90,6 +90,7 @@ export function PlanFlightButton() {
   return (
     <MarkedIconButton
       aria-label="Plan"
+      {...tourTarget("plan-flight")}
       pressed={planning}
       {...(shortcut
         ? {

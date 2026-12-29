@@ -1,6 +1,7 @@
 import {
   actionGroupOf,
   CORE_STEPS,
+  tourTarget,
   unknownBodyOf,
   usePlanningApexAltitude,
   usePlanningCentre,
@@ -275,6 +276,7 @@ export function StepCard({
       data-current={current || undefined}
       data-flagged={scored.flagged || undefined}
       data-failed={failed || undefined}
+      {...(planning ? tourTarget("plan-step") : {})}
     >
       <Stack gap="related-dense">
         {/* The state and its figure drop under the name where the card has no room beside it, so neither is ever cut off. */}

@@ -71,11 +71,13 @@ function stamp() {
   return new Date().toISOString().replace(/[:.]/g, "-");
 }
 
-/** Seeds the app before its first script runs: the Deck as the Sitrep host, no boot modals, and the scenario's dashboards. */
+/** Seeds the app before its first script runs: the Deck as the Sitrep host, no boot modals or guided tours, and the scenario's dashboards. */
 function seedScript({ host, port, dashboards }) {
   const entries = [
     ["gonogo.datasource.sitrep", JSON.stringify({ host, port })],
     ["gonogo.uplinkHubWizard.firstRunSeen", "1"],
+    ["gonogo.tour.dashboard.seen.main", "1"],
+    ["gonogo.tour.planning.seen.main", "1"],
     ...Object.entries(dashboards ?? {}).map(([scene, config]) => [
       `gonogo:dashboard:main:${scene}`,
       JSON.stringify(config),

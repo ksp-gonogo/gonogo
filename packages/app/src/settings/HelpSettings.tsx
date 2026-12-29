@@ -1,6 +1,8 @@
 import { useModes } from "@ksp-gonogo/sitrep-sdk";
 import { CommandBlock } from "@ksp-gonogo/ui";
 import {
+  Button,
+  Cluster,
   Disclosure,
   Kbd,
   SectionTitle,
@@ -17,6 +19,7 @@ import {
   modKeyName,
 } from "../keyboardSystem";
 import { enteredByScreen } from "../modes/screenModes";
+import type { TourId } from "../tour/tours";
 import {
   HELP_TOPICS,
   type HelpBlock,
@@ -31,12 +34,25 @@ import {
  * means. Each topic opens on its own so a long page does not bury the one the
  * operator came for.
  */
-export function HelpSettings() {
+export function HelpSettings({
+  onStartTour,
+}: {
+  /** Closes the dialog this is in and starts a guided tour. Without it no tour is offered. */
+  onStartTour?: (tour: TourId) => void;
+} = {}) {
   return (
     <Stack as="section" gap="related-comfortable">
       <SectionTitle as="h3" $rule>
         Help
       </SectionTitle>
+      {onStartTour ? (
+        <Cluster justify="start" gap="related">
+          <Button onClick={() => onStartTour("dashboard")}>
+            Dashboard tour
+          </Button>
+          <Button onClick={() => onStartTour("planning")}>Planning tour</Button>
+        </Cluster>
+      ) : null}
       {HELP_TOPICS.map((topic) => (
         <Disclosure
           key={topic.id}

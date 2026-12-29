@@ -142,6 +142,7 @@ import { PilotVantage } from "../telemetry/PilotVantage";
 import { PlaytestTrace } from "../telemetry/PlaytestTraceLog";
 import { SitrepTelemetryProvider } from "../telemetry/SitrepTelemetryProvider";
 import { reportSitrepTransportStatus } from "../telemetry/sitrepRuntime";
+import { TourHost } from "../tour/TourHost";
 import { StationUplinkLoader } from "../uplinks/StationUplinkLoader";
 import { UplinkBanners } from "../uplinks/UplinkBanners";
 import { UplinkHealthLogger } from "../uplinks/UplinkHealthLogger";
@@ -599,6 +600,7 @@ function MainDashboard({
           : null,
     [hosting, joinedHost],
   );
+  const joined = useJoinedGame();
   const profiles = useMissionProfilesService();
   const { dashboard, controller } = useProfileDashboard(
     profiles,
@@ -715,6 +717,14 @@ function MainDashboard({
               </BannerStack>
             </TileRegion>
             <PushedDashboardOverlay />
+            {screen === "main" && !joined ? (
+              <TourHost
+                screen={screen}
+                widgets={dashboard.items.length > 0}
+                layouts={controller.hasLayouts()}
+                lastAddedId={dashboard.lastAddedId}
+              />
+            ) : null}
           </Layout>
         </MainAlarmsLauncherScope>
       </ProfileOverlayProvider>

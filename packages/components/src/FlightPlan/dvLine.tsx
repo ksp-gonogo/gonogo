@@ -1,3 +1,4 @@
+import { tourTarget } from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Band,
@@ -55,7 +56,12 @@ function DvPair({ name, children }: { name: string; children: ReactNode }) {
 export function DvLine({ runs }: { runs: StepDv }) {
   const { dvUsed, dvLeftAtStart } = runs;
   return (
-    <Box surface="raised" pad="chip-roomy" radius="regular">
+    <Box
+      surface="raised"
+      pad="chip-roomy"
+      radius="regular"
+      {...tourTarget("step-dv")}
+    >
       <Cluster justify="end" gap="related">
         {dvUsed ? (
           <DvPair name="Expected Δv for this step">

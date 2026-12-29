@@ -1,3 +1,4 @@
+import { tourTarget } from "@ksp-gonogo/core";
 import { Tooltip } from "@ksp-gonogo/ui-kit";
 import styled from "styled-components";
 import { useFabCluster } from "./FabCluster";
@@ -22,6 +23,7 @@ export function FabClusterToggle() {
           type="button"
           ref={cluster.toggleRef}
           aria-label="Menu"
+          {...tourTarget("menu")}
           aria-expanded={cluster.expanded}
           aria-controls={cluster.regionId}
           onClick={cluster.toggle}

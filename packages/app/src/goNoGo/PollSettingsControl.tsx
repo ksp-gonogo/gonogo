@@ -1,4 +1,4 @@
-import { useGameContext } from "@ksp-gonogo/core";
+import { tourTarget, useGameContext } from "@ksp-gonogo/core";
 import { Field, FieldLabel, Input } from "@ksp-gonogo/ui";
 import {
   type AnchorPoint,
@@ -94,6 +94,7 @@ function PollSettingsChip({
       <Button
         ref={triggerRef}
         size="sm"
+        {...tourTarget("poll-settings")}
         aria-expanded={anchor !== null}
         aria-controls={anchor ? panelId : undefined}
         onClick={toggle}

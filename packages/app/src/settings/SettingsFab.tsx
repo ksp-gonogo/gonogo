@@ -14,6 +14,8 @@ import {
   useStationIdentityServiceOptional,
 } from "../stationIdentity";
 import { ModalTelemetryBridge } from "../telemetry/ModalTelemetryBridge";
+import { requestTour } from "../tour/tourStore";
+import type { TourId } from "../tour/tours";
 import {
   type JoinedGame,
   JoinedGameProvider,
@@ -61,6 +63,10 @@ export function SettingsFab({ bottom = 384 }: { bottom?: number } = {}) {
       close(modalId);
       requestFirstRunSetup();
     };
+    const startTour = (tour: TourId) => {
+      close(modalId);
+      requestTour(tour);
+    };
     modalId = open(
       <ModalTelemetryBridge>
         <SettingsProvider service={service}>
@@ -71,6 +77,9 @@ export function SettingsFab({ bottom = 384 }: { bottom?: number } = {}) {
                   <SettingsModal
                     initialTabId={initialTabId}
                     onRunSetupAgain={joined ? undefined : runSetupAgain}
+                    onStartTour={
+                      screen === "main" && !joined ? startTour : undefined
+                    }
                     joined={joined}
                   />
                 </IdentityOrPassthrough>

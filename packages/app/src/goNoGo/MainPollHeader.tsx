@@ -1,4 +1,4 @@
-import { useGameContext } from "@ksp-gonogo/core";
+import { tourTarget, useGameContext } from "@ksp-gonogo/core";
 import { LiveRegion, VisuallyHidden } from "@ksp-gonogo/ui-kit";
 import styled from "styled-components";
 import { PHONE_BANNER } from "../components/MissionBanner";
@@ -61,7 +61,11 @@ export function MainPollHeader() {
     snapshot.notice?.kind === "held" &&
     snapshot.notice.cause === "no-go";
   return (
-    <Centre role="group" aria-label="GO/NO-GO">
+    <Centre
+      role="group"
+      aria-label="GO/NO-GO"
+      {...(snapshot.stations.length > 0 ? tourTarget("poll") : {})}
+    >
       {secondsLeft !== null ? (
         <>
           <CountdownLine

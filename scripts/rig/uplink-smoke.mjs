@@ -180,6 +180,8 @@ async function newScreen(browser, { host, port, consent, dashboard }) {
       try {
         localStorage.setItem("gonogo.datasource.sitrep", sitrep);
         localStorage.setItem("gonogo.uplinkHubWizard.firstRunSeen", "1");
+        localStorage.setItem("gonogo.tour.dashboard.seen.main", "1");
+        localStorage.setItem("gonogo.tour.planning.seen.main", "1");
         localStorage.setItem("gonogo.analytics.consent", "disabled");
         localStorage.setItem("gonogo.uplinkConsent", JSON.stringify(consent));
         if (dashboard) {

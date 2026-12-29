@@ -30,6 +30,7 @@ import {
   dataRateChoiceOf,
 } from "../telemetry/dataRate";
 import { ThemeRow } from "../theme/ThemeRow";
+import type { TourId } from "../tour/tours";
 import { AppVersion } from "./AppVersion";
 import { ControlFrameSettings } from "./ControlFrameSettings";
 import { GonogoSettings } from "./GonogoSettings";
@@ -57,6 +58,8 @@ export interface SettingsModalProps {
   initialTabId?: string;
   /** Closes this dialog and opens the first-run setup. Without it the Connection tab offers no way to rerun the setup. */
   onRunSetupAgain?: () => void;
+  /** Closes this dialog and starts a guided tour. Without it the Help tab offers none. */
+  onStartTour?: (tour: TourId) => void;
   /**
    * The game this screen joined by code. A joined station or pilot has only
    * its own settings: its name and display, its devices, the code it joined
@@ -75,6 +78,7 @@ export interface SettingsModalProps {
 export function SettingsModal({
   initialTabId,
   onRunSetupAgain,
+  onStartTour,
   joined,
 }: SettingsModalProps = {}) {
   const screen = useScreen();
@@ -143,7 +147,11 @@ export function SettingsModal({
         label: "Connection",
         content: <JoinedConnectionPanel game={joined} />,
       },
-      { id: "help", label: "Help", content: <HelpSettings /> },
+      {
+        id: "help",
+        label: "Help",
+        content: <HelpSettings onStartTour={onStartTour} />,
+      },
     );
   }
   if (!joined) {
@@ -216,7 +224,11 @@ export function SettingsModal({
       content: <BackupManager />,
     });
     if (showConnection) {
-      tabs.push({ id: "help", label: "Help", content: <HelpSettings /> });
+      tabs.push({
+        id: "help",
+        label: "Help",
+        content: <HelpSettings onStartTour={onStartTour} />,
+      });
     }
     tabs.push({
       id: "diagnostics",

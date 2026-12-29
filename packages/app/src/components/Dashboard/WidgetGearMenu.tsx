@@ -1,4 +1,9 @@
-import { type AnyDef, ErrorBoundary, useChromeWrap } from "@ksp-gonogo/core";
+import {
+  type AnyDef,
+  ErrorBoundary,
+  tourTarget,
+  useChromeWrap,
+} from "@ksp-gonogo/core";
 import { AppError, handleError } from "@ksp-gonogo/logger";
 import {
   type InputMappings,
@@ -89,6 +94,7 @@ export function GearButton({
         onMouseDown={handleMouseDown}
         onClick={handleClick}
         aria-label={`Configure ${def.name}`}
+        {...tourTarget("widget-gear")}
       >
         <SettingsIcon size="var(--icon-size-control)" />
       </IconButton>

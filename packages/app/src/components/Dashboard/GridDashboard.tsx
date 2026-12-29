@@ -151,7 +151,7 @@ const GridCell = styled.div`
     z-index: 6;
   }
 
-  /* The grab bar and the resize marks show only while the tile is hovered or has focus inside it. */
+  /* The grab bar and the resize marks show only while the tile is hovered, has focus inside it, or a tour is pointing at them. */
   .drag-handle,
   && .react-resizable-handle::after {
     opacity: 0;
@@ -166,7 +166,8 @@ const GridCell = styled.div`
   }
 
   &:hover,
-  &:focus-within {
+  &:focus-within,
+  &:has([data-tour-now]) {
     .drag-handle,
     && .react-resizable-handle::after {
       opacity: 1;

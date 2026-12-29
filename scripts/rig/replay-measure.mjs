@@ -45,6 +45,8 @@ if (!flags.url || !flags.seconds || !flags.out) {
 mkdirSync(flags.out, { recursive: true });
 const storage = {
   "gonogo.uplinkHubWizard.firstRunSeen": "1",
+  "gonogo.tour.dashboard.seen.main": "1",
+  "gonogo.tour.planning.seen.main": "1",
   ...(flags.storage ? JSON.parse(readFileSync(flags.storage, "utf8")) : {}),
 };
 

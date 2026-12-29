@@ -1,3 +1,4 @@
+import { tourTarget } from "@ksp-gonogo/core";
 import {
   ActionMenu,
   type ActionMenuItem,
@@ -136,6 +137,7 @@ export function TileMenu({
           type="button"
           aria-label={`${name} options`}
           aria-haspopup="menu"
+          {...tourTarget("widget-options")}
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
         >

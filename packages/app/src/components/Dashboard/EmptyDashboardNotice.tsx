@@ -1,4 +1,4 @@
-import { useGameContext, useScreen } from "@ksp-gonogo/core";
+import { tourTarget, useGameContext, useScreen } from "@ksp-gonogo/core";
 import { Button, EmptyState, Stack, Switch } from "@ksp-gonogo/ui-kit";
 import { useCallback, useSyncExternalStore } from "react";
 import styled from "styled-components";
@@ -32,16 +32,22 @@ export function EmptyDashboardNotice() {
   return (
     <EmptyDashboardNotice__Frame>
       <EmptyState layout="fill">
-        <Stack>
+        <Stack {...tourTarget("empty-notice")}>
           <span>No widgets on this dashboard</span>
           {openPicker && (
-            <Button variant="primary" type="button" onClick={openPicker}>
+            <Button
+              variant="primary"
+              type="button"
+              onClick={openPicker}
+              {...tourTarget("empty-add-widget")}
+            >
               Add a widget
             </Button>
           )}
           {layouts && offerDefaults && (
             <Button
               type="button"
+              {...tourTarget("empty-default-layouts")}
               onClick={() =>
                 layouts.addTemplates(
                   DEFAULT_TEMPLATES,

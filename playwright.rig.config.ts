@@ -46,6 +46,19 @@ export default defineConfig({
   outputDir: "./local_docs/traces/artifacts",
   use: {
     baseURL: `http://localhost:${APP_PORT}`,
+    // Both guided tours seen, so no card stands over what a session presses.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${APP_PORT}`,
+          localStorage: [
+            { name: "gonogo.tour.dashboard.seen.main", value: "1" },
+            { name: "gonogo.tour.planning.seen.main", value: "1" },
+          ],
+        },
+      ],
+    },
     // On, always. The point of a rig session is watching what happened.
     trace: "on",
     video: "on",

@@ -1,3 +1,4 @@
+import { tourTarget } from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
@@ -456,6 +457,7 @@ export function PlanHeader({
           </IconButton>
           <IconButton
             aria-label="New plan"
+            {...tourTarget("new-plan")}
             disabled={needsCraft !== undefined}
             disabledReason={needsCraft}
             onClick={() =>

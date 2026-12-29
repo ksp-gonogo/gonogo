@@ -1,4 +1,8 @@
-import { type ComponentDefinition, getComponent } from "@ksp-gonogo/core";
+import {
+  type ComponentDefinition,
+  getComponent,
+  tourTarget,
+} from "@ksp-gonogo/core";
 import type { InputMappings } from "@ksp-gonogo/serial";
 import { GripIcon, WidgetAtTileSize } from "@ksp-gonogo/ui";
 import {
@@ -176,7 +180,7 @@ function TileContent({
   return (
     <WidgetProviders def={def} config={declaredConfig}>
       <Tooltip text="Drag to reposition" announce={false} placement="above">
-        <CellHeader className="drag-handle">
+        <CellHeader className="drag-handle" {...tourTarget("widget-bar")}>
           <GripIcon size={12} />
           {/* widget-action-buttons: draggableCancel target so touch events don't trigger drag */}
           <ActionButtons className="widget-action-buttons">

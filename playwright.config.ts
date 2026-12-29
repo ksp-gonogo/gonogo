@@ -71,6 +71,22 @@ const PREVIEW_PORT = 15273;
 const LOCAL_UPLINK_PORT = 15373;
 const LOCAL_UPLINK_DIR = join(tmpdir(), "gonogo-e2e-local-uplink");
 
+/**
+ * What every browser a spec opens starts with: both guided tours seen on the
+ * main screen, so no card stands over what a spec presses. A spec about the
+ * tours clears it with `test.use({ storageState })`.
+ */
+const TOURS_SEEN = {
+  cookies: [],
+  origins: [APP_PORT, PREVIEW_PORT, LOCAL_UPLINK_PORT].map((port) => ({
+    origin: `http://localhost:${port}`,
+    localStorage: [
+      { name: "gonogo.tour.dashboard.seen.main", value: "1" },
+      { name: "gonogo.tour.planning.seen.main", value: "1" },
+    ],
+  })),
+};
+
 export default defineConfig({
   testDir: "./tests/playwright",
   testMatch: /.*\.spec\.ts$/,
@@ -91,6 +107,7 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: `http://localhost:${APP_PORT}`,
+    storageState: TOURS_SEEN,
     trace: "retain-on-failure",
     video: "retain-on-failure",
     actionTimeout: 10_000,

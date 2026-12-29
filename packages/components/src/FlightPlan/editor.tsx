@@ -3,6 +3,7 @@ import {
   bodySpelling,
   CORE_STEPS,
   namesABody,
+  tourTarget,
   usePlanningDeviceNames,
   usePlanningEngineTitles,
   usePlanningSettles,
@@ -644,7 +645,7 @@ export function AddStep({
     });
   }
   return (
-    <div ref={holder}>
+    <div ref={holder} {...tourTarget("add-step")}>
       <Disclosure
         label="Add step"
         variant="inline"

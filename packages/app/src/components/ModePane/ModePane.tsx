@@ -3,6 +3,7 @@ import {
   PlanPinnedSlotContext,
   usePlanFigureCategories,
 } from "@ksp-gonogo/components";
+import { tourTarget } from "@ksp-gonogo/core";
 import { getModeLayer, onModeLayerChange } from "@ksp-gonogo/sitrep-client";
 import type {
   ModeBand,
@@ -328,7 +329,7 @@ export function ModePane({
     sections.map((s) => <PaneSection key={s.id} augment={s} report={report} />)
   );
   const header = (
-    <ModePane__Title>
+    <ModePane__Title {...tourTarget("pane")}>
       <ModePane__Name>{title}</ModePane__Name>
       {/* The state shows once: in its section's heading, or here on a minimised sheet, where the section is out of sight. */}
       {sheet && detent === "peek" ? (
@@ -377,6 +378,7 @@ export function ModePane({
       style={rule}
     >
       <ModePane__Side
+        {...(minimised ? {} : tourTarget("pane"))}
         data-under-header
         aria-label={`${title} pane`}
         aria-hidden={minimised || undefined}
@@ -396,6 +398,7 @@ export function ModePane({
         type="button"
         aria-label={minimised ? `Show ${title} pane` : `Minimise ${title} pane`}
         aria-expanded={!minimised}
+        {...(minimised ? tourTarget("pane-raise") : {})}
         onClick={() => collapse(!minimised)}
       >
         {minimised ? "›" : "‹"}
@@ -405,7 +408,11 @@ export function ModePane({
           <ModePane__JoinFill aria-hidden />
           <ModePane__RuleJoin aria-hidden />
           <ModePane__RuleFoot aria-hidden />
-          <ModePane__Foot role="region" aria-label="Timeline">
+          <ModePane__Foot
+            role="region"
+            aria-label="Timeline"
+            {...tourTarget("timeline")}
+          >
             {bar}
           </ModePane__Foot>
         </>
@@ -655,6 +662,7 @@ function Sheet({
         <ModePane__Handle
           type="button"
           aria-label={detent === "full" ? "Lower pane" : "Raise pane"}
+          {...(detent === "peek" ? tourTarget("pane-raise") : {})}
           onClick={() => onDetent(next)}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -667,6 +675,7 @@ function Sheet({
         </ModePane__Body>
         {foot ? (
           <ModePane__SheetFoot
+            {...tourTarget("timeline")}
             role="region"
             aria-label="Timeline"
             style={{ height: footPx }}

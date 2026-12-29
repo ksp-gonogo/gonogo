@@ -82,6 +82,7 @@ export * from "./settingsTabs";
 export * from "./stock-bodies";
 export * from "./stockActionGroups";
 export * from "./theme";
+export * from "./tourTarget";
 export * from "./types";
 export * from "./uplinkClients";
 export * from "./uplinkHandles";
