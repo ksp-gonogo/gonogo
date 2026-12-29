@@ -218,4 +218,40 @@ describe("the rendezvous circles while the provider takes its time", () => {
     await play(5, START);
     expect(share(START + 2.5)).toBe(1);
   });
+
+  /** A provider that answers the first paths at once, and every ask after them only as `later` does. */
+  function firstAtOnce(later: () => Promise<void>) {
+    let count = 0;
+    const source: PathSource = {
+      ...keplerSource,
+      paths: async (asks) => {
+        count += 1;
+        /* The first paths take two asks: the target carried to now, then both paths. */
+        if (count > 2) await later();
+        return keplerSource.paths(asks);
+      },
+    };
+    return { source, asked: () => count };
+  }
+
+  it("stay drawn on a coast while no ask after the first is ever answered", async () => {
+    const { source } = firstAtOnce(() => new Promise(() => {}));
+    const { play, share } = scene(source);
+    await play(35, START);
+    expect(share(START + 0.5)).toBe(1);
+  });
+
+  it("are drawn again after a short burn, from asks answered four seconds late", async () => {
+    const { source, asked } = firstAtOnce(
+      () => new Promise((resolve) => setTimeout(resolve, 4_000)),
+    );
+    /* Five readings of thrust, ten seconds in, and a coast on the orbit it leaves. */
+    const { play, share } = scene(source, (s, i) => ({
+      ...s.orbit,
+      sma: s.orbit.sma * (1 + 0.005 * Math.min(5, Math.max(0, i - 10))),
+    }));
+    await play(38, START);
+    expect(share(START + 30)).toBe(1);
+    expect(asked()).toBeGreaterThan(2);
+  });
 });
