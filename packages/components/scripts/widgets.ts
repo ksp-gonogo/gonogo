@@ -898,10 +898,7 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(3), :nth-child(3) button)',
-          },
+          { selector: '[aria-label="Warp target"] > button:nth-child(3)' },
         ],
         forFixtures: ["realtime-1x"],
       },
@@ -924,10 +921,7 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(2), :nth-child(2) button)',
-          },
+          { selector: '[aria-label="Warp target"] > button:nth-child(2)' },
         ],
         forFixtures: ["realtime-1x"],
       },
