@@ -25,7 +25,6 @@ import {
   trueAnomalyOfStateDeg,
   useBodyEphemerisRevision,
   useLivePhaseAngles,
-  useOrbitSolveAt,
   useOrbitStates,
   useOrbitTrajectory,
   usePatchChain,
@@ -69,6 +68,7 @@ import { craftOnOrbit } from "../shared/craftOnOrbit";
 import { orbitSpread } from "../shared/orbitSpread";
 import { TrajectoryFrameCaption } from "../shared/trajectoryFrame";
 import { useEncounterIn } from "../shared/useEncounterIn";
+import { useHeldOrbitSolve } from "../shared/useHeldOrbitSolve";
 import { useLastKnownTrajectory } from "../shared/useLastKnownTrajectory";
 import { AlmanacPanel } from "./AlmanacPanel";
 import {
@@ -369,7 +369,12 @@ function TrackingStationComponent({
   );
   /* The target's place on its orbit at the encounter, which only the provider can say. */
   const transition = unlessLocked(targetOrbit?.encounter ?? null)?.transitionUt;
-  const encounterAnswer = useOrbitSolveAt(
+  const targetId =
+    targetReading.state === "observed" || targetReading.state === "held"
+      ? (targetReading.value.vesselId ?? targetReading.value.name)
+      : undefined;
+  const encounterAnswer = useHeldOrbitSolve(
+    targetId ?? undefined,
     targetOrbit ?? undefined,
     transition?.isFinite() ? transition : undefined,
     undefined,
@@ -484,7 +489,8 @@ function TrackingStationComponent({
       : catalog?.entries?.find((e) => e.vesselId === vesselGuid);
   const heldLineReserved =
     flownEntry !== undefined && !restsOnBody(flownEntry.situation);
-  const reportAnswer = useOrbitSolveAt(
+  const reportAnswer = useHeldOrbitSolve(
+    targetId ?? undefined,
     targetOrbit ?? undefined,
     reportedAt,
     undefined,

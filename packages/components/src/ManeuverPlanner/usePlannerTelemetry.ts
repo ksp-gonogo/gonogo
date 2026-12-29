@@ -8,7 +8,6 @@ import {
   type OrbitTrajectory,
   type ReckonableReading,
   UNAGED_DELTA_V_BUDGET,
-  useOrbitSolveAt,
   useProcessor,
   useStream,
   useTelemetryStoreOptional,
@@ -21,6 +20,7 @@ import { currencyOf } from "../shared/currencyOf";
 import { magnitudeOf } from "../shared/magnitude";
 import { bodyFromStream } from "../shared/streamBody";
 import { useBodyName, useParentBodyIndex } from "../shared/useBodyName";
+import { useHeldOrbitSolve } from "../shared/useHeldOrbitSolve";
 import { useOrbitPlaneTrajectory } from "../shared/useOrbitPlaneTrajectory";
 import { useCelestialBodies } from "../TrackingStation/useCelestialBodies";
 import { apsisIsDefined, recordApsisInstant } from "./apsisSpread";
@@ -157,8 +157,9 @@ export function usePlannerTelemetry() {
   const targetSma = target?.orbit?.sma?.magnitude;
   const targetArgPe = target?.orbit?.argPe?.magnitude;
   // The target's altitude needs the target's own reference body, not the craft's.
-  /* The target's place on its orbit at the instant its own reading is for, which only the provider can say; nothing until it answers. */
-  const targetAnswer = useOrbitSolveAt(
+  /* The target's place on its orbit at the instant its own reading is for, which only the provider can say; the last answer stands while the next is asked. */
+  const targetAnswer = useHeldOrbitSolve(
+    target?.vesselId ?? target?.name,
     target?.orbit ?? undefined,
     targetReading.state === "observed"
       ? targetReading.atUt

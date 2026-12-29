@@ -63,6 +63,7 @@
       },
       {
         "channel": "vessel.target",
+        "meta": { "validAt": 250000 },
         "value": {
           "name": "Kerbin Station",
           "kind": 0,
