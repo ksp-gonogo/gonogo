@@ -235,6 +235,23 @@ export const DEFAULT_TEMPLATES: readonly LayoutTemplate[] = [
   SPACE_CENTRE_TEMPLATE,
 ];
 
+/**
+ * Whether a saved layout is a template's own: it has the template's name, or
+ * that name with a number after it, and still holds more than half of the
+ * widgets the template places. An operator's own layout of the same name is
+ * not, and a template's layout stays one through ordinary edits.
+ */
+export function isMadeFrom(
+  { name, items }: Readonly<{ name: string; items: readonly DashboardItem[] }>,
+  template: LayoutTemplate,
+): boolean {
+  if (name.replace(/ \d+$/, "") !== template.name) return false;
+  const placed = new Set(template.tiles.map((t) => t.componentId));
+  const held = new Set(items.map((it) => it.componentId));
+  const kept = [...placed].filter((id) => held.has(id));
+  return kept.length > placed.size / 2;
+}
+
 /** The dashboard a template places, with a fresh id for every tile. */
 export function snapshotOf(template: LayoutTemplate): DashboardSnapshot {
   const items: DashboardItem[] = [];

@@ -349,6 +349,53 @@ describe("ProfileDashboard new layouts", () => {
     expect(ids(shown())).toEqual([]);
   });
 
+  it("adds the default layouts beside the operator's own, which keep their scenes and names", () => {
+    const { svc, dashboard, shown } = setup(snap("a"));
+    const own = svc.save("Flight", [widget("a")], [tile("a")], ["Flight"]);
+    svc.setCurrent(own.id);
+    const before = svc.get(own.id);
+
+    dashboard.addMissingDefaults("Flight");
+
+    expect(svc.get(own.id)).toEqual(before);
+    expect(svc.getCurrentId()).toBe(own.id);
+    expect(ids(shown())).toEqual(["a"]);
+    expect(svc.findForScene("Flight")?.id).toBe(own.id);
+    const added = svc.list().filter((p) => p.id !== own.id);
+    expect(
+      Object.fromEntries(
+        added.map((p) => [p.name, [p.sceneBindings, p.autoSwitch]]),
+      ),
+    ).toEqual({
+      "Flight 2": [undefined, undefined],
+      Planning: [["Editor"], true],
+      "Space Center": [["SpaceCenter", "TrackingStation"], true],
+    });
+    expect(dashboard.missingDefaults()).toEqual([]);
+  });
+
+  it("adds only the default layouts that are not there", () => {
+    const { svc, dashboard } = setup(snap());
+    const [flight, planning] = dashboard.addTemplates(DEFAULT_TEMPLATES);
+    svc.update(flight.id, { items: flight.items.slice(1) });
+    svc.remove(planning.id);
+
+    expect(dashboard.missingDefaults().map((t) => t.name)).toEqual([
+      "Planning",
+    ]);
+    expect(dashboard.addMissingDefaults().map((p) => p.name)).toEqual([
+      "Planning",
+    ]);
+  });
+
+  it("shows the default layout for the scene on a screen with no layouts", () => {
+    const { svc, dashboard } = setup(snap());
+
+    dashboard.addMissingDefaults("Flight");
+
+    expect(svc.getCurrent()?.name).toBe("Flight");
+  });
+
   it("makes the editor's layout enter planning, and no other", () => {
     const { dashboard } = setup(snap());
 

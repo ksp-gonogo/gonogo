@@ -184,6 +184,29 @@ describe("MissionProfilesModal", () => {
       expect(svc.get(launch.id)?.sceneBindings).toEqual(["Flight"]);
     });
 
+    it("adds the default layouts beside the ones there, says so, and is then not offered", async () => {
+      const { svc, container } = renderTwo();
+      const own = svc.list().map((p) => p.name);
+      const current = svc.getCurrentId();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Add default layouts" }),
+      );
+
+      expect(svc.list().map((p) => p.name)).toEqual(
+        expect.arrayContaining([...own, "Flight", "Planning", "Space Center"]),
+      );
+      expect(svc.getCurrentId()).toBe(current);
+      expect(
+        screen.getByText("Added Flight, Planning, Space Center"),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Add default layouts" }),
+      ).toBeNull();
+      expect(document.activeElement?.textContent).toBe("All layouts");
+      await expectNoA11yViolations(container);
+    });
+
     it("names the layout in the delete confirmation", () => {
       renderTwo();
 

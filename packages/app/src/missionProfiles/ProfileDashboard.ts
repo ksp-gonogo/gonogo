@@ -5,7 +5,12 @@ import {
 } from "@ksp-gonogo/components";
 import type { Layout } from "react-grid-layout";
 import type { DashboardItem } from "../components/Dashboard";
-import { type LayoutTemplate, snapshotOf } from "./layoutTemplates";
+import {
+  DEFAULT_TEMPLATES,
+  isMadeFrom,
+  type LayoutTemplate,
+  snapshotOf,
+} from "./layoutTemplates";
 import type {
   BindableScene,
   MissionProfile,
@@ -79,6 +84,14 @@ function print(items: DashboardItem[], layout: Layout): string {
 
 function itemsPrint(items: DashboardItem[]): string {
   return JSON.stringify([...items].sort((a, b) => a.i.localeCompare(b.i)));
+}
+
+/** `name`, or the first of "name 2", "name 3" and so on that is not in `taken`. */
+function freeName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) return name;
+  let n = 2;
+  while (taken.has(`${name} ${n}`)) n += 1;
+  return `${name} ${n}`;
 }
 
 /**
@@ -316,6 +329,40 @@ export class ProfileDashboard {
       created[0];
     if (shown) this.enter(shown);
     return created;
+  }
+
+  /** The default layouts this screen has no copy of. */
+  missingDefaults(): readonly LayoutTemplate[] {
+    const saved = this.service.list();
+    return DEFAULT_TEMPLATES.filter(
+      (t) => !saved.some((p) => isMadeFrom(p, t)),
+    );
+  }
+
+  /**
+   * Adds the default layouts this screen has no copy of and leaves every other
+   * layout as it is. A scene that another layout is bound to stays with that
+   * layout, and a name in use gets a number after it. The dashboard keeps the
+   * layout it shows, except on a screen with none, which opens the one for
+   * `scene`.
+   */
+  addMissingDefaults(scene?: BindableScene): MissionProfile[] {
+    if (!this.hasLayouts()) return this.addTemplates(DEFAULT_TEMPLATES, scene);
+    const saved = this.service.list();
+    const names = new Set(saved.map((p) => p.name));
+    const bound = new Set(saved.flatMap((p) => p.sceneBindings ?? []));
+    return this.missingDefaults().map((t) => {
+      const { items, layout } = snapshotOf(t);
+      const scenes = t.scenes.filter((s) => !bound.has(s));
+      return this.service.save(
+        freeName(t.name, names),
+        items,
+        layout,
+        scenes,
+        scenes.length > 0,
+        t.entersMode,
+      );
+    });
   }
 
   /** Makes a profile just created the current one, as an undoable switch. */

@@ -1,3 +1,4 @@
+import { useGameContext } from "@ksp-gonogo/core";
 import { useModes, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   ActionMenu,
@@ -65,7 +66,10 @@ export function MissionProfilesModal({
   );
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
-  const [inputNotice, setInputNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const allLayouts = useRef<HTMLHeadingElement>(null);
+  const { scene } = useGameContext();
+  const missingDefaults = dashboard.missingDefaults();
 
   const handleCreate = () => {
     const trimmed = newName.trim();
@@ -75,6 +79,15 @@ export function MissionProfilesModal({
     setNewName("");
     setNewBindings([]);
     setNewAutoSwitch(false);
+  };
+
+  const handleAddDefaults = () => {
+    const added = dashboard.addMissingDefaults(
+      BINDABLE_SCENES.find((s) => s === scene),
+    );
+    setNotice(`Added ${added.map((p) => p.name).join(", ")}`);
+    // The button goes once it has been pressed, so focus moves to the list it added to.
+    allLayouts.current?.focus();
   };
 
   const toggleBindingFor = (profile: MissionProfile, scene: BindableScene) => {
@@ -269,13 +282,23 @@ export function MissionProfilesModal({
       </Stack>
 
       <Stack as="section" gap="related-comfortable">
-        <SectionTitle as="h3" $rule>
+        <SectionTitle as="h3" $rule ref={allLayouts} tabIndex={-1}>
           All layouts
         </SectionTitle>
+        {missingDefaults.length > 0 && (
+          <Inline gap="related" wrap>
+            <Button type="button" onClick={handleAddDefaults}>
+              Add default layouts
+            </Button>
+            <Text size="sm" level="muted">
+              {missingDefaults.map((t) => t.name).join(", ")}
+            </Text>
+          </Inline>
+        )}
         <LiveRegion>
-          {inputNotice ? (
+          {notice ? (
             <Text size="sm" tone="info">
-              {inputNotice}
+              {notice}
             </Text>
           ) : null}
         </LiveRegion>
@@ -332,7 +355,7 @@ export function MissionProfilesModal({
                     align="center"
                     justify="start"
                   >
-                    <ProfileInputSlot profile={p} onNotice={setInputNotice} />
+                    <ProfileInputSlot profile={p} onNotice={setNotice} />
                     <Text size="sm" level="muted">
                       Offered in
                     </Text>
