@@ -377,6 +377,12 @@ export class ScetAlarmBridge {
     return this.rosterIds.includes(id);
   }
 
+  /** Whether the mod does not hold this alarm yet and an arm for it is still owed or unanswered by the roster. */
+  awaitsHolding(id: string): boolean {
+    if (this.holdsAlarm(id) !== false || this.settled.has(id)) return false;
+    return this.owed.has(id) || this.commandedSinceRoster.has(id);
+  }
+
   /**
    * Whether the mod holds this alarm's `onFire` actions and runs them itself in
    * the frame it fires. The mod's own statement off the roster, like

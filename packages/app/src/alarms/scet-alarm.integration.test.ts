@@ -11,6 +11,7 @@ import {
 import { KspParameterState, WarpMode } from "@ksp-gonogo/sitrep-sdk";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PeerHostService } from "../peer/PeerHostService";
 import { AlarmHostService } from "./AlarmHostService";
 
 /**
@@ -1855,6 +1856,128 @@ describe("SCET alarms", () => {
     expect(session.gameIndex()).toBe(0);
     expect(session.warpDispatchedAt).toEqual([]);
     svc.dispose();
+  });
+
+  /* The mod's roster has been heard and lists no such alarm yet, which is how
+     every new alarm starts: the press arrives before the arm is answered. */
+  describe("a press that sets its own alarm and starts the warp at once", () => {
+    async function connected(): Promise<{
+      session: ModStandIn;
+      svc: AlarmHostService;
+      station: {
+        add(name: string, ut: number): void;
+        warpTo(): void;
+      };
+    }> {
+      const session = startSession(OWLT);
+      session.emitAt(UT_START);
+      let add: (peerId: string, input: unknown) => void = () => {};
+      let control: (peerId: string, msg: unknown) => void = () => {};
+      const off = () => () => {};
+      const host = {
+        onAlarmAdd: (cb: typeof add) => {
+          add = cb;
+          return () => {};
+        },
+        onAlarmControl: (cb: typeof control) => {
+          control = cb;
+          return () => {};
+        },
+        onAlarmUpdate: off,
+        onAlarmDelete: off,
+        onAlarmAcknowledge: off,
+        onAlarmAckUnscheduledWarp: off,
+        onAlarmWarpIntent: off,
+        onPeerConnect: off,
+        broadcast: () => {},
+        sendToPeer: () => {},
+      } as Partial<PeerHostService> as PeerHostService;
+      const svc = new AlarmHostService(host, {
+        nowMs: () => nowMs,
+        tickIntervalMs: DT * 1000,
+        storage: memoryStorage(),
+        getOwltSeconds: () => OWLT,
+      });
+      await run(session, UT_START + 2 * DT);
+      return {
+        session,
+        svc,
+        station: {
+          add: (name, ut) =>
+            add("station", {
+              name,
+              trigger: { kind: "time", ut, leadSeconds: 0 },
+            }),
+          warpTo: () =>
+            control("station", {
+              type: "alarm-control",
+              action: "warp-to-begin",
+            }),
+        },
+      };
+    }
+
+    const at = (name: string, ut: number) => ({
+      name,
+      trigger: { kind: "time" as const, ut, leadSeconds: 0 },
+    });
+
+    it("starts the warp on the host's first press", async () => {
+      const { session, svc } = await connected();
+
+      svc.addAlarm(at("Sunrise", UT_START + 30_000));
+      svc.beginWarpTo();
+      expect(svc.snapshot().warpTo).not.toBeNull();
+      await runFrom(session, UT_START + 2 * DT, UT_START + 8 * DT);
+
+      expect(svc.snapshot().alarms).toHaveLength(1);
+      expect(session.gameIndex()).toBeGreaterThan(0);
+      svc.dispose();
+    });
+
+    it("starts the warp on a station's first press", async () => {
+      const { session, svc, station } = await connected();
+
+      station.add("Sunrise", UT_START + 30_000);
+      station.warpTo();
+      await runFrom(session, UT_START + 2 * DT, UT_START + 8 * DT);
+
+      expect(svc.snapshot().alarms).toHaveLength(1);
+      expect(session.gameIndex()).toBeGreaterThan(0);
+      svc.dispose();
+    });
+
+    it("sends no warp command until the mod holds the new alarm, though a later one is held", async () => {
+      const { session, svc } = await connected();
+      svc.addAlarm(at("Sunset", UT_START + 90_000));
+      await runFrom(session, UT_START + 2 * DT, UT_START + 4 * DT);
+      session.loseArms(1000);
+
+      svc.addAlarm(at("Sunrise", UT_START + 30_000));
+      svc.beginWarpTo();
+      await runFrom(session, UT_START + 4 * DT, UT_START + 8 * DT);
+
+      expect(session.warpDispatchedAt).toEqual([]);
+      expect(svc.snapshot().warpTo).not.toBeNull();
+
+      /* Given up on and said to the operator, so there is nothing left to wait for. */
+      await runFrom(session, UT_START + 8 * DT, UT_START + 30 * DT);
+      expect(session.gameIndex()).toBeGreaterThan(0);
+      svc.dispose();
+    });
+
+    it("starts the warp for a new alarm later than one already pending", async () => {
+      const { session, svc } = await connected();
+      svc.addAlarm(at("Sunrise", UT_START + 30_000));
+      await runFrom(session, UT_START + 2 * DT, UT_START + 4 * DT);
+
+      svc.addAlarm(at("Sunset", UT_START + 90_000));
+      svc.beginWarpTo();
+      await runFrom(session, UT_START + 4 * DT, UT_START + 6 * DT);
+
+      expect(session.gameIndex()).toBeGreaterThan(0);
+      svc.dispose();
+    });
   });
 
   it("learns why the warp stopped even if it was away when it happened", async () => {

@@ -336,6 +336,14 @@ export class AlarmHostService {
       () => this.opts.getOwltSeconds(),
       () => this.firstSignal.awaited(),
       () => getGameUtNow()?.valueOf() ?? null,
+      () =>
+        this.alarmsWithFollowedInstants().filter(
+          (alarm) =>
+            !alarm.owner &&
+            !this.otherSave.has(alarm.id) &&
+            !this.scetArmRefusals.has(alarm.id) &&
+            this.scetBridge.awaitsHolding(alarm.id),
+        ),
     );
 
     const initialMargin = this.loadMargin();

@@ -109,7 +109,12 @@ export class WarpControl {
 
   /** Begin a warp-to session. Returns true if a session actually started. */
   begin(scope: WarpScope = "alarms"): boolean {
-    if (this.planner.findEligiblePendingAlarm(scope) === null) return false;
+    if (
+      this.planner.findEligiblePendingAlarm(scope) === null &&
+      this.planner.findAwaitingAlarm(scope) === null
+    ) {
+      return false;
+    }
     this.endSession();
     this.scope = scope;
     this.warpToActive = true;
@@ -191,6 +196,20 @@ export class WarpControl {
       : observedIndex;
 
     const target = this.planner.findClosestPendingTrackableAlarm(this.scope);
+    /* A session that has sent nothing yet waits for the mod to hold an alarm due before any it already holds, so the first command is never one that could run past it. */
+    const awaiting =
+      this.commandedIndex === null
+        ? this.planner.findAwaitingAlarm(this.scope)
+        : null;
+    if (
+      awaiting !== null &&
+      (target === null ||
+        awaiting.remainingGameSeconds < target.remainingGameSeconds)
+    ) {
+      this.warpToAlarmId = awaiting.alarm.id;
+      this.warpToTargetIndex = currentIndex;
+      return;
+    }
     if (target === null) {
       const eligible = this.planner.findEligiblePendingAlarm(this.scope);
       if (eligible === null) {

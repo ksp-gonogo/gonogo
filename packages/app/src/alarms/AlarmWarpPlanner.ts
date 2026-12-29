@@ -78,7 +78,19 @@ export class AlarmWarpPlanner {
     } | null = () => null,
     /** The game's universal time now, or null before the clock has one. */
     private readonly getGameUtNow: () => number | null = () => null,
+    /** Alarms the mod does not hold yet and is still being asked to. */
+    private readonly getAwaitingAlarms: () => readonly Alarm[] = () => [],
   ) {}
+
+  /** The closest alarm still waiting for the mod to hold it, which no warp is planned toward until it does. */
+  findAwaitingAlarm(scope: WarpScope = "alarms"): {
+    alarm: { id: string };
+    remainingGameSeconds: number;
+  } | null {
+    const ut = this.getObservedUT();
+    if (ut === null || scope === "first-signal") return null;
+    return this.closestOf(this.getAwaitingAlarms(), ut);
+  }
 
   /** The closest pending time alarm, and the view-clock seconds left before its warp stop. */
   findClosestPendingTrackableAlarm(scope: WarpScope = "alarms"): {
@@ -101,8 +113,15 @@ export class AlarmWarpPlanner {
         remainingGameSeconds: Math.max(toArrival, FIRST_SIGNAL_FLOOR_SECONDS),
       };
     }
+    return this.closestOf(this.getAlarms(), ut);
+  }
+
+  private closestOf(
+    alarms: readonly Alarm[],
+    ut: number,
+  ): { alarm: { id: string }; remainingGameSeconds: number } | null {
     let best: { alarm: Alarm; remaining: number } | null = null;
-    for (const a of this.getAlarms()) {
+    for (const a of alarms) {
       if (a.state !== "pending") continue;
       const instant = targetInstant(a);
       if (instant === null) continue;
