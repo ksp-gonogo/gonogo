@@ -2510,6 +2510,7 @@ channels:
     x-sitrep-delay-role: delayed
     x-sitrep-sample-kind: discrete
     x-sitrep-keyframe-interval-ut: 3600
+    x-sitrep-held-at-home: true
     messages:
       streamData:
         $ref: "#/components/messages/streamData.recovery.hasRecent"
@@ -2538,6 +2539,7 @@ channels:
     x-sitrep-delay-role: delayed
     x-sitrep-sample-kind: event
     x-sitrep-keyframe-interval-ut: 3600
+    x-sitrep-held-at-home: true
     messages:
       streamData:
         $ref: "#/components/messages/streamData.recovery.lastSummary"

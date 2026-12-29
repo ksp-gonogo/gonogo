@@ -68,33 +68,12 @@ namespace Gonogo.KSP
         private IChannelPublisher? _hasRecent;
         private bool _subscribed;
 
-        private static ChannelDeclaration Channel(string topic, Delivery delivery, SampleKind kind) => new ChannelDeclaration
-        {
-            Kind = kind,
-            Requires = Requirement.None,
-            Topic = topic,
-            // A recovery is a flight-ending event at the vessel, so it is
-            // Delayed (rides the light-time reveal clock): behaviourally
-            // moot at delay 0, and correct once a comms uplink is elected.
-            // Mirrors CrashUplink.Channel exactly.
-            Delay = DelayRole.Delayed,
-            Delivery = delivery,
-            // Keyframe-on-change with a coarse interval: a recovery is a
-            // discrete one-shot, so the change-gate + reliable lane deliver
-            // each new value and replay the last one to a late subscriber.
-            Emission = new EmissionPolicy(keyframeIntervalUt: 3600, quantum: EmissionQuantum.Absolute(0)),
-        };
-
         public UplinkManifest Manifest { get; } = new UplinkManifest
         {
             Id = "recovery",
             Bundled = true,
             Version = "1.0.0",
-            Channels = new List<ChannelDeclaration>
-            {
-                Channel(RecoveryTopics.LastSummaryTopic, Delivery.ReliableOrdered, SampleKind.Event),
-                Channel(RecoveryTopics.HasRecentTopic, Delivery.ReliableOrdered, SampleKind.Discrete),
-            },
+            Channels = RecoveryChannels.Declarations(),
         };
 
         /// <summary>Mandatory health self-report (see <see cref="ISitrepUplink.Health"/>): a plain

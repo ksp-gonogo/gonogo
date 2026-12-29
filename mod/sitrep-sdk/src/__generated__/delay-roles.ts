@@ -71,6 +71,8 @@ export const GENERATED_HELD_AT_HOME_TOPICS = [
   "editor.parts",
   "editor.physics",
   "missions.active",
+  "recovery.hasRecent",
+  "recovery.lastSummary",
   "science.archive",
   "spaceCenter.astronautComplex",
   "spaceCenter.crewRoster",
