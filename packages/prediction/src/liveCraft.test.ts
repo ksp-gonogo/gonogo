@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
+import { vi } from "vitest";
 import { LiveCraft } from "./liveCraft";
-import { recordedCraft } from "./test/fixtures";
+import { recordedCraft, twoStageCraft } from "./test/fixtures";
 import type { CraftPart, PredictionInput } from "./types";
 
 describe("the craft through a run", () => {
@@ -484,5 +485,56 @@ describe("the Δv and fuel of each stage of an asparagus-staged craft", () => {
       current: 720,
       max: 720,
     });
+  });
+});
+
+describe("the Δv still to burn, read again and again", () => {
+  /* Counted by the propellant burned to work it out. */
+  const burned = (read: () => void) => {
+    const consume = vi.spyOn(LiveCraft.prototype, "consume");
+    try {
+      read();
+      return consume.mock.calls.length;
+    } finally {
+      consume.mockRestore();
+    }
+  };
+  const craftOf = () => {
+    const live = new LiveCraft(twoStageCraft().craft);
+    live.fireStage();
+    return live;
+  };
+
+  it("burns the craft down once while only the air around it changes", () => {
+    const live = craftOf();
+    expect(burned(() => live.remainingDv(1))).toBeGreaterThan(0);
+    expect(
+      burned(() => {
+        for (const pressure of [0.8, 0.3, 0.01, 0]) live.remainingDv(pressure);
+      }),
+    ).toBe(0);
+  });
+
+  it("gives at each pressure what a craft never read before gives", () => {
+    const live = craftOf();
+    live.remainingDv(1);
+    for (const pressure of [1, 0.8, 0.3, 0])
+      expect(live.remainingDv(pressure)).toEqual(
+        new LiveCraft(live).remainingDv(pressure),
+      );
+  });
+
+  it("follows the propellant burned, a stage fired and an engine that will not light", () => {
+    const live = craftOf();
+    const read = () => live.remainingDv(0);
+    const whole = read();
+    live.consume(live.burns(1, 0), 5);
+    expect(read()[0].dvVac).toBeLessThan(whole[0].dvVac);
+    expect(read()).toEqual(new LiveCraft(live).remainingDv(0));
+    live.outOfIgnitions = new Set(live.burns(1, 0).map((burn) => burn.part.id));
+    expect(read()).not.toEqual(live.remainingDv(0, true));
+    live.outOfIgnitions = new Set();
+    live.fireStage();
+    expect(read()).toEqual(new LiveCraft(live).remainingDv(0));
   });
 });

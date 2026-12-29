@@ -203,6 +203,28 @@ interface Tank {
   i: number;
 }
 
+/** A stretch of a stage's burn at full throttle with the same engines alight, in slices each as the logarithm of the mass before it over the mass after. */
+interface BurnStretch {
+  burns: { massFlow: number; isp: Curve }[];
+  flow: number;
+  ratios: number[];
+}
+
+/** One stage's burn, with everything in it that the air does not change. */
+interface StageBurn {
+  row: Omit<PredictedStageDv, "dvActual" | "thrustActual" | "resources">;
+  stretches: BurnStretch[];
+  /** What each part held as the burn started, or nothing for a part gone by then. */
+  held: number[][];
+}
+
+const thrustOf = (burns: BurnStretch["burns"], pressureAtm: number): number =>
+  burns.reduce(
+    (sum, { massFlow, isp }) =>
+      sum + massFlow * evaluate(isp, pressureAtm) * STANDARD_GRAVITY,
+    0,
+  );
+
 const NO_TANKS: Tank[] = [];
 const NONE: ReadonlySet<string> = new Set();
 
@@ -269,6 +291,9 @@ export class LiveCraft {
 
   /* The mass properties as last worked out, until a part leaves or the amount of a resource with mass changes. */
   private massKept: MassProperties | undefined;
+
+  /* The burns of the stages still to come as last worked out, with what they were worked out from. */
+  private burnsKept: { key: string; stages: StageBurn[] } | undefined;
 
   /* The engines' and parachutes' states as last answered, with what they came to. */
   private modulesKept: { key: string; modules: PredictedModules } | undefined;
@@ -643,6 +668,14 @@ export class LiveCraft {
       !Number.isFinite(l.amounts[i])
     )
       this.massKept = undefined;
+  }
+
+  /* The mass alone, for a count that has no use for where it sits. */
+  private massNow(): number {
+    if (this.massKept) return this.massKept.mass;
+    let mass = 0;
+    for (const l of this.parts) if (l.attached) mass += partMass(l);
+    return mass;
   }
 
   private workOutMass(): MassProperties {
@@ -1320,26 +1353,90 @@ export class LiveCraft {
    * light.
    */
   remainingDv(pressureAtm: number, relit = false): PredictedStageDv[] {
+    return this.stageBurns(relit).map(({ row, stretches, held }) => {
+      let dvActual = 0;
+      for (const { burns, flow, ratios } of stretches) {
+        const thrust = thrustOf(burns, pressureAtm);
+        for (const ratio of ratios) dvActual += (thrust / flow) * ratio;
+      }
+      const [first] = stretches;
+      return {
+        ...row,
+        dvActual,
+        thrustActual: first ? thrustOf(first.burns, pressureAtm) : 0,
+        resources: this.aboard(held),
+      };
+    });
+  }
+
+  /* What the parts `held`, by resource. A resource without mass that no engine draws is the same through every burn, so it is read as it stands. */
+  private aboard(held: number[][]): PredictedStageDv["resources"] {
+    const aboard: Record<string, { current: number; max: number }> = {};
+    this.parts.forEach((l, at) => {
+      l.part.resources.forEach((r, i) => {
+        if (held[at][i] === undefined) return;
+        const total = aboard[r.name] ?? { current: 0, max: 0 };
+        total.current += r.density === 0 ? l.amounts[i] : held[at][i];
+        total.max += r.maxAmount;
+        aboard[r.name] = total;
+      });
+    });
+    return aboard;
+  }
+
+  /*
+   * What the burns still to come follow from: the stage, the mass to the gram,
+   * the engines alight and how far each has spooled, and those left out. A
+   * craft whose engines draw a propellant without mass is told apart by every
+   * amount as well, since its mass does not say what is left.
+   */
+  private burnsKey(leftOut: ReadonlySet<string>): string {
+    let key = `${this.stage}:${this.massNow().toFixed(6)}:${[...leftOut].join()}`;
+    let weightless = false;
+    for (const l of this.parts) {
+      const e = l.part.engine;
+      if (!e || !l.attached) continue;
+      if (l.lit) key += `:${l.part.id}@${l.response}`;
+      weightless ||= e.propellants.some((p) => this.density.get(p.name) === 0);
+    }
+    return weightless ? `${key}:${this.amountsVersion}` : key;
+  }
+
+  /*
+   * The stages still to burn, flown one after another. A pilot may ask for the
+   * Δv at every step of a coast in moving air, where only the pressure is
+   * different, so the burns are kept and the pressure put to them after.
+   */
+  private stageBurns(relit: boolean): StageBurn[] {
+    const leftOut = relit ? NONE : this.outOfIgnitions;
+    const key = this.burnsKey(leftOut);
+    if (this.burnsKept?.key !== key)
+      this.burnsKept = { key, stages: this.burnDown(leftOut) };
+    return this.burnsKept.stages;
+  }
+
+  private burnDown(leftOut: ReadonlySet<string>): StageBurn[] {
     const sim = new LiveCraft(this);
-    if (!relit) sim.leftOut = this.outOfIgnitions;
-    const out: PredictedStageDv[] = [];
+    sim.leftOut = leftOut;
+    const curves = new Map(sim.parts.map((l) => [l.part, l.isp]));
+    const out: StageBurn[] = [];
     for (let stages = 0; stages < 200; stages++) {
       if (sim.spentAhead || sim.burns(1, 0).length === 0) {
         if (!sim.fireStage()) break;
         continue;
       }
-      const row: PredictedStageDv = {
+      const row = {
         stage: sim.stage,
         dvVac: 0,
-        dvActual: 0,
         burnTime: 0,
         thrustVac: 0,
-        thrustActual: 0,
-        startMass: sim.massProperties().mass,
+        startMass: sim.massNow(),
         endMass: 0,
-        resources: {},
       };
       const held = sim.parts.map((l) => (l.attached ? [...l.amounts] : []));
+      const stretches: BurnStretch[] = [];
+      let stretch: BurnStretch | undefined;
+      let alight: EngineBurn[] = [];
       /*
        * A burn that leaves the craft no lighter, as one whose mass is not a
        * number does, would be the same stage burning again for every row.
@@ -1349,41 +1446,42 @@ export class LiveCraft {
       for (let slices = 0; slices < 10_000; slices++) {
         const vac = sim.burns(1, 0);
         if (vac.length === 0 || sim.spentAhead) break;
-        const actual = sim.burns(1, pressureAtm);
         const flow = vac.reduce((s, b) => s + b.massFlow, 0);
         const thrustVac = vac.reduce((s, b) => s + b.thrust, 0);
-        const thrustActual = actual.reduce((s, b) => s + b.thrust, 0);
-        if (slices === 0) {
-          row.thrustVac = thrustVac;
-          row.thrustActual = thrustActual;
+        if (slices === 0) row.thrustVac = thrustVac;
+        const same =
+          vac.length === alight.length &&
+          vac.every(
+            (b, i) =>
+              b.part === alight[i].part && b.massFlow === alight[i].massFlow,
+          );
+        if (!stretch || !same) {
+          stretch = {
+            burns: vac.flatMap(({ part, massFlow }) => {
+              const isp = curves.get(part);
+              return isp ? [{ massFlow, isp }] : [];
+            }),
+            flow,
+            ratios: [],
+          };
+          stretches.push(stretch);
+          alight = vac;
         }
-        const mass = sim.massProperties().mass;
+        const mass = sim.massNow();
         const slice = Math.max(0.05, Math.min(2, (mass * 0.01) / flow));
         sim.consume(vac, slice);
-        const after = sim.massProperties().mass;
+        const after = sim.massNow();
         if (!(after < mass)) {
           stalled = true;
           break;
         }
         const ratio = Math.log(mass / after);
+        stretch.ratios.push(ratio);
         row.dvVac += (thrustVac / flow) * ratio;
-        row.dvActual += (thrustActual / flow) * ratio;
         row.burnTime += (mass - after) / flow;
       }
-      row.endMass = sim.massProperties().mass;
-      const aboard: Record<string, { current: number; max: number }> = {};
-      sim.parts.forEach((l, at) => {
-        l.part.resources.forEach((r, i) => {
-          const before = held[at][i];
-          if (before === undefined) return;
-          const total = aboard[r.name] ?? { current: 0, max: 0 };
-          total.current += before;
-          total.max += r.maxAmount;
-          aboard[r.name] = total;
-        });
-      });
-      row.resources = aboard;
-      out.push(row);
+      row.endMass = sim.massNow();
+      out.push({ row, stretches, held });
       if (stalled) break;
     }
     return out;
