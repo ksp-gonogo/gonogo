@@ -80,7 +80,7 @@ import type { TrackingStationConfig } from "./config";
 import { nameMatches } from "./diagramGeometry";
 import { encounterDirectionOf } from "./encounter";
 import { frameCaption, resolveFrame } from "./frame";
-import { useFrameHandover } from "./frameHandover";
+import { useFrameHandover, WHOLE_FRAME } from "./frameHandover";
 import { overlayGeometry, viewedGeometry } from "./overlayGeometry";
 import { usePlannedRun } from "./plannedRun";
 import {
@@ -629,17 +629,6 @@ function TrackingStationComponent({
    * A first press selects a body and shows it in the aside; a second press on the one already selected holds the view on it.
    * Pressing the body the view is already held on does nothing more: Reset view is the way out.
    */
-  const activateBody = useCallback(
-    (body: CelestialBody) => {
-      if (pinnedBodyIndex === body.index) {
-        if (body.name !== null && body.name !== anchor) setAnchor(body.name);
-        return;
-      }
-      clearSelection();
-      setPinnedBodyIndex(body.index);
-    },
-    [clearSelection, pinnedBodyIndex, anchor],
-  );
   const activateEntity = useCallback(
     (id: string) => {
       setPinnedBodyIndex(null);
@@ -869,6 +858,26 @@ function TrackingStationComponent({
     wrapRef,
     parentName !== null && bodies.length > 0,
     parentReach,
+  );
+  const activateBody = useCallback(
+    (body: CelestialBody) => {
+      if (pinnedBodyIndex === body.index) {
+        if (body.name === null) return;
+        panZoom.setFollowing(false);
+        if (body.name !== anchor) setAnchor(body.name);
+        // Switching frames centres the new one; the frame already shown is centred here.
+        if (body.name === parentName) {
+          panZoom.easeView(
+            { zoom: panZoom.zoom, pan: panZoom.pan },
+            WHOLE_FRAME,
+          );
+        }
+        return;
+      }
+      clearSelection();
+      setPinnedBodyIndex(body.index);
+    },
+    [clearSelection, pinnedBodyIndex, anchor, parentName, panZoom],
   );
   const leftFrame = useFrameHandover({
     frameName: parentName,

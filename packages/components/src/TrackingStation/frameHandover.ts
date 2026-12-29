@@ -37,7 +37,7 @@ export function handoverView({
 }
 
 /** The view a frame mounts with: all of it, centred on its body. */
-const WHOLE_FRAME: DiagramView = { zoom: 1, pan: { x: 0, y: 0 } };
+export const WHOLE_FRAME: DiagramView = { zoom: 1, pan: { x: 0, y: 0 } };
 
 /** How long the caption names the body the diagram was centred on before, in real milliseconds. */
 const LEFT_FRAME_SHOWN_MS = 12_000;
@@ -97,9 +97,13 @@ export function useFrameHandover({
       anchored,
     };
     if (previous === null || previous.frame === frameName) return;
-    // A frame the craft chose and a frame the operator held are both deliberate; one that came from the setting or from an unknown body is a different picture.
-    if (!(previous.followedCraft || previous.anchored)) return;
-    if (!(followsCraft || anchored)) return;
+    // A frame the craft chose and a frame the operator held are both deliberate; one that came from the setting or from an unknown body is a different picture. A frame the operator has just held is always carried to, so the body switched to ends in the middle.
+    if (
+      !anchored &&
+      !((previous.followedCraft || previous.anchored) && followsCraft)
+    ) {
+      return;
+    }
     const { view: now, placeOf: place } = live.current;
     const previousFrameBodyAt = place(previous.frame);
     if (previousFrameBodyAt === null) {
