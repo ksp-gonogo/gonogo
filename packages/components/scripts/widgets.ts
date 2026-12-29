@@ -898,7 +898,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(3)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(3), :nth-child(3) button)',
+          },
         ],
         forFixtures: ["realtime-1x"],
       },
@@ -909,7 +912,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(4)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(4), :nth-child(4) button)',
+          },
         ],
         forFixtures: ["signal-lost-soi-ahead"],
       },
@@ -920,7 +926,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(4)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(4), :nth-child(4) button)',
+          },
         ],
         forFixtures: ["signal-lost-plan-acquisition"],
       },
@@ -931,7 +940,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(5)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(5), :nth-child(5) button)',
+          },
         ],
         forFixtures: ["signal-lost-soi-ahead"],
       },
@@ -942,7 +954,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(6)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(6), :nth-child(6) button)',
+          },
         ],
         forFixtures: ["loss-and-light-ahead"],
       },
@@ -953,7 +968,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(7)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(7), :nth-child(7) button)',
+          },
         ],
         forFixtures: ["loss-and-light-ahead"],
       },
@@ -964,7 +982,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(8)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(8), :nth-child(8) button)',
+          },
         ],
         forFixtures: ["loss-and-light-ahead"],
       },
@@ -975,7 +996,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(5)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(5), :nth-child(5) button)',
+          },
         ],
         forFixtures: ["realtime-1x"],
       },
@@ -986,7 +1010,10 @@ const WIDGETS: WidgetRenderConfig[] = [
         h: 7,
         clicks: [
           { selector: "button[aria-expanded]" },
-          { selector: '[aria-label="Warp target"] button:nth-child(2)' },
+          {
+            selector:
+              '[aria-label="Warp target"] > :is(button:nth-child(2), :nth-child(2) button)',
+          },
         ],
         forFixtures: ["realtime-1x"],
       },
