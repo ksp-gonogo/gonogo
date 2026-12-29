@@ -5015,10 +5015,7 @@ namespace Gonogo.KSP
             else
             {
                 geometry = SunLineOfSightGeometry.ForOrbit(provider, subject, frame, starIndex, occluders);
-                if (orbit.patchEndTransition != Orbit.PatchTransitionType.FINAL)
-                {
-                    limit = orbit.EndUT;
-                }
+                limit = LightSweepLimit.For(orbit, ut, parent.sphereOfInfluence);
             }
 
             var found = LightPrediction.Predict(geometry, ut, onGround, limit);

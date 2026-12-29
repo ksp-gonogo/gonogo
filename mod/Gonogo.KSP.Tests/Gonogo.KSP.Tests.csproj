@@ -62,6 +62,8 @@
     <Compile Include="..\Gonogo.KSP\SolarPanelOutputs.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Remove="SolarPanelOutputsTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
     <!-- EngineThrottleResponses.cs reports a fault through GonogoLog.cs too, so it and its tests are gated the same way. -->
+    <Compile Include="..\Gonogo.KSP\LightSweepLimit.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
+    <Compile Remove="LightSweepLimitTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
     <Compile Include="..\Gonogo.KSP\EngineThrottleResponses.cs" Condition="'$(KspManagedAvailable)' == 'true'" />
     <Compile Remove="EngineThrottleResponsesTests.cs" Condition="'$(KspManagedAvailable)' != 'true'" />
     <!-- FlightModelSettings.cs reads the settings off the game's own module types. -->
