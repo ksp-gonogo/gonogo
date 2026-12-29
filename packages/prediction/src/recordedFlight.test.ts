@@ -97,7 +97,9 @@ describe("the recorded flight", () => {
       attitude: "commanded",
     }).then((ideal) => {
       expect(ideal.apex.altitude).toBeGreaterThan(realApex * 1.4);
-      expect(ideal.departedAt).toBeDefined();
+      /* It turns off its path only as far as it is asked to. */
+      expect(ideal.maxAngleOfAttack).toBeGreaterThan(30);
+      expect(ideal.departedAt).toBeUndefined();
     });
   });
 

@@ -14,6 +14,7 @@ import {
   solveAnomalies,
 } from "@ksp-gonogo/sitrep-sdk/maths";
 import { cubeBoxKnown } from "./aero/stock";
+import { type AttitudeFollowed, followAttitude } from "./attitudeLoss";
 import { biomeAt, biomeKnownAt } from "./biomeMap";
 import { type Air, airAt, KPA_PER_ATM, warmed } from "./body";
 import { orbitPeriod } from "./bodyTransfer";
@@ -1470,6 +1471,7 @@ async function flyOnce(
     altitude: flying ? length(pos) - body.radius : launch.altitude,
   };
   let departedAt: number | undefined;
+  let following: AttitudeFollowed | undefined;
   let maxAngleOfAttack = 0;
   /* What the navball shows, for a craft whose SAS follows it. */
   let navball: Navball | undefined;
@@ -1573,7 +1575,7 @@ async function flyOnce(
       periapsisDue,
       approach,
     },
-    ...{ departedAt, maxAngleOfAttack, outcome, error, dvCache },
+    ...{ departedAt, following, maxAngleOfAttack, outcome, error, dvCache },
     ...{
       rolling,
       along,
@@ -1638,7 +1640,7 @@ async function flyOnce(
       untilCondition,
     } = saved);
     ({ config, shape, periapsisDue, approach } = saved);
-    ({ departedAt, maxAngleOfAttack } = saved);
+    ({ departedAt, following, maxAngleOfAttack } = saved);
     ({ outcome, error, dvCache, effects, run, thrusting, turns } = saved);
     navball = saved.navball;
     aims.clear();
@@ -2696,6 +2698,8 @@ async function flyOnce(
             dot(airFlow.velocity, forward),
           ) / DEG
         : null;
+    const askedNose = wanted ?? (aim && direction(aim, pos, airVel));
+    following = askedNose && followAttitude(following, askedNose, nose);
     /* How fast the air alone is taking speed off the craft, in m/s². */
     let slowing = 0;
     if (inAir) {
@@ -2729,8 +2733,12 @@ async function flyOnce(
         (-dot(airForce, airFlow.velocity) * aeroScale) / (airSpeed * mass.mass);
       if (!onPad && q > PRESSING) {
         if (angleOfAttack > maxAngleOfAttack) maxAngleOfAttack = angleOfAttack;
-        /* A craft nobody is steering follows its aerodynamics, which is what its model says, so only a craft the pilot is holding to an attitude can lose control of it. */
-        if (aim && angleOfAttack > DEPARTED && departedAt === undefined)
+        /* A craft nobody is steering follows its aerodynamics, which is what its model says, so only a craft the pilot is holding to an attitude can lose control of it. One turned off its path because the pilot asked for that is under control. */
+        if (
+          following?.strayed &&
+          angleOfAttack > DEPARTED &&
+          departedAt === undefined
+        )
           departedAt = t;
       }
     }

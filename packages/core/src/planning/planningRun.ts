@@ -1029,9 +1029,9 @@ export interface ControlLoss {
 }
 
 /**
- * The runs of the prediction in which the craft points more than 30° off its
- * path through thick air, or `undefined` when none does. The drawn runs are
- * counted once any has flown, and the main run alone until then.
+ * The runs of the prediction in which the craft goes off its path through thick
+ * air against the attitude asked of it, or `undefined` when none does. The
+ * drawn runs are counted once any has flown, and the main run alone until then.
  */
 export function controlLoss(prediction: {
   runs: readonly {

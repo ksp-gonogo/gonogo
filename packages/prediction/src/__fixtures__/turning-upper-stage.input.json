@@ -1,0 +1,907 @@
+{
+  "craft": {
+    "name": "Turning upper stage",
+    "rootPartId": "1",
+    "aerodynamics": "stock",
+    "parts": [
+      {
+        "id": "1",
+        "parentId": null,
+        "name": "mk1pod.v2",
+        "title": "Mk1 Command Pod (UNPRESSURIZED)",
+        "position": [0.0, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.7999999,
+        "inertia": [
+          0.1229505, 0.1399409, 0.1229505, -2.922822e-8, 1.634643e-13,
+          -2.691514e-8
+        ],
+        "size": [1.25, 1.13907, 1.25],
+        "centreOfMassOffset": [0, 0, 0],
+        "centreOfPressureOffset": [0, 0.5, 0],
+        "centreOfLiftOffset": [0, -0.35, 0],
+        "stage": -1,
+        "resources": [
+          {
+            "name": "ElectricCharge",
+            "amount": 140.0,
+            "maxAmount": 140.0,
+            "density": 0
+          },
+          {
+            "name": "MonoPropellant",
+            "amount": 10.0,
+            "maxAmount": 10.0,
+            "density": 0.004
+          },
+          {
+            "name": "Food",
+            "amount": 1.35,
+            "maxAmount": 1.35,
+            "density": 0.0002810291
+          },
+          {
+            "name": "Water",
+            "amount": 0.7,
+            "maxAmount": 0.7,
+            "density": 0.001
+          },
+          {
+            "name": "Oxygen",
+            "amount": 187.0,
+            "maxAmount": 187.0,
+            "density": 1.41e-6
+          },
+          {
+            "name": "Atmosphere",
+            "amount": 0.0,
+            "maxAmount": 798.0062,
+            "density": 1.251e-6
+          },
+          {
+            "name": "WasteAtmosphere",
+            "amount": 0.0,
+            "maxAmount": 798.0062,
+            "density": 1.951e-6
+          },
+          {
+            "name": "Shielding",
+            "amount": 0.0,
+            "maxAmount": 3.308449,
+            "density": 0.075
+          },
+          {
+            "name": "_Scrubber",
+            "amount": 1.67,
+            "maxAmount": 1.67,
+            "density": 0
+          },
+          {
+            "name": "_MonopropFuelCell",
+            "amount": 1.67,
+            "maxAmount": 1.67,
+            "density": 0
+          }
+        ],
+        "crossfeed": true,
+        "dragCube": {
+          "area": [1.058, 1.058, 1.213, 1.213, 1.063, 1.063],
+          "drag": [0.7175, 0.7189, 0.4636, 0.9674, 0.7184, 0.7135],
+          "depth": [0.7222, 0.7222, 1.166, 0.1733, 0.7222, 0.7222],
+          "center": [0.0, 0.09149, 0.0],
+          "size": [1.25, 1.139, 1.25]
+        },
+        "crashTolerance": 14,
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "stackAttachments": [
+          {
+            "partId": "2",
+            "direction": [0, -1, 0]
+          },
+          {
+            "partId": "3",
+            "direction": [0, 1, 0]
+          }
+        ],
+        "liftingSurface": {
+          "liftCoefficient": 0.35,
+          "normal": [2.980232e-8, -1, 1.788139e-7],
+          "internalDrag": false,
+          "curve": "CapsuleBottom",
+          "oneSided": true,
+          "acrossFlowOnly": true,
+          "keepsBodyLift": true,
+          "coveredBy": "2"
+        },
+        "reactionWheel": {
+          "pitch": 5,
+          "yaw": 5,
+          "roll": 5
+        },
+        "decoupler": false,
+        "launchClamp": false
+      },
+      {
+        "name": "sasModule",
+        "title": "sasModule",
+        "dryMass": 0.05,
+        "dragCube": {
+          "area": [0.1158, 0.1158, 0.3063, 0.3063, 0.1158, 0.1158],
+          "drag": [0.7669, 0.7669, 0.9477, 0.9477, 0.7669, 0.7669],
+          "depth": [0.4124, 0.4124, 0.1761, 0.1761, 0.4124, 0.4124]
+        },
+        "size": [0.6281, 0.1871, 0.6281],
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "resources": [],
+        "reactionWheel": {
+          "pitch": 5,
+          "yaw": 5,
+          "roll": 5
+        },
+        "id": "2",
+        "parentId": "1",
+        "position": [0.0, -0.496149, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "stage": -1,
+        "stackAttachments": [
+          {
+            "partId": "4",
+            "direction": [0, -1, 0]
+          },
+          {
+            "partId": "1",
+            "direction": [0, 1, 0]
+          }
+        ],
+        "crossfeed": true,
+        "inertia": [
+          0.02443428, 0.04506885, 0.02443428, 8.113162e-20, -1.017049e-13,
+          -5.264717e-20
+        ]
+      },
+      {
+        "id": "4",
+        "parentId": "2",
+        "name": "kOSMachine1m",
+        "title": "CX-4181 Scriptable Control System",
+        "position": [0.0, -0.7602596, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.12,
+        "inertia": [
+          0.09874193, 0.1770676, 0.09874193, 7.603506e-20, -4.176786e-18,
+          -1.569127e-9
+        ],
+        "stage": -1,
+        "resources": [
+          {
+            "name": "ElectricCharge",
+            "amount": 5.0,
+            "maxAmount": 5.0,
+            "density": 0
+          }
+        ],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [0.4213, 0.4213, 1.139, 1.139, 0.4213, 0.4213],
+          "drag": [0.7838, 0.7838, 1.0, 1.0, 0.7826, 0.7826],
+          "depth": [0.6788, 0.6788, 0.151, 0.151, 0.6788, 0.6788]
+        },
+        "size": [1.207, 0.35, 1.207],
+        "stackAttachments": [
+          {
+            "partId": "5",
+            "direction": [0, -1, 0]
+          },
+          {
+            "partId": "2",
+            "direction": [0, 1, 0]
+          }
+        ],
+        "crossfeed": true
+      },
+      {
+        "id": "5",
+        "parentId": "4",
+        "name": "Decoupler.1",
+        "title": "TD-12 Decoupler",
+        "position": [0.0, -0.9832592, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.04,
+        "inertia": [
+          0.1280889, 0.2545112, 0.128089, -5.924146e-20, 7.239325e-19,
+          7.549665e-8
+        ],
+        "stage": 1,
+        "resources": [],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [0.1988, 0.1988, 1.217, 1.217, 0.1988, 0.1988],
+          "drag": [0.7448, 0.7448, 0.9952, 0.9952, 0.7442, 0.7442],
+          "depth": [0.8757, 0.8757, 0.1299, 0.1299, 0.8871, 0.8871]
+        },
+        "size": [1.25, 0.16, 1.25],
+        "crossfeed": false,
+        "decoupler": true,
+        "stackAttachments": [
+          {
+            "partId": "4",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "6",
+            "direction": [0, -1, 0]
+          }
+        ]
+      },
+      {
+        "name": "fuelTankSmall",
+        "title": "fuelTankSmall",
+        "dryMass": 0.125,
+        "dragCube": {
+          "area": [1.451, 1.451, 1.213, 1.213, 1.451, 1.451],
+          "drag": [0.7643, 0.7643, 0.9101, 0.9101, 0.7643, 0.7643],
+          "depth": [0.7222, 0.7222, 0.1767, 0.1767, 0.7222, 0.7222]
+        },
+        "size": [1.25, 1.166, 1.25],
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "resources": [
+          {
+            "name": "LiquidFuel",
+            "amount": 90.0,
+            "maxAmount": 90.0,
+            "density": 0.005
+          },
+          {
+            "name": "Oxidizer",
+            "amount": 110.0,
+            "maxAmount": 110.0,
+            "density": 0.005
+          }
+        ],
+        "id": "6",
+        "parentId": "5",
+        "position": [0.0, -1.588509, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "stage": -1,
+        "stackAttachments": [
+          {
+            "partId": "5",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "7",
+            "direction": [0, -1, 0]
+          }
+        ],
+        "crossfeed": true,
+        "inertia": [
+          0.1941285, 0.1865908, 0.1941285, 5.887534e-19, 1.76626e-18,
+          7.569687e-19
+        ]
+      },
+      {
+        "name": "fuelTankSmall",
+        "title": "fuelTankSmall",
+        "dryMass": 0.125,
+        "dragCube": {
+          "area": [1.451, 1.451, 1.213, 1.213, 1.451, 1.451],
+          "drag": [0.7643, 0.7643, 0.9101, 0.9101, 0.7643, 0.7643],
+          "depth": [0.7222, 0.7222, 0.1767, 0.1767, 0.7222, 0.7222]
+        },
+        "size": [1.25, 1.166, 1.25],
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "resources": [
+          {
+            "name": "LiquidFuel",
+            "amount": 90.0,
+            "maxAmount": 90.0,
+            "density": 0.005
+          },
+          {
+            "name": "Oxidizer",
+            "amount": 110.0,
+            "maxAmount": 110.0,
+            "density": 0.005
+          }
+        ],
+        "id": "7",
+        "parentId": "6",
+        "position": [0.0, -2.699009, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "stage": -1,
+        "stackAttachments": [
+          {
+            "partId": "6",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "8",
+            "direction": [0, -1, 0]
+          }
+        ],
+        "crossfeed": true,
+        "inertia": [
+          0.1941285, 0.1865908, 0.1941285, 5.887534e-19, 1.76626e-18,
+          7.569687e-19
+        ]
+      },
+      {
+        "id": "8",
+        "parentId": "7",
+        "name": "liquidEngine2.v2",
+        "title": "LV-T45 \"Swivel\" Liquid Fuel Engine",
+        "position": [0.0, -3.254259, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 1.5,
+        "inertia": [
+          0.2452564, 0.1190591, 0.2515226, -0.0006923409, -5.016291e-6,
+          0.0009801888
+        ],
+        "stage": 2,
+        "resources": [],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [2.111, 2.111, 1.225, 1.225, 2.111, 2.111],
+          "drag": [0.7825, 0.783, 0.9363, 0.8691, 0.7789, 0.7791],
+          "depth": [0.7082, 0.7082, 0.2294, 1.554, 0.7082, 0.7082]
+        },
+        "size": [1.25, 1.631, 1.25],
+        "stackAttachments": [
+          {
+            "partId": "7",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "9",
+            "direction": [0, -1, 0]
+          }
+        ],
+        "engine": {
+          "maxThrust": 215,
+          "thrustLimiter": 0.6,
+          "throttleLocked": false,
+          "isp": [
+            {
+              "x": 0,
+              "y": 320
+            },
+            {
+              "x": 1,
+              "y": 250
+            },
+            {
+              "x": 6,
+              "y": 0.001
+            }
+          ],
+          "propellants": [
+            {
+              "name": "LiquidFuel",
+              "ratio": 0.9
+            },
+            {
+              "name": "Oxidizer",
+              "ratio": 1.1
+            }
+          ],
+          "gimbalRange": 3,
+          "gimbalPosition": [0, -0.9159, 0],
+          "thrustPosition": [0, -1.158, 0],
+          "thrustDirection": [0, 1, 0]
+        },
+        "crossfeed": true,
+        "shroud": {
+          "bareDragCube": {
+            "area": [0.9307, 0.9307, 1.213, 1.213, 1.142, 1.142],
+            "drag": [0.7168, 0.7145, 0.9359, 0.8416, 0.7373, 0.7378],
+            "depth": [1.029, 0.7278, 0.1939, 1.609, 0.7222, 0.7278]
+          },
+          "belowPartId": "9",
+          "jettisonedByStage": true
+        }
+      },
+      {
+        "id": "9",
+        "parentId": "8",
+        "name": "Decoupler.1",
+        "title": "TD-12 Decoupler",
+        "position": [0.0, -4.934259, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.04,
+        "inertia": [
+          0.1280889, 0.2545112, 0.128089, -5.924146e-20, 7.239325e-19,
+          7.549665e-8
+        ],
+        "stage": 2,
+        "resources": [],
+        "angularDrag": 2,
+        "dragCube": {
+          "area": [0.1988, 0.1988, 1.217, 1.217, 0.1988, 0.1988],
+          "drag": [0.7448, 0.7448, 0.9952, 0.9952, 0.7442, 0.7442],
+          "depth": [0.8757, 0.8757, 0.1299, 0.1299, 0.8871, 0.8871]
+        },
+        "size": [1.25, 0.16, 1.25],
+        "crossfeed": false,
+        "decoupler": true,
+        "stackAttachments": [
+          {
+            "partId": "8",
+            "direction": [0, 1, 0]
+          },
+          {
+            "partId": "10",
+            "direction": [0, -1, 0]
+          }
+        ]
+      },
+      {
+        "id": "10",
+        "parentId": "9",
+        "name": "solidBooster.v2",
+        "title": "RT-10 \"Hammer\" Solid Fuel Booster",
+        "position": [0.0, -6.266097, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.75,
+        "size": [1.267018, 2.890234, 1.267018],
+        "centreOfMassOffset": [0, 0, 0],
+        "centreOfPressureOffset": [0, 0, 0],
+        "centreOfLiftOffset": [0, 0, 0],
+        "stage": 3,
+        "resources": [
+          {
+            "name": "SolidFuel",
+            "amount": 375.0,
+            "maxAmount": 375.0,
+            "density": 0.0075
+          }
+        ],
+        "crossfeed": true,
+        "dragCube": {
+          "area": [3.581, 3.581, 1.246, 1.246, 3.581, 3.581],
+          "drag": [0.7784, 0.7784, 0.9444, 0.7735, 0.7784, 0.7784],
+          "depth": [0.7306, 0.7306, 0.1454, 0.7756, 0.7306, 0.7306]
+        },
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "stackAttachments": [
+          {
+            "partId": "9",
+            "direction": [0, 1, 0]
+          }
+        ],
+        "engine": {
+          "maxThrust": 227,
+          "thrustLimiter": 1,
+          "throttleLocked": true,
+          "isp": [
+            {
+              "x": 0,
+              "y": 195,
+              "in": -25,
+              "out": -25
+            },
+            {
+              "x": 1,
+              "y": 170,
+              "in": -26.66658,
+              "out": -26.66658
+            },
+            {
+              "x": 7,
+              "y": 0.001,
+              "in": -28.33317,
+              "out": -28.33317
+            }
+          ],
+          "propellants": [
+            {
+              "name": "SolidFuel",
+              "ratio": 1
+            }
+          ],
+          "gimbalRange": 0,
+          "thrustPosition": [0, -1.3, 0],
+          "thrustDirection": [0, 1, 1.192093e-7]
+        },
+        "decoupler": false,
+        "launchClamp": false,
+        "inertia": [
+          0.6290163, 0.1785038, 0.6290177, 2.579637e-8, -2.95277e-16, 4.94373e-8
+        ]
+      },
+      {
+        "id": "11",
+        "parentId": "10",
+        "name": "solidBooster.v2",
+        "title": "RT-10 \"Hammer\" Solid Fuel Booster",
+        "position": [-0.3188186, -5.930954, -1.189849],
+        "rotation": [-2.254457e-8, 0.9914449, -1.712433e-7, -0.1305259],
+        "dryMass": 0.75,
+        "size": [1.267018, 2.890234, 1.267018],
+        "centreOfMassOffset": [0, 0, 0],
+        "centreOfPressureOffset": [0, 0, 0],
+        "centreOfLiftOffset": [0, 0, 0],
+        "stage": 3,
+        "resources": [
+          {
+            "name": "SolidFuel",
+            "amount": 375.0,
+            "maxAmount": 375.0,
+            "density": 0.0075
+          }
+        ],
+        "crossfeed": true,
+        "dragCube": {
+          "area": [3.581, 3.581, 1.246, 1.246, 3.581, 3.581],
+          "drag": [0.7784, 0.7784, 0.9444, 0.7735, 0.7784, 0.7784],
+          "depth": [0.7306, 0.7306, 0.1454, 0.7756, 0.7306, 0.7306]
+        },
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "stackAttachments": [],
+        "engine": {
+          "maxThrust": 227,
+          "thrustLimiter": 1,
+          "throttleLocked": true,
+          "isp": [
+            {
+              "x": 0,
+              "y": 195,
+              "in": -25,
+              "out": -25
+            },
+            {
+              "x": 1,
+              "y": 170,
+              "in": -26.66658,
+              "out": -26.66658
+            },
+            {
+              "x": 7,
+              "y": 0.001,
+              "in": -28.33317,
+              "out": -28.33317
+            }
+          ],
+          "propellants": [
+            {
+              "name": "SolidFuel",
+              "ratio": 1
+            }
+          ],
+          "gimbalRange": 0,
+          "thrustPosition": [0, -1.3, 0],
+          "thrustDirection": [0, 1, 1.192093e-7]
+        },
+        "decoupler": false,
+        "launchClamp": false,
+        "inertia": [
+          0.6290163, 0.1785038, 0.6290177, 2.579637e-8, -2.95277e-16, 4.94373e-8
+        ]
+      },
+      {
+        "id": "12",
+        "parentId": "10",
+        "name": "solidBooster.v2",
+        "title": "RT-10 \"Hammer\" Solid Fuel Booster",
+        "position": [-0.8710299, -5.930954, 0.8710296],
+        "rotation": [-1.595734e-7, 0.3826837, -6.609749e-8, -0.9238795],
+        "dryMass": 0.75,
+        "size": [1.267018, 2.890234, 1.267018],
+        "centreOfMassOffset": [0, 0, 0],
+        "centreOfPressureOffset": [0, 0, 0],
+        "centreOfLiftOffset": [0, 0, 0],
+        "stage": 3,
+        "resources": [
+          {
+            "name": "SolidFuel",
+            "amount": 375.0,
+            "maxAmount": 375.0,
+            "density": 0.0075
+          }
+        ],
+        "crossfeed": true,
+        "dragCube": {
+          "area": [3.581, 3.581, 1.246, 1.246, 3.581, 3.581],
+          "drag": [0.7784, 0.7784, 0.9444, 0.7735, 0.7784, 0.7784],
+          "depth": [0.7306, 0.7306, 0.1454, 0.7756, 0.7306, 0.7306]
+        },
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "stackAttachments": [],
+        "engine": {
+          "maxThrust": 227,
+          "thrustLimiter": 1,
+          "throttleLocked": true,
+          "isp": [
+            {
+              "x": 0,
+              "y": 195,
+              "in": -25,
+              "out": -25
+            },
+            {
+              "x": 1,
+              "y": 170,
+              "in": -26.66658,
+              "out": -26.66658
+            },
+            {
+              "x": 7,
+              "y": 0.001,
+              "in": -28.33317,
+              "out": -28.33317
+            }
+          ],
+          "propellants": [
+            {
+              "name": "SolidFuel",
+              "ratio": 1
+            }
+          ],
+          "gimbalRange": 0,
+          "thrustPosition": [0, -1.3, 0],
+          "thrustDirection": [0, 1, 1.192093e-7]
+        },
+        "decoupler": false,
+        "launchClamp": false,
+        "inertia": [
+          0.6290163, 0.1785038, 0.6290177, 2.579637e-8, -2.95277e-16, 4.94373e-8
+        ]
+      },
+      {
+        "id": "13",
+        "parentId": "10",
+        "name": "solidBooster.v2",
+        "title": "RT-10 \"Hammer\" Solid Fuel Booster",
+        "position": [1.189849, -5.930954, 0.3188193],
+        "rotation": [-1.370288e-7, -0.6087613, 1.051458e-7, -0.7933535],
+        "dryMass": 0.75,
+        "size": [1.267018, 2.890234, 1.267018],
+        "centreOfMassOffset": [0, 0, 0],
+        "centreOfPressureOffset": [0, 0, 0],
+        "centreOfLiftOffset": [0, 0, 0],
+        "stage": 3,
+        "resources": [
+          {
+            "name": "SolidFuel",
+            "amount": 375.0,
+            "maxAmount": 375.0,
+            "density": 0.0075
+          }
+        ],
+        "crossfeed": true,
+        "dragCube": {
+          "area": [3.581, 3.581, 1.246, 1.246, 3.581, 3.581],
+          "drag": [0.7784, 0.7784, 0.9444, 0.7735, 0.7784, 0.7784],
+          "depth": [0.7306, 0.7306, 0.1454, 0.7756, 0.7306, 0.7306]
+        },
+        "angularDrag": 2,
+        "bodyLiftMultiplier": 1,
+        "stackAttachments": [],
+        "engine": {
+          "maxThrust": 227,
+          "thrustLimiter": 1,
+          "throttleLocked": true,
+          "isp": [
+            {
+              "x": 0,
+              "y": 195,
+              "in": -25,
+              "out": -25
+            },
+            {
+              "x": 1,
+              "y": 170,
+              "in": -26.66658,
+              "out": -26.66658
+            },
+            {
+              "x": 7,
+              "y": 0.001,
+              "in": -28.33317,
+              "out": -28.33317
+            }
+          ],
+          "propellants": [
+            {
+              "name": "SolidFuel",
+              "ratio": 1
+            }
+          ],
+          "gimbalRange": 0,
+          "thrustPosition": [0, -1.3, 0],
+          "thrustDirection": [0, 1, 1.192093e-7]
+        },
+        "decoupler": false,
+        "launchClamp": false,
+        "inertia": [
+          0.6290163, 0.1785038, 0.6290177, 2.579637e-8, -2.95277e-16, 4.94373e-8
+        ]
+      },
+      {
+        "id": "3",
+        "parentId": "1",
+        "name": "parachuteSingle",
+        "title": "Mk16 Parachute",
+        "position": [0.0, 0.6574574, 0.0],
+        "rotation": [0.0, 0.0, 0.0, 1.0],
+        "dryMass": 0.1,
+        "inertia": [
+          0.01827492, 0.02710722, 0.01827492, -2.965433e-8, 1.255546e-14,
+          -2.31042e-8
+        ],
+        "size": [0.6306692, 0.3626096, 0.6123546],
+        "centreOfMassOffset": [0, 0, 0],
+        "centreOfPressureOffset": [0, 0, 0],
+        "centreOfLiftOffset": [0, 0, 0],
+        "stage": 0,
+        "resources": [],
+        "crossfeed": true,
+        "dragCube": {
+          "area": [0.1568, 0.1568, 0.2766, 0.2766, 0.1612, 0.1612],
+          "drag": [0.6561, 0.6569, 0.6425, 0.8648, 0.6598, 0.6659],
+          "depth": [0.4137, 0.4137, 0.3861, 0.1765, 0.6308, 0.669],
+          "center": [6.735e-6, 0.1034, 0.01848],
+          "size": [0.6307, 0.3626, 0.6124]
+        },
+        "crashTolerance": 12,
+        "angularDrag": 3,
+        "bodyLiftMultiplier": 0,
+        "stackAttachments": [
+          {
+            "partId": "1",
+            "direction": [0, -1, 0]
+          }
+        ],
+        "decoupler": false,
+        "launchClamp": false,
+        "parachute": {
+          "minPressure": 0.04,
+          "deployAltitude": 1000,
+          "semiDeployed": {
+            "area": [7.477, 7.477, 0.5276, 0.5276, 7.54, 7.54],
+            "drag": [0.2765, 0.2765, 1.225, 1.124, 0.2729, 0.2773],
+            "depth": [0.5794, 0.5794, 4.172, 14.99, 0.5646, 0.5325],
+            "center": [6.557e-7, 8.838, 1.147e-5],
+            "size": [0.826, 17.83, 0.821]
+          },
+          "deployed": {
+            "area": [72.78, 72.78, 52.76, 52.76, 73.5, 73.5],
+            "drag": [7.568, 7.568, 8.568, 6.533, 7.482, 7.502],
+            "depth": [4.943, 4.943, 4.172, 14.99, 4.551, 4.551],
+            "center": [6.676e-6, 8.838, 0.0001245],
+            "size": [8.26, 17.83, 8.21]
+          }
+        }
+      },
+      {
+        "name": "DC.aerocam2",
+        "title": "DC.aerocam2",
+        "dryMass": 0.004,
+        "dragCube": {
+          "area": [0.02476, 0.02476, 0.0535, 0.0535, 0.01579, 0.01579],
+          "drag": [0.9408, 0.9321, 0.7359, 1.0, 0.3782, 0.9104],
+          "depth": [0.1359, 0.1359, 0.1842, 0.0999, 0.4536, 0.1548]
+        },
+        "size": [0.1727, 0.1069, 0.3561],
+        "angularDrag": 0,
+        "bodyLiftMultiplier": 1,
+        "resources": [],
+        "id": "14",
+        "parentId": "6",
+        "position": [-6e-8, -1.429186, -0.6145918],
+        "rotation": [0.0, 0.7071067, -0.7071069, 0.0],
+        "stage": -1,
+        "stackAttachments": [],
+        "crossfeed": true,
+        "inertia": [0.01151902, 0.013052, 0.00343881, 0.0, 3.219897e-20, 0.0]
+      },
+      {
+        "name": "hc.booster",
+        "title": "hc.booster",
+        "dryMass": 0.005,
+        "dragCube": {
+          "area": [0.05126, 0.05126, 0.01835, 0.01835, 0.0447, 0.0447],
+          "drag": [0.7635, 0.829, 0.8347, 0.8347, 0.8229, 0.8223],
+          "depth": [0.2234, 0.2249, 0.255, 0.255, 0.1619, 0.1619]
+        },
+        "size": [0.1875, 0.4375, 0.125],
+        "angularDrag": 0,
+        "bodyLiftMultiplier": 1,
+        "resources": [],
+        "id": "15",
+        "parentId": "7",
+        "position": [-0.6314391, -3.127686, -0.1691936],
+        "rotation": [0.0, -0.9914449, 0.0, -0.1305262],
+        "stage": -1,
+        "stackAttachments": [],
+        "crossfeed": true,
+        "inertia": [
+          0.0126517, 0.001865893, 0.0126517, 4.216357e-20, -1.789872e-20,
+          1.204669e-20
+        ]
+      },
+      {
+        "name": "mumech.hullcam",
+        "title": "mumech.hullcam",
+        "dryMass": 0.001,
+        "dragCube": {
+          "area": [0.008007, 0.008007, 0.01056, 0.01056, 0.0181, 0.0181],
+          "drag": [0.8792, 0.8804, 0.8676, 0.9012, 0.9938, 0.9662],
+          "depth": [0.1765, 0.1765, 0.1713, 0.1788, 0.1195, 0.168]
+        },
+        "size": [0.175, 0.1188, 0.0875],
+        "angularDrag": 0,
+        "bodyLiftMultiplier": 1,
+        "resources": [],
+        "id": "16",
+        "parentId": "1",
+        "position": [0.0, -0.3999996, -0.6],
+        "rotation": [-0.7004611, 3.871948e-8, 3.800175e-8, 0.7136906],
+        "stage": -1,
+        "stackAttachments": [],
+        "crossfeed": true,
+        "inertia": [
+          0.0006470496, 0.002365589, 0.002869923, 0.0, 0.0, -2.049721e-21
+        ]
+      }
+    ]
+  },
+  "body": {
+    "name": "Kerbin",
+    "radius": 600000,
+    "mu": 3531600000000.0,
+    "rotationPeriod": 21549.42,
+    "atmosphere": {
+      "depth": 70000,
+      "molarMass": 0.0289644,
+      "adiabaticIndex": 1.4,
+      "table": {
+        "altitude": [
+          0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000,
+          12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000, 20000, 21000,
+          22000, 23000, 24000, 25000, 26000, 27000, 28000, 29000, 30000, 31000,
+          32000, 33000, 34000, 35000, 36000, 37000, 38000, 39000, 40000, 41000,
+          42000, 43000, 44000, 45000, 46000, 47000, 48000, 49000, 50000, 51000,
+          52000, 53000, 54000, 55000, 56000, 57000, 58000, 59000, 60000, 61000,
+          62000, 63000, 64000, 65000, 66000, 67000, 68000, 69000, 70000
+        ],
+        "pressure": [
+          101.325, 87.18505, 74.69172, 63.69331, 54.04821, 45.62451, 38.29959,
+          31.95974, 26.49976, 21.82523, 17.93295, 14.73744, 12.11167, 9.954399,
+          8.180894, 6.722163, 5.527554, 4.547659, 3.741572, 3.082768, 2.546128,
+          2.106533, 1.741326, 1.439049, 1.191137, 0.989014, 0.824104, 0.687833,
+          0.573702, 0.479074, 0.4013, 0.337733, 0.285726, 0.24263, 0.205905,
+          0.174533, 0.14803, 0.125811, 0.107288, 0.091875, 0.078985, 0.068032,
+          0.058429, 0.049873, 0.042456, 0.036066, 0.030588, 0.025911, 0.021921,
+          0.018505, 0.015559, 0.013034, 0.010887, 0.009076, 0.007555, 0.006283,
+          0.005215, 0.004309, 0.003544, 0.002908, 0.002382, 0.001949, 0.001592,
+          0.001284, 0.000993, 0.000724, 0.000485, 0.000285, 0.000132, 3.4e-5,
+          0.0
+        ],
+        "temperature": [
+          304.483, 296.735, 287.738, 278.304, 268.575, 258.667, 248.75, 238.884,
+          229.294, 221.506, 220.501, 219.518, 219.518, 219.518, 219.518,
+          219.518, 219.518, 220.697, 221.939, 223.18, 224.42, 225.66, 226.9,
+          228.139, 229.377, 230.615, 232.456, 235.92, 239.382, 242.844, 246.304,
+          249.762, 253.219, 256.675, 260.129, 263.582, 267.034, 270.485,
+          273.518, 273.518, 273.518, 273.518, 270.519, 267.077, 263.636,
+          260.196, 256.758, 253.321, 249.885, 246.451, 243.018, 239.586,
+          236.156, 232.727, 229.299, 225.873, 222.448, 219.024, 216.149,
+          213.706, 211.263, 208.821, 206.381, 203.941, 201.502, 199.064,
+          196.627, 194.191, 191.756, 189.814, 189.814
+        ]
+      }
+    }
+  },
+  "launch": {
+    "latitude": -0.09720779,
+    "longitude": -74.55768,
+    "altitude": 77.5
+  }
+}

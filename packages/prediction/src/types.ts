@@ -1171,9 +1171,11 @@ export interface PredictionRun {
   events: readonly PilotEvent[];
   /**
    * The first time the craft pointed more than 30° off its path through the
-   * air while the dynamic pressure was above 5 kPa and the pilot was holding
-   * it to an attitude. Absent for a run that stayed pointed along its path,
-   * and for a craft left to follow its aerodynamics with nothing steering it.
+   * air while the dynamic pressure was above 5 kPa and its nose had gone more
+   * than 40° back away from the attitude the pilot was asking for. Absent for a
+   * run that stayed pointed along its path, for one turned off it because the
+   * pilot asked, and for a craft left to follow its aerodynamics with nothing
+   * steering it.
    */
   departedAt?: number;
   /** The largest angle between where the craft pointed and its path through the air, in degrees, while the dynamic pressure was above 5 kPa. */
