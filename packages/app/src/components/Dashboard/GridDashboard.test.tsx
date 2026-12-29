@@ -124,18 +124,6 @@ describe("GridDashboard tile chrome", () => {
     ).toBe(true);
   });
 
-  it("draws the resize marks in the theme's muted text colour while the tile is pointed at or has focus", () => {
-    mount();
-    const coloured = styleRules().filter(
-      ({ rule }) =>
-        rule.selectorText.includes(".react-resizable-handle") &&
-        rule.style.borderColor === "var(--color-text-muted)",
-    );
-    expect(coloured.length).toBeGreaterThan(0);
-    for (const { rule } of coloured)
-      expect(rule.selectorText).toMatch(/:hover|:focus-within|:has/);
-  });
-
   it("keeps the grab bar and the resize marks shown where there is no hover", () => {
     mount();
     const shown = styleRules().filter(

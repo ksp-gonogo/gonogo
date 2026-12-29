@@ -15,6 +15,7 @@ import {
 import { PORTS } from "../../playwright.config";
 import { getHostPeerId, joinAs, seedContext } from "./helpers";
 import { dashboardOf, postReplay } from "./mission-control";
+import { drawnMarks } from "./resize-marks";
 
 /* The suite's own storage says both tours have been seen. */
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -166,6 +167,12 @@ for (const view of VIEWS) {
       .locator("[data-i]")
       .filter({ has: page.locator("[data-tour-now]") });
     await expect(added).toContainText(/Vessel Schematic/i);
+    /* The marks step 4 tells the operator to drag, with the pointer over no tile; a phone's stacked widgets have none. */
+    await page.mouse.move(1, 1);
+    const addedId = (await added.getAttribute("data-i")) ?? "";
+    await expect
+      .poll(() => drawnMarks(page))
+      .toEqual(view.phone ? {} : { [addedId]: 8 });
     await press(page, "Next");
 
     await onStep(page, "Widget settings", "5 of 7", "widget-gear");

@@ -1,10 +1,13 @@
 /**
  * No resize handle of the grid may sit over the centre of a control in the
  * layouts "Add default layouts" creates, since a click there would start a
- * resize and the control would not be pressed.
+ * resize and the control would not be pressed. The marks that show where the
+ * handles are belong to the one tile that is hovered or has focus. A touch
+ * screen stacks its widgets at any width, and they cannot be resized.
  */
 import { expect, type Page, test } from "@playwright/test";
 import { PORTS } from "../../playwright.config";
+import { drawnMarks } from "./resize-marks";
 
 const CONTROLS = [
   "button",
@@ -59,7 +62,7 @@ async function addDefaultLayouts(page: Page): Promise<string[]> {
   }, PORTS.sitrepReplay);
   await page.goto("/");
   await page.getByRole("button", { name: "Add default layouts" }).click();
-  await expect(page.locator(".react-grid-item").first()).toBeVisible();
+  await expect(page.locator("[data-i]").first()).toBeVisible();
   return page.evaluate(() =>
     JSON.parse(localStorage.getItem("gonogo.missionProfiles.main") ?? "[]").map(
       (profile: { id: string }) => profile.id,
@@ -129,4 +132,45 @@ test("the handle check sees a covered control, and the tile still resizes", asyn
   await expect
     .poll(async () => (await tile.boundingBox())?.width ?? 0)
     .toBeGreaterThan(before.width);
+});
+
+test("the resize marks show on the hovered or focused tile and on no other", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 3200 });
+  await addDefaultLayouts(page);
+  const [hovered, focused] = await page
+    .locator(".react-grid-item")
+    .evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute("data-i")));
+  if (!hovered || !focused) throw new Error("two tiles are not drawn");
+
+  await page.mouse.move(1, 1);
+  await expect.poll(() => drawnMarks(page)).toEqual({});
+
+  await page.locator(`[data-i="${hovered}"]`).hover();
+  await expect.poll(() => drawnMarks(page)).toEqual({ [hovered]: 8 });
+
+  await page.mouse.move(1, 1);
+  await page
+    .locator(`[data-i="${focused}"] .drag-handle button`)
+    .first()
+    .focus();
+  await expect.poll(() => drawnMarks(page)).toEqual({ [focused]: 8 });
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  for (const [width, height] of [
+    [1180, 820],
+    [390, 844],
+  ])
+    test(`stacked widgets show no resize marks at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await addDefaultLayouts(page);
+      await expect(page.locator(".react-grid-item")).toHaveCount(0);
+      expect(await drawnMarks(page)).toEqual({});
+    });
 });

@@ -172,8 +172,5 @@ const GridCell = styled.div`
     && .react-resizable-handle::after {
       opacity: 1;
     }
-    && .react-resizable-handle::after {
-      border-color: var(--color-text-muted);
-    }
   }
 `;

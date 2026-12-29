@@ -23,11 +23,14 @@
      locked adjacent pair inside the grid item's own stacking context, where
      only the relative order is load-bearing. */
   z-index: 5;
+  /* The library hides the whole handle except under a mouse. GridCell decides when the mark inside it shows. */
+  opacity: 1;
 }
 
 /* Each mark sits 3px in from the edge it resizes, whatever the size of the zone round it */
 .react-grid-item > .react-resizable-handle::after {
   pointer-events: none;
+  border-color: var(--color-text-muted);
 }
 
 .react-grid-item > .react-resizable-handle.react-resizable-handle-nw,
