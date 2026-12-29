@@ -11,10 +11,10 @@
   "repo": "",
   "version": "0.0.1",
   "minAppVersion": "0.0.0",
-  "apiVersion": "7.0.0",
+  "apiVersion": "8.0.0",
   "contractMajor": 52,
   "contractMinor": 29,
   "bundleUrl": "breakingGround/breakingGround.client.js",
   "integrity": "",
-  "sdkVersion": "1.0.0"
+  "sdkVersion": "1.1.0"
 }
