@@ -42,6 +42,8 @@ async function release() {
 
 function mount() {
   const fixture = setupStreamFixture({
+    /* An emit publishes its frame there and then, inside the caller's act. */
+    suspendFrames: true,
     pathsThrough: (source) => ({
       ...source,
       paths: (asks) => {
