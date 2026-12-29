@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import type { CelestialBody } from "./useCelestialBodies";
 
-/** No bodies orbit the frame yet; names what telemetry does report so a parent-name mismatch is visible. */
+/** The catalogue does not list the frame body yet; names what telemetry does report so a parent-name mismatch is visible. */
 export function EmptyDiagram({
   bodies,
   parentName,

@@ -224,8 +224,9 @@ export function SystemDiagram({
         maxRadius,
         vessel,
         parentName,
+        frameSoi: parent?.soi,
       }),
-    [width, height, maxRadius, vessel, parentName, placement],
+    [width, height, maxRadius, vessel, parentName, placement, parent],
   );
 
   // Memoised on the projection and not on zoom: this re-renders every frame, and a wheel gesture must not replace thousands of placements.
@@ -514,9 +515,6 @@ export function SystemDiagram({
     onFocusBodyChange?.(focusedBody);
   }, [focusedBody, onFocusBodyChange]);
 
-  // A craft about a body with no moons is the whole picture there is to draw.
-  const emptyDiagram =
-    !parent || (children.length === 0 && vesselHere === null);
   const { zoom, pan, following, setFollowing, resetView, focusOn } = view;
   const vesselX = placed.vessel?.x;
   const vesselY = placed.vessel?.y;
@@ -532,7 +530,8 @@ export function SystemDiagram({
   );
   const clearHover = useCallback(() => setFocusedBody(null), []);
 
-  if (emptyDiagram) {
+  // A frame body the catalogue does not list yet. One with nothing orbiting it is still a picture, with the ways back out of it.
+  if (!parent) {
     return <EmptyDiagram bodies={bodies} parentName={parentName} />;
   }
 

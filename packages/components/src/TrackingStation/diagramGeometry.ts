@@ -486,7 +486,8 @@ function vesselPathExtent(
 /**
  * Metres to SVG user units at zoom 1: the projection's fixed half-extent when
  * it states one, otherwise the outermost body orbit or the vessel's own path
- * in the frame, whichever reaches further.
+ * in the frame, whichever reaches further. A body with neither is scaled to
+ * `frameSoi`, its sphere of influence.
  */
 export function diagramPlotScale({
   width,
@@ -495,6 +496,7 @@ export function diagramPlotScale({
   maxRadius,
   vessel,
   parentName,
+  frameSoi,
 }: {
   width: number;
   height: number;
@@ -505,6 +507,7 @@ export function diagramPlotScale({
     | null
     | undefined;
   parentName: string;
+  frameSoi?: number | null;
 }): number {
   const baseRadius = Math.min(width, height) / 2 - DIAGRAM_PAD;
   if (extent.kind === "fixed-units") {
@@ -516,7 +519,8 @@ export function diagramPlotScale({
       ? vesselPathExtent(vessel)
       : 0,
   );
-  return effectiveMax > 0 ? baseRadius / effectiveMax : 1;
+  const reach = effectiveMax > 0 ? effectiveMax : (frameSoi ?? 0);
+  return reach > 0 ? baseRadius / reach : 1;
 }
 
 export function nameMatches(a: string, b: string): boolean {

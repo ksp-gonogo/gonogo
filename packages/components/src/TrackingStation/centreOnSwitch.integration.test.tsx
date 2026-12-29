@@ -46,7 +46,8 @@ beforeEach(() => {
   onTestFinished(() => spy.mockRestore());
 });
 
-function mountScene(frame: string) {
+/** `onPad` is a craft with no orbit to draw, which leaves a body with nothing orbiting it alone in its own picture. */
+function mountScene(frame: string, { onPad = false } = {}) {
   const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
   const view = render(
     <fixture.Provider>
@@ -106,9 +107,10 @@ function mountScene(frame: string) {
       vesselId: "v-active",
       name: "Active Craft",
       vesselType: 0,
-      situation: 3,
+      situation: onPad ? 4 : 3,
       parentBodyIndex: 1,
     });
+    if (onPad) return;
     fixture.emit("vessel.orbit", {
       referenceBodyIndex: 1,
       ...orbit(3_000_000),
@@ -122,7 +124,7 @@ function mountScene(frame: string) {
 /** Where the middle of the diagram's view sits, in plot units from the frame body. */
 function viewCentre(container: HTMLElement): [number, number] {
   const box = container
-    .querySelector("svg[viewBox]")
+    .querySelector('svg[aria-label^="System view around"]')
     ?.getAttribute("viewBox")
     ?.split(" ")
     .map(Number) as [number, number, number, number];
@@ -159,6 +161,29 @@ describe("TrackingStation: switching to a body centres it", () => {
 
     await waitFor(() => expectCentred(container));
     expect(await focusVessel()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("draws a body with nothing orbiting it at the middle, with the ways back", async () => {
+    const { container } = mountScene("auto", { onPad: true });
+
+    await pressTwice("Mun");
+
+    expect(
+      await screen.findByRole("group", { name: "System view around Mun" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mun" })).toBeInTheDocument();
+    expect(screen.queryByText(/No bodies orbiting/)).toBeNull();
+    expectCentred(container);
+    expect(
+      screen.getByRole("button", { name: "Reset view" }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "System view" }));
+    });
+    expect(
+      await screen.findByRole("group", { name: "System view around Kerbol" }),
+    ).toBeInTheDocument();
   });
 
   it("centres a planet switched to from a moved view of a frame chosen in the settings", async () => {

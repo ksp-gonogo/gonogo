@@ -41,6 +41,7 @@ export function overlayGeometry({
       maxRadius: maxApoapsis(children),
       vessel: vesselOrbit,
       parentName,
+      frameSoi: places.soiOf?.(parentName),
     }),
     // A contributed entity's metres are measured from the frame body's drawn position.
     center: { x: 0, y: 0 },
