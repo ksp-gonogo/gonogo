@@ -117,7 +117,18 @@ export function usePlanScore(
     spent,
     reachBurns,
   ]);
-  const plan = held && measured ? { ...held, steps: measured } : held;
+  const costed = held && measured ? { ...held, steps: measured } : held;
+  /* Along a predicted run, whether a pinned step's script still runs is the run's to say, at the moment on screen. */
+  const still = progress.running;
+  const plan =
+    costed && still?.size
+      ? {
+          ...costed,
+          steps: costed.steps.map((s) =>
+            still.has(s.id) ? { ...s, running: true } : s,
+          ),
+        }
+      : costed;
   /*
    * The runs a step's verdict is held to: those flown so far, or none while a
    * prediction is on its way and has flown nothing, so a step the Δv alone

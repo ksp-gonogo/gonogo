@@ -1,5 +1,6 @@
 import {
   DashboardItemContext,
+  defineUplinkClient,
   PerfBudget,
   registerStockBodies,
   resetPlanningRun,
@@ -12,6 +13,7 @@ import type {
   Prediction,
 } from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
+import { setModeLayer } from "@ksp-gonogo/sitrep-client";
 import {
   clearPredictionModels,
   getModeSource,
@@ -19,7 +21,10 @@ import {
   type SectionStatus,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { resetScreenModeForTests } from "@ksp-gonogo/sitrep-sdk/spine";
+import {
+  resetScreenModeForTests,
+  TelemetryOverlayProvider,
+} from "@ksp-gonogo/sitrep-sdk/spine";
 import {
   act,
   fireEvent,
@@ -28,7 +33,7 @@ import {
   waitFor,
   within,
 } from "@ksp-gonogo/test-utils";
-import { ModalProvider } from "@ksp-gonogo/ui-kit";
+import { ContributionsProvider, ModalProvider } from "@ksp-gonogo/ui-kit";
 import { useCallback, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import editor from "../../../core/src/planning/__fixtures__/editor-scripted-launch.json";
@@ -690,6 +695,39 @@ describe("the Flight Plan's planning pane", () => {
       ).toBeTruthy();
     });
 
+    it("says how long the main run has flown until it is back, then the share of runs flown", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => asks[0].flown(0, 130, false));
+      expect(
+        spaced(within(heading()).getByText(/^Simulating T\+/).textContent),
+      ).toBe("Simulating T+2min 10s");
+      await act(async () => {
+        asks[0].flown(0, 200, true);
+        asks[0].partial(predictionOf(["go"], ["go"], 1, 97));
+      });
+      expect(within(heading()).getByText(/^Simulating 1%$/)).toBeTruthy();
+    });
+
+    it("says how far the next prediction is beside one that is out of date, which stays on show", async () => {
+      const { client, asks } = byHand();
+      await open(launch, client);
+      await waitFor(() => expect(asks).toHaveLength(1));
+      await act(async () => {
+        const done = predictionOf(["go"], [], 3, 3);
+        asks[0].partial(done);
+        asks[0].answer(done);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "+ Land" }));
+      await waitFor(() => expect(asks).toHaveLength(2));
+      await act(async () => asks[1].flown(0, 130, false));
+      expect(
+        within(heading()).getByText(/^Out of date · Simulating T\+/),
+      ).toBeTruthy();
+      expect(within(step(1)).getByText("Likely to fail")).toBeTruthy();
+    });
+
     it("says Simulating in place of On plan while runs still fly, and no word once they are done", async () => {
       const { client, asks } = byHand();
       const said: (SectionStatus | undefined)[] = [];
@@ -857,6 +895,159 @@ describe("the Flight Plan's planning pane", () => {
         within(heading()).queryByText(/Out of date|Simulating/),
       ).toBeNull();
       expect(shapeOf(view.container)).toEqual(shown);
+    });
+  });
+
+  describe("a pinned step whose script the prediction runs", () => {
+    const BOOT = "pane-test.boot";
+    const uplink = defineUplinkClient({
+      id: "pane-test",
+      version: "0.0.0-dev",
+      name: "Pane Test",
+      description: "A test Uplink.",
+    });
+    uplink.registerContribution({
+      id: "pane-test-kind",
+      contributes: "flight-plan.steps",
+      compute: () => [
+        {
+          id: BOOT,
+          name: "Boot file",
+          group: "Pane test",
+          pinned: true,
+          inputs: {},
+        },
+      ],
+    });
+    uplink.registerContribution({
+      id: "pane-test-step",
+      contributes: "flight-plan.pinned-steps",
+      compute: () =>
+        aboard
+          ? [{ id: "boot", kind: BOOT, inputs: {}, reason: "Remove it there" }]
+          : null,
+    });
+    /* The step is on the craft for these tests alone. */
+    let aboard = false;
+    beforeEach(() => {
+      aboard = true;
+    });
+    afterEach(() => {
+      aboard = false;
+      act(() => setModeLayer(undefined));
+    });
+
+    const event = (t: number, more: object) => ({
+      t,
+      kind: "note",
+      text: "launch.ks",
+      source: "launch.ks",
+      runner: "main",
+      startedBy: "boot",
+      ...more,
+    });
+    const waits = event(1, {
+      text: "launch.ks waits for staging",
+      waits: "staging",
+    });
+
+    it.each([
+      ["still waits when the run ends", [waits], false],
+      [
+        "ends after the moment on screen",
+        [waits, event(200, { ends: true })],
+        false,
+      ],
+      [
+        "has ended by the moment on screen",
+        [event(1, {}), event(50, { ends: true })],
+        true,
+      ],
+    ])("reads Done only once its script has ended: one that %s", async (_what, events, done) => {
+      const { client, asks } = byHand();
+      setPredictionClient(client);
+      savePlan(launch);
+      applyHere(EDITOR_CRAFT, launch.id);
+      const planned = setupStreamFixture({
+        pinnedUt: PAD_UT + 100,
+        suspendFrames: true,
+      });
+      const view = render(
+        <stream.Provider>
+          <planned.Provider>
+            <span />
+          </planned.Provider>
+          <TelemetryOverlayProvider
+            overlay={{
+              mode: "planning",
+              topics: ["vessel", "dv"],
+              client: planned.client,
+              store: planned.store,
+            }}
+          >
+            <ContributionsProvider
+              slots={["flight-plan.steps", "flight-plan.pinned-steps"]}
+            >
+              <ModalProvider>
+                <Headed />
+                <DashboardItemContext.Provider value={{ instanceId: "t" }}>
+                  <div data-testid="plan-tile">
+                    <FlightPlanComponent config={{}} id="t" h={14} />
+                  </div>
+                </DashboardItemContext.Provider>
+              </ModalProvider>
+            </ContributionsProvider>
+          </TelemetryOverlayProvider>
+        </stream.Provider>,
+      );
+      act(() => loadSave(stream.emit));
+      await act(async () => {
+        stream.emit("spaceCenter.scene", { scene: "Editor" });
+        stop = startPlanning();
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      await waitFor(() => expect(asks.at(-1)?.steps).toEqual(["boot", "go"]));
+      await act(async () => {
+        const p = predictionOf(["boot", "go"], ["boot"], 97, 97, events);
+        asks.at(-1)?.partial(p);
+        asks.at(-1)?.answer(p);
+      });
+      act(() => {
+        setModeLayer({
+          mode: "planning",
+          entry: 1,
+          modelled: true,
+          frames: [],
+          steps: [
+            { id: "boot", kind: BOOT, fromUt: PAD_UT, toUt: PAD_UT + 1 },
+            {
+              id: "go",
+              kind: "launch",
+              fromUt: PAD_UT + 1,
+              toUt: PAD_UT + 300,
+              unmet: true,
+            },
+          ],
+        });
+        planned.emit(
+          "vessel.identity",
+          {
+            vesselId: "v1",
+            situation: 6,
+            parentBodyIndex: 1,
+            launchUt: PAD_UT,
+          },
+          { validAt: PAD_UT, deliveredAt: 10_000 },
+        );
+      });
+      await act(async () => {});
+      const tile = within(view.getByTestId("plan-tile"));
+      expect(tile.getByText("Boot file")).toBeTruthy();
+      /* The launch is not met, so the boot step is the only one that can be done. */
+      expect(tile.queryAllByText("Done")).toHaveLength(done ? 1 : 0);
+      /* The pane judges the whole flight ahead, so it calls no step done. */
+      expect(screen.getAllByText("Boot file")).toHaveLength(2);
+      expect(screen.queryAllByText("Done")).toHaveLength(done ? 1 : 0);
     });
   });
 

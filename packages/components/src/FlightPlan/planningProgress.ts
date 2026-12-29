@@ -48,7 +48,7 @@ export function usePlanningProgress(planning: boolean): {
     };
   const progress = outOfDate
     ? simulating
-      ? `${OUT_OF_DATE} · ${simulatingLabel({})}`
+      ? `${OUT_OF_DATE} · ${simulatingLabel(simulating)}`
       : OUT_OF_DATE
     : simulating
       ? simulatingLabel(simulating)

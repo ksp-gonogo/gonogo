@@ -282,15 +282,20 @@ interface State {
  * How far a prediction being flown has got: how many of its runs have flown,
  * of how many it will have. A run still flying counts as the part of the main
  * run's length it has flown, so `runs` is seldom whole. Both are absent until
- * the main run is back.
+ * the main run is back, and until then `seconds` is how long that run has flown,
+ * since its length is not known before it ends.
  */
 export interface PlanningSimulating {
+  seconds?: number;
   runs?: number;
   of?: number;
 }
 
 /** The most a run still flying counts as, of one run: a drawn run can fly longer than the main run and has not finished until it says so. */
 const MOST_OF_A_RUN_FLYING = 0.95;
+
+/** The least time between two reports of how long the main run has flown, in milliseconds, since it reports many times a second. */
+const MAIN_RUN_SAID_EVERY = 250;
 
 /** The bodies and the craft the tracking station lists, by name, for a "Pick target" step. */
 export interface PlanningTargetNames {
@@ -1089,6 +1094,13 @@ export interface PilotWaits {
   text: string;
 }
 
+/** The scripts a step of the plan started, taken together. */
+export interface PilotProgram {
+  stepId: string;
+  /** Seconds since the run began when the last of them ended. Absent while one still runs when the run ends. */
+  endsAt?: number;
+}
+
 /** A step of the plan a pilot can never finish, such as a wait for a script that waits for what no step before it gives. */
 export interface PilotStall {
   stepId: string;
@@ -1115,7 +1127,8 @@ const NODE_STEPS: ReadonlySet<string> = new Set(["burn", "maneuver"]);
  * Where the plan's steps and a pilot flying alongside them touch, from the
  * events of `run`: the stretches in which a source holds controls while one of
  * the plan's own steps is flown (`flies`), what a source waits for on the step
- * that gives it (`gives`), the steps the pilot stalls on (`stalls`) and the
+ * that gives it (`gives`), when the scripts a step started had all ended
+ * (`programs`), the steps the pilot stalls on (`stalls`) and the
  * step each script's error is on (`errors`), which is the step the pilot names
  * for it, or else the step in flight when a script stopped that held a control
  * while that step was flown. A
@@ -1134,6 +1147,7 @@ export function pilotFacts(
   flies: PilotFlies[];
   gives: PilotGives[];
   waits: PilotWaits[];
+  programs: PilotProgram[];
   stalls: PilotStall[];
   errors: PilotError[];
 } {
@@ -1146,7 +1160,14 @@ export function pilotFacts(
   const gives = new Map<string, PilotGives>();
   const waits = new Map<string, PilotWaits>();
   const stalls = new Map<string, PilotStall>();
+  /* When the script each runner was last heard on ended, by the step that started it, or undefined while it runs. */
+  const programs = new Map<string, Map<string, number | undefined>>();
   for (const e of run.events) {
+    if (e.startedBy !== undefined && e.runner !== undefined) {
+      const runners = programs.get(e.startedBy) ?? new Map();
+      runners.set(e.runner, e.ends && e.waits === undefined ? e.t : undefined);
+      programs.set(e.startedBy, runners);
+    }
     if (e.startedBy !== undefined && e.waits !== undefined && e.source) {
       const lead = `${e.source} `;
       waits.set(`${e.startedBy}\n${e.source}\n${e.waits}`, {
@@ -1265,6 +1286,12 @@ export function pilotFacts(
     flies,
     gives: [...gives.values()],
     waits: [...waits.values()],
+    programs: [...programs].map(([stepId, runners]) => {
+      const ends = [...runners.values()];
+      return ends.includes(undefined)
+        ? { stepId }
+        : { stepId, endsAt: Math.max(...(ends as number[])) };
+    }),
     stalls: [...stalls.values()],
     errors: [...errors.values()],
   };
@@ -1551,6 +1578,7 @@ export function usePlanningPilotFacts(): {
   flies: readonly PilotFlies[];
   gives: readonly PilotGives[];
   waits: readonly PilotWaits[];
+  programs: readonly PilotProgram[];
   stalls: readonly PilotStall[];
   errors: readonly PilotError[];
 } {
@@ -1570,6 +1598,7 @@ const NO_FACTS = {
   flies: [],
   gives: [],
   waits: [],
+  programs: [],
   stalls: [],
   errors: [],
 } as const;
@@ -3115,7 +3144,10 @@ function newRound(of: RoundOf) {
             marks: drawnMarks(of.marksOf(reading)),
             ...(bands.length > 0 ? { bands } : {}),
             ...(launchUt !== undefined ? { launchUt } : {}),
-            ...(stoppedBy ? { noTimeline: stoppedBy.label } : {}),
+            /* A run with no length has no Timeline to draw, and without words in its place the bar goes, with the control that leaves Planning. */
+            ...(span > 0
+              ? {}
+              : { noTimeline: stoppedBy?.label ?? "No simulated run" }),
           }
         : {
             noTimeline:
@@ -3263,6 +3295,7 @@ function newRound(of: RoundOf) {
     let planned: number | undefined;
     let flownRuns = 0;
     let saidPercent: number | undefined;
+    let mainSaidAt = Number.NEGATIVE_INFINITY;
     /* Said only when the whole percentage moves, since the runs report many times a second. */
     const progressed = () => {
       if (planned === undefined) return;
@@ -3273,6 +3306,13 @@ function newRound(of: RoundOf) {
     };
     const flown = (run: number, seconds: number, done: boolean) => {
       if (stale) return;
+      if (run === 0 && !done && planned === undefined) {
+        const now = performance.now();
+        if (now - mainSaidAt >= MAIN_RUN_SAID_EVERY) {
+          mainSaidAt = now;
+          set({ simulating: { seconds } });
+        }
+      }
       if (done) {
         ended.add(run);
         flownSeconds.delete(run);

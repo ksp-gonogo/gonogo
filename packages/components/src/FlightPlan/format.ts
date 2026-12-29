@@ -399,14 +399,17 @@ export function unknownReason(
 /** What the planning pane says while the prediction on show was flown for the plan or craft as they were before the last change. */
 export const OUT_OF_DATE = "Out of date";
 
-/** What the planning pane says while a prediction is flown: the share of its runs flown once a batch is back. */
+/** What the planning pane says while a prediction is flown: how long its main run has flown, then the share of its runs flown once that run is back. */
 export function simulatingLabel(simulating: {
   runs?: number;
   of?: number;
+  seconds?: number;
 }): string {
-  return simulating.runs === undefined || simulating.of === undefined
-    ? "Simulating"
-    : `Simulating ${shareOfRuns(simulating.runs, simulating.of) ?? ""}`.trimEnd();
+  if (simulating.runs === undefined || simulating.of === undefined)
+    return simulating.seconds === undefined
+      ? "Simulating"
+      : `Simulating ${missionClock(value("s", simulating.seconds))}`;
+  return `Simulating ${shareOfRuns(simulating.runs, simulating.of) ?? ""}`.trimEnd();
 }
 
 /** How a run ended, as words that follow the run's name. */

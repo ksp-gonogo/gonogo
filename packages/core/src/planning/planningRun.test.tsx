@@ -6,6 +6,7 @@ import {
   type FramedRun,
   flyRun,
   type PlanStep,
+  type Prediction,
   type PredictionClient,
   type PredictionInput,
   type PredictionRequest,
@@ -1411,6 +1412,26 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
       new Set(["kos.boot-file"]),
     );
 
+  it("says when the scripts a step started have all ended, and gives no end while one still runs", () => {
+    const by = (t: number, runner: string, ends?: true) => ({
+      t,
+      kind: "note" as const,
+      text: "",
+      source: "boot/launch.ks",
+      runner,
+      startedBy: "boot",
+      ...(ends ? { ends } : {}),
+    });
+    expect(facts([by(0, "a"), by(1, "b"), by(8, "a", true)]).programs).toEqual([
+      { stepId: "boot" },
+    ]);
+    expect(
+      facts([by(0, "a"), by(1, "b"), by(9, "b", true), by(8, "a", true)])
+        .programs,
+    ).toEqual([{ stepId: "boot", endsAt: 9 }]);
+    expect(facts([]).programs).toEqual([]);
+  });
+
   it("puts each stretch a script holds controls on the plan steps flying then, with every control it held", () => {
     const { flies } = pilotFacts(
       run(
@@ -1648,6 +1669,7 @@ describe("controls a pilot flying alongside takes from the plan's own steps", ()
       flies: [],
       gives: [],
       waits: [],
+      programs: [],
       stalls: [],
       errors: [],
     });
@@ -2796,6 +2818,47 @@ describe("the planning mode's source in flight", () => {
     expect(sweeper.asked()).toBe(asked);
     expect(screen.getByTestId("contacts").textContent).toBe("ready:in");
     await act(async () => clearCommsModels());
+  }, 60_000);
+
+  /* With no words in its place the whole Timeline bar goes, and the control that leaves Planning with it. */
+  it("says there is no simulated run on the Timeline where the run ended at the moment it began", async () => {
+    host = started("Flight");
+    const real = inThread();
+    const atOnce = (p: Prediction<FramedRun>): Prediction<FramedRun> => ({
+      ...p,
+      runs: p.runs.map((r) => ({
+        ...r,
+        outcome: { kind: "flying" as const, t: 0 },
+        resources: [],
+      })),
+    });
+    const client = {
+      ...real,
+      predict: async (request: FramedRequest) => {
+        const answer = await real.predict({
+          ...request,
+          onPartial: request.onPartial
+            ? (p: Prediction<FramedRun>) => request.onPartial?.(atOnce(p))
+            : undefined,
+        } as never);
+        return answer && atOnce(answer as Prediction<FramedRun>);
+      },
+    };
+    setPredictionClient(client as never);
+    setPlanningSteps(toClear);
+    let reading: ReturnType<typeof usePlanningRun> | undefined;
+    function Reading() {
+      reading = usePlanningRun();
+      return null;
+    }
+    render(<Reading />);
+    await flown(client as never, () => onThePad(host as never));
+    await waitFor(() => expect(reading?.status).toBe("ready"), {
+      timeout: 60_000,
+    });
+    const last = host.published.at(-1);
+    expect(last?.endUt).toBe(last?.startUt);
+    expect(last?.noTimeline).toBe("No simulated run");
   }, 60_000);
 
   it("shows the last prediction of the craft while it is predicted again after planning was left", async () => {

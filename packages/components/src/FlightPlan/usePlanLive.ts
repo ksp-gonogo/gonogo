@@ -2,6 +2,7 @@ import {
   ACTION_GROUP_KIND,
   actionGroupOf,
   useGameContext,
+  usePlanningPilotFacts,
   useTelemetry,
 } from "@ksp-gonogo/core";
 import { useManeuverNodes, useTimelineEpoch } from "@ksp-gonogo/data";
@@ -115,6 +116,7 @@ export function usePlanLive(
   const viewUt = useViewUt();
   const overlay = useTelemetryOverlayRouting();
   const spans = usePlanStepSpans();
+  const { programs } = usePlanningPilotFacts();
   const facts = useProcessor(CELESTIAL_FACTS);
   const body = useBodyName(identity?.parentBodyIndex) ?? undefined;
 
@@ -487,6 +489,7 @@ export function usePlanLive(
       zeroUt,
       viewUt,
       kept ? l.doneAt : NO_DONE,
+      programs,
     );
     live.firedAt = read.firedAt;
     return {
@@ -499,6 +502,7 @@ export function usePlanLive(
         /* A predicted run starts on the pad. */
         fromPad: true,
         notKnown: read.notKnown,
+        running: read.running,
         notFlown: read.notKnown,
         /* A prediction begun in flight has no moment on the pad of its own. */
         vacuumDvAtLaunch:
@@ -548,7 +552,9 @@ function padDv(
  * A predicted run's progress at the cursor, from the stretch the run gives each
  * step: a step is done at the moment the run met it, once the cursor has come
  * that far, and an Action group step's group fires then. A step the run did not
- * fly is not known from the moment the plan comes to it. A step in `latched`,
+ * fly is not known from the moment the plan comes to it. A pinned step whose
+ * script still runs then is not done until the script ends, and the steps
+ * after it are judged beside it. A step in `latched`,
  * which the craft itself has done, is done at its own time.
  */
 function runProgress(
@@ -557,7 +563,9 @@ function runProgress(
   zeroUt: Value<"ut">,
   cursorUt: Value<"ut">,
   latched: ReadonlyMap<string, Value<"s">>,
+  programs: readonly { stepId: string; endsAt?: number }[],
 ): {
+  running: Set<string>;
   doneAt: Map<string, Value<"s">>;
   notKnown: Set<string>;
   firedAt: Map<number, Value<"s">>;
@@ -568,7 +576,11 @@ function runProgress(
   const doneAt = new Map<string, Value<"s">>(latched);
   const firedAt = new Map<number, Value<"s">>();
   const notKnown = new Set<string>();
-  if (!spans) return { doneAt, notKnown, firedAt };
+  const running = new Set<string>();
+  if (!spans) return { doneAt, notKnown, firedAt, running };
+  /* The run's own start, which its scripts' times count from: its zero is lift-off, which can come later. */
+  const runFrom = spans[0]?.fromUt ?? zero;
+  const programOf = new Map(programs.map((p) => [p.stepId, p]));
   const stated = new Map(spans.map((s) => [s.id, s]));
   /* The game time the plan has come to: its zero, then the end of each step done. */
   let reached = zero;
@@ -589,13 +601,25 @@ function runProgress(
       if (alongside) continue;
       break;
     }
-    const at = value("s", Math.max(0, span.toUt - zero));
+    const program = step.pinned ? programOf.get(step.id) : undefined;
+    const endUt = program
+      ? Math.max(
+          span.toUt,
+          runFrom + (program.endsAt ?? Number.POSITIVE_INFINITY),
+        )
+      : span.toUt;
+    if (endUt > cursor) {
+      running.add(step.id);
+      reached = span.toUt;
+      continue;
+    }
+    const at = value("s", Math.max(0, endUt - zero));
     doneAt.set(step.id, at);
     const group = actionGroupOf(step)?.group;
     if (group !== undefined && !firedAt.has(group)) firedAt.set(group, at);
     if (!alongside) reached = span.toUt;
   }
-  return { doneAt, notKnown, firedAt };
+  return { doneAt, notKnown, firedAt, running };
 }
 
 /** Records the state of every action group when the plan starts, then the mission time each one first changes from it. */

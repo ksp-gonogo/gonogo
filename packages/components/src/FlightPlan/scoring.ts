@@ -57,6 +57,8 @@ export interface PlanProgress {
   judged?: ReadonlyMap<string, PlanStep>;
   /** The steps the flight has got to whose end it cannot tell. Each is neither done nor not done, and the plan is flown past it. */
   notKnown?: ReadonlySet<string>;
+  /** Along a predicted run, the pinned steps whose script the run has started and which still runs at the moment on screen. */
+  running?: ReadonlySet<string>;
   /** Along a predicted run, the steps the plan has come to that the run does not fly. */
   notFlown?: ReadonlySet<string>;
   /** The steps among `notFlown` that a predicted run ended without reaching. */

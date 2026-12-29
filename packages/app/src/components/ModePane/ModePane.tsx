@@ -167,8 +167,8 @@ function useSections(slot: string): AnyAugment[] {
 
 /**
  * The mode's chrome around the dashboard: its pane, shown while any section is
- * bound to the mode's `mode-sections.<id>` slot, with those sections under one
- * title row, and its Timeline. A mode with neither draws nothing.
+ * bound to the mode's `mode-sections.<id>` slot, with those sections one under
+ * another, and its Timeline. A mode with neither draws nothing.
  * On a wide screen the pane is docked to the left edge, always open while the
  * mode is on, and the Timeline runs along the bottom beside it as one shape:
  * the mode's rule runs along the pane's top, down its inner side and along the
@@ -381,7 +381,7 @@ export function ModePane({
         aria-label={`${title} pane`}
         aria-hidden={minimised || undefined}
       >
-        <ModePane__TitleRow>{header}</ModePane__TitleRow>
+        {announced}
         <ModePane__Body>{body}</ModePane__Body>
       </ModePane__Side>
       <ModePane__RuleTop data-under-header aria-hidden />

@@ -152,12 +152,13 @@ describe("ModePane", () => {
     }
   });
 
-  it("docks every section of the mode at the side on a wide screen, under one title row", async () => {
+  it("docks every section of the mode at the side on a wide screen, with no row for the pane's own name above them", async () => {
     mockWidth(false);
     const { container } = renderPane(DESIGN);
     expect(
       screen.getByRole("complementary", { name: "Mun Hopper rev 15 pane" }),
     ).toBeInTheDocument();
+    expect(screen.queryByText("Mun Hopper rev 15")).toBeNull();
     expect(
       screen.getByRole("heading", { name: /Test Plan/ }),
     ).toBeInTheDocument();

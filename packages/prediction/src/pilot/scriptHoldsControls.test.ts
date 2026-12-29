@@ -133,14 +133,28 @@ const toOrbit: PlanStep[] = [
   },
 ];
 
+/* The craft with every engine a solid motor's: lit, it burns whatever the throttle is. */
+const solidOnly = () => {
+  const base = munCraft();
+  return {
+    ...base,
+    craft: {
+      ...base.craft,
+      parts: base.craft.parts.map((p) =>
+        p.engine ? { ...p, engine: { ...p.engine, throttleLocked: true } } : p,
+      ),
+    },
+  };
+};
+
 async function fly(
   script: Script,
   steps: PlanStep[],
   maxTime: number,
   rules: WaitEndRule[] = [],
+  base = munCraft(),
 ) {
   const staged: number[] = [];
-  const base = munCraft();
   const system = stockSystem(0);
   const run = await simulate(
     { ...base, system, plan: { steps } },
@@ -341,6 +355,38 @@ describe("a plan stalled on a script with the craft on the ground", () => {
     );
 
     expect(run.outcome.t).toBeLessThan(10);
+  });
+
+  it.each([
+    ["nothing after it", [boot]],
+    [
+      "a Land step after it",
+      [boot, { id: "land", kind: "land", inputs: { on: "Kerbin" } }],
+    ],
+  ])("ends the run of a boot script with %s, which the craft never leaves the pad for", async (_what, steps: PlanStep[]) => {
+    const { run, reachedAt } = await fly(
+      { stallsAt: 2, steering: true },
+      steps,
+      600,
+    );
+
+    expect(run.outcome.t).toBeLessThan(10);
+    expect(reachedAt("boot")).toBeDefined();
+    expect(reachedAt("land")).toBeUndefined();
+  });
+
+  it("flies on where the script stalls after it lit engines that burn whatever the throttle is", async () => {
+    const { run } = await fly(
+      { stagesAt: BEGINS_AT, stallsAt: BEGINS_AT, steering: true },
+      [boot],
+      20,
+      [],
+      solidOnly(),
+    );
+
+    expect(run.apex.altitude - (run.track[0]?.altitude ?? 0)).toBeGreaterThan(
+      50,
+    );
   });
 
   it("flies on while a script is still going to stage", async () => {
