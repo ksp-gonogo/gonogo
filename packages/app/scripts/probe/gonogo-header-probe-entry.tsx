@@ -61,6 +61,8 @@ interface Scene {
   launched?: boolean;
   /** Station: the main screen reset the poll after liftoff. */
   reopened?: boolean;
+  /** Main: the first station has pressed ABORT, and the game has not answered. */
+  abortPressed?: boolean;
   /** The game is at the space centre rather than in flight. */
   spaceCentre?: boolean;
   /** Draws the header's Plan button and seat switch, as a host screen seated here does. */
@@ -145,6 +147,8 @@ async function renderScene(scene: Scene): Promise<void> {
   client?.dispose();
   host?.dispose();
   const transport = new StubTransport();
+  // A command that is never answered, as one a long signal delay away is.
+  transport.setCommandHandler(() => new Promise(() => {}));
   client = new TelemetryClient(transport);
 
   const profiles = new MissionProfilesService(scene.screen, memoryStorage());
@@ -289,6 +293,7 @@ async function renderScene(scene: Scene): Promise<void> {
     )
       break;
   }
+  if (scene.abortPressed) peers.fire("abort", "p0");
   await new Promise((r) => setTimeout(r, 120));
   await twoFrames();
 }

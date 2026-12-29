@@ -36,7 +36,8 @@ interface Scene {
   launched?: boolean;
   reopened?: boolean;
   /** What the operator does before the shot. */
-  action?: "vote" | "hover" | "settings" | "input";
+  action?: "vote" | "hover" | "settings" | "input" | "abort";
+  abortPressed?: boolean;
   /** Room below the header for a popover or a dialog. */
   tall?: boolean;
   spaceCentre?: boolean;
@@ -76,6 +77,19 @@ const BASE_SCENES: Scene[] = [
   { name: "station-countdown", screen: "station", countdownSeconds: 7.3 },
   { name: "station-input", screen: "station", action: "input", tall: true },
   { name: "station-abort", screen: "station", launched: true },
+  {
+    name: "station-abort-pressed",
+    screen: "station",
+    launched: true,
+    action: "abort",
+  },
+  {
+    name: "main-abort-pressed",
+    screen: "main",
+    stations: MIXED,
+    launched: true,
+    abortPressed: true,
+  },
   {
     name: "station-abort-reopened",
     screen: "station",
@@ -193,6 +207,7 @@ const ACTIONS: Record<
   hover: (page) => page.getByRole("button", { name: "NO-GO" }).hover(),
   settings: (page) => page.getByRole("button", { name: /On go:/ }).click(),
   input: (page) => page.getByRole("button", { name: "Vote input" }).click(),
+  abort: (page) => page.getByRole("button", { name: "ABORT" }).click(),
 };
 
 async function act(page: Page, then: Scene["action"]): Promise<void> {
