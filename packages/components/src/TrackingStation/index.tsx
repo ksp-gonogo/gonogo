@@ -35,6 +35,7 @@ import {
   useViewUt,
 } from "@ksp-gonogo/sitrep-client";
 import {
+  CatalogContact,
   type ControlFrame,
   type OrbitStatesInput,
   observedAt,
@@ -92,6 +93,7 @@ import {
 import { recordedFlownCraft, recordedOrbit } from "./recordedFlownCraft";
 import type { SystemOverlayContext } from "./slots";
 import { entityOrbit } from "./systemEntities";
+import { useRecordDrawn } from "./useRecordDrawn";
 import { createUtBucketThrottle } from "./utBucketThrottle";
 // The host's own `tracking-station.projection` entries, so the picker and resolver run on a bare install.
 import "./projectionContribution";
@@ -416,7 +418,7 @@ function TrackingStationComponent({
   const craft = craftOnOrbit(orbitReading, orbitObserved, derived);
   const vesselAt = craft?.modelled ?? craft?.current ?? craft?.held ?? null;
   /*
-   * The command centre's record of the flown craft wins over the craft's own report when it is newer: a centre that has seen the craft since it last heard from it.
+   * The command centre's record of the flown craft wins over the craft's own report when it is newer: a centre that has seen the craft since it last heard from it. `useRecordDrawn` says how long it has to be newer.
    * Then the craft is placed by the record, drawn as modelled, and the report's route stays on the picture as held.
    */
   const catalogReading = topics.useTelemetry("trackingStation.catalog");
@@ -471,13 +473,21 @@ function TrackingStationComponent({
   /* The instant the craft's report was taken, which is not its orbit's epoch: the game stamps the orbit of a craft in physics a step before the report. */
   const reportedAt =
     orbitObserved === undefined ? undefined : observedAt(orbitReading);
-  const recorded = recordedFlownCraft({
+  const newerRecord = recordedFlownCraft({
     entry: flownRecord,
     reportEpoch: reportedAt,
     nameOf: (index) => nameByIndex.get(index),
     muOf: muOfBody,
     anomalyAt,
   });
+  const recordDrawn = useRecordDrawn({
+    vesselId: vesselGuid,
+    newer: newerRecord !== null,
+    reporting:
+      flownRecord?.contact === CatalogContact.InContact &&
+      reportedAt !== undefined,
+  });
+  const recorded = recordDrawn ? newerRecord : null;
   const reportAge =
     recorded !== null && viewUt !== undefined && reportedAt !== undefined
       ? viewUt.minus(reportedAt).max(0)
