@@ -11,7 +11,7 @@ export const PINNED_SLOT = "flight-plan.pinned-steps";
 export function usePinnedSteps(): readonly PlanStep[] {
   const entries = useContributions(PINNED_SLOT) as readonly PinnedPlanStep[];
   const key = JSON.stringify(
-    entries.map((e) => [e.id, e.kind, e.inputs, e.reason]),
+    entries.map((e) => [e.id, e.kind, e.inputs, e.reason, e.running]),
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key holds every field read, so equal entries keep one array.
   return useMemo(
@@ -23,6 +23,7 @@ export function usePinnedSteps(): readonly PlanStep[] {
           kind: e.kind,
           inputs: hydrateInputs(e.inputs),
           pinned: e.reason,
+          ...(e.running === undefined ? {} : { running: e.running }),
           ...(needsDv !== undefined ? { needsDv } : {}),
         };
       }),

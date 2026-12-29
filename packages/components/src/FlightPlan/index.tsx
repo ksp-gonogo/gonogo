@@ -333,7 +333,9 @@ function FlightPlanTile({
                     key={s.step.id}
                     index={i}
                     scored={s}
-                    current={i === scored.current}
+                    current={
+                      i === scored.current || s.status.kind === "current"
+                    }
                     live={live}
                     predicted={planning}
                     action={nodeAction(s.step)}

@@ -403,7 +403,11 @@ function FlightPlanSectionBody({
                   cols="auto auto 1fr auto auto"
                   gap="related-compact"
                   align="center"
-                  data-current={i === scored.current || undefined}
+                  data-current={
+                    i === scored.current ||
+                    s.status.kind === "current" ||
+                    undefined
+                  }
                   data-failed={
                     s.short !== undefined ||
                     s.status.kind === "short" ||

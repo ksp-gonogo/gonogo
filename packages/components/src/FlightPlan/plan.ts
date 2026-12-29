@@ -29,6 +29,8 @@ export interface PlanStep {
   flown?: true;
   /** Set on a step placed by the pinned steps contribution: where the operator removes it instead. Never saved with the plan. */
   pinned?: string;
+  /** Whether a pinned step's program still runs on the craft, as its source says: `null` while that cannot be told. Never saved. */
+  running?: boolean | null;
   /** The contract objective the step was added for, by the key of its `PlanObjective`. The step's card shows whether the prediction meets it. */
   objective?: string;
   /** The script that flies the step, by name, and the processor it runs on. */

@@ -475,6 +475,14 @@ export interface PinnedPlanStep {
   inputs: Readonly<Record<string, PlanStepValue>>;
   /** Where the operator removes the step instead, shown on the plan's disabled Remove step. */
   reason: string;
+  /**
+   * Whether what the step stands for, such as a script, is still running on
+   * the craft. While true the step is shown as being flown rather than done,
+   * and the steps after it are judged all the same. `null` while that cannot
+   * be told, which reads as not known. Absent or false, the step is done as
+   * soon as the flight is judged.
+   */
+  running?: boolean | null;
 }
 
 /**

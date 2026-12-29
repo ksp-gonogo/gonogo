@@ -399,6 +399,12 @@ export function usePlanLive(
         ended(step);
         continue;
       }
+      /* A program that still runs holds nothing up: the steps after it are judged beside it. */
+      if (step.running === true) continue;
+      if (step.running === null) {
+        notKnown.add(step.id);
+        continue;
+      }
       if (step.kind === MANUAL_KIND) {
         const pressed = marksUndone.current ? undefined : manual.get(step.id);
         if (pressed === undefined) break;

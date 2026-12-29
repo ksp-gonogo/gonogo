@@ -169,6 +169,10 @@ export function stepStartedAt(
 ): Value<"s"> | undefined {
   const before = plan.steps[index - 1];
   if (!before) return start;
+  /* A step whose program still runs is flown beside this one, which started when that one did. */
+  if (before.running === true && !progress.doneAt.has(before.id)) {
+    return stepStartedAt(plan, progress, index - 1, start);
+  }
   return progress.doneAt.get(before.id) ?? progress.failedAt?.get(before.id);
 }
 
@@ -386,10 +390,11 @@ export function currentStepIndex(
   const open = (s: PlanStep) =>
     !progress.doneAt.has(s.id) && !progress.failedAt?.has(s.id);
   /* A step that is not known carries on too, unless nothing else is left: a plan with one open is never read as flown. */
-  const known = plan.steps.findIndex(
-    (s) => open(s) && !progress.notKnown?.has(s.id),
-  );
-  const i = known >= 0 ? known : plan.steps.findIndex(open);
+  const known = (s: PlanStep) => open(s) && !progress.notKnown?.has(s.id);
+  /* A step whose program still runs is flown beside the next, which is the one the Δv is counted to. */
+  const flown = plan.steps.findIndex((s) => known(s) && s.running !== true);
+  const first = flown >= 0 ? flown : plan.steps.findIndex(known);
+  const i = first >= 0 ? first : plan.steps.findIndex(open);
   return i < 0 ? undefined : i;
 }
 
@@ -474,7 +479,7 @@ export function scorePlan(
     let status: StepStatus = positionStatus(
       progress.doneAt.get(step.id),
       progress.failedAt?.get(step.id),
-      i === current,
+      i === current || (!planning && step.running === true),
     ) ?? { kind: "unscored" };
     if (i === unfigured) carry = undefined;
     const figure = figureOf(step, live);

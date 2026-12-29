@@ -43365,6 +43365,10 @@
         "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
       },
       {
+        "key": "sitrep-sdk . PinnedPlanStep#running?",
+        "note": "New: whether a pinned step's program is still running, so the plan does not call it done"
+      },
+      {
         "key": "sitrep-sdk . PlanAllCondition",
         "note": "New: part of the plan condition API for contract objectives"
       },
@@ -47311,6 +47315,10 @@
       {
         "key": "sitrep-sdk ./registry ~PinnedPlanStep#reason",
         "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PinnedPlanStep#running?",
+        "note": "New: whether a pinned step's program is still running, so the plan does not call it done"
       },
       {
         "key": "sitrep-sdk ./registry ~PlanAllCondition",
@@ -51481,6 +51489,10 @@
         "note": "New: the stretch each step of the plan covers, held by an overlay beside the sun's places"
       },
       {
+        "key": "sitrep-sdk ./spine ~PendingCommand#delayTimed?",
+        "note": "New: what a command's loss deadline rests on, so a growing delay can put it back"
+      },
+      {
         "key": "sitrep-sdk ./spine ~PendingEntry#craft?",
         "note": "The craft a command in flight is addressed to, as vessel:<id>, so a reader can tell its own craft's commands from another's"
       },
@@ -51503,6 +51515,10 @@
       {
         "key": "sitrep-sdk ./spine ~PinnedPlanStep#reason",
         "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PinnedPlanStep#running?",
+        "note": "New: whether a pinned step's program is still running, so the plan does not call it done"
       },
       {
         "key": "sitrep-sdk ./spine ~PlanAllCondition",
@@ -52821,6 +52837,10 @@
         "note": "Now reached from the testing subpath through the provider path additions"
       },
       {
+        "key": "sitrep-sdk ./testing ~PendingCommand#delayTimed?",
+        "note": "New: what a command's loss deadline rests on, so a growing delay can put it back"
+      },
+      {
         "key": "sitrep-sdk ./testing ~PilotDefinition",
         "note": "Type of the registrations a test reads through ./testing"
       },
@@ -52891,6 +52911,10 @@
       {
         "key": "sitrep-sdk ./testing ~PinnedPlanStep#reason",
         "note": "New: a step an Uplink pins to the head of the Flight Plan, removed only at its source"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PinnedPlanStep#running?",
+        "note": "New: whether a pinned step's program is still running, so the plan does not call it done"
       },
       {
         "key": "sitrep-sdk ./testing ~PlanAllCondition",
