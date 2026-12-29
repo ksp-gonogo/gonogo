@@ -61,7 +61,7 @@ interface Scene {
   launched?: boolean;
   /** Station: the main screen reset the poll after liftoff. */
   reopened?: boolean;
-  /** Main: the first station has pressed ABORT, and the game has not answered. */
+  /** Main: the first station has pressed abort, and the game has not answered. */
   abortPressed?: boolean;
   /** The game is at the space centre rather than in flight. */
   spaceCentre?: boolean;
