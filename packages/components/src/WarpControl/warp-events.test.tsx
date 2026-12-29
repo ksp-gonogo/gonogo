@@ -7,8 +7,12 @@ import { CatalogContact, TransitionType } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import userEvent from "@testing-library/user-event";
+import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AlarmsLauncherProvider } from "../shared/AlarmsLauncher";
+import {
+  AlarmsLauncherProvider,
+  type PendingAlarmSummary,
+} from "../shared/AlarmsLauncher";
 import { isDisabled } from "../test/isDisabled";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { WarpControlComponent } from "./index";
@@ -41,17 +45,27 @@ async function mount(scenario: Scenario) {
     suspendFrames: true,
   });
   const creator = vi.fn();
-  const { container } = render(
-    <fixture.Provider>
+  let setPending: (next: readonly PendingAlarmSummary[]) => void = () => {};
+  function Alarms({ children }: { children: ReactNode }) {
+    const [pending, set] = useState<readonly PendingAlarmSummary[]>([]);
+    setPending = set;
+    return (
       <AlarmsLauncherProvider
         launcher={() => {}}
         creator={creator}
-        pending={[]}
+        pending={pending}
       >
+        {children}
+      </AlarmsLauncherProvider>
+    );
+  }
+  const { container } = render(
+    <fixture.Provider>
+      <Alarms>
         <DashboardItemContext.Provider value={{ instanceId: INSTANCE }}>
           <WarpControlComponent id={INSTANCE} w={6} h={7} config={{}} />
         </DashboardItemContext.Provider>
-      </AlarmsLauncherProvider>
+      </Alarms>
     </fixture.Provider>,
   );
   act(() => {
@@ -117,8 +131,20 @@ async function mount(scenario: Scenario) {
     expect(screen.getByRole("button", { name: "1×" })).toBeTruthy(),
   );
   await act(async () => {});
-  return { creator, container };
+  return {
+    creator,
+    container,
+    fixture,
+    setPending: (next: readonly PendingAlarmSummary[]) =>
+      act(() => setPending(next)),
+  };
 }
+
+const choice = (name: string) => screen.getByRole("button", { name });
+const expectUnavailable = (name: string) => {
+  expect(isDisabled(choice(name))).toBe(true);
+  expect(choice(name).getAttribute("aria-pressed")).toBe("false");
+};
 
 const open = async (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole("button", { name: "Warp to" }));
@@ -149,15 +175,14 @@ describe("WarpControl: event targets", () => {
     await expectNoA11yViolations(container);
   });
 
-  it("shows no prediction, and arms nothing, while the craft is in contact", async () => {
+  it("draws the signal return unavailable while the craft is in contact", async () => {
     const user = userEvent.setup();
     const { creator } = await mount({});
 
     await open(user);
-    await user.click(screen.getByRole("button", { name: "Signal back" }));
+    await user.click(choice("Signal back"));
 
-    expect(screen.getByText("No prediction")).toBeTruthy();
-    expect(isDisabled(armButton())).toBe(true);
+    expectUnavailable("Signal back");
     expect(creator).not.toHaveBeenCalled();
   });
 
@@ -194,7 +219,7 @@ describe("WarpControl: event targets", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Signal back" }));
-    expect(screen.queryByText("No prediction")).toBeNull();
+    expect(isDisabled(choice("Signal back"))).toBe(false);
     await user.click(armButton());
 
     expect(creator.mock.calls[0][0]).toMatchObject({
@@ -202,15 +227,13 @@ describe("WarpControl: event targets", () => {
     });
   });
 
-  it("shows no prediction when the craft is silent and none was made", async () => {
+  it("draws the signal return unavailable when the craft is silent and none was predicted", async () => {
     const user = userEvent.setup();
     await mount({ silent: { predictedUt: null } });
 
     await open(user);
-    await user.click(screen.getByRole("button", { name: "Signal back" }));
 
-    expect(screen.getByText("No prediction")).toBeTruthy();
-    expect(isDisabled(armButton())).toBe(true);
+    expectUnavailable("Signal back");
   });
 
   it("arms the next sphere-of-influence entry at the patch's end", async () => {
@@ -250,10 +273,9 @@ describe("WarpControl: event targets", () => {
     });
 
     await open(user);
-    await user.click(screen.getByRole("button", { name: "SOI change" }));
+    await user.click(choice("SOI change"));
 
-    expect(screen.getByText("No prediction")).toBeTruthy();
-    expect(isDisabled(armButton())).toBe(true);
+    expectUnavailable("SOI change");
     expect(creator).not.toHaveBeenCalled();
   });
 
@@ -314,10 +336,12 @@ describe("WarpControl: event targets", () => {
     await mount({ loss: { ut: null, basis: "out-of-contact" } });
 
     await open(user);
-    await user.click(screen.getByRole("button", { name: "Signal lost" }));
 
-    expect(screen.getByText("Out of contact now")).toBeTruthy();
-    expect(isDisabled(armButton())).toBe(true);
+    expectUnavailable("Signal lost");
+    await user.hover(choice("Signal lost"));
+    expect(
+      (await screen.findAllByText("Out of contact now")).length,
+    ).toBeGreaterThan(0);
   });
 
   it("arms sunrise and sunset at the instants the mod predicts", async () => {
@@ -358,11 +382,51 @@ describe("WarpControl: event targets", () => {
     });
 
     await open(user);
-    await user.click(screen.getByRole("button", { name: "Sunrise" }));
+    await user.click(choice("Sunrise"));
 
-    expect(screen.getByText("No prediction")).toBeTruthy();
-    expect(isDisabled(armButton())).toBe(true);
+    expectUnavailable("Sunrise");
     expect(creator).not.toHaveBeenCalled();
+  });
+
+  it("lets go of a picked choice when its instant goes away", async () => {
+    const user = userEvent.setup();
+    const { fixture } = await mount({
+      light: { sunlit: false, sunriseUt: VIEW_UT + 1_200, sunsetUt: null },
+    });
+
+    await open(user);
+    await user.click(choice("Sunrise"));
+    expect(choice("Sunrise").getAttribute("aria-pressed")).toBe("true");
+
+    act(() => {
+      fixture.emit("vessel.light", {
+        sunlit: true,
+        nextSunriseUt: null,
+        nextSunsetUt: null,
+        sweptToUt: VIEW_UT + 7_200,
+        basis: "withheld",
+      });
+    });
+
+    await waitFor(() => expectUnavailable("Sunrise"));
+    expect(choice("For").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("lets go of a picked choice once its alarm is done", async () => {
+    const user = userEvent.setup();
+    const { setPending } = await mount({
+      light: { sunlit: false, sunriseUt: VIEW_UT + 1_200, sunsetUt: null },
+    });
+
+    await open(user);
+    await user.click(choice("Sunrise"));
+    await user.click(armButton());
+    setPending([{ id: "a", name: "Sunrise", ut: VIEW_UT + 1_200 }]);
+    expect(choice("Sunrise").getAttribute("aria-pressed")).toBe("true");
+
+    setPending([]);
+
+    expect(choice("Sunrise").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("registers an action per new event that arms the same alarm", async () => {

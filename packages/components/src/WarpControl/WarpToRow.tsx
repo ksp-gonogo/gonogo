@@ -15,8 +15,8 @@ import {
   UnitInput,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { useState } from "react";
-import type { AlarmCreator } from "../shared/AlarmsLauncher";
+import { useEffect, useRef, useState } from "react";
+import { type AlarmCreator, usePendingAlarms } from "../shared/AlarmsLauncher";
 import type { TimeTrigger } from "../TransferWindow/config";
 import {
   armWarpEvent,
@@ -27,6 +27,16 @@ import {
 type Target = "for" | "node" | "ut" | (string & {});
 
 const LEAD_CHOICES_SECONDS = [30, 60, 300, 600] as const;
+
+/** What the pending alarms say of the one a choice armed: in the list, gone after being in it, or not seen in it yet. */
+function armedFate(
+  armed: { name: string; listed: boolean },
+  pending: readonly { name: string }[],
+): "listed" | "gone" | "unseen" {
+  if (pending.some((alarm) => alarm.name === armed.name)) return "listed";
+  if (armed.listed) return "gone";
+  return "unseen";
+}
 
 /** The soonest node still ahead of the clock, which is the one an operator warps toward. */
 function nextNode(
@@ -74,7 +84,27 @@ export function WarpToRow({
     LEAD_CHOICES_SECONDS[1],
   );
 
-  const event = events.find((e) => e.id === target) ?? null;
+  const picked = events.find((e) => e.id === target) ?? null;
+  const event = picked?.instant == null ? null : picked;
+  if (picked !== null && event === null) setTarget("for");
+
+  // A choice whose alarm has come and gone is let go, so it does not read as still in force.
+  const pending = usePendingAlarms();
+  const armedRef = useRef<{ name: string; listed: boolean } | null>(null);
+  useEffect(() => {
+    const armed = armedRef.current;
+    if (armed === null || pending === null) return;
+    const fate = armedFate(armed, pending);
+    if (fate === "unseen") return;
+    if (fate === "listed") {
+      armed.listed = true;
+      return;
+    }
+    armedRef.current = null;
+    setTarget("for");
+    setForDuration(null);
+    setUtTarget(null);
+  }, [pending]);
   const node = nextNode(nodes, viewUt);
   // A duration counts from the UT the widget is showing when it is confirmed, so the instant is read at the press and not fixed while the operator types.
   const instant =
@@ -103,16 +133,19 @@ export function WarpToRow({
   const arm = () => {
     if (instant === null || !armable) return;
     if (event !== null) {
+      armedRef.current = { name: event.alarmName, listed: false };
       armWarpEvent(createAlarm, event);
       return;
     }
+    const name =
+      target === "for"
+        ? `Warp for ${forDuration === null ? "" : writeQuantity(forDuration)}`
+        : target === "ut"
+          ? "Warp to UT"
+          : `${writeQuantity(value("s", leadSeconds))} before node`;
+    armedRef.current = { name, listed: false };
     createAlarm({
-      name:
-        target === "for"
-          ? `Warp for ${forDuration === null ? "" : writeQuantity(forDuration)}`
-          : target === "ut"
-            ? "Warp to UT"
-            : `${writeQuantity(value("s", leadSeconds))} before node`,
+      name,
       trigger: {
         kind: "time",
         ut: instant,
@@ -165,7 +198,9 @@ export function WarpToRow({
             <ToggleButton
               key={e.id}
               size="sm"
-              pressed={target === e.id}
+              pressed={target === e.id && e.instant !== null}
+              disabled={e.instant === null}
+              disabledReason={e.absent ?? "No prediction"}
               onClick={() => setTarget(e.id)}
             >
               {e.label}
@@ -174,11 +209,7 @@ export function WarpToRow({
         </Cluster>
 
         {event !== null ? (
-          <ReadoutCaption>
-            {event.instant === null
-              ? (event.absent ?? "No prediction")
-              : (event.detail ?? "")}
-          </ReadoutCaption>
+          <ReadoutCaption>{event.detail ?? ""}</ReadoutCaption>
         ) : target === "for" ? (
           <UnitInput
             label="Warp for"
