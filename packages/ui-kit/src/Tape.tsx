@@ -22,6 +22,7 @@ import {
   quantityScale,
   speakQuantity,
 } from "./units";
+import { useMarkedApart } from "./useMarkedApart";
 
 /**
  * A shaded band across a range of a {@link Tape}'s scale, such as an ignition
@@ -344,15 +345,16 @@ export function Tape<Unit extends string = string>({
   // Compared as fractions of the rail, from the heights the marks are drawn at.
   const onScale = (y: number): number =>
     usable > 0 ? (PAD_TOP + usable - y) / usable : 0;
-  const drawnInterval =
-    interval !== null &&
-    standsApart(
-      onScale(pointerY),
-      [onScale(onRail(interval.lo)), onScale(onRail(interval.hi))],
-      placedOnScale(),
-    )
-      ? interval
-      : null;
+  const intervalDrawn = useMarkedApart(
+    interval === null
+      ? undefined
+      : standsApart(
+          onScale(pointerY),
+          [onScale(onRail(interval.lo)), onScale(onRail(interval.hi))],
+          placedOnScale(),
+        ),
+  );
+  const drawnInterval = intervalDrawn ? interval : null;
 
   return (
     <Tape__Meter

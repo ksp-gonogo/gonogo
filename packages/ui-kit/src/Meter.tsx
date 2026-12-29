@@ -33,6 +33,7 @@ import {
   type FormatsFor,
   speakQuantity,
 } from "./units";
+import { useMarkedApart } from "./useMarkedApart";
 
 /**
  * Where a meter's label and figure sit relative to its bar. Useful for choosing
@@ -238,7 +239,21 @@ export function Meter<UnitSymbol extends string = string>({
     shown.figure,
     capacity === undefined ? undefined : held.figure,
   );
-  if (fraction === null || !Number.isFinite(fraction)) {
+  const onTrack =
+    fraction !== null && Number.isFinite(fraction) ? fraction : null;
+  const clamped = Math.min(1, Math.max(0, onTrack ?? 0));
+  const endBounds = useBoundsApart(
+    1,
+    onTrack === null ? null : boundsOn(held.reading, held.figure, held.figure),
+  );
+  // A pair's value is compared as a share of its capacity, in `MeterPairBar`.
+  const bounds = useBoundsApart(
+    clamped,
+    onTrack === null || capacity !== undefined
+      ? null
+      : boundsOn(shown.reading, shown.figure, null),
+  );
+  if (onTrack === null) {
     // Absence, not a zero bar.
     if (hideLabel) return null;
     return (
@@ -254,7 +269,6 @@ export function Meter<UnitSymbol extends string = string>({
       </MeterFrame>
     );
   }
-  const clamped = Math.min(1, Math.max(0, fraction));
   const bar = {
     label,
     layout,
@@ -269,10 +283,6 @@ export function Meter<UnitSymbol extends string = string>({
     fillHeld: shown.reading?.state === "held" && !isStaticValue(shown.figure),
     ...rest,
   };
-  const endBounds = apartFrom(
-    1,
-    boundsOn(held.reading, held.figure, held.figure),
-  );
   if (capacity !== undefined) {
     // The scope encloses the whole bar, since `aria-valuetext` on the track is written at the settled rung.
     return (
@@ -297,10 +307,6 @@ export function Meter<UnitSymbol extends string = string>({
    * arrived. The visible form is a node; `aria-valuetext` is a string from
    * `speakQuantity`, so it never announces "72 percent-sign".
    */
-  const bounds = apartFrom(
-    clamped,
-    boundsOn(shown.reading, shown.figure, null),
-  );
   return (
     <MeterBar
       {...bar}
@@ -446,15 +452,21 @@ function boundsOn<UnitSymbol extends string>(
 }
 
 /**
- * The bounds, or `null` where every one of them sits on the observation, so
- * they are neither marked nor spoken. `at` is the observation on the 0..1
- * track: the fill's end for the value's band, the track's end for the capacity's.
+ * The bounds, or `null` where every one of them has settled on the observation
+ * (see {@link useMarkedApart}), so they are neither marked nor spoken. `at` is
+ * the observation on the 0..1 track: the fill's end for the value's band, the
+ * track's end for the capacity's.
  */
-function apartFrom(at: number, bounds: MeterBounds | null): MeterBounds | null {
-  if (bounds === null) return null;
-  return standsApart(at, [bounds.lo, bounds.hi], placedOnScale())
-    ? bounds
-    : null;
+function useBoundsApart(
+  at: number,
+  bounds: MeterBounds | null,
+): MeterBounds | null {
+  const drawn = useMarkedApart(
+    bounds === null
+      ? undefined
+      : standsApart(at, [bounds.lo, bounds.hi], placedOnScale()),
+  );
+  return drawn ? bounds : null;
 }
 
 /**
@@ -736,7 +748,7 @@ function MeterPairBar<UnitSymbol extends string = string>({
       ? `${speakQuantity(shown.figure, shared)} of ${speakQuantity(held.figure, shared)}`
       : sayCaption(valueLabel, caption);
   // The band's ends are written at the group's rung but never reported into it, since they are only spoken.
-  const bounds = apartFrom(
+  const bounds = useBoundsApart(
     at,
     boundsOn(shown.reading, shown.figure, held.figure),
   );

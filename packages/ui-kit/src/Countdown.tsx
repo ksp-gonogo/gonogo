@@ -11,6 +11,7 @@ import {
 import { SpokenAs, writtenSign } from "./SpokenAs";
 import { standsApart, writtenAs } from "./standsApart";
 import { Tooltip } from "./Tooltip";
+import { useMarkedApart } from "./useMarkedApart";
 
 /**
  * Props for {@link Countdown}.
@@ -58,10 +59,10 @@ export interface CountdownProps {
  * observation, with the held mark, otherwise. {@link Unit} does this only when
  * given `reckoned`. A current reading whose model reaches past the newest data
  * received draws the model's figure alone with the modelled mark, in the place
- * of the observation, so a countdown is always one figure wide. A model that
- * reads the same as the observation at the precision drawn leaves the
- * observation unmarked. An absent value renders
- * {@link NULL_DISPLAY}.
+ * of the observation, so a countdown is always one figure wide. The mark comes
+ * on when the two figures differ at the precision drawn, and goes off once they
+ * have read the same for five seconds without a break, or at once when there is
+ * no model. An absent value renders {@link NULL_DISPLAY}.
  *
  * @category MissionDate
  */
@@ -81,8 +82,13 @@ export function Countdown({
     });
   const reading = carried != null && "state" in carried ? carried : undefined;
   const modelled = modelledBeyondReceived(reading);
+  const markedApart = useMarkedApart(
+    reading?.value === undefined || modelled === undefined
+      ? undefined
+      : standsApart(reading.value, modelled, writtenAs(format)),
+  );
   if (reading?.value !== undefined && modelled !== undefined) {
-    if (!standsApart(reading.value, modelled, writtenAs(format))) {
+    if (!markedApart) {
       return <>{format(reading.value)}</>;
     }
     return (

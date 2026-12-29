@@ -34,6 +34,7 @@ import {
   splitCurrencyCompound,
   wordForSymbol,
 } from "./units";
+import { useMarkedApart } from "./useMarkedApart";
 import { VisuallyHidden } from "./VisuallyHidden";
 
 const ATTACHED = ATTACHED_SYMBOLS;
@@ -122,19 +123,22 @@ function toInterval<UnitSymbol extends string>(
     ...opts,
     format: rung,
   });
-  if (!standsApart(shown, [band.lo, band.hi], writtenAs(write))) return null;
   const below = width(band.lo, band.value);
   const above = width(band.value, band.hi);
   // Half-widths that both write as zero, from ends that straddle a rounding boundary, claim nothing to read.
   const writesZero = (text: string): boolean =>
     /^[-+\u2212]?[0.,\s]*$/.test(text);
-  if (!oneFigure && writesZero(below) && writesZero(above)) return null;
+  const noWidth = writesZero(below) && writesZero(above);
   const anchored = write(band.value) === write(shown);
   // The spoken ends carry the unit's word; the written ends carry no symbol because one `<UnitSymbol>` follows the pair.
   const spoken = { ...opts, format: rung };
   return {
+    apart:
+      (oneFigure || !noWidth) &&
+      standsApart(shown, [band.lo, band.hi], writtenAs(write)),
     oneFigure,
-    plusMinus: !oneFigure && anchored && below === above ? above : null,
+    plusMinus:
+      !oneFigure && !noWidth && anchored && below === above ? above : null,
     lo: write(band.lo),
     hi: write(band.hi),
     loSaid: speakQuantity(band.lo, spoken),
@@ -145,6 +149,8 @@ function toInterval<UnitSymbol extends string>(
 
 /** The interval as it is written and as it is qualified. See {@link toInterval}. */
 interface Interval {
+  /** Whether it says something the figure on screen does not. */
+  apart: boolean;
   /** Whether both ends print as the same text, so only `lo` is drawn. */
   oneFigure: boolean;
   /** The half-width, where the short form is honest, and null where it is not. */
@@ -388,10 +394,11 @@ export function Unit<UnitSymbol extends string = string>({
   const resolved = shared === undefined ? opts : { ...shared, ...opts };
   const formatted = formatQuantity(shown?.magnitude, shown?.unit, resolved);
   // Narrowed to the shown value's unit, never assumed: a band arrives keyed by a runtime path, and `bandIn` answers nothing rather than converting.
-  const interval =
+  const offered =
     shown == null || band === null || !held
       ? null
       : toInterval(shown, bandIn(band, shown.unit), resolved, formatted.rung);
+  const interval = useMarkedApart(offered?.apart) ? offered : null;
   // The hover says in words what the mark says in shape, plus the instant and the band's claim.
   /* A duration is written as its largest unit and the one below it, so the tip and what a screen reader reads carry it whole. */
   const whole = shown == null ? undefined : speakFullDuration(shown);

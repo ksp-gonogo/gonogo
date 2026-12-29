@@ -5,6 +5,7 @@ import { HeldFigure } from "./HeldMark";
 import { MODELLED_TO_SCET, modelledBeyondReceived } from "./readingCurrency";
 import { standsApart, writtenAs, writtenQuantity } from "./standsApart";
 import { Unit } from "./Unit";
+import { useMarkedApart } from "./useMarkedApart";
 
 const ModelledAlongside__Figure = styled.span`
   margin-left: 0.6em;
@@ -52,10 +53,11 @@ export interface ModelledFigureAlongsideProps<Figure> {
  * state is estimated to be now, next to the last value received from it. Used
  * by {@link ReckonedUnit}.
  *
- * Drawn only where the figure stands apart from the observation at the
- * precision both are drawn (see {@link standsApart}), so a model that agrees
- * with what was received to the last place drawn is not repeated. A `Value`
- * pair is drawn through {@link Unit}; anything else goes through `write`.
+ * Drawn from the moment the figure stands apart from the observation at the
+ * precision both are drawn (see {@link standsApart}) until the two have read
+ * the same for five seconds without a break, or until there is no modelled
+ * figure. A `Value` pair is drawn through {@link Unit}; anything else goes
+ * through `write`.
  *
  * @category Unit
  */
@@ -65,25 +67,46 @@ export function ModelledAlongside<UnitSymbol extends string>(
 export function ModelledAlongside<Figure>(
   props: ModelledFigureAlongsideProps<Figure>,
 ): ReactNode;
-export function ModelledAlongside({
+export function ModelledAlongside(
+  props:
+    | ModelledFigureAlongsideProps<unknown>
+    | ModelledQuantityAlongsideProps<string>,
+) {
+  return props.write === undefined ? (
+    <QuantityAlongside observed={props.observed} modelled={props.modelled} />
+  ) : (
+    <FigureAlongside {...props} />
+  );
+}
+
+function QuantityAlongside({
+  observed,
+  modelled,
+}: ModelledQuantityAlongsideProps<string>) {
+  const drawn = useMarkedApart(
+    modelled == null
+      ? undefined
+      : standsApart(observed, modelled, writtenQuantity()),
+  );
+  if (!drawn) return null;
+  return (
+    <ModelledMark>
+      <Unit value={modelled} />
+    </ModelledMark>
+  );
+}
+
+function FigureAlongside({
   observed,
   modelled,
   write,
-}:
-  | ModelledFigureAlongsideProps<unknown>
-  | ModelledQuantityAlongsideProps<string>) {
-  if (modelled === null || modelled === undefined) return null;
-  if (write === undefined) {
-    const quantity = modelled as Value<string>;
-    if (!standsApart(observed as Value<string>, quantity, writtenQuantity()))
-      return null;
-    return (
-      <ModelledMark>
-        <Unit value={quantity} />
-      </ModelledMark>
-    );
-  }
-  if (!standsApart(observed, modelled, writtenAs(write))) return null;
+}: ModelledFigureAlongsideProps<unknown>) {
+  const drawn = useMarkedApart(
+    modelled == null
+      ? undefined
+      : standsApart(observed, modelled, writtenAs(write)),
+  );
+  if (!drawn) return null;
   return <ModelledMark>{write(modelled)}</ModelledMark>;
 }
 
@@ -100,9 +123,9 @@ function ModelledMark({ children }: { children: ReactNode }) {
 /**
  * A reading's observation through {@link Unit}, followed by the model's figure
  * with the modelled mark where the model reaches past the newest data
- * received to a figure that reads apart from it. Useful for showing the
- * operator both the last value received from a vessel and the value estimated
- * for now. Used by the almanac rows of the system view.
+ * received (see {@link ModelledAlongside} for when it shows). Useful for
+ * showing the operator both the last value received from a vessel and the value
+ * estimated for now. Used by the almanac rows of the system view.
  *
  * @category Unit
  */

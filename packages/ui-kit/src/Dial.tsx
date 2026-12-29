@@ -15,6 +15,7 @@ import {
 import { placedOnScale, standsApart } from "./standsApart";
 import { useTooltip } from "./Tooltip";
 import { type FormatsFor, speakQuantity, writeQuantity } from "./units";
+import { useMarkedApart } from "./useMarkedApart";
 
 /**
  * A coloured segment of a {@link Dial}'s arc, in the dial's own unit. Useful for
@@ -287,18 +288,19 @@ export function Dial<Unit extends string = string>({
   // Compared as fractions of the sweep, from the angles the marks are drawn at.
   const onSweep = (angle: number): number =>
     sweep !== 0 ? (angle - startAngle) / sweep : 0;
-  const drawnInterval =
-    interval !== null &&
-    standsApart(
-      onSweep(angleOf(display)),
-      [
-        onSweep(onFace(onAxis(interval.lo))),
-        onSweep(onFace(onAxis(interval.hi))),
-      ],
-      placedOnScale({ wraps: wrap }),
-    )
-      ? interval
-      : null;
+  const intervalDrawn = useMarkedApart(
+    interval === null
+      ? undefined
+      : standsApart(
+          onSweep(angleOf(display)),
+          [
+            onSweep(onFace(onAxis(interval.lo))),
+            onSweep(onFace(onAxis(interval.hi))),
+          ],
+          placedOnScale({ wraps: wrap }),
+        ),
+  );
+  const drawnInterval = intervalDrawn ? interval : null;
 
   const isFullCircle = sweep >= 360;
   const needle = pointAt(

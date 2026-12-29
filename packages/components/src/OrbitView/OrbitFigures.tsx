@@ -28,6 +28,8 @@ export interface OrbitFiguresProps {
   /** A refusal of the path, spoken here while the diagram is not there to speak it. */
   withheld: Extract<OrbitTrajectory, { shape: "withheld" }> | null;
   grid: OrbitReadoutGridProps;
+  /** Names the craft and the body the figures are about, so nothing drawn for one is carried over to the next. */
+  subject: string;
   /** True for a craft at rest, whose last orbit is not a flight and so has no figures to read. */
   atRest?: boolean;
 }
@@ -42,6 +44,7 @@ export function OrbitFigures({
   noOrbit,
   withheld,
   grid,
+  subject,
   atRest = false,
 }: Readonly<OrbitFiguresProps>): ReactNode {
   return (
@@ -75,7 +78,7 @@ export function OrbitFigures({
       {ownFrameLabel !== undefined && (
         <ReadoutCaption>{`Frame: ${ownFrameLabel}`}</ReadoutCaption>
       )}
-      {!atRest && <OrbitReadoutGrid {...grid} />}
+      {!atRest && <OrbitReadoutGrid key={subject} {...grid} />}
     </Stack>
   );
 }

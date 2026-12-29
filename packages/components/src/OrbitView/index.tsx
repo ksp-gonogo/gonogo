@@ -243,6 +243,7 @@ function OrbitViewComponent({
       modelNote={modelDeclined?.note}
       noOrbit={noOrbit && !resting ? { declined } : null}
       atRest={resting}
+      subject={`${identity?.vesselId ?? ""}/${orbit?.referenceBodyIndex ?? ""}`}
       withheld={diagramSlot ? null : withheld}
       grid={{
         tight: layout.tight,
