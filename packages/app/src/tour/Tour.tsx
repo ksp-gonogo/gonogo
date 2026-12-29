@@ -88,11 +88,15 @@ export function Tour({
       );
     };
     let shown: HTMLElement | undefined;
+    /* State is set only when it changes: React can draw the card again for a value it already has. */
+    let wasUp: boolean | undefined;
+    let words: string | undefined;
     let frame = 0;
     const follow = () => {
       frame = requestAnimationFrame(follow);
       const up = dialogIsUp();
-      setCovered(up);
+      if (up !== wasUp) setCovered(up);
+      wasUp = up;
       if (up) return;
       const now = dashboard.current;
       if (step.nextOnNew && countOf(step.nextOnNew) > had) {
@@ -108,7 +112,8 @@ export function Tour({
         return;
       }
       const point = pointOf(step, now.added);
-      setBody(point.body);
+      if (point.body !== words) setBody(point.body);
+      words = point.body;
       if (point.element !== shown) {
         shown?.removeAttribute("data-tour-now");
         shown = point.element;
