@@ -10,7 +10,10 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
-import type { AlarmCreator } from "../shared/AlarmsLauncher";
+import type {
+  AlarmCreator,
+  PendingAlarmSummary,
+} from "../shared/AlarmsLauncher";
 import type { TimeTrigger } from "../TransferWindow/config";
 
 /** Seconds before the alarm's instant at which the warp steps down, matching the alarm modal's own default. */
@@ -26,7 +29,7 @@ export const STEP_DOWN_SECONDS = 10;
  */
 export interface WarpEventTarget {
   id: string;
-  /** What the toggle says. */
+  /** What the button says. */
   label: string;
   /** The name the armed alarm carries. */
   alarmName: string;
@@ -181,19 +184,30 @@ export function warpEventTargets(
   ];
 }
 
-/** Arms the time alarm whose warp-kill the alarm pipeline already runs, and reports whether there was an instant to arm. */
-export function armWarpEvent(
-  createAlarm: AlarmCreator<TimeTrigger>,
+/**
+ * Sets the time alarm for an event and starts the warp toward it, and reports whether there was an instant to warp to. An alarm already set for that instant is warped to and not set twice.
+ */
+export function warpToEvent(
   target: WarpEventTarget,
+  {
+    createAlarm,
+    pending,
+    warpTo,
+  }: {
+    createAlarm: AlarmCreator<TimeTrigger>;
+    pending: readonly PendingAlarmSummary[] | null;
+    warpTo: (() => void) | null;
+  },
 ): boolean {
-  if (target.instant === null) return false;
-  createAlarm({
-    name: target.alarmName,
-    trigger: {
-      kind: "time",
-      ut: target.instant,
-      leadSeconds: STEP_DOWN_SECONDS,
-    },
-  });
+  const { instant, alarmName } = target;
+  if (instant === null) return false;
+  const set = pending?.some((a) => a.name === alarmName && a.ut === instant);
+  if (set !== true) {
+    createAlarm({
+      name: alarmName,
+      trigger: { kind: "time", ut: instant, leadSeconds: STEP_DOWN_SECONDS },
+    });
+  }
+  warpTo?.();
   return true;
 }

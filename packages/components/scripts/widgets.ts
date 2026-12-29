@@ -905,103 +905,17 @@ const WIDGETS: WidgetRenderConfig[] = [
         ],
         forFixtures: ["realtime-1x"],
       },
-      // The signal-return target, which arms an alarm at the instant the catalog expects the craft back.
+      // The event choices, each filled where it has an instant to warp to and drawn absent where it has none.
       {
-        name: "warp-to-contact-open-8x7",
+        name: "warp-to-events-open-8x7",
         w: 8,
         h: 7,
-        clicks: [
-          { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(4), :nth-child(4) button)',
-          },
+        clicks: [{ selector: "button[aria-expanded]" }],
+        forFixtures: [
+          "signal-lost-soi-ahead",
+          "signal-lost-plan-acquisition",
+          "loss-and-light-ahead",
         ],
-        forFixtures: ["signal-lost-soi-ahead"],
-      },
-      // The signal-return target when the catalog has no expectation: the contact plan's next acquisition plus the one-way delay.
-      {
-        name: "warp-to-contact-plan-open-8x7",
-        w: 8,
-        h: 7,
-        clicks: [
-          { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(4), :nth-child(4) button)',
-          },
-        ],
-        forFixtures: ["signal-lost-plan-acquisition"],
-      },
-      // The SOI-change target, from the end of the first patch of the solved trajectory.
-      {
-        name: "warp-to-soi-open-8x7",
-        w: 8,
-        h: 7,
-        clicks: [
-          { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(5), :nth-child(5) button)',
-          },
-        ],
-        forFixtures: ["signal-lost-soi-ahead"],
-      },
-      // The loss-of-signal target, which arms an alarm at the instant the mod predicts the whole route closes.
-      {
-        name: "warp-to-loss-open-8x7",
-        w: 8,
-        h: 7,
-        clicks: [
-          { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(6), :nth-child(6) button)',
-          },
-        ],
-        forFixtures: ["loss-and-light-ahead"],
-      },
-      // The sunrise target, from the sweep of the craft's line to the star.
-      {
-        name: "warp-to-sunrise-open-8x7",
-        w: 8,
-        h: 7,
-        clicks: [
-          { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(7), :nth-child(7) button)',
-          },
-        ],
-        forFixtures: ["loss-and-light-ahead"],
-      },
-      // The sunset target, the other half of the same sweep.
-      {
-        name: "warp-to-sunset-open-8x7",
-        w: 8,
-        h: 7,
-        clicks: [
-          { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(8), :nth-child(8) button)',
-          },
-        ],
-        forFixtures: ["loss-and-light-ahead"],
-      },
-      // An event target with nothing published for it: drawn absent, with nothing to arm.
-      {
-        name: "warp-to-soi-absent-open-8x7",
-        w: 8,
-        h: 7,
-        clicks: [
-          { selector: "button[aria-expanded]" },
-          {
-            selector:
-              '[aria-label="Warp target"] > :is(button:nth-child(5), :nth-child(5) button)',
-          },
-        ],
-        forFixtures: ["realtime-1x"],
       },
       // The node target with no maneuver node planned: the state with nothing to arm.
       {

@@ -150,6 +150,7 @@ describe("an Uplink's alarm request", () => {
     return render(
       <ModalProvider>
         <AlarmsLauncherBridge
+          onWarpTo={() => {}}
           useSnapshot={useSnapshot}
           onAdd={(input) => {
             host.addAlarm(input);
@@ -226,6 +227,7 @@ describe("an Uplink's alarm request", () => {
     rerender(
       <ModalProvider>
         <AlarmsLauncherBridge
+          onWarpTo={() => {}}
           useSnapshot={() => host.snapshot()}
           onAdd={(input) => {
             host.addAlarm(input);

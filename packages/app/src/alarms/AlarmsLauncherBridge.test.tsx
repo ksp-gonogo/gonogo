@@ -33,6 +33,7 @@ describe("AlarmsLauncherBridge", () => {
     render(
       <ModalProvider>
         <AlarmsLauncherBridge
+          onWarpTo={() => {}}
           useSnapshot={() => snapshot}
           onAdd={() => {}}
           onUpdate={() => {}}

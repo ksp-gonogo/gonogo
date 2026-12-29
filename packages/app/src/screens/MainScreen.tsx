@@ -848,6 +848,7 @@ function useMainAlarmsBindings() {
       onUpdate: (id: string, patch: Parameters<typeof host.updateAlarm>[1]) =>
         host.updateAlarm(id, patch),
       onDelete: (id: string) => host.deleteAlarm(id),
+      onWarpTo: () => host.beginWarpTo(),
     }),
     [host, useSnapshot],
   );

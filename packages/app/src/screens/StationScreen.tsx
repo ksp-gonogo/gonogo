@@ -437,6 +437,7 @@ export function StationScreen({ code }: { code: string }) {
                                     alarmClient.updateAlarm(id, patch)
                                   }
                                   onDelete={(id) => alarmClient.deleteAlarm(id)}
+                                  onWarpTo={() => alarmClient.beginWarpTo()}
                                 >
                                   <Layout
                                     as="main"

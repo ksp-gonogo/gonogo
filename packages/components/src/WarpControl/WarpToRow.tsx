@@ -11,20 +11,25 @@ import {
   MissionDateField,
   ReadoutCaption,
   Stack,
+  Tooltip,
   Unit,
   UnitInput,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { useEffect, useRef, useState } from "react";
-import { type AlarmCreator, usePendingAlarms } from "../shared/AlarmsLauncher";
+import {
+  type AlarmCreator,
+  usePendingAlarms,
+  useWarpToAlarm,
+} from "../shared/AlarmsLauncher";
 import type { TimeTrigger } from "../TransferWindow/config";
 import {
-  armWarpEvent,
   STEP_DOWN_SECONDS,
   type WarpEventTarget,
+  warpToEvent,
 } from "./warpEvents";
 
-type Target = "for" | "node" | "ut" | (string & {});
+type Target = "for" | "node" | "ut";
 
 const LEAD_CHOICES_SECONDS = [30, 60, 300, 600] as const;
 
@@ -52,6 +57,19 @@ function nextNode(
   return best;
 }
 
+/** What a press on an event would warp to: the body or caveat it carries, and how far off it is. */
+function eventTip(
+  event: WarpEventTarget,
+  viewUt: ReturnType<typeof useViewUt>,
+): string | null {
+  if (event.instant === null) return null;
+  const away =
+    viewUt === undefined
+      ? null
+      : `in ${writeQuantity(value("ut", event.instant).minus(viewUt))}`;
+  return [event.detail, away].filter(Boolean).join(", ") || null;
+}
+
 /**
  * The game instant a wait of `wait` ends at, for an operator watching a view clock that runs `owltSeconds` behind the game: the game is a one-way delay ahead of what is shown, so the wait is counted from where the game is.
  */
@@ -64,8 +82,10 @@ export function instantAfterWait(
 }
 
 /**
- * The warp-to targets: an instant chosen here becomes an ordinary time alarm,
- * and the alarm pipeline's own warp-kill drops the warp when it nears.
+ * The warp-to targets. Each becomes an ordinary time alarm, and the alarm
+ * pipeline's own warp-kill drops the warp when it nears. A duration, a node
+ * lead or a UT is chosen and then set; an event needs nothing from the operator,
+ * so its one press sets the alarm and starts the warp.
  */
 export function WarpToRow({
   createAlarm,
@@ -84,12 +104,9 @@ export function WarpToRow({
     LEAD_CHOICES_SECONDS[1],
   );
 
-  const picked = events.find((e) => e.id === target) ?? null;
-  const event = picked?.instant == null ? null : picked;
-  if (picked !== null && event === null) setTarget("for");
-
   // A choice whose alarm has come and gone is let go, so it does not read as still in force.
   const pending = usePendingAlarms();
+  const warpTo = useWarpToAlarm();
   const armedRef = useRef<{ name: string; listed: boolean } | null>(null);
   useEffect(() => {
     const armed = armedRef.current;
@@ -114,13 +131,11 @@ export function WarpToRow({
         !forDuration.greaterThan(value("s", 0))
         ? null
         : instantAfterWait(viewUt, owltSeconds, forDuration)
-      : event !== null
-        ? event.instant
-        : target === "ut"
-          ? utTarget
-          : node === null
-            ? null
-            : node.UT - leadSeconds;
+      : target === "ut"
+        ? utTarget
+        : node === null
+          ? null
+          : node.UT - leadSeconds;
   // A wait is counted on the game's clock, which runs ahead of the view clock the instant is measured against.
   const timeTo =
     instant === null || viewUt === undefined
@@ -132,11 +147,6 @@ export function WarpToRow({
 
   const arm = () => {
     if (instant === null || !armable) return;
-    if (event !== null) {
-      armedRef.current = { name: event.alarmName, listed: false };
-      armWarpEvent(createAlarm, event);
-      return;
-    }
     const name =
       target === "for"
         ? `Warp for ${forDuration === null ? "" : writeQuantity(forDuration)}`
@@ -195,22 +205,22 @@ export function WarpToRow({
             UT
           </ToggleButton>
           {events.map((e) => (
-            <ToggleButton
-              key={e.id}
-              size="sm"
-              pressed={target === e.id && e.instant !== null}
-              disabled={e.instant === null}
-              disabledReason={e.absent ?? "No prediction"}
-              onClick={() => setTarget(e.id)}
-            >
-              {e.label}
-            </ToggleButton>
+            <Tooltip key={e.id} text={eventTip(e, viewUt)}>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={e.instant === null}
+                disabledReason={e.absent ?? "No prediction"}
+                onClick={() => warpToEvent(e, { createAlarm, pending, warpTo })}
+              >
+                {e.label}
+              </Button>
+            </Tooltip>
           ))}
         </Cluster>
 
-        {event !== null ? (
-          <ReadoutCaption>{event.detail ?? ""}</ReadoutCaption>
-        ) : target === "for" ? (
+        {target === "for" ? (
           <UnitInput
             label="Warp for"
             unit="s"

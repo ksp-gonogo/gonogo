@@ -62,11 +62,14 @@ const PendingContext = createContext<readonly PendingAlarmSummary[] | null>(
   null,
 );
 
+const WarpStarterContext = createContext<(() => void) | null>(null);
+
 export function AlarmsLauncherProvider({
   launcher,
   creator,
   manager,
   pending,
+  warpTo,
   children,
 }: {
   launcher: AlarmsLauncher;
@@ -78,6 +81,8 @@ export function AlarmsLauncherProvider({
    * pipeline, which is not the same answer as an empty list.
    */
   pending?: readonly PendingAlarmSummary[];
+  /** Starts the managed warp toward the soonest pending alarm. */
+  warpTo?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -85,7 +90,9 @@ export function AlarmsLauncherProvider({
       <CreatorContext.Provider value={creator ?? null}>
         <ManagerContext.Provider value={manager ?? null}>
           <PendingContext.Provider value={pending ?? null}>
-            {children}
+            <WarpStarterContext.Provider value={warpTo ?? null}>
+              {children}
+            </WarpStarterContext.Provider>
           </PendingContext.Provider>
         </ManagerContext.Provider>
       </CreatorContext.Provider>
@@ -100,6 +107,11 @@ export function useAlarmManager(): AlarmManagerLookup | null {
 /** `null` when no alarm pipeline is mounted; an empty list means nothing is set. */
 export function usePendingAlarms(): readonly PendingAlarmSummary[] | null {
   return useContext(PendingContext);
+}
+
+/** Starts the warp toward the soonest pending alarm, or `null` when nothing can. */
+export function useWarpToAlarm(): (() => void) | null {
+  return useContext(WarpStarterContext);
 }
 
 /** `null` when no launcher is mounted, and the "set alarm" affordance should hide. */

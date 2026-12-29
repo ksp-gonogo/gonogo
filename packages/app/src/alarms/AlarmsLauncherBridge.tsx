@@ -23,12 +23,14 @@ export function AlarmsLauncherBridge({
   onAdd,
   onUpdate,
   onDelete,
+  onWarpTo,
   children,
 }: {
   useSnapshot: () => AlarmSnapshot;
   onAdd: AlarmsModalProps["onAdd"];
   onUpdate: AlarmsModalProps["onUpdate"];
   onDelete: AlarmsModalProps["onDelete"];
+  onWarpTo: () => void;
   children: ReactNode;
 }) {
   const { open } = useModal();
@@ -93,6 +95,7 @@ export function AlarmsLauncherBridge({
       creator={creator as AlarmCreator<unknown>}
       manager={manager}
       pending={pending}
+      warpTo={onWarpTo}
     >
       {children}
     </AlarmsLauncherProvider>

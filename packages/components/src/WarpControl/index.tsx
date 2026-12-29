@@ -18,6 +18,7 @@ import {
   useAlarmCreator,
   useAlarmsLauncher,
   usePendingAlarms,
+  useWarpToAlarm,
 } from "../shared/AlarmsLauncher";
 import { magnitudeOf } from "../shared/magnitude";
 import { sameContent } from "../shared/sameContent";
@@ -33,9 +34,9 @@ import { WarpControlConfigForm } from "./WarpControlConfigForm";
 import { WarpControlView } from "./WarpControlView";
 import read from "./warp-control.declarations.g";
 import {
-  armWarpEvent,
   type WarpEventTarget,
   warpEventTargets,
+  warpToEvent,
 } from "./warpEvents";
 import { normalizeWarpMode, topWarpIndex, warpLabel } from "./warpLevels";
 
@@ -107,6 +108,7 @@ function useWarpControl(config: WarpControlConfig | undefined) {
   const pending = usePendingAlarms();
   const openAlarms = useAlarmsLauncher();
   const createAlarm = useAlarmCreator<TimeTrigger>();
+  const warpTo = useWarpToAlarm();
   const delayReading = topics.useTelemetry("comms.delay");
   const blockingDelay = delayRequiringAlarm(stillTrue(delayReading, undefined));
   // Only in flight, and only with an alarm pipeline that could satisfy the gate.
@@ -230,7 +232,11 @@ function useWarpControl(config: WarpControlConfig | undefined) {
   ) => {
     if (payload.kind === "button" && payload.value !== true) return undefined;
     const target = events.find((e) => e.id === id);
-    if (!createAlarm || !target || !armWarpEvent(createAlarm, target)) {
+    if (
+      !createAlarm ||
+      !target ||
+      !warpToEvent(target, { createAlarm, pending, warpTo })
+    ) {
       return undefined;
     }
     return { Armed: target.alarmName };

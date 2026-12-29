@@ -45,6 +45,7 @@ async function mount(scenario: Scenario) {
     suspendFrames: true,
   });
   const creator = vi.fn();
+  const warpTo = vi.fn();
   let setPending: (next: readonly PendingAlarmSummary[]) => void = () => {};
   function Alarms({ children }: { children: ReactNode }) {
     const [pending, set] = useState<readonly PendingAlarmSummary[]>([]);
@@ -53,6 +54,7 @@ async function mount(scenario: Scenario) {
       <AlarmsLauncherProvider
         launcher={() => {}}
         creator={creator}
+        warpTo={warpTo}
         pending={pending}
       >
         {children}
@@ -133,6 +135,7 @@ async function mount(scenario: Scenario) {
   await act(async () => {});
   return {
     creator,
+    warpTo,
     container,
     fixture,
     setPending: (next: readonly PendingAlarmSummary[]) =>
@@ -143,7 +146,6 @@ async function mount(scenario: Scenario) {
 const choice = (name: string) => screen.getByRole("button", { name });
 const expectUnavailable = (name: string) => {
   expect(isDisabled(choice(name))).toBe(true);
-  expect(choice(name).getAttribute("aria-pressed")).toBe("false");
 };
 
 const open = async (user: ReturnType<typeof userEvent.setup>) =>
@@ -164,8 +166,6 @@ describe("WarpControl: event targets", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Signal back" }));
-    expect(isDisabled(armButton())).toBe(false);
-    await user.click(armButton());
 
     expect(creator).toHaveBeenCalledTimes(1);
     expect(creator.mock.calls[0][0]).toMatchObject({
@@ -200,7 +200,6 @@ describe("WarpControl: event targets", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Signal back" }));
-    await user.click(armButton());
 
     expect(creator.mock.calls[0][0]).toMatchObject({
       trigger: { kind: "time", ut: VIEW_UT + 659 + 27.43 },
@@ -220,7 +219,6 @@ describe("WarpControl: event targets", () => {
     await open(user);
     await user.click(screen.getByRole("button", { name: "Signal back" }));
     expect(isDisabled(choice("Signal back"))).toBe(false);
-    await user.click(armButton());
 
     expect(creator.mock.calls[0][0]).toMatchObject({
       trigger: { kind: "time", ut: VIEW_UT + 659.36 },
@@ -243,9 +241,9 @@ describe("WarpControl: event targets", () => {
     });
 
     await open(user);
-    await user.click(screen.getByRole("button", { name: "SOI change" }));
-    expect(screen.getByText("Enter Mun")).toBeTruthy();
-    await user.click(armButton());
+    await user.hover(choice("SOI change"));
+    expect((await screen.findAllByText(/Enter Mun/)).length).toBeGreaterThan(0);
+    await user.click(choice("SOI change"));
 
     expect(creator.mock.calls[0][0]).toMatchObject({
       name: "Enter Mun SOI",
@@ -261,9 +259,10 @@ describe("WarpControl: event targets", () => {
     });
 
     await open(user);
-    await user.click(screen.getByRole("button", { name: "SOI change" }));
-
-    expect(screen.getByText("Leave Kerbin")).toBeTruthy();
+    await user.hover(choice("SOI change"));
+    expect((await screen.findAllByText(/Leave Kerbin/)).length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("offers no SOI change on a trajectory with no transition", async () => {
@@ -279,8 +278,8 @@ describe("WarpControl: event targets", () => {
     expect(creator).not.toHaveBeenCalled();
   });
 
-  it("registers an action per event that arms the same alarm", async () => {
-    const { creator } = await mount({
+  it("registers an action per event that does the same", async () => {
+    const { creator, warpTo } = await mount({
       silent: { predictedUt: VIEW_UT + 900 },
     });
 
@@ -293,6 +292,7 @@ describe("WarpControl: event targets", () => {
     });
 
     expect(result).toEqual({ Armed: "Signal returns" });
+    expect(warpTo).toHaveBeenCalledTimes(1);
     expect(creator.mock.calls[0][0]).toMatchObject({
       trigger: { kind: "time", ut: VIEW_UT + 900 },
     });
@@ -321,8 +321,6 @@ describe("WarpControl: event targets", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Signal lost" }));
-    expect(isDisabled(armButton())).toBe(false);
-    await user.click(armButton());
 
     expect(creator.mock.calls[0][0]).toMatchObject({
       name: "Signal lost",
@@ -356,9 +354,7 @@ describe("WarpControl: event targets", () => {
 
     await open(user);
     await user.click(screen.getByRole("button", { name: "Sunrise" }));
-    await user.click(armButton());
     await user.click(screen.getByRole("button", { name: "Sunset" }));
-    await user.click(armButton());
 
     expect(creator.mock.calls[0][0]).toMatchObject({
       name: "Sunrise",
@@ -388,45 +384,38 @@ describe("WarpControl: event targets", () => {
     expect(creator).not.toHaveBeenCalled();
   });
 
-  it("lets go of a picked choice when its instant goes away", async () => {
+  it("sets the alarm and starts the warp on one press", async () => {
     const user = userEvent.setup();
-    const { fixture } = await mount({
+    const { creator, warpTo, setPending } = await mount({
       light: { sunlit: false, sunriseUt: VIEW_UT + 1_200, sunsetUt: null },
     });
 
     await open(user);
     await user.click(choice("Sunrise"));
-    expect(choice("Sunrise").getAttribute("aria-pressed")).toBe("true");
 
-    act(() => {
-      fixture.emit("vessel.light", {
-        sunlit: true,
-        nextSunriseUt: null,
-        nextSunsetUt: null,
-        sweptToUt: VIEW_UT + 7_200,
-        basis: "withheld",
-      });
-    });
-
-    await waitFor(() => expectUnavailable("Sunrise"));
+    expect(creator).toHaveBeenCalledTimes(1);
+    expect(warpTo).toHaveBeenCalledTimes(1);
+    expect(choice("Sunrise").getAttribute("aria-pressed")).toBeNull();
     expect(choice("For").getAttribute("aria-pressed")).toBe("true");
+
+    // A second press warps to the alarm already set, and sets no second one.
+    setPending([{ id: "a", name: "Sunrise", ut: VIEW_UT + 1_200 }]);
+    await user.click(choice("Sunrise"));
+
+    expect(creator).toHaveBeenCalledTimes(1);
+    expect(warpTo).toHaveBeenCalledTimes(2);
   });
 
-  it("lets go of a picked choice once its alarm is done", async () => {
+  it("starts no warp from Set alarm", async () => {
     const user = userEvent.setup();
-    const { setPending } = await mount({
-      light: { sunlit: false, sunriseUt: VIEW_UT + 1_200, sunsetUt: null },
-    });
+    const { creator, warpTo } = await mount({});
 
     await open(user);
-    await user.click(choice("Sunrise"));
+    await user.type(screen.getByRole("spinbutton", { name: /MIN/i }), "5");
     await user.click(armButton());
-    setPending([{ id: "a", name: "Sunrise", ut: VIEW_UT + 1_200 }]);
-    expect(choice("Sunrise").getAttribute("aria-pressed")).toBe("true");
 
-    setPending([]);
-
-    expect(choice("Sunrise").getAttribute("aria-pressed")).toBe("false");
+    expect(creator).toHaveBeenCalledTimes(1);
+    expect(warpTo).not.toHaveBeenCalled();
   });
 
   it("registers an action per new event that arms the same alarm", async () => {
