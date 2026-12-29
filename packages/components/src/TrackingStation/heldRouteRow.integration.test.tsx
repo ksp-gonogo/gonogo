@@ -158,6 +158,9 @@ describe("TrackingStation's held route line", () => {
     }
     expect(shown).toContain(true);
     expect(shown).toContain(false);
-    await act(async () => {});
+    /* The last report also schedules an animation frame, which lands here inside act. */
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
   });
 });
