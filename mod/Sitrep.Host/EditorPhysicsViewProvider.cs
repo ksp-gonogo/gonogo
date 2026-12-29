@@ -98,6 +98,7 @@ namespace Sitrep.Host
             CentreOfPressureOffset = SnapshotDict.GetVec3(raw, "centreOfPressureOffset") ?? new Vec3(),
             CentreOfLiftOffset = SnapshotDict.GetVec3(raw, "centreOfLiftOffset") ?? new Vec3(),
             DragCube = Row(raw, "dragCube") is { } cube ? ReadCube(cube) : null,
+            Shroud = Row(raw, "shroud") is { } shroud ? ReadShroud(shroud) : null,
             Colliders = raw.TryGetValue("colliders", out var solids) && solids != null ? Rows(raw, "colliders").Select(ReadCollider).Where(c => c != null).Select(c => c!).ToList() : null,
             DragModel = SnapshotDict.GetString(raw, "dragModel") ?? "none",
             Resources = Rows(raw, "resources").Select(r => new EditorResourceDensity
@@ -181,6 +182,17 @@ namespace Sitrep.Host
                 NodeDirection = SnapshotDict.GetVec3(raw, "nodeDirection"),
             };
         }
+
+        /// <summary>A shroud with no bare cube says nothing about what the part becomes, so it is no shroud.</summary>
+        private static EditorShroud? ReadShroud(IDictionary<string, object?> raw) =>
+            Row(raw, "bareDragCube") is { } row && ReadCube(row) is { } bare
+                ? new EditorShroud
+                {
+                    BareDragCube = bare,
+                    BelowPartId = SnapshotDict.GetString(raw, "belowPartId"),
+                    JettisonedByStage = SnapshotDict.GetBool(raw, "jettisonedByStage") ?? false,
+                }
+                : null;
 
         /// <summary>A cube with other than six values for any face is no cube: a half-read one would shift every face after it.</summary>
         private static EditorDragCube? ReadCube(IDictionary<string, object?> raw)
@@ -462,6 +474,7 @@ namespace Sitrep.Host
             ["centreOfPressureOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfPressureOffset),
             ["centreOfLiftOffset"] = VesselPartsViewProvider.ToWire(part.CentreOfLiftOffset),
             ["dragCube"] = part.DragCube != null ? ToWire(part.DragCube) : null,
+            ["shroud"] = part.Shroud != null ? ToWire(part.Shroud) : null,
             ["colliders"] = part.Colliders?.Select(c => (object?)PartShapeWire.ToWire(c)).ToList(),
             ["dragModel"] = part.DragModel,
             ["resources"] = part.Resources.Select(r => (object?)ToWire(r)).ToList(),
@@ -476,6 +489,13 @@ namespace Sitrep.Host
             ["power"] = part.Power.Select(p => (object?)ToWire(p)).ToList(),
             ["decoupler"] = part.Decoupler,
             ["launchClamp"] = part.LaunchClamp,
+        };
+
+        private static Dictionary<string, object?> ToWire(EditorShroud shroud) => new Dictionary<string, object?>
+        {
+            ["bareDragCube"] = ToWire(shroud.BareDragCube),
+            ["belowPartId"] = shroud.BelowPartId,
+            ["jettisonedByStage"] = shroud.JettisonedByStage,
         };
 
         private static Dictionary<string, object?> ToWire(EditorDragCube cube) => new Dictionary<string, object?>

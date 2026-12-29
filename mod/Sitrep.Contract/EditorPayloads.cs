@@ -362,6 +362,14 @@ public class EditorPartPhysics
     public EditorDragCube? DragCube { get; set; }
 
     /// <summary>
+    /// The shroud round the part's engine while it is on, with the drag the part
+    /// has once it is gone. <see cref="DragCube"/> counts the shroud until then.
+    /// <c>null</c> for a part with no shroud, one whose shroud is off, and one
+    /// whose bare drag the game does not say.
+    /// </summary>
+    public EditorShroud? Shroud { get; set; }
+
+    /// <summary>
     /// The part's solid shapes, one for each collider the game tests a line of
     /// sight against, in the part's own frame and as the part stands (a
     /// deployed leg where it is deployed). Each is packed the way a
@@ -449,6 +457,26 @@ public class EditorFairingPanels
     public double Mass { get; set; }
 
     /// <summary>Whether the panels come off when the part's own stage fires. <c>false</c> when its staging is switched off, and only the part's own action opens it.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool JettisonedByStage { get; set; }
+}
+
+/// <summary>The shroud round an engine, in <see cref="EditorPartPhysics.Shroud"/>.</summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorShroud
+{
+    /// <summary>The part's drag cube once the shroud is gone.</summary>
+    public EditorDragCube BareDragCube { get; set; } = new();
+
+    /// <summary>The id of the part the shroud stands on. The shroud comes off when the two separate. <c>null</c> when nothing is mounted there, or parting from it leaves the shroud on.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? BelowPartId { get; set; }
+
+    /// <summary>Whether the shroud comes off when the part's own stage fires. <c>false</c> when only the part's own action takes it off.</summary>
     [SitrepUnit(Units.Flag)]
     public bool JettisonedByStage { get; set; }
 }

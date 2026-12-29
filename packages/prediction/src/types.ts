@@ -283,6 +283,16 @@ export interface PartFairingPanels {
   jettisonedByStage: boolean;
 }
 
+/** The shroud round an engine, which stands on the part mounted below it. */
+export interface PartShroud {
+  /** The part's drag cube once the shroud is gone. */
+  bareDragCube: DragCube;
+  /** The id of the part the shroud stands on: the shroud comes off as that part leaves the craft. Absent when there is none. */
+  belowPartId?: string;
+  /** Whether the shroud comes off as the part's own stage fires. */
+  jettisonedByStage: boolean;
+}
+
 export interface CraftPart {
   id: string;
   parentId: string | null;
@@ -311,6 +321,8 @@ export interface CraftPart {
   crossfeed?: boolean;
   /** The part's drag cube. Absent for a part with no cube drag, such as a fin. */
   dragCube?: DragCube;
+  /** The shroud round the part's engine while it is on, which `dragCube` then counts. Absent for a part with none, and the part keeps its `dragCube` throughout. */
+  shroud?: PartShroud;
   /** The speed in m/s the part can meet the ground at without being destroyed. Absent when the game did not say. */
   crashTolerance?: number;
   /**

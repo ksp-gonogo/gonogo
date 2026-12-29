@@ -78,6 +78,8 @@ interface LivePart {
   lit: boolean;
   /** True once the part's stage has thrown its fairing panels off. */
   jettisoned: boolean;
+  /** True once the part's engine shroud has come off. */
+  bare: boolean;
   /** The part's mass with no resources in it, less any fairing panels thrown off, in tonnes. */
   dryMass: number;
   amounts: number[];
@@ -365,6 +367,7 @@ export class LiveCraft {
         attached: true,
         lit: false,
         jettisoned: false,
+        bare: false,
         dryMass: part.dryMass,
         amounts: part.resources.map((r) => r.amount),
         chute: "stowed" as ChuteState,
@@ -629,6 +632,7 @@ export class LiveCraft {
             ? "stowed"
             : l.chute
           : undefined,
+        ...(l.bare ? { bare: true } : {}),
         ...(l.canopyOpen < 1 || l.part.parachute?.opening
           ? { canopyOpen: l.canopyOpen }
           : {}),
@@ -1174,7 +1178,7 @@ export class LiveCraft {
     }
   }
 
-  /** Fires the next stage: drops what it separates, throws off its fairing panels, lights its engines and arms its parachutes. */
+  /** Fires the next stage: drops what it separates, throws off its fairing panels and engine shrouds, lights its engines and arms its parachutes. */
   fireStage(): { activated: string[]; dropped: string[] } | undefined {
     if (this.stage <= 0) return undefined;
     this.stage -= 1;
@@ -1188,6 +1192,17 @@ export class LiveCraft {
       }
     }
     let opened = false;
+    for (const l of this.parts) {
+      const { shroud } = l.part;
+      if (!l.attached || l.bare || !shroud) continue;
+      const parted =
+        shroud.belowPartId !== undefined &&
+        dropped.includes(shroud.belowPartId);
+      const fired = shroud.jettisonedByStage && l.part.stage === this.stage;
+      if (!parted && !fired) continue;
+      l.bare = true;
+      opened = true;
+    }
     for (const l of this.parts) {
       if (!l.attached || l.part.stage !== this.stage) continue;
       if (l.part.fairingPanels?.jettisonedByStage && !l.jettisoned) {

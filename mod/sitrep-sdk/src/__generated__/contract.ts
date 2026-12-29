@@ -4639,6 +4639,13 @@ export interface EditorPartPhysics
 	*/
 	dragCube?: EditorDragCube | null;
 	/**
+	* The shroud round the part's engine while it is on, with the drag the part
+	* has once it is gone. `EditorPartPhysics.dragCube` counts the shroud until
+	* then. `null` for a part with no shroud, one whose shroud is off, and one
+	* whose bare drag the game does not say.
+	*/
+	shroud?: EditorShroud | null;
+	/**
 	* The part's solid shapes, one for each collider the game tests a line of
 	* sight against, in the part's own frame and as the part stands (a deployed
 	* leg where it is deployed). Each is packed the way a `PartShapeMesh` of
@@ -4713,6 +4720,27 @@ export interface EditorFairingPanels
 	/**
 	* Whether the panels come off when the part's own stage fires. `false` when
 	* its staging is switched off, and only the part's own action opens it.
+	*/
+	jettisonedByStage: boolean;
+}
+/**
+* The shroud round an engine, in `EditorPartPhysics.shroud`.
+*
+* @category Editor
+*/
+export interface EditorShroud
+{
+	/** The part's drag cube once the shroud is gone. */
+	bareDragCube: EditorDragCube;
+	/**
+	* The id of the part the shroud stands on. The shroud comes off when the two
+	* separate. `null` when nothing is mounted there, or parting from it leaves
+	* the shroud on.
+	*/
+	belowPartId?: string | null;
+	/**
+	* Whether the shroud comes off when the part's own stage fires. `false` when
+	* only the part's own action takes it off.
 	*/
 	jettisonedByStage: boolean;
 }

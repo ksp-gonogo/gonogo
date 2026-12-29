@@ -113,11 +113,12 @@ namespace Gonogo.KSP
         /// <summary>
         /// The weight the game gives a named cube of a part sitting on the pad, for the
         /// modules that own cube names: a parachute packed, a deployable panel or
-        /// antenna retracted, a fairing jettison module holding its fairing. Null when
+        /// antenna retracted, an engine with its shroud on or with none. <paramref name="shrouded"/>
+        /// is null for a part with no shroud module. Null when
         /// no present module owns the name, so the stored weight stands. The editor's
         /// stored weights are all 1, which would blend every state of a part into one.
         /// </summary>
-        public static float? RestingWeight(string cubeName, bool parachute, bool deployable, bool jettison)
+        public static float? RestingWeight(string cubeName, bool parachute, bool deployable, bool? shrouded)
         {
             if (parachute)
             {
@@ -131,10 +132,10 @@ namespace Gonogo.KSP
                 if (cubeName == "EXTENDED_A" || cubeName == "EXTENDED_B") return 0f;
             }
 
-            if (jettison)
+            if (shrouded is { } on)
             {
-                if (cubeName == "Fairing") return 1f;
-                if (cubeName == "Clean") return 0f;
+                if (cubeName == "Fairing") return on ? 1f : 0f;
+                if (cubeName == "Clean") return on ? 0f : 1f;
             }
 
             return null;
@@ -144,8 +145,8 @@ namespace Gonogo.KSP
         /// The weight a cube is blended with: its resting weight for a part in the editor,
         /// and the weight the game holds for a part in flight.
         /// </summary>
-        public static float WeightOf(string cubeName, float stored, bool atRest, bool parachute, bool deployable, bool jettison) =>
-            (atRest ? RestingWeight(cubeName, parachute, deployable, jettison) : null) ?? stored;
+        public static float WeightOf(string cubeName, float stored, bool atRest, bool parachute, bool deployable, bool? shrouded) =>
+            (atRest ? RestingWeight(cubeName, parachute, deployable, shrouded) : null) ?? stored;
 
         public static BlendedCube? Blend(IReadOnlyList<WeightedCube> cubes)
         {

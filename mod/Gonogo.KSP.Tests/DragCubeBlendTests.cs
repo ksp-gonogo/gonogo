@@ -142,7 +142,7 @@ namespace Gonogo.KSP.Tests
             var cubes = new List<WeightedCube>();
             foreach (var (name, area) in new[] { ("PACKED", 1f), ("SEMIDEPLOYED", 8f), ("DEPLOYED", 70f) })
             {
-                var weight = DragCubeBlend.RestingWeight(name, true, false, false) ?? 1f;
+                var weight = DragCubeBlend.RestingWeight(name, true, false, null) ?? 1f;
                 cubes.Add(Cube(weight, area, 1f, 1f));
             }
 
@@ -152,10 +152,24 @@ namespace Gonogo.KSP.Tests
         [Fact]
         public void PanelsAndFairingsRestAtRetractedAndFairing()
         {
-            Assert.Equal(1f, DragCubeBlend.RestingWeight("RETRACTED", false, true, false));
-            Assert.Equal(0f, DragCubeBlend.RestingWeight("EXTENDED_A", false, true, false));
+            Assert.Equal(1f, DragCubeBlend.RestingWeight("RETRACTED", false, true, null));
+            Assert.Equal(0f, DragCubeBlend.RestingWeight("EXTENDED_A", false, true, null));
             Assert.Equal(1f, DragCubeBlend.RestingWeight("Fairing", false, false, true));
             Assert.Equal(0f, DragCubeBlend.RestingWeight("Clean", false, false, true));
+        }
+
+        [Fact]
+        public void AnEngineWithNoShroudOnRestsAtItsBareCube()
+        {
+            Assert.Equal(0f, DragCubeBlend.RestingWeight("Fairing", false, false, false));
+            Assert.Equal(1f, DragCubeBlend.RestingWeight("Clean", false, false, false));
+        }
+
+        [Fact]
+        public void APartWithNoShroudModuleKeepsTheStoredWeights()
+        {
+            Assert.Null(DragCubeBlend.RestingWeight("Fairing", false, false, null));
+            Assert.Null(DragCubeBlend.RestingWeight("Clean", false, false, null));
         }
 
         [Fact]
@@ -177,7 +191,7 @@ namespace Gonogo.KSP.Tests
         [Fact]
         public void AnEditorRowTakesTheRestingWeight()
         {
-            Assert.Equal(0f, DragCubeBlend.WeightOf("DEPLOYED", 1f, true, true, false, false));
+            Assert.Equal(0f, DragCubeBlend.WeightOf("DEPLOYED", 1f, true, true, false, null));
             Assert.Equal(1f, DragCubeBlend.WeightOf("Default", 1f, true, true, true, true));
         }
     }

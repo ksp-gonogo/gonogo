@@ -81,7 +81,9 @@ function between(
 }
 
 export function cubeOf(state: AeroPartState): DragCube | undefined {
-  const { dragCube, parachute: chute } = state.part;
+  const { parachute: chute, shroud } = state.part;
+  const dragCube =
+    state.bare && shroud ? shroud.bareDragCube : state.part.dragCube;
   const share = state.canopyOpen ?? 1;
   if (chute && state.parachute === "semi-deployed")
     return between(dragCube, chute.semiDeployed, share);

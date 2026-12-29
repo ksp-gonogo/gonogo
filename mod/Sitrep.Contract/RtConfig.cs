@@ -498,6 +498,7 @@ public static class RtConfig
                 typeof(EditorResourceDensity),
                 typeof(EditorPartThermal),
                 typeof(EditorFairingPanels),
+                typeof(EditorShroud),
                 typeof(EditorAblator),
                 typeof(EditorStackAttachment),
                 typeof(EditorEngine),

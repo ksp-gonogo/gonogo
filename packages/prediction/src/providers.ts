@@ -22,6 +22,8 @@ import type { CraftPart } from "./types";
 export interface AeroPartState extends SdkAeroPartState<CraftPart> {
   /** True while a closed fairing or cargo bay keeps the air off the part. Absent reads the part's own `thermal.shieldedFromAirstream`. */
   shielded?: boolean;
+  /** True once the part's shroud has come off, and its drag is the bare engine's. */
+  bare?: boolean;
   /** How far the canopy's drag has got from the state before to `parachute`, 0 to 1. Absent is all the way. */
   canopyOpen?: number;
 }

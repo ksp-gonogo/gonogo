@@ -681,6 +681,17 @@ export function craftParts(
           }
         : {}),
       dragCube: p.dragCube ? cube(p.dragCube) : undefined,
+      ...(p.shroud
+        ? {
+            shroud: {
+              bareDragCube: cube(p.shroud.bareDragCube),
+              ...(p.shroud.belowPartId
+                ? { belowPartId: p.shroud.belowPartId }
+                : {}),
+              jettisonedByStage: p.shroud.jettisonedByStage,
+            },
+          }
+        : {}),
       ...(p.colliders ? { colliders: partSolids(p.colliders) } : {}),
       ...(p.shieldedBy ? { shieldedBy: p.shieldedBy } : {}),
       ...(num(p.fairingPanels?.mass) !== undefined

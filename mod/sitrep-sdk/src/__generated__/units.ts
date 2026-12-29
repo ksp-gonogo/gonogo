@@ -1135,6 +1135,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     name: "text",
     specificHeatCapacity: "1",
   },
+  "EditorShroud": {
+    belowPartId: "text",
+    jettisonedByStage: "flag",
+  },
   "EditorSolarPanel": {
     "normal.x": "1",
     "normal.y": "1",
@@ -3872,6 +3876,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     rcs: "EditorRcs[]",
     reactionWheel: "EditorReactionWheel",
     resources: "EditorResourceDensity[]",
+    shroud: "EditorShroud",
     stackAttachments: "EditorStackAttachment[]",
     thermal: "EditorPartThermal",
     wheel: "EditorWheel",
@@ -3891,6 +3896,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "EditorRcs": {
     ispCurve: "EditorCurveKey[]",
     propellants: "EditorPropellant[]",
+  },
+  "EditorShroud": {
+    bareDragCube: "EditorDragCube",
   },
   "EditorSolarPanel": {
     sunCurve: "EditorCurveKey[]",

@@ -295,6 +295,56 @@ namespace Gonogo.KSP
             };
         }
 
+        /* A module that leaves the drag cubes alone changes no drag when its shroud goes. */
+        private static ModuleJettison? ShroudModule(Part part)
+        {
+            foreach (var module in part.Modules.GetModules<ModuleJettison>())
+            {
+                if (module.useMultipleDragCubes)
+                {
+                    return module;
+                }
+            }
+
+            return null;
+        }
+
+        /* The editor's own answer is set a frame after a part is attached, so for a part in the editor the module's rule is applied here: the shroud shows while something is mounted at its node. */
+        private static bool ShroudOn(Part part, ModuleJettison shroud, bool atRest)
+        {
+            if (!atRest)
+            {
+                return !shroud.isJettisoned;
+            }
+
+            if (shroud.shroudHideOverride)
+            {
+                return false;
+            }
+
+            var node = part.FindAttachNode(shroud.bottomNodeName);
+            return shroud.ignoreNodes || node == null || node.attachedPart != null;
+        }
+
+        /* A part whose variants have cubes of their own has none named Clean, and its bare drag is left unsaid. */
+        private static Dictionary<string, object?>? Shroud(Part part, Func<Part, string> id, bool atRest)
+        {
+            var shroud = ShroudModule(part);
+            if (shroud == null || !ShroudOn(part, shroud, atRest) || part.DragCubes?.GetCube("Fairing") == null || NamedCube(part, "Clean") is not { } bare)
+            {
+                return null;
+            }
+
+            var below = part.FindAttachNode(shroud.bottomNodeName)?.attachedPart;
+            var parts = below != null && shroud.decoupleEnabled && !shroud.ignoreNodes && !shroud.shroudHideOverride;
+            return new Dictionary<string, object?>
+            {
+                ["bareDragCube"] = bare,
+                ["belowPartId"] = parts ? id(below!) : null,
+                ["jettisonedByStage"] = shroud.stagingEnabled && !shroud.manualJettison,
+            };
+        }
+
         /* The game sets a negative absorptiveConstant to the emissiveConstant when the part starts, which an editor part has not done yet, so the same rule is applied here. */
         private static Dictionary<string, object?> Thermal(Part part)
         {
@@ -442,6 +492,7 @@ namespace Gonogo.KSP
                 ["centreOfLiftOffset"] = Vec(part.CoLOffset),
                 ["dragCube"] = drag.Cube is { } blend ? Cube(blend.Area, blend.Drag, blend.Depth, blend.Center, blend.Size) : null,
                 ["dragModel"] = drag.Model,
+                ["shroud"] = Shroud(part, id, atRest),
                 ["colliders"] = Colliders(part),
                 ["resources"] = resources,
                 ["stackAttachments"] = attachments,
@@ -501,11 +552,12 @@ namespace Gonogo.KSP
 
             var parachute = part.Modules.GetModules<ModuleParachute>().Count > 0;
             var deployable = part.Modules.GetModules<ModuleDeployablePart>().Count > 0;
-            var jettison = part.Modules.GetModules<ModuleJettison>().Count > 0;
+            var shroud = ShroudModule(part);
+            var shrouded = shroud == null ? (bool?)null : ShroudOn(part, shroud, atRest);
             var list = new List<WeightedCube>();
             foreach (var cube in cubes.Cubes)
             {
-                var weight = DragCubeBlend.WeightOf(cube.Name, cube.Weight, atRest, parachute, deployable, jettison);
+                var weight = DragCubeBlend.WeightOf(cube.Name, cube.Weight, atRest, parachute, deployable, shrouded);
                 list.Add(new WeightedCube(weight, cube.Area, cube.Drag, cube.Depth, Axes(cube.Center), Axes(cube.Size)));
             }
 

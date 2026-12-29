@@ -34,6 +34,7 @@ namespace Sitrep.Host.Tests
             ["thermal"] = Thermal(),
             ["shieldedBy"] = new List<object?> { "14" },
             ["fairingPanels"] = new Dictionary<string, object?> { ["mass"] = 0.51, ["jettisonedByStage"] = true },
+            ["shroud"] = new Dictionary<string, object?> { ["bareDragCube"] = Cube(), ["belowPartId"] = "12", ["jettisonedByStage"] = true },
             ["centreOfMassOffset"] = new double[] { 0, 0.1, 0 },
             ["inertia"] = new double[] { 0.4, 0.2, 0.4, 0, 0, 0.01 },
             ["centreOfPressureOffset"] = new double[] { 0, 0, 0 },
@@ -260,6 +261,11 @@ namespace Sitrep.Host.Tests
             Assert.Equal(new List<object?> { "14" }, part["shieldedBy"]);
             var panels = Dict(part["fairingPanels"]);
             AssertKeys(typeof(EditorFairingPanels), panels);
+            var shroud = Dict(part["shroud"]);
+            AssertKeys(typeof(EditorShroud), shroud);
+            AssertKeys(typeof(EditorDragCube), Dict(shroud["bareDragCube"]));
+            Assert.Equal("12", shroud["belowPartId"]);
+            Assert.Equal(true, shroud["jettisonedByStage"]);
             Assert.Equal(0.51, panels["mass"]);
             Assert.Equal(true, panels["jettisonedByStage"]);
             Assert.Equal(0.25, thermal["absorptiveConstant"]);
@@ -361,6 +367,7 @@ namespace Sitrep.Host.Tests
                 var part = FullPart();
                 part["shieldedBy"] = shieldedBy;
                 part["fairingPanels"] = null;
+                part["shroud"] = new Dictionary<string, object?> { ["bareDragCube"] = null, ["belowPartId"] = "12", ["jettisonedByStage"] = true };
                 var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
                 {
                     ["revision"] = 4,
@@ -376,6 +383,8 @@ namespace Sitrep.Host.Tests
             Assert.Null(unread["shieldedBy"]);
             Assert.True(unread.ContainsKey("fairingPanels"));
             Assert.Null(unread["fairingPanels"]);
+            Assert.True(unread.ContainsKey("shroud"));
+            Assert.Null(unread["shroud"]);
             Assert.Empty((List<object?>)PartOf(new List<object?>())["shieldedBy"]!);
         }
 

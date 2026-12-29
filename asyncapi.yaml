@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: Gonogo WebSocket API
-  version: 52.28.0
+  version: 52.29.0
   description: |-
     The WebSocket API of the Gonogo mod: 108 telemetry channels a client
     subscribes to and 104 commands it sends, each with its payload and what it
@@ -20471,6 +20471,15 @@ components:
           anyOf:
             - $ref: "#/components/schemas/EditorDragCube"
             - type: "null"
+        shroud:
+          description: |-
+            The shroud round the part's engine while it is on, with the drag the part
+            has once it is gone. `EditorPartPhysics.dragCube` counts the shroud until
+            then. `null` for a part with no shroud, one whose shroud is off, and one
+            whose bare drag the game does not say.
+          anyOf:
+            - $ref: "#/components/schemas/EditorShroud"
+            - type: "null"
         colliders:
           type:
             - array
@@ -20907,6 +20916,32 @@ components:
             The heat one tonne of the resource takes to warm by one kelvin
             (`PartResourceDefinition.specificHeatCapacity`, kJ per tonne-kelvin). `null`
             when the capture carried none.
+    EditorShroud:
+      type: object
+      description: The shroud round an engine, in `EditorPartPhysics.shroud`.
+      required:
+        - bareDragCube
+        - jettisonedByStage
+      properties:
+        bareDragCube:
+          description: The part's drag cube once the shroud is gone.
+          allOf:
+            - $ref: "#/components/schemas/EditorDragCube"
+        belowPartId:
+          type:
+            - string
+            - "null"
+          x-sitrep-unit: text
+          description: |-
+            The id of the part the shroud stands on. The shroud comes off when the two
+            separate. `null` when nothing is mounted there, or parting from it leaves
+            the shroud on.
+        jettisonedByStage:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the shroud comes off when the part's own stage fires. `false` when
+            only the part's own action takes it off.
     EditorSolarPanel:
       type: object
       description: |-

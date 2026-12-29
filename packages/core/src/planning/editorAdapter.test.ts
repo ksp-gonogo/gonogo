@@ -479,6 +479,39 @@ describe("the editor Topics as the flight model's input", () => {
     expect(out[2].shieldedBy).toBeUndefined();
   });
 
+  it("carries an engine's shroud with its bare drag, and nothing for a part the game gave none", () => {
+    const { parts, physics } = editorReadings();
+    const [first, second, third, ...rest] = physics.parts;
+    const bareDragCube = second.dragCube;
+    const out = craftParts(parts.parts, [
+      {
+        ...first,
+        shroud: {
+          bareDragCube,
+          belowPartId: second.id,
+          jettisonedByStage: true,
+        },
+      },
+      {
+        ...second,
+        shroud: { bareDragCube, belowPartId: null, jettisonedByStage: false },
+      },
+      { ...third, shroud: null },
+      ...rest,
+    ] as never);
+    if (typeof out === "string") throw new Error(out);
+    expect(out[0].shroud).toEqual({
+      bareDragCube: out[1].dragCube,
+      belowPartId: second.id,
+      jettisonedByStage: true,
+    });
+    expect(out[1].shroud).toEqual({
+      bareDragCube: out[1].dragCube,
+      jettisonedByStage: false,
+    });
+    expect("shroud" in out[2]).toBe(false);
+  });
+
   it("carries how a parachute's canopy opens, and nothing where the game gave no times", () => {
     const { parts, physics } = editorReadings();
     const [first, second, ...rest] = physics.parts;
