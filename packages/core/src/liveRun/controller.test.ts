@@ -157,6 +157,7 @@ let given: (LiveRunFlown | undefined)[];
 let readElsewhere: boolean;
 /** Tells the controller a reader has arrived somewhere else. */
 let readerArrived: () => void;
+let newTimeline: () => void;
 
 /** Whether the worker stands in for the real client's rule that a newer prediction cancels the one in flight. */
 let superseding = false;
@@ -252,6 +253,10 @@ function mount(
   predictions = 0;
   given = [];
   stop = startLiveRun({
+    onNewTimeline: (listener) => {
+      newTimeline = listener;
+      return () => {};
+    },
     readElsewhere: () => readElsewhere,
     watchReadElsewhere: (onChange) => {
       readerArrived = onChange;
@@ -422,6 +427,7 @@ beforeEach(() => {
   h = hub();
   readElsewhere = true;
   readerArrived = () => {};
+  newTimeline = () => {};
   superseding = false;
   late = 0;
   air = { flights: 0 };
@@ -997,6 +1003,24 @@ describe("the live run's controller", () => {
 
     landAll();
     await until(() => expect(liveRunNow()).toBeDefined());
+  });
+
+  it("drops the run at once when the game is loaded, and flies none from the readings before the load", async () => {
+    mount();
+    hear();
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    const flown = predictions;
+
+    newTimeline();
+    expect(liveRunNow()).toBeUndefined();
+    /* The loaded game's parts arrive ahead of its orbit */
+    h.say("vessel.parts", craft()["vessel.parts"], UT - 5);
+    await landed();
+    expect(liveRunNow()).toBeUndefined();
+    expect(predictions).toBe(flown);
+
+    hear({ orbit: { ...craft()["vessel.orbit"], epoch: UT - 5 } }, UT - 5);
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT - 5));
   });
 
   it("flies one new run as an armed parachute opens, keeping the one that stands", async () => {

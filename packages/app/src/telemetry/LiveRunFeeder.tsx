@@ -56,6 +56,7 @@ export function LiveRunFeeder() {
             meta?.deliveredAt,
           ),
         ),
+      onNewTimeline: (listener) => client.onTimelineChange(listener),
       client: predictions,
       spanClient: spans,
       delays,

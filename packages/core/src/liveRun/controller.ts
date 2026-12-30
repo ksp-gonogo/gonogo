@@ -134,6 +134,8 @@ export interface LiveRunContext {
   readElsewhere?: () => boolean;
   /** Calls `onChange` when a reader somewhere else arrives, until the returned function is called. */
   watchReadElsewhere?: (onChange: () => void) => () => void;
+  /** Calls `listener` when the game starts another timeline, as a load or a revert does, until the returned function is called. */
+  onNewTimeline?: (listener: () => void) => () => void;
 }
 
 const flightLog = logger.tag("liveRun");
@@ -3114,6 +3116,14 @@ export function startLiveRun(context: LiveRunContext): () => void {
       want("a reading past the run's end");
   });
 
+  /* Nothing heard of the craft's orbit before a load is of the game being shown, so its run goes at once and the next is flown from an orbit of the loaded game */
+  const unlistenTimeline = context.onNewTimeline?.(() => {
+    heard.orbit = undefined;
+    heard.orbitAt = undefined;
+    orbitArrivedAt = undefined;
+    forgetRun(undefined);
+  });
+
   return () => {
     stopped = true;
     flights++;
@@ -3124,6 +3134,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     unlistenPast();
     unlistenRead();
     unwatchElsewhere?.();
+    unlistenTimeline?.();
     setLiveRun(undefined);
     context.onRun?.(undefined);
   };
