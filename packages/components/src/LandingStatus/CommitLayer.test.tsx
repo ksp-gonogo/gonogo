@@ -34,6 +34,12 @@ describe("CommitLayer", () => {
     expect(screen.queryByText("LANDED")).toBeNull();
   });
 
+  it("says a craft with no engine waiting to launch is pre-launch, not landed", () => {
+    render(<CommitLayer {...live} engine={false} landed onPad />);
+    expect(screen.getByText("PRE-LAUNCH")).toBeInTheDocument();
+    expect(screen.queryByText("LANDED")).toBeNull();
+  });
+
   it.each([
     ["overdue", "OVERDUE", true],
     ["overdue", "OVERDUE", false],

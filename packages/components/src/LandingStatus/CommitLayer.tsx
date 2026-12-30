@@ -118,6 +118,8 @@ export interface CommitLayerProps {
   landed?: boolean;
   /** True when the craft came down on water, so a touched-down block says splashed. Read only with `landed`. */
   splashed?: boolean;
+  /** True while the craft waits to launch: it is on the surface and has touched nothing down. Read only with `landed`. */
+  onPad?: boolean;
   /** False while the craft is not on its way down: the hero then says there is nothing to burn against. True when omitted. */
   descending?: boolean;
   /** Whether the game has sent a landing prediction. A craft not descending with none reads differently from one with one. */
@@ -168,6 +170,7 @@ function resolveHero({
   centreOfMass = false,
   landed = false,
   splashed = false,
+  onPad = false,
   crashed = false,
   contactLoss = null,
   descending = true,
@@ -186,6 +189,7 @@ function resolveHero({
 
   if (crashed) return hero("CRASHED", "VESSEL DESTROYED", "nogo");
   if (landed) {
+    if (onPad) return hero("PRE-LAUNCH", "", "neutral");
     return splashed
       ? hero("SPLASHED", "SPLASHDOWN CONFIRMED", "go")
       : hero("LANDED", "TOUCHDOWN CONFIRMED", "go");
@@ -265,6 +269,8 @@ export function CommitLayer(props: Readonly<CommitLayerProps>) {
       <Section role="status" aria-live="polite">
         {props.crashed ? (
           <Readout tone="nogo">CRASHED</Readout>
+        ) : props.landed && props.onPad ? (
+          <Readout>PRE-LAUNCH</Readout>
         ) : props.landed ? (
           <Readout tone="go">{props.splashed ? "SPLASHED" : "LANDED"}</Readout>
         ) : props.contactLoss ? (

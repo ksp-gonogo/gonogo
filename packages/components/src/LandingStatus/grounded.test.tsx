@@ -128,7 +128,12 @@ describe("LandingStatus on the launchpad", () => {
     emitOnThePad();
 
     // On the ground, so the grounded readout rather than a countdown to an impact that is not coming.
-    expect(await screen.findByText("LANDED")).toBeInTheDocument();
+    expect(await screen.findByText("PRE-LAUNCH")).toBeInTheDocument();
+    expect(screen.queryByText("NOT YET LAUNCHED")).not.toBeInTheDocument();
+    // It has not flown, so nothing has touched down.
+    expect(screen.queryByText("LANDED")).not.toBeInTheDocument();
+    expect(screen.queryByText("TOUCHDOWN CONFIRMED")).not.toBeInTheDocument();
+    expect(screen.queryByText("Landed")).not.toBeInTheDocument();
   });
 });
 

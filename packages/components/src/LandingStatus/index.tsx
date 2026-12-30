@@ -253,9 +253,11 @@ function LiveLandingStatus({
   const idle = crash
     ? "Crashed"
     : landed
-      ? splashed
-        ? "Splashed"
-        : "Landed"
+      ? model.onPad
+        ? "Pre-Launch"
+        : splashed
+          ? "Splashed"
+          : "Landed"
       : descending
         ? "Awaiting data"
         : "Awaiting a landing prediction";
@@ -327,6 +329,7 @@ function LiveLandingStatus({
       committed={clocks.committed}
       landed={landed}
       splashed={splashed}
+      onPad={model.onPad}
       descending={descending}
       predicted={landing !== undefined}
       orbitImpactSeconds={model.orbitImpactSeconds}

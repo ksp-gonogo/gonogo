@@ -20,6 +20,7 @@ import {
   type CarriedCurrency,
   type Reading,
   readingOf,
+  Situation,
   stillTrue,
   type TopicPayload,
   TrajectoryKind,
@@ -78,6 +79,8 @@ export interface LandingModel {
   landed: boolean;
   /** True when the craft is down on water; `landed` is true with it, since both are on the surface. */
   splashed: boolean;
+  /** The craft has not launched yet, which also counts as `landed`. */
+  onPad: boolean;
   /** Even the optimal burn arrives above a survivable speed. */
   noLandingVector: boolean;
   /** The centre's contact with the craft has run past its overdue time, or the craft is declared lost. */
@@ -321,6 +324,7 @@ export function useLandingModel(): LandingModel {
   // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
   const landed =
     surface?.landedAt != null || isGroundedSituation(identity?.situation);
+  const onPad = identity?.situation === Situation.PreLaunch;
   const splashed = isSplashedSituation(identity?.situation);
   const burning = isBurning(propulsionReading);
   /*
@@ -597,6 +601,7 @@ export function useLandingModel(): LandingModel {
     solution,
     landed,
     splashed,
+    onPad,
     noLandingVector,
     contactLoss,
     availableDv,
