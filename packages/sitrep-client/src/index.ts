@@ -555,6 +555,7 @@ export {
   useControlStream,
 } from "./use-control-stream";
 export { useFrameSelect, utNowOf } from "./use-frame-select";
+export { useFrameViewUt } from "./use-frame-view-ut";
 export { useGameStatus } from "./use-game-status";
 export {
   LAST_KNOWN_PATH_COMMAND,

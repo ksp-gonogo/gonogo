@@ -14,9 +14,9 @@ import {
   type ReckonableReading,
   type TopicReading,
   UNAGED_DELTA_V_BUDGET,
+  useFrameViewUt,
   useProcessor,
   useStream,
-  useViewUt,
 } from "@ksp-gonogo/sitrep-client";
 import {
   type CarriedCurrency,
@@ -30,10 +30,11 @@ import {
   type Vec3Of,
 } from "@ksp-gonogo/sitrep-sdk";
 import { buildElements, mag } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { currencyOf } from "../shared/currencyOf";
 import { bare, vecMagnitude } from "../shared/dockAngles";
 import { knownAvailableThrust } from "../shared/knownThrust";
+import { sameContent } from "../shared/sameContent";
 import { bodyAtIndex } from "../shared/streamBody";
 import { useBodyName } from "../shared/useBodyName";
 import { type ContactLoss, useContactLoss } from "../shared/useContactLoss";
@@ -60,12 +61,9 @@ import { groundRotationOf } from "./groundRotation";
 import { deriveHazardVerdict, type HazardResult } from "./hazardVerdict";
 import { surfaceGravityOf } from "./seaSurface";
 import { terrainAheadOf } from "./terrainAhead";
-import { followTouchdown, NO_TOUCHDOWN } from "./touchdown";
-import { widenTrendDomain } from "./trendDomain";
+import { useDescentRecord } from "./useDescentRecord";
 import { useOrbitImpactSeconds } from "./useOrbitImpact";
 import { useRunLanding } from "./useRunImpact";
-
-const DESCENT_HISTORY_MAX = 60;
 
 const NOTHING_ABOUT_THE_GROUND = {
   timeToImpact: null,
@@ -166,6 +164,13 @@ function useStandingVerdict(
     return before.current.verdict === "DIVERT" ? NO_VERDICT : before.current;
   before.current = figures;
   return figures;
+}
+
+/** `next`, or the object kept from the draw before while it holds the same figures. */
+function useKept<T>(next: T): T {
+  const kept = useRef(next);
+  if (!sameContent(kept.current, next)) kept.current = next;
+  return kept.current;
 }
 
 export function useLandingModel(): LandingModel {
@@ -322,7 +327,7 @@ export function useLandingModel(): LandingModel {
   const orbitElements = orbit === undefined ? undefined : buildElements(orbit);
   // An orbit that clears the surface and the atmosphere has no descent to estimate, whatever a few centimetres a second of vertical speed say.
   const inOrbit = useTrajectoryKind() === "orbit";
-  const burnSolve: SuicideBurnInputs = {
+  const burnSolve = useKept<SuicideBurnInputs>({
     heightFromTerrain: heightFromTerrain?.magnitude,
     altitudeAsl,
     verticalSpeed: verticalSpeedMps,
@@ -349,11 +354,12 @@ export function useLandingModel(): LandingModel {
           ? flightReading.atUt.minus(landingReading.atUt).in("s").valueOf()
           : undefined,
     }),
-  };
+  });
   // In orbit nothing about reaching the ground is stated, so neither the fall nor the burn is flown.
-  const alone = inOrbit
-    ? descentSpeeds(burnSolve)
-    : solveSuicideBurn(burnSolve);
+  const alone = useMemo(
+    () => (inOrbit ? descentSpeeds(burnSolve) : solveSuicideBurn(burnSolve)),
+    [inOrbit, burnSolve],
+  );
 
   // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
   const landed =
@@ -374,7 +380,7 @@ export function useLandingModel(): LandingModel {
     !inAtmosphere &&
     alone.state !== "not-descending";
 
-  const viewUt = mag(useViewUt());
+  const viewUt = mag(useFrameViewUt());
   const radius = body?.radius;
   const { seconds: orbitImpact, fall } = useOrbitImpactSeconds({
     elements: orbitElements,
@@ -393,9 +399,14 @@ export function useLandingModel(): LandingModel {
     verticalSpeed: verticalSpeedMps,
   });
   /* Nothing about reaching the ground is stated until the provider has given the fall. */
-  const onProvidersFall = fall
-    ? solveSuicideBurn({ ...burnSolve, fall })
-    : { ...alone, ...NOTHING_ABOUT_THE_GROUND };
+  const providersFall = useKept(fallIsProviders ? fall : undefined);
+  const onProvidersFall = useMemo(
+    () =>
+      providersFall
+        ? solveSuicideBurn({ ...burnSolve, fall: providersFall })
+        : { ...alone, ...NOTHING_ABOUT_THE_GROUND },
+    [burnSolve, providersFall, alone],
+  );
   const solved = fallIsProviders ? onProvidersFall : alone;
   const solution: LandingSolution = inOrbit
     ? alone
@@ -486,62 +497,13 @@ export function useLandingModel(): LandingModel {
     atmosphereAware,
   });
 
-  // A bounded vertical-speed history, so a developing over-speed reads as a trend.
-  const [descentHistory, setDescentHistory] = useState<number[]>([]);
-  const [descentDomain, setDescentDomain] = useState<[number, number] | null>(
-    null,
-  );
-  const currentVs = verticalSpeedMps;
-  // One craft's descent is not another's: switching vessels starts the trend, the domain and the held touchdown speed over.
-  const vesselId = identity?.vesselId;
-  const [touchdown, setTouchdown] = useState(NO_TOUCHDOWN);
-  const [heldLimit, setHeldLimit] = useState<Value<"m/s"> | null>(null);
-  const [heldOnWheels, setHeldOnWheels] = useState(false);
-  const [heldGround, setHeldGround] = useState<{
-    slope?: number;
-    roughness?: number;
-  } | null>(null);
-  // A revert, a load or a restart of the game takes the descent back, onto the same craft.
-  const timeline = useTimelineKey();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the vessel or the timeline changing is the whole trigger
-  useEffect(() => {
-    setDescentHistory([]);
-    setDescentDomain(null);
-    setTouchdown(NO_TOUCHDOWN);
-    setHeldLimit(null);
-    setHeldOnWheels(false);
-    setHeldGround(null);
-  }, [vesselId, timeline]);
-  useEffect(() => {
-    if (currentVs == null || !Number.isFinite(currentVs)) return;
-    setDescentDomain((d) => widenTrendDomain(d, currentVs));
-    setDescentHistory((h) => {
-      const next = [...h, currentVs];
-      return next.length > DESCENT_HISTORY_MAX
-        ? next.slice(next.length - DESCENT_HISTORY_MAX)
-        : next;
-    });
-  }, [currentVs]);
-
-  // Held with it, since `vessel.landing` ends at the touchdown: the speed the craft survived coming down at, as it was last read.
   // Outside an atmosphere the solver gives one speed, with no sink apart from it, so there the whole speed is judged.
   const judged = judgedTouchdown(landing, runSpeed);
   const onWheels = atmospheric && landing?.touchdownSinkLimit != null;
   const limitNow =
     (onWheels ? judged.limit : survivableSpeedOf(landing)) ?? null;
-  useEffect(() => {
-    if (!landed && limitNow != null) {
-      setHeldLimit(limitNow);
-      setHeldOnWheels(onWheels);
-    }
-  }, [landed, limitNow, onWheels]);
-  // A prediction can reappear for a craft already down, so the ground it is judged on is the one read on the way. A screen opened after the landing saw none, and reads it as reported.
   const slopeNow = landing?.predictedSlopeAngle?.magnitude;
   const roughnessNow = landing?.predictedRoughness?.magnitude;
-  useEffect(() => {
-    if (!landed && (slopeNow !== undefined || roughnessNow !== undefined))
-      setHeldGround({ slope: slopeNow, roughness: roughnessNow });
-  }, [landed, slopeNow, roughnessNow]);
 
   // The speed it came down at, which every speed reading loses in the impact and reads as zero on the ground.
   const sampleUt =
@@ -574,45 +536,41 @@ export function useLandingModel(): LandingModel {
         )
       : null;
   const airCanBrake = onWheels || landing?.fullDeployTouchdownSpeed != null;
-  useEffect(() => {
-    if (sampleUt === undefined || sinkRate === undefined) return;
-    if (speedNow === undefined || !Number.isFinite(speedNow)) return;
-    setTouchdown((track) =>
-      followTouchdown(track, {
-        ut: sampleUt,
-        verticalSpeed: sinkRate,
-        speed: speedNow,
-        height: surfaceGap,
-        brakingAcceleration,
-        airCanBrake,
-        landed,
-      }),
-    );
-  }, [
+  const descent = useDescentRecord({
+    vesselId: identity?.vesselId,
+    timeline: useTimelineKey(),
+    landed,
+    verticalSpeed: verticalSpeedMps,
     sampleUt,
-    sinkRate,
-    speedNow,
+    speed: speedNow,
     surfaceGap,
     brakingAcceleration,
     airCanBrake,
-    landed,
-  ]);
-  const held = touchdown.after.held;
+    limit: limitNow,
+    onWheels,
+    slope: slopeNow,
+    roughness: roughnessNow,
+  });
 
   // `no-path` is not live: with no comms telemetry at all the hero must not claim the loop is closed.
   const live = clocks.regime === "live";
+  // A prediction can reappear for a craft already down, so the ground it is judged on is the one read on the way. A screen opened after the landing saw none, and reads it as reported.
+  const ground = (landed ? descent.ground : null) ?? {
+    slope: slopeNow,
+    roughness: roughnessNow,
+  };
   const figuresVerdict = deriveHazardVerdict({
-    slopeDeg: landed && heldGround ? heldGround.slope : slopeNow,
-    roughnessSigma: landed && heldGround ? heldGround.roughness : roughnessNow,
+    slopeDeg: ground.slope,
+    roughnessSigma: ground.roughness,
     // The speed it will touch down at: the atmosphere's own projection where there is one, else the best burn's (or, with no engine, the coast).
     touchdownSpeed: landed
-      ? heldOnWheels
-        ? held?.sink
-        : held?.speed
+      ? descent.onWheels
+        ? descent.touchdown?.sink
+        : descent.touchdown?.speed
       : atmospheric
         ? judged.speed?.magnitude
         : (solution.bestSpeedAtImpact ?? solution.speedAtImpact),
-    touchdownLimit: landed ? heldLimit : limitNow,
+    touchdownLimit: landed ? descent.limit : limitNow,
   });
   const hazardVerdict = useStandingVerdict(figuresVerdict, unflown && !landed);
   // Sub-vessel to predicted site: the bearing slices the cross-section, the distance is the downrange readout.
@@ -677,8 +635,8 @@ export function useLandingModel(): LandingModel {
           (!atmospheric && (burnInputs.availableThrust ?? 0) > 0) ||
           /* A design in the vehicle editor with nothing predicted yet, or a craft on rails whose engines' thrust is not known, is not a craft with no thrust to give. */
           availableThrust?.isPositive(),
-    descentHistory,
-    descentDomain,
-    touchdownSpeed: held?.speed ?? null,
+    descentHistory: descent.history,
+    descentDomain: descent.domain,
+    touchdownSpeed: descent.touchdown?.speed ?? null,
   };
 }

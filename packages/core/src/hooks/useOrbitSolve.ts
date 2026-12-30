@@ -5,8 +5,8 @@ import {
   type OrbitalSolve,
   solveOrbitStatedAt,
   solveSelfOrbit,
+  useFrameViewUt,
   useStream,
-  useViewUt,
 } from "@ksp-gonogo/sitrep-client";
 import { deriveReading, type Reading } from "@ksp-gonogo/sitrep-sdk";
 import { LIVE_RUN_INPUT, useTelemetry } from "@ksp-gonogo/sitrep-sdk/spine";
@@ -68,7 +68,7 @@ export function useOrbitSolve(): OrbitalSolve | null {
       : bodiesReading.state === "absent"
         ? null
         : undefined;
-  const solveUt = useViewUt();
+  const solveUt = useFrameViewUt();
 
   /*
    * A held reading still carries its elements, and they are constants of the
