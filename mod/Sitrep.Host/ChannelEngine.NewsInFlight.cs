@@ -5,6 +5,7 @@ using System.Text;
 using Sitrep.Contract;
 using Sitrep.Contract.Serialization;
 using Sitrep.Core;
+using Sitrep.Core.StoreAndForward;
 
 namespace Sitrep.Host
 {
@@ -12,7 +13,8 @@ namespace Sitrep.Host
     /// The news of a lost craft, and of a flight's end, that has not yet reached every
     /// command centre, kept with the game. It is said once, so nothing in a loaded
     /// world would say it again: each sample is saved with the arrival each centre still waits for, and
-    /// a load sends it on to arrive then.
+    /// a load sends it on to arrive then. News still waiting for a link, aboard a
+    /// craft or at a relay, is saved where it waits and put back there.
     /// </summary>
     public sealed partial class ChannelEngine
     {
@@ -30,6 +32,10 @@ namespace Sitrep.Host
         private readonly object _newsGate = new object();
         private readonly List<NewsSample> _news = new List<NewsSample>();
 
+        // What is waiting for a link, as of the last tick, and whether anything might be.
+        private List<object?> _newsWaiting = new List<object?>();
+        private bool _newsMayWait;
+
         private static bool IsSaidOnce(string topic) =>
             topic == Crash.CrashTopics.LastCrashTopic
             || topic == Crash.CrashTopics.HasRecentTopic
@@ -44,19 +50,24 @@ namespace Sitrep.Host
             var node = NodeFor(topic);
             lock (_newsGate)
             {
-                _news.RemoveAll(sample => StillOwedTo(sample) == null);
+                var vantages = NewsVantages();
+                _news.RemoveAll(sample => StillOwedTo(sample, vantages) == null);
                 _news.Add(new NewsSample { Node = node, Topic = topic, Value = value, ValidAt = ut, Stamp = sentUnder ?? _network.StampFor(node) });
             }
         }
 
+        /// <summary>Every vantage a delay is saved for. The set of centres is replaced whole, never changed, so one read of it is safe on any thread.</summary>
+        private List<string> NewsVantages() =>
+            _activeCentreIds.Append(MetaVantage).Append(HomeCommandNode).Distinct().ToList();
+
         /// <summary>The delay to each centre the sample has not reached, infinite for one it has, or null once it has reached them all.</summary>
-        private DelayStamp? StillOwedTo(NewsSample sample)
+        private DelayStamp? StillOwedTo(NewsSample sample, IReadOnlyList<string> vantages)
         {
             var now = _clock.Now();
             double Owed(double delay) => sample.ValidAt + delay > now ? delay : double.PositiveInfinity;
 
             var rows = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (var vantage in _activeCentreIds.Append(MetaVantage).Append(HomeCommandNode))
+            foreach (var vantage in vantages)
             {
                 rows[vantage] = Owed(sample.Stamp.For(vantage));
             }
@@ -66,76 +77,207 @@ namespace Sitrep.Host
                 : new DelayStamp(others, rows);
         }
 
+        /// <summary>Courier thread, once a tick: notes the news still waiting for a link, for a save to carry.</summary>
+        private void NoteNewsWaiting()
+        {
+            if (!_newsMayWait)
+            {
+                return;
+            }
+            var waiting = new Dictionary<(string Topic, long Id), OwedReading>();
+            foreach (var held in CopiesHeld())
+            {
+                if (held.Craft == null || !IsSaidOnce(held.Topic))
+                {
+                    continue;
+                }
+                var key = (held.Topic, held.Sample.SampleId);
+                if (!waiting.TryGetValue(key, out var news))
+                {
+                    news = new OwedReading(held.Craft, held.Topic, held.Sample);
+                    waiting[key] = news;
+                }
+                if (held.Centre == null)
+                {
+                    news.Centres = null;
+                    continue;
+                }
+                news.Centres?.Add(held.Centre);
+                // The node before keeps a copy for a while, so the one that has got furthest says where it is.
+                if (held.Journey != null && (!news.Journeys.TryGetValue(held.Centre, out var known) || known.Count < held.Journey.Count))
+                {
+                    news.Journeys[held.Centre] = held.Journey;
+                }
+            }
+            // What a load has not put back yet is in none of those places.
+            foreach (var owed in _owedAgain.Where(owed => IsSaidOnce(owed.Key.Topic)))
+            {
+                waiting[owed.Key] = owed.Value;
+            }
+
+            var unpacked = new Dictionary<byte[], object?>();
+            var saved = waiting.Values.Select(news => (object?)new Dictionary<string, object?>
+            {
+                ["craft"] = news.Craft,
+                ["topic"] = news.Topic,
+                ["value"] = news.Sample.Packed == null ? news.Sample.Value : ValueOf(news.Sample, unpacked),
+                ["ut"] = news.Sample.Ut,
+                ["readAboardBy"] = news.Sample.ReadAboardBy,
+                ["centres"] = news.Centres?.ToList(),
+                ["journeys"] = news.Journeys.ToDictionary(j => j.Key, j => (object?)j.Value
+                    .Select(hop => (object?)new List<object?> { hop.From, hop.To, hop.LeftUt, hop.ArriveUt }).ToList()),
+            }).ToList();
+            lock (_newsGate)
+            {
+                _newsWaiting = saved;
+            }
+            _newsMayWait = waiting.Count > 0;
+        }
+
         /// <summary>Callable from any thread.</summary>
         private string? NewsInFlightNow()
         {
-            var saved = new List<object?>();
+            var vantages = NewsVantages();
+            var crossing = new List<object?>();
+            List<object?> waiting;
             lock (_newsGate)
             {
+                waiting = _newsWaiting;
                 foreach (var sample in _news)
                 {
-                    var owed = StillOwedTo(sample);
+                    var owed = StillOwedTo(sample, vantages);
                     if (owed == null)
                     {
                         continue;
                     }
                     // A delay with no finite value is written as null and read back as never.
-                    saved.Add(new Dictionary<string, object?>
+                    crossing.Add(new Dictionary<string, object?>
                     {
                         ["node"] = sample.Node,
                         ["topic"] = sample.Topic,
                         ["value"] = sample.Value,
                         ["validAt"] = sample.ValidAt,
                         ["others"] = Finite(owed.BaseSeconds),
-                        ["centres"] = _activeCentreIds.Append(MetaVantage).Append(HomeCommandNode).Distinct()
-                            .ToDictionary(vantage => vantage, vantage => Finite(owed.For(vantage))),
+                        ["centres"] = vantages.ToDictionary(vantage => vantage, vantage => Finite(owed.For(vantage))),
                     });
                 }
             }
-            if (saved.Count == 0)
+            if (crossing.Count == 0 && waiting.Count == 0)
             {
                 return null;
             }
             var text = new StringBuilder();
-            JsonWriter.AppendValue(text, saved);
+            JsonWriter.AppendValue(text, new Dictionary<string, object?> { ["crossing"] = crossing, ["waiting"] = waiting });
             return text.ToString();
 
             static object? Finite(double delay) => double.IsInfinity(delay) ? null : (object)delay;
         }
 
-        /// <summary>Courier thread, at a timeline reset: what the loaded save had on its way is sent again, and nothing else is.</summary>
+        /// <summary>
+        /// Courier thread, at a timeline reset: what the loaded save had on its way or
+        /// waiting is sent again, and nothing else is. An entry that is not whole, as
+        /// another version might write, is passed over.
+        /// </summary>
         private void RestoreNewsInFlight(string? kept)
         {
             lock (_newsGate)
             {
                 _news.Clear();
+                _newsWaiting = new List<object?>();
             }
-            if (kept == null || !(JsonReader.Parse(kept) is List<object?> saved))
+            var saved = Parsed(kept);
+            foreach (var entry in Entries(saved, "crossing"))
+            {
+                RestoreCrossing(entry);
+            }
+            foreach (var entry in Entries(saved, "waiting"))
+            {
+                RestoreWaiting(entry);
+            }
+            _newsMayWait = true;
+            NoteNewsWaiting();
+
+            static Dictionary<string, object?>? Parsed(string? text)
+            {
+                try
+                {
+                    return text == null ? null : JsonReader.Parse(text) as Dictionary<string, object?>;
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+            }
+
+            static IEnumerable<Dictionary<string, object?>> Entries(Dictionary<string, object?>? section, string name) =>
+                section != null && section.TryGetValue(name, out var list) && list is List<object?> entries
+                    ? entries.OfType<Dictionary<string, object?>>()
+                    : Enumerable.Empty<Dictionary<string, object?>>();
+        }
+
+        private static object? Field(Dictionary<string, object?> entry, string name) =>
+            entry.TryGetValue(name, out var value) ? value : null;
+
+        private void RestoreCrossing(Dictionary<string, object?> entry)
+        {
+            if (Field(entry, "node") is not string node || Field(entry, "topic") is not string topic
+                || Field(entry, "validAt") is not double validAt || Field(entry, "centres") is not Dictionary<string, object?> centres)
             {
                 return;
             }
-            foreach (var entry in saved.OfType<Dictionary<string, object?>>())
+            var stamp = new DelayStamp(Delay(Field(entry, "others")), centres.ToDictionary(c => c.Key, c => Delay(c.Value), StringComparer.Ordinal));
+            var value = Field(entry, "value");
+            lock (_newsGate)
             {
-                if (entry["node"] is not string node || entry["topic"] is not string topic
-                    || entry["validAt"] is not double validAt || entry["centres"] is not Dictionary<string, object?> centres)
-                {
-                    continue;
-                }
-                var stamp = new DelayStamp(Delay(entry["others"]), centres.ToDictionary(c => c.Key, c => Delay(c.Value), StringComparer.Ordinal));
-                var value = entry["value"];
-                lock (_newsGate)
-                {
-                    _news.Add(new NewsSample { Node = node, Topic = topic, Value = value, ValidAt = validAt, Stamp = stamp });
-                }
-                // A reset re-sends the state its archive still holds, and never an event.
-                if (DeclarationOf(topic)?.Kind != SampleKind.Event && _courier.Holds(node, topic, validAt))
-                {
-                    continue;
-                }
-                _courier.Record(node, topic, value, validAt, DeliveryFor(topic), IsKeyframeFor(topic, value), null, stamp);
+                _news.Add(new NewsSample { Node = node, Topic = topic, Value = value, ValidAt = validAt, Stamp = stamp });
             }
+            // A reset re-sends the state its archive still holds, and never an event.
+            if (DeclarationOf(topic)?.Kind != SampleKind.Event && _courier.Holds(node, topic, validAt))
+            {
+                return;
+            }
+            _courier.Record(node, topic, value, validAt, DeliveryFor(topic), IsKeyframeFor(topic, value), null, stamp);
 
             static double Delay(object? saved) => saved is double seconds ? seconds : double.PositiveInfinity;
+        }
+
+        private void RestoreWaiting(Dictionary<string, object?> entry)
+        {
+            if (Field(entry, "craft") is not string craft || Field(entry, "topic") is not string topic
+                || Field(entry, "ut") is not double ut)
+            {
+                return;
+            }
+            // A load of this run's own save has already owed it from what it held.
+            if (_owedAgain.Values.Any(known => known.Topic == topic && known.Sample.Ut == ut))
+            {
+                return;
+            }
+            var sample = ToHold(topic, Field(entry, "value"), ut, _courier.ClaimSampleId(NodeFor(topic)), Field(entry, "readAboardBy") as string);
+            var owed = new OwedReading(craft, topic, sample);
+            if (Field(entry, "centres") is List<object?> centres)
+            {
+                owed.Centres!.UnionWith(centres.OfType<string>());
+            }
+            else
+            {
+                owed.Centres = null;
+            }
+            if (Field(entry, "journeys") is Dictionary<string, object?> journeys)
+            {
+                foreach (var journey in journeys)
+                {
+                    if (journey.Value is List<object?> hops)
+                    {
+                        owed.Journeys[journey.Key] = hops.OfType<List<object?>>()
+                            .Where(hop => hop.Count == 4 && hop[0] is string && hop[1] is string && hop[2] is double && hop[3] is double)
+                            .Select(hop => new SpanHop((string)hop[0]!, (string)hop[1]!, (double)hop[2]!, (double)hop[3]!))
+                            .ToList();
+                    }
+                }
+            }
+            _owedAgain[(topic, sample.SampleId)] = owed;
+            _recordedBytes += sample.Bytes;
         }
     }
 }

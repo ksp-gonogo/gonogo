@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Sitrep.Contract;
 using Sitrep.Contract.Serialization;
@@ -9,6 +10,7 @@ using Sitrep.Host;
 using Sitrep.Host.Comms;
 using Sitrep.Host.Crash;
 using Sitrep.Host.Flight;
+using Sitrep.Propagation.Contacts;
 using Xunit;
 
 using static Sitrep.Host.IntegrationTests.WsTestHarness;
@@ -171,6 +173,105 @@ namespace Sitrep.Host.IntegrationTests
             }
             return client;
         }
+
+        [Theory]
+        [InlineData(true, 101.0)]
+        [InlineData(true, 150.0)]
+        [InlineData(true, 305.0)]
+        [InlineData(false, 101.0)]
+        [InlineData(false, 150.0)]
+        [InlineData(false, 305.0)]
+        public async Task ACrashWaitingAboardOrAtARelayStillArrivesAfterALoad(bool restart, double saveAt)
+        {
+            var news = await LoadWhileWaitingAsync(restart, saveAt);
+
+            Assert.Equal(
+                Topics.OrderBy(t => t).Select(t => (t, 100.0, 310.0)),
+                news.OrderBy(f => f.Topic).Select(f => (f.Topic, f.Meta.ValidAt, f.Meta.DeliveredAt)));
+        }
+
+        [Fact]
+        public async Task ASavedEntryThatIsNotWholeIsPassedOverAndTheRestStillArrive()
+        {
+            var saved = await SaveAsync(saveAt: 1020.0);
+            var section = JsonNode.Parse(saved.Sections["newsInFlight"])!;
+            var lastCrash = section["crossing"]!.AsArray().Single(e => (string?)e!["topic"] == CrashTopics.LastCrashTopic)!;
+            lastCrash.AsObject().Remove("node");
+            section["waiting"] = new JsonArray(new JsonObject { ["topic"] = CrashTopics.LastCrashTopic });
+            saved.Sections["newsInFlight"] = section.ToJsonString();
+
+            using var engine = Start(out _);
+            await using var client = await ListenAsync(engine);
+            engine.NoteGameLoaded(saved, savedUt: 1020.0, token: Token);
+            Run(engine, 1020.0, 1250.0);
+
+            Assert.Equal(
+                new[] { CrashTopics.HasRecentTopic, FlightTopics.EndedTopic },
+                (await NewsAsync(client)).Select(f => f.Topic).OrderBy(t => t));
+        }
+
+        /// <summary>
+        /// A craft with no link home crashes at 100 within reach of a relay, which has its own link home from 300.
+        /// Saves at <paramref name="saveAt"/>, loads that save in this run or a new one, and returns what home hears.
+        /// </summary>
+        private static async Task<List<StreamData>> LoadWhileWaitingAsync(bool restart, double saveAt)
+        {
+            var plan = new ContactPlan(0.0, 100_000.0, 1000.0, new List<PairPlan>
+            {
+                Contact(ScriptedContactGame.Active, ScriptedContactGame.Relay, 60.0, 200.0, 5.0),
+                Contact(ScriptedContactGame.Relay, ScriptedContactGame.Home, 300.0, null, 10.0),
+            }, 0, 0);
+            async Task<(ReckonedVantageWorld World, TestClient Home, TestCrashUplink Uplink)> StartedAsync()
+            {
+                var uplink = new TestCrashUplink(signalDelay: false);
+                var game = new ScriptedContactGame { RelayFromHomeSeconds = 10, RelayFromFarSeconds = 20, ActiveSeconds = 1, RelayConnected = false, FarLinkedToRelay = false };
+                var world = await ReckonedVantageWorld.StartAsync(game, beforeStart: engine => engine.RegisterUplink(uplink));
+                world.Engine.SetCentrePlans(_ => plan, () => 1);
+                return (world, await ListenAtAsync(world.Engine, ScriptedContactGame.Home), uplink);
+            }
+            static void Step(ReckonedVantageWorld world, double ut)
+            {
+                world.Game.ActiveConnected = ut < 50;
+                world.Game.ActiveLinkedToRelaySeconds = ut >= 60 && ut < 200 ? 5.0 : (double?)null;
+                world.Game.RelayConnected = ut >= 300;
+                TickAt(world, ut);
+            }
+
+            var first = await StartedAsync();
+            await using var firstWorld = first.World;
+            await using var firstHome = first.Home;
+            for (var ut = 1.0; ut <= saveAt; ut += 1.0)
+            {
+                Step(first.World, ut);
+                if (ut == 100.0)
+                {
+                    first.Uplink.Crash(ut);
+                }
+            }
+            var saved = DeliverySnapshotCodec.Decode(DeliverySnapshotCodec.Encode(first.World.Engine.DeliverySnapshotNow()))!;
+            var heard = first.World.Engine.HeardSnapshotNow()!;
+            first.World.Engine.NoteSaved(saved, heard, saveAt, token: Token);
+
+            var loaded = restart ? await StartedAsync() : first;
+            await using var loadedWorld = restart ? loaded.World : null;
+            await using var loadedHome = restart ? loaded.Home : null;
+            if (!restart)
+            {
+                Step(loaded.World, saveAt + 1.0);
+                loaded.World.Engine.NoteLoadStarted();
+            }
+            loaded.World.Engine.NoteGameLoaded(saved, heard, saveAt, token: Token);
+            for (var ut = saveAt; ut <= 600.0; ut += 1.0)
+            {
+                Step(loaded.World, ut);
+            }
+            return await NewsAsync(loaded.Home);
+        }
+
+        private static PairPlan Contact(string a, string b, double open, double? close, double light) =>
+            new PairPlan(
+                a, b, 100_000.0, new[] { new ContactWindow(open, close) }, 0.0, 1000.0,
+                Enumerable.Repeat(light / ScriptedContactGame.LightFactor * PairPlan.SpeedOfLight, 101).ToArray());
 
         private static async Task<DeliverySnapshot> SaveAsync(double saveAt)
         {

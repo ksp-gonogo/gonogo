@@ -11987,6 +11987,7 @@ namespace Sitrep.Host
         private void Hold(string topic, object? value, double ut, long sampleId, string? readAboardBy)
         {
             _recordedWhileDark.Add(topic);
+            _newsMayWait |= IsSaidOnce(topic);
             HoldIn(_recordings, topic, value, ut, sampleId, readAboardBy);
         }
 
@@ -13048,6 +13049,7 @@ namespace Sitrep.Host
             OffloadRecordings(tick.Ut, null);
             TickDelivery(tick.Ut);
             ContinueInbound(tick.Ut);
+            NoteNewsWaiting();
             if (!tick.GameLoading)
             {
                 ReleaseHeldForLoad();

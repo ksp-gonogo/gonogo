@@ -58,6 +58,45 @@ namespace Sitrep.Host
             IsAboutTheCraftOnScreen(topic) && _lastActiveVesselId != null ? CraftPrefix + _lastActiveVesselId : CraftIdFor(NodeFor(topic));
 
         /// <summary>
+        /// Every copy of a reading that is still on its way to a command centre: aboard
+        /// a craft, in a span at a node or between two, or arrived and waiting to be
+        /// shown. A null centre is a copy that has not left the craft.
+        /// </summary>
+        private IEnumerable<(string? Craft, string Topic, string? Centre, RecordedSample Sample, bool AfterAHole, double? HoleSinceUt, IReadOnlyList<SpanHop>? Journey)> CopiesHeld()
+        {
+            foreach (var runs in new[] { _recordings, _untimed })
+            {
+                foreach (var run in runs)
+                {
+                    double? holeSince = _pendingGapSinceUt.TryGetValue(run.Key, out var since) ? since : (double?)null;
+                    foreach (var sample in run.Value.Samples)
+                    {
+                        yield return (TakerOf(run.Key), run.Key, null, sample, holeSince != null, holeSince, null);
+                        holeSince = null;
+                    }
+                }
+            }
+            foreach (var (span, journey) in _delivery?.EverySpan() ?? Array.Empty<(SpanMessage, IReadOnlyList<SpanHop>)>())
+            {
+                var afterAHole = span.StartsAfterAHole;
+                foreach (var sample in span.Samples)
+                {
+                    yield return (span.Craft, span.Topic, span.Centre, (RecordedSample)sample.Payload.Held!, afterAHole, null, journey);
+                    afterAHole = false;
+                }
+            }
+            foreach (var run in _inbound)
+            {
+                var afterAHole = _holeAhead.Contains(run.Key);
+                foreach (var sample in run.Value.Samples)
+                {
+                    yield return (TakerOf(run.Key.Topic), run.Key.Topic, run.Key.Centre, (RecordedSample)sample.Payload!.Held!, afterAHole, null, sample.Arrival!.Journey);
+                    afterAHole = false;
+                }
+            }
+        }
+
+        /// <summary>
         /// Notes everything recorded by <paramref name="resetUt"/> that had not reached a
         /// command centre's screens by then: still aboard, on its way, waiting to be shown,
         /// or arrived since. Called before a reset clears any of it. What was recorded later
@@ -81,35 +120,9 @@ namespace Sitrep.Host
                 }
             }
 
-            foreach (var runs in new[] { _recordings, _untimed })
+            foreach (var held in CopiesHeld())
             {
-                foreach (var run in runs)
-                {
-                    double? holeSince = _pendingGapSinceUt.TryGetValue(run.Key, out var since) ? since : (double?)null;
-                    foreach (var sample in run.Value.Samples)
-                    {
-                        Owe(TakerOf(run.Key), run.Key, null, sample, holeSince != null, holeSince);
-                        holeSince = null;
-                    }
-                }
-            }
-            foreach (var (span, journey) in _delivery?.EverySpan() ?? Array.Empty<(SpanMessage, IReadOnlyList<SpanHop>)>())
-            {
-                var afterAHole = span.StartsAfterAHole;
-                foreach (var sample in span.Samples)
-                {
-                    Owe(span.Craft, span.Topic, span.Centre, (RecordedSample)sample.Payload.Held!, afterAHole, journey: journey);
-                    afterAHole = false;
-                }
-            }
-            foreach (var run in _inbound)
-            {
-                var afterAHole = _holeAhead.Contains(run.Key);
-                foreach (var sample in run.Value.Samples)
-                {
-                    Owe(TakerOf(run.Key.Topic), run.Key.Topic, run.Key.Centre, (RecordedSample)sample.Payload!.Held!, afterAHole, journey: sample.Arrival!.Journey);
-                    afterAHole = false;
-                }
+                Owe(held.Craft, held.Topic, held.Centre, held.Sample, held.AfterAHole, held.HoleSinceUt, held.Journey);
             }
             foreach (var arrival in undone)
             {
