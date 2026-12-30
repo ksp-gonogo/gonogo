@@ -7,8 +7,6 @@ import {
   type OrbitElements,
   type OrbitTrajectory,
   type ReckonableReading,
-  UNAGED_DELTA_V_BUDGET,
-  useProcessor,
   useStream,
   useTelemetryStoreOptional,
   useViewUt,
@@ -26,6 +24,7 @@ import { useCelestialBodies } from "../TrackingStation/useCelestialBodies";
 import { apsisIsDefined, recordApsisInstant } from "./apsisSpread";
 import { type BurnContext, orbitShape } from "./burnFlown";
 import { buildCurrentOrbit, buildOpenOrbit, computeMu } from "./planning";
+import { useAvailableDv, WORKED_DV } from "./useAvailableDv";
 
 /**
  * A reckonable reading's value, and whether it needs an age label. The model
@@ -176,17 +175,10 @@ export function usePlannerTelemetry() {
   const lan = orbit?.lan?.magnitude;
 
   const period = solve?.period ?? undefined;
-  /*
-   * The game's own vessel ΔV total, never a sum of the stage rows, which come
-   * from a different stage list. Kept when held, since a budget vanishing in a
-   * blackout would re-enable the commit for a craft known to be short.
-   */
-  const budgetReading = useProcessor(UNAGED_DELTA_V_BUDGET);
-  const availableDeltaV = magnitudeOf(
-    budgetReading?.state === "observed" || budgetReading?.state === "held"
-      ? budgetReading.value?.totalVac
-      : undefined,
-  );
+  /* Kept when held, since a budget vanishing in a blackout would re-enable the commit for a craft known to be short */
+  const available = useAvailableDv();
+  const availableDeltaV = magnitudeOf(available.value);
+  const availableMarking = available.worked ? WORKED_DV : null;
 
   /*
    * The body the orbit's own elements are about comes first, and the craft's
@@ -292,6 +284,7 @@ export function usePlannerTelemetry() {
     lan,
     period,
     availableDeltaV,
+    availableMarking,
     body,
     mu,
     currentOrbit,

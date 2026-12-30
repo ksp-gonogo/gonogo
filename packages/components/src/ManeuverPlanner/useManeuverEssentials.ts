@@ -1,26 +1,22 @@
 import { useTelemetry } from "@ksp-gonogo/core";
-import {
-  UNAGED_DELTA_V_BUDGET,
-  useProcessor,
-  useViewUt,
-} from "@ksp-gonogo/sitrep-client";
+import { useViewUt } from "@ksp-gonogo/sitrep-client";
 import {
   deriveReading,
   type LockedValue,
   type ManeuverNode,
-  pickReading,
   stillTrue,
   type TinyEssential,
   unlessLocked,
   type Value,
 } from "@ksp-gonogo/sitrep-sdk";
+import { useAvailableDv, WORKED_DV } from "./useAvailableDv";
 import { useEngineLitFor } from "./useEngineLitFor";
 
 /** The next burn against what the craft can give it. */
 export function useManeuverEssentials(): readonly TinyEssential[] {
   const maneuver = useTelemetry("vessel.maneuver");
-  // The game's own vessel total, as the planner's feasibility check uses.
-  const budget = useProcessor(UNAGED_DELTA_V_BUDGET);
+  // The figure the planner's feasibility check uses.
+  const available = useAvailableDv();
   const nowUt = useViewUt();
   // The engine's latch, so a burn running past its planned cutoff is not called passed.
   const propulsion = stillTrue(useTelemetry("vessel.propulsion"), undefined);
@@ -51,10 +47,8 @@ export function useManeuverEssentials(): readonly TinyEssential[] {
     },
     {
       label: "Avail (VAC)",
-      value:
-        budget === undefined
-          ? undefined
-          : pickReading(budget, (b) => b.totalVac ?? undefined),
+      value: available.reading,
+      mark: available.worked ? WORKED_DV : undefined,
     },
   ];
 }

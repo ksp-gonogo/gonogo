@@ -13,6 +13,8 @@ interface ShortfallBannerProps {
   requiredDeltaV: number;
   /** Vessel-total ΔV in m/s off the shared budget, `null` when there is no usable figure. */
   availableDeltaV: number | null;
+  /** The mark on the available figure where it was worked out here, else `null`. */
+  availableMarking?: ReckoningMarking | null;
   /** The mark the required figure inherits from the orbit the plan was computed from. */
   marking: ReckoningMarking | null;
 }
@@ -22,6 +24,7 @@ export function ShortfallBanner({
   plan,
   requiredDeltaV,
   availableDeltaV,
+  availableMarking,
   marking,
 }: ShortfallBannerProps) {
   const available = availableDeltaV;
@@ -39,11 +42,16 @@ export function ShortfallBanner({
           marked={marking}
           decimals={0}
         />{" "}
-        · available (VAC) <Unit value={value("m/s", available)} decimals={0} />{" "}
+        · available (VAC){" "}
+        <Unit
+          value={value("m/s", available)}
+          marked={availableMarking}
+          decimals={0}
+        />{" "}
         ·{" "}
         <Unit
           value={value("m/s", requiredDeltaV - available)}
-          marked={marking}
+          marked={marking ?? availableMarking}
           decimals={0}
         />{" "}
         short.

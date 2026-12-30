@@ -63,6 +63,7 @@ export interface ManeuverPreviewProps {
   setRadial: (n: number) => void;
   /** Vessel-total ΔV in m/s off the shared budget, `null` when there is no usable figure. */
   availableDeltaV: number | null;
+  availableMarking?: ReckoningMarking | null;
   /** The mark of the current orbit the diagram's craft rides on; null while it is a current observation. */
   orbitMarking: ReckoningMarking | null;
   /** The mark the planned figures inherit from the orbit (and the target, where the preset reads one) they were computed from. */
@@ -126,6 +127,7 @@ export function ManeuverPreview(props: ManeuverPreviewProps) {
         plan={plan}
         requiredDeltaV={props.requiredDeltaV}
         availableDeltaV={props.availableDeltaV}
+        availableMarking={props.availableMarking}
         marking={props.planMarking}
       />
       <CommitRow>
@@ -189,6 +191,7 @@ function PreviewBody({
   plan,
   body,
   availableDeltaV,
+  availableMarking,
   feasible,
   currentUT,
   planMarking,
@@ -203,6 +206,7 @@ function PreviewBody({
         seq={plan}
         body={body}
         availableDeltaV={availableDeltaV}
+        availableMarking={availableMarking}
         feasible={feasible}
         currentUT={currentUT}
         marking={planMarking}
@@ -216,6 +220,7 @@ function PreviewBody({
         plan={plan}
         transfer={plan.transfer}
         availableDeltaV={availableDeltaV}
+        availableMarking={availableMarking}
         feasible={feasible}
         currentUT={currentUT}
         marking={planMarking}
@@ -247,7 +252,11 @@ function PreviewBody({
         )}
       </PreviewValue>
 
-      <AvailableRow availableDeltaV={availableDeltaV} feasible={feasible} />
+      <AvailableRow
+        availableDeltaV={availableDeltaV}
+        availableMarking={availableMarking}
+        feasible={feasible}
+      />
 
       <ProjectedRows
         projected={plan.projected}

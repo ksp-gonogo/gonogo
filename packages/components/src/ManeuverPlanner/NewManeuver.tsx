@@ -55,6 +55,7 @@ export function useNewManeuver(
     nowUtSeconds,
     refBody,
     availableDeltaV,
+    availableMarking,
     body,
     currentOrbit,
     orbitMarking,
@@ -186,6 +187,7 @@ export function useNewManeuver(
       setPrograde={setPrograde}
       setRadial={setRadial}
       availableDeltaV={availableDeltaV}
+      availableMarking={availableMarking}
       orbitMarking={orbitMarking}
       planMarking={planMarking}
       planFrom={planFrom}

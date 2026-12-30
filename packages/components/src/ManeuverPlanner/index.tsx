@@ -51,6 +51,8 @@ registerComponent<ManeuverPlannerConfig>({
     "dv.summary",
     "dv.stages",
     "vessel.structure",
+    "vessel.parts",
+    "vessel.flightModel",
   ],
   // The scene and career reads pick the craft whose applied plan the widget shows, not a ground control, so the pilot keeps the planner.
   seats: ["mission-control", "pilot"],

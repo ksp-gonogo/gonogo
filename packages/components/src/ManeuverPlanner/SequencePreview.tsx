@@ -25,6 +25,7 @@ interface SequencePreviewProps {
   body: BodyDefinition | undefined;
   /** Vessel-total ΔV in m/s off the shared budget, `null` when there is no usable figure. */
   availableDeltaV: number | null;
+  availableMarking?: ReckoningMarking | null;
   feasible: boolean | null;
   currentUT: Value<"ut"> | undefined;
   /** The mark the plan inherits from the orbit it was computed from. */
@@ -37,6 +38,7 @@ export function SequencePreview({
   seq,
   body,
   availableDeltaV,
+  availableMarking,
   feasible,
   currentUT,
   marking,
@@ -54,7 +56,11 @@ export function SequencePreview({
           />
         </PreviewValue>
 
-        <AvailableRow availableDeltaV={availableDeltaV} feasible={feasible} />
+        <AvailableRow
+          availableDeltaV={availableDeltaV}
+          availableMarking={availableMarking}
+          feasible={feasible}
+        />
       </PreviewGrid>
 
       {seq.burns.map((burn, index) => {

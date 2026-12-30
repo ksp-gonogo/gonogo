@@ -13,6 +13,7 @@ interface TransferPreviewProps {
   plan: ManeuverPlan;
   transfer: BodyTransferInfo;
   availableDeltaV: number | null;
+  availableMarking?: ReckoningMarking | null;
   feasible: boolean | null;
   currentUT: Value<"ut"> | undefined;
   marking: ReckoningMarking | null;
@@ -25,6 +26,7 @@ export function TransferPreview({
   plan,
   transfer,
   availableDeltaV,
+  availableMarking,
   feasible,
   currentUT,
   marking,
@@ -72,7 +74,11 @@ export function TransferPreview({
         <Unit value={value("m", transfer.periapsisAltitude)} marked={marking} />
       </PreviewValue>
 
-      <AvailableRow availableDeltaV={availableDeltaV} feasible={feasible} />
+      <AvailableRow
+        availableDeltaV={availableDeltaV}
+        availableMarking={availableMarking}
+        feasible={feasible}
+      />
     </PreviewGrid>
   );
 }
