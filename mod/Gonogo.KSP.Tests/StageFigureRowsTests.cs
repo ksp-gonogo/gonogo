@@ -132,6 +132,30 @@ namespace Gonogo.KSP.Tests
         }
 
         [Fact]
+        public void a_limited_engine_burns_for_the_time_its_fuel_lasts_at_that_limit()
+        {
+            // The true flow at half is 34.03 kg/s, read in game; the simulation's own 118.23 s is at half of that
+            var group = Group(new[] { Stage(HalfLimited(), firing: true, limit: 50f) }, totalBurnTime: 118.22857666 + 5);
+            var row = Row(group, Burning);
+
+            Assert.InRange(Assert.IsType<double>(row["burnTime"]), 59.0, 59.2);
+            Assert.InRange(Assert.IsType<double>(((Dictionary<string, object?>)group["summary"]!)["totalBurnTime"]), 64.0, 64.2);
+            var burnt = (double)row["startMass"]! - (double)row["endMass"]!;
+            Assert.InRange(burnt / (double)row["burnTime"]!, 0.03395, 0.03411);
+        }
+
+        [Fact]
+        public void a_burn_time_is_left_alone_where_the_engine_is_not_limited_or_is_not_firing()
+        {
+            var burning = Recording().GetProperty("burning")[0].GetProperty("stages")[0];
+            Assert.Equal(Number(burning, "burnTime"), Row(Group(new[] { Stage(burning, firing: true) }), Burning)["burnTime"]);
+
+            var before = Recording().GetProperty("beforeIgnition").GetProperty("stages")[0];
+            Assert.Equal(Number(before, "burnTime"), Row(Group(new[] { Stage(before, firing: false, limit: 50f) }), Burning)["burnTime"]);
+            Assert.Equal(Number(before, "burnTime"), Row(Group(new[] { Stage(before, firing: true, stockEngine: true, limit: 50f) }), Burning)["burnTime"]);
+        }
+
+        [Fact]
         public void a_burn_planned_while_such_an_engine_fires_is_timed_on_the_stage_firing()
         {
             var sample = Recording().GetProperty("burning")[0].GetProperty("stages");

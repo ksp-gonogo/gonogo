@@ -19,6 +19,7 @@ namespace Gonogo.KSP
         {
             var stageList = new List<object?>();
             var found = new Figures(0, 0, 0);
+            var burnTimeOver = 0.0;
             var anyUnknown = false;
             if (stages != null)
             {
@@ -56,6 +57,8 @@ namespace Gonogo.KSP
                         row["dvAsl"] = figures.Asl;
                         row["dvActual"] = figures.Actual;
                         row["endMass"] = figures.EndMass;
+                        row["burnTime"] = figures.BurnTime;
+                        burnTimeOver += s.stageBurnTime - figures.BurnTime;
                         found = new Figures(found.Vac + (figures.Vac ?? 0), found.Asl + (figures.Asl ?? 0), found.Actual + (figures.Actual ?? 0));
                         anyUnknown |= figures.EndMass == null;
                     }
@@ -80,7 +83,7 @@ namespace Gonogo.KSP
                     ["totalDvVac"] = Total(totalDvVac, found.Vac),
                     ["totalDvAsl"] = Total(totalDvAsl, found.Asl),
                     ["totalDvActual"] = Total(totalDvActual, found.Actual),
-                    ["totalBurnTime"] = totalBurnTime,
+                    ["totalBurnTime"] = totalBurnTime - burnTimeOver,
                 },
             };
         }
@@ -140,7 +143,7 @@ namespace Gonogo.KSP
                     continue;
                 }
 
-                var figures = Corrected(stage) ?? new StageFigures(stage.deltaVinVac, stage.deltaVatASL, stage.deltaVActual, stage.endMass);
+                var figures = Corrected(stage) ?? new StageFigures(stage.deltaVinVac, stage.deltaVatASL, stage.deltaVActual, stage.endMass, stage.stageBurnTime);
                 if (!(figures.Vac is double deltaV) || !(figures.EndMass is double endMass))
                 {
                     break;
@@ -148,7 +151,7 @@ namespace Gonogo.KSP
                 budgets.Add(new BurnTiming.StageBudget
                 {
                     DeltaV = deltaV,
-                    BurnTime = stage.stageBurnTime,
+                    BurnTime = figures.BurnTime,
                     StartMass = stage.startMass,
                     EndMass = endMass,
                 });
@@ -193,23 +196,28 @@ namespace Gonogo.KSP
                 return null;
             }
 
-            var endMass = s.startMass - BurntWhileFiring(s);
+            var burn = BurnWhileFiring(s);
+            var endMass = s.startMass - burn?.Mass;
             return new StageFigures(
                 DeltaV(s.startMass, endMass, s.ispVac, s.vectoredThrustVac, s.thrustVac),
                 DeltaV(s.startMass, endMass, s.ispASL, s.vectoredThrustASL, s.thrustASL),
                 DeltaV(s.startMass, endMass, s.ispActual, s.vectoredThrustActual, s.thrustActual),
-                endMass);
+                endMass,
+                burn?.Time ?? s.stageBurnTime);
         }
 
         /*
-         * The mass a firing stage will burn in its remaining burn time, in tonnes, by the same
-         * flow the simulation divided its fuel by to get that time. Null when no engine of the
-         * stage is firing, where the burn time is one simulation step and says nothing, or when
-         * the answer is more than the stage holds.
+         * The mass a firing stage will burn, in tonnes, and the time that takes it. The simulation
+         * divides the stage's fuel by the engines' flow, and takes the thrust limiter off a thrust
+         * that is already limited, so the mass comes from its flow and its time, and the true time
+         * from the mass and the flow of the thrust as it is. Null when no engine of the stage is
+         * firing, where the burn time is one simulation step and says nothing, or when the answer
+         * is more than the stage holds.
          */
-        private static double? BurntWhileFiring(DeltaVStageInfo s)
+        private static (double Mass, double Time)? BurnWhileFiring(DeltaVStageInfo s)
         {
             var flow = 0.0;
+            var timedFlow = 0.0;
             var firing = false;
             foreach (var info in s.enginesActiveInStage)
             {
@@ -219,11 +227,15 @@ namespace Gonogo.KSP
                 }
 
                 firing |= engine.EngineIgnited && engine.finalThrust > 0f && !(engine.requestedMassFlow > 0f);
-                flow += info.thrustActual / (info.ispActual * StandardGravity) * (engine.thrustPercentage * 0.01);
+                var drawn = info.thrustActual / (info.ispActual * StandardGravity);
+                flow += drawn;
+                timedFlow += drawn * (engine.thrustPercentage * 0.01);
             }
 
-            var burnt = flow * s.stageBurnTime;
-            return firing && burnt > 0 && burnt <= s.fuelMass * 1.001 && burnt < s.startMass ? burnt : (double?)null;
+            var burnt = timedFlow * s.stageBurnTime;
+            return firing && burnt > 0 && burnt <= s.fuelMass * 1.001 && burnt < s.startMass
+                ? (burnt, s.stageBurnTime * (timedFlow / flow))
+                : ((double, double)?)null;
         }
 
         /* The game's own sum: the rocket equation, shortened by how far the engines point apart. */
@@ -271,21 +283,23 @@ namespace Gonogo.KSP
             return EngineThrottleResponses.Rows(lights, total);
         }
 
-        /* One stage's figures, each null where it is not known. */
+        /* One stage's figures, each null where it is not known; the burn time is then the simulation's own. */
         private readonly struct StageFigures
         {
-            public StageFigures(double? vac, double? asl, double? actual, double? endMass)
+            public StageFigures(double? vac, double? asl, double? actual, double? endMass, double burnTime)
             {
                 Vac = vac;
                 Asl = asl;
                 Actual = actual;
                 EndMass = endMass;
+                BurnTime = burnTime;
             }
 
             public double? Vac { get; }
             public double? Asl { get; }
             public double? Actual { get; }
             public double? EndMass { get; }
+            public double BurnTime { get; }
         }
 
         private readonly struct Figures
