@@ -14,6 +14,7 @@ import type {
   PredictionCraft,
   StageMark,
 } from "./types";
+import { PHYSICS_STEP_SECONDS } from "./ullage";
 
 /** The air at a jet engine's intake: density in kg/m³ and Mach number. */
 export interface IntakeAir {
@@ -28,6 +29,9 @@ const SAFE_SPEED = 250;
 
 /** How far past a tank emptying a slice of a counted burn runs, in seconds, so rounding leaves no trace of a propellant to burn alone. */
 const PAST_EMPTY = 1e-4;
+
+/** How near the throttle, as a share of full, the game takes a spooling engine to have reached it. */
+const SPOOLED = 1e-4;
 
 /** How many slices of a counted burn are held to two seconds, after which each burns its share of the mass, so a burn of many hours still ends within its own stage. */
 const SHORT_SLICES = 5_000;
@@ -1242,23 +1246,27 @@ export class LiveCraft {
 
   /**
    * Moves each spooling engine's thrust toward the throttle over `dt`
-   * seconds, at the rate the engine gains or loses it. An engine with no
-   * response rate follows the throttle at once.
+   * seconds. As in the game, each physics step closes a fixed share of the gap
+   * still left, so the thrust builds fast and then ever slower, and the last
+   * trace of the gap closes at once. An engine with no response rate follows
+   * the throttle at once.
    */
   spool(throttle: number, dt: number): void {
     for (const l of this.parts) {
       const e = l.part.engine;
       if (!e || e.accelerationSpeed === undefined) continue;
       const target = l.lit ? (e.throttleLocked ? 1 : throttle) : 0;
+      const gap = target - l.response;
+      if (gap === 0) continue;
       const rate =
-        target > l.response
+        gap > 0
           ? e.accelerationSpeed
           : (e.decelerationSpeed ?? e.accelerationSpeed);
-      const move = rate * dt;
-      l.response =
-        target > l.response
-          ? Math.min(target, l.response + move)
-          : Math.max(target, l.response - move);
+      const left =
+        gap *
+        Math.max(0, 1 - rate * PHYSICS_STEP_SECONDS) **
+          (dt / PHYSICS_STEP_SECONDS);
+      l.response = Math.abs(left) <= SPOOLED ? target : target - left;
     }
   }
 

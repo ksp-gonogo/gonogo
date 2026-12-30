@@ -23,7 +23,7 @@ const craft = (switches = true) => withRapier(recordedCraft().craft, switches);
 function lit(switches = true): LiveCraft {
   const live = new LiveCraft(craft(switches));
   live.fireStage();
-  live.spool(1, 10);
+  live.spool(1, 60);
   return live;
 }
 const thrust = (live: LiveCraft, pressureAtm: number, air = GROUND) =>
@@ -67,7 +67,7 @@ describe("an engine that changes from breathing air to its own oxidizer", () => 
     expect(live.modeVersion).toBe(2);
     expect(thrust(live, 1)).toBe(0);
     live.spool(1, 1);
-    expect(thrust(live, 1)).toBeCloseTo(105 * 0.2, 6);
+    expect(thrust(live, 1)).toBeCloseTo(105 * (1 - 0.996 ** 50), 6);
   });
 
   it("stays as it is with no oxidizer to change to, before it is lit, and where only the player changes it", () => {
@@ -137,9 +137,9 @@ describe("the Δv left with an engine that breathes air, worked by hand", () => 
     expect(total(live)).toBeCloseTo(asJet, 0);
     live.fireStage();
     expect(total(live)).toBeCloseTo(asJet, 0);
-    live.spool(1, 10);
+    live.spool(1, 60);
     expect(total(live)).toBeCloseTo(asJet, 0);
-    live.spool(0, 10);
+    live.spool(0, 60);
     expect(total(live)).toBeCloseTo(asJet, 0);
   });
 
@@ -166,7 +166,7 @@ describe("the Δv left with an engine that breathes air, worked by hand", () => 
     const live = inAir(new LiveCraft(craft()), GROUND);
     live.fireStage();
     for (let i = 0; i < 200; i++) {
-      live.spool(i < 100 ? 1 : 0, 0.05);
+      live.spool(i < 100 ? 1 : 0, 0.5);
       expect(live.remainingDv(1)).toHaveLength(1);
     }
   });

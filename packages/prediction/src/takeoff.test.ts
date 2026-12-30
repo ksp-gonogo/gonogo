@@ -142,10 +142,10 @@ describe("a jet engine", () => {
     const live = craft();
     live.fireStage();
     live.spool(1, 0.5);
-    const half = live.burns(1, 1, { density: 1.225, mach: 0 })[0].thrust;
-    live.spool(1, 0.5);
+    const early = live.burns(1, 1, { density: 1.225, mach: 0 })[0].thrust;
+    live.spool(1, 20);
     const full = live.burns(1, 1, { density: 1.225, mach: 0 })[0].thrust;
-    expect(half / full).toBeCloseTo(0.5, 2);
+    expect(early / full).toBeCloseTo(1 - 0.98 ** 25, 6);
   });
 
   it("does not run out of the air it breathes", () => {

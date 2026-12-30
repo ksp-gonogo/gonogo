@@ -500,7 +500,10 @@ describe("the Δv of engines that take time to answer the throttle", () => {
     const full = live.remainingDv(0);
     live.spool(1, 1);
     const [burning] = live.burns(1, 0);
-    expect(burning.thrust).toBeCloseTo(full[0].thrustVac * 0.2, 3);
+    expect(burning.thrust).toBeCloseTo(
+      full[0].thrustVac * (1 - 0.996 ** 50),
+      3,
+    );
     expect(live.remainingDv(0)).toEqual(full);
     expect(full[0].thrustVac).toBeCloseTo(215 * 0.6, 3);
   });

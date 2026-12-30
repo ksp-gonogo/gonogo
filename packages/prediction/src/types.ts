@@ -139,7 +139,7 @@ export interface PartEngine {
   velCurve?: readonly CurveKey[];
   /** The share of its full fuel flow below which thin air or speed puts the engine out. Absent when it is not known. */
   flameoutFlow?: number;
-  /** How fast the thrust follows a rising throttle, as a fraction of full throttle a second. Absent for an engine that answers at once. */
+  /** How fast the thrust follows a rising throttle, as the share of the gap still left that closes a second. Absent for an engine that answers at once. */
   accelerationSpeed?: number;
   /** How fast the thrust follows a falling throttle. Absent for an engine that answers at once. */
   decelerationSpeed?: number;
