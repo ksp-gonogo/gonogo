@@ -11,11 +11,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PeerClientService } from "./PeerClientService";
 import { PeerHostService } from "./PeerHostService";
 import * as packLayer from "./packLayer";
-import { canPack, pack } from "./packLayer";
+import { canPack, pack, unpack } from "./packLayer";
 import type { PeerMessage } from "./protocol";
 import type { StationLink } from "./stationLink";
 
 const packFor = pack;
+const unpackFor = unpack;
 
 /** A descent of a craft to the ground as the host relays it: a sample every half second, at the precision a run carries. */
 function descent(generation = 1): RelayedRun {
@@ -308,16 +309,22 @@ describe("the host sending the live run to a station", () => {
         takeTail(piece);
         took.push({ run: piece.tail, piece: piece.index });
       };
-      /* A piece is packed with real asynchronous compression, so the clock must not step while one is being packed or the pieces bunch up behind it. */
-      let packing = 0;
-      vi.spyOn(packLayer, "pack").mockImplementation(async (content) => {
-        packing++;
+      /* A piece is packed and unpacked with real asynchronous compression, so the clock must not step while either is going on or the pieces bunch up behind it. */
+      let inStream = 0;
+      const counted = async <T>(work: Promise<T>): Promise<T> => {
+        inStream++;
         try {
-          return await packFor(content);
+          return await work;
         } finally {
-          packing--;
+          inStream--;
         }
-      });
+      };
+      vi.spyOn(packLayer, "pack").mockImplementation((content) =>
+        counted(packFor(content)),
+      );
+      vi.spyOn(packLayer, "unpack").mockImplementation((bytes) =>
+        counted(unpackFor(bytes)),
+      );
       const held = (): RelayedRun | null => station["heldRun"];
       const whole = (): boolean =>
         station["heldRun"] !== null && station["arrivingRun"] === null;
@@ -341,7 +348,7 @@ describe("the host sending the live run to a station", () => {
           clock.now += 250;
           do {
             await new Promise((r) => setTimeout(r, 0));
-          } while (packing > 0);
+          } while (inStream > 0);
         }
       };
       /** Lets the clock run until the station holds a whole run, every piece of it landed. */
