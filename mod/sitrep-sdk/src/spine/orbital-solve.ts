@@ -2,7 +2,8 @@ import type { VesselOrbit } from "../__generated__/contract";
 import { magnitudeOf, magnitudeOr, type Quantityish } from "../magnitude";
 import type { ReckoningDecline } from "../reading";
 import type { Value } from "../value";
-import { orbitFromState } from "./elements-from-state";
+import { trueAnomalyOfStateDeg } from "./body-derivations";
+import { ANGLE_EPSILON, orbitFromState } from "./elements-from-state";
 import type { OrbitElements } from "./kepler";
 import {
   buildElements,
@@ -274,6 +275,16 @@ export function solveOrbitOfState(
   mu: number,
   referenceBodyRadius: number | null | undefined,
 ): OrbitalSolve {
+  return solveState(state, mu, referenceBodyRadius);
+}
+
+/** {@link solveOrbitOfState} for a state read off elements, `stated`, whose periapsis a circle's anomalies are measured from. */
+function solveState(
+  state: PathState,
+  mu: number,
+  referenceBodyRadius: number | null | undefined,
+  stated?: OrbitElements,
+): OrbitalSolve {
   const { elements, trueAnomaly } = orbitFromState(
     { position: state.pos, velocity: state.vel },
     mu,
@@ -281,17 +292,39 @@ export function solveOrbitOfState(
   );
   const open = isHyperbolic(elements.ecc);
   const meanMotion = Math.sqrt(mu / Math.abs(elements.sma) ** 3);
+  const circular = elements.ecc < ANGLE_EPSILON;
+  const fromStated =
+    stated && (circular || stated.ecc < ANGLE_EPSILON)
+      ? anomalyFromStatedPeriapsis(state.pos, stated)
+      : null;
   return figuresOf(
     elements,
     open,
     {
-      meanAnomaly: elements.meanAnomalyAtEpoch,
+      /* A state on a circle names no periapsis, so its two anomalies are one angle. One off a circle keeps its own for the apsis countdowns */
+      meanAnomaly:
+        circular && fromStated !== null
+          ? fromStated
+          : elements.meanAnomalyAtEpoch,
       meanMotion,
-      trueAnomaly,
+      trueAnomaly: fromStated ?? trueAnomaly,
     },
     finiteOrNull(Math.hypot(state.pos[0], state.pos[1], state.pos[2])),
     referenceBodyRadius,
   );
+}
+
+/** The angle in radians from the periapsis `stated` names to `position`. */
+function anomalyFromStatedPeriapsis(
+  position: PathState["pos"],
+  stated: OrbitElements,
+): number | null {
+  const deg = trueAnomalyOfStateDeg(position, {
+    inc: radToDeg(stated.inc),
+    lan: radToDeg(stated.lan),
+    argPe: radToDeg(stated.argPe),
+  });
+  return deg === null ? null : (deg * Math.PI) / 180;
 }
 
 /**
@@ -344,7 +377,9 @@ async function solveOrbitViaProviderAt(
   if (seed === null || !Number.isFinite(viewUt))
     return { notKnown: "the orbit's elements place the craft nowhere finite" };
   if (viewUt === elements.epoch)
-    return { solve: solveOrbitOfState(seed, elements.mu, referenceBodyRadius) };
+    return {
+      solve: solveState(seed, elements.mu, referenceBodyRadius, elements),
+    };
   if (viewUt < elements.epoch)
     return { notKnown: "that instant is before the orbit's own epoch" };
   const body = orbit.referenceBodyIndex;
@@ -376,7 +411,9 @@ async function solveOrbitViaProviderAt(
   const last = path.states.at(-1);
   if (!last || last.ut < viewUt)
     return { notKnown: `${orbitsBy()}'s path ends before that instant` };
-  return { solve: solveOrbitOfState(last, elements.mu, referenceBodyRadius) };
+  return {
+    solve: solveState(last, elements.mu, referenceBodyRadius, elements),
+  };
 }
 
 /**
@@ -402,11 +439,15 @@ export function solveOrbitAtEpoch(
     {
       meanAnomaly: elements.meanAnomalyAtEpoch,
       meanMotion,
-      trueAnomaly: orbitFromState(
-        { position: seed.pos, velocity: seed.vel },
-        elements.mu,
-        seed.ut,
-      ).trueAnomaly,
+      /* A circle's state names no periapsis, and the elements' two anomalies are one angle there */
+      trueAnomaly:
+        elements.ecc < ANGLE_EPSILON
+          ? elements.meanAnomalyAtEpoch
+          : orbitFromState(
+              { position: seed.pos, velocity: seed.vel },
+              elements.mu,
+              seed.ut,
+            ).trueAnomaly,
     },
     finiteOrNull(Math.hypot(seed.pos[0], seed.pos[1], seed.pos[2])),
     referenceBodyRadius,

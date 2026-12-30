@@ -6,10 +6,12 @@ import { buildElements, type WireOrbitElements } from "./kepler-reckoning";
 import { LIVE_RUN_INPUT } from "./live-run";
 import {
   bodyRadiusOf,
+  solveOrbitAtEpoch,
   solveOrbitViaProvider,
   solveSelfOrbit,
 } from "./orbital-solve";
 import type { CoastAnswer, CoastAsk, PathSource } from "./path-source";
+import { seedAtEpoch } from "./state-at-epoch";
 
 const ut = (seconds: number) => value("ut", seconds);
 
@@ -592,5 +594,69 @@ describe("solveOrbitViaProvider", () => {
     if (!("solve" in answer)) throw new Error(answer.notKnown);
     expect(answer.solve.period).toBeNull();
     expect(answer.solve.periapsisRadius).toBeCloseTo(SMA * 0.4, 3);
+  });
+});
+
+describe("a circular orbit's true anomaly", () => {
+  /* Each is measured from the periapsis the elements state, which a planner adds to it */
+  const stated = [
+    { name: "inclined", inc: 30, lan: 40, argPe: 75 },
+    { name: "equatorial", inc: 0, lan: 40, argPe: 75 },
+    { name: "equatorial and retrograde", inc: 180, lan: 40, argPe: 75 },
+  ];
+  const orbit = (angles: (typeof stated)[number]) => ({
+    ...circular(),
+    referenceBodyIndex: 1,
+    inc: { magnitude: angles.inc },
+    lan: { magnitude: angles.lan },
+    argPe: { magnitude: angles.argPe },
+    meanAnomalyAtEpoch: { magnitude: (100 * Math.PI) / 180 },
+  });
+
+  it.each(
+    stated,
+  )("is from the stated periapsis at the epoch, $name", async (angles) => {
+    const answer = await solveOrbitViaProvider(
+      undefined,
+      orbit(angles),
+      0,
+      BODY_RADIUS,
+    );
+    if (!("solve" in answer)) throw new Error(answer.notKnown);
+    expect(answer.solve.trueAnomaly).toBeCloseTo(100, 6);
+    expect(answer.solve.timeToPe).toBeCloseTo((PERIOD * 260) / 360, 4);
+    expect(
+      solveOrbitAtEpoch(orbit(angles), BODY_RADIUS)?.trueAnomaly,
+    ).toBeCloseTo(100, 6);
+  });
+
+  it.each(
+    stated,
+  )("is from the stated periapsis at a later instant, $name", async (angles) => {
+    const later = PERIOD / 4;
+    const state = seedAtEpoch(
+      buildElements({
+        ...orbit(angles),
+        meanAnomalyAtEpoch: { magnitude: (190 * Math.PI) / 180 },
+      }),
+    );
+    if (!state) throw new Error("no state");
+    const path: CoastAnswer = {
+      kind: "integrated",
+      centreBodyIndex: 1,
+      states: [{ ut: later, pos: state.pos, vel: state.vel }],
+    };
+    const source: PathSource = {
+      paths: async () => [path],
+      bodies: () => Promise.reject(new Error("no body is asked for")),
+    };
+    const answer = await solveOrbitViaProvider(
+      source,
+      orbit(angles),
+      later,
+      BODY_RADIUS,
+    );
+    if (!("solve" in answer)) throw new Error(answer.notKnown);
+    expect(answer.solve.trueAnomaly).toBeCloseTo(190, 6);
   });
 });

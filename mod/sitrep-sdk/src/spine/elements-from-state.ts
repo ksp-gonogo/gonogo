@@ -114,7 +114,7 @@ function meanFromTrue(trueAnomaly: number, ecc: number): number {
 }
 
 /** Below this, a node or an apsis is too ill-defined to measure from. */
-const ANGLE_EPSILON = 1e-9;
+export const ANGLE_EPSILON = 1e-9;
 
 function wrap(angle: number): number {
   const twoPi = 2 * Math.PI;
