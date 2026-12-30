@@ -204,6 +204,108 @@ function spreadEqual(
   );
 }
 
+/** Which window is read, and off which store. */
+interface AskedWindow {
+  store: TimelineStore;
+  topic: string;
+  windowSec: number;
+  leadIn: boolean;
+  keepLatest: boolean;
+}
+
+/** What a window is built from besides the instant it closes at. A window built from an equal one of these at the same instant comes out the same. */
+interface WindowRead {
+  epoch: number;
+  status: StreamStatusValue;
+  revision: number;
+  tags: ReturnType<TimelineStore["tagsOf"]>;
+  activeCraft: unknown;
+}
+
+/** The last window built: what it was built from, and the view times it is the answer for. */
+interface BuiltWindow extends WindowRead {
+  asked: AskedWindow;
+  /** The instant it was closed at. */
+  toUt: number;
+  /** The first instant after `toUt` at which a window closed there could differ. */
+  changesAt: number;
+}
+
+function readOf({ store, topic }: AskedWindow): WindowRead {
+  return {
+    epoch: store.clock.getEpoch(),
+    status: store.sampleStatus(topic, store.currentFrame()),
+    revision: store.dataRevision(),
+    tags: store.tagsOf(topic),
+    /* A window holds the active craft's own samples, and a statement already stored comes into force as the view time reaches it. */
+    activeCraft: store.sample("ksp.activeVessel"),
+  };
+}
+
+/**
+ * Whether the window last built is still the one asked for. A frame comes on
+ * every animation tick and carries the view time a few milliseconds on, which
+ * brings a stored sample to neither edge of the window on almost all of them.
+ */
+function stillStands(
+  built: BuiltWindow,
+  asked: AskedWindow,
+  toUt: number,
+): boolean {
+  const inForce =
+    Object.is(toUt, built.toUt) ||
+    (toUt > built.toUt && toUt < built.changesAt);
+  if (!inForce) return false;
+  const was = built.asked;
+  if (
+    was.store !== asked.store ||
+    was.topic !== asked.topic ||
+    was.windowSec !== asked.windowSec ||
+    was.leadIn !== asked.leadIn ||
+    was.keepLatest !== asked.keepLatest
+  ) {
+    return false;
+  }
+  const read = readOf(asked);
+  return (
+    read.epoch === built.epoch &&
+    read.status === built.status &&
+    read.revision === built.revision &&
+    read.tags === built.tags &&
+    read.activeCraft === built.activeCraft
+  );
+}
+
+/**
+ * The first instant after `toUt` at which a window closed there could differ
+ * from one closed at `toUt` with nothing new stored: the next whole second,
+ * which a live window is closed on, or a stored sample reaching either edge,
+ * whichever is sooner. A window whose Topic is held can end in a modelled tail,
+ * which runs to the view time itself, so it differs at every instant.
+ */
+function nextChangeAt(
+  { store, topic, windowSec }: AskedWindow,
+  status: StreamStatusValue,
+  toUt: number,
+): number {
+  const canHaveTail =
+    status !== "live" && status !== "resyncing" && status !== "absent";
+  if (canHaveTail) return toUt;
+  let changesAt = Math.floor(toUt) + 1;
+  for (const raw of store.resolveSubscriptionTopics(topic)) {
+    const timeline = store.getTimeline(raw);
+    /* The last is where the search for the sample that leads the window in begins. */
+    for (const back of [0, windowSec, 2 * windowSec]) {
+      const edge = toUt - back;
+      const reached = timeline.at(edge);
+      if (back > 0 && reached?.validAt === edge) return toUt;
+      const next = reached ? timeline.straddle(edge)?.[1] : timeline.earliest();
+      if (next) changesAt = Math.min(changesAt, next.validAt + back);
+    }
+  }
+  return changesAt;
+}
+
 /** The two ends of a band as the magnitudes a chart shades between. */
 export function bandEnds(
   lo: Value | undefined,
@@ -378,12 +480,7 @@ export function useSeriesWindow(
    * identity instead of handing `useSyncExternalStore` a fresh one every call.
    */
   const lastSnapshotRef = useRef<SeriesRange>(EMPTY);
-  /*
-   * What the last snapshot was built against. A frame comes on every animation tick, and while
-   * the view time, the window and everything stored stand still the window cannot have changed,
-   * so the rebuild below is skipped rather than repeated sixty times a second.
-   */
-  const builtForRef = useRef<{ store: TimelineStore; key: string }>();
+  const builtRef = useRef<BuiltWindow>();
 
   const topic = key;
   const { client, store } = useTelemetrySourceFor(topic);
@@ -420,24 +517,29 @@ export function useSeriesWindow(
     if (!store) {
       return EMPTY;
     }
-    const frame = store.currentFrame();
-    const toUt = endUt ?? frame.viewUt;
-    const builtFor = `${topic}\0${leadIn}\0${keepLatest}\0${windowSec}\0${toUt}\0${store.clock.getEpoch()}\0${store.sampleStatus(topic, frame)}\0${store.dataRevision()}`;
-    /* The key counts within one store, and a restart of the game mounts another, whose counts can come to the same. */
-    const sameStore = builtForRef.current?.store === store;
-    if (sameStore && builtForRef.current?.key === builtFor) {
+    const toUt = endUt ?? store.currentFrame().viewUt;
+    const asked = { store, topic, windowSec, leadIn, keepLatest };
+    const built = builtRef.current;
+    if (built && stillStands(built, asked, toUt)) {
       return lastSnapshotRef.current;
     }
+    const read = readOf(asked);
     const snapshot = buildSeries(
       store,
       topic,
       windowSec,
       toUt,
-      sameStore ? lastSnapshotRef.current : EMPTY,
+      /* A restart of the game mounts another store, and nothing of the game before is carried into it. */
+      built?.asked.store === store ? lastSnapshotRef.current : EMPTY,
       leadIn,
       keepLatest,
     );
-    builtForRef.current = { store, key: builtFor };
+    builtRef.current = {
+      asked,
+      toUt,
+      changesAt: nextChangeAt(asked, read.status, toUt),
+      ...read,
+    };
     lastSnapshotRef.current = snapshot;
     return snapshot;
   }, [store, topic, windowSec, endUt, leadIn, keepLatest]);

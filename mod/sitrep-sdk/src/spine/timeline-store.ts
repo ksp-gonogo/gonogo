@@ -16,7 +16,11 @@ import {
   readDeclaredSampleKinds,
   sampleKindOf,
 } from "../channel-tags";
-import { type SampleKind, valueTagsOf } from "../contract-tags";
+import {
+  contractTagsGeneration,
+  type SampleKind,
+  valueTagsOf,
+} from "../contract-tags";
 import {
   hasSupersededFields,
   samplesPerSecondOf,
@@ -52,6 +56,7 @@ import {
   reckonableInputSpelling,
   reckonableValuesOf,
 } from "../reckonability";
+import { getRuntimeRegisteredTopicIds } from "../runtime-topic-registry";
 import { dynamicValue, isValue, type Value } from "../unit-system/value";
 import {
   CATALOG_FALLBACK_INPUTS,
@@ -960,6 +965,18 @@ export class TimelineStore {
    * the Topic registry, which refuses a registration that would change a split already handed out.
    */
   private readonly lanes = new Map<string, DelayLane>();
+  /** What `tagsOf` worked out for each key, emptied when anything in `tagsKeptFor` changes. */
+  private readonly tagsKept = new Map<
+    string,
+    ReturnType<TimelineStore["tagsOf"]>
+  >();
+  private tagsKeptFor:
+    | {
+        registered: readonly string[];
+        generation: number;
+        kinds: DeclaredSampleKinds | undefined;
+      }
+    | undefined;
   private readonly rawFieldSplits = new Map<
     string,
     { rawTopic: string; fieldPath: string[] } | null
@@ -3245,6 +3262,29 @@ export class TimelineStore {
     readonly entryKey: boolean;
     readonly reckonable: readonly OwnedReckonableValue[];
   } {
+    /*
+     * A chart asks once for every pair of points it draws, and the answer
+     * only moves when a contract, a Topic or its units registers or the mod's
+     * roster of kinds arrives, so it is kept until one of those does.
+     */
+    const registered = getRuntimeRegisteredTopicIds();
+    const generation = contractTagsGeneration();
+    if (
+      this.tagsKeptFor?.registered !== registered ||
+      this.tagsKeptFor.generation !== generation ||
+      this.tagsKeptFor.kinds !== this.declaredKinds
+    ) {
+      this.tagsKept.clear();
+      this.tagsKeptFor = { registered, generation, kinds: this.declaredKinds };
+    }
+    const kept = this.tagsKept.get(key);
+    if (kept !== undefined) return kept;
+    const worked = this.workOutTags(key);
+    this.tagsKept.set(key, worked);
+    return worked;
+  }
+
+  private workOutTags(key: string): ReturnType<TimelineStore["tagsOf"]> {
     // A Topic under a declared namespace is its own wire topic, so it is asked whole before any split into fields.
     const whole = channelKindOf(key, this.declaredKinds) !== undefined;
     const split = whole ? undefined : this.resolveRawFieldSubtopic(key);

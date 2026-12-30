@@ -5,9 +5,14 @@ import {
   readDeclaredSampleKinds,
   sampleKindOf,
 } from "./channel-tags";
+import {
+  clearRegisteredContractTags,
+  registerContractTags,
+} from "./contract-tags";
 import { TimelineStore } from "./spine/timeline-store";
 import { ViewClock } from "./spine/view-clock";
 import { makeMeta } from "./testing/stub-transport";
+import { registerTopicUnits } from "./units";
 
 function store() {
   return new TimelineStore(
@@ -135,5 +140,48 @@ describe("a store's tags for a key", () => {
       [],
     );
     expect(s.tagsOf("vessel.flight").reckonable.length).toBeGreaterThan(3);
+  });
+
+  it("answers a key asked again with the answer it already worked out", () => {
+    const s = store();
+    expect(s.tagsOf("vessel.flight.altitudeAsl")).toBe(
+      s.tagsOf("vessel.flight.altitudeAsl"),
+    );
+  });
+
+  it("works the answer out again once a contract registers its tags", () => {
+    const s = store();
+    expect(s.tagsOf("acme.gauge.level").kind).toBe("continuous");
+    registerContractTags("acme", {
+      topics: { "acme.gauge": { level: { kind: "discrete" } } },
+    });
+    try {
+      expect(s.tagsOf("acme.gauge.level").kind).toBe("discrete");
+    } finally {
+      clearRegisteredContractTags();
+    }
+    expect(s.tagsOf("acme.gauge.level").kind).toBe("continuous");
+  });
+
+  it("works the answer out again once a Topic's units are registered", () => {
+    const s = store();
+    expect(s.tagsOf("acme.tank.name").kind).toBe("continuous");
+    registerTopicUnits("acme.tank", { name: "text" });
+    expect(s.tagsOf("acme.tank.name").kind).toBe("discrete");
+  });
+
+  it("works the answer out again once the mod's roster of kinds arrives", () => {
+    const s = store();
+    expect(s.tagsOf("acme.notices.alpha").kind).toBe("continuous");
+    s.ingest("system.uplinks", {
+      validAt: 1,
+      payload: {
+        uplinks: [],
+        sampleKinds: { topics: {}, prefixes: { "acme.notices.": "event" } },
+      },
+      meta: makeMeta({ validAt: 1, deliveredAt: 1 }),
+      epoch: 0,
+    });
+    expect(s.tagsOf("acme.notices.alpha").kind).toBe("event");
   });
 });
