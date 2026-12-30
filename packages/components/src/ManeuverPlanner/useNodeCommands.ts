@@ -1,6 +1,6 @@
 import type { ManeuverPlan } from "@ksp-gonogo/core";
 import { useTelemetry } from "@ksp-gonogo/core";
-import { type ParsedManeuverNode, useTimelineEpoch } from "@ksp-gonogo/data";
+import { type ParsedManeuverNode, useTimelineKey } from "@ksp-gonogo/data";
 import { useCommand } from "@ksp-gonogo/sitrep-client";
 import {
   commandSet,
@@ -69,20 +69,20 @@ export function useNodeCommands(
   const adding = expectedNodes !== null && nodes.length < expectedNodes;
 
   // A game load abandons the flight a refusal was said about.
-  const epoch = useTimelineEpoch();
-  const lastEpoch = useRef(epoch);
+  const timeline = useTimelineKey();
+  const lastTimeline = useRef(timeline);
   useEffect(() => {
     if (
-      epoch !== undefined &&
-      lastEpoch.current !== undefined &&
-      epoch > lastEpoch.current
+      timeline !== undefined &&
+      lastTimeline.current !== undefined &&
+      timeline > lastTimeline.current
     ) {
       setError(null);
       setNodeError(null);
       setExpectedNodes(null);
     }
-    lastEpoch.current = epoch;
-  }, [epoch]);
+    lastTimeline.current = timeline;
+  }, [timeline]);
 
   // A refusal is about the vessel it was sent to, so another vessel becoming active drops it, linked or not.
   const active = useTelemetry("ksp.activeVessel");

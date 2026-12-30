@@ -200,4 +200,23 @@ describe("the predicted ground track", () => {
     expect(segments).toBeGreaterThan(0);
     await rested();
   });
+
+  it("is not drawn from the answers of the game before once another game gives the paths", async () => {
+    setPathSource(pathSourceStandIn);
+    const { deliver } = mount();
+    await deliver(taken);
+    expect(segments).toBeGreaterThan(0);
+    await rested();
+
+    act(() => {
+      setPathSource(undefined);
+      setPathSource({
+        paths: () => Promise.resolve(undefined),
+        bodies: (ask, listed) => pathSourceStandIn.bodies(ask, listed),
+      });
+    });
+    await deliver(taken + 0.25);
+    expect(segments).toBe(0);
+    await rested();
+  });
 });

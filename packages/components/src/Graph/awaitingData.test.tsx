@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderOverRestart } from "../test/renderOverRestart";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { GraphComponent } from "./index";
 
@@ -40,5 +41,27 @@ describe("Graph awaiting data", () => {
     act(() => fixture.scrubTo(10_000));
     await act(async () => {});
     expect(screen.queryByText("Waiting for data...")).toBeNull();
+  });
+
+  it("waits again once the game restarts", async () => {
+    const start = () =>
+      setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+    const before = start();
+    const { restart } = renderOverRestart(
+      <GraphComponent config={CONFIG} id="graph-restart" w={10} h={8} />,
+      before,
+    );
+    act(() => {
+      before.emit("vessel.orbit", { sma: 679_400 }, { validAt: 5 });
+      before.emit("vessel.orbit", { sma: 679_800 }, { validAt: 10 });
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("Waiting for data...")).toBeNull(),
+    );
+
+    restart(start());
+    await waitFor(() =>
+      expect(screen.getByText("Waiting for data...")).toBeTruthy(),
+    );
   });
 });

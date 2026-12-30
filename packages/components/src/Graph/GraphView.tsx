@@ -4,6 +4,7 @@ import type {
   SeriesTimeBasis,
 } from "@ksp-gonogo/data";
 import { plotColumnsOf, useTopicFieldCatalog } from "@ksp-gonogo/data";
+import { useTelemetryStoreOptional } from "@ksp-gonogo/sitrep-client";
 import { type PlotLayer, seriesKeyOf } from "@ksp-gonogo/sitrep-sdk";
 import {
   ChartMarks,
@@ -47,6 +48,8 @@ import { buildLiveSeries } from "./liveSeries";
 import { type PlannedFlight, PlanStepFeed } from "./PlanStepFeed";
 import { formatNumericTick } from "./ticks";
 import type { ComputedSeries, GraphVariant, GraphViewConfig } from "./types";
+
+const NO_SERIES = new Map<string, SeriesRange<number>>();
 
 export type {
   PresentPoint,
@@ -159,9 +162,10 @@ export function GraphView({
   }
   const resolvedVariant = resolveVariant();
 
-  const [fetchedData, setSeriesData] = useState<
-    Map<string, SeriesRange<number>>
-  >(new Map());
+  /* Filled a render late, by the fetchers below, so what one run of the game gave is not read as the next one's. */
+  const store = useTelemetryStoreOptional();
+  const [fetched, setFetched] = useState({ store, data: NO_SERIES });
+  const fetchedData = fetched.store === store ? fetched.data : NO_SERIES;
   const seriesData = useMemo(() => {
     if (!computedSeries?.length) return fetchedData;
     const merged = new Map(fetchedData);
@@ -180,19 +184,22 @@ export function GraphView({
   /* A prediction is known from end to end, so a time plot of one shows all of it, and the cursor is a mark on it rather than its right edge. */
   const flight = planning && xIsTime ? plannedFlight : undefined;
 
-  // Clear stale X buffer when the X key changes; otherwise the first frame after reconfigure pairs new Y against the previous key's values.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: xKey is a trigger, not a read inside the body
+  // Clear stale X buffer when the X key changes or the game restarts; otherwise the first frame after pairs new Y against the previous values.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: xKey and store are triggers, not reads inside the body
   useEffect(() => {
     setXData({ t: [], v: [] });
-  }, [xKey]);
+  }, [xKey, store]);
 
-  const handleData = useCallback((key: string, data: SeriesRange<number>) => {
-    setSeriesData((prev) => {
-      const next = new Map(prev);
-      next.set(key, data);
-      return next;
-    });
-  }, []);
+  const handleData = useCallback(
+    (key: string, data: SeriesRange<number>) => {
+      setFetched((prev) => {
+        const next = new Map(prev.store === store ? prev.data : NO_SERIES);
+        next.set(key, data);
+        return { store, data: next };
+      });
+    },
+    [store],
+  );
 
   const handleXData = useCallback((_key: string, data: SeriesRange<number>) => {
     setXData(data);
@@ -312,13 +319,16 @@ export function GraphView({
   /*
    * "Waiting" is a state of never having heard from the series. A window that
    * empties after samples (the craft landed and the topic went quiet) is an
-   * empty plot, and the latch is per set of series so reconfiguring starts
-   * waiting again.
+   * empty plot, and the latch is per set of series and per run of the game, so
+   * reconfiguring or restarting the game starts waiting again.
    */
   const seriesIdentity = series.map((cfg) => seriesKeyOf(cfg.source)).join("|");
-  const heard = useRef({ identity: seriesIdentity, any: false });
-  if (heard.current.identity !== seriesIdentity) {
-    heard.current = { identity: seriesIdentity, any: false };
+  const heard = useRef({ identity: seriesIdentity, store, any: false });
+  if (
+    heard.current.identity !== seriesIdentity ||
+    heard.current.store !== store
+  ) {
+    heard.current = { identity: seriesIdentity, store, any: false };
   }
   if (hasSamples) heard.current.any = true;
   const awaitingData =

@@ -25,7 +25,10 @@ export interface LastKnownPathQuery {
    * to the game and back, and a provider that integrates does real work to answer.
    */
   solve: (request: LastKnownPathRequest) => Promise<void>;
-  /** The latest reply, or `null` before one has arrived. */
+  /**
+   * The latest reply, or `null` before one has arrived and again once the game is
+   * restarted.
+   */
   reply: LastKnownPathReply | null;
   /** True while an ask is outstanding. */
   pending: boolean;
@@ -47,7 +50,11 @@ export function useLastKnownPath(): LastKnownPathQuery {
     LAST_KNOWN_PATH_COMMAND,
     { rail: false },
   );
-  const [reply, setReply] = useState<LastKnownPathReply | null>(null);
+  /* Kept with the `send` that got it: a restart of the game makes another, and this answer is about the game before. */
+  const [answered, setAnswered] = useState<{
+    by: typeof send;
+    reply: LastKnownPathReply;
+  } | null>(null);
   const [pending, setPending] = useState(false);
 
   // Keyed on `send`, which `useCommand` memoises, and not on the handle, which is a fresh object each render, so an effect keyed on `solve` would loop.
@@ -55,15 +62,19 @@ export function useLastKnownPath(): LastKnownPathQuery {
     async (request: LastKnownPathRequest) => {
       setPending(true);
       try {
-        setReply(await send(request));
+        const reply = await send(request);
+        setAnswered({ by: send, reply });
       } catch (error) {
-        setReply({
-          solved: false,
-          refusal:
-            error instanceof Error
-              ? `The request did not reach the game: ${error.message}`
-              : "The request did not reach the game.",
-        } as LastKnownPathReply);
+        setAnswered({
+          by: send,
+          reply: {
+            solved: false,
+            refusal:
+              error instanceof Error
+                ? `The request did not reach the game: ${error.message}`
+                : "The request did not reach the game.",
+          } as LastKnownPathReply,
+        });
       } finally {
         setPending(false);
       }
@@ -71,5 +82,6 @@ export function useLastKnownPath(): LastKnownPathQuery {
     [send],
   );
 
+  const reply = answered?.by === send ? answered.reply : null;
   return { solve, reply, pending };
 }

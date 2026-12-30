@@ -252,6 +252,15 @@ export function useGroundTrackPrediction({
     at: new Map<number, readonly [number, number, number, number] | null>(),
     declined: null as ReckoningDecline | null,
   });
+  /* Another source is another run of the game, and a path the last one gave is of a craft it no longer flies. */
+  const answeredBy = useRef(source);
+  if (answeredBy.current !== source) {
+    answeredBy.current = source;
+    paths.current = new Map();
+    askedFrom.current = new Map();
+    askedKey.current = new Map();
+    turns.current = { bodyIndex: -1, at: new Map(), declined: null };
+  }
   const asking = useRef({ busy: false, resting: false });
   const [, setRevision] = useState(0);
   const [retry, setRetry] = useState(0);

@@ -1,4 +1,4 @@
-import { useTimelineEpoch } from "@ksp-gonogo/data";
+import { useTimelineKey } from "@ksp-gonogo/data";
 import {
   type OrbitSolveAnswer,
   solveOrbitViaProvider,
@@ -33,7 +33,7 @@ export function useHeldOrbitSolve(
 ): OrbitSolveAnswer | undefined {
   const source = usePathSource();
   const vantage = useObservedVantage();
-  const epoch = useTimelineEpoch();
+  const timeline = useTimelineKey();
   const [held, setHeld] = useState<{
     seq: number;
     scope: string;
@@ -48,7 +48,7 @@ export function useHeldOrbitSolve(
     subject,
     orbit?.referenceBodyIndex,
     vantage,
-    epoch,
+    timeline,
   ]);
   const key =
     orbit == null || at === undefined

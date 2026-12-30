@@ -60,4 +60,46 @@ describe("useDataSeries across frames", () => {
       "679400,679800,680000",
     );
   });
+
+  it("holds nothing of the game before once the game restarts, though the clock and the count of samples are the same", () => {
+    const game = () => {
+      const transport = new StubTransport();
+      const client = new TelemetryClient(transport);
+      const clock = new ViewClock({
+        nowWall: createFakeWallClock().now,
+        warpRate: () => 1,
+        delaySeconds: () => 0,
+      });
+      const store = new TimelineStore(clock);
+      clock.scrubTo(100);
+      return { transport, client, store };
+    };
+    const tree = ({ client, store }: ReturnType<typeof game>) => (
+      <TelemetryProvider client={client} store={store}>
+        <Probe />
+      </TelemetryProvider>
+    );
+    const report = (
+      { transport, store }: ReturnType<typeof game>,
+      sma: number,
+    ) =>
+      act(() => {
+        transport.emit("vessel.orbit", { sma }, { validAt: 50 });
+        store.beginFrame();
+      });
+    const before = game();
+    const { rerender } = render(tree(before));
+    report(before, 679_400);
+    expect(screen.getByTestId("range").textContent).toBe("679400");
+
+    const after = game();
+    after.client.attachStore(after.store);
+    after.client.subscribe("vessel.orbit", () => {});
+    report(after, 900_000);
+    while (after.store.dataRevision() < before.store.dataRevision())
+      report(after, 900_000);
+    expect(after.store.dataRevision()).toBe(before.store.dataRevision());
+    rerender(tree(after));
+    expect(screen.getByTestId("range").textContent).not.toContain("679400");
+  });
 });

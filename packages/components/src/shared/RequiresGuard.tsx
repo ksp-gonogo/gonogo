@@ -345,13 +345,23 @@ function ReadinessGate(props: RequiresGuardProps & { craftOnView: boolean }) {
     props,
     useDeclaredDelayRoles(),
   );
-  const key = [...vesselTopics, "/", ...careerTopics].join("|");
+  /*
+   * With no roles stated every Uplink Topic counts as the craft's, so this is
+   * each Topic that could gate the widget. It comes from the declaration alone:
+   * a key that followed the roster would remount the widget, and lose what the
+   * operator typed in it, each time the roster arrives.
+   */
+  const couldGate = gateTopicsOf(props);
+  const readTopics = [
+    ...new Set([...couldGate.vesselTopics, ...couldGate.careerTopics]),
+  ];
   return (
     <ClaimedCommands>
       {(claimed) => (
         <CommandGate
-          key={key}
+          key={readTopics.join("|")}
           {...props}
+          readTopics={readTopics}
           vesselTopics={vesselTopics}
           careerTopics={careerTopics}
           craftOptional={craftOptional}
@@ -378,6 +388,8 @@ function CommandGate(
 }
 
 interface TopicGateProps extends RequiresGuardProps {
+  /** Every Topic that could gate the widget, fixed while the gate is mounted. */
+  readTopics: readonly string[];
   vesselTopics: readonly string[];
   careerTopics: readonly string[];
   craftOptional: boolean;
@@ -393,13 +405,13 @@ function CrashHeldGate(props: CommandGateProps) {
   return <GameGate {...props} heldOpen={useCrashEnding() !== undefined} />;
 }
 
-/** Whether any of `topics` reads no value. The list is fixed for a mounted gate, which is keyed by it. */
-function useAnyAbsent(topics: readonly string[]): boolean {
-  let absent = false;
+/** Those of `topics` that read no value. The list is fixed for a mounted gate, which is keyed by it. */
+function useAbsentTopics(topics: readonly string[]): readonly string[] {
+  const absent: string[] = [];
   for (const topic of topics) {
     // biome-ignore lint/correctness/useHookAtTopLevel: the list is fixed for a mounted gate, which its parent keys by it
     const reading = useTelemetry(topic as TopicId) as { state: string };
-    if (reading.state === "absent") absent = true;
+    if (reading.state === "absent") absent.push(topic);
   }
   return absent;
 }
@@ -417,17 +429,20 @@ function useAnyAbsent(topics: readonly string[]): boolean {
  */
 function useNoVessel(
   topics: readonly string[],
+  absent: readonly string[],
   sendsCraftCommand: boolean,
   craftOnView: boolean,
 ) {
   const active = useTelemetry("ksp.activeVessel");
-  const anyAbsent = useAnyAbsent(topics);
   if (active.state !== "absent" || craftOnView) return false;
-  return topics.length > 0 ? anyAbsent : sendsCraftCommand;
+  return topics.length > 0
+    ? topics.some((topic) => absent.includes(topic))
+    : sendsCraftCommand;
 }
 
 function GameGate({
   channels,
+  readTopics,
   vesselTopics,
   careerTopics,
   craftOptional,
@@ -439,12 +454,14 @@ function GameGate({
 }: CommandGateProps & { heldOpen: boolean }) {
   const uplinkHealth = useUplinkHealthFor(channels ?? []);
   const ctx = useGameContext();
+  const absent = useAbsentTopics(readTopics);
   const noVessel = useNoVessel(
     vesselTopics,
+    absent,
     !craftOptional && craftCommands.length > 0,
     craftOnView,
   );
-  const noCareer = useAnyAbsent(careerTopics);
+  const noCareer = careerTopics.some((topic) => absent.includes(topic));
 
   if (uplinkHealth.status === "resolved" && uplinkHealth.state !== "healthy") {
     return (
@@ -456,11 +473,9 @@ function GameGate({
   }
 
   // Without any game-context signal yet, gating would flash every widget on each refresh.
-  if (!ctx.hasGameSignal) {
-    return <>{children}</>;
-  }
+  const gated = ctx.hasGameSignal;
 
-  if (noCareer) {
+  if (gated && noCareer) {
     return (
       <GuardPlaceholder
         title={title}
@@ -475,7 +490,7 @@ function GameGate({
   }
 
   let bypassed = false;
-  if (noVessel) {
+  if (gated && noVessel) {
     if (!heldOpen) {
       return (
         <GuardPlaceholder
@@ -488,7 +503,7 @@ function GameGate({
     bypassed = true;
   }
 
-  // One element either way, so the widget is not remounted, and does not lose its state, when the crash starts holding it open.
+  // One element whenever the widget is drawn, so it is not remounted, and does not lose what the operator typed in it, when the game restarts or a crash starts holding it open.
   return (
     <HeldOpenContext.Provider value={bypassed ? "crash-ending" : undefined}>
       {children}

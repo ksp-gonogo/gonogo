@@ -2,6 +2,7 @@ import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
 import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { openSections } from "../test/openSections";
+import { renderOverRestart } from "../test/renderOverRestart";
 import {
   type StreamFixture,
   setupStreamFixture,
@@ -217,5 +218,42 @@ describe("Navball throttle under signal delay", () => {
     expect(slider()).toHaveValue("0");
     press("+10%");
     await waitFor(() => expect(lastSent()).toBeCloseTo(0.1));
+  });
+
+  it("follows the craft again after the game restarts, though the craft and the clock are the same", async () => {
+    const start = () => {
+      fixture = setupStreamFixture({ pinnedUt: T0, suspendFrames: true });
+      fixture.transport.setCommandHandler(() => ({ ok: true }));
+      return fixture;
+    };
+    const { restart } = renderOverRestart(
+      <DashboardItemContext.Provider value={{ instanceId: "nav-thr" }}>
+        <NavballComponent
+          config={{ controlMode: true }}
+          id="nav-thr"
+          w={10}
+          h={21}
+        />
+      </DashboardItemContext.Provider>,
+      start(),
+    );
+    const report = () =>
+      act(() => {
+        fixture.emit(
+          "comms.link",
+          { connected: true },
+          { validAt: T0 - ONE_WAY, deliveredAt: T0 },
+        );
+        fixture.emit("comms.delay", { oneWaySeconds: ONE_WAY, source: 1 });
+        craftReports(0);
+      });
+    openSections();
+    report();
+    press("FULL");
+    await waitFor(() => expect(lastSent()).toBe(1));
+
+    restart(start());
+    report();
+    await waitFor(() => expect(slider()).toHaveValue("0"));
   });
 });

@@ -2,6 +2,7 @@ import { clearActionHandlers, DashboardItemContext } from "@ksp-gonogo/core";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import { renderOverRestart } from "../test/renderOverRestart";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { ObjectivesComponent } from "./index";
 
@@ -86,6 +87,43 @@ describe("Objectives: contracts heard completing", () => {
       fixture.store.beginFrame();
     });
 
+    await waitFor(() =>
+      expect(visibleText(document.body)).not.toContain("Launch a new vessel"),
+    );
+  });
+
+  it("drops a completion of the game before once the game restarts", async () => {
+    const start = () => {
+      const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+      const report = () =>
+        act(() => {
+          fixture.emit("spaceCenter.scene", { scene: "Flight" });
+          fixture.store.beginFrame();
+        });
+      return { fixture, report };
+    };
+    const before = start();
+    const { restart } = renderOverRestart(
+      <DashboardItemContext.Provider value={{ instanceId: "obj-restart" }}>
+        <ObjectivesComponent id="obj-restart" w={5} h={8} />
+      </DashboardItemContext.Provider>,
+      before.fixture,
+    );
+    before.report();
+    act(() => {
+      before.fixture.emit(
+        "career.contractEvent",
+        completion("90", "Launch a new vessel"),
+      );
+      before.fixture.store.beginFrame();
+    });
+    await waitFor(() =>
+      expect(visibleText(document.body)).toContain("Launch a new vessel"),
+    );
+
+    const after = start();
+    restart(after.fixture);
+    after.report();
     await waitFor(() =>
       expect(visibleText(document.body)).not.toContain("Launch a new vessel"),
     );

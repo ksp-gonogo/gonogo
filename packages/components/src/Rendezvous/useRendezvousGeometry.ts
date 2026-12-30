@@ -1,4 +1,4 @@
-import { useTimelineEpoch } from "@ksp-gonogo/data";
+import { useTimelineKey } from "@ksp-gonogo/data";
 import { useObservedVantage, useViewUt } from "@ksp-gonogo/sitrep-client";
 import { TargetKind, type VesselTarget } from "@ksp-gonogo/sitrep-sdk";
 import { useMemo } from "react";
@@ -106,7 +106,7 @@ export function useRendezvousGeometry(
           OPEN_REACH_S,
         );
   const vantage = useObservedVantage();
-  const timeline = useTimelineEpoch();
+  const timeline = useTimelineKey();
   const paths = useRendezvousPaths(
     /* A port is named by its craft here, since the two are on one orbit and taking one as the target asks nothing new. */
     JSON.stringify([

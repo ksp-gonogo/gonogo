@@ -5,7 +5,11 @@ import {
   ANALYTIC_UNBOUNDED_HORIZON,
   integratedHorizon,
 } from "../test/orbitHorizon";
-import { setupStreamFixture } from "../test/setupStreamFixture";
+import { renderOverRestart } from "../test/renderOverRestart";
+import {
+  type StreamFixture,
+  setupStreamFixture,
+} from "../test/setupStreamFixture";
 import { OrbitViewComponent } from "./index";
 
 /**
@@ -48,6 +52,11 @@ function mount(horizon: object, answer: (args: unknown) => unknown) {
       </DashboardItemContext.Provider>
     </fixture.Provider>,
   );
+  report(fixture, horizon);
+  return { ...view, asked, emit: fixture.emit };
+}
+
+function report(fixture: StreamFixture, horizon: object) {
   act(() => {
     fixture.emit("trackingStation.bodies", {
       bodies: [{ name: "Kerbin", index: 1, radius: 600000 }],
@@ -61,7 +70,6 @@ function mount(horizon: object, answer: (args: unknown) => unknown) {
     });
     fixture.emit("vessel.orbit", orbit(horizon));
   });
-  return { ...view, asked, emit: fixture.emit };
 }
 
 /** A quarter of an orbit that does not lie on the conic, so drawing it shows it was used. */
@@ -166,6 +174,36 @@ describe("OrbitView past the span its conic is vouched for", () => {
 
     await waitFor(() => expect(arcPoints(container)).toBeGreaterThan(8));
     expect(asked.length).toBeGreaterThan(askedBefore);
+    await act(async () => {});
+  });
+
+  it("takes the path of the game before off when the game restarts", async () => {
+    const start = (answer: object) => {
+      const fixture = setupStreamFixture({ pinnedUt: PINNED_UT });
+      fixture.transport.setCommandHandler((command) =>
+        command === COMMAND ? answer : undefined,
+      );
+      return fixture;
+    };
+    const horizon = integratedHorizon(PINNED_UT + 200);
+    const before = start(INTEGRATED_REPLY);
+    const { container, restart } = renderOverRestart(
+      <DashboardItemContext.Provider value={{ instanceId: "ov-restart" }}>
+        <OrbitViewComponent id="ov-restart" w={9} h={18} />
+      </DashboardItemContext.Provider>,
+      before,
+    );
+    report(before, horizon);
+    await waitFor(() => expect(arcPoints(container)).toBe(4));
+
+    const after = start({
+      solved: false,
+      stillWorking: true,
+      refusal: "Ask again shortly.",
+    });
+    restart(after);
+    report(after, horizon);
+    await waitFor(() => expect(arcPoints(container)).toBeGreaterThan(8));
     await act(async () => {});
   });
 

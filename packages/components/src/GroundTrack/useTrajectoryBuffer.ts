@@ -1,4 +1,4 @@
-import { useTimelineEpoch } from "@ksp-gonogo/data";
+import { useTimelineKey } from "@ksp-gonogo/data";
 import { useTelemetryStoreOptional } from "@ksp-gonogo/sitrep-client";
 import { useEffect, useRef } from "react";
 import {
@@ -58,8 +58,9 @@ export function useTrajectoryBuffer({
 }) {
   const { trajectoryCount, incrementTrajectoryCount } = useTrajectoryCount();
   /* A revert or a load takes back the flight since the save, and the craft and the body are the same ones after it. */
-  const epoch = useTimelineEpoch();
-  const track = flown === undefined ? undefined : `${flown} on ${epoch ?? ""}`;
+  const timeline = useTimelineKey();
+  const track =
+    flown === undefined ? undefined : `${flown} on ${timeline ?? ""}`;
   const trajectoryRef = useRef<TrajectoryPoint[]>([]);
   const trackRef = useRef(track);
   const seededRef = useRef(false);

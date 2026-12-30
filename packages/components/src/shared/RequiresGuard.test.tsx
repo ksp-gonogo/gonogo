@@ -11,8 +11,15 @@ import {
   useCommand,
 } from "@ksp-gonogo/sitrep-client";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
-import { act, render, screen, waitFor } from "@ksp-gonogo/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@ksp-gonogo/test-utils";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RequiresGuard } from "./RequiresGuard";
 
@@ -572,5 +579,67 @@ describe("RequiresGuard: a widget with nothing to draw until the link's first re
     });
     expect(screen.getByText("COMMNET")).toBeInTheDocument();
     expect(screen.queryByText("Awaiting first signal")).not.toBeInTheDocument();
+  });
+});
+
+/** Keeps what is typed in itself, so a remount empties it. */
+function Notes() {
+  const [text, setText] = useState("");
+  return (
+    <textarea
+      aria-label="Notes"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+    />
+  );
+}
+
+describe("RequiresGuard: what the operator has typed in a widget", () => {
+  const type = () =>
+    fireEvent.change(screen.getByLabelText("Notes"), {
+      target: { value: "typed" },
+    });
+  const frame = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+  it("stays when the game first reports", async () => {
+    const { transport } = renderGuard(<Notes />);
+    type();
+    act(() => transport.emit("spaceCenter.scene", { scene: "MainMenu" }));
+    await frame();
+    expect(screen.getByLabelText("Notes")).toHaveValue("typed");
+  });
+
+  it.each([
+    ["requires", { channels: ["demo.gauge"] }],
+    ["reads optionally", { optionalChannels: ["demo.gauge"] }],
+  ])("stays when the mod's roster says a Topic the widget %s is not a craft's", async (_, props) => {
+    const { transport } = renderGuard(<Notes />, props);
+    type();
+    act(() =>
+      transport.emit("system.uplinks", {
+        ...rosterPoint([
+          { id: "demo", ownedPrefixes: ["demo."], state: 0, detail: null },
+        ]),
+        delayRoles: {
+          trueNow: ["demo.gauge"],
+          heldAtHome: [],
+          trueNowPrefixes: [],
+        },
+      } as never),
+    );
+    await frame();
+    expect(screen.getByLabelText("Notes")).toHaveValue("typed");
+
+    // The roster still decides the gate: with no vessel, a Topic that is not a craft's leaves the widget open.
+    act(() => {
+      transport.emit("spaceCenter.scene", { scene: "SpaceCenter" });
+      transport.emit("ksp.activeVessel", null as never);
+      transport.emit("demo.gauge" as never, null as never);
+    });
+    await frame();
+    expect(screen.getByLabelText("Notes")).toHaveValue("typed");
   });
 });

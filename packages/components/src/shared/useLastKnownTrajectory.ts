@@ -1,3 +1,4 @@
+import { useTimelineKey } from "@ksp-gonogo/data";
 import {
   arcInOrbitPlane,
   buildElements,
@@ -122,8 +123,14 @@ export function useLastKnownTrajectory(
     });
   }, [stopsAtHorizon, bucket, span, solve, pending, retry]);
 
-  // The last path stays drawn while the provider works on the next one; a real refusal clears it.
+  // The last path stays drawn while the provider works on the next one; a real refusal clears it, and so does another timeline or a restart of the game.
+  const timeline = useTimelineKey();
   const lastPath = useRef<typeof reply | null>(null);
+  const pathTimeline = useRef(timeline);
+  if (pathTimeline.current !== timeline) {
+    pathTimeline.current = timeline;
+    lastPath.current = null;
+  }
   if (reply != null && !stillWorking) {
     lastPath.current = reply.solved ? reply : null;
   }

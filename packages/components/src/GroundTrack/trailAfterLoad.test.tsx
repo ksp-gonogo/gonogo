@@ -2,6 +2,7 @@ import { makeMeta } from "@ksp-gonogo/sitrep-sdk/testing";
 import { act, render, renderHook } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import { emitAt, KERBIN } from "../test/bodyEmits";
+import { renderOverRestart } from "../test/renderOverRestart";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import { useMapTelemetry } from "./useMapTelemetry";
 import { useTrajectoryBuffer } from "./useTrajectoryBuffer";
@@ -128,5 +129,42 @@ describe("the flown trail after a quickload to an earlier save", () => {
     const { after } = flyLoadFly(30);
     expect(abandoned(after)).toEqual([]);
     expect(after.at(-1)).toBe(SAVED_AT - 5);
+  });
+});
+
+describe("the flown trail after a restart of the game", () => {
+  it("draws none of the flight of the game before, though the craft and the body are the same", () => {
+    const flying = (from: number, to: number) => {
+      const fixture = setupStreamFixture({ pinnedUt: 0, suspendFrames: true });
+      const fly = () => {
+        for (const topic of TOPICS) fixture.client.subscribe(topic, () => {});
+        act(() => {
+          emitAt(fixture, KERBIN, undefined, from);
+          for (let i = from + 1; i <= to; i++) {
+            fixture.emit("vessel.flight", flightPayload(i), {
+              validAt: i,
+              deliveredAt: i * 1000,
+            });
+          }
+          fixture.scrubTo(to);
+        });
+      };
+      return { fixture, fly };
+    };
+    let trail: { lon: number }[] = [];
+    function Probe() {
+      trail = useWidgetTrail(2000).trajectoryRef.current;
+      return null;
+    }
+    const before = flying(0, FLOWN);
+    const { restart } = renderOverRestart(<Probe />, before.fixture);
+    before.fly();
+    expect(trail.some((p) => p.lon === FLOWN)).toBe(true);
+
+    const after = flying(100, 105);
+    restart(after.fixture);
+    after.fly();
+    expect(trail.at(-1)?.lon).toBe(105);
+    expect(trail.filter((p) => p.lon <= FLOWN)).toEqual([]);
   });
 });

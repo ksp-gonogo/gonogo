@@ -383,7 +383,7 @@ export function useSeriesWindow(
    * the view time, the window and everything stored stand still the window cannot have changed,
    * so the rebuild below is skipped rather than repeated sixty times a second.
    */
-  const builtForRef = useRef<string | undefined>(undefined);
+  const builtForRef = useRef<{ store: TimelineStore; key: string }>();
 
   const topic = key;
   const { client, store } = useTelemetrySourceFor(topic);
@@ -423,17 +423,21 @@ export function useSeriesWindow(
     const frame = store.currentFrame();
     const toUt = endUt ?? frame.viewUt;
     const builtFor = `${topic}\0${leadIn}\0${keepLatest}\0${windowSec}\0${toUt}\0${store.clock.getEpoch()}\0${store.sampleStatus(topic, frame)}\0${store.dataRevision()}`;
-    if (builtForRef.current === builtFor) return lastSnapshotRef.current;
+    /* The key counts within one store, and a restart of the game mounts another, whose counts can come to the same. */
+    const sameStore = builtForRef.current?.store === store;
+    if (sameStore && builtForRef.current?.key === builtFor) {
+      return lastSnapshotRef.current;
+    }
     const snapshot = buildSeries(
       store,
       topic,
       windowSec,
       toUt,
-      lastSnapshotRef.current,
+      sameStore ? lastSnapshotRef.current : EMPTY,
       leadIn,
       keepLatest,
     );
-    builtForRef.current = builtFor;
+    builtForRef.current = { store, key: builtFor };
     lastSnapshotRef.current = snapshot;
     return snapshot;
   }, [store, topic, windowSec, endUt, leadIn, keepLatest]);

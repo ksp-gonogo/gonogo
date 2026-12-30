@@ -1,5 +1,5 @@
 import { PerfBudget, useTelemetry } from "@ksp-gonogo/core";
-import { useTimelineEpoch } from "@ksp-gonogo/data";
+import { useTimelineKey } from "@ksp-gonogo/data";
 import {
   type ImpactPointInput,
   impactPathAsk,
@@ -297,7 +297,7 @@ export function useMapTelemetry(
   );
   const paths = usePathSource();
   const vantage = useObservedVantage();
-  const timeline = useTimelineEpoch();
+  const timeline = useTimelineKey();
   /* What a point is worked out for: one craft, over one body, on one timeline and from one centre. */
   const impactSubject = JSON.stringify([
     identity?.vesselId,
