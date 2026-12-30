@@ -71,11 +71,14 @@ public class VesselPropulsion
     public bool AvailableThrustKnown { get; set; } = true;
 
     /// <summary>
-    /// The propellant every running engine is drawing now, in kg/s: the sum of
-    /// each ignited, unflamed engine's <c>ModuleEngines.requestedMassFlow</c>,
-    /// scaled by the share of that request its tanks met
-    /// (<c>propellantReqMet</c>). Zero when nothing is firing, and on a vessel
-    /// on rails, whose engines the game does not run.
+    /// The propellant every running engine is drawing now, in kg/s, as far as
+    /// its tanks meet the draw. Zero when nothing is firing, and on a vessel on
+    /// rails, whose engines the game does not run.
+    /// <internal>
+    /// The sum of each ignited, unflamed engine's ModuleEngines.requestedMassFlow
+    /// times propellantReqMet. An engine module with thrust code of its own never
+    /// writes that request, so its draw is worked out from its thrust and its Isp.
+    /// </internal>
     ///
     /// <para>With <see cref="CurrentThrust"/> and <see cref="TotalMass"/> this
     /// is the whole of a burn's mass budget: the vessel's mass at a later
@@ -84,7 +87,8 @@ public class VesselPropulsion
     /// one.</para>
     ///
     /// <para>Null on a vessel that is loaded but packed, whose engines cannot be
-    /// read.</para>
+    /// read, and while an engine another mod supplies gives thrust and states
+    /// neither its draw nor an Isp to work it out from.</para>
     /// </summary>
     [SitrepUnit(Units.KilogramsPerSecond)]
     [SitrepReckonable(ReckoningBases.LiveRun, "@vessel.control", "@vessel.parts")]
