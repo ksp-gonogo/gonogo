@@ -108,6 +108,7 @@ import { type Packable, pack, unpack } from "peerjs-js-binarypack";
 import { secondsUntil } from "../goNoGo/countdownClock";
 import type { ConnStatus } from "../peer/PeerClientService";
 import { PeerClientService } from "../peer/PeerClientService";
+import { packHistory } from "../peer/packedHistory";
 import { packPaths } from "../peer/packedPaths";
 import type { PeerMessage } from "../peer/protocol";
 import { liveClient, wirePath } from "../test/livePathReply";
@@ -1721,6 +1722,50 @@ describe("PeerClientService: sitrep frame/command dispatcher wiring", () => {
     );
 
     expect(received).toEqual([expected]);
+  });
+
+  it("gives a history answer sent as bytes to its listeners as the frames it was", async () => {
+    const svc = new PeerClientService();
+    const received: unknown[] = [];
+    svc.onSitrepHistory((id, frames) => received.push([id, frames]));
+    const frames = [
+      {
+        type: "stream-data" as const,
+        topic: "vessel.flight",
+        payload: { altitude: 1, mass: 5.2915158e22 },
+        meta: makeMeta(),
+      },
+    ];
+    const packed = await packHistory(frames as never);
+    if (!packed) throw new Error("the frames were not packed");
+
+    fromHost(svc).send({
+      type: "sitrep-history-response",
+      id: "h0",
+      ...packed,
+      /* The link hands a sent Uint8Array back as a plain ArrayBuffer. */
+      json: packed.json.buffer.slice(0) as never,
+    });
+
+    await vi.waitFor(() => expect(received).toEqual([["h0", frames]]));
+  });
+
+  it("gives a history answer sent as the frames themselves to its listeners", () => {
+    const svc = new PeerClientService();
+    const received: unknown[] = [];
+    svc.onSitrepHistory((id, frames) => received.push([id, frames]));
+    const frames = [
+      {
+        type: "stream-data" as const,
+        topic: "body.map",
+        payload: [new Uint8Array([1, 2, 3])],
+        meta: makeMeta(),
+      },
+    ];
+
+    fromHost(svc).send({ type: "sitrep-history-response", id: "h1", frames });
+
+    expect(received).toEqual([["h1", frames]]);
   });
 
   it("dispatches sitrep-command-error to onSitrepCommandError listeners", () => {

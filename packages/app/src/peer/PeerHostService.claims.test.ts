@@ -119,6 +119,7 @@ import { type Packable, pack, unpack } from "peerjs-js-binarypack";
 import { approveConnection } from "../test/approveStation";
 import { liveClient, wirePath } from "../test/livePathReply";
 import { PeerHostService, STATION_RELAY_ANSWERS_MOST } from "./PeerHostService";
+import { unpackHistory } from "./packedHistory";
 import { unpackPaths } from "./packedPaths";
 
 /** `message` as a station holds it once the link's own packer has carried it. */
@@ -127,6 +128,18 @@ const overTheLink = (message: object) =>
     result: unknown;
     points?: ArrayBuffer;
   };
+
+const isPackedHistoryAnswer = (
+  message: unknown,
+): message is { id: string; json: Uint8Array } =>
+  typeof message === "object" &&
+  message !== null &&
+  "type" in message &&
+  message.type === "sitrep-history-response" &&
+  "id" in message &&
+  typeof message.id === "string" &&
+  "json" in message &&
+  message.json instanceof Uint8Array;
 
 type FakeConn = InstanceType<typeof FakeHub.DataConnection>;
 
@@ -281,6 +294,81 @@ describe("a station's claim for the answer to its command", () => {
     await flush();
     expect(answersTo(conn, "a-0")[1]).toBe(answer);
     live.dispose();
+    host.stop();
+  });
+
+  it("answers a history request with the frames as bytes", async () => {
+    const host = await startedHost();
+    const frames = Array.from({ length: 40 }, (_, n) => ({
+      type: "stream-data" as const,
+      topic: "vessel.flight",
+      payload: { altitude: n, mass: 5.2915158e22 },
+      meta: { validAt: n, deliveredAt: n, quality: 1 },
+    }));
+    const asked: unknown[] = [];
+    host.attachSitrepSink({
+      subscribe: () => () => {},
+      requestRate: () => () => {},
+      cachedFrames: () => [],
+      history: (topic, fromUt, toUt) => {
+        asked.push([topic, fromUt, toUt]);
+        return frames as never;
+      },
+    });
+    const conn = await connectStation(host, "station-a-1", "cred-a");
+    conn.emit("data", {
+      type: "sitrep-history-request",
+      id: "h0",
+      topic: "vessel.flight",
+      fromUt: 0,
+      toUt: 40,
+    });
+    await vi.waitFor(() =>
+      expect(conn.sent).toContainEqual(
+        expect.objectContaining({ type: "sitrep-history-response" }),
+      ),
+    );
+
+    expect(asked).toEqual([["vessel.flight", 0, 40]]);
+    const [answer] = conn.sent.filter(isPackedHistoryAnswer);
+    expect(answer.id).toBe("h0");
+    expect(answer.json).toBeInstanceOf(Uint8Array);
+    expect(await unpackHistory(answer)).toEqual(frames);
+    host.stop();
+  });
+
+  it("answers a history request for frames that hold bytes with the frames themselves", async () => {
+    const host = await startedHost();
+    const frames = [
+      {
+        type: "stream-data" as const,
+        topic: "body.map",
+        payload: [new Uint8Array([1, 2, 3])],
+        meta: { validAt: 1, deliveredAt: 1, quality: 1 },
+      },
+    ];
+    host.attachSitrepSink({
+      subscribe: () => () => {},
+      requestRate: () => () => {},
+      cachedFrames: () => [],
+      history: () => frames as never,
+    });
+    const conn = await connectStation(host, "station-a-1", "cred-a");
+    conn.emit("data", {
+      type: "sitrep-history-request",
+      id: "h1",
+      topic: "body.map",
+      fromUt: 0,
+      toUt: 2,
+    });
+
+    await vi.waitFor(() =>
+      expect(conn.sent).toContainEqual({
+        type: "sitrep-history-response",
+        id: "h1",
+        frames,
+      }),
+    );
     host.stop();
   });
 

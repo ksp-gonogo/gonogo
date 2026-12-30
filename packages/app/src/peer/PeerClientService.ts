@@ -38,6 +38,7 @@ import { joinMetadata, readJoin } from "./endpointJoin";
 import { deriveHostPeerIds } from "./hostPeerId";
 import { attachIceDiagnostics, traceIceFromStart } from "./iceDiagnostics";
 import { MessageDispatcher } from "./MessageDispatcher";
+import { unpackHistory } from "./packedHistory";
 import { unpackPaths } from "./packedPaths";
 import { joined, unpack } from "./packLayer";
 import { peerBrokerOptions } from "./peerOptions";
@@ -2481,10 +2482,23 @@ export class PeerClientService {
       );
     },
     "sitrep-history-response": (msg) => {
-      this.events.emit(
-        "sitrepHistory",
-        msg.id,
-        msg.wide ? decodeWideNumbers(msg.frames) : msg.frames,
+      /* An answer that cannot be read is left unanswered, which the asker waits out and then draws what it holds. */
+      const { json, frames } = msg;
+      if (json === undefined) {
+        if (frames)
+          this.events.emit(
+            "sitrepHistory",
+            msg.id,
+            msg.wide ? decodeWideNumbers(frames) : frames,
+          );
+        return;
+      }
+      unpackHistory({ ...msg, json }).then(
+        (frames) => this.events.emit("sitrepHistory", msg.id, frames),
+        (error) =>
+          logger.warn("A history answer could not be unpacked", {
+            error: error instanceof Error ? error.message : String(error),
+          }),
       );
     },
     "sitrep-reset": () => {

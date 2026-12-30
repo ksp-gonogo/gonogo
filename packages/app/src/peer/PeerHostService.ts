@@ -65,6 +65,7 @@ import {
 } from "./hostPeerId";
 import { attachIceDiagnostics, traceIceFromStart } from "./iceDiagnostics";
 import { MessageDispatcher } from "./MessageDispatcher";
+import { packHistory } from "./packedHistory";
 import { packPaths } from "./packedPaths";
 import {
   canPack,
@@ -3273,22 +3274,41 @@ export class PeerHostService {
     "sitrep-history-request": (msg, conn) => {
       const sink = this.sitrepSinks.get(this.vantageOf(conn));
       const frames = sink?.history?.(msg.topic, msg.fromUt, msg.toUt) ?? [];
-      try {
-        conn.send({
-          type: "sitrep-history-response",
-          id: msg.id,
-          frames,
-        } satisfies PeerMessage);
-      } catch {
-        conn.send({
-          type: "sitrep-history-response",
-          id: msg.id,
-          frames: frames.map(
-            (frame) => encodeWideNumbers(frame) as StreamData<unknown>,
-          ),
-          wide: true,
-        } satisfies PeerMessage);
-      }
+      /* As bytes, since the link's packer holds the page for the length of a long run written as objects. */
+      void packHistory(frames)
+        .catch(() => undefined)
+        .then((packed) => {
+          if (!this.connections.has(conn)) return;
+          if (packed) {
+            conn.send({
+              type: "sitrep-history-response",
+              id: msg.id,
+              ...packed,
+            } satisfies PeerMessage);
+            return;
+          }
+          try {
+            conn.send({
+              type: "sitrep-history-response",
+              id: msg.id,
+              frames,
+            } satisfies PeerMessage);
+          } catch {
+            conn.send({
+              type: "sitrep-history-response",
+              id: msg.id,
+              frames: frames.map(
+                (frame) => encodeWideNumbers(frame) as StreamData<unknown>,
+              ),
+              wide: true,
+            } satisfies PeerMessage);
+          }
+        })
+        .catch((error: unknown) => {
+          logger.warn("A history answer could not be sent", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
     },
     "sitrep-set-vantage": (msg, conn) => {
       this.setConnVantage(conn, msg.vantage ?? undefined);

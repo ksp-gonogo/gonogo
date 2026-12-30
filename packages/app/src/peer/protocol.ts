@@ -644,8 +644,13 @@ export type PeerMessage =
   | {
       type: "sitrep-history-response";
       id: string;
-      frames: import("@ksp-gonogo/sitrep-sdk").StreamData<unknown>[];
-      /** Set when numbers the packer cannot write ride in `frames` as tagged strings (see `wideNumbers.ts`). */
+      /** The frames as JSON text (see `packedHistory.ts`). Absent for frames that hold bytes, which go in `frames`. */
+      json?: Uint8Array;
+      /** Set when `json` is gzipped. */
+      gzipped?: true;
+      /** The frames themselves, for an answer JSON text cannot carry. */
+      frames?: import("@ksp-gonogo/sitrep-sdk").StreamData<unknown>[];
+      /** Set when numbers the link cannot write ride in `json` or `frames` as tagged strings (see `wideNumbers.ts`). */
       wide?: true;
     }
   // Station -> host: fire a mapped Sitrep command (`useCommand`'s carried
