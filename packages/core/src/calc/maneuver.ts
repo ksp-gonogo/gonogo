@@ -525,6 +525,34 @@ function planeNormal(incRad: number, lanRad: number): [number, number, number] {
 }
 
 /**
+ * How far ahead of a craft its target is, in radians, both read in the target's
+ * plane once the craft's orbit has been turned into it about the line where the
+ * two cross. Each place is an angle along its own orbit from its own ascending
+ * node.
+ */
+function angleAheadInPlane(
+  craft: { incRad: number; lanRad: number },
+  craftFromNodeRad: number,
+  target: { incRad: number; lanRad: number },
+  targetFromNodeRad: number,
+): number {
+  const dLan = target.lanRad - craft.lanRad;
+  const [sc, cc] = [Math.sin(craft.incRad), Math.cos(craft.incRad)];
+  const [st, ct] = [Math.sin(target.incRad), Math.cos(target.incRad)];
+  const [y, x] = [Math.sin(dLan), Math.cos(dLan)];
+  const acrossCraft = [st * y, cc * st * x - sc * ct] as const;
+  // Planes that lie together do not cross
+  if (Math.hypot(...acrossCraft) < 1e-9) {
+    return dLan + targetFromNodeRad - craftFromNodeRad;
+  }
+  const crossingOnCraft = Math.atan2(...acrossCraft);
+  const crossingOnTarget = Math.atan2(sc * y, st * cc - ct * sc * x);
+  return (
+    targetFromNodeRad - crossingOnTarget - (craftFromNodeRad - crossingOnCraft)
+  );
+}
+
+/**
  * Inclination (degrees) of the plane reached by rotating orbit 1's plane
  * `rotationRad` towards orbit 2's about their line of intersection.
  */
@@ -752,22 +780,18 @@ export function matchInclination(
   };
 }
 
-/**
- * Match the full orbital plane of a target, both inclination and LAN.
- * Burns at the intersection line of the two planes, which in general
- * is not the current orbit's equatorial AN/DN. Uses the relative
- * angular-momentum geometry:
- *
- *   cos(θ_rel) = cos(i₁)·cos(i₂) + sin(i₁)·sin(i₂)·cos(Ω₂ − Ω₁)
- *
- * and the standard spherical-trig formula for the argument of latitude
- * `u₁` on orbit 1 where it crosses orbit 2's plane. ΔV = 2·v_h·sin(θ_rel/2),
- * applied normal.
- *
- * Result's projected inclination is the target's, after a pure plane
- * change at the node, we lie in orbit 2's plane exactly.
- */
-export function matchTargetPlane(
+/** The next crossing of a target's plane: when it is, the craft's state there, and which way the plane turns. */
+interface RelativeNode {
+  ut: Value<"ut">;
+  state: BurnState;
+  /** The angle between the two planes, in radians. */
+  relIncRad: number;
+  /** 1 where a burn along the orbit normal turns the plane towards the target's, -1 where one against it does. */
+  nodeDirection: 1 | -1;
+}
+
+/* Null where the craft's state at the crossing is not known, or is unbound. */
+function nextRelativeNode(
   current: CurrentOrbit,
   currentTrueAnomalyDeg: number,
   currentArgumentOfPeriapsisDeg: number,
@@ -778,7 +802,7 @@ export function matchTargetPlane(
   mu: number,
   currentUT: Value<"ut">,
   burnState: BurnStateAt,
-): ManeuverPlan | null {
+): RelativeNode | null {
   const i1 = degToRad(currentInclinationDeg);
   const i2 = degToRad(targetInclinationDeg);
   const dOmega = degToRad(targetLanDeg - currentLanDeg);
@@ -817,6 +841,79 @@ export function matchTargetPlane(
   if (!state) {
     return null;
   }
+  return { ut: burnUT, state, relIncRad, nodeDirection };
+}
+
+/*
+ * The burn at the relative node that turns the orbit into the target's plane
+ * and leaves its size and shape as they are: the horizontal velocity is turned
+ * through the whole angle at the speed it has, so the burn is part retrograde.
+ * It costs the same 2·v_h·sin(θ/2) as a pure normal burn, which adds speed and
+ * turns the plane by less than the angle.
+ */
+function turnIntoPlane(
+  node: RelativeNode,
+  targetInclinationDeg: number,
+  mu: number,
+): ManeuverPlan {
+  const { state, relIncRad, nodeDirection } = node;
+  const vHorizontal = state.speed * Math.cos(state.flightPathAngle);
+  const slowed = vHorizontal * (Math.cos(relIncRad) - 1);
+  const prograde = slowed * Math.cos(state.flightPathAngle);
+  const radial = -slowed * Math.sin(state.flightPathAngle);
+  const normal = nodeDirection * vHorizontal * Math.sin(relIncRad);
+  const shape = projectNormalBurn(state, mu, 0);
+  return {
+    ut: node.ut,
+    prograde,
+    normal,
+    radial,
+    requiredDeltaV: Math.hypot(prograde, normal, radial),
+    projected: shape && { ...shape, inclination: targetInclinationDeg },
+  };
+}
+
+/**
+ * Match the full orbital plane of a target, both inclination and LAN.
+ * Burns at the intersection line of the two planes, which in general
+ * is not the current orbit's equatorial AN/DN. Uses the relative
+ * angular-momentum geometry:
+ *
+ *   cos(θ_rel) = cos(i₁)·cos(i₂) + sin(i₁)·sin(i₂)·cos(Ω₂ − Ω₁)
+ *
+ * and the standard spherical-trig formula for the argument of latitude
+ * `u₁` on orbit 1 where it crosses orbit 2's plane. ΔV = 2·v_h·sin(θ_rel/2),
+ * applied normal.
+ *
+ * Result's projected inclination is the target's, after a pure plane
+ * change at the node, we lie in orbit 2's plane exactly.
+ */
+export function matchTargetPlane(
+  current: CurrentOrbit,
+  currentTrueAnomalyDeg: number,
+  currentArgumentOfPeriapsisDeg: number,
+  currentInclinationDeg: number,
+  currentLanDeg: number,
+  targetInclinationDeg: number,
+  targetLanDeg: number,
+  mu: number,
+  currentUT: Value<"ut">,
+  burnState: BurnStateAt,
+): ManeuverPlan | null {
+  const node = nextRelativeNode(
+    current,
+    currentTrueAnomalyDeg,
+    currentArgumentOfPeriapsisDeg,
+    currentInclinationDeg,
+    currentLanDeg,
+    targetInclinationDeg,
+    targetLanDeg,
+    mu,
+    currentUT,
+    burnState,
+  );
+  if (!node) return null;
+  const { ut: burnUT, state, relIncRad, nodeDirection } = node;
 
   const vHorizontal = state.speed * Math.cos(state.flightPathAngle);
   const magnitude = 2 * vHorizontal * Math.sin(relIncRad / 2);
@@ -833,9 +930,9 @@ export function matchTargetPlane(
     projected: shape && {
       ...shape,
       inclination: inclinationAfterRotation(
-        i1,
+        degToRad(currentInclinationDeg),
         degToRad(currentLanDeg),
-        i2,
+        degToRad(targetInclinationDeg),
         degToRad(targetLanDeg),
         Math.min(rotation, relIncRad),
       ),
@@ -959,7 +1056,8 @@ export interface TargetOrbitState {
  *
  * Burn structure:
  *   - If relative-plane mismatch > 0.5°, prepend a plane-match burn at
- *     the next relative-plane AN/DN (delegates to `matchTargetPlane`).
+ *     the next relative-plane AN/DN, one that keeps the orbit's size and
+ *     shape so the transfer after it starts from the orbit it is planned on.
  *   - Two prograde burns: raise/lower vessel orbit to a circle at the
  *     target's periapsis radius (`target.PeR`); time burn 1 so vessel
  *     arrives at the target's periapsis position the same UT the target
@@ -974,10 +1072,8 @@ export interface TargetOrbitState {
  *     the vessel is on a circle at `target.PeR`; the target is on its
  *     eccentric orbit and will separate immediately. Closest approach is
  *     at the meeting moment.
- *   - Phase angle is computed from `LAN + argPe + ν` for both bodies,
- *     which is the projection onto the orbital plane that matches when
- *     they're coplanar. Pre-plane-match this is an approximation; it
- *     gets exact once the plane-match burn aligns the two planes.
+ *   - Without a plane match, the angle left between the planes stays as a
+ *     miss of up to that angle times the rendezvous radius.
  *
  * Returns null on degenerate inputs (μ ≤ 0, target.PeR ≤ 0, resonant
  * orbits where the synodic period is unbounded, etc.).
@@ -999,7 +1095,7 @@ export function hohmannRendezvous(
   if (!(target.sma > 0)) return null;
   if (!(vessel.sma > 0)) return null;
 
-  // 1. Plane-mismatch detection: cos(rel) formula matches matchTargetPlane.
+  // 1. Plane-mismatch detection: cos(rel) formula matches nextRelativeNode.
   const i1 = degToRad(vesselInclinationDeg);
   const i2 = degToRad(target.inclinationDeg);
   const dOmegaRad = degToRad(target.lanDeg - vesselLanDeg);
@@ -1014,7 +1110,7 @@ export function hohmannRendezvous(
   let effectiveStartUT: Value<"ut"> = currentUT;
 
   if (relIncDeg > PLANE_MATCH_THRESHOLD_DEG) {
-    const planeMatch = matchTargetPlane(
+    const node = nextRelativeNode(
       vessel,
       vesselTrueAnomalyDeg,
       vesselArgPeDeg,
@@ -1029,7 +1125,8 @@ export function hohmannRendezvous(
     // Null means the vessel is unbound, and a rendezvous plan for a craft on an
     // escape trajectory is not a partial answer to give: it is no answer. This
     // function already returns null for every other input it cannot plan from.
-    if (!planeMatch) return null;
+    if (!node) return null;
+    const planeMatch = turnIntoPlane(node, target.inclinationDeg, mu);
     burns.push(planeMatch);
     if (planeMatch.ut.greaterThan(effectiveStartUT)) {
       effectiveStartUT = planeMatch.ut;
@@ -1060,13 +1157,12 @@ export function hohmannRendezvous(
   let leadAngle = Math.PI - omegaTarget * transferHalfPeriod + standoffArc;
   leadAngle = ((leadAngle % TWO_PI) + TWO_PI) % TWO_PI;
 
-  // True longitude (planar projection): LAN + argPe + ν (deg → rad).
-  // Exact when both orbits share a plane; approximate otherwise.
-  const vesselTrueLongDeg =
-    vesselLanDeg + vesselArgPeDeg + vesselTrueAnomalyDeg;
-  const targetTrueLongDeg =
-    target.lanDeg + target.argPeDeg + target.trueAnomalyDeg;
-  let phiNow = degToRad(targetTrueLongDeg - vesselTrueLongDeg);
+  let phiNow = angleAheadInPlane(
+    { incRad: i1, lanRad: degToRad(vesselLanDeg) },
+    degToRad(vesselArgPeDeg + vesselTrueAnomalyDeg),
+    { incRad: i2, lanRad: degToRad(target.lanDeg) },
+    degToRad(target.argPeDeg + target.trueAnomalyDeg),
+  );
   phiNow = ((phiNow % TWO_PI) + TWO_PI) % TWO_PI;
 
   /*

@@ -1114,8 +1114,11 @@ describe("hohmannRendezvous", () => {
     );
     if (!seq) throw new Error("expected sequence");
     expect(seq.burns).toHaveLength(3);
-    // First burn is the plane match, normal-only
-    expect(seq.burns[0].prograde).toBe(0);
+    // First burn is the plane match, with the retrograde part that keeps the orbit's speed
+    expect(seq.burns[0].prograde).toBeLessThan(0);
+    expect(Math.abs(seq.burns[0].prograde)).toBeLessThan(
+      Math.abs(seq.burns[0].normal),
+    );
     expect(Math.abs(seq.burns[0].normal)).toBeGreaterThan(0);
     expect(seq.burns[0].radial).toBe(0);
     // Subsequent burns are the Hohmann, prograde-only
@@ -1250,5 +1253,172 @@ describe("hohmannRendezvous", () => {
     if (!seq) throw new Error("expected sequence");
     const summed = seq.burns.reduce((s, b) => s + b.requiredDeltaV, 0);
     expect(seq.totalDeltaV).toBeCloseTo(summed, 6);
+  });
+
+  /** A circular orbit in the terms the planner takes, `uDeg` past its ascending node. */
+  const circle = (r: number, inc: number, lan: number, uDeg: number) => ({
+    orbit: {
+      sma: r,
+      eccentricity: 0,
+      ApR: r,
+      PeR: r,
+      timeToAp: s(0),
+      timeToPe: s(0),
+    } satisfies CurrentOrbit,
+    inc,
+    lan,
+    argPe: 0,
+    nu: uDeg,
+  });
+  type Circle = ReturnType<typeof circle>;
+  type Vec = readonly [number, number, number];
+  type Motion = { pos: Vec; vel: Vec };
+
+  const cross = (a: Vec, b: Vec): Vec => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const unit = (v: Vec): Vec => {
+    const n = Math.hypot(...v);
+    return [v[0] / n, v[1] / n, v[2] / n];
+  };
+  const minus = (a: Vec, b: Vec): Vec => [
+    a[0] - b[0],
+    a[1] - b[1],
+    a[2] - b[2],
+  ];
+
+  function motionOf({ orbit, inc, lan, nu }: Circle, mu: number): Motion {
+    const [i, o, u] = [rad(inc), rad(lan), rad(nu)];
+    const toNode: Vec = [Math.cos(o), Math.sin(o), 0];
+    const ahead: Vec = [
+      -Math.sin(o) * Math.cos(i),
+      Math.cos(o) * Math.cos(i),
+      Math.sin(i),
+    ];
+    const v = Math.sqrt(mu / orbit.sma);
+    const at = (c: number, d: number): Vec => [
+      toNode[0] * c + ahead[0] * d,
+      toNode[1] * c + ahead[1] * d,
+      toNode[2] * c + ahead[2] * d,
+    ];
+    return {
+      pos: at(orbit.sma * Math.cos(u), orbit.sma * Math.sin(u)),
+      vel: at(-v * Math.sin(u), v * Math.cos(u)),
+    };
+  }
+
+  /** Flies the burns as the game makes a node's, each in the prograde, normal and radial of the path it is on. */
+  function fly(
+    from: Motion,
+    mu: number,
+    burns: readonly {
+      ut: Value<"ut">;
+      prograde: number;
+      normal: number;
+      radial: number;
+    }[],
+  ): { state: Motion; ut: number } {
+    let state = from;
+    let now = 0;
+    for (const burn of burns) {
+      state = coastOnConic(state, mu, burn.ut.valueOf() - now);
+      now = burn.ut.valueOf();
+      const prograde = unit(state.vel);
+      const normal = unit(cross(state.pos, state.vel));
+      const radial = cross(prograde, normal);
+      const { pos, vel } = state;
+      const pushed = (k: 0 | 1 | 2) =>
+        vel[k] +
+        prograde[k] * burn.prograde +
+        normal[k] * burn.normal +
+        radial[k] * burn.radial;
+      state = { pos, vel: [pushed(0), pushed(1), pushed(2)] };
+    }
+    return { state, ut: now };
+  }
+
+  function rendezvous(craft: Circle, target: Circle) {
+    const seq = hohmannRendezvous(
+      craft.orbit,
+      craft.nu,
+      craft.argPe,
+      craft.inc,
+      craft.lan,
+      KERBIN_MU,
+      ut(0),
+      {
+        sma: target.orbit.sma,
+        PeR: target.orbit.PeR,
+        inclinationDeg: target.inc,
+        lanDeg: target.lan,
+        argPeDeg: target.argPe,
+        trueAnomalyDeg: target.nu,
+        period: 2 * Math.PI * Math.sqrt(target.orbit.sma ** 3 / KERBIN_MU),
+      },
+      0,
+      burnStateFrom(craft.orbit, craft.nu, KERBIN_MU, ut(0)),
+    );
+    if (!seq) throw new Error("expected sequence");
+    const from = motionOf(craft, KERBIN_MU);
+    const end = fly(from, KERBIN_MU, seq.burns);
+    const there = coastOnConic(motionOf(target, KERBIN_MU), KERBIN_MU, end.ut);
+    return {
+      seq,
+      from,
+      miss: Math.hypot(...minus(end.state.pos, there.pos)),
+      closing: Math.hypot(...minus(end.state.vel, there.vel)),
+    };
+  }
+
+  const at = ([km, inc, lan, u]: readonly [number, number, number, number]) =>
+    circle(KERBIN_R + km * 1000, inc, lan, u);
+
+  it.each([
+    ["5.9° apart, raising", [200, 0, 0, 40], [400, 5.9, 30, 200]],
+    ["5.9° apart, lowering", [400, 5.9, 30, 200], [200, 0, 0, 40]],
+    ["both inclined, nodes apart", [200, 30, 10, 0], [350, 45, 70, 120]],
+    ["a wide plane change", [200, 5, 0, 10], [300, 60, 100, 300]],
+  ] as const)("burns flown as planned meet the target: %s", (_, from, to) => {
+    const { miss, closing } = rendezvous(at(from), at(to));
+    expect(miss).toBeLessThan(1);
+    expect(closing).toBeLessThan(0.01);
+  });
+
+  it("a target within half a degree is met to within the angle left between the planes", () => {
+    const { seq, miss } = rendezvous(
+      at([200, 51.6, 10, 0]),
+      at([400, 51.8, 10.3, 120]),
+    );
+    expect(seq.burns).toHaveLength(2);
+    // 0.31° at a radius of 1,000 km
+    expect(miss).toBeLessThan(5_450);
+  });
+
+  it("a plane match before a transfer leaves the orbit's size and shape as they were", () => {
+    const craft = circle(KERBIN_R + 200_000, 0, 0, 40);
+    const { seq, from } = rendezvous(
+      craft,
+      circle(KERBIN_R + 400_000, 5.9, 30, 200),
+    );
+    const [match] = seq.burns;
+    const { state } = fly(from, KERBIN_MU, [match]);
+    const speed = Math.hypot(...state.vel);
+    const r = Math.hypot(...state.pos);
+    expect(1 / (2 / r - speed ** 2 / KERBIN_MU)).toBeCloseTo(
+      craft.orbit.sma,
+      0,
+    );
+    const pole = unit(cross(state.pos, state.vel));
+    expect((Math.acos(pole[2]) * 180) / Math.PI).toBeCloseTo(5.9, 4);
+
+    expect(match.projected?.ApR).toBeCloseTo(craft.orbit.ApR, 0);
+    expect(match.projected?.PeR).toBeCloseTo(craft.orbit.PeR, 0);
+    expect(match.projected?.inclination).toBeCloseTo(5.9, 6);
+    expect(match.requiredDeltaV).toBeCloseTo(
+      2 * Math.sqrt(KERBIN_MU / craft.orbit.sma) * Math.sin(rad(5.9) / 2),
+      2,
+    );
   });
 });
