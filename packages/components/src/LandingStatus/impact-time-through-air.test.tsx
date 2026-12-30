@@ -91,7 +91,12 @@ describe("LandingStatus time to impact on the way down through air", () => {
   async function impactIn(
     after: number,
     modSeconds: number,
-    { vesselId = "hop", verticalSpeed = -215, canopyOpen = false } = {},
+    {
+      vesselId = "hop",
+      verticalSpeed = -215,
+      canopyOpen = false,
+      stowed = false,
+    } = {},
   ): Promise<number | null> {
     const ut = UT + after;
     const meta = { validAt: ut, quality: Quality.Loaded };
@@ -184,7 +189,7 @@ describe("LandingStatus time to impact on the way down through air", () => {
                 projectedTouchdownSpeed: 180,
                 fullDeployTouchdownSpeed: 7.5,
                 fullDeployTimeToImpact: modSeconds,
-                parachuteDeployment: "semi-deployed",
+                parachuteDeployment: stowed ? "stowed" : "semi-deployed",
                 parachuteFullDeployAltitude: 1000,
               }),
         },
@@ -285,6 +290,17 @@ describe("LandingStatus time to impact on the way down through air", () => {
     expect(visibleText()).toMatch(/touchdown\s*6\.35/i);
     act(() => setLiveRun(undefined));
     expect(await impactIn(3, 70)).toBeCloseTo(70, 0);
+    expect(visibleText()).not.toMatch(/touchdown\s*6\.35/i);
+  });
+
+  it("drops the last landing when a stowed parachute is armed", async () => {
+    setLiveRun(downAt(DOWN_AT));
+    await impactIn(3, 50, { stowed: true });
+    expect(visibleText()).toMatch(/touchdown\s*6\.35/i);
+    /* The reading that says armed arrives with the stowed run still standing */
+    await impactIn(4, 50);
+    act(() => setLiveRun(undefined));
+    await impactIn(5, 50);
     expect(visibleText()).not.toMatch(/touchdown\s*6\.35/i);
   });
 

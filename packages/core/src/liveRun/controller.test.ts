@@ -340,6 +340,32 @@ function poweredCraft(
   };
 }
 
+/** The craft with a parachute on its first part, which `stage` arms. */
+function chutedCraft(stage: number) {
+  const wire = craft();
+  const copy: {
+    "vessel.parts": { parts: { id: string; inverseStage: number }[] };
+    "vessel.flightModel": {
+      parts: { id: string; dragCube?: unknown; parachute?: unknown }[];
+    };
+  } = JSON.parse(JSON.stringify(wire));
+  const core = copy["vessel.parts"].parts[0];
+  core.inverseStage = stage;
+  for (const part of copy["vessel.flightModel"].parts)
+    if (part.id === core.id)
+      part.parachute = {
+        minAirPressureToOpen: 0.04,
+        deployAltitude: 1000,
+        semiDeployed: part.dragCube,
+        deployed: part.dragCube,
+      };
+  return {
+    ...wire,
+    "vessel.parts": copy["vessel.parts"],
+    "vessel.flightModel": copy["vessel.flightModel"],
+  };
+}
+
 function hear(
   over: Record<string, unknown> & { craft?: ReturnType<typeof craft> } = {},
   at = UT,
@@ -909,6 +935,31 @@ describe("the live run's controller", () => {
     }
     expect(newest).toBeGreaterThan(UT + 10);
     expect(predictions - flown).toBeLessThan(20);
+  });
+
+  it("drops the run, and the flight in the air, as soon as a stage arms a parachute", async () => {
+    mount();
+    const wire = craft();
+    const structure = (currentStage: number) =>
+      Object.assign({}, wire["vessel.structure"], { currentStage });
+    hear({ craft: chutedCraft(0), structure: structure(1) });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    holding = [];
+    h.say("vessel.control", control({ throttle: 0.5 }), UT + 1);
+    await landed();
+    const flown = predictions;
+
+    h.say("vessel.structure", structure(0), UT + 2);
+    await landed();
+    expect(liveRunNow()).toBeUndefined();
+    expect(predictions).toBe(flown + 1);
+
+    given = [];
+    landAll();
+    await until(() => expect(liveRunNow()).toBeDefined());
+    await landed();
+    /* The flight for the stowed canopy came down and was not given. */
+    expect(given.filter((run) => run !== undefined)).toHaveLength(1);
   });
 
   it("flies an empty run again less and less often while its reason lasts", async () => {

@@ -391,7 +391,11 @@ export function useLandingModel(): LandingModel {
   const pathImpact = inAtmosphere
     ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
     : orbitImpact;
-  const runLanding = useRunLanding(viewUt, identity?.vesselId);
+  const runLanding = useRunLanding(
+    viewUt,
+    identity?.vesselId,
+    landing?.parachuteDeployment,
+  );
   const runImpactUt = runLanding?.ut;
   const runImpact =
     !landed && !inOrbit && runImpactUt !== undefined && runImpactUt >= viewUt

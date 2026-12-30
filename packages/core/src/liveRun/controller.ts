@@ -319,6 +319,23 @@ const meanHeld = (a: number, b: number) =>
 /** The id of the model that carries what the readings showed the game to move each store by beyond the registered models. */
 const MEASURED_MODEL = "gonogo.measured";
 
+/** The parts whose parachutes a run resumed at `stage` flies as armed: those whose stage has fired. */
+function armedChutes(
+  parts: VesselParts,
+  model: VesselFlightModel,
+  stage: number,
+): string[] {
+  const carrying = new Set(
+    model.parts
+      .filter((p) => p.parachute || p.canopies?.length)
+      .map((p) => p.id),
+  );
+  return parts.parts
+    .filter((p) => carrying.has(p.id) && (num(p.inverseStage) ?? -1) >= stage)
+    .map((p) => p.id)
+    .sort();
+}
+
 /** The amount and capacity of each resource the craft carries, summed over its parts. A resource with a part whose amount was not read is left out. */
 function carriedBy(parts: VesselParts): Map<string, StoreHeld> {
   const held = new Map<string, StoreHeld>();
@@ -374,6 +391,8 @@ const MEASURED = ["models", "stock", "aero"];
 const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
 
 /** Those of them that leave the run that stands describing no flight of this craft about this body, so it is taken away at once. A craft that lost or gained parts keeps its run until the one flown for the change is in. */
+/** A change of which parachutes are armed, which makes the run that stands, and one in the air, a run of another descent. */
+const RIGGED = /^chutes(\.|$)/;
 const ANOTHER_CRAFT = /^(craft|body|aerodynamics|referenceBody)(\.|$)/;
 
 /** The most orbit readings a flight waits, after the craft changes, for the orbit, parts and flight model of the new craft to be heard. */
@@ -670,6 +689,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         aerodynamics: model.aerodynamics,
         referenceBody: orbit.referenceBodyIndex,
         stage: structure.currentStage,
+        chutes: armedChutes(parts, model, structure.currentStage),
         throttle: num(control.throttle),
         sas: control.sas,
         sasMode: num(control.sasMode),
@@ -2676,7 +2696,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
      * one after another faster than a flight lands would otherwise leave no
      * flight to land until the last of them.
      */
-    if ((!another || (!gone && tookOver)) && inAir > 0) {
+    const rigged = changed?.some((path) => RIGGED.test(path)) ?? false;
+    if (!rigged && (!another || (!gone && tookOver)) && inAir > 0) {
       passedOver = true;
       return;
     }
@@ -2709,7 +2730,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
     measuredIn = regime;
     key = next;
     clockStepMost = clockStep();
-    if (gone) publish(undefined);
+    /* A touchdown speed flown with a canopy stowed is wrong by many times once it is armed, so no run stands until the next lands. Opening changes nothing here: the run flies that itself. */
+    if (gone || rigged) publish(undefined);
     void fly("what the run is flown against changed", undefined, changed);
   };
 

@@ -7,7 +7,8 @@ import { useEffect, useRef } from "react";
  * game time. A run is taken away whenever the craft's parts change and comes
  * back once the next is flown, so a gap of a few seconds says nothing about
  * the landing; one much longer is a craft the prediction no longer follows.
- * Game time going back, as a load takes it, drops the landing at once.
+ * Game time going back, as a load takes it, drops the landing at once, and so
+ * does a stowed parachute being armed.
  */
 export const RUN_KEPT_SECONDS = 10;
 
@@ -30,6 +31,8 @@ type RunOutcome = RunLanding | null | undefined;
 interface Standing extends RunLanding {
   seenAt: number;
   vesselId: string | undefined;
+  /** Whether a parachute was armed or open when this landing was first given. */
+  armed: boolean | undefined;
 }
 
 /** The landing that stands now, from what the run gives and the one that stood before. */
@@ -38,10 +41,21 @@ function standingLanding(
   before: Standing | undefined,
   viewUt: number,
   vesselId: string | undefined,
+  armed: boolean | undefined,
 ): Standing | undefined {
   if (given === null) return undefined;
-  if (given !== undefined) return { ...given, seenAt: viewUt, vesselId };
+  if (given !== undefined) {
+    /* The run from before an arming is still given for a moment after the reading that says so, so a landing keeps what it was first given under */
+    const same = before?.ut === given.ut && before.speed === given.speed;
+    return {
+      ...given,
+      seenAt: viewUt,
+      vesselId,
+      armed: same ? (before.armed ?? armed) : armed,
+    };
+  }
   if (before === undefined || before.vesselId !== vesselId) return undefined;
+  if (before.armed === false && armed) return undefined;
   const gone = viewUt - before.seenAt;
   return gone < 0 || gone > RUN_KEPT_SECONDS ? undefined : before;
 }
@@ -61,11 +75,13 @@ export function runTouchdownSpeed(
 /**
  * The landing the live run has for the craft `vesselId`, read again on every
  * frame, which keeps the run flown. While the run is missing it is the last
- * landing one gave, for {@link RUN_KEPT_SECONDS}.
+ * landing one gave, for {@link RUN_KEPT_SECONDS}, or until `deployment`, the
+ * craft's parachute deployment, leaves `stowed`.
  */
 export function useRunLanding(
   viewUt: number,
   vesselId: string | undefined,
+  deployment: string | null | undefined,
 ): RunLanding | undefined {
   const ut = useFrameSelect(() => {
     const given = runImpact(liveRunForReading());
@@ -79,7 +95,13 @@ export function useRunLanding(
       ? undefined
       : { ut, speed };
   const last = useRef<Standing>(undefined);
-  last.current = standingLanding(given, last.current, viewUt, vesselId);
+  last.current = standingLanding(
+    given,
+    last.current,
+    viewUt,
+    vesselId,
+    deployment == null ? undefined : deployment !== "stowed",
+  );
   shown = last.current;
   useEffect(
     () => () => {
