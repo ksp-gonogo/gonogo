@@ -6,6 +6,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import { RECKONING_MARK, Tooltip } from "@ksp-gonogo/ui-kit";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -116,7 +117,7 @@ export const LANDING_SPREAD_RAMP = LEGEND;
  * none does. The flight itself is the craft's own line. The other runs may be
  * drawn beside it as thin faint lines.
  */
-export function TrackAnnotations({
+export const TrackAnnotations = memo(function TrackAnnotations({
   project,
   period,
   onKeys,
@@ -438,4 +439,4 @@ export function TrackAnnotations({
       ))}
     </div>
   );
-}
+});

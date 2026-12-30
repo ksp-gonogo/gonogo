@@ -1,12 +1,16 @@
 import { DashboardItemContext, PerfBudget } from "@ksp-gonogo/core";
 import { DelayAuthority } from "@ksp-gonogo/sitrep-client";
 import { CommsDelaySource, value } from "@ksp-gonogo/sitrep-sdk";
-import { act, render } from "@ksp-gonogo/test-utils";
+import { act, fireEvent, render, screen } from "@ksp-gonogo/test-utils";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { OrbitalEventChips } from "../shared/OrbitalEventChips";
+import { drawnProps } from "../test/drawnProps";
 import { installGroundRun } from "../test/groundRun";
 import { startRigReplay } from "../test/replayRig";
 import { GroundTrackComponent } from "./index";
+import { MapPoiLayer } from "./MapPoiLayer";
+import { TrackAnnotations } from "./TrackAnnotations";
 
 /**
  * A craft in a 100 km circular orbit at a one-way delay of about 2.4 s, with
@@ -218,6 +222,55 @@ function frames(): string[] {
   return out;
 }
 
+/** The map over the delayed flight, on a tile large enough for its follow switch and chips. */
+function mountDelayed() {
+  const authority = new DelayAuthority();
+  authority.observe({
+    oneWaySeconds: value("s", LINK_DELAY),
+    source: CommsDelaySource.SignalDelay,
+    meta: { source: VESSEL },
+  });
+  const replay = startRigReplay(
+    { frames: frames() },
+    { delayAuthority: authority },
+  );
+  const { container } = render(
+    <replay.Provider>
+      <DashboardItemContext.Provider value={{ instanceId: "delayed-live" }}>
+        <GroundTrackComponent id="delayed-live" w={12} h={8} />
+      </DashboardItemContext.Provider>
+    </replay.Provider>,
+  );
+  return { replay, container };
+}
+
+/** How many of `steps` frames, a twentieth of a second apart from `from`, drew each of the map's layers again. */
+function layerDraws(
+  { replay, container }: ReturnType<typeof mountDelayed>,
+  from: number,
+  steps: number,
+) {
+  const layers = { MapPoiLayer, TrackAnnotations, OrbitalEventChips };
+  const read = () =>
+    Object.entries(layers).map(([name, layer]) => ({
+      name,
+      props: drawnProps(container, layer)[0],
+    }));
+  const draws: Record<string, number> = {};
+  let before = read();
+  for (let i = 0; i < steps; i++) {
+    act(() => replay.advanceTo(from + i * 0.05));
+    const after = read();
+    after.forEach(({ name, props }, at) => {
+      draws[name] = (draws[name] ?? 0) + (props === before[at].props ? 0 : 1);
+    });
+    before = after;
+  }
+  // The replay steps twenty frames per game second as fast as the machine runs, so a rate budget measured against the wall clock reads many times its real load.
+  for (const budget of PerfBudget.getAll()) budget.reset();
+  return draws;
+}
+
 describe("GroundTrack with live data at a one-way delay of 2.4 s", () => {
   let restoreResizeObserver: () => void;
   let removeRun: () => void;
@@ -238,23 +291,7 @@ describe("GroundTrack with live data at a one-way delay of 2.4 s", () => {
   afterAll(() => removeRun());
 
   it("keeps the modelled position on every frame, never dropping back to a lone marker between samples", () => {
-    const authority = new DelayAuthority();
-    authority.observe({
-      oneWaySeconds: value("s", LINK_DELAY),
-      source: CommsDelaySource.SignalDelay,
-      meta: { source: VESSEL },
-    });
-    const replay = startRigReplay(
-      { frames: frames() },
-      { delayAuthority: authority },
-    );
-    const { container } = render(
-      <replay.Provider>
-        <DashboardItemContext.Provider value={{ instanceId: "delayed-live" }}>
-          <GroundTrackComponent id="delayed-live" w={12} h={8} />
-        </DashboardItemContext.Provider>
-      </replay.Provider>,
-    );
+    const { replay, container } = mountDelayed();
     const canvas = () =>
       container.querySelector("[data-testid=ground-track-data-canvas]");
 
@@ -271,5 +308,49 @@ describe("GroundTrack with live data at a one-way delay of 2.4 s", () => {
 
     expect(modelled.length).toBeGreaterThan(500);
     expect(modelled.filter((m) => !m)).toHaveLength(0);
+  });
+
+  it("draws no layer again on the frames the map stands still, though the craft moves on every one", () => {
+    const map = mountDelayed();
+    act(() => map.replay.advanceTo(10));
+
+    expect(layerDraws(map, 10.05, 60)).toEqual({
+      MapPoiLayer: 0,
+      TrackAnnotations: 0,
+      OrbitalEventChips: 0,
+    });
+  });
+
+  it("draws the placed layers again when the map is moved, once per move", () => {
+    const map = mountDelayed();
+    act(() => map.replay.advanceTo(10));
+    const poi = () => drawnProps(map.container, MapPoiLayer)[0];
+    const annotations = () => drawnProps(map.container, TrackAnnotations)[0];
+    const before = { poi: poi(), annotations: annotations() };
+
+    fireEvent.keyDown(screen.getByRole("group", { name: "Map" }), {
+      key: "ArrowRight",
+    });
+
+    expect(poi()).not.toBe(before.poi);
+    expect(annotations()).not.toBe(before.annotations);
+    expect(layerDraws(map, 10.05, 20)).toEqual({
+      MapPoiLayer: 0,
+      TrackAnnotations: 0,
+      OrbitalEventChips: 0,
+    });
+  });
+
+  it("keeps the placed layers with the craft while the map follows it", () => {
+    const map = mountDelayed();
+    act(() => map.replay.advanceTo(10));
+    fireEvent.click(screen.getByLabelText("Follow"));
+
+    // Two positions a second arrive, and the followed one is the observed position.
+    const draws = layerDraws(map, 10.05, 60);
+
+    expect(draws.MapPoiLayer).toBeGreaterThanOrEqual(5);
+    expect(draws.TrackAnnotations).toBe(draws.MapPoiLayer);
+    expect(draws.OrbitalEventChips).toBe(0);
   });
 });

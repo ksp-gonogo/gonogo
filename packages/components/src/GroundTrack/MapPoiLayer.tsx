@@ -27,6 +27,7 @@ import type {
 } from "react";
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -103,7 +104,7 @@ function getProvidersSnapshot(): MapPoiProviderDefinition[] {
   return cachedProviders;
 }
 
-export function MapPoiLayer({
+export const MapPoiLayer = memo(function MapPoiLayer({
   bodyId,
   project,
   repeats,
@@ -202,7 +203,7 @@ export function MapPoiLayer({
       )}
     </PoiLayerRoot>
   );
-}
+});
 
 /** Applies a gated provider's Domain presence gate; an ungated provider mounts its markers directly and reads no availability topic. */
 function PoiProviderGate({

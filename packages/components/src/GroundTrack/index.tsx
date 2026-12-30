@@ -323,6 +323,29 @@ function GroundTrackComponent({
     [displayName],
   );
 
+  const mapW = containerSize?.w;
+  const mapH = containerSize?.h;
+  /* The same function until the camera, the map's size or the body's offsets move, so the layers placed by it draw again only then. */
+  const project = useCallback(
+    (projLat: number, projLon: number) => {
+      const { x: wx, y: wy } = adjustedMap(WORLD_W, WORLD_H, projLat, projLon);
+      // The map repeats east and west, and a point is placed in the repeat nearest the centre of the view.
+      return worldToScreen(
+        nearestRepeatX(wx, camera.panX),
+        wy,
+        camera,
+        mapW ?? 0,
+        mapH ?? 0,
+      );
+    },
+    [adjustedMap, camera, mapW, mapH],
+  );
+  const period = WORLD_W * camera.zoom;
+  const repeats = useMemo(
+    () => (mapW === undefined ? undefined : { width: mapW, period }),
+    [mapW, period],
+  );
+
   if (!showMap) {
     return (
       <WidgetScopeProvider widget="ground-track" scope={scope}>
@@ -368,22 +391,7 @@ function GroundTrackComponent({
         vesselLat: vesselOnThisBody ? latNumber : undefined,
         vesselLon: vesselOnThisBody ? lonNumber : undefined,
         held: vesselOnThisBody ? telemetry.latitudeReading : undefined,
-        project: (projLat, projLon) => {
-          const { x: wx, y: wy } = adjustedMap(
-            WORLD_W,
-            WORLD_H,
-            projLat,
-            projLon,
-          );
-          // The map repeats east and west, and a point is placed in the repeat nearest the centre of the view.
-          return worldToScreen(
-            nearestRepeatX(wx, camera.panX),
-            wy,
-            camera,
-            containerSize.w,
-            containerSize.h,
-          );
-        },
+        project,
       }
     : null;
 
@@ -440,11 +448,8 @@ function GroundTrackComponent({
                     {overlayContext && showPois && (
                       <MapPoiLayer
                         bodyId={targetBodyId}
-                        project={overlayContext.project}
-                        repeats={{
-                          width: overlayContext.width,
-                          period: WORLD_W * camera.zoom,
-                        }}
+                        project={project}
+                        repeats={repeats}
                       />
                     )}
                     {overlayContext &&
@@ -459,8 +464,8 @@ function GroundTrackComponent({
                       )}
                     {overlayContext && (
                       <TrackAnnotations
-                        project={overlayContext.project}
-                        period={WORLD_W * camera.zoom}
+                        project={project}
+                        period={period}
                         onKeys={setTrackKeys}
                       />
                     )}

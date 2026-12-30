@@ -11,7 +11,7 @@ import {
   LockMark,
   Tooltip,
 } from "@ksp-gonogo/ui-kit";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { apsidesHavePlaces } from "./apsidesHavePlaces";
 import { countdownOf } from "./countdownOf";
 import { encounterKindOf } from "./encounterKind";
@@ -26,7 +26,7 @@ import { useTrajectoryKind } from "./useTrajectoryKind";
  * encounter chip can stand alone. A periapsis below the surface is never
  * offered as the next apsis.
  */
-export function OrbitalEventChips() {
+export const OrbitalEventChips = memo(function OrbitalEventChips() {
   // Every chip is a claim about what happens next, so all withhold unless the orbit is current.
   const reading = useTelemetry("vessel.orbit");
   const orbit = reading.state === "observed" ? reading.value : undefined;
@@ -129,7 +129,7 @@ export function OrbitalEventChips() {
       )}
     </Cluster>
   );
-}
+});
 
 type ChipVariant = "go" | "warn" | "neutral";
 
