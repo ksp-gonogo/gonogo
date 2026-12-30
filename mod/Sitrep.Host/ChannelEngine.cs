@@ -2081,6 +2081,7 @@ namespace Sitrep.Host
             // A craft's crew have no delay to it. Not the active-craft node, whose craft changes and whose seat has a row of its own.
             stubNetwork.SetAboard(node => string.Equals(node, NodeId, StringComparison.Ordinal) ? null : CraftIdFor(node));
             _courier = new Courier(_clock, _network) { NewestWins = topic => IsFreezeExempt(topic) || SaysWhatTheGameFlies(topic), CrossesBlackout = CrossesBlackout, KeepFrom = KeptForFarthestCentreFrom, IsEvent = topic => DeclarationOf(topic)?.Kind == SampleKind.Event };
+            RegisterSaveSection(NewsSection, NewsInFlightNow, RestoreNewsInFlight);
             _courier.ReissueSkipped = skips => LogHost("reset: nothing re-sent for " + skips.Describe());
             // A break in a craft's route catches the light the craft sent. A
             // TrueNow channel is the ground's own state, and a freeze-exempt
@@ -10602,6 +10603,7 @@ namespace Sitrep.Host
                     : new DelayStamp(0.0);
             }
             NoteFirstReading(topic, value, ut, sentUnder);
+            KeepNewsInFlight(topic, value, ut, sentUnder);
             _courier.Record(NodeFor(topic), topic, value, ut, DeliveryFor(topic), IsKeyframeFor(topic, value), gap, sentUnder);
         }
 

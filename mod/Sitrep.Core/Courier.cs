@@ -852,6 +852,10 @@ namespace Sitrep.Core
             }
         }
 
+        /// <summary>Whether the archive of <paramref name="node"/> still holds what <paramref name="topic"/> said of <paramref name="validAtUt"/>.</summary>
+        public bool Holds(string node, string topic, double validAtUt) =>
+            ArchiveFor(node).Samples(topic).Any(sample => sample.ValidAt == validAtUt);
+
         /// <summary>Whether <paramref name="vantage"/> has been handed the held sample <paramref name="sampleId"/> (see <see cref="Archive.HasReached"/>).</summary>
         public bool HasReached(string node, string topic, long sampleId, double validAtUt, string vantage) =>
             _archives.TryGetValue(node, out var archive) && archive.HasReached(topic, sampleId, validAtUt, vantage);
