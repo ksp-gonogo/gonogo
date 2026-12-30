@@ -1,7 +1,9 @@
 import { defineUplinkClient } from "@ksp-gonogo/core";
-import { Situation } from "@ksp-gonogo/sitrep-sdk";
-import { act, render } from "@ksp-gonogo/test-utils";
+import { Situation, value } from "@ksp-gonogo/sitrep-sdk";
+import { act, cleanup, render } from "@ksp-gonogo/test-utils";
+import { ModalProvider } from "@ksp-gonogo/ui-kit";
 import { beforeEach, describe, expect, it } from "vitest";
+import { drawnProps } from "../test/drawnProps";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import type { FlightPlan } from "./plan";
 import {
@@ -26,11 +28,13 @@ const keptDone = () =>
     "Apollo/v1/p"
   ]?.doneAt;
 
-function fly() {
-  savePlan(plan);
-  applyHere("v1", plan.id);
+function fly(applied: FlightPlan | null = plan) {
+  if (applied) {
+    savePlan(applied);
+    applyHere("v1", applied.id);
+  }
   const fixture = setupStreamFixture({ pinnedUt: 112, suspendFrames: true });
-  render(
+  const { container } = render(
     <fixture.Provider>
       <FlightPlanUpkeep />
     </fixture.Provider>,
@@ -48,6 +52,7 @@ function fly() {
       launchUt: 0,
     });
   });
+  return { fixture, container };
 }
 
 describe("the plan of a craft launched from the editor", () => {
@@ -108,6 +113,24 @@ describe("the plan's latch on the screen that holds the plans", () => {
     await act(async () => {});
   });
 
+  it("records a step on the frame its condition is met", async () => {
+    const { fixture } = fly({
+      ...plan,
+      steps: [
+        { id: "up", kind: "launch", inputs: {} },
+        { id: "wait", kind: "wait", inputs: { duration: value("s", 5) } },
+      ],
+    });
+    const waited = () => keptDone()?.wait;
+    let last = 112;
+    while (waited() === undefined && last < 130) {
+      last += 1 / 16;
+      act(() => fixture.scrubTo(last));
+    }
+    expect(waited()).toBe(117);
+    await act(async () => {});
+  });
+
   it("judges the plan with the steps pinned to its head, as the Flight Plan shows it", async () => {
     defineUplinkClient({
       id: "pin-latch",
@@ -129,6 +152,17 @@ describe("the plan's latch on the screen that holds the plans", () => {
     fly();
     /* The pinned manual step is not marked done, so the launch after it is not reached yet. */
     expect(keptDone() ?? {}).toEqual({});
+    await act(async () => {});
+  });
+
+  it("is not drawn again on the frames only the time moves, with or without a plan", async () => {
+    for (const applied of [null, plan]) {
+      const { fixture, container } = fly(applied);
+      const before = drawnProps(container, ModalProvider)[0];
+      for (let i = 1; i <= 20; i++) act(() => fixture.scrubTo(112 + i / 16));
+      expect(drawnProps(container, ModalProvider)[0]).toBe(before);
+      cleanup();
+    }
     await act(async () => {});
   });
 });

@@ -9,7 +9,7 @@ import {
   UNAGED_DELTA_V_BUDGET,
   useProcessor,
   useStream,
-  useViewUt,
+  useViewClockOptional,
 } from "@ksp-gonogo/sitrep-client";
 import {
   ManeuverFrame,
@@ -30,7 +30,14 @@ import {
   WidgetMetaContext,
   type WidgetMetaContextValue,
 } from "@ksp-gonogo/ui-kit";
-import { createContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useNewManeuver } from "../ManeuverPlanner/NewManeuver";
 import { NodeEditor } from "../ManeuverPlanner/NodeEditor";
 import type { NodeDraft } from "../ManeuverPlanner/NodeFields";
@@ -432,7 +439,7 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
   const listing = useStream<VesselManeuver>("vessel.maneuver");
   const listed = listing.state === "observed";
   const launchUt = useLaunchUt();
-  const viewUt = useViewUt();
+  const ahead = useBurnsAhead(plan, launchUt);
   const budget = useProcessor(UNAGED_DELTA_V_BUDGET);
   const held =
     budget?.state === "observed" || budget?.state === "held"
@@ -483,10 +490,7 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
           const dvFlown = speed(step, "dvFlown").plus(spent);
           return [{ ...step, inputs: { ...inputs, dvFlown } }];
         }
-        const ahead =
-          viewUt !== undefined &&
-          value("ut", launchUt).plus(draftOf(step).time).greaterThan(viewUt);
-        if (!ahead) return [];
+        if (!ahead.includes(JSON.stringify(step.id))) return [];
         const { node: _, ...inputs } = step.inputs;
         return [{ ...step, inputs }];
       }
@@ -525,5 +529,34 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
       const { plannedTransfer: _, ...rest } = p;
       return { ...rest, steps };
     });
-  }, [plan, nodes, listed, launchUt, viewUt, inHand]);
+  }, [plan, nodes, listed, launchUt, ahead, inHand]);
+}
+
+/** The ids of the plan's steps with a node whose burn is still ahead of the view time, as a JSON list: it changes only as one is passed. */
+function useBurnsAhead(
+  plan: FlightPlan | undefined,
+  launchUt: number | undefined,
+): string {
+  const clock = useViewClockOptional();
+  const read = () => {
+    const viewUt = clock?.viewUt();
+    if (!plan || launchUt === undefined) return "[]";
+    if (viewUt === undefined || !Number.isFinite(viewUt)) return "[]";
+    return JSON.stringify(
+      plan.steps
+        .filter(
+          (step) =>
+            nodeOf(step) !== undefined &&
+            value("ut", launchUt)
+              .plus(draftOf(step).time)
+              .greaterThan(value("ut", viewUt)),
+        )
+        .map((step) => step.id),
+    );
+  };
+  return useSyncExternalStore(
+    useCallback((cb) => clock?.onFrame(cb) ?? (() => {}), [clock]),
+    read,
+    read,
+  );
 }

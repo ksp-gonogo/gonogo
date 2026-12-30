@@ -517,17 +517,17 @@ export const ALLOWED_CONICS: readonly AllowedConic[] = [
   },
   {
     file: `${PREDICTION}/solveLanding.ts`,
+    inside: "descentStart",
+    helper: "one body's pull written out",
+    uses: 1,
+    why: PULL,
+  },
+  {
+    file: `${PREDICTION}/solveLanding.ts`,
     inside: "rates",
     helper: "one body's pull written out",
     uses: 1,
     why: "The solver's own step, for the burns it tries and for the fall after one runs its tanks dry, and for a fall the provider gave no path for",
-  },
-  {
-    file: `${PREDICTION}/solveLanding.ts`,
-    inside: "solveSuicideBurn",
-    helper: "one body's pull written out",
-    uses: 1,
-    why: PULL,
   },
   {
     file: `${PREDICTION}/transfer.ts`,

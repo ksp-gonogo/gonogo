@@ -135,6 +135,7 @@ export {
   simulate,
 } from "./simulate";
 export {
+  descentSpeeds,
   type GroundRotation,
   type LandingSolution,
   type LandingSolutionState,

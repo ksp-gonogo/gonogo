@@ -676,7 +676,19 @@ function speedAtGround(s: CraftState, mu: number, impact: CraftState): number {
   );
 }
 
-export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
+/** The craft's place and speeds as a landing solve starts from them, or the solution that says there is nothing to solve. */
+function descentStart(inp: SuicideBurnInputs):
+  | LandingSolution
+  | {
+      state: "started";
+      h: number;
+      vDown: number;
+      bodyRadius: number;
+      mu: number;
+      r: number;
+      g: number;
+      horizontal: number | null;
+    } {
   const h = inp.heightFromTerrain;
   const vDown =
     inp.verticalSpeed === undefined ? undefined : -inp.verticalSpeed;
@@ -706,6 +718,31 @@ export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
   const horizontal = finiteOrNull(
     Math.sqrt(Math.max(0, surf * surf - vDown * vDown)),
   );
+
+  return { state: "started", h, vDown, bodyRadius, mu, r, g, horizontal };
+}
+
+/**
+ * The craft's own speeds and pull on the way down, with no figure about
+ * reaching the ground: what `solveSuicideBurn` gives of them, without flying
+ * the fall or the burn. Its state is `not-descending`.
+ */
+export function descentSpeeds(inp: SuicideBurnInputs): LandingSolution {
+  const from = descentStart(inp);
+  if (from.state !== "started") return { ...from, state: "not-descending" };
+  return {
+    ...base("not-descending"),
+    gravity: finiteOrNull(from.g),
+    verticalSpeed: finiteOrNull(from.vDown),
+    horizontalSpeed: from.horizontal,
+    maxAccel: deriveMaxAccel(inp.availableThrust, inp.totalMass),
+  };
+}
+
+export function solveSuicideBurn(inp: SuicideBurnInputs): LandingSolution {
+  const from = descentStart(inp);
+  if (from.state !== "started") return from;
+  const { h, vDown, bodyRadius, mu, r, g, horizontal } = from;
 
   const start: CraftState = {
     r,

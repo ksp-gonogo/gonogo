@@ -1,6 +1,6 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
 import { useTelemetry } from "@ksp-gonogo/core";
-import { useCommand, useViewUt } from "@ksp-gonogo/sitrep-client";
+import { useCommand } from "@ksp-gonogo/sitrep-client";
 import { stillTrue } from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
@@ -67,7 +67,6 @@ export function ContractManagerComponent({
   const offeredRaw = contracts?.offered;
   const recentRaw = contracts?.completedRecent;
   const failedRaw = contracts?.failedRecent;
-  const universalTime = useViewUt()?.magnitude;
   const acceptCmd = useCommand("career.contract.accept");
   const declineCmd = useCommand("career.contract.decline");
   const cancelCmd = useCommand("career.contract.cancel");
@@ -135,12 +134,7 @@ export function ContractManagerComponent({
       key={c.id}
       title={c.title}
       titleRight={
-        <ContractDeadline
-          contract={c}
-          offered={false}
-          universalTime={universalTime}
-          boardHeld={boardHeld}
-        />
+        <ContractDeadline contract={c} offered={false} boardHeld={boardHeld} />
       }
     >
       <div style={AGENCY_ROW_STYLE}>
@@ -173,12 +167,7 @@ export function ContractManagerComponent({
       key={c.id}
       title={c.title}
       titleRight={
-        <ContractDeadline
-          contract={c}
-          offered
-          universalTime={universalTime}
-          boardHeld={boardHeld}
-        />
+        <ContractDeadline contract={c} offered boardHeld={boardHeld} />
       }
     >
       <div style={AGENCY_ROW_STYLE}>

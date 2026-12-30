@@ -6,7 +6,7 @@ import {
 import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
 import { act, render, waitFor } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupStreamFixture } from "../test/setupStreamFixture";
 import {
   flushResizeObservers,
@@ -125,6 +125,27 @@ describe("LandingStatus in a stable orbit", () => {
     );
     expect(visibleText()).not.toContain("BEST-BURN IMPACT");
     expect(visibleText()).not.toContain("NO LANDING VECTOR");
+  });
+
+  it("flies no fall and no burn for a craft in orbit, which would be thousands of steps a frame", async () => {
+    renderWidget();
+    await flushResizeObservers();
+    act(() => {
+      emitOrbit(700_000, 0, -0.03);
+      stream.emit("vessel.propulsion", {
+        availableThrust: 60,
+        totalMass: 4,
+        dryMass: 2,
+      });
+    });
+    await flushResizeObservers();
+
+    // Each step of a fall takes the craft's speed and distance, one length each.
+    const lengths = vi.spyOn(Math, "hypot");
+    act(() => emitOrbit(700_000, 0, -0.04));
+    const taken = lengths.mock.calls.length;
+    lengths.mockRestore();
+    expect(taken).toBeLessThan(500);
   });
 
   it("still estimates the descent once the orbit dips into the atmosphere", async () => {

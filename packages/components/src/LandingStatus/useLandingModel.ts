@@ -1,4 +1,5 @@
 import {
+  descentSpeeds,
   type LandingSolution,
   parachuteStates,
   type SuicideBurnInputs,
@@ -349,7 +350,10 @@ export function useLandingModel(): LandingModel {
           : undefined,
     }),
   };
-  const alone = solveSuicideBurn(burnSolve);
+  // In orbit nothing about reaching the ground is stated, so neither the fall nor the burn is flown.
+  const alone = inOrbit
+    ? descentSpeeds(burnSolve)
+    : solveSuicideBurn(burnSolve);
 
   // Gated on the situation, not the impact figure, since a grounded vessel can report a residual altitude; `landedAt` is the direct signal.
   const landed =
@@ -393,13 +397,8 @@ export function useLandingModel(): LandingModel {
     ? solveSuicideBurn({ ...burnSolve, fall })
     : { ...alone, ...NOTHING_ABOUT_THE_GROUND };
   const solved = fallIsProviders ? onProvidersFall : alone;
-  // The craft's speeds still stand in orbit; every figure about reaching the surface does not.
   const solution: LandingSolution = inOrbit
-    ? {
-        ...solved,
-        ...NOTHING_ABOUT_THE_GROUND,
-        state: "not-descending",
-      }
+    ? alone
     : atmospheric
       ? {
           // The burn model has no drag, so above or inside an atmosphere it names no burn.

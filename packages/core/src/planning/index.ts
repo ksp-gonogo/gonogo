@@ -17,6 +17,7 @@ export {
   CORE_STEPS,
   closestApproach,
   defaultQuantity,
+  descentSpeeds,
   evaluateCondition,
   FIXED_DV_BURN,
   type LandingSolution,

@@ -2,6 +2,7 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import { HeldFigure, heldWord, NULL_DISPLAY, Unit } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import type { heldGrade } from "../shared/heldGrade";
+import { useViewUtToward } from "../shared/useViewUtToward";
 import { type ContractEntry, formatDeadline } from "./contracts";
 import {
   CANCEL_COST_STYLE,
@@ -34,15 +35,16 @@ function OfferExpiry({
 export function ContractDeadline({
   contract,
   offered,
-  universalTime,
   boardHeld,
 }: Readonly<{
   contract: ContractEntry;
   /** The contract is an offer: its trailer is the time left to accept it. */
   offered: boolean;
-  universalTime: number | undefined;
   boardHeld: ReturnType<typeof heldGrade>;
 }>) {
+  const universalTime = useViewUtToward(
+    offered ? contract.expireUt : contract.deadlineUt,
+  );
   const deadline = offered ? (
     <OfferExpiry expireUt={contract.expireUt} universalTime={universalTime} />
   ) : (
