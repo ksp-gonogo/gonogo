@@ -5,6 +5,7 @@ export default {
     "dv.currentStageResourceMax",
     "dv.stages",
     "dv.summary",
+    "vessel.flightModel",
     "vessel.parts",
     "vessel.propulsion",
     "vessel.resourceTransfers",

@@ -1,4 +1,4 @@
-import { useTelemetry } from "@ksp-gonogo/core";
+import { useTelemetry, WORKED_DV } from "@ksp-gonogo/core";
 import { useViewUt } from "@ksp-gonogo/sitrep-client";
 import {
   deriveReading,
@@ -9,7 +9,7 @@ import {
   unlessLocked,
   type Value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { useAvailableDv, WORKED_DV } from "./useAvailableDv";
+import { useAvailableDv } from "./useAvailableDv";
 import { useEngineLitFor } from "./useEngineLitFor";
 
 /** The next burn against what the craft can give it. */

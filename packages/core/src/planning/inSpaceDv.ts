@@ -1,4 +1,8 @@
-import { inSpaceDv as countInSpace } from "@ksp-gonogo/prediction";
+import {
+  inSpaceDv as countInSpace,
+  inSpaceStageDv as countStagesInSpace,
+  type PredictionCraft,
+} from "@ksp-gonogo/prediction";
 import {
   stillTrue,
   type Value,
@@ -9,6 +13,23 @@ import {
 import { useMemo } from "react";
 import { useTelemetry } from "../hooks/useTelemetry";
 import { craftParts } from "./editorAdapter";
+
+/** The mark on a figure drawn from {@link useInSpaceDv} or {@link useInSpaceStageDv}. */
+export const WORKED_DV = { kind: "modelled", caption: "predicted" } as const;
+
+function predictionCraft(
+  parts: VesselParts,
+  model: VesselFlightModel,
+): PredictionCraft | undefined {
+  const craft = craftParts(parts.parts, model.parts);
+  if (typeof craft === "string") return undefined;
+  return {
+    name: "",
+    rootPartId: model.rootPartId,
+    parts: craft,
+    aerodynamics: model.aerodynamics,
+  };
+}
 
 /**
  * A flying craft's vacuum Δv with each engine that changes mode by itself
@@ -21,25 +42,29 @@ export function inSpaceDv(
   model: VesselFlightModel,
   stage: number,
 ): Value<"m/s"> | undefined {
-  const craft = craftParts(parts.parts, model.parts);
-  if (typeof craft === "string") return undefined;
-  const dv = countInSpace(
-    {
-      name: "",
-      rootPartId: model.rootPartId,
-      parts: craft,
-      aerodynamics: model.aerodynamics,
-    },
-    stage,
-  );
+  const craft = predictionCraft(parts, model);
+  const dv = craft && countInSpace(craft, stage);
   return dv === undefined ? undefined : value("m/s", dv);
 }
 
-/**
- * {@link inSpaceDv} for the active craft. It is worked out here and not read
- * from the game, so whatever draws it marks it modelled.
- */
-export function useInSpaceDv(): Value<"m/s"> | undefined {
+/** {@link inSpaceDv} stage by stage, in m/s, under the craft's own stage numbers. */
+export function inSpaceStageDv(
+  parts: VesselParts,
+  model: VesselFlightModel,
+  stage: number,
+): ReadonlyMap<number, number> | undefined {
+  const craft = predictionCraft(parts, model);
+  return craft && countStagesInSpace(craft, stage);
+}
+
+/** What `count` makes of the active craft, `undefined` until its readings are in. */
+function useActiveCraft<T>(
+  count: (
+    parts: VesselParts,
+    model: VesselFlightModel,
+    stage: number,
+  ) => T | undefined,
+): T | undefined {
   const parts = stillTrue(useTelemetry("vessel.parts"), undefined);
   const model = stillTrue(useTelemetry("vessel.flightModel"), undefined);
   const stage = stillTrue(
@@ -49,8 +74,21 @@ export function useInSpaceDv(): Value<"m/s"> | undefined {
   return useMemo(
     () =>
       parts && model && stage !== undefined && stage !== null
-        ? inSpaceDv(parts, model, Number(stage))
+        ? count(parts, model, Number(stage))
         : undefined,
-    [parts, model, stage],
+    [count, parts, model, stage],
   );
+}
+
+/**
+ * {@link inSpaceDv} for the active craft. It is worked out here and not read
+ * from the game, so whatever draws it marks it with {@link WORKED_DV}.
+ */
+export function useInSpaceDv(): Value<"m/s"> | undefined {
+  return useActiveCraft(inSpaceDv);
+}
+
+/** {@link inSpaceStageDv} for the active craft, marked as {@link useInSpaceDv} is. */
+export function useInSpaceStageDv(): ReadonlyMap<number, number> | undefined {
+  return useActiveCraft(inSpaceStageDv);
 }

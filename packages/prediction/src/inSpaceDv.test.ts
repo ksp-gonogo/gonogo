@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inSpaceDv } from "./inSpaceDv";
+import { inSpaceDv, inSpaceStageDv } from "./inSpaceDv";
 import { LiveCraft } from "./liveCraft";
 import { recordedCraft } from "./test/fixtures";
 import { RAPIER_JET, RAPIER_ROCKET, withRapier } from "./test/rapier";
@@ -31,6 +31,16 @@ describe("the Δv in space of a craft whose engines change mode by themselves", 
     const onRockets = vacuum(refit(base(), RAPIER_ROCKET));
     expect(onRockets).toBeGreaterThan(0);
     expect(inSpaceDv(craft, unfired(craft))).toBeCloseTo(onRockets, 6);
+  });
+
+  it("counts it stage by stage, under the craft's own stage numbers", () => {
+    const craft = withRapier(base());
+    const rows = new LiveCraft(refit(base(), RAPIER_ROCKET)).remainingDv(0);
+    const stages = inSpaceStageDv(craft, unfired(craft));
+    expect([...(stages?.keys() ?? [])]).toEqual(rows.map((r) => r.stage));
+    for (const row of rows)
+      expect(stages?.get(row.stage)).toBeCloseTo(row.dvVac, 6);
+    expect(inSpaceStageDv(base(), unfired(base()))).toBeUndefined();
   });
 
   it("is silent on a craft with no engine that would change", () => {

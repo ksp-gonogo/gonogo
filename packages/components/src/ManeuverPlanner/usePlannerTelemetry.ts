@@ -1,5 +1,5 @@
 import type { CurrentOrbit } from "@ksp-gonogo/core";
-import { useOrbitSolve, useTelemetry } from "@ksp-gonogo/core";
+import { useOrbitSolve, useTelemetry, WORKED_DV } from "@ksp-gonogo/core";
 import {
   type BodyRadiusTable,
   bodyRadiusOf,
@@ -24,7 +24,7 @@ import { useCelestialBodies } from "../TrackingStation/useCelestialBodies";
 import { apsisIsDefined, recordApsisInstant } from "./apsisSpread";
 import { type BurnContext, orbitShape } from "./burnFlown";
 import { buildCurrentOrbit, buildOpenOrbit, computeMu } from "./planning";
-import { useAvailableDv, WORKED_DV } from "./useAvailableDv";
+import { useAvailableDv } from "./useAvailableDv";
 
 /**
  * A reckonable reading's value, and whether it needs an age label. The model

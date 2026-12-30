@@ -72,13 +72,23 @@ export function pickBurnTime(
     : budget.totalBurnTime;
 }
 
+/** A stage's ΔV as drawn: the worked-out figure where there is one for the craft, else the game's. */
+export function shownDeltaV(
+  s: DeltaVStage,
+  mode: DeltaVMode,
+  worked: ReadonlyMap<number, number> | undefined,
+): number {
+  return worked ? (worked.get(s.stage) ?? 0) : pickDeltaV(s, mode);
+}
+
 /** The largest finite stage ΔV, floored above zero so a stack of spent stages still has an axis. */
 export function maxStageDeltaV(
   stages: readonly DeltaVStage[],
   mode: DeltaVMode,
+  worked?: ReadonlyMap<number, number>,
 ): Value<"m/s"> {
   const finiteDvs = stages
-    .map((s) => pickDeltaV(s, mode))
+    .map((s) => shownDeltaV(s, mode, worked))
     .filter((v): v is number => Number.isFinite(v));
   return value("m/s", Math.max(...finiteDvs, 0.001));
 }

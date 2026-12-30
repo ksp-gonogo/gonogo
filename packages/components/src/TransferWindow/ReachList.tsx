@@ -1,3 +1,4 @@
+import { WORKED_DV } from "@ksp-gonogo/core";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
@@ -105,9 +106,7 @@ export function ReachList({
             <Unit
               value={heldFigure(value("m/s", budgetDeltaV), budgetHeldSince)}
               decimals={0}
-              marked={
-                budgetWorked ? { kind: "modelled", caption: "predicted" } : null
-              }
+              marked={budgetWorked ? WORKED_DV : null}
             />{" "}
             vac
             {reserveDeltaV > 0 && (

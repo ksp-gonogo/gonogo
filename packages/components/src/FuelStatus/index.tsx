@@ -1,5 +1,11 @@
 import type { ComponentProps } from "@ksp-gonogo/core";
-import { registerComponent, useTelemetry } from "@ksp-gonogo/core";
+import {
+  registerComponent,
+  useInSpaceDv,
+  useInSpaceStageDv,
+  useTelemetry,
+  WORKED_DV,
+} from "@ksp-gonogo/core";
 import { UNAGED_DELTA_V_BUDGET, useProcessor } from "@ksp-gonogo/sitrep-client";
 import {
   readingOf,
@@ -53,10 +59,13 @@ function useFuelEssentials({
     figure == null || budgetReading === undefined
       ? figure
       : budgetFigure(budgetReading, figure);
+  const inSpace = useInSpaceDv();
+  const worked = mode === "vac" && budget !== undefined ? inSpace : undefined;
   return [
     {
       label: `ΔV ${DELTA_V_MODE_SHORT[mode]}`,
-      value: dated(pickTotal(budget, mode)),
+      value: dated(worked ?? pickTotal(budget, mode)),
+      mark: worked ? WORKED_DV : undefined,
       decimals: 0,
     },
     { label: "Burn", value: dated(pickBurnTime(budget, mode)) },
@@ -110,7 +119,14 @@ function FuelStatusComponent({
     budget.budget.state !== "unowned";
   const dated = <UnitSymbol extends string>(figure: Value<UnitSymbol>) =>
     budgetReading === undefined ? figure : budgetFigure(budgetReading, figure);
-  const totalDv = magnitudeOf(pickTotal(budget, mode)) ?? undefined;
+  // A vacuum figure is what the craft can do in space, which the game does not state for an engine that will change mode on the way there.
+  const inSpace = useInSpaceDv();
+  const inSpaceStages = useInSpaceStageDv();
+  const inVacuum = mode === "vac" && budget !== undefined;
+  const workedTotal = inVacuum ? inSpace : undefined;
+  const workedStages = inVacuum ? inSpaceStages : undefined;
+  const totalDv =
+    magnitudeOf(workedTotal ?? pickTotal(budget, mode)) ?? undefined;
   // `null` when the sim reported no figure, so it still goes through `Unit` rather than the bare-string branch.
   const totalBurnTime = pickBurnTime(budget, mode);
 
@@ -147,7 +163,8 @@ function FuelStatusComponent({
           stages={stages}
           mode={mode}
           currentStage={currentStage}
-          maxStageDv={maxStageDeltaV(stages, mode)}
+          maxStageDv={maxStageDeltaV(stages, mode, workedStages)}
+          workedDv={workedStages}
         />
       ),
     });
@@ -192,6 +209,7 @@ function FuelStatusComponent({
               dryMass={dryMass}
               partCount={partCount}
               mode={mode}
+              totalDvMarking={workedTotal ? WORKED_DV : null}
               compact={rows < 5}
             />
           </Section>
@@ -221,6 +239,8 @@ registerComponent<FuelStatusConfig>({
   fields: [
     "vessel.structure.currentStage",
     "vessel.structure.partCount",
+    "vessel.parts",
+    "vessel.flightModel",
     "vessel.propulsion.dryMass",
     "dv.summary.stageCount",
     "dv.summary.totalDvVac",

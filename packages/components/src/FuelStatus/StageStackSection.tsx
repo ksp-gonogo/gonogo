@@ -1,3 +1,4 @@
+import { WORKED_DV } from "@ksp-gonogo/core";
 import type {
   DeltaVStage,
   UnagedDeltaVBudget,
@@ -16,7 +17,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { DELTA_V_MODE_SHORT, type DeltaVMode } from "./config";
-import { budgetFigure, pickDeltaV, pickTWR } from "./deltaV";
+import { budgetFigure, pickDeltaV, pickTWR, shownDeltaV } from "./deltaV";
 import { useFittedRows } from "./useFittedRows";
 
 function burnLabel(
@@ -53,12 +54,15 @@ export function StageStackSection({
   mode,
   currentStage,
   maxStageDv,
+  workedDv,
 }: {
   budgetReading: Reading<UnagedDeltaVBudget>;
   stages: DeltaVStage[];
   mode: DeltaVMode;
   currentStage: number | undefined;
   maxStageDv: Value<"m/s">;
+  /** Each stage's ΔV where it was worked out and not read from the game. */
+  workedDv?: ReadonlyMap<number, number>;
 }) {
   /*
    * A tile with room for fewer rows than there are stages draws from the
@@ -91,7 +95,7 @@ export function StageStackSection({
           <div ref={listRef}>
             <MeterStack>
               {shown.map((s) => {
-                const figure = pickDeltaV(s, mode);
+                const figure = shownDeltaV(s, mode, workedDv);
                 // NaN is a stage the wire carried no ΔV for, which the meter draws as absent rather than empty.
                 const dv = Number.isFinite(figure)
                   ? budgetFigure(budgetReading, value("m/s", figure))
@@ -117,7 +121,11 @@ export function StageStackSection({
                       }
                       valueLabelNode={
                         dv === null ? undefined : (
-                          <Unit value={dv} decimals={0} />
+                          <Unit
+                            value={dv}
+                            decimals={0}
+                            marked={workedDv ? WORKED_DV : null}
+                          />
                         )
                       }
                     />
@@ -131,8 +139,12 @@ export function StageStackSection({
                           : "var(--color-text-faint)",
                       }}
                     >
-                      {burnLabel(budgetReading, s.burnTime, figure)} · TWR{" "}
-                      {twrLabel(budgetReading, pickTWR(s, mode))}
+                      {burnLabel(
+                        budgetReading,
+                        s.burnTime,
+                        pickDeltaV(s, mode),
+                      )}{" "}
+                      · TWR {twrLabel(budgetReading, pickTWR(s, mode))}
                     </Text>
                   </MeterRowGroup>
                 );

@@ -4,6 +4,7 @@ import {
   Grid,
   NULL_DISPLAY,
   ReadoutCaption,
+  type ReckoningMarking,
   Stack,
   Text,
   Unit,
@@ -59,6 +60,7 @@ export function TotalsSection({
   dryMass,
   partCount,
   mode,
+  totalDvMarking,
   compact = false,
 }: {
   totalDv: UnitValue<"m/s"> | undefined;
@@ -67,6 +69,8 @@ export function TotalsSection({
   /** Parts on the craft, held ones marked; absent when the vessel's part list could not be read. */
   partCount: UnitValue<"count">;
   mode: DeltaVMode;
+  /** The mark on the ΔV where it was worked out and not read from the game. */
+  totalDvMarking: ReckoningMarking | null;
   /** Draws only the ΔV and the burn time, as label and value rows, for a tile too short for the boxed four. */
   compact?: boolean;
 }) {
@@ -78,7 +82,7 @@ export function TotalsSection({
         </ReadoutCaption>
         <Text size="sm" style={COMPACT_VALUE}>
           {totalDv !== undefined ? (
-            <Unit value={totalDv} decimals={0} />
+            <Unit value={totalDv} decimals={0} marked={totalDvMarking} />
           ) : (
             NULL_DISPLAY
           )}
@@ -109,7 +113,7 @@ export function TotalsSection({
       <TotalFigure label="Total ΔV">
         <span style={{ whiteSpace: "nowrap" }}>
           {totalDv !== undefined ? (
-            <Unit value={totalDv} decimals={0} />
+            <Unit value={totalDv} decimals={0} marked={totalDvMarking} />
           ) : (
             NULL_DISPLAY
           )}

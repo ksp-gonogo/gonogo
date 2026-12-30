@@ -71,7 +71,13 @@ export {
   type TransferNode,
   transferNodeFor,
 } from "./flightFixture";
-export { inSpaceDv, useInSpaceDv } from "./inSpaceDv";
+export {
+  inSpaceDv,
+  inSpaceStageDv,
+  useInSpaceDv,
+  useInSpaceStageDv,
+  WORKED_DV,
+} from "./inSpaceDv";
 export {
   type AnsweredStretches,
   answeredStretch,

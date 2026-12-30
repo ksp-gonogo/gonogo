@@ -67,7 +67,7 @@ export {
   rollGeometry,
   standingOnWheels,
 } from "./ground";
-export { inSpaceDv } from "./inSpaceDv";
+export { inSpaceDv, inSpaceStageDv } from "./inSpaceDv";
 export * from "./lambert";
 export { type Quat, quatFromAxes, rotate, type Vec3 } from "./math";
 export { levelStoreOf, settlesPropellant } from "./models";
