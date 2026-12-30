@@ -394,6 +394,23 @@ describe("NavballComponent", () => {
       expect(delayStatus?.textContent).toBe("High signal delay");
     });
 
+    it("warns of no delay aboard the craft, where stick input takes no time", async () => {
+      const user = userEvent.setup();
+      const { fixture } = renderNavball({ controlMode: true }, CONTROL_SIZE);
+      openSections();
+      act(() => {
+        fixture.client.setVantage("vessel:abc");
+      });
+      emitReads(fixture, { comms: { controlState: 4 }, delaySeconds: 47 });
+      act(() => {
+        fixture.emit("vessel.orbit", { meta: { source: "vessel:abc" } });
+      });
+      await armFbw(user, fixture);
+
+      expect(findDelayStatus()).toBeUndefined();
+      expect(screen.queryByText(/FBW.*DELAY/)).not.toBeInTheDocument();
+    });
+
     it("hides the warning when FBW is disarmed even if delay is high", async () => {
       const { fixture } = renderNavball({ controlMode: true }, CONTROL_SIZE);
       openSections();

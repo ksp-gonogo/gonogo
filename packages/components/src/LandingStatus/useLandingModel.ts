@@ -36,6 +36,7 @@ import { knownAvailableThrust } from "../shared/knownThrust";
 import { bodyAtIndex } from "../shared/streamBody";
 import { useBodyName } from "../shared/useBodyName";
 import { type ContactLoss, useContactLoss } from "../shared/useContactLoss";
+import { useDelayFromHere } from "../shared/useDelayFromHere";
 import { useTrajectoryKind } from "../shared/useTrajectoryKind";
 import { deriveBoard, type LandingBoard } from "./board";
 import { isBurning } from "./burnEffect";
@@ -230,6 +231,7 @@ export function useLandingModel(): LandingModel {
   // gonogo:reads crash.hasRecent, crash.lastCrash, vessel.identity, vessel.flight
   const crash = useCrashEnding();
   const commsDelayReading = useTelemetry("comms.delay");
+  const delayFromHere = useDelayFromHere();
   // `oneWaySeconds` is carriable, so the model's projection is overlaid rather than taken whole.
   const commsDelay = describeReckonable(commsDelayReading);
   const linkAwaited = useAwaitingFirstSignal();
@@ -423,7 +425,7 @@ export function useLandingModel(): LandingModel {
     ? null
     : (runImpactSeconds ?? pathImpact ?? runImpact);
 
-  const oneWaySeconds = readOneWaySeconds(commsDelay);
+  const oneWaySeconds = delayFromHere ?? readOneWaySeconds(commsDelay);
   const clocks = deriveDelayClocks({
     oneWaySeconds,
     suicideBurnCountdown: solution.suicideBurnCountdown,

@@ -2,6 +2,7 @@
 export default {
   optionalChannels: [
     "career.mode",
+    "commandCentre.activeVesselDelay",
     "commandCentre.roster",
     "comms.delay",
     "comms.nextLoss",

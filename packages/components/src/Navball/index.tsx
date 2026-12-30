@@ -26,6 +26,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import { type CSSProperties, useMemo, useState } from "react";
 import { magnitudeOf } from "../shared/magnitude";
+import { figureFromHere, useDelayFromHere } from "../shared/useDelayFromHere";
 import { AppliedInput } from "./AppliedInput";
 import { AttitudeIndicator } from "./AttitudeIndicator";
 import { AttitudeReadout } from "./AttitudeReadout";
@@ -200,12 +201,18 @@ function useNavball({
    * `oneWaySeconds` is 0 with the delay feature off. Read as last-observed: a
    * craft whose delay reading went quiet has not stopped being far away.
    */
-  const oneWayDelay = useTelemetry("comms.delay").oneWaySeconds;
-  const delaySeconds = magnitudeOf(
-    oneWayDelay.state === "observed" || oneWayDelay.state === "held"
-      ? oneWayDelay.value
-      : undefined,
+  const delayFromHere = useDelayFromHere();
+  const oneWayDelay = figureFromHere(
+    useTelemetry("comms.delay").oneWaySeconds,
+    delayFromHere,
   );
+  const delaySeconds =
+    delayFromHere ??
+    magnitudeOf(
+      oneWayDelay.state === "observed" || oneWayDelay.state === "held"
+        ? oneWayDelay.value
+        : undefined,
+    );
   const delayHigh =
     delaySeconds !== null && delaySeconds > FBW_DELAY_WARN_SECONDS;
   const showFbwDelayWarning = fbwMayBeLive(fbwState) && delayHigh;

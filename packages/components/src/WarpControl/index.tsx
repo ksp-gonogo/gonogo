@@ -11,6 +11,7 @@ import {
   observedValue,
   stillTrue,
   type TinyEssential,
+  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import { NULL_DISPLAY, writeQuantity } from "@ksp-gonogo/ui-kit";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +23,7 @@ import {
 } from "../shared/AlarmsLauncher";
 import { magnitudeOf } from "../shared/magnitude";
 import { sameContent } from "../shared/sameContent";
+import { figureFromHere, useDelayFromHere } from "../shared/useDelayFromHere";
 import { useWarpIntent } from "../shared/WarpIntent";
 import type { TimeTrigger } from "../TransferWindow/config";
 import { delayRequiringAlarm } from "./alarmGate";
@@ -110,7 +112,12 @@ function useWarpControl(config: WarpControlConfig | undefined) {
   const createAlarm = useAlarmCreator<TimeTrigger>();
   const warpTo = useWarpToAlarm();
   const delayReading = topics.useTelemetry("comms.delay");
-  const blockingDelay = delayRequiringAlarm(stillTrue(delayReading, undefined));
+  const delayFromHere = useDelayFromHere();
+  const delayHere =
+    delayFromHere === undefined
+      ? stillTrue(delayReading, undefined)
+      : { oneWaySeconds: value("s", delayFromHere) };
+  const blockingDelay = delayRequiringAlarm(delayHere);
   // Only in flight, and only with an alarm pipeline that could satisfy the gate.
   const alarmRequired =
     config?.requireAlarmUnderDelay !== false &&
@@ -128,7 +135,7 @@ function useWarpControl(config: WarpControlConfig | undefined) {
     identity: stillTrue(topics.useTelemetry("vessel.identity"), undefined),
     loss: stillTrue(topics.useTelemetry("comms.nextLoss"), undefined),
     light: stillTrue(topics.useTelemetry("vessel.light"), undefined),
-    oneWaySeconds: stillTrue(delayReading, undefined)?.oneWaySeconds?.valueOf(),
+    oneWaySeconds: delayHere?.oneWaySeconds?.valueOf(),
   };
   // Judged against the clock every frame, and the same list until a target's instant or wording changes.
   const eventsRef = useRef<readonly WarpEventTarget[]>([]);
@@ -293,7 +300,7 @@ function useWarpControl(config: WarpControlConfig | undefined) {
     alarmRequired,
     blockingDelay,
     refusedPresses,
-    delayReading,
+    oneWayDelay: figureFromHere(delayReading.oneWaySeconds, delayFromHere),
     pending,
     createAlarm,
     openAlarms,
@@ -355,7 +362,7 @@ function WarpControlComponent({
     alarmRequired,
     blockingDelay,
     refusedPresses,
-    delayReading,
+    oneWayDelay,
     pending,
     createAlarm,
     openAlarms,
@@ -382,7 +389,7 @@ function WarpControlComponent({
       alarmRequired={alarmRequired}
       blockingDelay={blockingDelay}
       refusedPresses={refusedPresses}
-      oneWayDelay={delayReading.oneWaySeconds}
+      oneWayDelay={oneWayDelay}
       nextAlarm={pending?.[0] ?? null}
       createAlarm={createAlarm}
       events={events}

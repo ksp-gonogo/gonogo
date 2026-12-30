@@ -35,6 +35,8 @@ interface MountOptions {
   config?: { requireAlarmUnderDelay?: boolean };
   launcher?: AlarmsLauncher;
   warpIndex?: number;
+  /** Stand the screen aboard the craft, as a pilot's does. */
+  aboard?: boolean;
 }
 
 async function mount(opts: MountOptions) {
@@ -74,6 +76,7 @@ async function mount(opts: MountOptions) {
 
   const index = opts.warpIndex ?? 0;
   act(() => {
+    if (opts.aboard) fixture.client.setVantage("vessel:abc");
     fixture.emit("time.warp", {
       warpRate: [1, 5, 10, 50, 100][index] ?? 1,
       warpRateIndex: index,
@@ -83,6 +86,9 @@ async function mount(opts: MountOptions) {
     fixture.emit("spaceCenter.scene", { scene: opts.scene ?? "Flight" });
     if (opts.oneWaySeconds !== undefined) {
       fixture.emit("comms.delay", { oneWaySeconds: opts.oneWaySeconds });
+    }
+    if (opts.aboard) {
+      fixture.emit("vessel.orbit", { meta: { source: "vessel:abc" } });
     }
   });
   await waitFor(() =>
@@ -200,6 +206,15 @@ describe("WarpControl: an alarm is required to warp under delay", () => {
     });
 
     expect(higherRungsDisabled().every(Boolean)).toBe(true);
+  });
+
+  it("asks no alarm aboard the craft, where nothing is delayed", async () => {
+    await mount({ oneWaySeconds: 742, pending: [], aboard: true });
+
+    expect(higherRungsDisabled().some(Boolean)).toBe(false);
+    expect(
+      screen.queryByRole("button", { name: "Set alarm to warp" }),
+    ).toBeNull();
   });
 
   it("holds warp for a craft with no path home", async () => {
