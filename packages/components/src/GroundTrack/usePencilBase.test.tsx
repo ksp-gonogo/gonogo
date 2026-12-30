@@ -1,7 +1,8 @@
-import { renderHook } from "@ksp-gonogo/test-utils";
+import { act, renderHook } from "@ksp-gonogo/test-utils";
 import { describe, expect, it } from "vitest";
 import {
   baseIsSketch,
+  useActivePalette,
   useDetailPencilBase,
   usePencilBase,
 } from "./usePencilBase";
@@ -19,6 +20,40 @@ describe("usePencilBase", () => {
       usePencilBase(texture, "Duna", 0.3, 800),
     );
     expect(result.current).toBeNull();
+  });
+});
+
+describe("useActivePalette", () => {
+  it("keeps the same palette when the root style moves without changing a sketch colour", async () => {
+    const { result, unmount } = renderHook(() => useActivePalette());
+    const first = result.current;
+
+    await act(async () => {
+      document.documentElement.style.setProperty("--mode-top", "12px");
+      await Promise.resolve();
+    });
+
+    expect(result.current).toBe(first);
+    unmount();
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("hands out a new palette when a sketch colour changes", async () => {
+    const { result, unmount } = renderHook(() => useActivePalette());
+    const first = result.current;
+
+    await act(async () => {
+      document.documentElement.style.setProperty(
+        "--color-text-primary",
+        "#123456",
+      );
+      await Promise.resolve();
+    });
+
+    expect(result.current).not.toBe(first);
+    expect(result.current.coast).toBe("#123456");
+    unmount();
+    document.documentElement.removeAttribute("style");
   });
 });
 

@@ -22,10 +22,25 @@ function seedFor(key: string): number {
 }
 
 /** The sketch's colours from the active theme, read again whenever the document's root style moves, which is where the theme provider writes the theme. */
-function useActivePalette(): PencilPalette {
+export function useActivePalette(): PencilPalette {
   const [palette, setPalette] = useState(() => paletteFromTheme());
   useEffect(() => {
-    const observer = new MutationObserver(() => setPalette(paletteFromTheme()));
+    /*
+     * Layout code writes the root's style variables all the time. A new palette
+     * object would cancel and restart every sketch build that lists it, so the
+     * same colours keep the same object.
+     */
+    const observer = new MutationObserver(() =>
+      setPalette((kept) => {
+        const next = paletteFromTheme();
+        return kept.paper === next.paper &&
+          kept.coast === next.coast &&
+          kept.ink === next.ink &&
+          kept.hatch === next.hatch
+          ? kept
+          : next;
+      }),
+    );
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["style", "class", "data-theme"],
