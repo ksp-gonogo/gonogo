@@ -57,10 +57,13 @@ namespace Gonogo.KSP
             return ids;
         }
 
-        /// <summary>Whether <paramref name="node"/> is the radio of a craft with no power, which neither links nor relays.</summary>
+        /// <summary>
+        /// Whether <paramref name="node"/> is the radio of a craft with no power,
+        /// which neither links nor relays. Never true of a ground station.
+        /// </summary>
         internal bool IsUnpowered(CommNode? node)
         {
-            if (node == null)
+            if (node == null || node.isHome)
             {
                 return false;
             }

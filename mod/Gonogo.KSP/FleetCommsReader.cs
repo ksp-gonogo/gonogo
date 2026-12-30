@@ -21,8 +21,9 @@ namespace Gonogo.KSP
     /// The game works out the path of a vessel that is not loaded once, when the
     /// scene loads, and then leaves it as it was, so that vessel is read by the
     /// route <see cref="FleetLinkReader.SolvedHome"/> solves for it instead, the same
-    /// one its connected flag is read from. Its own path is read only where no solve
-    /// could be asked.</para>
+    /// one its connected flag is read from. So is a loaded vessel whose control path
+    /// crosses a craft with no electric charge, which the game routes through. A
+    /// vessel's own path is read instead only where no solve could be asked.</para>
     ///
     /// <para>Threading: reads live KSP state, MAIN-THREAD only (the capture half
     /// of the fleet <c>AddSampledSource</c>).</para>

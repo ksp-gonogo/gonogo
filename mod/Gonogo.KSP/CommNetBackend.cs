@@ -287,8 +287,65 @@ namespace Gonogo.KSP
             {
                 return null;
             }
-            var connected = conn.IsConnected && !CrossesUnpowered(conn.ControlPath);
-            return new CommsLinkState(connected, ControlLevelGrade.Of(conn.GetControlLevel()), conn.SignalStrength, SignalQuantity.RangeFraction);
+            var (connected, strength) = LinkOf(ActiveVesselScope.Current!, conn);
+            return new CommsLinkState(connected, ControlLevelGrade.Of(conn.GetControlLevel()), strength, SignalQuantity.RangeFraction);
+        }
+
+        /// <summary>
+        /// Whether the craft has a link and how strong it is: the game's own
+        /// reading, or that of the route around a craft with no electric charge
+        /// when the game's path crosses one.
+        /// </summary>
+        internal static (bool Connected, double Strength) LinkOf(Vessel vessel, CommNetVessel conn)
+        {
+            if (!CrossesUnpowered(conn.ControlPath))
+            {
+                return (conn.IsConnected, conn.SignalStrength);
+            }
+            var around = LinksAroundUnpowered(vessel);
+            if (around.Count == 0)
+            {
+                return (false, conn.SignalStrength);
+            }
+            var strength = 1.0;
+            var start = around[0].a;
+            foreach (var link in around)
+            {
+                strength *= Math.Min(link.a.TryGetValue(link.b, out var live) ? live.GetSignalStrength(start) : 0.0, 1.0);
+            }
+            return (true, strength);
+        }
+
+        /// <summary>
+        /// The craft's own control path as the game holds it, or the route around a
+        /// craft with no electric charge when it crosses one, which is empty when
+        /// there is none. Null for a craft with no path.
+        /// </summary>
+        internal static IEnumerable<CommLink>? PathInUse(Vessel? craft)
+        {
+            var path = craft?.connection?.ControlPath;
+            return craft != null && CrossesUnpowered(path) ? LinksAroundUnpowered(craft) : path;
+        }
+
+        /// <summary>
+        /// The links of the route home that <see cref="FleetLinkReader.SolvedHome"/>
+        /// has for the craft, from the craft outwards. Empty when it has none.
+        /// </summary>
+        private static List<CommLink> LinksAroundUnpowered(Vessel vessel)
+        {
+            var links = new List<CommLink>();
+            if (FleetLinkReader.Shared.SolvedHome(vessel)?.Hops is not { } hops)
+            {
+                return links;
+            }
+            foreach (var hop in hops)
+            {
+                if (hop.FromHandle?.As<CommNode>() is { } a && hop.ToHandle?.As<CommNode>() is { } b)
+                {
+                    links.Add(new CommLink { a = a, b = b });
+                }
+            }
+            return links;
         }
 
         /// <summary>
@@ -303,20 +360,13 @@ namespace Gonogo.KSP
         /// </summary>
         protected override IReadOnlyList<CommsLinkView>? ControlPath(object? vessel)
         {
-            // Loaded or not: CommNet solves every vessel's control path, which
-            // is what the fleet's own light-time already reads, so a craft
-            // parked on rails has a route to watch like the one on screen.
-            var path = (vessel as Vessel)?.connection?.ControlPath;
+            var path = PathInUse(vessel as Vessel);
             if (path == null)
             {
                 return null;
             }
 
             var links = new List<CommsLinkView>();
-            if (CrossesUnpowered(path))
-            {
-                return links;
-            }
             foreach (var link in path)
             {
                 if (link?.a == null || link.b == null)
@@ -354,6 +404,11 @@ namespace Gonogo.KSP
         /// station start needs no special casing, and it leaves the game's nodes
         /// and links as it found them. Null when nothing joins the two.
         ///
+        /// <para>A craft with no electric charge is passed over (see
+        /// <see cref="CraftPowerBook"/>), where the game would route through it, so
+        /// the route is the strongest of those that work. Nothing routes to or from
+        /// one.</para>
+        ///
         /// <para>The game's <c>CommNetwork.FindPath</c> is not called. Its range
         /// curve returns a strength a rounding step above 1 for craft close
         /// together, and two nodes joined by such a link each take the other as
@@ -388,7 +443,7 @@ namespace Gonogo.KSP
                 }
 
                 var path = StrongestPath(start, end);
-                return path != null && !CrossesUnpowered(path) ? RouteHops(path) : null;
+                return path == null ? null : RouteHops(path);
             }
             catch (Exception ex)
             {
@@ -412,6 +467,10 @@ namespace Gonogo.KSP
         /// </summary>
         private static CommPath? StrongestPath(CommNode start, CommNode end)
         {
+            if (CraftPowerBook.Shared.IsUnpowered(start))
+            {
+                return null;
+            }
             var reached = new Dictionary<CommNode, Reached> { [start] = new Reached { Strength = 1.0 } };
             var open = new List<CommNode> { start };
             while (open.Count > 0)
@@ -437,7 +496,7 @@ namespace Gonogo.KSP
                 {
                     var strength = pair.Value.GetSignalStrength(start);
                     // Written this way round so that NaN is skipped too
-                    if (!(strength > 0.0))
+                    if (!(strength > 0.0) || CraftPowerBook.Shared.IsUnpowered(pair.Key))
                     {
                         continue;
                     }
@@ -480,11 +539,10 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// Whether any node on <paramref name="path"/> is the radio of a craft with
+        /// Whether any node on a path the game solved is the radio of a craft with
         /// no electric charge. Stock routes through such a craft, but it can
-        /// neither send nor relay, so the route is not one. The route was picked
-        /// without regard to power; a live alternative passed over is not
-        /// searched for.
+        /// neither send nor relay, so the path does not work;
+        /// <see cref="FleetLinkReader.SolvedHome"/> has the one that does.
         /// </summary>
         internal static bool CrossesUnpowered(IEnumerable<CommLink>? path)
         {

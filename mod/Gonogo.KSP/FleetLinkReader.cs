@@ -15,7 +15,9 @@ namespace Gonogo.KSP
     /// through <see cref="FleetCommsReader"/> the craft's delay, its route and
     /// whether the ground hears it.
     ///
-    /// <para>A loaded craft reports its own live connection. A craft that is not
+    /// <para>A loaded craft reports its own live connection, unless its path
+    /// crosses a craft with no electric charge: the game routes through one, so the
+    /// craft is then routed again around it. A craft that is not
     /// loaded is not asked what it last computed, because the game computes that
     /// once when the craft's module starts and again only when it is focused on a
     /// map: a route is solved afresh over the live graph to each home node, with
@@ -68,9 +70,10 @@ namespace Gonogo.KSP
                 var powered = CraftPowerBook.Shared.Powered(vessel);
                 if (vessel.loaded)
                 {
-                    var linked = conn.IsConnected && !CommNetBackend.CrossesUnpowered(conn.ControlPath);
+                    var crosses = CommNetBackend.CrossesUnpowered(conn.ControlPath);
+                    var linked = crosses ? SolvedHome(vessel)?.Connected == true : conn.IsConnected;
                     var unsolved = _settles.For(vessel.id).IsUnknown(vessel, ut, linked);
-                    TraceLoaded(vessel, conn.IsConnected, linked, unsolved, powered);
+                    TraceLoaded(vessel, conn.IsConnected, crosses, linked, unsolved, powered);
                     return CraftPower.Link(unsolved ? (bool?)null : linked, powered);
                 }
                 if (Solve(vessel, conn) is not { } solve)
@@ -91,15 +94,28 @@ namespace Gonogo.KSP
         internal void KeepOnly(ICollection<Guid> present) => _settles.KeepOnly(present);
 
         /// <summary>
-        /// The route home solved for a craft that is not loaded, one that found no
-        /// home included. Null where the craft's own link is the one to read: it is
-        /// loaded, or no solve could be asked.
+        /// The route home solved for a craft that is not loaded, or for a loaded one
+        /// whose own path crosses a craft with no electric charge; a solve that found
+        /// no home included. A loaded craft with no charge of its own has no route,
+        /// and none is solved. Null where the craft's own link is the one to read: it
+        /// is loaded with a sound path, or no solve could be asked.
         /// </summary>
         internal FleetLinkReading.LinkSolve? SolvedHome(Vessel vessel)
         {
-            if (vessel.loaded || vessel.connection is not { } conn)
+            if (vessel.connection is not { } conn)
             {
                 return null;
+            }
+            if (vessel.loaded)
+            {
+                if (!CommNetBackend.CrossesUnpowered(conn.ControlPath))
+                {
+                    return null;
+                }
+                if (CraftPowerBook.Shared.Powered(vessel) == false)
+                {
+                    return new FleetLinkReading.LinkSolve(false, null, null);
+                }
             }
             return Solve(vessel, conn) is { Connected: not null } solve ? solve : (FleetLinkReading.LinkSolve?)null;
         }
@@ -127,6 +143,7 @@ namespace Gonogo.KSP
                 }));
         }
 
+        /// <summary>Whether a route from the backend uses a craft with no charge, which a backend that routes without regard to power can return.</summary>
         private static bool CrossesUnpowered(IReadOnlyList<CommsRouteHop>? hops)
         {
             if (hops == null)
@@ -168,10 +185,10 @@ namespace Gonogo.KSP
         }
 
         /// <summary>Writes what the game says of a loaded craft's link, only when it changes.</summary>
-        private void TraceLoaded(Vessel vessel, bool connected, bool linked, bool unsolved, bool? powered)
+        private void TraceLoaded(Vessel vessel, bool connected, bool crosses, bool linked, bool unsolved, bool? powered)
         {
             var id = vessel.id.ToString();
-            var state = "connected=" + connected + " crossesUnpowered=" + (connected && !linked) + " unsolved=" + unsolved + " powered=" + (powered?.ToString() ?? "unknown");
+            var state = "connected=" + connected + " crossesUnpowered=" + crosses + " linked=" + linked + " unsolved=" + unsolved + " powered=" + (powered?.ToString() ?? "unknown");
             var key = "loaded:" + id;
             if (_traced.TryGetValue(key, out var said) && said == state)
             {
