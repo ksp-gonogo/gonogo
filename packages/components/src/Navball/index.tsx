@@ -717,6 +717,8 @@ registerComponent<NavballConfig>({
   configComponent: NavballConfigForm,
   channels: topics.channels,
   ...read,
+  // Said outright: the delay read for a command centre would otherwise make this a ground widget.
+  seats: ["mission-control", "pilot"],
   // The attitude reckoning subscribes the orbit with no read the scan can see.
   optionalChannels: [...read.optionalChannels, "vessel.orbit"],
   fields: topics.fields,
