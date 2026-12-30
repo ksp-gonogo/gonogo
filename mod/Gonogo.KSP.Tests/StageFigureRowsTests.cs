@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Gonogo.KSP;
+using Sitrep.Host.Maneuver;
 using Xunit;
 
 namespace Gonogo.KSP.Tests
@@ -69,7 +70,7 @@ namespace Gonogo.KSP.Tests
             return stage;
         }
 
-        private static Dictionary<string, object?> Group(IEnumerable<DeltaVStageInfo> stages)
+        private static Dictionary<string, object?> Group(IEnumerable<DeltaVStageInfo> stages, double totalBurnTime = 0)
         {
             var list = stages.ToList();
             return StageFigureRows.Group(
@@ -77,7 +78,7 @@ namespace Gonogo.KSP.Tests
                 list.Sum(s => (double)s.deltaVinVac),
                 list.Sum(s => (double)s.deltaVatASL),
                 list.Sum(s => (double)s.deltaVActual),
-                0);
+                totalBurnTime);
         }
 
         private static Dictionary<string, object?> Row(Dictionary<string, object?> group, int stage) =>
@@ -114,19 +115,61 @@ namespace Gonogo.KSP.Tests
             Assert.InRange(last, 850, 950);
         }
 
-        /* Read in game with the thrust limiter at half: the burn time comes out twice the true one while the engine fires. */
-        [Fact]
-        public void a_limited_engines_burn_draws_the_mass_the_simulation_timed_it_by()
-        {
-            var row = JsonDocument.Parse(
+        private static JsonElement HalfLimited() =>
+            JsonDocument.Parse(
                 @"{""stage"":2,""dvVac"":0,""dvAsl"":0,""dvActual"":0,""burnTime"":118.22857666,
                    ""thrustVac"":110,""thrustAsl"":110,""thrustActual"":110,
                    ""startMass"":6.7763047,""endMass"":6.7763047,""dryMass"":4.2604394,""fuelMass"":2.5158653}").RootElement;
 
-            var published = Row(Group(new[] { Stage(row, firing: true, limit: 50f) }), Burning);
+        /* Read in game with the thrust limiter at half: the burn time comes out twice the true one while the engine fires. */
+        [Fact]
+        public void a_limited_engines_burn_draws_the_mass_the_simulation_timed_it_by()
+        {
+            var published = Row(Group(new[] { Stage(HalfLimited(), firing: true, limit: 50f) }), Burning);
 
             Assert.InRange(Assert.IsType<double>(published["dvVac"]), 1137.5, 1139.5);
             Assert.Equal(4.765, Assert.IsType<double>(published["endMass"]), 2);
+        }
+
+        [Fact]
+        public void a_burn_planned_while_such_an_engine_fires_is_timed_on_the_stage_firing()
+        {
+            var sample = Recording().GetProperty("burning")[0].GetProperty("stages");
+            var stages = sample.EnumerateArray().Select(r => Stage(r, firing: true)).ToList();
+
+            var window = Assert.Single(BurnTiming.WindowsFor(StageFigureRows.Budgets(stages), new[] { 600.0 }));
+
+            // 6.9955 t losing 68.05 kg/s at an Isp of 329.6 s
+            Assert.NotNull(window);
+            Assert.InRange(window!.TotalSeconds, 17.3, 17.5);
+        }
+
+        [Fact]
+        public void a_burn_is_never_timed_on_a_stage_after_one_that_is_not_known()
+        {
+            var stages = Recording().GetProperty("beforeIgnition").GetProperty("stages").EnumerateArray()
+                .Select(r => Stage(r, firing: false)).ToList();
+            var last = Stage(Recording().GetProperty("beforeIgnition").GetProperty("stages")[0], firing: false);
+            last.stage = -1;
+            stages.Add(last);
+
+            var budgets = StageFigureRows.Budgets(stages);
+
+            Assert.Equal(1241.4, Assert.Single(budgets).DeltaV, 1);
+            Assert.Null(Assert.Single(BurnTiming.WindowsFor(budgets, new[] { 1500.0 })));
+        }
+
+        [Fact]
+        public void a_stage_of_the_games_own_engines_gives_a_burn_what_the_game_said()
+        {
+            var stage = Stage(Recording().GetProperty("beforeIgnition").GetProperty("stages")[0], firing: false, stockEngine: true, limit: 50f);
+
+            var budget = Assert.Single(StageFigureRows.Budgets(new List<DeltaVStageInfo> { stage }));
+
+            Assert.Equal((double)stage.deltaVinVac, budget.DeltaV);
+            Assert.Equal(stage.stageBurnTime, budget.BurnTime);
+            Assert.Equal((double)stage.startMass, budget.StartMass);
+            Assert.Equal((double)stage.endMass, budget.EndMass);
         }
 
         [Fact]

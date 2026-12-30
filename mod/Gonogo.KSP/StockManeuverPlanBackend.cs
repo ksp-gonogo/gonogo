@@ -36,7 +36,7 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// Stock's own vacuum stage simulation, or an empty list when it has
-        /// nothing to say. Vacuum figures because a queued burn is an orbital
+        /// nothing to say, corrected as <see cref="StageFigureRows"/> publishes it. Vacuum figures because a queued burn is an orbital
         /// one; <c>startMass</c>/<c>endMass</c> come along because BurnTiming
         /// needs the stage's own mass ratio, and taking it from the same
         /// <c>DeltaVStageInfo</c> the delta-v came from is what stops the two
@@ -52,35 +52,10 @@ namespace Gonogo.KSP
         /// </summary>
         private static List<BurnTiming.StageBudget> StageBudgets(Vessel vessel, double ut)
         {
-            var budgets = new List<BurnTiming.StageBudget>();
             var dv = vessel == ActiveVesselScope.Focused ? vessel.VesselDeltaV : null;
-            if (dv == null || !dv.IsReady)
-            {
-                return LastFlownBudgets(vessel, ut);
-            }
-
-            var stages = dv.OperatingStageInfo;
-            if (stages == null)
-            {
-                return budgets;
-            }
-
-            foreach (var stage in stages)
-            {
-                if (stage == null)
-                {
-                    continue;
-                }
-                budgets.Add(new BurnTiming.StageBudget
-                {
-                    DeltaV = stage.deltaVinVac,
-                    BurnTime = stage.stageBurnTime,
-                    StartMass = stage.startMass,
-                    EndMass = stage.endMass,
-                });
-            }
-
-            return budgets;
+            return dv == null || !dv.IsReady
+                ? LastFlownBudgets(vessel, ut)
+                : StageFigureRows.Budgets(dv.OperatingStageInfo);
         }
 
         private static List<BurnTiming.StageBudget> LastFlownBudgets(Vessel vessel, double ut)

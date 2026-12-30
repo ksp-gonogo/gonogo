@@ -50,19 +50,14 @@ namespace Gonogo.KSP
                         ["thrustBuildUp"] = StageThrustBuildUp(s, stages),
                     };
 
-                    if (NothingDrawn(s))
+                    if (Corrected(s) is StageFigures figures)
                     {
-                        var burnt = BurntWhileFiring(s);
-                        var endMass = s.startMass - burnt;
-                        var vac = DeltaV(s.startMass, endMass, s.ispVac, s.vectoredThrustVac, s.thrustVac);
-                        var asl = DeltaV(s.startMass, endMass, s.ispASL, s.vectoredThrustASL, s.thrustASL);
-                        var actual = DeltaV(s.startMass, endMass, s.ispActual, s.vectoredThrustActual, s.thrustActual);
-                        row["dvVac"] = vac;
-                        row["dvAsl"] = asl;
-                        row["dvActual"] = actual;
-                        row["endMass"] = endMass;
-                        found = new Figures(found.Vac + (vac ?? 0), found.Asl + (asl ?? 0), found.Actual + (actual ?? 0));
-                        anyUnknown |= burnt == null;
+                        row["dvVac"] = figures.Vac;
+                        row["dvAsl"] = figures.Asl;
+                        row["dvActual"] = figures.Actual;
+                        row["endMass"] = figures.EndMass;
+                        found = new Figures(found.Vac + (figures.Vac ?? 0), found.Asl + (figures.Asl ?? 0), found.Actual + (figures.Actual ?? 0));
+                        anyUnknown |= figures.EndMass == null;
                     }
 
                     stageList.Add(row);
@@ -126,6 +121,41 @@ namespace Gonogo.KSP
             return budgets;
         }
 
+        /// <summary>
+        /// What a burn has to work with in each stage of a finished simulation, with the figures
+        /// and the stopping rule of <see cref="Budgets(IDictionary{string, object})"/>.
+        /// </summary>
+        public static List<BurnTiming.StageBudget> Budgets(List<DeltaVStageInfo>? stages)
+        {
+            var budgets = new List<BurnTiming.StageBudget>();
+            if (stages == null)
+            {
+                return budgets;
+            }
+
+            foreach (var stage in stages)
+            {
+                if (stage == null)
+                {
+                    continue;
+                }
+
+                var figures = Corrected(stage) ?? new StageFigures(stage.deltaVinVac, stage.deltaVatASL, stage.deltaVActual, stage.endMass);
+                if (!(figures.Vac is double deltaV) || !(figures.EndMass is double endMass))
+                {
+                    break;
+                }
+                budgets.Add(new BurnTiming.StageBudget
+                {
+                    DeltaV = deltaV,
+                    BurnTime = stage.stageBurnTime,
+                    StartMass = stage.startMass,
+                    EndMass = endMass,
+                });
+            }
+            return budgets;
+        }
+
         private static double? Figure(IDictionary<string, object?> stage, string name) =>
             stage.TryGetValue(name, out var value) ? value as double? : null;
 
@@ -153,6 +183,22 @@ namespace Gonogo.KSP
                 }
             }
             return false;
+        }
+
+        /* The figures of a stage the simulation drew nothing from, or null for one that is right as reported. */
+        private static StageFigures? Corrected(DeltaVStageInfo s)
+        {
+            if (!NothingDrawn(s))
+            {
+                return null;
+            }
+
+            var endMass = s.startMass - BurntWhileFiring(s);
+            return new StageFigures(
+                DeltaV(s.startMass, endMass, s.ispVac, s.vectoredThrustVac, s.thrustVac),
+                DeltaV(s.startMass, endMass, s.ispASL, s.vectoredThrustASL, s.thrustASL),
+                DeltaV(s.startMass, endMass, s.ispActual, s.vectoredThrustActual, s.thrustActual),
+                endMass);
         }
 
         /*
@@ -223,6 +269,23 @@ namespace Gonogo.KSP
             }
 
             return EngineThrottleResponses.Rows(lights, total);
+        }
+
+        /* One stage's figures, each null where it is not known. */
+        private readonly struct StageFigures
+        {
+            public StageFigures(double? vac, double? asl, double? actual, double? endMass)
+            {
+                Vac = vac;
+                Asl = asl;
+                Actual = actual;
+                EndMass = endMass;
+            }
+
+            public double? Vac { get; }
+            public double? Asl { get; }
+            public double? Actual { get; }
+            public double? EndMass { get; }
         }
 
         private readonly struct Figures
