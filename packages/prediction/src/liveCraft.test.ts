@@ -532,6 +532,83 @@ describe("the Δv of engines that take time to answer the throttle", () => {
   });
 });
 
+describe("a stage's Δv where its tanks do not all empty together, worked by hand", () => {
+  const G0 = 9.80665;
+  /** Tonnes a second an engine burns at `thrust` kN and `isp` seconds. */
+  const flowOf = (thrust: number, isp: number) => thrust / (isp * G0);
+  const rocket = (thrust: number, flow: number, from: number, to: number) =>
+    (thrust / flow) * Math.log(from / to);
+  const recorded = (name: string): PredictionInput =>
+    JSON.parse(
+      readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), "utf8"),
+    );
+
+  it("burns only what the shorter propellant pairs with, and leaves the rest aboard", () => {
+    const live = new LiveCraft(recordedCraft().craft);
+    const tank = recordedCraft().craft.parts.find((p) =>
+      p.resources.some((r) => r.name === "Oxidizer"),
+    );
+    /* 360 and 440 units, less 200 of oxidizer: 240 pair with 196.36 of liquid fuel, 5 kg a unit. */
+    const start = live.massProperties().mass - 1;
+    live.drain(tank?.id ?? "", "Oxidizer", 200);
+    const oxidizer = live.amountOf("Oxidizer");
+    const burnt = ((oxidizer * (0.9 + 1.1)) / 1.1) * 0.005;
+    const [stage] = live.remainingDv(0);
+    expect(stage.startMass).toBeCloseTo(start, 6);
+    expect(stage.endMass).toBeCloseTo(start - burnt, 5);
+    expect(stage.dvVac).toBeCloseTo(
+      320 * G0 * Math.log(start / (start - burnt)),
+      1,
+    );
+  });
+
+  it("drops boosters as their tanks empty, before the core draws on its own", () => {
+    const [first, second] = new LiveCraft(
+      recorded("kerbal-x-mun.input.json").craft,
+    ).remainingDv(0);
+    /* A Mainsail and six Swivels on the outer pair's 12 t, then a Mainsail and four on the next pair's. */
+    const thrust = (swivels: number) => 1500 + 215 * swivels;
+    const flow = (swivels: number) =>
+      flowOf(1500, 310) + swivels * flowOf(215, 320);
+    for (const [row, swivels] of [
+      [first, 6],
+      [second, 4],
+    ] as const) {
+      const end = row.startMass - 12;
+      expect(row.endMass).toBeCloseTo(end, 3);
+      expect(row.dvVac).toBeCloseTo(
+        rocket(thrust(swivels), flow(swivels), row.startMass, end),
+        1,
+      );
+    }
+  });
+
+  it("drops solid boosters as they burn out, with the core's fuel kept for the core", () => {
+    const [boosted, core] = new LiveCraft(
+      recorded("kerbal1-far.input.json").craft,
+    ).remainingDv(0);
+    /* Two Hammers at half thrust hold 2.8125 t each, beside a Swivel at 65% on 4 t. */
+    const solids = flowOf(227, 195);
+    const swivel = flowOf(215 * 0.65, 320);
+    const time = 5.625 / solids;
+    const end = boosted.startMass - 5.625 - swivel * time;
+    expect(boosted.endMass).toBeCloseTo(end, 3);
+    expect(boosted.dvVac).toBeCloseTo(
+      rocket(227 + 215 * 0.65, solids + swivel, boosted.startMass, end),
+      1,
+    );
+    expect(core.dvVac).toBeCloseTo(
+      rocket(
+        215 * 0.65,
+        swivel,
+        core.startMass,
+        core.startMass - (4 - swivel * time),
+      ),
+      1,
+    );
+  });
+});
+
 describe("the Δv and fuel of each stage of an asparagus-staged craft", () => {
   const kerbalX: PredictionInput = JSON.parse(
     readFileSync(

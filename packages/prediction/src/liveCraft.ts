@@ -26,6 +26,9 @@ const SEA_LEVEL_DENSITY = 1.225;
 /** The speed in m/s an armed canopy is held shut above where the game's own figures for it are not known. */
 const SAFE_SPEED = 250;
 
+/** How far past a tank emptying a slice of a counted burn runs, in seconds, so rounding leaves no trace of a propellant to burn alone. */
+const PAST_EMPTY = 1e-4;
+
 /** The air a canopy would open into. */
 export interface CanopyAir {
   /** The craft's speed through the air, in m/s. */
@@ -255,6 +258,26 @@ function tanksOf(pool: LivePart[], resource: string): Tank[] {
     byName.set(resource, tanks);
   }
   return tanks;
+}
+
+/** The highest stage below `above` with any of a propellant in its tanks, and how much they hold between them. No stage once every tank is empty. */
+function highestHolding(
+  tanks: readonly Tank[],
+  above = Number.POSITIVE_INFINITY,
+): { stage: number | undefined; have: number } {
+  let stage: number | undefined;
+  let have = 0;
+  for (const { l, i } of tanks) {
+    const at = l.part.stage;
+    if (at >= above || !(l.amounts[i] > 0)) continue;
+    if (stage !== undefined && at < stage) continue;
+    if (at !== stage) {
+      stage = at;
+      have = 0;
+    }
+    have += l.amounts[i];
+  }
+  return { stage, have };
 }
 
 const carriesChute = (l: LivePart): boolean =>
@@ -1135,6 +1158,31 @@ export class LiveCraft {
    * hold, and the next stage only once the one before is empty.
    */
   consume(burns: readonly EngineBurn[], dt: number): void {
+    this.draws(burns, (tanks, rate) => {
+      let need = rate * dt;
+      /* Each pass takes from the highest stage below the last one that still holds any. */
+      let above = Number.POSITIVE_INFINITY;
+      while (need > 0) {
+        const { stage, have } = highestHolding(tanks, above);
+        if (stage === undefined) break;
+        const share = Math.min(1, need / have);
+        for (const { l: holder, i } of tanks) {
+          if (holder.part.stage !== stage || !(holder.amounts[i] > 0)) continue;
+          const before = holder.amounts[i];
+          holder.amounts[i] *= 1 - share;
+          this.amountMoved(holder, i, before);
+        }
+        need -= have * share;
+        above = stage;
+      }
+    });
+  }
+
+  /** Each propellant the burns draw, with the tanks it comes from and the units a second it is drawn at. */
+  private draws(
+    burns: readonly EngineBurn[],
+    draw: (tanks: readonly Tank[], rate: number) => void,
+  ): void {
     for (const burn of burns) {
       const l = this.parts.find((p) => p.part === burn.part);
       const e = burn.part.engine;
@@ -1144,38 +1192,31 @@ export class LiveCraft {
         0,
       );
       if (mixture <= 0) continue;
-      for (const p of e.propellants) {
-        if (p.name === INTAKE_AIR) continue;
-        let need = ((burn.massFlow * p.ratio) / mixture) * dt;
-        const tanks = tanksOf(l.pool, p.name);
-        /* Each pass takes from the highest stage below the last one that still holds any. */
-        let above = Number.POSITIVE_INFINITY;
-        while (need > 0) {
-          let stage = Number.NEGATIVE_INFINITY;
-          let have = 0;
-          for (const { l: holder, i } of tanks) {
-            const at = holder.part.stage;
-            if (at >= above || at < stage || !(holder.amounts[i] > 0)) continue;
-            if (at > stage) {
-              stage = at;
-              have = 0;
-            }
-            have += holder.amounts[i];
-          }
-          if (stage === Number.NEGATIVE_INFINITY) break;
-          const share = Math.min(1, need / have);
-          for (const { l: holder, i } of tanks) {
-            if (holder.part.stage !== stage || !(holder.amounts[i] > 0))
-              continue;
-            const before = holder.amounts[i];
-            holder.amounts[i] *= 1 - share;
-            this.amountMoved(holder, i, before);
-          }
-          need -= have * share;
-          above = stage;
-        }
-      }
+      for (const p of e.propellants)
+        if (p.name !== INTAKE_AIR)
+          draw(tanksOf(l.pool, p.name), (burn.massFlow * p.ratio) / mixture);
     }
+  }
+
+  /** How many seconds the burns can run before the first of the tanks they draw on now is empty. */
+  private untilTankEmpties(burns: readonly EngineBurn[]): number {
+    /* By part, since each engine lists the tanks it reaches for itself. */
+    const drawn = new Map<LivePart, number[]>();
+    this.draws(burns, (tanks, rate) => {
+      const { stage, have } = highestHolding(tanks);
+      for (const { l, i } of tanks) {
+        if (l.part.stage !== stage || !(l.amounts[i] > 0)) continue;
+        const rates = drawn.get(l) ?? l.amounts.map(() => 0);
+        rates[i] += (rate * l.amounts[i]) / have;
+        drawn.set(l, rates);
+      }
+    });
+    let least = Number.POSITIVE_INFINITY;
+    for (const [l, rates] of drawn)
+      rates.forEach((rate, i) => {
+        if (rate > 0) least = Math.min(least, l.amounts[i] / rate);
+      });
+    return least;
   }
 
   /** Fires the next stage: drops what it separates, throws off its fairing panels and engine shrouds, lights its engines and arms its parachutes. */
@@ -1463,7 +1504,7 @@ export class LiveCraft {
        * number does, would be the same stage burning again for every row.
        */
       let stalled = false;
-      /* Burn in slices short enough that the first tank to empty ends its engine close to on time. */
+      /* Burn in slices that end where a tank empties, so its engine goes out and its stage drops on time. */
       for (let slices = 0; slices < 10_000; slices++) {
         const vac = sim.burns(1, 0);
         if (vac.length === 0 || sim.spentAhead) break;
@@ -1489,7 +1530,10 @@ export class LiveCraft {
           alight = vac;
         }
         const mass = sim.massNow();
-        const slice = Math.max(0.05, Math.min(2, (mass * 0.01) / flow));
+        const slice = Math.min(
+          Math.max(0.05, Math.min(2, (mass * 0.01) / flow)),
+          sim.untilTankEmpties(vac) + PAST_EMPTY,
+        );
         sim.consume(vac, slice);
         const after = sim.massNow();
         if (!(after < mass)) {

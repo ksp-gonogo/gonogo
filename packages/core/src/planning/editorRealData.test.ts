@@ -1,6 +1,12 @@
 // @vitest-environment node
 
-import { predict } from "@ksp-gonogo/prediction";
+import { readFileSync } from "node:fs";
+import {
+  planPilot,
+  predict,
+  simulate,
+  stockAero,
+} from "@ksp-gonogo/prediction";
 import { keplerSource } from "@ksp-gonogo/prediction/testing";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
@@ -86,5 +92,44 @@ describe("the adapter on a real game's editor data", () => {
     });
     expect(prediction?.gaps).toContain("parts-without-drag");
     expect(prediction?.runs).toHaveLength(9);
+  });
+});
+
+describe("the Δv of each stage of a recorded craft whose engines another mod replaced", () => {
+  it("is the game's own figure, and counts the separation motors the game leaves out", async () => {
+    const recorded = JSON.parse(
+      readFileSync(
+        new URL("./__fixtures__/editor-rig-rf-s.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    const input = predictionInput(
+      recorded.craft,
+      recorded.parts,
+      recorded.physics,
+      recorded.launch,
+      recorded.body,
+      steps,
+    );
+    if (typeof input === "string") throw new Error(input);
+    const run = await simulate(input, {
+      paths: keplerSource,
+      aero: stockAero,
+      pilot: planPilot(input.body, input.system),
+    });
+    const [lower, upper] = run.samples[0].dv.stages;
+
+    const [game] = recorded.craft.stages;
+    expect(Math.abs(lower.dvVac - game.dvVac)).toBeLessThan(0.1);
+    expect(lower.endMass).toBeCloseTo(game.endMass, 4);
+    expect(lower.burnTime).toBeCloseTo(game.burnTime, 2);
+
+    /*
+     * The upper stage lights a 50 kN engine at 298.3 s and four Sepratrons of
+     * 18 kN at 250 s together. The game gives 2,952.4 m/s, the engine alone
+     * with the Sepratrons' 0.242 t carried unburnt. By hand all five give
+     * 3,701.0: 387 m/s in the 8.24 s the Sepratrons burn, then 3,314.
+     */
+    expect(Math.abs(upper.dvVac - 3701)).toBeLessThan(1);
   });
 });
