@@ -386,6 +386,10 @@ export function usePlanLive(
   const notKnown = new Set<string>();
   if (plan && kept && !planning && !onPad && missionTime !== undefined) {
     for (const [index, step] of plan.steps.entries()) {
+      /* A failed program run again is flown again, and ends as that run does. */
+      if (judges && step.running === true && !step.failed) {
+        if (l.failedAt.delete(step.id)) l.judged.delete(step.id);
+      }
       if (l.doneAt.has(step.id) || l.failedAt.has(step.id)) continue;
       /* A step made from an objective the game tracks follows the game's state for it: reached finishes the step, failed fails it, and the plan moves on either way. */
       const tracked =
@@ -398,6 +402,12 @@ export function usePlanLive(
           step.id,
           missionTime,
         );
+        ended(step);
+        continue;
+      }
+      if (step.failed) {
+        if (!judges) break;
+        l.failedAt.set(step.id, missionTime);
         ended(step);
         continue;
       }

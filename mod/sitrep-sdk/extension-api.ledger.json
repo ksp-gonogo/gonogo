@@ -67974,7 +67974,24 @@
   ],
   "pending": {
     "breaks": [],
-    "additions": [],
+    "additions": [
+      {
+        "key": "sitrep-sdk . PinnedPlanStep#failed?",
+        "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done"
+      },
+      {
+        "key": "sitrep-sdk ./registry ~PinnedPlanStep#failed?",
+        "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done"
+      },
+      {
+        "key": "sitrep-sdk ./spine ~PinnedPlanStep#failed?",
+        "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done"
+      },
+      {
+        "key": "sitrep-sdk ./testing ~PinnedPlanStep#failed?",
+        "note": "New: whether a pinned step's program ended in failure, so the plan shows it failed, not done"
+      }
+    ],
     "recorded": []
   }
 }

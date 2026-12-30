@@ -404,8 +404,12 @@ function DvFigures({
 function SmallPlan({ plan, scored }: { plan: FlightPlan; scored: ScoredPlan }) {
   const cur =
     scored.current === undefined ? undefined : scored.steps[scored.current];
+  /* A step that has failed, such as one whose script crashed, is not one the craft runs short at. */
   const failing =
-    scored.state.kind === "fails-at" ? scored.state.step : undefined;
+    scored.state.kind === "fails-at" &&
+    scored.steps[scored.state.step - 1]?.status.kind !== "failed"
+      ? scored.state.step
+      : undefined;
   /* The next Action group step the flight has not reached. */
   const next = plan.steps.find(
     (s) =>

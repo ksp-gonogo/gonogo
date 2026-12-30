@@ -31,6 +31,8 @@ export interface PlanStep {
   pinned?: string;
   /** Whether a pinned step's program still runs on the craft, as its source says: `null` while that cannot be told. Never saved. */
   running?: boolean | null;
+  /** Whether a pinned step's program ended in failure, as its source says. Never saved. */
+  failed?: boolean;
   /** The contract objective the step was added for, by the key of its `PlanObjective`. The step's card shows whether the prediction meets it. */
   objective?: string;
   /** The script that flies the step, by name, and the processor it runs on. */

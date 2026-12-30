@@ -483,6 +483,13 @@ export interface PinnedPlanStep {
    * soon as the flight is judged.
    */
   running?: boolean | null;
+  /**
+   * Whether what the step stands for ended in failure, such as a script that
+   * stopped on an error. While true the step is shown as failed, even with
+   * `running` true, and the steps after it are judged all the same. A failed
+   * step whose source then gives `running` true without it is flown again.
+   */
+  failed?: boolean;
 }
 
 /**

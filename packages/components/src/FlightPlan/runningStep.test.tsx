@@ -58,7 +58,7 @@ describe("a pinned step whose program is still running", () => {
   uplink.registerContribution({
     id: "run-test-step",
     contributes: "flight-plan.pinned-steps",
-    /* The stage number stands in for the program: 9 runs it, 8 or none cannot say, anything else has ended it. */
+    /* The stage number stands in for the program: 9 runs it, 8 or none cannot say, 7 has failed, 6 has failed with another still running, anything else has ended it. */
     deps: ["vessel.structure"],
     compute: ({ "vessel.structure": structure }) => {
       const stage =
@@ -71,13 +71,17 @@ describe("a pinned step whose program is still running", () => {
           kind: "run-test.boot",
           inputs: {},
           reason: "Remove it where it was set",
-          running: stage === undefined || stage === 8 ? null : stage === 9,
+          running:
+            stage === undefined || stage === 8
+              ? null
+              : stage === 9 || stage === 6,
+          failed: stage === 7 || stage === 6,
         },
       ];
     },
   });
 
-  function fly() {
+  function fly(h = 14) {
     savePlan(plan);
     applyHere("v1", plan.id);
     const stream = setupStreamFixture({
@@ -90,7 +94,7 @@ describe("a pinned step whose program is still running", () => {
           <ContributionsProvider
             slots={["flight-plan.steps", "flight-plan.pinned-steps"]}
           >
-            <FlightPlanComponent config={{}} id="hop" h={14} />
+            <FlightPlanComponent config={{}} id="hop" h={h} />
           </ContributionsProvider>
         </DashboardItemContext.Provider>
       </stream.Provider>,
@@ -162,5 +166,38 @@ describe("a pinned step whose program is still running", () => {
     to(1_000, 8);
     expect(card("Boot file").textContent).not.toContain("Done");
     expect(visibleText()).toContain("Not known");
+  });
+
+  it.each([
+    ["ended", 7],
+    ["ended while another still runs", 6],
+  ])("is failed, never done, when its program %s on an error", (_, stage) => {
+    const to = fly();
+    to(1_000, 9);
+    to(1_100, stage);
+    expect(card("Boot file").textContent).toContain("Failed");
+    expect(card("Boot file").textContent).not.toContain("Done");
+    to(5_200, stage);
+    expect(card("Boot file").textContent).toContain("Failed");
+    expect(card("Launch").textContent).toContain("Done");
+    expect(marked("Land")).toBe(true);
+  });
+
+  it("is flown again, and done, when a failed program is run again and ends", () => {
+    const to = fly();
+    to(1_000, 7);
+    expect(card("Boot file").textContent).toContain("Failed");
+    to(1_100, 9);
+    expect(marked("Boot file")).toBe(true);
+    expect(card("Boot file").textContent).not.toContain("Failed");
+    to(1_200, 1);
+    expect(card("Boot file").textContent).toContain("Done");
+  });
+
+  it("is not said to be short of Δv in the small form when its program failed", () => {
+    const to = fly(5);
+    to(1_000, 7);
+    expect(visibleText()).toContain("Δv margin");
+    expect(visibleText()).not.toContain("Short from");
   });
 });
