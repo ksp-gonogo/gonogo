@@ -3,6 +3,7 @@ import {
   flightState,
   type PlanStep,
   type PredictionInput,
+  type StatedChute,
 } from "@ksp-gonogo/prediction";
 import {
   hydrate,
@@ -220,6 +221,7 @@ export function flightPredictionInput(
       start: {
         ...start,
         stage: readings.stage,
+        chutes: parachuteStates(parts.parts),
         ...(attitude ? { attitude } : {}),
         ...(turn ? { turn } : {}),
         ...(readings.throttle === undefined
@@ -229,6 +231,46 @@ export function flightPredictionInput(
       },
     },
   };
+}
+
+/* `vessel.parts` words for a parachute. An `unknown` one is left out of the states */
+const CHUTE_WORDS: Readonly<Record<string, StatedChute>> = {
+  stowed: "stowed",
+  armed: "armed",
+  extended: "open",
+  broken: "cut",
+};
+
+/**
+ * Each part's parachute state as `vessel.parts` reports it, by part id. A part
+ * with none, or with several canopies of its own, is left out.
+ */
+export function parachuteStates(
+  parts: VesselParts["parts"],
+): Record<string, StatedChute> {
+  const states: Record<string, StatedChute> = {};
+  for (const part of parts) {
+    const rows = part.moduleStates?.filter((m) => m.type === "parachute") ?? [];
+    const state = rows.length === 1 ? CHUTE_WORDS[rows[0].state] : undefined;
+    if (state) states[part.id] = state;
+  }
+  return states;
+}
+
+/**
+ * True when a parachute both readings hold has changed in a way a run flown
+ * from `before` did not fly: any change but an armed one opening.
+ */
+export function parachutesRerigged(
+  before: Readonly<Record<string, string>>,
+  after: Readonly<Record<string, string>>,
+): boolean {
+  return Object.entries(after).some(
+    ([id, now]) =>
+      id in before &&
+      before[id] !== now &&
+      !(before[id] === "armed" && now === "open"),
+  );
 }
 
 /**

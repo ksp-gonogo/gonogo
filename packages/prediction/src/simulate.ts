@@ -709,7 +709,7 @@ async function flyOnce(
   let heating = heats ? new HeatingModel() : undefined;
   /* The game reads the star's light through the air against the home world's sea-level density, which the launch body stands in for. */
   const homeDensity = heatAir ? airAt(home, 0).density : 1.225;
-  if (flying) live.resumeAt(flying.stage);
+  if (flying) live.resumeAt(flying.stage, flying.chutes);
   /*
    * A craft at rest whose plan opens with a launch, after any waits for a
    * time, has that launch still ahead of it. Its pilot is given the plan from

@@ -562,6 +562,9 @@ export interface PredictionEphemeris {
   >;
 }
 
+/** A parachute as the game reports it on a flying craft. `open` covers a canopy part or fully open. */
+export type StatedChute = "stowed" | "armed" | "open" | "cut";
+
 /**
  * A craft already flying, as a run starts from it: its place and velocity
  * relative to the centre of the body it is about, on the run's axes (centred
@@ -580,6 +583,11 @@ export interface FlightStart {
   epoch?: number;
   /** The next stage to fire is this minus one, as in the game's staging list. */
   stage: number;
+  /**
+   * Each stock parachute's state as the game reports it, by part id. One
+   * left out is taken as armed once its stage has fired.
+   */
+  chutes?: Readonly<Record<string, StatedChute>>;
   /** The throttle setting the craft holds now, 0 to 1. Absent where it is not known. */
   throttle?: number;
   /**

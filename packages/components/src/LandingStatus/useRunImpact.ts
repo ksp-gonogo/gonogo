@@ -1,3 +1,4 @@
+import { parachutesRerigged } from "@ksp-gonogo/core";
 import { useFrameSelect } from "@ksp-gonogo/sitrep-client";
 import { type LiveRun, liveRunForReading } from "@ksp-gonogo/sitrep-sdk/spine";
 import { useEffect, useRef } from "react";
@@ -8,7 +9,7 @@ import { useEffect, useRef } from "react";
  * back once the next is flown, so a gap of a few seconds says nothing about
  * the landing; one much longer is a craft the prediction no longer follows.
  * Game time going back, as a load takes it, drops the landing at once, and so
- * does a stowed parachute being armed.
+ * does any change of a parachute but an armed one opening.
  */
 export const RUN_KEPT_SECONDS = 10;
 
@@ -31,8 +32,8 @@ type RunOutcome = RunLanding | null | undefined;
 interface Standing extends RunLanding {
   seenAt: number;
   vesselId: string | undefined;
-  /** Whether a parachute was armed or open when this landing was first given. */
-  armed: boolean | undefined;
+  /** Each parachute's state, by part id, when this landing was first given. */
+  chutes: Readonly<Record<string, string>>;
 }
 
 /** The landing that stands now, from what the run gives and the one that stood before. */
@@ -41,21 +42,21 @@ function standingLanding(
   before: Standing | undefined,
   viewUt: number,
   vesselId: string | undefined,
-  armed: boolean | undefined,
+  chutes: Readonly<Record<string, string>>,
 ): Standing | undefined {
   if (given === null) return undefined;
   if (given !== undefined) {
-    /* The run from before an arming is still given for a moment after the reading that says so, so a landing keeps what it was first given under */
+    /* The run from before a change is still given for a moment after the reading that says so, so a landing keeps what it was first given under */
     const same = before?.ut === given.ut && before.speed === given.speed;
     return {
       ...given,
       seenAt: viewUt,
       vesselId,
-      armed: same ? (before.armed ?? armed) : armed,
+      chutes: same ? { ...chutes, ...before.chutes } : chutes,
     };
   }
   if (before === undefined || before.vesselId !== vesselId) return undefined;
-  if (before.armed === false && armed) return undefined;
+  if (parachutesRerigged(before.chutes, chutes)) return undefined;
   const gone = viewUt - before.seenAt;
   return gone < 0 || gone > RUN_KEPT_SECONDS ? undefined : before;
 }
@@ -75,13 +76,13 @@ export function runTouchdownSpeed(
 /**
  * The landing the live run has for the craft `vesselId`, read again on every
  * frame, which keeps the run flown. While the run is missing it is the last
- * landing one gave, for {@link RUN_KEPT_SECONDS}, or until `deployment`, the
- * craft's parachute deployment, leaves `stowed`.
+ * landing one gave, for {@link RUN_KEPT_SECONDS}, or until a parachute in
+ * `chutes`, each one's state by part id, changes.
  */
 export function useRunLanding(
   viewUt: number,
   vesselId: string | undefined,
-  deployment: string | null | undefined,
+  chutes: Readonly<Record<string, string>>,
 ): RunLanding | undefined {
   const ut = useFrameSelect(() => {
     const given = runImpact(liveRunForReading());
@@ -95,13 +96,7 @@ export function useRunLanding(
       ? undefined
       : { ut, speed };
   const last = useRef<Standing>(undefined);
-  last.current = standingLanding(
-    given,
-    last.current,
-    viewUt,
-    vesselId,
-    deployment == null ? undefined : deployment !== "stowed",
-  );
+  last.current = standingLanding(given, last.current, viewUt, vesselId, chutes);
   shown = last.current;
   useEffect(
     () => () => {

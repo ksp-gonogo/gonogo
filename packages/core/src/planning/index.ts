@@ -59,7 +59,11 @@ export {
   type NoPrediction,
   predictionInput,
 } from "./editorAdapter";
-export type { NoFlightPrediction } from "./flightAdapter";
+export {
+  type NoFlightPrediction,
+  parachuteStates,
+  parachutesRerigged,
+} from "./flightAdapter";
 export {
   type FlightWire,
   flightWire,

@@ -962,6 +962,62 @@ describe("the live run's controller", () => {
     expect(given.filter((run) => run !== undefined)).toHaveLength(1);
   });
 
+  /** The craft of {@link chutedCraft}, its parachute reported as `state` with no stage of it fired. */
+  function reportedChute(state: string) {
+    const wire = chutedCraft(0);
+    Object.assign(wire["vessel.parts"].parts[0], {
+      moduleStates: [{ type: "parachute", state }],
+    });
+    return wire;
+  }
+
+  it.each([
+    { from: "stowed", to: "armed" },
+    { from: "armed", to: "broken" },
+    { from: "extended", to: "broken" },
+    { from: "armed", to: "stowed" },
+  ])("drops the run at once when a parachute goes from $from to $to by hand", async ({
+    from,
+    to,
+  }) => {
+    mount();
+    const wire = craft();
+    const structure = Object.assign({}, wire["vessel.structure"], {
+      currentStage: 1,
+    });
+    hear({ craft: reportedChute(from), structure });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    holding = [];
+    const flown = predictions;
+
+    h.say("vessel.parts", reportedChute(to)["vessel.parts"], UT + 2);
+    await landed();
+    expect(liveRunNow()).toBeUndefined();
+    expect(predictions).toBe(flown + 1);
+
+    landAll();
+    await until(() => expect(liveRunNow()).toBeDefined());
+  });
+
+  it("flies one new run as an armed parachute opens, keeping the one that stands", async () => {
+    mount();
+    hear({ craft: reportedChute("armed") });
+    await until(() => expect(liveRunNow()?.startUt).toBe(UT));
+    holding = [];
+    const flown = predictions;
+
+    h.say("vessel.parts", reportedChute("extended")["vessel.parts"], UT + 2);
+    await landed();
+    expect(liveRunNow()).toBeDefined();
+    expect(predictions).toBe(flown + 1);
+
+    /* The same states heard again start nothing */
+    h.say("vessel.parts", reportedChute("extended")["vessel.parts"], UT + 3);
+    await landed();
+    expect(predictions).toBe(flown + 1);
+    landAll();
+  });
+
   it("flies an empty run again less and less often while its reason lasts", async () => {
     mount();
     const noTerrain = bodies();

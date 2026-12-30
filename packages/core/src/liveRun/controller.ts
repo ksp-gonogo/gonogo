@@ -50,6 +50,7 @@ import {
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
 import type { ContactSweeper } from "../planning/contactSweeps";
 import { num } from "../planning/editorAdapter";
+import { parachuteStates, parachutesRerigged } from "../planning/flightAdapter";
 import { type TerrainSource, watchModels } from "../planning/planningRun";
 import { stockCommsBuiltin } from "../planning/stockComms";
 import { stockPowerModel } from "../planning/stockPower";
@@ -319,21 +320,32 @@ const meanHeld = (a: number, b: number) =>
 /** The id of the model that carries what the readings showed the game to move each store by beyond the registered models. */
 const MEASURED_MODEL = "gonogo.measured";
 
-/** The parts whose parachutes a run resumed at `stage` flies as armed: those whose stage has fired. */
-function armedChutes(
+/**
+ * Each parachute of the craft as a run resumed at `stage` flies it, by part
+ * id: its reported state, else armed once its stage has fired. A canopy that
+ * drags by its own area is flown by its stage alone.
+ */
+function flownChutes(
   parts: VesselParts,
   model: VesselFlightModel,
   stage: number,
-): string[] {
-  const carrying = new Set(
+): Record<string, string> {
+  const stated = parachuteStates(parts.parts);
+  const byStage = new Map(
     model.parts
       .filter((p) => p.parachute || p.canopies?.length)
-      .map((p) => p.id),
+      .map((p) => [p.id, !!p.canopies?.length]),
   );
-  return parts.parts
-    .filter((p) => carrying.has(p.id) && (num(p.inverseStage) ?? -1) >= stage)
-    .map((p) => p.id)
-    .sort();
+  return Object.fromEntries(
+    parts.parts.flatMap((p) => {
+      const canopies = byStage.get(p.id);
+      if (canopies === undefined) return [];
+      const fired = (num(p.inverseStage) ?? -1) >= stage;
+      const state =
+        (canopies ? undefined : stated[p.id]) ?? (fired ? "armed" : "stowed");
+      return [[p.id, state]];
+    }),
+  );
 }
 
 /** The amount and capacity of each resource the craft carries, summed over its parts. A resource with a part whose amount was not read is left out. */
@@ -391,8 +403,6 @@ const MEASURED = ["models", "stock", "aero"];
 const ANOTHER_FLIGHT = /^(craft|parts|body|aerodynamics|referenceBody)(\.|$)/;
 
 /** Those of them that leave the run that stands describing no flight of this craft about this body, so it is taken away at once. A craft that lost or gained parts keeps its run until the one flown for the change is in. */
-/** A change of which parachutes are armed, which makes the run that stands, and one in the air, a run of another descent. */
-const RIGGED = /^chutes(\.|$)/;
 const ANOTHER_CRAFT = /^(craft|body|aerodynamics|referenceBody)(\.|$)/;
 
 /** The most orbit readings a flight waits, after the craft changes, for the orbit, parts and flight model of the new craft to be heard. */
@@ -490,7 +500,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     (topic, payload, validAt) => measurePublished(topic, payload, validAt),
   );
   /** What the last run flown for a change was flown against. */
-  let key: Record<string, unknown> | undefined;
+  let key: ReturnType<typeof keyOf>;
   let current: LiveRunFlown | undefined;
   /** The orbit reading time the last run started from. */
   let lastBase: number | undefined;
@@ -669,7 +679,9 @@ export function startLiveRun(context: LiveRunContext): () => void {
    * What the run is flown against, apart from the readings it starts from, as
    * plain data under one name each.
    */
-  const keyOf = (): Record<string, unknown> | undefined => {
+  const keyOf = ():
+    | (Record<string, unknown> & { chutes: Record<string, string> })
+    | undefined => {
     const { parts, model, orbit, structure, identity, control, flight } = heard;
     if (!parts || !model || !orbit || !structure || !identity || !control)
       return undefined;
@@ -689,7 +701,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
         aerodynamics: model.aerodynamics,
         referenceBody: orbit.referenceBodyIndex,
         stage: structure.currentStage,
-        chutes: armedChutes(parts, model, structure.currentStage),
+        chutes: flownChutes(parts, model, structure.currentStage),
         throttle: num(control.throttle),
         sas: control.sas,
         sasMode: num(control.sasMode),
@@ -2696,7 +2708,8 @@ export function startLiveRun(context: LiveRunContext): () => void {
      * one after another faster than a flight lands would otherwise leave no
      * flight to land until the last of them.
      */
-    const rigged = changed?.some((path) => RIGGED.test(path)) ?? false;
+    /* A change that makes the run that stands, and one in the air, a run of another descent */
+    const rigged = !!key && parachutesRerigged(key.chutes, next.chutes);
     if (!rigged && (!another || (!gone && tookOver)) && inAir > 0) {
       passedOver = true;
       return;
@@ -2730,7 +2743,7 @@ export function startLiveRun(context: LiveRunContext): () => void {
     measuredIn = regime;
     key = next;
     clockStepMost = clockStep();
-    /* A touchdown speed flown with a canopy stowed is wrong by many times once it is armed, so no run stands until the next lands. Opening changes nothing here: the run flies that itself. */
+    /* A touchdown speed flown with a parachute stowed is wrong by many times once it is armed, and one flown with it armed once it is cut, so no run stands until the next lands. An armed one opening keeps the run, which flew that itself, until the next lands. */
     if (gone || rigged) publish(undefined);
     void fly("what the run is flown against changed", undefined, changed);
   };

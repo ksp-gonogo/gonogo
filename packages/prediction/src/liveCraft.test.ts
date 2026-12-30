@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { vi } from "vitest";
 import { LiveCraft } from "./liveCraft";
 import { recordedCraft, twoStageCraft } from "./test/fixtures";
-import type { CraftPart, PredictionInput } from "./types";
+import type { CraftPart, PredictionInput, StatedChute } from "./types";
 
 describe("the craft through a run", () => {
   it("weighs what the game weighed on the pad", () => {
@@ -95,6 +95,39 @@ describe("the craft through a run", () => {
     expect(live.aeroParts().find((s) => s.part.parachute)?.parachute).toBe(
       "deployed",
     );
+  });
+
+  it("flies each parachute in the state the game reports, whatever its stage", () => {
+    const { craft } = recordedCraft();
+    const id = craft.parts.find((p) => p.parachute)?.id ?? "";
+    const canopy = (live: LiveCraft) =>
+      live.aeroParts().find((s) => s.part.id === id)?.parachute;
+    const resumed = (stage: number, state: StatedChute) => {
+      const live = new LiveCraft(craft);
+      live.resumeAt(stage, { [id]: state });
+      return live;
+    };
+    /* Armed by hand with no stage fired */
+    const armed = resumed(2, "armed");
+    armed.updateParachutes(0.9, 900);
+    expect(canopy(armed)).toBe("deployed");
+    /* Disarmed after its stage fired */
+    const stowed = resumed(0, "stowed");
+    stowed.updateParachutes(0.9, 900);
+    expect(canopy(stowed)).toBe("stowed");
+    /* Already open, which is fully open below its own altitude */
+    const open = resumed(2, "open");
+    expect(canopy(open)).toBe("semi-deployed");
+    open.updateParachutes(0.5, 5_000);
+    expect(canopy(open)).toBe("semi-deployed");
+    open.updateParachutes(0.9, 900);
+    expect(canopy(open)).toBe("deployed");
+    /* Cut, which no stage or arming brings back */
+    const cut = resumed(0, "cut");
+    cut.armParachutes();
+    cut.updateParachutes(0.9, 900);
+    expect(canopy(cut)).toBeUndefined();
+    expect(cut.parachutesAhead).toBe(false);
   });
 
   it("keeps an armed parachute shut while the craft is faster than a canopy may open at", () => {

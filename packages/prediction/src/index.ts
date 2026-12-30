@@ -205,6 +205,7 @@ export type {
   Runway,
   Six,
   StageMark,
+  StatedChute,
   StepFeasibility,
   StepOrbit,
   SuppliedCoast,

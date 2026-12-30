@@ -5,7 +5,7 @@ import { predict } from "./predict";
 import { parachuteHopCraft, recordedCraft } from "./test/fixtures";
 import { stockSystem } from "./test/system";
 import { keplerPaths } from "./testing/keplerPaths";
-import type { PartParachute, PredictionCraft } from "./types";
+import type { PartParachute, PredictionCraft, StatedChute } from "./types";
 
 type SafeDeploy = NonNullable<PartParachute["safeDeploy"]>;
 
@@ -97,7 +97,14 @@ describe("an armed parachute and the game's safe-deploy rule", () => {
 
 describe("a craft taken up in flight with its parachute already staged", () => {
   /** The fixture's pod and its parachute alone, falling at `speed` m/s over the ground from `altitude` metres. */
-  async function falling(altitude: number, speed: number, sink: number) {
+  async function falling(
+    altitude: number,
+    speed: number,
+    sink: number,
+    staged: { stage: number; chutes?: Record<string, StatedChute> } = {
+      stage: 0,
+    },
+  ) {
     const hop = parachuteHopCraft();
     const keep = new Set(["2650158732", "2992951665"]);
     const r = 600_000 + altitude;
@@ -114,7 +121,7 @@ describe("a craft taken up in flight with its parachute already staged", () => {
         start: {
           position: [r, 0, 0],
           velocity: [0 - sink, ground + speed, 0],
-          stage: 0,
+          ...staged,
           throttle: 0,
           hold: { changes: [] },
         },
@@ -139,5 +146,21 @@ describe("a craft taken up in flight with its parachute already staged", () => {
     expect(run.parachutes?.[0]).toMatchObject({ state: "semi-deployed" });
     expect(run.parachutes?.[0]?.t).toBeLessThan(1);
     expect(run.outcome).toMatchObject({ kind: "impact" });
+  });
+
+  it("comes down at the speed of the parachute's own state, whatever its stage", async () => {
+    const touchdown = async (stage: number, state: StatedChute) => {
+      const run = await falling(3_000, 0, 60, {
+        stage,
+        chutes: { "2992951665": state },
+      });
+      return run.outcome.kind === "impact" ? run.outcome.speed : Number.NaN;
+    };
+    /* Armed by hand with its stage still to fire */
+    const byHand = await touchdown(2, "armed");
+    expect(byHand).toBeLessThan(10);
+    expect(await touchdown(2, "stowed")).toBeGreaterThan(5 * byHand);
+    /* Cut after its stage fired */
+    expect(await touchdown(0, "cut")).toBeGreaterThan(5 * byHand);
   });
 });

@@ -1,5 +1,6 @@
 import {
   type LandingSolution,
+  parachuteStates,
   type SuicideBurnInputs,
   solveSuicideBurn,
   useAwaitingFirstSignal,
@@ -265,6 +266,7 @@ export function useLandingModel(): LandingModel {
   const delayCurrency = [currencyOf(commsDelayReading)];
 
   const structure = stillTrue(useTelemetry("vessel.structure"), undefined);
+  const vesselParts = stillTrue(useTelemetry("vessel.parts"), undefined);
   const burnInputs = deriveBurnInputs({
     stages: budget?.stages ?? [],
     activeStage: budget?.activeStage,
@@ -394,7 +396,7 @@ export function useLandingModel(): LandingModel {
   const runLanding = useRunLanding(
     viewUt,
     identity?.vesselId,
-    landing?.parachuteDeployment,
+    parachuteStates(vesselParts?.parts ?? []),
   );
   const runImpactUt = runLanding?.ut;
   const runImpact =

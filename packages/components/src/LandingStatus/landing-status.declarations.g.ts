@@ -16,6 +16,7 @@ export default {
     "trackingStation.catalog",
     "vessel.identity",
     "vessel.orbit",
+    "vessel.parts",
     "vessel.propulsion",
     "vessel.structure",
     "vessel.surface",

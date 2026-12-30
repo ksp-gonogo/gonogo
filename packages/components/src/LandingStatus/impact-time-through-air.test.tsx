@@ -95,7 +95,7 @@ describe("LandingStatus time to impact on the way down through air", () => {
       vesselId = "hop",
       verticalSpeed = -215,
       canopyOpen = false,
-      stowed = false,
+      chutes = ["armed"],
     } = {},
   ): Promise<number | null> {
     const ut = UT + after;
@@ -173,6 +173,16 @@ describe("LandingStatus time to impact on the way down through air", () => {
       );
       stream.emit("comms.delay", { source: 0, oneWaySeconds: 0 }, meta);
       stream.emit(
+        "vessel.parts",
+        {
+          parts: chutes.map((state, i) => ({
+            id: `chute-${i}`,
+            moduleStates: [{ type: "parachute", state }],
+          })),
+        },
+        meta,
+      );
+      stream.emit(
         "vessel.landing",
         {
           outcome: "atmosphere-modelled",
@@ -189,7 +199,7 @@ describe("LandingStatus time to impact on the way down through air", () => {
                 projectedTouchdownSpeed: 180,
                 fullDeployTouchdownSpeed: 7.5,
                 fullDeployTimeToImpact: modSeconds,
-                parachuteDeployment: stowed ? "stowed" : "semi-deployed",
+                parachuteDeployment: "semi-deployed",
                 parachuteFullDeployAltitude: 1000,
               }),
         },
@@ -293,15 +303,33 @@ describe("LandingStatus time to impact on the way down through air", () => {
     expect(visibleText()).not.toMatch(/touchdown\s*6\.35/i);
   });
 
-  it("drops the last landing when a stowed parachute is armed", async () => {
+  it.each([
+    { name: "a stowed parachute is armed", from: ["stowed"], to: ["armed"] },
+    { name: "an armed parachute is cut", from: ["armed"], to: ["broken"] },
+    { name: "an open parachute is cut", from: ["extended"], to: ["broken"] },
+    {
+      name: "the mains are armed after the drogue opened",
+      from: ["extended", "stowed"],
+      to: ["extended", "armed"],
+    },
+  ])("drops the last landing when $name", async ({ from, to }) => {
     setLiveRun(downAt(DOWN_AT));
-    await impactIn(3, 50, { stowed: true });
+    await impactIn(3, 50, { chutes: from });
     expect(visibleText()).toMatch(/touchdown\s*6\.35/i);
-    /* The reading that says armed arrives with the stowed run still standing */
-    await impactIn(4, 50);
+    /* The reading that says so arrives with the run from before it still standing */
+    await impactIn(4, 50, { chutes: to });
     act(() => setLiveRun(undefined));
-    await impactIn(5, 50);
+    await impactIn(5, 50, { chutes: to });
     expect(visibleText()).not.toMatch(/touchdown\s*6\.35/i);
+  });
+
+  it("keeps the last landing while an armed parachute opens", async () => {
+    setLiveRun(downAt(DOWN_AT));
+    await impactIn(3, 50);
+    await impactIn(4, 50, { chutes: ["extended"] });
+    act(() => setLiveRun(undefined));
+    await impactIn(5, 50, { chutes: ["extended"] });
+    expect(visibleText()).toMatch(/touchdown\s*6\.35/i);
   });
 
   it("gives no time while the craft climbs, with a run that comes and goes", async () => {

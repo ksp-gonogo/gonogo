@@ -13,6 +13,7 @@ import type {
   PredictedStageDv,
   PredictionCraft,
   StageMark,
+  StatedChute,
 } from "./types";
 import { PHYSICS_STEP_SECONDS } from "./ullage";
 
@@ -1430,9 +1431,13 @@ export class LiveCraft {
    * Takes the craft on to `stage` as a craft already flying is: every stage
    * at or above it has fired, so its engines are lit and its parachutes
    * armed. Nothing is dropped, since a part a fired stage dropped is no longer
-   * on a flying craft.
+   * on a flying craft. A parachute `stated` names is as it says there,
+   * whatever its stage, and a cut one is gone.
    */
-  resumeAt(stage: number): void {
+  resumeAt(
+    stage: number,
+    stated?: Readonly<Record<string, StatedChute>>,
+  ): void {
     this.stage = Math.max(0, stage);
     litTanks.delete(this);
     for (const l of this.parts) {
@@ -1442,6 +1447,18 @@ export class LiveCraft {
         l.chute = "armed";
         l.armedBefore = true;
       }
+    }
+    if (!stated) return;
+    for (const l of this.parts) {
+      const state = stated[l.part.id];
+      if (!state || !l.attached || !l.part.parachute) continue;
+      if (state === "cut") {
+        l.spec = undefined;
+        l.chute = "stowed";
+      } else {
+        l.chute = state === "open" ? "semi-deployed" : state;
+      }
+      l.armedBefore = state === "armed" || state === "open";
     }
   }
 
