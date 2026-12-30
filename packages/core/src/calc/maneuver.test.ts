@@ -123,6 +123,110 @@ const KERBIN_ELLIPTIC: CurrentOrbit = {
   timeToPe: s(1000),
 };
 
+/** A circular orbit in the terms the planner takes, `uDeg` past its ascending node. */
+const circle = (r: number, inc: number, lan: number, uDeg: number) => ({
+  orbit: {
+    sma: r,
+    eccentricity: 0,
+    ApR: r,
+    PeR: r,
+    timeToAp: s(0),
+    timeToPe: s(0),
+  } satisfies CurrentOrbit,
+  inc,
+  lan,
+  argPe: 0,
+  nu: uDeg,
+});
+type Flight = Omit<ReturnType<typeof circle>, "orbit"> & {
+  orbit: CurrentOrbit;
+};
+type Vec = readonly [number, number, number];
+type Motion = { pos: Vec; vel: Vec };
+
+const cross = (a: Vec, b: Vec): Vec => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const unit = (v: Vec): Vec => {
+  const n = Math.hypot(...v);
+  return [v[0] / n, v[1] / n, v[2] / n];
+};
+const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+function motionOf({ orbit, inc, lan, argPe, nu }: Flight, mu: number): Motion {
+  const [i, o, u] = [rad(inc), rad(lan), rad(argPe + nu)];
+  const toNode: Vec = [Math.cos(o), Math.sin(o), 0];
+  const ahead: Vec = [
+    -Math.sin(o) * Math.cos(i),
+    Math.cos(o) * Math.cos(i),
+    Math.sin(i),
+  ];
+  const e = orbit.eccentricity;
+  const p = orbit.sma * (1 - e * e);
+  const r = p / (1 + e * Math.cos(rad(nu)));
+  const v = Math.sqrt(mu / p);
+  const w = rad(argPe);
+  const at = (c: number, d: number): Vec => [
+    toNode[0] * c + ahead[0] * d,
+    toNode[1] * c + ahead[1] * d,
+    toNode[2] * c + ahead[2] * d,
+  ];
+  return {
+    pos: at(r * Math.cos(u), r * Math.sin(u)),
+    vel: at(
+      -v * (Math.sin(u) + e * Math.sin(w)),
+      v * (Math.cos(u) + e * Math.cos(w)),
+    ),
+  };
+}
+
+/** Flies the burns as the game makes a node's, each in the prograde, normal and radial of the path it is on. */
+function fly(
+  from: Motion,
+  mu: number,
+  burns: readonly {
+    ut: Value<"ut">;
+    prograde: number;
+    normal: number;
+    radial: number;
+  }[],
+): { state: Motion; ut: number } {
+  let state = from;
+  let now = 0;
+  for (const burn of burns) {
+    state = coastOnConic(state, mu, burn.ut.valueOf() - now);
+    now = burn.ut.valueOf();
+    const prograde = unit(state.vel);
+    const normal = unit(cross(state.pos, state.vel));
+    const radial = cross(prograde, normal);
+    const { pos, vel } = state;
+    const pushed = (k: 0 | 1 | 2) =>
+      vel[k] +
+      prograde[k] * burn.prograde +
+      normal[k] * burn.normal +
+      radial[k] * burn.radial;
+    state = { pos, vel: [pushed(0), pushed(1), pushed(2)] };
+  }
+  return { state, ut: now };
+}
+
+/** The orbit a motion is on, worked out from the motion alone. */
+function orbitOf({ pos, vel }: Motion, mu: number) {
+  const r = Math.hypot(...pos);
+  const sma = 1 / (2 / r - Math.hypot(...vel) ** 2 / mu);
+  const h = cross(pos, vel);
+  const eccentricity = Math.sqrt(
+    Math.max(0, 1 - Math.hypot(...h) ** 2 / (mu * sma)),
+  );
+  return {
+    ApR: sma * (1 + eccentricity),
+    PeR: sma * (1 - eccentricity),
+    pole: unit(h),
+  };
+}
+
 describe("gravParameterFromState", () => {
   it("recovers μ from a circular orbit's v and r", () => {
     // For a circular orbit v = √(μ/r), so μ = v²·r.
@@ -629,12 +733,8 @@ describe("matchInclination", () => {
       ),
       "matchInclination",
     );
-    expect(Math.abs(plan.normal)).toBeCloseTo(expected, 0);
-    // The burn rotates the velocity by atan(n / v), a little under the 30° asked for.
-    expect(plan.projected?.inclination).toBeCloseTo(
-      (Math.atan(2 * Math.sin(deltaIRad / 2)) * 180) / Math.PI,
-      6,
-    );
+    expect(plan.requiredDeltaV).toBeCloseTo(expected, 0);
+    expect(plan.projected?.inclination).toBeCloseTo(30, 6);
   });
 
   it("reverses the normal sign when the target inclination is lower", () => {
@@ -693,72 +793,91 @@ describe("matchInclination", () => {
   });
 });
 
-// A burn of 2·v·sin(3°) normal rotates the velocity by atan(2·sin 3°), which is where 5.977 on the wire came from.
-const PLANE_CHANGE_INCLINATION =
-  (Math.atan(2 * Math.sin(rad(3))) * 180) / Math.PI;
+describe("a plane change flown as planned", () => {
+  /** 100 by 400 km with its nodes away from the apsides, so the craft is climbing or falling at them. */
+  const eccentric = (inc: number, lan: number): Flight => {
+    const ApR = KERBIN_R + 400_000;
+    const PeR = KERBIN_R + 100_000;
+    return {
+      orbit: {
+        sma: (ApR + PeR) / 2,
+        eccentricity: (ApR - PeR) / (ApR + PeR),
+        ApR,
+        PeR,
+        timeToAp: s(0),
+        timeToPe: s(0),
+      },
+      inc,
+      lan,
+      argPe: 70,
+      nu: 20,
+    };
+  };
+  const round = (inc: number, lan: number): Flight =>
+    circle(KERBIN_R + 100_000, inc, lan, 20);
 
-describe("plane change preview", () => {
-  // 100 km Kerbin circular, 0 to 6 degrees: the rig measured 707 km semi-major axis and 5.977 degrees after the burn.
-  const plan = bound(
-    matchInclination(
-      KERBIN_100KM_CIRCULAR,
-      0,
-      0,
-      0,
-      KERBIN_MU,
-      ut(0),
-      6,
-      burnStateFrom(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0)),
-    ),
-    "matchInclination",
-  );
-
-  it("carries the energy the normal burn adds to the semi-major axis", () => {
-    const r = KERBIN_100KM_CIRCULAR.sma;
-    const n = Math.abs(plan.normal);
-    const vSquared = KERBIN_MU / r;
-    const expected = r / (1 - (n * n) / vSquared);
-    expect(plan.projected?.sma).toBeCloseTo(expected, 3);
-    expect((plan.projected?.sma ?? 0) / 1000).toBeCloseTo(707.8, 1);
-  });
-
-  it("puts the burn point at the new periapsis and moves the far side outward", () => {
-    const projected = plan.projected;
-    expect(projected?.PeR).toBeCloseTo(KERBIN_100KM_CIRCULAR.sma, 3);
-    expect(projected?.ApR ?? 0).toBeGreaterThan(
-      KERBIN_100KM_CIRCULAR.sma + 10_000,
-    );
-    expect(projected?.eccentricity ?? 0).toBeGreaterThan(0.01);
-  });
-
-  it("reports the inclination the rotation reaches", () => {
-    expect(plan.projected?.inclination).toBeCloseTo(
-      PLANE_CHANGE_INCLINATION,
-      6,
-    );
-  });
-
-  it("applies the same energy to a full plane match", () => {
-    const planMatch = bound(
+  it.each([
+    ["a circular orbit, 6°", round(0, 0), 6, 0],
+    ["a circular orbit, 60°", round(0, 0), 60, 0],
+    ["a circular orbit, down 40°", round(50, 30), 10, 30],
+    ["an eccentric orbit, 60°", eccentric(5, 30), 65, 30],
+    ["an eccentric orbit, past the pole", eccentric(80, 30), 110, 30],
+    ["a circular orbit, another node", round(30, 10), 45, 70],
+    ["an eccentric orbit, another node", eccentric(30, 10), 60, 110],
+  ])("reaches the plane asked for and keeps its apsides: %s", (_, craft, inc, lan) => {
+    const { orbit, nu, argPe } = craft;
+    const burnState = burnStateFrom(orbit, nu, KERBIN_MU, ut(0));
+    const plans = [
       matchTargetPlane(
-        KERBIN_100KM_CIRCULAR,
-        0,
-        0,
-        0,
-        0,
-        6,
-        0,
+        orbit,
+        nu,
+        argPe,
+        craft.inc,
+        craft.lan,
+        inc,
+        lan,
         KERBIN_MU,
         ut(0),
-        burnStateFrom(KERBIN_100KM_CIRCULAR, 0, KERBIN_MU, ut(0)),
+        burnState,
       ),
-      "matchTargetPlane",
-    );
-    expect((planMatch.projected?.sma ?? 0) / 1000).toBeCloseTo(707.8, 1);
-    expect(planMatch.projected?.inclination).toBeCloseTo(
-      PLANE_CHANGE_INCLINATION,
-      6,
-    );
+      lan === craft.lan
+        ? matchInclination(
+            orbit,
+            nu,
+            argPe,
+            craft.inc,
+            KERBIN_MU,
+            ut(0),
+            inc,
+            burnState,
+          )
+        : undefined,
+    ].filter((p) => p !== undefined);
+
+    for (const answered of plans) {
+      const plan = bound(answered, "the plane change");
+      const { state } = fly(motionOf(craft, KERBIN_MU), KERBIN_MU, [plan]);
+      const after = orbitOf(state, KERBIN_MU);
+      const [i, o] = [rad(inc), rad(lan)];
+      const wanted: Vec = [
+        Math.sin(i) * Math.sin(o),
+        -Math.sin(i) * Math.cos(o),
+        Math.cos(i),
+      ];
+      const off = Math.hypot(...minus(after.pole, wanted));
+      expect((off * 180) / Math.PI).toBeLessThan(0.001);
+      expect(Math.abs(after.ApR - orbit.ApR)).toBeLessThan(20);
+      expect(Math.abs(after.PeR - orbit.PeR)).toBeLessThan(20);
+
+      /* What the presets show beside the burn is what flying it gives. */
+      expect(plan.projected?.inclination).toBeCloseTo(inc, 6);
+      expect(Math.abs((plan.projected?.ApR ?? 0) - after.ApR)).toBeLessThan(20);
+      expect(Math.abs((plan.projected?.PeR ?? 0) - after.PeR)).toBeLessThan(20);
+      expect(plan.requiredDeltaV).toBeCloseTo(
+        Math.hypot(plan.prograde, plan.normal, plan.radial),
+        6,
+      );
+    }
   });
 });
 
@@ -844,8 +963,7 @@ describe("matchTargetPlane", () => {
       "matchTargetPlane",
     );
     expect(plan.requiredDeltaV).toBeGreaterThan(0);
-    expect(plan.projected?.inclination).toBeCloseTo(10, 1);
-    expect(plan.projected?.inclination).toBeLessThan(10);
+    expect(plan.projected?.inclination).toBeCloseTo(10, 6);
   });
 });
 
@@ -1255,91 +1373,7 @@ describe("hohmannRendezvous", () => {
     expect(seq.totalDeltaV).toBeCloseTo(summed, 6);
   });
 
-  /** A circular orbit in the terms the planner takes, `uDeg` past its ascending node. */
-  const circle = (r: number, inc: number, lan: number, uDeg: number) => ({
-    orbit: {
-      sma: r,
-      eccentricity: 0,
-      ApR: r,
-      PeR: r,
-      timeToAp: s(0),
-      timeToPe: s(0),
-    } satisfies CurrentOrbit,
-    inc,
-    lan,
-    argPe: 0,
-    nu: uDeg,
-  });
-  type Circle = ReturnType<typeof circle>;
-  type Vec = readonly [number, number, number];
-  type Motion = { pos: Vec; vel: Vec };
-
-  const cross = (a: Vec, b: Vec): Vec => [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-  const unit = (v: Vec): Vec => {
-    const n = Math.hypot(...v);
-    return [v[0] / n, v[1] / n, v[2] / n];
-  };
-  const minus = (a: Vec, b: Vec): Vec => [
-    a[0] - b[0],
-    a[1] - b[1],
-    a[2] - b[2],
-  ];
-
-  function motionOf({ orbit, inc, lan, nu }: Circle, mu: number): Motion {
-    const [i, o, u] = [rad(inc), rad(lan), rad(nu)];
-    const toNode: Vec = [Math.cos(o), Math.sin(o), 0];
-    const ahead: Vec = [
-      -Math.sin(o) * Math.cos(i),
-      Math.cos(o) * Math.cos(i),
-      Math.sin(i),
-    ];
-    const v = Math.sqrt(mu / orbit.sma);
-    const at = (c: number, d: number): Vec => [
-      toNode[0] * c + ahead[0] * d,
-      toNode[1] * c + ahead[1] * d,
-      toNode[2] * c + ahead[2] * d,
-    ];
-    return {
-      pos: at(orbit.sma * Math.cos(u), orbit.sma * Math.sin(u)),
-      vel: at(-v * Math.sin(u), v * Math.cos(u)),
-    };
-  }
-
-  /** Flies the burns as the game makes a node's, each in the prograde, normal and radial of the path it is on. */
-  function fly(
-    from: Motion,
-    mu: number,
-    burns: readonly {
-      ut: Value<"ut">;
-      prograde: number;
-      normal: number;
-      radial: number;
-    }[],
-  ): { state: Motion; ut: number } {
-    let state = from;
-    let now = 0;
-    for (const burn of burns) {
-      state = coastOnConic(state, mu, burn.ut.valueOf() - now);
-      now = burn.ut.valueOf();
-      const prograde = unit(state.vel);
-      const normal = unit(cross(state.pos, state.vel));
-      const radial = cross(prograde, normal);
-      const { pos, vel } = state;
-      const pushed = (k: 0 | 1 | 2) =>
-        vel[k] +
-        prograde[k] * burn.prograde +
-        normal[k] * burn.normal +
-        radial[k] * burn.radial;
-      state = { pos, vel: [pushed(0), pushed(1), pushed(2)] };
-    }
-    return { state, ut: now };
-  }
-
-  function rendezvous(craft: Circle, target: Circle) {
+  function rendezvous(craft: Flight, target: Flight) {
     const seq = hohmannRendezvous(
       craft.orbit,
       craft.nu,

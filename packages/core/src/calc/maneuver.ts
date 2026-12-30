@@ -483,26 +483,14 @@ function nodeAnomalies(argumentOfPeriapsisDeg: number): {
   };
 }
 
-/**
- * The orbit a pure normal burn leaves, from the in-plane state at the burn.
- * The burn adds speed without reshaping the in-plane velocity, so energy
- * follows `v² + n²` and the angular momentum `r·√(v_h² + n²)`. Null when the
- * burn leaves no bound orbit.
- */
-function projectNormalBurn(
-  state: { r: number; speed: number; flightPathAngle: number },
+/** The size and shape of the orbit a craft is on, from its in-plane state. */
+function shapeAt(
+  { r, speed, flightPathAngle }: BurnState,
   mu: number,
-  normal: number,
-): Pick<
-  ProjectedOrbit,
-  "sma" | "eccentricity" | "ApR" | "PeR" | "period"
-> | null {
-  const { r, speed, flightPathAngle } = state;
-  const vH = speed * Math.cos(flightPathAngle);
-  const epsilon = (speed * speed + normal * normal) / 2 - mu / r;
-  if (!(epsilon < 0)) return null;
+): Pick<ProjectedOrbit, "sma" | "eccentricity" | "ApR" | "PeR" | "period"> {
+  const epsilon = (speed * speed) / 2 - mu / r;
   const sma = -mu / (2 * epsilon);
-  const h = r * Math.hypot(vH, normal);
+  const h = r * speed * Math.cos(flightPathAngle);
   const eccentricity = Math.sqrt(
     Math.max(0, 1 + (2 * epsilon * h * h) / (mu * mu)),
   );
@@ -513,15 +501,6 @@ function projectNormalBurn(
     PeR: sma * (1 - eccentricity),
     period: periodAt(mu, sma),
   };
-}
-
-/** Unit angular-momentum vector of an orbit of inclination `incRad` and node `lanRad`. */
-function planeNormal(incRad: number, lanRad: number): [number, number, number] {
-  return [
-    Math.sin(incRad) * Math.sin(lanRad),
-    -Math.sin(incRad) * Math.cos(lanRad),
-    Math.cos(incRad),
-  ];
 }
 
 /**
@@ -550,36 +529,6 @@ function angleAheadInPlane(
   return (
     targetFromNodeRad - crossingOnTarget - (craftFromNodeRad - crossingOnCraft)
   );
-}
-
-/**
- * Inclination (degrees) of the plane reached by rotating orbit 1's plane
- * `rotationRad` towards orbit 2's about their line of intersection.
- */
-function inclinationAfterRotation(
-  inc1Rad: number,
-  lan1Rad: number,
-  inc2Rad: number,
-  lan2Rad: number,
-  rotationRad: number,
-): number {
-  const h1 = planeNormal(inc1Rad, lan1Rad);
-  const h2 = planeNormal(inc2Rad, lan2Rad);
-  const axis = [
-    h1[1] * h2[2] - h1[2] * h2[1],
-    h1[2] * h2[0] - h1[0] * h2[2],
-    h1[0] * h2[1] - h1[1] * h2[0],
-  ];
-  const len = Math.hypot(axis[0], axis[1], axis[2]);
-  // Parallel planes: nothing to rotate.
-  if (len < 1e-12) return radToDeg(inc1Rad);
-  const [ax, ay, az] = [axis[0] / len, axis[1] / len, axis[2] / len];
-  const c = Math.cos(rotationRad);
-  const sn = Math.sin(rotationRad);
-  // Rodrigues: h1 is perpendicular to the axis, so only the cross term survives besides h1 itself.
-  const cz = ax * h1[1] - ay * h1[0];
-  const hz = h1[2] * c + cz * sn;
-  return radToDeg(Math.acos(Math.max(-1, Math.min(1, hz))));
 }
 
 /**
@@ -710,11 +659,42 @@ export function nextOrbitMoment(
   return null;
 }
 
+/*
+ * The burn that turns an orbit's plane about the line from the body to the
+ * craft, by `turnRad` towards the orbit normal, and leaves the orbit's size and
+ * shape as they are. The horizontal velocity is turned through the whole angle
+ * at the speed it has and the climb or fall is left alone, so the burn is part
+ * retrograde. It costs 2·v_h·sin(θ/2), the same as a pure normal burn of that
+ * size, which adds speed and turns the plane by less than the angle.
+ */
+function turnPlane(
+  ut: Value<"ut">,
+  state: BurnState,
+  turnRad: number,
+  inclinationAfterDeg: number,
+  mu: number,
+): ManeuverPlan {
+  const vHorizontal = state.speed * Math.cos(state.flightPathAngle);
+  const slowed = vHorizontal * (Math.cos(turnRad) - 1);
+  const prograde = slowed * Math.cos(state.flightPathAngle);
+  const radial = 0 - slowed * Math.sin(state.flightPathAngle);
+  const normal = vHorizontal * Math.sin(turnRad);
+  return {
+    ut,
+    prograde,
+    normal,
+    radial,
+    requiredDeltaV: Math.hypot(prograde, normal, radial),
+    projected: { ...shapeAt(state, mu), inclination: inclinationAfterDeg },
+  };
+}
+
 /**
- * Match a target inclination by burning normal at the next ascending or
- * descending node (whichever is sooner). Preserves the in-plane orbit
- * shape: we only rotate the plane around the node line, which is the
- * cheapest kind of inclination change.
+ * Match a target inclination by turning the plane about the node line at the
+ * next ascending or descending node (whichever is sooner). Holds the orbit's
+ * apoapsis, periapsis, ascending node and argument of periapsis, on a circular
+ * or an eccentric orbit. It burns at the sooner node, which on an eccentric
+ * orbit is not always the cheaper one.
  *
  * `currentInclinationDeg` / `targetInclinationDeg` are absolute
  * inclinations from the body's equator (matching `o.inclination`). The
@@ -754,40 +734,21 @@ export function matchInclination(
     return null;
   }
 
-  // Cheap plane-change formula: normal ΔV magnitude is 2·v_h·sin(Δi/2),
-  // where v_h is the velocity component in the plane perpendicular to
-  // the radius (i.e. horizontal). At a node γ is approximately zero for
-  // circular-ish orbits, but we include the cos(γ) correction for
-  // eccentric cases.
-  const deltaIRad = degToRad(targetInclinationDeg - currentInclinationDeg);
-  const vHorizontal = state.speed * Math.cos(state.flightPathAngle);
-  const magnitude = 2 * vHorizontal * Math.sin(Math.abs(deltaIRad) / 2);
-  const normal = nodeDirection * Math.sign(deltaIRad) * magnitude;
-
-  const shape = projectNormalBurn(state, mu, normal);
-  // A normal burn rotates the plane by atan(n / v_h), a hair under the angle asked for.
-  const rotation = radToDeg(Math.atan2(Math.abs(normal), vHorizontal));
-  return {
-    ut: burnUT,
-    prograde: 0,
-    normal,
-    radial: 0,
-    requiredDeltaV: Math.abs(normal),
-    projected: shape && {
-      ...shape,
-      inclination: currentInclinationDeg + Math.sign(deltaIRad) * rotation,
-    },
-  };
+  return turnPlane(
+    burnUT,
+    state,
+    nodeDirection * degToRad(targetInclinationDeg - currentInclinationDeg),
+    targetInclinationDeg,
+    mu,
+  );
 }
 
-/** The next crossing of a target's plane: when it is, the craft's state there, and which way the plane turns. */
+/** The next crossing of a target's plane: when it is, the craft's state there, and the turn into it. */
 interface RelativeNode {
   ut: Value<"ut">;
   state: BurnState;
-  /** The angle between the two planes, in radians. */
-  relIncRad: number;
-  /** 1 where a burn along the orbit normal turns the plane towards the target's, -1 where one against it does. */
-  nodeDirection: 1 | -1;
+  /** The angle between the two planes, in radians, positive where the plane turns towards the orbit normal. */
+  turnRad: number;
 }
 
 /* Null where the craft's state at the crossing is not known, or is unbound. */
@@ -841,36 +802,7 @@ function nextRelativeNode(
   if (!state) {
     return null;
   }
-  return { ut: burnUT, state, relIncRad, nodeDirection };
-}
-
-/*
- * The burn at the relative node that turns the orbit into the target's plane
- * and leaves its size and shape as they are: the horizontal velocity is turned
- * through the whole angle at the speed it has, so the burn is part retrograde.
- * It costs the same 2·v_h·sin(θ/2) as a pure normal burn, which adds speed and
- * turns the plane by less than the angle.
- */
-function turnIntoPlane(
-  node: RelativeNode,
-  targetInclinationDeg: number,
-  mu: number,
-): ManeuverPlan {
-  const { state, relIncRad, nodeDirection } = node;
-  const vHorizontal = state.speed * Math.cos(state.flightPathAngle);
-  const slowed = vHorizontal * (Math.cos(relIncRad) - 1);
-  const prograde = slowed * Math.cos(state.flightPathAngle);
-  const radial = -slowed * Math.sin(state.flightPathAngle);
-  const normal = nodeDirection * vHorizontal * Math.sin(relIncRad);
-  const shape = projectNormalBurn(state, mu, 0);
-  return {
-    ut: node.ut,
-    prograde,
-    normal,
-    radial,
-    requiredDeltaV: Math.hypot(prograde, normal, radial),
-    projected: shape && { ...shape, inclination: targetInclinationDeg },
-  };
+  return { ut: burnUT, state, turnRad: nodeDirection * relIncRad };
 }
 
 /**
@@ -882,11 +814,11 @@ function turnIntoPlane(
  *   cos(θ_rel) = cos(i₁)·cos(i₂) + sin(i₁)·sin(i₂)·cos(Ω₂ − Ω₁)
  *
  * and the standard spherical-trig formula for the argument of latitude
- * `u₁` on orbit 1 where it crosses orbit 2's plane. ΔV = 2·v_h·sin(θ_rel/2),
- * applied normal.
+ * `u₁` on orbit 1 where it crosses orbit 2's plane. ΔV = 2·v_h·sin(θ_rel/2).
  *
- * Result's projected inclination is the target's, after a pure plane
- * change at the node, we lie in orbit 2's plane exactly.
+ * Holds the orbit's apoapsis and periapsis, on a circular or an eccentric
+ * orbit, and leaves the craft in orbit 2's plane exactly. The periapsis keeps
+ * its angle from the line where the two planes cross.
  */
 export function matchTargetPlane(
   current: CurrentOrbit,
@@ -913,31 +845,7 @@ export function matchTargetPlane(
     burnState,
   );
   if (!node) return null;
-  const { ut: burnUT, state, relIncRad, nodeDirection } = node;
-
-  const vHorizontal = state.speed * Math.cos(state.flightPathAngle);
-  const magnitude = 2 * vHorizontal * Math.sin(relIncRad / 2);
-  const normal = nodeDirection * magnitude;
-
-  const shape = projectNormalBurn(state, mu, normal);
-  const rotation = Math.atan2(Math.abs(normal), vHorizontal);
-  return {
-    ut: burnUT,
-    prograde: 0,
-    normal,
-    radial: 0,
-    requiredDeltaV: Math.abs(normal),
-    projected: shape && {
-      ...shape,
-      inclination: inclinationAfterRotation(
-        degToRad(currentInclinationDeg),
-        degToRad(currentLanDeg),
-        degToRad(targetInclinationDeg),
-        degToRad(targetLanDeg),
-        Math.min(rotation, relIncRad),
-      ),
-    },
-  };
+  return turnPlane(node.ut, node.state, node.turnRad, targetInclinationDeg, mu);
 }
 
 /**
@@ -1126,7 +1034,13 @@ export function hohmannRendezvous(
     // escape trajectory is not a partial answer to give: it is no answer. This
     // function already returns null for every other input it cannot plan from.
     if (!node) return null;
-    const planeMatch = turnIntoPlane(node, target.inclinationDeg, mu);
+    const planeMatch = turnPlane(
+      node.ut,
+      node.state,
+      node.turnRad,
+      target.inclinationDeg,
+      mu,
+    );
     burns.push(planeMatch);
     if (planeMatch.ut.greaterThan(effectiveStartUT)) {
       effectiveStartUT = planeMatch.ut;
