@@ -100,6 +100,12 @@ describe("useDataSeries across frames", () => {
       report(after, 900_000);
     expect(after.store.dataRevision()).toBe(before.store.dataRevision());
     rerender(tree(after));
-    expect(screen.getByTestId("range").textContent).not.toContain("679400");
+    /* The new game's first frame updates the hook, and would otherwise land after the test body */
+    act(() => {
+      after.store.beginFrame();
+    });
+    const range = screen.getByTestId("range").textContent;
+    expect(range).toMatch(/^900000(,900000)*$/);
+    expect(range).not.toContain("679400");
   });
 });
