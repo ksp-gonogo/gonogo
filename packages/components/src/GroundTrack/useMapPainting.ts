@@ -45,6 +45,8 @@ interface MapPaintingInputs {
   bodyColor: string | undefined;
   /** How finely the body's pencil map is drawn, 0 to 1. */
   bodyDetail: number;
+  /** Whether the body has a liquid ocean, which the pencil map runs its coastline round. */
+  bodyHasOcean: boolean | undefined;
   /** Whether the save has reached this body; `false` shows the sketch in place of the texture where no base layer is active. */
   bodyVisited: boolean | undefined;
   baseLayers: ReturnType<typeof useBaseLayers>;
@@ -123,6 +125,7 @@ export function useMapPainting({
   bodyTexture,
   bodyColor,
   bodyDetail,
+  bodyHasOcean,
   bodyVisited,
   baseLayers,
   trajectoryRef,
@@ -158,12 +161,14 @@ export function useMapPainting({
         bodyVisited,
         getAugmentsForSlot("ground-track.base").length > 0,
       ),
+    bodyHasOcean,
   );
   const pencil = usePencilBase(
     textureImage,
     bodyId,
     bodyDetail,
     containerSize?.w,
+    bodyHasOcean,
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: baseLayers.version bumps when the ground-track.base slot supplies (or withdraws) a canvas; the canvas reference is stable across mutations (tracked via a ref rather than state), so we depend on the version to trigger a redraw

@@ -277,6 +277,7 @@ function GroundTrackComponent({
     bodyTexture,
     bodyColor: body?.color,
     bodyDetail: telemetry.bodyDetail,
+    bodyHasOcean: body?.hasOcean,
     bodyVisited: telemetry.bodyVisited,
     baseLayers,
     trajectoryRef,

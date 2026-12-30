@@ -40,13 +40,14 @@ function useActivePalette(): PencilPalette {
  * and with coastlines weighted for a map shown `shownWidth` pixels across.
  * `null` while there is no texture, or where the platform cannot draw one, in
  * which case the caller paints the texture itself. Redrawn only when the
- * texture, the detail, the theme or the weight changes.
+ * texture, the detail, the theme, the weight or `hasOcean` changes.
  */
 export function usePencilBase(
   textureImage: HTMLImageElement | null,
   textureKey: string | undefined,
   detail: number,
   shownWidth: number | undefined,
+  hasOcean = false,
 ): HTMLCanvasElement | null {
   const palette = useActivePalette();
   const boost = coastBoostFor(shownWidth ?? SKETCH_WIDTH);
@@ -60,11 +61,12 @@ export function usePencilBase(
         height: SKETCH_HEIGHT,
         seed: seedFor(textureKey ?? ""),
         coastBoost: boost,
+        hasOcean,
       });
     } catch {
       return null;
     }
-  }, [textureImage, textureKey, detail, boost, palette]);
+  }, [textureImage, textureKey, detail, boost, palette, hasOcean]);
 }
 
 /** The close-zoom sketch with the paper it is laid on. */
@@ -85,6 +87,7 @@ export function useDetailPencilBase(
   textureKey: string | undefined,
   detail: number,
   enabled: boolean,
+  hasOcean = false,
 ): InkSketch | null {
   const palette = useActivePalette();
   const [built, setBuilt] = useState<InkSketch | null>(null);
@@ -94,7 +97,7 @@ export function useDetailPencilBase(
       setBuilt(null);
       return;
     }
-    const cacheKey = `${detail}|${JSON.stringify(palette)}`;
+    const cacheKey = `${detail}|${hasOcean}|${JSON.stringify(palette)}`;
     const cached = drawnCache.get(textureImage)?.get(cacheKey);
     if (cached) {
       setBuilt(cached);
@@ -113,6 +116,7 @@ export function useDetailPencilBase(
         fineness: DETAIL_SKETCH.fineness,
         hatchSpacing: DETAIL_SKETCH.hatchSpacing,
         lineScale: DETAIL_SKETCH.lineScale,
+        hasOcean,
         transparent: true,
         coarse: {
           width: SKETCH_WIDTH,
@@ -135,7 +139,7 @@ export function useDetailPencilBase(
     return () => {
       stale = true;
     };
-  }, [enabled, textureImage, textureKey, detail, palette]);
+  }, [enabled, textureImage, textureKey, detail, palette, hasOcean]);
   return built;
 }
 

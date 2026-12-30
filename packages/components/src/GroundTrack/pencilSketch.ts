@@ -1,4 +1,6 @@
 import { defaultDarkTheme } from "@ksp-gonogo/ui-kit";
+import { absorbSpecks, landShareSteps } from "./landShare";
+import { otsu } from "./otsu";
 
 /** Resolved CSS colours the sketch draws with. */
 export interface PencilPalette {
@@ -52,6 +54,12 @@ export interface PencilOptions {
   detail: number;
   width: number;
   height: number;
+  /**
+   * Whether the body has a liquid ocean. A close sketch of one runs its
+   * coastline and its hatching round the sea, found by its colour; without it,
+   * and for a remote body, they follow the light and dark of the texture.
+   */
+  hasOcean?: boolean;
   /** Seeds every jitter, so the same body draws the same sketch each time. */
   seed: number;
   /**
@@ -207,11 +215,11 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function luminanceField(
+function texturePixels(
   image: CanvasImageSource,
   cols: number,
   rows: number,
-): Float32Array {
+): Uint8ClampedArray {
   const c = document.createElement("canvas");
   c.width = cols;
   c.height = rows;
@@ -219,7 +227,14 @@ function luminanceField(
   if (!ctx) throw new Error("no 2d context");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(image, 0, 0, cols, rows);
-  const d = ctx.getImageData(0, 0, cols, rows).data;
+  return ctx.getImageData(0, 0, cols, rows).data;
+}
+
+function luminanceField(
+  d: Uint8ClampedArray,
+  cols: number,
+  rows: number,
+): Float32Array {
   const f = new Float32Array(cols * rows);
   for (let i = 0; i < f.length; i++) {
     f[i] =
@@ -285,38 +300,6 @@ function removeLatitudeBands(
     const shift = mean - rowSum / cols;
     for (let x = 0; x < cols; x++) f[y * cols + x] += shift;
   }
-}
-
-function otsu(f: Float32Array, below = 1): number {
-  const bins = 64;
-  const h = new Float64Array(bins);
-  let total = 0;
-  for (const v of f) {
-    if (v >= below) continue;
-    h[Math.min(bins - 1, Math.floor(v * bins))]++;
-    total++;
-  }
-  let sum = 0;
-  for (let i = 0; i < bins; i++) sum += i * h[i];
-  let wB = 0;
-  let sB = 0;
-  let best = 0;
-  let thr = bins / 2;
-  for (let i = 0; i < bins; i++) {
-    wB += h[i];
-    if (wB === 0) continue;
-    const wF = total - wB;
-    if (wF === 0) break;
-    sB += i * h[i];
-    const mB = sB / wB;
-    const mF = (sum - sB) / wF;
-    const between = wB * wF * (mB - mF) * (mB - mF);
-    if (between > best) {
-      best = between;
-      thr = i;
-    }
-  }
-  return (thr + 1) / bins;
 }
 
 /** Marching squares over the cell-centre grid; returns chained polylines in cell units. */
@@ -556,17 +539,35 @@ export function fieldSize(detail: number): { cols: number; rows: number } {
   return { cols, rows: Math.round(cols / 2) };
 }
 
+/** How a sketch reads its grid, and how fine it is. */
+interface SketchGrain {
+  fineness?: number;
+  hatchSpacing?: number;
+  /** The grid is the share of land in each cell, 0 for sea to 1 for land, in place of luminance. */
+  landShare?: boolean;
+}
+
+/** The land share where a coast runs: a cell half land and half sea. */
+const SHORE = 0.5;
+
 /**
- * Works out every line of the sketch from a luminance grid of {@link fieldSize}
- * columns and rows, with no drawing and no randomness, so the same grid always
- * gives the same plan.
+ * The least size of an island or a lake that an ocean body's sketch draws, as
+ * the width of a round one against the width of the map, and in cells of the
+ * grid. Anything smaller is left out of the coastline and the hatching alike.
+ */
+const LEAST_PATCH = { ofMap: 20 / 4096, cells: 3 } as const;
+
+/**
+ * Works out every line of the sketch from a luminance or land-share grid of
+ * {@link fieldSize} columns and rows, with no drawing and no randomness, so the
+ * same grid always gives the same plan.
  */
 export function planSketch(
   raw: Float32Array,
   width: number,
   height: number,
   detail: number,
-  grain: { fineness?: number; hatchSpacing?: number } = {},
+  grain: SketchGrain = {},
 ): SketchPlan {
   return drain(planSketchSteps(raw, width, height, detail, grain));
 }
@@ -601,12 +602,40 @@ export async function runSliced<T>(
   }
 }
 
+/** How many texture samples across, per coarse grid cell, a sea is told from land by. */
+const SEA_SAMPLES = 4;
+
+/**
+ * The grid a sketch is planned from, read through `read`, which gives the
+ * texture's RGBA pixels at a size: the share of land in each cell of a body
+ * with an ocean, and luminance for any other or where no sea stands out.
+ */
+export function* sketchFieldSteps(
+  read: (cols: number, rows: number) => Uint8ClampedArray,
+  cols: number,
+  rows: number,
+  o: { fineness: number; hasOcean: boolean },
+): Generator<void, { field: Float32Array; landShare: boolean }, void> {
+  if (o.hasOcean) {
+    // A coarse grid counts finer samples, since a colour averaged over a cell on the coast is neither sea nor land.
+    const scale = Math.max(1, Math.round(SEA_SAMPLES / o.fineness));
+    const px = read(cols * scale, rows * scale);
+    yield;
+    const field = yield* landShareSteps(px, cols, rows, scale);
+    if (field) return { field, landShare: true };
+  }
+  return {
+    field: luminanceField(read(cols, rows), cols, rows),
+    landShare: false,
+  };
+}
+
 function* planSketchSteps(
   raw: Float32Array,
   width: number,
   height: number,
   detail: number,
-  grain: { fineness?: number; hatchSpacing?: number },
+  grain: SketchGrain,
 ): Generator<void, SketchPlan, void> {
   const d = Math.min(1, Math.max(0, detail));
   const remote = d < REMOTE_BELOW;
@@ -617,9 +646,15 @@ function* planSketchSteps(
   // The outline is smoothed over a quarter of the world distance a coarse grid would, which keeps small bays.
   const shape = blur(raw, cols, rows, Math.max(1, Math.round(fineness / 4)));
   yield;
-  const t1 = otsu(shape);
+  const landShare = grain.landShare === true;
+  if (landShare) {
+    const across = LEAST_PATCH.ofMap * cols;
+    const least = Math.max(LEAST_PATCH.cells, (Math.PI / 4) * across * across);
+    yield* absorbSpecks(shape, cols, rows, SHORE, least);
+  }
+  const t1 = landShare ? SHORE : otsu(shape);
   yield;
-  const t2 = otsu(shape, t1);
+  const t2 = landShare ? SHORE : otsu(shape, t1);
   yield;
   const sx = width / cols;
   const sy = height / rows;
@@ -631,7 +666,7 @@ function* planSketchSteps(
   const tm = all[Math.floor((all.length - 1) * 0.3)];
   let lines = [
     ...(yield* contours(shape, cols, rows, t1)),
-    ...(yield* contours(shape, cols, rows, remote ? tm : t2)),
+    ...(landShare ? [] : yield* contours(shape, cols, rows, remote ? tm : t2)),
     ...(remote
       ? yield* contours(
           shape,
@@ -656,7 +691,9 @@ function* planSketchSteps(
     // A remote body draws no closed outline: its few rounded shapes are the open ones.
     const loop = !remote && isLoop(line);
     let simple = loop ? rdpLoop(line, eps) : rdp(line, eps);
-    if (pathLength(simple) < minLen * (loop ? closedLength : 1)) continue;
+    // Every coast still in a land-share grid is one the hatching stops at, however short.
+    const shortest = landShare ? 0 : minLen * (loop ? closedLength : 1);
+    if (pathLength(simple) < shortest) continue;
     if (remote) simple = chaikin(simple, 2);
     kept.push(simple);
   }
@@ -670,7 +707,12 @@ function* planSketchSteps(
     .map((l) => l.map(([x, y]): Pt => [(x + 0.5) * sx, (y + 0.5) * sy]));
 
   yield;
-  const tone = blur(raw, cols, rows, Math.round(6 - 3 * d) * fineness);
+  const tone = blur(
+    landShare ? shape : raw,
+    cols,
+    rows,
+    Math.round(6 - 3 * d) * fineness,
+  );
   // Whatever depends on latitude alone is a band across the whole map, which hatches as a stripe.
   if (remote) removeLatitudeBands(tone, cols, rows);
   let lo = 1;
@@ -686,11 +728,12 @@ function* planSketchSteps(
   const floor = remote
     ? toneSorted[Math.floor((toneSorted.length - 1) * 0.08)]
     : lo;
-  const norm = (x: number, y: number) => {
+  const cellAt = (x: number, y: number) => {
     const cx = Math.min(cols - 1, Math.max(0, Math.floor(x / sx)));
     const cy = Math.min(rows - 1, Math.max(0, Math.floor(y / sy)));
-    return (tone[cy * cols + cx] - floor) / (top - floor || 1);
+    return cy * cols + cx;
   };
+  const norm = (cell: number) => (tone[cell] - floor) / (top - floor || 1);
   const spacing = grain.hatchSpacing ?? (remote ? 20 : 15) - 7 * d;
   const diag = width + height;
   // A remote body's hatch scale spans the main terrain's own tones, so a bright polar cap does not turn the whole terrain band into one dark region.
@@ -706,6 +749,8 @@ function* planSketchSteps(
     const k = Math.max(0, (lat - 0.55) / 0.45);
     return 3 * k * k;
   };
+  // Any stretch of a sea that has a coast is hatched, down to a single stroke.
+  const shortestRun = landShare ? 0 : 10;
   const hatch: [Pt, Pt][] = [];
   const hatchLine: number[] = [];
   for (const [limit, step, dir] of passes) {
@@ -715,7 +760,7 @@ function* planSketchSteps(
       lineNo++;
       let run: Pt[] = [];
       const flush = () => {
-        if (run.length > 1 && pathLength(run) > 10) {
+        if (run.length > 1 && pathLength(run) > shortestRun) {
           hatch.push([run[0], run[run.length - 1]]);
           hatchLine.push(lineNo);
         }
@@ -729,7 +774,12 @@ function* planSketchSteps(
           continue;
         }
         const lim = dir === 1 ? limit + poleLift(y) : limit + poleLift(y) * 0.6;
-        if (norm(x, y) < lim) run.push([x, y]);
+        const cell = cellAt(x, y);
+        // A sea is hatched once right up to its shore, and crossed a second time only out where the smoothed tone is deep.
+        const dark = landShare
+          ? shape[cell] < SHORE && (dir === 1 || norm(cell) < lim)
+          : norm(cell) < lim;
+        if (dark) run.push([x, y]);
         else flush();
       }
       flush();
@@ -751,8 +801,8 @@ function* planSketchSteps(
 
 /**
  * Draws a pencil sketch of `image`, an equirectangular body texture, onto a new
- * canvas of `o.width` by `o.height`: coastlines in a bright ink, the dark ground
- * (seas, shadow) shaded with light hatching, and for a body too small to show
+ * canvas of `o.width` by `o.height`: coastlines in a bright ink, the sea, or on a
+ * body with none the dark ground, shaded with light hatching, and for a body too small to show
  * detail from home, a few loose rounded shapes in a frame. Useful for giving a
  * map a base that stays quiet under the craft, its track and the waypoints. Used
  * by the Ground Track. The same image, options and seed give the same picture.
@@ -814,11 +864,17 @@ function* sketchSteps(
   const d = Math.min(1, Math.max(0, o.detail));
   const fineness = Math.max(1, o.fineness ?? 1);
   const { cols, rows } = fieldSize(d);
-  const field = luminanceField(image, cols * fineness, rows * fineness);
+  const { field, landShare } = yield* sketchFieldSteps(
+    (w, h) => texturePixels(image, w, h),
+    cols * fineness,
+    rows * fineness,
+    { fineness, hasOcean: o.hasOcean === true && d >= REMOTE_BELOW },
+  );
   yield;
   const plan = yield* planSketchSteps(field, o.width, o.height, d, {
     fineness,
     hatchSpacing: o.hatchSpacing,
+    landShare,
   });
   const shown = plan.coast;
   const scale = Math.max(0.1, o.lineScale ?? 1);
