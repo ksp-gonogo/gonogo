@@ -7096,7 +7096,13 @@ namespace Gonogo.KSP
         /// fields (their <c>state</c> is always <c>"Completed"</c> or
         /// <c>"Failed"</c>).
         /// </summary>
-        private static Dictionary<string, object?>? BuildCareerContracts()
+        private static readonly StandingContracts<Dictionary<string, object?>> ContractBoard =
+            new StandingContracts<Dictionary<string, object?>>();
+
+        private static Dictionary<string, object?>? BuildCareerContracts() =>
+            ContractBoard.Answer(ContractSystem.loaded, HighLogic.SaveFolder ?? "", Planetarium.GetUniversalTime(), ReadCareerContracts);
+
+        private static Dictionary<string, object?>? ReadCareerContracts()
         {
             var system = ContractSystem.Instance;
             if (system == null)

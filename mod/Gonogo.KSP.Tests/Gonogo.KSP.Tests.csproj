@@ -85,6 +85,7 @@
     <Compile Include="..\Gonogo.KSP\TerminatedVessels.cs" />
     <Compile Include="..\Gonogo.KSP\RecentCrashWindow.cs" />
     <Compile Include="..\Gonogo.KSP\TidalLock.cs" />
+    <Compile Include="..\Gonogo.KSP\StandingContracts.cs" />
     <Compile Include="..\Gonogo.KSP\BoardedVessels.cs" />
     <Compile Include="..\Gonogo.KSP\Breakaways.cs" />
     <Compile Include="..\Gonogo.KSP\BoundsPathLogGate.cs" />
