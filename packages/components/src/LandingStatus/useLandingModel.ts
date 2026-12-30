@@ -29,7 +29,7 @@ import {
   type Vec3Of,
 } from "@ksp-gonogo/sitrep-sdk";
 import { buildElements, mag } from "@ksp-gonogo/sitrep-sdk/spine";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { currencyOf } from "../shared/currencyOf";
 import { bare, vecMagnitude } from "../shared/dockAngles";
 import { knownAvailableThrust } from "../shared/knownThrust";
@@ -144,6 +144,27 @@ export interface LandingModel {
   descentDomain: [number, number] | null;
   /** The speed the craft had when it first touched the ground, m/s: the last reading of it still falling freely, kept through the impact, a bounce and the rest on the surface. */
   touchdownSpeed: number | null;
+}
+
+const NO_VERDICT: HazardResult = { verdict: null, axes: [] };
+
+/**
+ * The verdict to show. While the touchdown speed is from before a changed
+ * parachute has been flown, it cannot call a `DIVERT`: the verdict before
+ * stands, or none where that was one. Ground that calls it still does.
+ */
+function useStandingVerdict(
+  figures: HazardResult,
+  unflown: boolean,
+): HazardResult {
+  const before = useRef(NO_VERDICT);
+  const bySpeedAlone =
+    figures.verdict === "DIVERT" &&
+    figures.axes.every((a) => a.axis === "touchdown" || a.band !== "DIVERT");
+  if (unflown && bySpeedAlone)
+    return before.current.verdict === "DIVERT" ? NO_VERDICT : before.current;
+  before.current = figures;
+  return figures;
 }
 
 export function useLandingModel(): LandingModel {
@@ -395,7 +416,7 @@ export function useLandingModel(): LandingModel {
   const pathImpact = inAtmosphere
     ? (impactTimeOf(landing)?.in("s").valueOf() ?? null)
     : orbitImpact;
-  const runLanding = useRunLanding(
+  const { landing: runLanding, unflown } = useRunLanding(
     viewUt,
     identity?.vesselId,
     parachuteStates(vesselParts?.parts ?? []),
@@ -578,7 +599,7 @@ export function useLandingModel(): LandingModel {
 
   // `no-path` is not live: with no comms telemetry at all the hero must not claim the loop is closed.
   const live = clocks.regime === "live";
-  const hazardVerdict = deriveHazardVerdict({
+  const figuresVerdict = deriveHazardVerdict({
     slopeDeg: landed && heldGround ? heldGround.slope : slopeNow,
     roughnessSigma: landed && heldGround ? heldGround.roughness : roughnessNow,
     // The speed it will touch down at: the atmosphere's own projection where there is one, else the best burn's (or, with no engine, the coast).
@@ -591,6 +612,7 @@ export function useLandingModel(): LandingModel {
         : (solution.bestSpeedAtImpact ?? solution.speedAtImpact),
     touchdownLimit: landed ? heldLimit : limitNow,
   });
+  const hazardVerdict = useStandingVerdict(figuresVerdict, unflown && !landed);
   // Sub-vessel to predicted site: the bearing slices the cross-section, the distance is the downrange readout.
   const siteDrift =
     latitude !== undefined &&

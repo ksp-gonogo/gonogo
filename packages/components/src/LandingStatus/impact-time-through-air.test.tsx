@@ -36,13 +36,13 @@ const run = (outcome: LiveRun["outcome"]): LiveRun => ({
   spreadAt: () => undefined,
 });
 
-const downAt = (ut: number) =>
+const downAt = (ut: number, speed = 6.35) =>
   run({
     kind: "impact",
     ut,
     latitude: 0,
     longitude: 0,
-    speed: 6.35,
+    speed,
     bodyIndex: 1,
   });
 
@@ -96,6 +96,7 @@ describe("LandingStatus time to impact on the way down through air", () => {
       verticalSpeed = -215,
       canopyOpen = false,
       chutes = ["armed"],
+      openSpeed = 5.9,
     } = {},
   ): Promise<number | null> {
     const ut = UT + after;
@@ -186,13 +187,14 @@ describe("LandingStatus time to impact on the way down through air", () => {
         "vessel.landing",
         {
           outcome: "atmosphere-modelled",
+          sampleSource: "predicted",
           terminalVelocity: 233,
           atmosphericTimeToImpact: 20,
           parachuteState: "deployed",
           touchdownLimit: 7,
           ...(canopyOpen
             ? {
-                projectedTouchdownSpeed: 5.9,
+                projectedTouchdownSpeed: openSpeed,
                 parachuteDeployment: "deployed",
               }
             : {
@@ -330,6 +332,47 @@ describe("LandingStatus time to impact on the way down through air", () => {
     act(() => setLiveRun(undefined));
     await impactIn(5, 50, { chutes: ["extended"] });
     expect(visibleText()).toMatch(/touchdown\s*6\.35/i);
+  });
+
+  const verdictDrawn = () => /DIVERT|MARGINAL|NO SITE/.exec(visibleText())?.[0];
+
+  it("gives no DIVERT on figures from before a parachute's new state has been flown", async () => {
+    act(() => setLiveRun(downAt(DOWN_AT, 244)));
+    await impactIn(0, 86, { chutes: ["stowed"] });
+    expect(verdictDrawn()).toBe("DIVERT");
+
+    /* The game's own figure for the canopy is over the limit until the run flies it */
+    act(() => setLiveRun(undefined));
+    await impactIn(1, 86, { chutes: ["extended"] });
+    expect(verdictDrawn()).toBe("NO SITE");
+
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    await impactIn(2, 86, { chutes: ["extended"] });
+    expect(verdictDrawn()).toBe("MARGINAL");
+  });
+
+  it("keeps the verdict before while a changed parachute is flown, and takes the new run's", async () => {
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    await impactIn(0, 86);
+    expect(verdictDrawn()).toBe("MARGINAL");
+
+    /* The reading of the cut arrives with the run from before it still standing */
+    await impactIn(1, 86, { chutes: ["broken"] });
+    act(() => setLiveRun(undefined));
+    await impactIn(2, 86, { chutes: ["broken"] });
+    expect(verdictDrawn()).toBe("MARGINAL");
+
+    act(() => setLiveRun(downAt(DOWN_AT, 200)));
+    await impactIn(3, 86, { chutes: ["broken"] });
+    expect(verdictDrawn()).toBe("DIVERT");
+  });
+
+  it("judges the craft on the game's figure where no run can be flown after the change", async () => {
+    act(() => setLiveRun(downAt(DOWN_AT)));
+    await impactIn(0, 86);
+    act(() => setLiveRun(NOT_FLOWN));
+    await impactIn(1, 86, { chutes: ["broken"] });
+    expect(verdictDrawn()).toBe("DIVERT");
   });
 
   it("gives no time while the craft climbs, with a run that comes and goes", async () => {

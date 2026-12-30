@@ -73,6 +73,13 @@ export function runTouchdownSpeed(
   return shown?.vesselId === vesselId ? shown?.speed : undefined;
 }
 
+/** The landing the live run has for a craft, and whether a changed parachute has yet to be flown. */
+export interface CraftRunLanding {
+  landing: RunLanding | undefined;
+  /** A parachute has changed since the last landing a run gave, and no run has given one since, nor said it cannot. */
+  unflown: boolean;
+}
+
 /**
  * The landing the live run has for the craft `vesselId`, read again on every
  * frame, which keeps the run flown. While the run is missing it is the last
@@ -83,12 +90,15 @@ export function useRunLanding(
   viewUt: number,
   vesselId: string | undefined,
   chutes: Readonly<Record<string, string>>,
-): RunLanding | undefined {
+): CraftRunLanding {
   const ut = useFrameSelect(() => {
     const given = runImpact(liveRunForReading());
     return given && given.ut;
   });
   const speed = useFrameSelect(() => runImpact(liveRunForReading())?.speed);
+  const cannotFly = useFrameSelect(
+    () => liveRunForReading()?.notKnown !== undefined,
+  );
   const orbits = ut === null;
   const given = orbits
     ? null
@@ -96,7 +106,24 @@ export function useRunLanding(
       ? undefined
       : { ut, speed };
   const last = useRef<Standing>(undefined);
-  last.current = standingLanding(given, last.current, viewUt, vesselId, chutes);
+  const before = last.current;
+  last.current = standingLanding(given, before, viewUt, vesselId, chutes);
+  /* The craft whose changed parachute is still to be flown */
+  const awaited = useRef<{ vesselId: string | undefined }>(undefined);
+  const isNew =
+    given === null ||
+    (given !== undefined &&
+      (given.ut !== before?.ut || given.speed !== before?.speed));
+  if (isNew || cannotFly || awaited.current?.vesselId !== vesselId)
+    awaited.current = undefined;
+  if (
+    !isNew &&
+    !cannotFly &&
+    before !== undefined &&
+    before.vesselId === vesselId &&
+    parachutesRerigged(before.chutes, chutes)
+  )
+    awaited.current = { vesselId };
   shown = last.current;
   useEffect(
     () => () => {
@@ -104,5 +131,5 @@ export function useRunLanding(
     },
     [],
   );
-  return last.current;
+  return { landing: last.current, unflown: awaited.current !== undefined };
 }
