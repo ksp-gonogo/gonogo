@@ -191,28 +191,35 @@ namespace Sitrep.Host.Tests
             // 1000 m up, descending 50 m/s => 20 s to terrain, horizon 120 s.
             Assert.True(LandingModel.IsRelevant(
                 hasSolidSurface: true, hasPqs: true,
-                verticalSpeed: -50, heightFromTerrain: 1000, horizonSeconds: 120));
+                verticalSpeed: -50, heightFromTerrain: 1000, horizonSeconds: 120, landedOrSplashed: false));
         }
 
         [Fact]
         public void NotRelevantWithoutSolidSurfaceOrPqs()
         {
-            Assert.False(LandingModel.IsRelevant(false, true, -50, 1000, 120));
-            Assert.False(LandingModel.IsRelevant(true, false, -50, 1000, 120));
+            Assert.False(LandingModel.IsRelevant(false, true, -50, 1000, 120, landedOrSplashed: false));
+            Assert.False(LandingModel.IsRelevant(true, false, -50, 1000, 120, landedOrSplashed: false));
         }
 
         [Fact]
         public void NotRelevantWhenAscendingOrLevel()
         {
-            Assert.False(LandingModel.IsRelevant(true, true, +50, 1000, 120));
-            Assert.False(LandingModel.IsRelevant(true, true, 0, 1000, 120));
+            Assert.False(LandingModel.IsRelevant(true, true, +50, 1000, 120, landedOrSplashed: false));
+            Assert.False(LandingModel.IsRelevant(true, true, 0, 1000, 120, landedOrSplashed: false));
         }
 
         [Fact]
         public void NotRelevantWhenStillBeyondTheClosureHorizon()
         {
             // 100 km up, descending 1 m/s => 100000 s to terrain, past a 120 s horizon.
-            Assert.False(LandingModel.IsRelevant(true, true, -1, 100000, 120));
+            Assert.False(LandingModel.IsRelevant(true, true, -1, 100000, 120, landedOrSplashed: false));
+        }
+
+        [Fact]
+        public void NotRelevantForACraftThatIsDownEvenWhileItStillSettles()
+        {
+            // 0.5 m up and sinking 0.02 m/s => 25 s to terrain, well inside the horizon.
+            Assert.False(LandingModel.IsRelevant(true, true, -0.02, 0.5, 180, landedOrSplashed: true));
         }
 
         // ── Terminal velocity ───────────────────────────────────────────────

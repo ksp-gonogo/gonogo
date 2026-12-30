@@ -167,18 +167,25 @@ namespace Sitrep.Host
         /// toward a solid, PQS-backed surface within the closure horizon. When
         /// false the whole channel is absent ("not descending"), so the
         /// expensive terrain sampling never runs from orbit.
+        ///
+        /// <para>A craft that is down is not descending, however its speed reads:
+        /// while it settles, a small sink over a smaller height still falls
+        /// inside the horizon, and a fall predicted from there counts without
+        /// the parachute the craft has since cut.</para>
         /// </summary>
         /// <param name="verticalSpeed">m/s, KSP sign (negative while descending).</param>
         /// <param name="heightFromTerrain">m, lowest-point AGL.</param>
         /// <param name="horizonSeconds">Seconds-to-terrain cut above which the descent is not yet relevant.</param>
+        /// <param name="landedOrSplashed">True once the game holds the craft landed or splashed, which a craft waiting to launch is too.</param>
         public static bool IsRelevant(
             bool hasSolidSurface,
             bool hasPqs,
             double verticalSpeed,
             double heightFromTerrain,
-            double horizonSeconds)
+            double horizonSeconds,
+            bool landedOrSplashed)
         {
-            if (!hasSolidSurface || !hasPqs)
+            if (landedOrSplashed || !hasSolidSurface || !hasPqs)
                 return false;
             double descentRate = -verticalSpeed; // down-positive
             if (!(descentRate > 0) || !(heightFromTerrain > 0))

@@ -13,9 +13,10 @@ namespace Sitrep.Contract;
 ///
 /// <para>The whole payload is absent unless the vessel is descending toward a
 /// solid surface: the body must have a solid surface and terrain, and the
-/// vessel must be descending towards it within the prediction horizon. So it
-/// never carries a leftover reading from orbit, or a 0 from a body with no
-/// terrain.</para>
+/// vessel must be descending towards it within the prediction horizon. It is
+/// absent too once the vessel has landed or splashed down, and while it waits to
+/// launch. So it never carries a leftover reading from orbit, or a 0 from a
+/// body with no terrain.</para>
 ///
 /// <para>Every field is nullable, and null means that input is unavailable
 /// this tick (no terrain fit, not in an atmosphere, and so on), never an

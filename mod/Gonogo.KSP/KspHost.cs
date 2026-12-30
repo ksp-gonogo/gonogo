@@ -4128,7 +4128,8 @@ namespace Gonogo.KSP
                     body.pqsController != null,
                     vessel.verticalSpeed,
                     lowestPointHeight.Value,
-                    LandingGateHorizonSeconds))
+                    LandingGateHorizonSeconds,
+                    vessel.LandedOrSplashed))
             {
                 return null;
             }
