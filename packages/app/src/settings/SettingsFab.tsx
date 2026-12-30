@@ -7,6 +7,7 @@ import {
 import { Fab, SettingsIcon, useModal } from "@ksp-gonogo/ui";
 import { type ReactNode, useEffect } from "react";
 import styled from "styled-components";
+import { useOwnsAnalyticsSetting } from "../analytics/useOwnsAnalyticsSetting";
 import { requestFirstRunSetup } from "../firstRun/firstRunRequest";
 import {
   StationIdentityProvider,
@@ -43,6 +44,8 @@ export function SettingsFab({ bottom = 384 }: { bottom?: number } = {}) {
   const screen = useScreen();
   const joined = useJoinedGame();
   const identity = useStationIdentityServiceOptional();
+  /* Read out here: the dialog is drawn outside this screen's link to its host. */
+  const ownsAnalytics = useOwnsAnalyticsSetting();
 
   // Data sources surface in Settings on every screen that holds its own
   // telemetry session, so badge for them there and not on a station. Serial
@@ -81,6 +84,7 @@ export function SettingsFab({ bottom = 384 }: { bottom?: number } = {}) {
                       screen === "main" && !joined ? startTour : undefined
                     }
                     joined={joined}
+                    ownsAnalytics={ownsAnalytics}
                   />
                 </IdentityOrPassthrough>
               </JoinedGameProviderOrPassthrough>

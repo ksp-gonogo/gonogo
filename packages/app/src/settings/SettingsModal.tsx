@@ -66,6 +66,8 @@ export interface SettingsModalProps {
    * with and Help.
    */
   joined?: JoinedGame | null;
+  /** Whether this screen's analytics switch does anything, as the screen that opened the dialog knows. Absent, it follows the screen's seat. */
+  ownsAnalytics?: boolean;
 }
 
 /**
@@ -80,14 +82,15 @@ export function SettingsModal({
   onRunSetupAgain,
   onStartTour,
   joined,
+  ownsAnalytics,
 }: SettingsModalProps = {}) {
   const screen = useScreen();
   const settings = getSettingsForScreen(screen).filter(
     (def) => def.uplink === undefined,
   );
   const uplinkPages = useUplinkPages(screen);
-  // The analytics-consent toggle is the main screen's alone: stations and pilots follow it over PeerJS and have no local control.
-  const showConsent = screen === "main";
+  // The analytics-consent toggle belongs to the hosting main screen: every joined screen follows it over PeerJS and has no local control.
+  const showConsent = ownsAnalytics ?? screen === "main";
   /*
    * The connection belongs to whichever screen holds its own telemetry session.
    * A station follows the host over PeerJS and has nothing to manage; a pilot

@@ -1,8 +1,9 @@
-import { tourTarget, useGameContext, useScreen } from "@ksp-gonogo/core";
+import { tourTarget, useGameContext } from "@ksp-gonogo/core";
 import { Button, EmptyState, Stack, Switch } from "@ksp-gonogo/ui-kit";
 import { useCallback, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import { useAnalyticsConsent } from "../../analytics/useAnalyticsConsent";
+import { useOwnsAnalyticsSetting } from "../../analytics/useOwnsAnalyticsSetting";
 import { DEFAULT_TEMPLATES } from "../../missionProfiles/layoutTemplates";
 import { BINDABLE_SCENES } from "../../missionProfiles/MissionProfilesService";
 import type { ProfileDashboard } from "../../missionProfiles/ProfileDashboard";
@@ -24,7 +25,7 @@ import { useOpenComponentPicker } from "../ComponentOverlay";
  */
 export function EmptyDashboardNotice() {
   const openPicker = useOpenComponentPicker();
-  const screen = useScreen();
+  const ownsAnalytics = useOwnsAnalyticsSetting();
   const layouts = useProfileDashboardController();
   const offerDefaults = useNoLayoutsYet(layouts);
   const { scene } = useGameContext();
@@ -58,7 +59,7 @@ export function EmptyDashboardNotice() {
               Add default layouts
             </Button>
           )}
-          {screen !== "station" && (
+          {ownsAnalytics && (
             <EmptyDashboardNotice__Analytics {...tourTarget("empty-analytics")}>
               <Switch
                 checked={analytics}
