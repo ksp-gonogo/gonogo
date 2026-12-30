@@ -94,6 +94,7 @@ describe("a prediction of a take-off", () => {
     expect(Math.max(...distances) - Math.min(...distances)).toBeGreaterThan(10);
     expect(runs[1].draws).toHaveProperty("rolling");
     expect(runs[1].draws).toHaveProperty("rotation-speed");
+    expect(runs[1].draws).not.toHaveProperty("thrust");
     expect(prediction?.gaps).toContain("ground-handling");
     expect(prediction?.gaps).toContain("intake-air");
   });

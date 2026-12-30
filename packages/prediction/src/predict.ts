@@ -483,7 +483,6 @@ function flights(
       conditions: {
         aero: draws.aero,
         rolling: draws.rolling,
-        thrust: draws.thrust,
       },
       ullage: draws.ullage,
       ground: ground?.[run],

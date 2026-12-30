@@ -101,6 +101,9 @@ export const ULLAGE_SOURCE: ErrorSource = {
  * What a take-off from a runway adds to {@link ERROR_SOURCES}. They are
  * drawn only for such a prediction, from a sequence of their own, so the
  * sources of every other prediction keep the values they draw without them.
+ *
+ * A jet's thrust is left out: along two recorded take-off runs the model's is
+ * within 0.1% of the game's at every sample, from the first thrust to Mach 0.43.
  */
 export const RUNWAY_SOURCES: readonly ErrorSource[] = [
   {
@@ -110,14 +113,6 @@ export const RUNWAY_SOURCES: readonly ErrorSource[] = [
     reason:
       "The resistance of the wheels on the runway is not published, and the model's figure is an estimate",
     distribution: { kind: "log-normal", median: 1, factor: 1.4 },
-    applies: "every-run",
-  },
-  {
-    id: "thrust",
-    measures: "Every engine's thrust, as a multiple of the model's",
-    reason:
-      "A jet's thrust follows the air and the speed through curves the model reads from the game, and the spool is approximated",
-    distribution: { kind: "normal", mean: 1, sd: 0.03 },
     applies: "every-run",
   },
   {
