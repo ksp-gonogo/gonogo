@@ -22,7 +22,11 @@ import {
 } from "./held";
 import { buildProbePage, type ProbePage } from "./page";
 import { pngSize } from "./png";
-import { PROBE_CHROME_ATTR, RENDER_PROBE_GLOBAL } from "./probe-global";
+import {
+  OTHER_SCREEN_ATTR,
+  PROBE_CHROME_ATTR,
+  RENDER_PROBE_GLOBAL,
+} from "./probe-global";
 import { recordRenders, removeRecordedRenders } from "./rendered-files";
 import { payloadFor } from "./sceneModel";
 import {
@@ -40,6 +44,7 @@ import {
   type ShapeCapture,
   settleAnimations,
 } from "./shape";
+import { typedBy } from "./typing";
 
 /*
  * The Playwright half: one browser, one page, every scene.
@@ -756,47 +761,172 @@ async function performActs(
   scene: Scene,
   missing: "throw" | "skip" = "throw",
 ): Promise<void> {
-  const performAct = async (act: SceneAct): Promise<void> => {
-    if (act.press !== undefined) {
-      const control = await pressable(tab, act.press);
-      if (control === null && missing === "skip") return;
-      if (control === null) {
-        throw new Error(
-          `${scene.name}: "_scene.before" presses "${act.press}", which is ` +
-            "not a button or a tab on screen at that point. Presses run in " +
-            "order, so a control that only appears after an earlier press has " +
-            "to come after it.",
-        );
-      }
-      await control.click();
-      return;
+  for (const act of scene.before) {
+    await performAct(tab, scene, act, missing, "_scene.before");
+    if (act.type !== undefined) await typeAs(tab, scene, act, act.type);
+    await settle(tab);
+  }
+}
+
+/** The scene time one slice of a waiting act passes, so an answer to one timer can start the next. */
+const WAIT_SLICE_MS = 50;
+
+/** One act, except the typing of a `type`, which its caller spreads over frames or not. */
+async function performAct(
+  tab: Page,
+  scene: Scene,
+  act: SceneAct,
+  missing: "throw" | "skip",
+  field: string,
+): Promise<void> {
+  if (act.waitMs !== undefined) {
+    for (let left = act.waitMs; left > 0; left -= WAIT_SLICE_MS) {
+      await step(tab, { waitMs: Math.min(left, WAIT_SLICE_MS) }, 0);
     }
-    if (act.hover !== undefined) {
-      const target = tab.locator(act.hover).first();
-      await target.scrollIntoViewIfNeeded().catch(() => {});
-      const box = await target.boundingBox().catch(() => null);
+    return;
+  }
+  if (act.press !== undefined) {
+    const control = await pressable(tab, scene, act.press, act.as);
+    if (control === null && missing === "skip") return;
+    if (control === null) {
+      throw new Error(
+        `${scene.name}: "${field}" presses "${act.press}"${on(scene, act)}, ` +
+          "which is not a button, a tab or a tree item on screen at that " +
+          "point. Presses run in order, so a control that only appears after " +
+          "an earlier press has to come after it.",
+      );
+    }
+    if (isDrawn(scene, act.as)) await control.click();
+    // Another screen lies under the drawn one, where no pointer can reach it.
+    else await control.evaluate((el) => (el as HTMLElement).click());
+    return;
+  }
+  if (act.keys !== undefined || act.type !== undefined) {
+    if (act.into !== undefined) {
+      const box = await firstOn(tab, scene, act.as, (at) =>
+        at.getByRole("textbox", { name: act.into }),
+      );
       if (box === null && missing === "skip") return;
       if (box === null) {
         throw new Error(
-          `${scene.name}: "_scene.before" hovers "${act.hover}", which matched ` +
-            "nothing that is laid out.",
+          `${scene.name}: "${field}" types into "${act.into}"` +
+            `${on(scene, act)}, which is not a text box on screen at that point.`,
         );
       }
-      // A plain pointer move, not `locator.hover()`. That one refuses when
-      // something is painted over the target, which is the normal case for a
-      // hover-gated overlay: the chrome sits on top of the video it is gating.
-      // What a hover-gate reads is where the pointer IS, so that is what this
-      // sets.
-      await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      return;
+      await withFocusOn(tab, scene, act, () => box.focus());
     }
-    await restPointer(tab);
-  };
-
-  for (const act of scene.before) {
-    await performAct(act);
-    await settle(tab);
+    await withFocusOn(tab, scene, act, async () => {
+      for (const key of act.keys ?? []) await tab.keyboard.press(key);
+    });
+    return;
   }
+  if (act.hover !== undefined) {
+    const target = tab.locator(act.hover).first();
+    await target.scrollIntoViewIfNeeded().catch(() => {});
+    const box = await target.boundingBox().catch(() => null);
+    if (box === null && missing === "skip") return;
+    if (box === null) {
+      throw new Error(
+        `${scene.name}: "${field}" hovers "${act.hover}", which matched ` +
+          "nothing that is laid out.",
+      );
+    }
+    // A plain pointer move, not `locator.hover()`. That one refuses when
+    // something is painted over the target, which is the normal case for a
+    // hover-gated overlay: the chrome sits on top of the video it is gating.
+    // What a hover-gate reads is where the pointer IS, so that is what this
+    // sets.
+    await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    return;
+  }
+  await restPointer(tab);
+}
+
+/** Type `text` where the act's screen has its focus. */
+function typeAs(
+  tab: Page,
+  scene: Scene,
+  act: SceneAct,
+  text: string,
+): Promise<void> {
+  return withFocusOn(tab, scene, act, () => tab.keyboard.type(text));
+}
+
+/**
+ * Run `work` with the act's screen holding the page's focus, then give the drawn
+ * screen its own back. A page has one focus where the app has one for each
+ * screen, so each screen's is kept while another is typed on.
+ */
+async function withFocusOn(
+  tab: Page,
+  scene: Scene,
+  act: SceneAct,
+  work: () => Promise<void>,
+): Promise<void> {
+  const away = !isDrawn(scene, act.as);
+  if (away) await switchFocus(tab, act.as);
+  await work();
+  if (away) await switchFocus(tab, undefined);
+}
+
+function switchFocus(tab: Page, to: string | undefined): Promise<void> {
+  return within(
+    "moving the focus between screens",
+    tab.evaluate(
+      ([attr, name]) => {
+        const page = globalThis as {
+          __gonogoScreenFocus?: Map<string, Element>;
+        };
+        page.__gonogoScreenFocus ??= new Map();
+        const held = page.__gonogoScreenFocus;
+        const from = document.activeElement;
+        if (from && from !== document.body) {
+          const screen = from.closest(`[${attr}]`)?.getAttribute(attr) ?? "";
+          held.set(screen, from);
+          (from as HTMLElement).blur();
+        }
+        const next = held.get(name);
+        if (next?.isConnected) {
+          (next as HTMLElement).focus({ preventScroll: true });
+        }
+      },
+      [OTHER_SCREEN_ATTR, to ?? ""] as const,
+    ),
+  );
+}
+
+/** Whether an act's screen is the one in the picture. */
+function isDrawn(scene: Scene, as: string | undefined): boolean {
+  return as === undefined || as === scene.screens?.[0];
+}
+
+function on(scene: Scene, act: SceneAct): string {
+  return isDrawn(scene, act.as) ? "" : ` on screen "${act.as}"`;
+}
+
+/** The first match on one screen of the scene, or null when it has none. */
+async function firstOn(
+  tab: Page,
+  scene: Scene,
+  as: string | undefined,
+  find: (at: Page | Locator) => Locator,
+): Promise<Locator | null> {
+  if (!isDrawn(scene, as)) {
+    const found = find(tab.locator(`[${OTHER_SCREEN_ATTR}="${as}"]`)).first();
+    return (await found.count()) > 0 ? found : null;
+  }
+  const found = find(tab);
+  // The page rather than `#root`, which a popover or a dialog is drawn outside of.
+  for (let i = 0; i < (await found.count()); i++) {
+    const elsewhere = await found
+      .nth(i)
+      .evaluate(
+        (el, attr) => el.closest(`[${attr}]`) !== null,
+        OTHER_SCREEN_ATTR,
+      );
+    if (!elsewhere) return found.nth(i);
+  }
+  return null;
 }
 
 /**
@@ -807,12 +937,20 @@ async function performActs(
  * inside a tabbed widget was unreachable: the host renders its first tab, the
  * scene can never open the one the augment is in, and the only fixture that
  * could be written was one photographing a panel the augment is not on. Three
- * of the app's own hosts tab their content.
+ * of the app's own hosts tab their content. A tree item is how a file list is
+ * pressed.
  */
-async function pressable(tab: Page, name: string): Promise<Locator | null> {
-  for (const role of ["button", "tab"] as const) {
-    const found = tab.getByRole(role, { name }).first();
-    if ((await found.count()) > 0) return found;
+async function pressable(
+  tab: Page,
+  scene: Scene,
+  name: string,
+  as: string | undefined,
+): Promise<Locator | null> {
+  for (const role of ["button", "tab", "treeitem"] as const) {
+    const found = await firstOn(tab, scene, as, (at) =>
+      at.getByRole(role, { name }),
+    );
+    if (found) return found;
   }
   return null;
 }
@@ -839,15 +977,25 @@ async function restPointer(tab: Page): Promise<void> {
   );
 }
 
-/** Two frames, which is what a React state change plus its layout costs. */
-async function settle(tab: Page): Promise<void> {
-  await within(
-    "waiting for the widget to settle",
+/**
+ * Two frames, which is what a React state change plus its layout costs, and
+ * then whatever the change set the widget drawing. A step that does nothing is
+ * exactly that.
+ */
+function settle(tab: Page): Promise<void> {
+  return step(tab, {}, 0);
+}
+
+function step(tab: Page, what: SceneStep, deltaUt: number): Promise<void> {
+  return within(
+    "stepping the scene",
     tab.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        }),
+      ([key, s, d]) =>
+        globalThis[key as typeof RENDER_PROBE_GLOBAL].stepScene(
+          s as SceneStep,
+          d as number,
+        ),
+      [RENDER_PROBE_GLOBAL, what, deltaUt] as const,
     ),
   );
 }
@@ -1304,38 +1452,35 @@ async function captureMotion(
   // whether the film moved and the shape can.
   const captures: ShapeCapture[] = [await captureShape(tab)];
   let holding = false;
-  for (const step of scene.steps ?? []) {
-    const count = Math.max(1, step.frames ?? 1);
-    const delta = (step.advanceUt ?? 0) / count;
-    const wait = (step.waitMs ?? 0) / count;
+  for (const { acts = [], ...told } of scene.steps ?? []) {
+    const count = Math.max(1, told.frames ?? 1);
+    const delta = (told.advanceUt ?? 0) / count;
+    const wait = (told.waitMs ?? 0) / count;
     for (let i = 0; i < count; i++) {
       // The emit, the click and the pointer belong to the step's FIRST frame
       // only; repeating them would re-emit once per frame and mean something
       // else. `waitMs` is the exception, being an amount rather than an event.
-      if (i === 0 && step.hold) {
-        await holdPointer(tab, scene, step.hold);
+      if (i === 0 && told.hold) {
+        await holdPointer(tab, scene, told.hold);
         holding = true;
       }
-      if (i === 0 && step.release) {
+      if (i === 0 && told.release) {
         await tab.mouse.up();
         holding = false;
       }
       // `waitMs` is divided, not repeated: the probe moves the scene clock that much per frame, the way `advanceUt` is divided.
       const perFrame: SceneStep =
         i === 0
-          ? { ...step, frames: 1, waitMs: wait }
+          ? { ...told, frames: 1, waitMs: wait }
           : { frames: 1, waitMs: wait };
-      await within(
-        "stepping the scene",
-        tab.evaluate(
-          ([key, s, d]) =>
-            globalThis[key as typeof RENDER_PROBE_GLOBAL].stepScene(
-              s as SceneStep,
-              d as number,
-            ),
-          [RENDER_PROBE_GLOBAL, perFrame, delta] as const,
-        ),
-      );
+      for (const act of acts) {
+        if (i === 0) await performAct(tab, scene, act, "throw", "acts");
+        if (act.type === undefined) continue;
+        const from = typedBy(act.type, i / count);
+        const to = typedBy(act.type, (i + 1) / count);
+        if (to > from) await typeAs(tab, scene, act, act.type.slice(from, to));
+      }
+      await step(tab, perFrame, delta);
       frames.push(await shootFrame(tab, opts, framesDir, frames.length));
       captures.push(await captureShape(tab));
     }

@@ -1910,6 +1910,76 @@
   ],
   "pending": {
     "breaks": [],
-    "additions": []
+    "additions": [
+      {
+        "key": "uplink-tools . FixtureScene#screens?",
+        "note": "The named screens a scene's widget is open on; the first is drawn"
+      },
+      {
+        "key": "uplink-tools . Scene#screens?",
+        "note": "The named screens a scene's widget is open on; the first is drawn"
+      },
+      {
+        "key": "uplink-tools . ~SceneAct#as?",
+        "note": "Which named screen an act is done on"
+      },
+      {
+        "key": "uplink-tools . ~SceneAct#into?",
+        "note": "The accessible name of the text box typing goes to"
+      },
+      {
+        "key": "uplink-tools . ~SceneAct#keys?",
+        "note": "An act that presses named keys in order"
+      },
+      {
+        "key": "uplink-tools . ~SceneAct#type?",
+        "note": "An act that types text, spread over a step's frames"
+      },
+      {
+        "key": "uplink-tools . ~SceneAct#waitMs?",
+        "note": "An act before the picture that lets the widget's timers run"
+      },
+      {
+        "key": "uplink-tools . ~SceneStep#acts?",
+        "note": "What an operator does during a motion step"
+      },
+      {
+        "key": "uplink-tools ./render-probe Scene#screens?",
+        "note": "The named screens a scene's widget is open on; the first is drawn"
+      },
+      {
+        "key": "uplink-tools ./render-probe ScenePayload#sceneClock?",
+        "note": "Set when a scene waits before its picture, so its timers run on the scene's clock"
+      },
+      {
+        "key": "uplink-tools ./render-probe ScenePayload#screens?",
+        "note": "The named screens the page mounts, the first being the drawn one"
+      },
+      {
+        "key": "uplink-tools ./render-probe SceneStep#acts?",
+        "note": "What an operator does during a motion step"
+      },
+      {
+        "key": "uplink-tools ./render-probe ~SceneAct#as?",
+        "note": "Which named screen an act is done on"
+      },
+      {
+        "key": "uplink-tools ./render-probe ~SceneAct#into?",
+        "note": "The accessible name of the text box typing goes to"
+      },
+      {
+        "key": "uplink-tools ./render-probe ~SceneAct#keys?",
+        "note": "An act that presses named keys in order"
+      },
+      {
+        "key": "uplink-tools ./render-probe ~SceneAct#type?",
+        "note": "An act that types text, spread over a step's frames"
+      },
+      {
+        "key": "uplink-tools ./render-probe ~SceneAct#waitMs?",
+        "note": "An act before the picture that lets the widget's timers run"
+      }
+    ],
+    "recorded": []
   }
 }

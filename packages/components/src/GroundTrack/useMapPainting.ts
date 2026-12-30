@@ -112,6 +112,12 @@ export function useBodyTexture(bodyTexture: string | undefined) {
   };
 }
 
+/** Marks the canvas with what it has still to draw, which holds a docs picture back until it is there. */
+function markDrawing(canvas: HTMLCanvasElement, what: string | false): void {
+  if (what === false) delete canvas.dataset.drawing;
+  else canvas.dataset.drawing = what;
+}
+
 /**
  * Keeps the five stacked map canvases painted: base surface, overlay, the
  * flown trail, the forward tracks and the vessel marker, each in every repeat
@@ -152,17 +158,18 @@ export function useMapPainting({
   const predictionRef = useRef<HTMLCanvasElement>(null);
 
   const { textureImage, textureReady } = useBodyTexture(bodyTexture);
-  const detailSketch = useDetailPencilBase(
-    textureImage,
-    bodyId,
-    bodyDetail,
-    textureImage !== null &&
-      baseIsSketch(
-        bodyVisited,
-        getAugmentsForSlot("ground-track.base").length > 0,
-      ),
-    bodyHasOcean,
-  );
+  const { sketch: detailSketch, building: sketchBuilding } =
+    useDetailPencilBase(
+      textureImage,
+      bodyId,
+      bodyDetail,
+      textureImage !== null &&
+        baseIsSketch(
+          bodyVisited,
+          getAugmentsForSlot("ground-track.base").length > 0,
+        ),
+      bodyHasOcean,
+    );
   const pencil = usePencilBase(
     textureImage,
     bodyId,
@@ -177,6 +184,13 @@ export function useMapPainting({
     if (!canvas) return;
     // The attribute names the paint the canvas shows; a body whose picture is still loading has not been drawn yet.
     if (!textureReady) canvas.dataset.mapBase = "pending";
+    // Said here and not in the markup, so the mark comes off with the paint it is about and not a frame before it.
+    markDrawing(
+      canvas,
+      textureReady
+        ? sketchBuilding && "the fine sketch of the surface"
+        : "the surface picture",
+    );
     if (!containerSize || !textureReady) return;
     const { w, h } = containerSize;
     const ctx = sizedContext(canvas, w, h);
@@ -221,6 +235,7 @@ export function useMapPainting({
     textureImage,
     pencil,
     detailSketch,
+    sketchBuilding,
     bodyVisited,
     bodyColor,
     baseLayers.version,

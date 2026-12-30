@@ -94,8 +94,9 @@ const drawnCache = new WeakMap<HTMLImageElement, Map<string, InkSketch>>();
  * and a grid eight times finer, so a coast sits where the texture has it when
  * the map is zoomed in. Built in slices after the texture loads, so no frame
  * waits for it, and kept per texture. Only for a body detailed enough to show
- * terrain from home. `null` until it is ready, while there is no texture, or
- * where the platform cannot draw one; the whole-map sketch shows meanwhile.
+ * terrain from home. `sketch` is `null` until it is ready, while there is no
+ * texture, or where the platform cannot draw one; the whole-map sketch shows
+ * meanwhile. `building` is whether one is on its way.
  */
 export function useDetailPencilBase(
   textureImage: HTMLImageElement | null,
@@ -103,22 +104,26 @@ export function useDetailPencilBase(
   detail: number,
   enabled: boolean,
   hasOcean = false,
-): InkSketch | null {
+): { sketch: InkSketch | null; building: boolean } {
   const palette = useActivePalette();
-  const [built, setBuilt] = useState<InkSketch | null>(null);
+  /* The finished build names what it is of, so a texture or a theme that has since changed reads as still building from the render it changes in. */
+  const [built, setBuilt] = useState<{
+    image: HTMLImageElement;
+    cacheKey: string;
+    sketch: InkSketch | null;
+  } | null>(null);
+  const wanted = enabled && textureImage !== null && detail >= REMOTE_BELOW;
+  const cacheKey = `${detail}|${hasOcean}|${JSON.stringify(palette)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: textureKey names the body the sketch is seeded by
   useEffect(() => {
-    if (!enabled || !textureImage || detail < REMOTE_BELOW) {
-      setBuilt(null);
-      return;
-    }
-    const cacheKey = `${detail}|${hasOcean}|${JSON.stringify(palette)}`;
+    if (!wanted || !textureImage) return;
+    const settle = (sketch: InkSketch | null) =>
+      setBuilt({ image: textureImage, cacheKey, sketch });
     const cached = drawnCache.get(textureImage)?.get(cacheKey);
     if (cached) {
-      setBuilt(cached);
+      settle(cached);
       return;
     }
-    setBuilt(null);
     let stale = false;
     pencilSketchSliced(
       textureImage,
@@ -148,14 +153,18 @@ export function useDetailPencilBase(
         forImage.clear();
         forImage.set(cacheKey, drawn);
         drawnCache.set(textureImage, forImage);
-        setBuilt(drawn);
+        settle(drawn);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!stale) settle(null);
+      });
     return () => {
       stale = true;
     };
-  }, [enabled, textureImage, textureKey, detail, palette, hasOcean]);
-  return built;
+  }, [wanted, textureImage, textureKey, detail, palette, hasOcean, cacheKey]);
+  if (!wanted) return { sketch: null, building: false };
+  const current = built?.image === textureImage && built.cacheKey === cacheKey;
+  return { sketch: current ? built.sketch : null, building: !current };
 }
 
 /**

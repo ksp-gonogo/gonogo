@@ -103,6 +103,52 @@ With `delaySeconds`, each reading sent at `validAt` is delivered that many secon
 
 A reckoner that fits a trend needs more than one reading, so give those emits a history of `validAt`s. A widget that reads the light time off `comms.delay` needs that emitted too: the delay stages the clock, not the Topic. Under a delay an `advanceUt` step moves the craft's present and leaves the view time where it is until something newer is delivered, so a negative `advanceUt` is refused.
 
+## Drawing someone using a widget
+
+A scene can use its widget before the picture is taken, and a `motion` scene can go on using it while it is filmed. `_scene.before` holds acts done first; a step's `acts` are done on that step, with its typing spread over its frames.
+
+```json
+{
+  "_scene": {
+    "widget": "notes",
+    "screens": ["FIDO", "Flight"],
+    "motion": { "fps": 15 },
+    "before": [{ "press": "launch.txt" }, { "waitMs": 500 }],
+    "steps": [
+      { "acts": [{ "into": "Note", "type": "Go for launch." }] },
+      { "acts": [{ "as": "Flight", "press": "launch.txt" }], "frames": 10 },
+      { "acts": [{ "as": "Flight", "into": "Note", "type": "Copy." }] }
+    ]
+  },
+  "_stream": { "emits": [] }
+}
+```
+
+Each act does one of these:
+
+| Act | What it does |
+|---|---|
+| `press` | click the button, tab or tree item with this accessible name |
+| `type` | type this text, a newline being Enter |
+| `keys` | press these keys in order, by their Playwright names, such as `"ArrowUp"` and `"Control+s"` |
+| `hover` | move the pointer over the first element matching this CSS selector |
+| `rest` | `true` moves the pointer off everything |
+| `waitMs` | let the widget's own timers run this long, in `before` only |
+
+`into` on a `type` or `keys` act is the accessible name of the text box it goes to; with none it goes where the focus is. A step with typing lasts one frame per character unless it says its own `frames`.
+
+`screens` opens the widget on several named screens at once, for a widget people share. The first is the one drawn. The others are mounted out of sight on the same stream and inside the same `wrap` of the render setup, so anything they share in the app they share here. `as` says whose act it is, and `useScreenName` answers with that screen's name.
+
+## Holding the picture until the widget has drawn
+
+A widget that finishes a drawing in the background, such as a map painted in slices or an image still loading, marks an element with `data-drawing` while it works. The harness takes no picture while a mark is on the page:
+
+```tsx
+<canvas ref={ref} data-drawing={ready ? undefined : "the relief map"} />
+```
+
+The value says what is being drawn. Take the mark off when the drawing is finished and when it fails: one still there after 30 seconds fails the render, with an error naming the fixture, the widget and that value. The mark has no effect in the app.
+
 ## Drawing a widget that extends an app widget
 
 An augment or contribution is drawn inside a widget that ships with the app, so its picture needs that widget around it. Name the host widgets in the client's `package.json`:

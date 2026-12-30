@@ -5,6 +5,7 @@ import { dirname, extname, join, resolve } from "node:path";
 import type { Page } from "playwright";
 import { type Engine, engine } from "./driver";
 import { encodeGif } from "./gif";
+import { DRAWING_ATTR, DRAWING_LIMIT_MS } from "./stillDrawing";
 
 /**
  * The tag that marks a Storybook story as one that plays over time, so it
@@ -542,6 +543,30 @@ async function measure(page: Page, selector: string): Promise<Clip[]> {
   );
 }
 
+/** Waits for whatever the story's widget marks as still being drawn. */
+async function whenStoryDrawn(page: Page, id: string): Promise<void> {
+  const marked = `${STORY_ROOT} [${DRAWING_ATTR}]`;
+  try {
+    await page.waitForFunction(
+      (selector) => document.querySelector(selector) === null,
+      marked,
+      { timeout: DRAWING_LIMIT_MS },
+    );
+  } catch (cause) {
+    const left = await page
+      .locator(marked)
+      .evaluateAll(
+        (els, attr) => els.map((el) => el.getAttribute(attr)),
+        DRAWING_ATTR,
+      );
+    throw new Error(
+      `story ${id} was still drawing after ${DRAWING_LIMIT_MS / 1000} ` +
+        `seconds: ${left.join(", ") || "its page stopped answering"}`,
+      { cause },
+    );
+  }
+}
+
 const START_PATTERN = /^(replay|play)\b/i;
 
 /**
@@ -611,6 +636,7 @@ export async function renderStory(
       if (!animated) {
         // Past the first paint of anything that mounts after the story reports rendered.
         await page.waitForTimeout(600);
+        await whenStoryDrawn(page, entry.id);
         await mkdir(dirname(file), { recursive: true });
         await writeFile(
           file,
@@ -646,6 +672,7 @@ export async function renderStory(
           { timeout: 10_000 },
         )
         .catch(() => undefined);
+      await whenStoryDrawn(page, entry.id);
       const began = Date.now();
 
       const clip = await picture();

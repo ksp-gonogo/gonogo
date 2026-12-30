@@ -881,7 +881,7 @@ describe("fixtures become scenes", () => {
         ),
         INVENTORY,
       ),
-    ).toThrow(/exactly one of press \/ hover \/ rest/);
+    ).toThrow(/exactly one of press \/ type \/ keys \/ hover \/ rest/);
   });
 
   it("refuses paints on a motion scene, which has no one moment to check", () => {
@@ -1150,11 +1150,11 @@ describe("the widget section of the page", () => {
 describe("frames become an animation", () => {
   /** A minimal 2x2 RGBA PNG, encoded here so the decoder is tested against
    *  bytes rather than against itself. */
-  function tinyPng(): Buffer {
+  function tinyPng(topRow = 0xff): Buffer {
     const raw = Buffer.alloc(2 * (1 + 2 * 4));
     // Two rows, filter byte 0 (none), four RGBA pixels.
     raw.writeUInt8(0, 0);
-    raw.fill(0xff, 1, 9);
+    raw.fill(topRow, 1, 9);
     raw.writeUInt8(0, 9);
     raw.fill(0x40, 10, 18);
     const chunk = (type: string, body: Buffer) => {
@@ -1201,6 +1201,36 @@ describe("frames become an animation", () => {
   it("writes a GIF a reader would recognise", () => {
     const gif = encodeGif([tinyPng(), tinyPng()], { fps: 12, pingPong: false });
     expect(gif.subarray(0, 6).toString("ascii")).toBe("GIF89a");
+  });
+
+  /** Each frame's delay in hundredths of a second, read off its graphic control block. */
+  function delaysOf(gif: Buffer): number[] {
+    const delays: number[] = [];
+    for (let at = gif.indexOf(GRAPHIC_CONTROL); at !== -1; ) {
+      delays.push(gif.readUInt16LE(at + 4));
+      at = gif.indexOf(GRAPHIC_CONTROL, at + 8);
+    }
+    return delays;
+  }
+  const GRAPHIC_CONTROL = Buffer.from([0x21, 0xf9, 0x04]);
+
+  it("writes a run of identical frames once, for as long as all of them", () => {
+    const [still, moved] = [tinyPng(), tinyPng(0x80)];
+    const gif = encodeGif([still, still, still, moved], {
+      fps: 10,
+      pingPong: false,
+    });
+    expect(delaysOf(gif)).toEqual([30, 10]);
+  });
+
+  it("draws only what changed, over the frame before", () => {
+    const gif = encodeGif([tinyPng(), tinyPng(0x80)], {
+      fps: 10,
+      pingPong: false,
+    });
+    const second = gif.lastIndexOf(GRAPHIC_CONTROL);
+    // Keep the frame before, with a transparent colour.
+    expect(gif[second + 3]).toBe((1 << 2) | 1);
   });
 
   it("refuses frames of different sizes rather than stitching a slideshow", () => {

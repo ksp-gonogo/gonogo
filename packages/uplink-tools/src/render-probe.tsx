@@ -28,6 +28,7 @@ import {
   getReckonerExemptions,
   getUplinkClients,
   registerContribution,
+  ScreenNameProvider,
 } from "@ksp-gonogo/sitrep-sdk/spine";
 import type { StreamFixture } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
@@ -63,12 +64,14 @@ import {
   useEffect,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { ThemeProvider } from "styled-components";
 import { auditMinFit, type MinFitFinding } from "./render/minFit";
 import {
   describeElements,
   HOST_DRAWN_CONTRIBUTION_SEGMENTS,
+  OTHER_SCREEN_ATTR,
   PROBE_CHROME_ATTR,
   RENDER_PROBE_GLOBAL,
   SUPPLIED_ATTR,
@@ -77,8 +80,11 @@ import {
   advanceSceneClock,
   closeSceneClock,
   openSceneClock,
+  sceneClockIsSealed,
   sealSceneClock,
 } from "./render/sceneClock";
+import type { SceneAct } from "./render/sceneModel";
+import { whenDrawn } from "./render/stillDrawing";
 
 /*
  * The browser half of the Uplink render harness: everything that has to run
@@ -159,8 +165,8 @@ export interface SceneEmit {
 }
 
 /**
- * One step of a motion scene: an emission, a clock advance, a click, a held
- * pointer or a wait, with the number of frames it spans. Useful for showing a
+ * One step of a motion scene: something an operator does, an emission, a clock
+ * advance, a click, a held pointer or a wait, with the number of frames it spans. Useful for showing a
  * widget changing over time in a rendered animation. Used by
  * {@link ScenePayload}'s `steps` and by the renderer when it plays a motion scene.
  *
@@ -171,6 +177,13 @@ export interface SceneEmit {
  * the report of Topics a scene left unread.
  */
 export interface SceneStep {
+  /**
+   * What operators do in this step, the same acts a scene's `before` takes. A
+   * press or a key lands on the step's first frame and `type` is spread over all
+   * of them, so acts naming different screens show several people typing at
+   * once. Performed by the Node driver.
+   */
+  acts?: SceneAct[];
   /** Emit onto the stream at the current clock. */
   emit?: SceneEmit;
   /** Advance the pinned clock by this many seconds, spread over `frames`. */
@@ -197,10 +210,14 @@ export interface SceneStep {
    * `setInterval`, or a state the widget leaves behind on a `setTimeout`, which
    * the pinned clock does not reach. The timers are fired by that amount rather
    * than waited out, so every machine sees the same number of ticks. See
-   * `./render/sceneClock`.
+   * `./render/sceneClock`. Absent on a step with `acts`, it is the time its
+   * frames play for.
    */
   waitMs?: number;
-  /** How many frames this step spans. Defaults to 1. */
+  /**
+   * How many frames this step spans. Defaults to 1, or on a step that types to
+   * one for each character of the longest text.
+   */
   frames?: number;
 }
 
@@ -312,6 +329,13 @@ export interface ScenePayload {
    * `_scene.before` while the transport is still up.
    */
   holdDrop?: boolean;
+  /**
+   * The names of the screens the widget is open on, the drawn one first. The
+   * others mount beside `#root`, out of sight.
+   */
+  screens?: string[];
+  /** Run the widget's timers on the scene clock although no step waits, because an act does. */
+  sceneClock?: true;
   /** The steps of a motion scene. Absent, the scene is a still. */
   steps?: SceneStep[];
 }
@@ -745,7 +769,11 @@ export interface RenderSetup {
    * which is the previous one, not the one about to render.
    */
   afterScene?: (ctx: { scene: ScenePayload }) => void | Promise<void>;
-  /** Wrap the scene's tree in extra providers, inside the theme and stream. */
+  /**
+   * Wrap the scene's tree in extra providers, inside the theme and stream. With
+   * `_scene.screens` the tree holds every screen, so what it provides is shared
+   * between them.
+   */
   wrap?: (children: ReactNode, ctx: { scene: ScenePayload }) => ReactNode;
 }
 
@@ -841,6 +869,8 @@ function DomainWatch({
 /** One mounted scene and everything its mount set up, so it is fed, read and torn down on its own. */
 interface Mounted {
   el: HTMLElement;
+  /** The elements the scene's other screens are mounted in. */
+  otherScreens: HTMLElement[];
   scene: ScenePayload;
   /** Whether this mount owns the page's scene clock: the driver's mount does, a mount of its own never does. */
   clocked: boolean;
@@ -872,6 +902,7 @@ function mountedFor(
 ): Mounted {
   return {
     el,
+    otherScreens: [],
     scene,
     clocked,
     root: null,
@@ -1032,6 +1063,8 @@ function teardown(mounted: Mounted): void {
   }
   mounted.root?.unmount();
   mounted.root = null;
+  for (const screen of mounted.otherScreens) screen.remove();
+  mounted.otherScreens = [];
   for (const source of mounted.sources) {
     // A source another mount has since registered under the same id stays.
     if (getDataSource(source.id) === source) unregisterDataSource(source.id);
@@ -1175,7 +1208,7 @@ async function renderScene(
 
   await activeSetup.beforeScene?.({ scene, starve: scene.starve });
 
-  const tree = buildTree(scene);
+  const tree = buildScreens(mounted);
   // After the tree is built, which looks the subject up to find its slot.
   const restores: Array<() => void> = [];
   if (scene.withhold) restores.push(withhold(scene.withhold));
@@ -1218,8 +1251,45 @@ async function renderScene(
     undeclaredTopics: undeclared,
     unsubscribedTopics: unsubscribed,
   };
-  if (scene.holdDrop) return readScene(mounted);
+  await drawn(mounted);
+  if (scene.holdDrop) {
+    // The setup is done, so an act that waits moves the scene clock here as it does in the film.
+    if (mounted.clocked) sealSceneClock();
+    return readScene(mounted);
+  }
   return finishScene(mounted);
+}
+
+/**
+ * Wait until the scene has finished drawing. Work the widget slices up with
+ * zero-length timers is let through a scene clock that has stopped, since those
+ * timers are due at the instant it stopped at.
+ */
+function drawn(mounted: Mounted): Promise<void> {
+  const { target, fixture, host } = mounted.scene;
+  const subject =
+    `${fixture}: ${target.kind} ${target.id}` +
+    (host ? ` in widget ${host}` : "");
+  return whenDrawn([mounted.el, ...mounted.otherScreens], subject, {
+    turn: async () => {
+      for (let i = 0; i < 40 && sceneClockIsSealed(); i++) {
+        advanceSceneClock(0);
+        await nextTask();
+      }
+    },
+  });
+}
+
+/** One turn of the page's event loop, on no timer. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
 }
 
 /** See {@link RenderProbeApi.unmountScene}. */
@@ -1254,6 +1324,8 @@ async function finishScene(mounted: Mounted): Promise<SceneReport> {
     await frame();
     await frame();
   }
+
+  await drawn(mounted);
 
   // The setup is done and the film starts here, so from this point the scene
   // clock owns every timer, and whatever the setup left pending is rebased onto
@@ -1321,6 +1393,7 @@ async function feedInRounds(mounted: Mounted): Promise<string[]> {
 async function refeedScene(): Promise<UnreadTopics> {
   const mounted = currentMount("refeedScene");
   const unsubscribed = await feedPending(mounted);
+  await drawn(mounted);
   return {
     unsubscribedTopics: unsubscribed,
     undeclaredTopics: unsubscribed.filter(
@@ -1401,7 +1474,60 @@ function TinyForm({ tiny, props }: { tiny: TinyMode; props: ComponentProps }) {
   );
 }
 
-function mountWidget(id: string, scene: ScenePayload): ReactNode {
+/** The scene's tree once for each screen it names, or once with no screen name. */
+function buildScreens(mounted: Mounted): ReactNode {
+  const { scene } = mounted;
+  const [drawnScreen, ...others] = scene.screens ?? [];
+  if (drawnScreen === undefined) return buildTree(scene, PROBE_INSTANCE);
+  mounted.otherScreens = others.map((name) => otherScreen(name, scene));
+  return (
+    <>
+      <ScreenNameProvider value={drawnScreen}>
+        {buildTree(scene, PROBE_INSTANCE)}
+      </ScreenNameProvider>
+      {others.map((name, i) =>
+        createPortal(
+          <ScreenNameProvider value={name}>
+            {buildTree(scene, `${PROBE_INSTANCE}-${i + 2}`)}
+          </ScreenNameProvider>,
+          mounted.otherScreens[i],
+          name,
+        ),
+      )}
+    </>
+  );
+}
+
+/**
+ * The element another screen mounts in, the size of the drawn tile. It lies in
+ * the viewport and is drawn fully transparent, because an editor or a list that
+ * finds itself off screen stops laying out its content.
+ */
+function otherScreen(name: string, scene: ScenePayload): HTMLElement {
+  const el = document.createElement("div");
+  el.setAttribute(OTHER_SCREEN_ATTR, name);
+  Object.assign(el.style, {
+    position: "fixed",
+    left: "0",
+    top: "0",
+    width: `${scene.pxW}px`,
+    height: `${scene.pxH}px`,
+    opacity: "0",
+    pointerEvents: "none",
+    // Clips the whole screen out of the picture and out of hit testing, while its layout stays as drawn.
+    clipPath: "inset(100%)",
+  });
+  document.body.append(el);
+  return el;
+}
+
+const PROBE_INSTANCE = "probe";
+
+function mountWidget(
+  id: string,
+  scene: ScenePayload,
+  instanceId: string,
+): ReactNode {
   const def = getComponent(id);
   if (!def) {
     throw new Error(
@@ -1413,10 +1539,10 @@ function mountWidget(id: string, scene: ScenePayload): ReactNode {
     );
   }
   return (
-    <WidgetHost widgetId={def.id} instanceId="probe">
+    <WidgetHost widgetId={def.id} instanceId={instanceId}>
       <TileContent
         def={def}
-        id="probe"
+        id={instanceId}
         config={{ ...(def.defaultConfig ?? {}), ...scene.config }}
         w={scene.w}
         h={scene.h}
@@ -1452,9 +1578,9 @@ function isHostDrawnSlot(slot: string): boolean {
   );
 }
 
-function buildTree(scene: ScenePayload): ReactNode {
+function buildTree(scene: ScenePayload, instanceId: string): ReactNode {
   if (scene.target.kind === "widget")
-    return mountWidget(scene.target.id, scene);
+    return mountWidget(scene.target.id, scene, instanceId);
 
   const slot = slotForTarget(scene.target);
   // The real host, when the scene names one: the augment reaches its slot the
@@ -1486,7 +1612,7 @@ function buildTree(scene: ScenePayload): ReactNode {
           "no error.",
       );
     }
-    return mountWidget(scene.host, scene);
+    return mountWidget(scene.host, scene, instanceId);
   }
 
   // A global slot has no widget in its id to stand a host in for, and no
@@ -1522,7 +1648,7 @@ function buildTree(scene: ScenePayload): ReactNode {
   return (
     <WidgetHostFor
       def={standInHostWidget(hostWidgetId, slot, scene.target.kind)}
-      instanceId="probe"
+      instanceId={instanceId}
     >
       {/* No `PanelBody` of our own: `Panel` wraps its children in one, so a
           second was a second content inset.
@@ -1683,14 +1809,17 @@ function hash(input: string): string {
 /**
  * Whether this scene runs on its own clock. See `./render/sceneClock`.
  *
- * Only a motion scene that waits: a still, and a film whose steps only emit or
+ * Only a scene with something that waits, a step or an act: any other still, and a film whose steps only emit or
  * click, has nothing to gain from it and renders under the page's own timers
  * throughout. Opened before the mount, so the widget's own timers register on
  * the scene clock rather than on the page's; sealed once the setup hooks have
  * returned, so those hooks can still await real work.
  */
 function sceneWants(scene: ScenePayload): boolean {
-  return (scene.steps ?? []).some((step) => (step.waitMs ?? 0) > 0);
+  return (
+    scene.sceneClock === true ||
+    (scene.steps ?? []).some((step) => (step.waitMs ?? 0) > 0)
+  );
 }
 
 /** Advance one motion step and settle. The driver screenshots between calls,
@@ -1728,6 +1857,7 @@ async function stepScene(step: SceneStep, deltaUt: number): Promise<void> {
   }
   await frame();
   await frame();
+  await drawn(mounted);
 }
 
 /**

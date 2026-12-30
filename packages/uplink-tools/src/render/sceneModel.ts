@@ -143,6 +143,15 @@ export interface FixtureScene {
    * label at one size narrows `_scene.modes`.
    */
   paints?: string[];
+  /**
+   * The names of the screens the widget is open on, for one several operators
+   * use at once. The picture is of the first. Each of the others mounts the same
+   * widget out of sight, under its own name, on the same stream and inside the
+   * same providers, so what one does reaches the rest as it would in the app. An
+   * act's `as` says which screen it is done on. Absent, there is one screen and
+   * it has no name.
+   */
+  screens?: string[];
   /** Things done to the mounted target before it is photographed. */
   before?: SceneAct[];
   /** The steps of a motion scene, which is drawn as a GIF at its first size. */
@@ -152,19 +161,43 @@ export interface FixtureScene {
 }
 
 /**
- * One thing done to the mounted widget before it is photographed: a press, a
- * hover or a rest. Some surfaces have nothing to show until they are used, such
- * as a plan composer with no plan in it or a video feed whose controls appear on
- * hover. Performed by the Node driver through real input events, so a hover
- * reaches CSS and a click reaches a handler that reads the event.
+ * One thing an operator does to the mounted widget: a press, some typing, a key,
+ * a hover, a rest or a wait. Useful for picturing a surface that has nothing to
+ * show until it is used, such as a plan composer with no plan in it, and for a
+ * motion scene of someone using a widget. Performed through real input events,
+ * so a hover reaches CSS and typing reaches the editor. Each act does exactly
+ * one of these things. Used by {@link FixtureScene}'s `before` and by the `acts`
+ * of a motion scene's step.
  */
 export interface SceneAct {
-  /** Click the control with this accessible name. */
+  /** The screen it is done on, one of `_scene.screens`. Absent, the first. */
+  as?: string;
+  /** Click the button, tab or tree item with this accessible name. */
   press?: string;
+  /**
+   * Type this text, a newline being Enter. In a step it is spread over the
+   * step's frames; before the picture it is typed at once.
+   */
+  type?: string;
+  /**
+   * Press these keys in order, by their Playwright names, such as `"ArrowUp"`
+   * and `"Control+End"`.
+   */
+  keys?: string[];
+  /**
+   * The accessible name of the text box `type` and `keys` go to. Absent, they go
+   * where that screen's focus already is.
+   */
+  into?: string;
   /** Move the pointer over the first element matching this CSS selector. */
   hover?: string;
   /** Move the pointer off everything, for the resting half of a hover pair. */
   rest?: true;
+  /**
+   * Let this many milliseconds of the widget's own timers pass. Only in
+   * `before`: a step has its own `waitMs`.
+   */
+  waitMs?: number;
 }
 
 /**
@@ -236,6 +269,8 @@ export interface Scene {
   highlight?: true;
   /** Text the render must paint at every mode, from `_scene.paints`. */
   paints: string[];
+  /** The names of the screens the widget is open on, from `_scene.screens`. The first is the one drawn. */
+  screens?: string[];
   /** Acts performed on the mounted target before it is photographed, from `_scene.before`. */
   before: SceneAct[];
   /** The instant the scene is drawn at, from `_stream.pinnedUt`. */
@@ -439,7 +474,8 @@ function oneScene(
       scene.hostWidget,
     ),
     modes: modesFor(where, scene, target, inventory),
-    steps: scene.steps,
+    ...(scene.screens === undefined ? {} : { screens: scene.screens }),
+    steps: stepsFor(where, scene),
     motion: {
       fps: scene.motion?.fps ?? DEFAULT_FPS,
       pingPong: scene.motion?.pingPong ?? false,
@@ -545,26 +581,113 @@ function paintsFor(where: string, scene: FixtureScene): string[] {
   return [...paints];
 }
 
+const ACT_VERBS = ["press", "type", "keys", "hover", "rest", "waitMs"] as const;
+
+/** One act, refused where it would be a silent no-op. */
+function checkAct(
+  where: string,
+  scene: FixtureScene,
+  act: SceneAct,
+  field: string,
+): void {
+  const refuse = (why: string) => {
+    throw new Error(`${where}: ${why}; got ${JSON.stringify(act)}.`);
+  };
+  const named = ACT_VERBS.filter((k) => act?.[k] !== undefined);
+  if (named.length !== 1) {
+    refuse(`every "${field}" act does exactly one of ${ACT_VERBS.join(" / ")}`);
+  }
+  const verb = named[0];
+  if (act.as !== undefined && !scene.screens?.includes(act.as)) {
+    refuse(
+      `"as" names a screen of "_scene.screens", which lists ` +
+        `${scene.screens?.join(", ") || "none"}`,
+    );
+  }
+  if (act.into !== undefined && verb !== "type" && verb !== "keys") {
+    refuse('"into" says where typing goes, so it needs "type" or "keys"');
+  }
+  if (verb === "type" && (typeof act.type !== "string" || act.type === "")) {
+    refuse('"type" is the text to type');
+  }
+  if (verb === "keys" && (!Array.isArray(act.keys) || act.keys.length === 0)) {
+    refuse('"keys" is a list of key names');
+  }
+  if (verb === "waitMs" && !((act.waitMs as number) > 0)) {
+    refuse('"waitMs" is a number of milliseconds above zero');
+  }
+  // Only one screen is drawn, and the pointer is on it.
+  const drawn = act.as === undefined || act.as === scene.screens?.[0];
+  if ((verb === "hover" || verb === "rest") && !drawn) {
+    refuse(`"${verb}" moves the pointer, which only the drawn screen has`);
+  }
+}
+
 /** `_scene.before`, validated at parse time so a typo is not a silent no-op. */
 function beforeFor(where: string, scene: FixtureScene): SceneAct[] {
+  checkScreens(where, scene);
   const acts = scene.before ?? [];
   if (!Array.isArray(acts)) {
     throw new Error(
       `${where}: "_scene.before" must be an array of acts, got ${typeof acts}.`,
     );
   }
-  for (const act of acts) {
-    const named = (["press", "hover", "rest"] as const).filter(
-      (k) => act?.[k] !== undefined,
-    );
-    if (named.length !== 1) {
-      throw new Error(
-        `${where}: every "_scene.before" act names exactly one of press / ` +
-          `hover / rest; got ${JSON.stringify(act)}.`,
-      );
-    }
-  }
+  for (const act of acts) checkAct(where, scene, act, "_scene.before");
   return [...acts];
+}
+
+function checkScreens(where: string, scene: FixtureScene): void {
+  const screens: unknown = scene.screens;
+  if (screens === undefined) return;
+  const named =
+    Array.isArray(screens) &&
+    screens.length > 0 &&
+    screens.every((name) => typeof name === "string" && name.trim() !== "");
+  if (!named || new Set(screens).size !== screens.length) {
+    throw new Error(
+      `${where}: "_scene.screens" is a list of different screen names, the ` +
+        `drawn one first; got ${JSON.stringify(screens)}.`,
+    );
+  }
+}
+
+/**
+ * `_scene.steps`, with the acts validated and the length of a step that has
+ * them filled in: a frame per character of its longest typing, and the scene
+ * time those frames play for.
+ */
+function stepsFor(where: string, scene: FixtureScene): SceneStep[] | undefined {
+  const fps = scene.motion?.fps ?? DEFAULT_FPS;
+  return scene.steps?.map((step) => {
+    if (step.acts === undefined) return step;
+    const typists = new Set<string | undefined>();
+    for (const act of step.acts) {
+      checkAct(where, scene, act, "acts");
+      if (act.waitMs !== undefined) {
+        throw new Error(
+          `${where}: an act of a step cannot carry "waitMs", because the ` +
+            'whole step passes together. Put "waitMs" on the step.',
+        );
+      }
+      if (act.type === undefined) continue;
+      const who = act.as ?? scene.screens?.[0];
+      if (typists.has(who)) {
+        throw new Error(
+          `${where}: one step has two "type" acts on ` +
+            `${who === undefined ? "one screen" : `"${who}"`}, which would mix ` +
+            "their letters. Join the text, or give the second a step of its own.",
+        );
+      }
+      typists.add(who);
+    }
+    const longest = Math.max(1, ...step.acts.map((a) => a.type?.length ?? 0));
+    const frames = step.frames ?? longest;
+    return {
+      ...step,
+      frames,
+      waitMs: step.waitMs ?? (frames * 1000) / fps,
+    };
+  });
 }
 
 /**
@@ -835,6 +958,10 @@ export function payloadFor(
     pxW: mode.pxW,
     pxH: mode.pxH,
     starve,
+    ...(scene.screens === undefined ? {} : { screens: scene.screens }),
+    ...(scene.before.some((act) => act.waitMs !== undefined)
+      ? { sceneClock: true as const }
+      : {}),
     steps: scene.steps,
   };
 }

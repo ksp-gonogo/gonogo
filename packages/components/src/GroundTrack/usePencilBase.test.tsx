@@ -76,3 +76,23 @@ describe("baseIsSketch", () => {
     expect(baseIsSketch(undefined, false)).toBe(false);
   });
 });
+
+describe("useDetailPencilBase", () => {
+  it("stops building where the platform cannot draw a sketch", async () => {
+    const texture = document.createElement("img");
+    const { result } = renderHook(() =>
+      useDetailPencilBase(texture, "Kerbin", 1, true),
+    );
+    expect(result.current).toEqual({ sketch: null, building: true });
+    await act(async () => {});
+    expect(result.current).toEqual({ sketch: null, building: false });
+  });
+
+  it("builds nothing for a texture that is not drawn as a sketch", () => {
+    const texture = document.createElement("img");
+    const { result } = renderHook(() =>
+      useDetailPencilBase(texture, "Kerbin", 1, false),
+    );
+    expect(result.current.building).toBe(false);
+  });
+});

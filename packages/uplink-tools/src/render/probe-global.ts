@@ -20,6 +20,13 @@ export const RENDER_PROBE_GLOBAL = "__gonogoRenderProbe";
 export const PROBE_CHROME_ATTR = "data-probe-chrome";
 
 /**
+ * The attribute on the element a second screen of a scene is mounted in, whose
+ * value is that screen's name. It sits beside `#root` and is not drawn, so
+ * nothing in it is part of the picture.
+ */
+export const OTHER_SCREEN_ATTR = "data-probe-screen";
+
+/**
  * The attribute on the box-less wrapper a highlighted augment renders inside,
  * which the probe's stylesheet outlines the children of. The wrapper is the
  * harness's own element, so the held comparison leaves it out of the subject's
