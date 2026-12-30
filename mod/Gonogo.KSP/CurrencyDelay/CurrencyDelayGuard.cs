@@ -18,7 +18,7 @@ namespace Gonogo.KSP.CurrencyDelay
     {
         public bool Active { get; private set; }
 
-        /// <summary>Runs <paramref name="action"/> with <see cref="Active"/> set, clearing it afterwards even if the action throws.</summary>
+        /// <summary>Runs <paramref name="action"/> with <see cref="Active"/> set, putting it back as it was afterwards even if the action throws.</summary>
         public void RunGuarded(Action action)
         {
             if (action == null)
@@ -26,6 +26,7 @@ namespace Gonogo.KSP.CurrencyDelay
                 return;
             }
 
+            var outer = Active;
             Active = true;
             try
             {
@@ -33,7 +34,7 @@ namespace Gonogo.KSP.CurrencyDelay
             }
             finally
             {
-                Active = false;
+                Active = outer;
             }
         }
     }

@@ -455,6 +455,7 @@
          re-added under the gate below beside the other round-trip suites. -->
     <Compile Remove="ActiveVessel\EvaParentagePersistenceTests.cs" />
     <Compile Remove="ObjectiveDelay\ObjectiveDelayPersistenceTests.cs" />
+    <Compile Remove="ObjectiveDelay\CrashFailureTests.cs" />
   </ItemGroup>
 
   <!-- KscLightTimeTests.cs, VesselScienceAggregatorTests.cs, and
@@ -703,8 +704,10 @@
          stays out: a ScenarioModule in this assembly hangs xunit's discovery. -->
     <Compile Include="..\Gonogo.KSP\CurrencyDelay\StockCurrencyInterceptor.cs" />
     <Compile Include="..\Gonogo.KSP\CurrencyDelay\CrewDeathTies.cs" />
+    <Compile Include="..\Gonogo.KSP\CurrencyDelay\CraftDeaths.cs" />
     <Compile Include="..\Gonogo.KSP\CurrencyDelay\CurrencyDelayBooks.cs" />
     <Compile Include="..\Gonogo.KSP\ObjectiveDelay\ObjectiveDelayLine.cs" />
+    <Compile Include="ObjectiveDelay\CrashFailureTests.cs" />
     <Compile Include="..\Gonogo.KSP\CurrencyDelay\RevealApplier.cs" />
     <Compile Include="..\Gonogo.KSP\CurrencyDelay\DelayedScienceSink.cs" />
     <Compile Include="..\Gonogo.KSP\Career\HirePrice.cs" />

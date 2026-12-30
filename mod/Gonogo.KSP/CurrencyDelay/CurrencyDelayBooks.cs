@@ -95,6 +95,7 @@ namespace Gonogo.KSP.CurrencyDelay
         /// </summary>
         internal void Tick()
         {
+            CraftDeaths.Tick();
             try
             {
                 var nowUt = Planetarium.GetUniversalTime();
@@ -122,11 +123,12 @@ namespace Gonogo.KSP.CurrencyDelay
 
             try
             {
-                _objectives.Release(
+                // Whatever an arrival brings about, another objective or the contract's own failure, has reached home with it.
+                ObjectiveDelayLine.Replaying.RunGuarded(() => _objectives.Release(
                     Planetarium.GetUniversalTime(),
                     HomeCraftViews.Of,
                     ObjectiveDelayLine.ContractViewOf,
-                    (change, ex) => GonogoLog.Warn("applying a held objective change failed, so it was dropped", ex));
+                    (change, ex) => GonogoLog.Warn("applying a held objective change failed, so it was dropped", ex)));
             }
             catch (Exception ex)
             {
@@ -141,6 +143,7 @@ namespace Gonogo.KSP.CurrencyDelay
             DelayedScienceSink.Unbind();
             ObjectiveDelayLine.Unbind(_objectives);
             CrewDeathTies.Clear();
+            CraftDeaths.Clear();
         }
     }
 }

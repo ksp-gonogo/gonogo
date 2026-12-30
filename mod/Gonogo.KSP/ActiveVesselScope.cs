@@ -138,6 +138,24 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
+        /// The id of the craft being flown, whose news a contract change or a world
+        /// first made now is: the living one, else the one the game still holds after
+        /// destroying it. Empty outside flight.
+        /// </summary>
+        internal static string NewsId
+        {
+            get
+            {
+                if (!HighLogic.LoadedSceneIsFlight)
+                {
+                    return "";
+                }
+                var active = Current;
+                return active != null ? active.id.ToString() : DestroyedActiveId ?? "";
+            }
+        }
+
+        /// <summary>
         /// True while KSP is flying a kerbal on EVA and that kerbal is the craft being
         /// reported: the craft they left is out of physics range, or there is none on
         /// record. A kerbal has none of a craft's controls, parts or maneuver plan, so

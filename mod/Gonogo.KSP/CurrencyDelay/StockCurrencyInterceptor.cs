@@ -312,7 +312,9 @@ namespace Gonogo.KSP.CurrencyDelay
             {
                 var vesselId = vessel.id.ToString();
                 _destroyedIds.Add(vesselId);
-                _deathLightTimesById[vesselId] = KscLightTime.ForVessel(vessel, CommsCoreUplink.SignalDelayConfig);
+                var delay = KscLightTime.ForVessel(vessel, CommsCoreUplink.SignalDelayConfig);
+                _deathLightTimesById[vesselId] = delay;
+                CraftDeaths.NoteDestroyed(vesselId, delay, IsCraft(vessel.vesselType));
 
                 var ut = Planetarium.GetUniversalTime();
                 foreach (var decision in _state.PushDeathVessel(vesselId, ut))
@@ -368,7 +370,7 @@ namespace Gonogo.KSP.CurrencyDelay
             {
                 var ut = Planetarium.GetUniversalTime();
                 var baseAmount = ConsumeQueryBase(reason, CurrencyKind.Science, ut, fallback: newTotal - _state.ShadowScience);
-                _state.ProgressionCraftId = FlownCraftId();
+                _state.ProgressionCraftId = ActiveVesselScope.NewsId;
                 var decision = _state.OnScienceChanged(ToStockReason(reason), newTotal, baseAmount, ut);
 
                 if (decision.Outcome == ScienceChangeOutcome.Away)
@@ -486,7 +488,7 @@ namespace Gonogo.KSP.CurrencyDelay
             {
                 var ut = Planetarium.GetUniversalTime();
                 var baseAmount = ConsumeQueryBase(reason, CurrencyKind.Funds, ut, fallback: newTotal - _state.ShadowFunds);
-                _state.ProgressionCraftId = FlownCraftId();
+                _state.ProgressionCraftId = ActiveVesselScope.NewsId;
                 var decision = _state.OnFundsChanged(ToStockReason(reason), newTotal, baseAmount, ut);
 
                 if (!decision.IsAway)
@@ -558,7 +560,7 @@ namespace Gonogo.KSP.CurrencyDelay
                 // vessel to resolve light-time against comes from
                 // _deathLightTimesById below rather than a recovery
                 // ProtoVessel.
-                _state.ProgressionCraftId = FlownCraftId();
+                _state.ProgressionCraftId = ActiveVesselScope.NewsId;
                 var stockReason = ToStockReason(reason);
                 var decision = _state.OnReputationChanged(stockReason, newTotal, baseAmount, ut);
                 ResolveReputationAway(decision, ut, worldFirst: stockReason == StockTransactionReason.Progression);
@@ -659,7 +661,9 @@ namespace Gonogo.KSP.CurrencyDelay
                 return;
             }
             CrewDeathTies.Tie(kerbalName, craft);
-            _deathLightTimesById[vesselId] = KscLightTime.ForVessel(craft, CommsCoreUplink.SignalDelayConfig);
+            var delay = KscLightTime.ForVessel(craft, CommsCoreUplink.SignalDelayConfig);
+            _deathLightTimesById[vesselId] = delay;
+            CraftDeaths.NoteCrewDied(vesselId, delay);
             foreach (var decision in _state.PushCrewDeath(vesselId, ut))
             {
                 ResolveReputationAway(decision, ut);
@@ -720,15 +724,22 @@ namespace Gonogo.KSP.CurrencyDelay
             return _deathLightTimesById.TryGetValue(originVesselId, out delay);
         }
 
-        /// <summary>The craft being flown, whose news a world first is, or empty outside flight.</summary>
-        private static string FlownCraftId()
+        /// <summary>Whether the end of a vessel of this type can fail a contract: anything built or crewed, not what it sheds or finds.</summary>
+        private static bool IsCraft(VesselType type)
         {
-            if (!HighLogic.LoadedSceneIsFlight)
+            switch (type)
             {
-                return "";
+                case VesselType.Debris:
+                case VesselType.SpaceObject:
+                case VesselType.Unknown:
+                case VesselType.Flag:
+                case VesselType.DeployedSciencePart:
+                case VesselType.DeployedGroundPart:
+                case VesselType.DroppedPart:
+                    return false;
+                default:
+                    return true;
             }
-            var active = ActiveVesselScope.Current;
-            return active != null ? active.id.ToString() : "";
         }
 
         private void EnqueueCredit(StockCurrencyCredit? credit)

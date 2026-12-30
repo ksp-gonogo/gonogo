@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using Contracts;
+using Gonogo.KSP.CurrencyDelay;
 using HarmonyLib;
 using Sitrep.Contract;
 
@@ -8,8 +9,9 @@ namespace Gonogo.KSP.ObjectiveDelay
 {
     /// <summary>
     /// The stock half of the objective delay line: Harmony prefixes on the three
-    /// methods every stock and Fine Print objective changes state through, and on
-    /// <c>Contract.Update</c>'s deadline, plus the route that finds an objective
+    /// methods every stock and Fine Print objective changes state through, on
+    /// <c>Contract.Fail</c>, which some contracts call themselves when a craft or
+    /// a kerbal is lost, and on <c>Contract.Update</c>'s deadline, plus the route that finds an objective
     /// again by its contract and path and makes a held change through the game's
     /// own method.
     ///
@@ -24,10 +26,14 @@ namespace Gonogo.KSP.ObjectiveDelay
         private static readonly MethodInfo? SetCompleteMethod = AccessTools.Method(typeof(ContractParameter), "SetComplete");
         private static readonly MethodInfo? SetIncompleteMethod = AccessTools.Method(typeof(ContractParameter), "SetIncomplete");
         private static readonly MethodInfo? SetFailedMethod = AccessTools.Method(typeof(ContractParameter), "SetFailed");
+        private static readonly MethodInfo? FailMethod = AccessTools.Method(typeof(Contract), nameof(Contract.Fail));
         private static readonly MethodInfo? UpdateMethod = AccessTools.Method(typeof(Contract), nameof(Contract.Update));
 
         private static readonly AccessTools.FieldRef<Contract, Contract.DeadlineType> DeadlineTypeOf =
             AccessTools.FieldRefAccess<Contract, Contract.DeadlineType>("deadlineType");
+
+        /// <summary>The path a failure of the contract itself is held under, which no objective has.</summary>
+        internal const string WholeContract = "";
 
         private static bool _patched;
 
@@ -50,7 +56,7 @@ namespace Gonogo.KSP.ObjectiveDelay
             ObjectiveDelayLine.Rebind(ObjectiveDelayCapability.StockOwner, change => () => Apply(change));
             try
             {
-                if (SetCompleteMethod == null || SetIncompleteMethod == null || SetFailedMethod == null || UpdateMethod == null)
+                if (SetCompleteMethod == null || SetIncompleteMethod == null || SetFailedMethod == null || FailMethod == null || UpdateMethod == null)
                 {
                     throw new MissingMethodException("a stock contract method the objective hooks patch was not found");
                 }
@@ -58,6 +64,7 @@ namespace Gonogo.KSP.ObjectiveDelay
                 harmony.Patch(SetCompleteMethod, prefix: Prefix(nameof(SetCompletePrefix)));
                 harmony.Patch(SetIncompleteMethod, prefix: Prefix(nameof(SetIncompletePrefix)));
                 harmony.Patch(SetFailedMethod, prefix: Prefix(nameof(SetFailedPrefix)));
+                harmony.Patch(FailMethod, prefix: Prefix(nameof(FailPrefix)));
                 harmony.Patch(UpdateMethod, prefix: Prefix(nameof(DeadlinePrefix)));
             }
             catch (Exception ex)
@@ -75,6 +82,35 @@ namespace Gonogo.KSP.ObjectiveDelay
         private static bool SetIncompletePrefix(ContractParameter __instance) => Intercept(__instance, ObjectiveState.Unmet);
 
         private static bool SetFailedPrefix(ContractParameter __instance) => Intercept(__instance, ObjectiveState.Failed);
+
+        /// <summary>
+        /// Holds a failure a contract declares for itself. A contract still being
+        /// loaded is judging its own save, and a comet lost from tracking is lost
+        /// at home, so neither is news from a craft.
+        /// </summary>
+        private static bool FailPrefix(Contract __instance)
+        {
+            if (ObjectiveDelayLine.Replaying.Active)
+            {
+                return true;
+            }
+            try
+            {
+                if (__instance == null
+                    || __instance.ContractState != Contract.State.Active
+                    || !ContractSystem.loaded
+                    || __instance is FinePrint.Contracts.CometSampleContract)
+                {
+                    return true;
+                }
+                return Offer(__instance, WholeContract, ObjectiveState.Failed, __instance.Title);
+            }
+            catch (Exception ex)
+            {
+                GonogoLog.WarnLimited("holding a contract failure failed (applying it now)", ex);
+                return true;
+            }
+        }
 
         /// <summary>
         /// Skips the whole update of an active contract past its deadline while
@@ -128,29 +164,37 @@ namespace Gonogo.KSP.ObjectiveDelay
                 {
                     return true;
                 }
-                var craft = FlownCraftId();
-                if (craft.Length == 0)
-                {
-                    return true;
-                }
-
-                var change = new ObjectiveChange
-                {
-                    ContractId = contractId,
-                    OwnerId = ObjectiveDelayCapability.StockOwner,
-                    ObjectivePath = path,
-                    Target = target,
-                    SourceVesselIds = new[] { craft },
-                    CraftUt = Planetarium.GetUniversalTime(),
-                    Description = objective.Title ?? "",
-                };
-                return !ObjectiveDelayLine.Hold(change, () => Apply(change));
+                return Offer(contract, path, target, objective.Title);
             }
             catch (Exception ex)
             {
                 GonogoLog.WarnLimited("holding a contract objective change failed (applying it now)", ex);
                 return true;
             }
+        }
+
+        /// <summary>Puts a change on the line as news from the craft it happened to.</summary>
+        /// <returns>True to let the game make the change now.</returns>
+        private static bool Offer(Contract contract, string path, ObjectiveState target, string? description)
+        {
+            var craft = target == ObjectiveState.Failed
+                ? CraftDeaths.SourceOfFailure(ActiveVesselScope.NewsId)
+                : ActiveVesselScope.NewsId;
+            if (craft.Length == 0)
+            {
+                return true;
+            }
+            var change = new ObjectiveChange
+            {
+                ContractId = contract.ContractGuid,
+                OwnerId = ObjectiveDelayCapability.StockOwner,
+                ObjectivePath = path,
+                Target = target,
+                SourceVesselIds = new[] { craft },
+                CraftUt = Planetarium.GetUniversalTime(),
+                Description = description ?? "",
+            };
+            return !ObjectiveDelayLine.Hold(change, () => Apply(change));
         }
 
         /// <summary>
@@ -160,7 +204,14 @@ namespace Gonogo.KSP.ObjectiveDelay
         /// </summary>
         internal static void Apply(ObjectiveChange change)
         {
-            var objective = Find(FindContract(change.ContractId), change.ObjectivePath)
+            var contract = FindContract(change.ContractId);
+            if (change.ObjectivePath == WholeContract)
+            {
+                var failing = contract ?? throw new InvalidOperationException("contract " + change.ContractId + " is gone");
+                ObjectiveDelayLine.Replaying.RunGuarded(() => failing.Fail());
+                return;
+            }
+            var objective = Find(contract, change.ObjectivePath)
                 ?? throw new InvalidOperationException("objective " + change.ObjectivePath + " of contract " + change.ContractId + " is gone");
             var method = change.Target switch
             {
@@ -184,13 +235,14 @@ namespace Gonogo.KSP.ObjectiveDelay
             {
                 return new ContractView(readable: true, found: false, active: false, deadlineUt: null, objectiveFound: false, objectiveState: null);
             }
+            var wholeContract = change.ObjectivePath == WholeContract;
             var objective = Find(contract, change.ObjectivePath);
             return new ContractView(
                 readable: true,
                 found: true,
                 active: contract.ContractState == Contract.State.Active,
                 deadlineUt: DeadlineTypeOf(contract) == Contract.DeadlineType.None ? (double?)null : contract.DateDeadline,
-                objectiveFound: objective != null,
+                objectiveFound: wholeContract || objective != null,
                 objectiveState: objective != null ? StateOf(objective.State) : null);
         }
 
@@ -286,16 +338,5 @@ namespace Gonogo.KSP.ObjectiveDelay
             ParameterState.Failed => ObjectiveState.Failed,
             _ => null,
         };
-
-        /// <summary>The craft being flown, whose news an objective change is, or empty outside flight.</summary>
-        private static string FlownCraftId()
-        {
-            if (!HighLogic.LoadedSceneIsFlight)
-            {
-                return "";
-            }
-            var active = ActiveVesselScope.Current;
-            return active != null ? active.id.ToString() : "";
-        }
     }
 }

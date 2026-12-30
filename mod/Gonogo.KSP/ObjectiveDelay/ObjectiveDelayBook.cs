@@ -134,7 +134,8 @@ namespace Gonogo.KSP.ObjectiveDelay
     /// craft's delay; one from two craft arrives after the later of the two</item>
     /// <item>a change from a craft with no route waits for word from it sent at
     /// or after the change. Home knowing the craft gone, or declaring it lost,
-    /// with no such word drops the change</item>
+    /// with no such word drops the change, unless it is a failure: that is part
+    /// of the end home has just learned of, so it arrives with it</item>
     /// <item>a change never takes effect ahead of an earlier one from the same
     /// craft or for the same objective</item>
     /// <item>on arrival, a change for a contract no longer active, stamped after
@@ -408,7 +409,7 @@ namespace Gonogo.KSP.ObjectiveDelay
                 var dropped = false;
                 for (var s = 0; s < held.UnheardSources.Count; s++)
                 {
-                    var word = WordFrom(held.Change.CraftUt, homeView(held.UnheardSources[s]));
+                    var word = WordFrom(held.Change, homeView(held.UnheardSources[s]));
                     if (word == SourceWord.Waits)
                     {
                         continue;
@@ -440,15 +441,21 @@ namespace Gonogo.KSP.ObjectiveDelay
         /// <summary>
         /// Word from a craft that had no route when it acted: heard once home
         /// holds contact from it sent at or after the change; never coming once
-        /// home knows it is gone, or has declared it lost, without that word.
+        /// home knows it is gone, or has declared it lost, without that word. A
+        /// failure is heard then too, on the rule the penalty for a dead crew
+        /// lands by.
         /// </summary>
-        private static SourceWord WordFrom(double craftUt, HomeCraftView? view)
+        private static SourceWord WordFrom(ObjectiveChange change, HomeCraftView? view)
         {
             if (view is not HomeCraftView home)
             {
                 return SourceWord.Waits;
             }
-            var heard = home.LastContactUt is double last && last >= craftUt;
+            if (change.Target == Sitrep.Contract.ObjectiveState.Failed && home.HasWordSince(change.CraftUt))
+            {
+                return SourceWord.Heard;
+            }
+            var heard = home.LastContactUt is double last && last >= change.CraftUt;
             var gone = home.Contact == CentreContactState.Gone || home.Verdict == HomeVerdictState.Gone;
             if (heard && (home.Contact == CentreContactState.InContact || gone))
             {

@@ -48,12 +48,12 @@ namespace Gonogo.KSP.Tests.ObjectiveDelay
         }
 
         [Fact]
-        public void TheHooksPatchAllThreeStateChangesAndTheDeadline()
+        public void TheHooksPatchEveryStateChangeTheContractsOwnFailureAndTheDeadline()
         {
             var hooks = CurrencyDelaySourceText.ReadRelative(System.IO.Path.Combine("ObjectiveDelay", "StockObjectiveHooks.cs"));
             var install = CurrencyDelaySourceText.MethodBody(hooks, "public static void Install()");
 
-            foreach (var prefix in new[] { "SetCompletePrefix", "SetIncompletePrefix", "SetFailedPrefix", "DeadlinePrefix" })
+            foreach (var prefix in new[] { "SetCompletePrefix", "SetIncompletePrefix", "SetFailedPrefix", "FailPrefix", "DeadlinePrefix" })
             {
                 Assert.Contains("nameof(" + prefix + ")", install, StringComparison.Ordinal);
             }
@@ -67,6 +67,34 @@ namespace Gonogo.KSP.Tests.ObjectiveDelay
 
             Assert.Contains("ObjectiveDelayLine.Replaying.Active", CurrencyDelaySourceText.MethodBody(hooks, "private static bool Intercept(ContractParameter objective, ObjectiveState target)"), StringComparison.Ordinal);
             Assert.Contains("ObjectiveDelayLine.Replaying.RunGuarded", CurrencyDelaySourceText.MethodBody(hooks, "internal static void Apply(ObjectiveChange change)"), StringComparison.Ordinal);
+        }
+
+        /// <summary>The game marks a craft dead before it kills the crew, so a hook that asks only for the living craft lets a crash through at once.</summary>
+        [Fact]
+        public void AFailureIsAttributedToTheCraftThatDied()
+        {
+            var hooks = CurrencyDelaySourceText.ReadRelative(System.IO.Path.Combine("ObjectiveDelay", "StockObjectiveHooks.cs"));
+            var offer = CurrencyDelaySourceText.MethodBody(hooks, "private static bool Offer(Contract contract, string path, ObjectiveState target, string? description)");
+
+            Assert.Contains("CraftDeaths.SourceOfFailure(ActiveVesselScope.NewsId)", offer, StringComparison.Ordinal);
+            Assert.DoesNotContain("ActiveVesselScope.Current", hooks, StringComparison.Ordinal);
+            Assert.Contains("DestroyedActiveId", CurrencyDelaySourceText.MethodBody(CurrencyDelaySourceText.ReadRelative("ActiveVesselScope.cs"), "internal static string NewsId"), StringComparison.Ordinal);
+        }
+
+        /// <summary>A crash can earn a world first too, and it is charged and paid while the craft is already marked dead.</summary>
+        [Fact]
+        public void AWorldFirstMadeAsTheCraftDiesIsThatCraftsNews()
+        {
+            var interceptor = CurrencyDelaySourceText.Read("StockCurrencyInterceptor.cs");
+
+            Assert.Equal(3, interceptor.Split(new[] { "_state.ProgressionCraftId = ActiveVesselScope.NewsId;" }, StringSplitOptions.None).Length - 1);
+        }
+
+        [Fact]
+        public void TheBooksAgeAndForgetDeaths()
+        {
+            Assert.Contains("CraftDeaths.Tick()", CurrencyDelaySourceText.MethodBody(Books, "internal void Tick()"), StringComparison.Ordinal);
+            Assert.Contains("CraftDeaths.Clear()", CurrencyDelaySourceText.MethodBody(Books, "internal void Stop()"), StringComparison.Ordinal);
         }
 
         [Fact]

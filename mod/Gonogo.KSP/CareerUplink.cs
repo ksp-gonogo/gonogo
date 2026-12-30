@@ -231,7 +231,8 @@ namespace Gonogo.KSP
         /// <summary>One row per source craft, stamped at the craft's own time, so each observer hears of it at its delay from that craft.</summary>
         private void PublishPending(ObjectiveDelay.HeldObjective held)
         {
-            if (_pendingObjectives == null)
+            // A failure of the contract itself has no objective to show it against.
+            if (_pendingObjectives == null || held.Change.ObjectivePath == ObjectiveDelay.StockObjectiveHooks.WholeContract)
             {
                 return;
             }

@@ -85,9 +85,16 @@ namespace Gonogo.KSP.CurrencyDelay
         /// roster whether it is loaded or on rails, so the id is enough. Only an
         /// origin nothing in the roster carries is
         /// <see cref="KscDelay.Unroutable"/>.</para>
+        ///
+        /// <para>A craft destroyed in this scene answers with the route it had
+        /// while it was whole: see <see cref="CraftDeaths"/>.</para>
         /// </summary>
         internal static KscDelay ForVesselId(string vesselId, SignalDelayConfig? config)
         {
+            if (CraftDeaths.DelayOf(vesselId) is KscDelay asItDied)
+            {
+                return asItDied;
+            }
             try
             {
                 return LiveOriginDelay.Resolve(

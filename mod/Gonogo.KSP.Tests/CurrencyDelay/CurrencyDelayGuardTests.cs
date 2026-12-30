@@ -37,4 +37,20 @@ public class CurrencyDelayGuardTests
 
         Assert.False(guard.Active);
     }
+
+    [Fact]
+    public void A_nested_run_leaves_the_outer_one_guarded()
+    {
+        var guard = new CurrencyDelayGuard();
+        var afterInner = false;
+
+        guard.RunGuarded(() =>
+        {
+            guard.RunGuarded(() => { });
+            afterInner = guard.Active;
+        });
+
+        Assert.True(afterInner);
+        Assert.False(guard.Active);
+    }
 }
