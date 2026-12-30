@@ -2,12 +2,13 @@ import { BIOME_TOPIC_PREFIX, PerfBudget } from "@ksp-gonogo/core";
 import { BODY_TEXTURE_TOPIC_PREFIX } from "@ksp-gonogo/data";
 import {
   readOneWaySeconds,
+  type TelemetryClient,
   useTelemetryClientOptional,
   useTelemetryStoreOptional,
 } from "@ksp-gonogo/sitrep-client";
 import type { ServerMessage, StreamData } from "@ksp-gonogo/sitrep-sdk";
 import { samplesPerSecondOf } from "@ksp-gonogo/sitrep-sdk";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isTransmission } from "../commcast/topics";
 import { HOST_SESSION, type PeerHostService } from "../peer/PeerHostService";
 import type { PeerMessage } from "../peer/protocol";
@@ -100,6 +101,33 @@ function reportsOneWayDelay(message: ServerMessage | undefined): boolean {
     message?.type === "stream-data" &&
     (readOneWaySeconds(message.payload) ?? 0) > 0
   );
+}
+
+/** The vantage stamped on a frame that is of no command centre. */
+const NO_CENTRE_VANTAGE = "meta";
+
+/**
+ * The client's kept value of `topic` as the frame that carried it, `Meta` and
+ * all, for a frame that arrived before the relay was listening. Nothing for a
+ * value from a command centre the screen no longer reads from, and nothing is
+ * asked of the mod: a Topic the client keeps a value of is one it already holds.
+ */
+function keptFrame(
+  client: TelemetryClient,
+  topic: string,
+): StreamData<unknown> | undefined {
+  if (client.getValue(topic) === undefined || isBodyMap(topic)) {
+    return undefined;
+  }
+  const centre = client.selectedVantage ?? client.observedVantage;
+  let kept: StreamData<unknown> | undefined;
+  const release = client.subscribeFrames(topic, (payload, meta) => {
+    if (meta === undefined) return;
+    if (meta.vantage !== centre && meta.vantage !== NO_CENTRE_VANTAGE) return;
+    kept = { type: "stream-data", topic, payload, meta };
+  });
+  release();
+  return kept && !isTransmission(kept) ? kept : undefined;
 }
 
 /**
@@ -207,6 +235,41 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
   // What stations were last told about the stream to the mod, so a replaced store can correct it.
   const toldLinkRef = useRef<boolean | undefined>(undefined);
 
+  const holdFrame = useCallback(
+    (from: TelemetryClient, message: StreamData<unknown>) => {
+      newestEpochRef.current = Math.max(
+        newestEpochRef.current,
+        message.meta.timelineEpoch ?? 0,
+      );
+      cacheRef.current.hold(
+        message,
+        Math.round(
+          RELAY_TAIL_PER_TOPIC *
+            samplesPerSecondOf(
+              from.getValue("system.dataRates"),
+              message.topic,
+            ),
+        ),
+        store?.certaintyHorizonUt(),
+      );
+    },
+    [store],
+  );
+
+  /*
+   * The cache holds only what arrived while this was listening, and the client
+   * has often been reading since before the dashboard came up. A Topic with no
+   * frame here starts from the one the client keeps.
+   */
+  const startFromClient = useCallback(
+    (topic: string) => {
+      if (!client || cacheRef.current.frames(topic).length > 0) return;
+      const kept = keptFrame(client, topic);
+      if (kept) holdFrame(client, kept);
+    },
+    [client, holdFrame],
+  );
+
   useEffect(() => {
     const update = () =>
       setHasConnections(peerHost.getConnectedPeerIds().length > 0);
@@ -268,6 +331,8 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
        * The craft goes ahead of both, so a station that joins before any figure
        * has arrived waits for one.
        */
+      startFromClient("ksp.activeVessel");
+      startFromClient("comms.delay");
       const craft = cacheRef.current.frames("ksp.activeVessel").at(-1);
       if (craft) send(craft);
       const run = cacheRef.current.frames("comms.delay");
@@ -279,7 +344,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
       }
       if (gameStateRef.current) send(gameStateRef.current);
     });
-  }, [peerHost]);
+  }, [peerHost, startFromClient]);
 
   // Cache every frame the host's client receives, whether or not a station is
   // connected. The broadcast tap below cannot do this: it lives inside the
@@ -308,21 +373,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
         binaryRef.current.set(message.topic, message);
       }
       if (message.type === "stream-data" && !isTransmission(message)) {
-        newestEpochRef.current = Math.max(
-          newestEpochRef.current,
-          message.meta.timelineEpoch ?? 0,
-        );
-        cacheRef.current.hold(
-          message,
-          Math.round(
-            RELAY_TAIL_PER_TOPIC *
-              samplesPerSecondOf(
-                client.getValue("system.dataRates"),
-                message.topic,
-              ),
-          ),
-          store?.certaintyHorizonUt(),
-        );
+        holdFrame(client, message);
       }
       if (
         message.type === "event" &&
@@ -333,7 +384,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
       }
       if (isGameState(message)) gameStateRef.current = message;
     });
-  }, [client, peerHost, store]);
+  }, [client, peerHost, holdFrame]);
 
   // Demand-driven upstream subscription, independent of `hasConnections`: the
   // host refcounts what stations ask for and this is only the means of acting
@@ -371,6 +422,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
         return frames;
       },
       cachedFrames: (topic) => {
+        startFromClient(topic);
         const ack = acksRef.current.get(topic);
         /*
          * A topic with nothing new since a quickload still holds the run from
@@ -410,7 +462,7 @@ export function SitrepPeerRelay({ peerHost }: { peerHost: PeerHostService }) {
         );
       },
     });
-  }, [client, peerHost, store]);
+  }, [client, peerHost, store, startFromClient]);
 
   useEffect(() => {
     if (!client || !hasConnections) return;
