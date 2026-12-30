@@ -8,8 +8,18 @@ import { debugPeer, logger } from "@ksp-gonogo/logger";
  */
 const UNAVAILABLE_ID_RETRY_MS = 8_000;
 
-/** Ceiling for the retry gap as consecutive attempts time out without an answer. */
+/** Ceiling for the retry gap as consecutive attempts time out without an answer, or are refused by the broker. */
 const SILENT_RETRY_CEILING_MS = 15_000;
+
+/** PeerJS error types that mean the broker did not take this station on. */
+const BROKER_REFUSAL_TYPES = new Set([
+  "invalid-key",
+  "network",
+  "server-error",
+  "socket-error",
+  "socket-closed",
+  "ssl-unavailable",
+]);
 
 /** PeerJS error shape: `.type` is the one load-bearing field we read. */
 interface PeerJsError extends Error {
@@ -63,6 +73,8 @@ export class RetryPolicy {
   private nextRetryOverrideMs: number | null = null;
   /** Consecutive attempts that ended by deadline with no answer at all. */
   private silentAttempts = 0;
+  /** Consecutive attempts the broker refused or could not be reached for. */
+  private refusedAttempts = 0;
 
   constructor(private readonly deps: RetryPolicyDeps) {}
 
@@ -75,6 +87,7 @@ export class RetryPolicy {
     this.intentionalDisconnect = false;
     this.retryStart = null;
     this.silentAttempts = 0;
+    this.refusedAttempts = 0;
   }
 
   /** Mark a successful conn open so future retries get a fresh time budget. */
@@ -82,6 +95,7 @@ export class RetryPolicy {
     this.retryStart = null;
     this.lastErrorType = null;
     this.silentAttempts = 0;
+    this.refusedAttempts = 0;
   }
 
   /**
@@ -141,6 +155,13 @@ export class RetryPolicy {
 
     if (type === "unavailable-id") {
       this.nextRetryOverrideMs = UNAVAILABLE_ID_RETRY_MS;
+    }
+    if (type !== null && BROKER_REFUSAL_TYPES.has(type)) {
+      this.refusedAttempts += 1;
+      this.nextRetryOverrideMs = Math.min(
+        this.deps.retryIntervalMs * 2 ** (this.refusedAttempts - 1),
+        Math.max(SILENT_RETRY_CEILING_MS, this.deps.retryIntervalMs),
+      );
     }
     // A broker that answers with no host on it is a main screen not up yet: keep waiting for it rather than give up.
     if (type === "peer-unavailable") this.retryStart = null;

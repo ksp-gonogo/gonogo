@@ -1058,6 +1058,7 @@ export class PeerHostService {
     // Exponential 500ms → 30s with a single in-flight timer; resets on
     // the next successful `open`.
     this.peer.on("disconnected", () => {
+      if (this.peer !== peer) return;
       if (this.brokerReconnectTimer !== null) return; // already scheduled
       const attempt = ++this.brokerReconnectAttempt;
       const delayMs = Math.min(500 * 2 ** (attempt - 1), 30_000);
@@ -1066,6 +1067,12 @@ export class PeerHostService {
       );
       this.brokerReconnectTimer = setTimeout(() => {
         this.brokerReconnectTimer = null;
+        // A refusal before the first `open` destroys the Peer, which cannot reconnect: a new one takes its place.
+        if (this.peer?.destroyed) {
+          this.peer = null;
+          this.openPeer();
+          return;
+        }
         try {
           this.peer?.reconnect();
         } catch (err) {
@@ -1388,7 +1395,8 @@ export class PeerHostService {
       disconnected?: boolean;
       reconnect?: () => void;
     };
-    if (!p.disconnected) return;
+    // A destroyed Peer is replaced by the retry that its disconnect scheduled.
+    if (!p.disconnected || p.destroyed) return;
     logger.info(
       "[PeerHost] page resuming: peer.reconnect() to re-register on broker",
     );
