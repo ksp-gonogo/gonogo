@@ -104,10 +104,13 @@ vi.mock("peerjs", () => ({ default: FakePeer }));
 import type { Meta, ServerMessage } from "@ksp-gonogo/sitrep-sdk";
 import { Quality, Staleness } from "@ksp-gonogo/sitrep-sdk";
 import { sha256Integrity } from "@ksp-gonogo/sitrep-sdk/uplink-load";
+import { type Packable, pack, unpack } from "peerjs-js-binarypack";
 import { secondsUntil } from "../goNoGo/countdownClock";
 import type { ConnStatus } from "../peer/PeerClientService";
 import { PeerClientService } from "../peer/PeerClientService";
+import { packPaths } from "../peer/packedPaths";
 import type { PeerMessage } from "../peer/protocol";
+import { liveClient, wirePath } from "../test/livePathReply";
 
 function makeMeta(overrides: Partial<Meta> = {}): Meta {
   return {
@@ -1687,6 +1690,37 @@ describe("PeerClientService: sitrep frame/command dispatcher wiring", () => {
     });
 
     expect(received).toEqual([["c0", { ok: true }, meta]]);
+  });
+
+  it("gives a path answer sent as bytes to its listeners as the points it was", async () => {
+    const svc = new PeerClientService();
+    const received: unknown[] = [];
+    svc.onSitrepCommandResponse((_requestId, result) => received.push(result));
+    const live = liveClient();
+    const { result } = live.client.dispatch("system.trajectory.fromState", {});
+    live.answer([
+      wirePath(40),
+      { solved: false, refusal: "No path could be computed.", states: [] },
+    ]);
+    const whole = await result;
+    live.dispose();
+    const overTheLink = <M extends object>(message: M) =>
+      unpack(pack(message as Packable) as ArrayBuffer) as M;
+    /* What a station was given before: the client's own answer, each value written by the link's packer. */
+    const expected = overTheLink({ result: whole }).result;
+    const packed = packPaths(whole);
+    if (!packed) throw new Error("the answer did not pack");
+
+    fromHost(svc).send(
+      overTheLink({
+        type: "sitrep-command-response",
+        requestId: "c0",
+        ...packed,
+        meta: makeMeta(),
+      }),
+    );
+
+    expect(received).toEqual([expected]);
   });
 
   it("dispatches sitrep-command-error to onSitrepCommandError listeners", () => {

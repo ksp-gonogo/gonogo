@@ -115,8 +115,18 @@ vi.stubGlobal("localStorage", localStorageMock);
 
 import { setActiveTelemetryClientForTests } from "@ksp-gonogo/sitrep-client";
 import { COMMAND_LOST, FaultCode } from "@ksp-gonogo/sitrep-sdk";
+import { type Packable, pack, unpack } from "peerjs-js-binarypack";
 import { approveConnection } from "../test/approveStation";
+import { liveClient, wirePath } from "../test/livePathReply";
 import { PeerHostService, STATION_RELAY_ANSWERS_MOST } from "./PeerHostService";
+import { unpackPaths } from "./packedPaths";
+
+/** `message` as a station holds it once the link's own packer has carried it. */
+const overTheLink = (message: object) =>
+  unpack(pack(message as Packable) as ArrayBuffer) as {
+    result: unknown;
+    points?: ArrayBuffer;
+  };
 
 type FakeConn = InstanceType<typeof FakeHub.DataConnection>;
 
@@ -227,6 +237,50 @@ describe("a station's claim for the answer to its command", () => {
     expect(answersTo(second, "a-0")).toMatchObject([
       { type: "sitrep-command-response", result: { applied: true } },
     ]);
+    host.stop();
+  });
+
+  it("sends a path answer's points as bytes, and holds them as bytes for a claim", async () => {
+    const host = await startedHost();
+    const paths = [
+      wirePath(500),
+      { solved: false, refusal: "No path could be computed.", states: [] },
+      wirePath(300, 9000),
+    ];
+    /* What a station was given before: the client's own answer, each value written by the link's packer. */
+    const before = liveClient();
+    const whole = before.client.dispatch("system.trajectory.fromState", {});
+    before.answer(paths);
+    const expected = overTheLink({ result: await whole.result }).result;
+    before.dispose();
+
+    const live = liveClient();
+    setActiveTelemetryClientForTests(live.client);
+    const conn = await connectStation(host, "station-a-1", "cred-a");
+    conn.emit("data", {
+      type: "sitrep-command-request",
+      requestId: "a-0",
+      command: "system.trajectory.fromState",
+      label: "",
+      topic: "",
+      args: {},
+    });
+    await flush();
+    live.answer(paths);
+    await flush();
+
+    const [answer] = answersTo(conn, "a-0") as {
+      result: unknown;
+      points?: Uint8Array;
+    }[];
+    expect(answer.points?.byteLength).toBe(800 * 56);
+    const arrived = overTheLink(answer);
+    expect(unpackPaths(arrived.result, arrived.points)).toEqual(expected);
+
+    claim(conn, ["a-0"]);
+    await flush();
+    expect(answersTo(conn, "a-0")[1]).toBe(answer);
+    live.dispose();
     host.stop();
   });
 

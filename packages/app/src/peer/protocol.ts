@@ -724,6 +724,8 @@ export type PeerMessage =
       type: "sitrep-command-response";
       requestId: string;
       result: unknown;
+      /** The points of a path answer's paths, taken out of `result` by `packPaths`. It arrives as an `ArrayBuffer`. */
+      points?: Uint8Array;
       meta: import("@ksp-gonogo/sitrep-sdk").Meta;
     }
   | {

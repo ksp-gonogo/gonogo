@@ -65,6 +65,7 @@ import {
 } from "./hostPeerId";
 import { attachIceDiagnostics, traceIceFromStart } from "./iceDiagnostics";
 import { MessageDispatcher } from "./MessageDispatcher";
+import { packPaths } from "./packedPaths";
 import {
   canPack,
   LAYER_CEILING_BYTES,
@@ -4383,6 +4384,10 @@ export class PeerHostService {
     if (!relay) return;
     if (frame.type === "sitrep-command-accepted") relay.accepted = frame;
     else {
+      if (frame.type === "sitrep-command-response") {
+        const packed = packPaths(frame.result);
+        if (packed) frame = { ...frame, ...packed };
+      }
       relay.final = frame;
       this.stationRelayAnswers -= relay.finalSize;
       relay.finalSize = weightOf(frame);

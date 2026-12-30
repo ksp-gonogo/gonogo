@@ -21,7 +21,7 @@ import {
   getRelayedModeLayer,
   setRelayedModeLayer,
 } from "@ksp-gonogo/sitrep-client";
-import type { DataRateTier } from "@ksp-gonogo/sitrep-sdk";
+import { type DataRateTier, FaultCode } from "@ksp-gonogo/sitrep-sdk";
 import {
   type CommandSeen,
   joinRuns,
@@ -38,6 +38,7 @@ import { joinMetadata, readJoin } from "./endpointJoin";
 import { deriveHostPeerIds } from "./hostPeerId";
 import { attachIceDiagnostics, traceIceFromStart } from "./iceDiagnostics";
 import { MessageDispatcher } from "./MessageDispatcher";
+import { unpackPaths } from "./packedPaths";
 import { joined, unpack } from "./packLayer";
 import { peerBrokerOptions } from "./peerOptions";
 import type {
@@ -2493,10 +2494,24 @@ export class PeerClientService {
       this.events.emit("sitrepLink", msg.connected);
     },
     "sitrep-command-response": (msg) => {
+      let result = msg.result;
+      if (msg.points !== undefined) {
+        try {
+          result = unpackPaths(msg.result, msg.points);
+        } catch (error) {
+          this.events.emit(
+            "sitrepCommandError",
+            msg.requestId,
+            FaultCode.Unclassified,
+            error instanceof Error ? error.message : String(error),
+          );
+          return;
+        }
+      }
       this.events.emit(
         "sitrepCommandResponse",
         msg.requestId,
-        msg.result,
+        result,
         msg.meta,
       );
     },
