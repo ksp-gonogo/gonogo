@@ -57,6 +57,9 @@ namespace Sitrep.Host
         private string? TakerOf(string topic) =>
             IsAboutTheCraftOnScreen(topic) && _lastActiveVesselId != null ? CraftPrefix + _lastActiveVesselId : CraftIdFor(NodeFor(topic));
 
+        /// <summary>The craft a sample that arrived from <paramref name="craft"/> is filed under: the one that said it for news said once, and <see cref="TakerOf(string)"/> for any other topic.</summary>
+        private string? TakerOf(string topic, string craft) => IsSaidOnce(topic) ? craft : TakerOf(topic);
+
         /// <summary>
         /// Every copy of a reading that is still on its way to a command centre: aboard
         /// a craft, in a span at a node or between two, or arrived and waiting to be
@@ -90,7 +93,7 @@ namespace Sitrep.Host
                 var afterAHole = _holeAhead.Contains(run.Key);
                 foreach (var sample in run.Value.Samples)
                 {
-                    yield return (TakerOf(run.Key.Topic), run.Key.Topic, run.Key.Centre, (RecordedSample)sample.Payload!.Held!, afterAHole, null, sample.Arrival!.Journey);
+                    yield return (TakerOf(run.Key.Topic, sample.Arrival!.Craft), run.Key.Topic, run.Key.Centre, (RecordedSample)sample.Payload!.Held!, afterAHole, null, sample.Arrival!.Journey);
                     afterAHole = false;
                 }
             }
@@ -187,7 +190,7 @@ namespace Sitrep.Host
         /// Puts what the load left owed back where it was at the save, once the loaded
         /// world stands. A reading on a topic of whichever craft is active is
         /// dropped when that is no longer the craft it was made by: its own topics carry
-        /// the same reading.
+        /// the same reading. News said once has no other topic, and is always put back.
         /// </summary>
         private void PutBackWhatIsOwedAgain()
         {
@@ -203,7 +206,7 @@ namespace Sitrep.Host
             foreach (var owed in all)
             {
                 var topic = owed.Topic;
-                if (IsAboutTheCraftOnScreen(topic) && owed.Craft != CraftPrefix + _lastActiveVesselId)
+                if (IsOnlyOfTheCraftOnScreen(topic) && owed.Craft != CraftPrefix + _lastActiveVesselId)
                 {
                     continue;
                 }

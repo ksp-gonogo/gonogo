@@ -106,6 +106,59 @@ namespace Sitrep.Core.Tests.StoreAndForward
             }
         }
 
+        private static SpanMessage LastWord()
+        {
+            var span = new SpanMessage { Craft = Lander, Centre = Ksc, Topic = "crash.lastCrash" };
+            span.Samples.Add(new SpanSample(1.0, new SpanPayload { Bytes = 100, ReleaseCost = 10, Carriers = 1, Held = 1.0 }));
+            return span;
+        }
+
+        [Fact]
+        public void AWordSentNowOrNeverLeavesOverTheLinksItIsGivenAndWaitsAtTheRelay()
+        {
+            var rig = new Rig();
+            rig.Tick(1.0);
+
+            Assert.True(rig.Network.SendNowOrNever(Lander, LastWord(), new Dictionary<string, double> { [Relay] = 5.0 }));
+            for (var ut = 2.0; ut <= 200.0; ut += 1.0)
+            {
+                if (ut == 100.0)
+                {
+                    rig.Links.Up(Relay, Ksc, 10.0);
+                }
+                rig.Tick(ut);
+            }
+
+            Assert.Equal(110.0, Assert.Single(rig.Delivered).AtUt);
+        }
+
+        [Fact]
+        public void AWordSentNowOrNeverGoesStraightToTheCentreWhenThatIsSooner()
+        {
+            var rig = new Rig();
+            rig.Tick(1.0);
+
+            Assert.True(rig.Network.SendNowOrNever(Lander, LastWord(), new Dictionary<string, double> { [Relay] = 5.0, [Ksc] = 7.0 }));
+            for (var ut = 2.0; ut <= 200.0; ut += 1.0)
+            {
+                rig.Tick(ut);
+            }
+
+            Assert.Equal(8.0, Assert.Single(rig.Delivered).AtUt);
+        }
+
+        [Fact]
+        public void AWordSentNowOrNeverIsNotHeldWhenNoLinkLeadsToTheCentre()
+        {
+            var rig = new Rig();
+            rig.Tick(1.0);
+
+            Assert.False(rig.Network.SendNowOrNever(Lander, LastWord(), new Dictionary<string, double> { [Other] = 5.0 }));
+            Assert.False(rig.Network.SendNowOrNever(Lander, LastWord(), new Dictionary<string, double>()));
+
+            Assert.Empty(rig.Network.EverySpan());
+        }
+
         [Fact]
         public void HoldingManySpansAsksTheLinksAboutEachPairOnceAndNotOncePerSpan()
         {

@@ -38,6 +38,40 @@ namespace Sitrep.Host
         /// </summary>
         private readonly Dictionary<string, DelayStamp> _goneCraftStamps = new Dictionary<string, DelayStamp>(StringComparer.Ordinal);
 
+        /// <summary>
+        /// The links each craft had as it went, for what it said as it went and no
+        /// centre could hear directly. Kept until the timeline resets.
+        /// </summary>
+        private readonly Dictionary<string, IReadOnlyDictionary<string, double>> _goneCraftLinks =
+            new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+
+        /// <summary>The link graph as it stood before this tick's captures were read.</summary>
+        private LiveLinkGraph _linksBeforeCaptures = LiveLinkGraph.Empty;
+
+        /// <summary>Notes the links of a craft that has gone, as <paramref name="links"/> had them. The first report of its going stands: a wreck may stay listed a while.</summary>
+        private void NoteLinksItWentWith(string vesselId, LiveLinkGraph links)
+        {
+            if (!_goneCraftLinks.ContainsKey(vesselId))
+            {
+                _goneCraftLinks[vesselId] = links.LinksOf(CraftPrefix + vesselId);
+            }
+        }
+
+        /// <summary>The links a craft's own word leaves by: as they stand, or as it went.</summary>
+        private IReadOnlyDictionary<string, double> CraftSaysOver(string vesselId) =>
+            _goneCraftLinks.TryGetValue(vesselId, out var gone) ? gone : _deliveryInputs.Links.LinksOf(CraftPrefix + vesselId);
+
+        /// <summary>Whether <paramref name="craft"/>, a craft id, was on the roster when last read, was not destroyed, and has charge to run its radio.</summary>
+        private bool IsAPoweredCraftInTheGame(string craft)
+        {
+            if (!craft.StartsWith(CraftPrefix, StringComparison.Ordinal) || _unpoweredCraft.Contains(craft))
+            {
+                return false;
+            }
+            var vesselId = craft.Substring(CraftPrefix.Length);
+            return _subjectConnected.ContainsKey(FleetNodePrefix + vesselId) && !_destroyedCraft.Contains(vesselId);
+        }
+
         /// <summary>Every craft whose delays have been measured since the timeline began, present or gone.</summary>
         private readonly HashSet<string> _craftMeasured = new HashSet<string>(StringComparer.Ordinal);
 
@@ -244,10 +278,12 @@ namespace Sitrep.Host
             if (activeVesselId != null)
             {
                 _destroyedCraft.Remove(activeVesselId);
+                _goneCraftLinks.Remove(activeVesselId);
             }
             if (destroyedVesselId != null)
             {
                 _destroyedCraft.Add(destroyedVesselId);
+                NoteLinksItWentWith(destroyedVesselId, _deliveryInputs.Links);
             }
         }
 
@@ -605,6 +641,10 @@ namespace Sitrep.Host
         public void NoteCraftPresent(string vesselId, double ut)
         {
             _craftMeasured.Add(vesselId);
+            if (!_destroyedCraft.Contains(vesselId))
+            {
+                _goneCraftLinks.Remove(vesselId);
+            }
             var node = FleetNodePrefix + vesselId;
             if (!SubjectConnected(node))
             {
@@ -671,6 +711,7 @@ namespace Sitrep.Host
 
         public void RecordCraftGone(string vesselId, double ut, CraftEnd end, CrewAtEnd? crew = null)
         {
+            NoteLinksItWentWith(vesselId, _linksBeforeCaptures);
             _craftStateSaid.TryGetValue(vesselId, out var said);
             _craftStateSaid.Remove(vesselId);
             if (!_craftStateStamps.TryGetValue(vesselId, out var stamp))
@@ -832,6 +873,7 @@ namespace Sitrep.Host
         {
             _craftStateStamps.Clear();
             _goneCraftStamps.Clear();
+            _goneCraftLinks.Clear();
             _craftMeasured.Clear();
             _craftStateSaid.Clear();
             _craftLinkSaid.Clear();

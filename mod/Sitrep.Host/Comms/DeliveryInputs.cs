@@ -34,6 +34,11 @@ namespace Sitrep.Host.Comms
         /// <summary>Whether <paramref name="node"/> has a direct link to anything right now.</summary>
         public bool HasLink(string node) => _links.TryGetValue(node, out var near) && near.Count > 0;
 
+        private static readonly IReadOnlyDictionary<string, double> NoLinks = new Dictionary<string, double>();
+
+        /// <summary>Every node <paramref name="node"/> has a direct link to right now, with its signal delay.</summary>
+        public IReadOnlyDictionary<string, double> LinksOf(string node) => _links.TryGetValue(node, out var near) ? near : NoLinks;
+
         /// <summary>The signal delay of the fastest chain of live links from one node to another, or null when none joins them.</summary>
         public double? LivePath(string from, string to)
         {

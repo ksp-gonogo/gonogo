@@ -13,8 +13,10 @@ namespace Sitrep.Host
         /// Publishes <paramref name="payload"/> as said by the craft
         /// <paramref name="vesselId"/> at <paramref name="ut"/>. It reaches each
         /// command centre at the craft's own signal delay as of its last
-        /// contact, and no centre at all when the craft had no route when it
-        /// said it, or carried no radio.
+        /// contact. News said once, when no centre could hear the craft but a
+        /// relay could, reaches each centre by way of that relay. Nothing
+        /// reaches a centre from a craft that had no link when it said it, or
+        /// carried no radio.
         /// </summary>
         /// <param name="vesselId">The craft's bare guid.</param>
         void PublishSaidBy(string vesselId, object? payload, double ut);

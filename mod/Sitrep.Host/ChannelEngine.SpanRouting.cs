@@ -205,7 +205,7 @@ namespace Sitrep.Host
         /// <summary>A span reached its command centre: its samples wait for the release to hand them to the centre's screens.</summary>
         private void OnSpanDelivered(SpanMessage span, double atUt)
         {
-            if (IsAboutTheCraftOnScreen(span.Topic) && _lastActiveVesselId != null && span.Craft != CraftPrefix + _lastActiveVesselId)
+            if (IsOnlyOfTheCraftOnScreen(span.Topic) && _lastActiveVesselId != null && span.Craft != CraftPrefix + _lastActiveVesselId)
             {
                 // Recorded for the active-vessel topics by a craft that is no longer the active one. Its own topics carry the same readings.
                 foreach (var sample in span.Samples)
@@ -227,7 +227,7 @@ namespace Sitrep.Host
             foreach (var sample in span.Samples)
             {
                 var held = (RecordedSample)sample.Payload.Held!;
-                run.AddSorted(new RecordedSample(sample.Ut, held.Value, held.Packed, 0, sample.Payload.ReleaseCost, held.SampleId, new SpanArrival(sample.Payload, span.Journey)));
+                run.AddSorted(new RecordedSample(sample.Ut, held.Value, held.Packed, 0, sample.Payload.ReleaseCost, held.SampleId, new SpanArrival(span.Craft, sample.Payload, span.Journey)));
             }
             ContinueInbound(atUt);
         }
@@ -263,16 +263,16 @@ namespace Sitrep.Host
             }
             var runs = new List<KeyValuePair<(string Centre, string Topic), Recording>>(watched);
             runs.AddRange(unwatched);
-            var journeys = new Dictionary<(string Centre, string Topic), List<IReadOnlyList<SpanHop>>>();
+            var arrivals = new Dictionary<(string Centre, string Topic), List<SpanArrival>>();
             var lumps = TakeOldestFirst(runs, watched.Count, out var charged, (key, sample) =>
             {
                 ReleasePayload(sample.Payload!);
-                if (!journeys.TryGetValue(key, out var made))
+                if (!arrivals.TryGetValue(key, out var made))
                 {
-                    made = new List<IReadOnlyList<SpanHop>>();
-                    journeys[key] = made;
+                    made = new List<SpanArrival>();
+                    arrivals[key] = made;
                 }
-                made.Add(sample.Arrival!.Journey);
+                made.Add(sample.Arrival!);
             });
 
             foreach (var kv in lumps)
@@ -289,7 +289,21 @@ namespace Sitrep.Host
                 }
                 _lastDeliveredUt[key] = Math.Max(knownDelivered, lump[lump.Count - 1].ValidAt);
 
-                _courier.ReplayRecordedTo(NodeFor(key.Topic), key.Topic, key.Centre, lump, ut, gap, TakerOf(key.Topic), journeys[key]);
+                // News of several craft can arrive together, and each keeps the name of the craft that said it.
+                var arrived = arrivals[key];
+                for (var from = 0; from < lump.Count;)
+                {
+                    var taker = TakerOf(key.Topic, arrived[from].Craft);
+                    var to = from + 1;
+                    while (to < lump.Count && TakerOf(key.Topic, arrived[to].Craft) == taker)
+                    {
+                        to++;
+                    }
+                    _courier.ReplayRecordedTo(
+                        NodeFor(key.Topic), key.Topic, key.Centre, lump.GetRange(from, to - from), ut, from == 0 ? gap : null, taker,
+                        arrived.GetRange(from, to - from).Select(arrival => arrival.Journey).ToList());
+                    from = to;
+                }
             }
             if (charged > 0)
             {
@@ -460,6 +474,62 @@ namespace Sitrep.Host
         private bool IsAboutTheCraftOnScreen(string topic) => NodeFor(topic) == NodeId && !IsKeptAtHome(topic);
 
         /// <summary>
+        /// Whether a reading on <paramref name="topic"/> means nothing once another craft is
+        /// active. News said once names its own craft and nothing repeats it, so it stands
+        /// whichever craft is flown when it arrives.
+        /// </summary>
+        private bool IsOnlyOfTheCraftOnScreen(string topic) => IsAboutTheCraftOnScreen(topic) && !IsSaidOnce(topic);
+
+        /// <summary>
+        /// Hands news <paramref name="vesselId"/> said once, which no centre could hear, to a relay
+        /// it had a link to, for each centre a relay can reach. Returns whether any took it. A craft
+        /// may be gone a moment after it speaks, so what does not leave at once is not kept.
+        /// </summary>
+        private bool HandToARelay(string topic, string vesselId, object? value, double ut)
+        {
+            var links = CraftSaysOver(vesselId);
+            if (!SpanRoutingOn || !IsSaidOnce(topic) || links.Count == 0)
+            {
+                return false;
+            }
+            var craft = CraftPrefix + vesselId;
+            // Whoever sits aboard the craft has been told already.
+            var centres = SpanCentres().Where(centre => centre != craft).ToList();
+            if (centres.Count == 0)
+            {
+                return false;
+            }
+            var sample = ToHold(topic, value, ut, _courier.ClaimSampleId(NodeFor(topic)), craft);
+            var payload = new SpanPayload { Held = sample, Bytes = sample.Bytes, ReleaseCost = sample.ReleaseCost, Carriers = centres.Count };
+            _payloadBytes += payload.Bytes;
+            var handed = false;
+            foreach (var centre in centres)
+            {
+                var span = new SpanMessage { Craft = craft, Centre = centre, Topic = topic };
+                span.Samples.Add(new SpanSample(ut, payload));
+                if (_delivery.SendNowOrNever(craft, span, links))
+                {
+                    handed = true;
+                }
+                else
+                {
+                    ReleasePayload(payload);
+                }
+            }
+            if (!handed)
+            {
+                return false;
+            }
+            _recordedWhileDark.Add(topic);
+            _newsMayWait = true;
+            if (HeldTotalBytes > _recorderBudgetBytes)
+            {
+                ShedOldestRecordings();
+            }
+            return true;
+        }
+
+        /// <summary>
         /// Drops the active-vessel topics' copies of what the craft switched away from
         /// recorded, both what is still aboard it and what has reached a command centre
         /// and waits to be shown. A copy between the two is refused when it lands: see
@@ -478,7 +548,7 @@ namespace Sitrep.Host
             OffloadRecordings(ut, NodeId);
             FreeLetGo(_delivery.DiscardOwnSpans(CraftPrefix + _lastActiveVesselId, IsAboutTheCraftOnScreen));
 
-            foreach (var key in _inbound.Keys.Where(key => IsAboutTheCraftOnScreen(key.Topic)).ToList())
+            foreach (var key in _inbound.Keys.Where(key => IsOnlyOfTheCraftOnScreen(key.Topic)).ToList())
             {
                 foreach (var sample in _inbound[key].Samples)
                 {

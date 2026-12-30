@@ -597,6 +597,65 @@ namespace Sitrep.Core.StoreAndForward
         }
 
         /// <summary>
+        /// Sends <paramref name="span"/> from <paramref name="node"/> now or not at all, for a
+        /// node that may not exist a moment later. It goes over whichever of
+        /// <paramref name="links"/> gets it to its centre first: straight there, or to a
+        /// neighbour the centre's plan has a way on from. The node's own later windows are not
+        /// counted on: a neighbour whose planned way on is back through this node is used only
+        /// when there is no other, and waits for a link of its own. Returns false, with
+        /// nothing held, when no link leads there.
+        /// </summary>
+        /// <param name="links">The nodes this one has a link to, each with its signal delay.</param>
+        public bool SendNowOrNever(string node, SpanMessage span, IReadOnlyDictionary<string, double> links)
+        {
+            lock (_gate)
+            {
+                var nowUt = _clock.Now();
+                var plan = PlanAt(span.Centre);
+                List<PlannedHop>? best = null;
+                var bestUt = double.PositiveInfinity;
+                foreach (var link in links.OrderBy(l => l.Key, StringComparer.Ordinal))
+                {
+                    var landsUt = nowUt + link.Value;
+                    var arriveUt = landsUt;
+                    var route = new List<PlannedHop> { new PlannedHop(link.Key, nowUt, landsUt) };
+                    if (!string.Equals(link.Key, span.Centre, StringComparison.Ordinal))
+                    {
+                        var onward = RouteBy(plan, span, link.Key, span.Centre, landsUt, turnsOnTheWay: false);
+                        if (onward == null || onward.Count == 0)
+                        {
+                            continue;
+                        }
+                        if (onward.Any(hop => string.Equals(hop.To, node, StringComparison.Ordinal)))
+                        {
+                            arriveUt = double.PositiveInfinity;
+                        }
+                        else
+                        {
+                            route.AddRange(onward);
+                            arriveUt = onward[onward.Count - 1].ArriveUt;
+                        }
+                    }
+                    if (best == null || arriveUt < bestUt)
+                    {
+                        best = route;
+                        bestUt = arriveUt;
+                    }
+                }
+                if (best == null)
+                {
+                    return false;
+                }
+                span.Id = MintId("span");
+                span.Plan = plan;
+                span.Route = best;
+                var to = best[0].To;
+                Launch(node, Hold(node, span, nowUt, null)!, to, nowUt, links[to], endToEnd: string.Equals(to, span.Centre, StringComparison.Ordinal));
+                return true;
+            }
+        }
+
+        /// <summary>
         /// The span waiting at <paramref name="node"/> that <paramref name="span"/>'s
         /// samples can join, or null when it has to travel as its own: the newest
         /// one of the same history, topic and centre that has never been sent and

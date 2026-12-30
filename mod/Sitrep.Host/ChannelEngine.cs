@@ -10508,9 +10508,10 @@ namespace Sitrep.Host
         /// <summary>
         /// Records a sample a craft said over its own link, under the delays
         /// that link last had to each centre, whatever the flown craft's link is
-        /// doing. A craft that had no route when it said it reaches no centre,
-        /// only the crew aboard it, and since it may never have a route again the
-        /// sample is not held for it.
+        /// doing. A craft no centre could hear when it said it tells the crew
+        /// aboard it, and hands news said once to a relay it had a link to. With
+        /// no such link it reaches no centre, and since it may never have a link
+        /// again the sample is not held for it.
         /// A craft whose link this host has never measured (it carries no radio,
         /// or nothing here records craft) says it as the flown craft would.
         /// </summary>
@@ -10529,8 +10530,12 @@ namespace Sitrep.Host
             if (stamp == null)
             {
                 TellItsCrewAlone(topic, vesselId, value, ut);
+                if (HandToARelay(topic, vesselId, value, ut))
+                {
+                    return;
+                }
                 LogLimitedPerTopic("dropped ", topic, "dropped " + topic + " said by " + vesselId + " at UT " + ut.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
-                    + ": the craft had no route to any centre when it said it");
+                    + ": the craft had no route to any centre when it said it, and no relay that could carry it");
                 return;
             }
             RecordThrough(topic, value, ut, stamp);
@@ -12714,6 +12719,7 @@ namespace Sitrep.Host
                calls, which arrive from the handles below, so it starts empty
                here. See ReleaseSubjectsGoneFromTheRoster. */
             _fleetVesselsThisTick.Clear();
+            _linksBeforeCaptures = _deliveryInputs.Links;
             var handlePublishes = new List<PublishJob>();
             _handlePublishes = handlePublishes;
             if (tick.Captures != null)
@@ -15646,14 +15652,18 @@ namespace Sitrep.Host
             }
         }
 
-        /// <summary>How a sample reached a command centre: the payload it came in, and the hops it made.</summary>
+        /// <summary>How a sample reached a command centre: the craft that sent it, the payload it came in, and the hops it made.</summary>
         private sealed class SpanArrival
         {
-            public SpanArrival(Sitrep.Core.StoreAndForward.SpanPayload payload, IReadOnlyList<Sitrep.Core.StoreAndForward.SpanHop> journey)
+            public SpanArrival(string craft, Sitrep.Core.StoreAndForward.SpanPayload payload, IReadOnlyList<Sitrep.Core.StoreAndForward.SpanHop> journey)
             {
+                Craft = craft;
                 Payload = payload;
                 Journey = journey;
             }
+
+            /// <summary>The craft whose history the sample is.</summary>
+            public string Craft { get; }
 
             public Sitrep.Core.StoreAndForward.SpanPayload Payload { get; }
 

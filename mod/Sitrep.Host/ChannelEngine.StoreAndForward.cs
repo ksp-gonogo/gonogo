@@ -2042,12 +2042,14 @@ namespace Sitrep.Host
             public bool PeerCanReceive(string from, string to) =>
                 _engine._dishBackend?.PeerCanReceive(to, from, _engine._clock.Now()) ?? true;
 
-            /* A ground station is always there. A craft that is destroyed or unpowered
-               is left out of the link capture, so it has no link to anything. */
+            /* A ground station is always there, and so is any craft with a link. A craft with
+               none may be a relay between contacts, which still hears what was sent to it,
+               or one that is destroyed or unpowered, which does not. */
             public bool StillThere(string node) =>
                 node == _engine.HomeCentre()
                 || node.StartsWith(HomeCentreIds.GroundPrefix, StringComparison.Ordinal)
-                || _engine._deliveryInputs.Links.HasLink(node);
+                || _engine._deliveryInputs.Links.HasLink(node)
+                || _engine.IsAPoweredCraftInTheGame(node);
 
             public double? LiveLink(string from, string to)
             {

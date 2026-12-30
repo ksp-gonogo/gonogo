@@ -190,6 +190,269 @@ namespace Sitrep.Host.IntegrationTests
                 news.OrderBy(f => f.Topic).Select(f => (f.Topic, f.Meta.ValidAt, f.Meta.DeliveredAt)));
         }
 
+        [Theory]
+        [InlineData(true, 101.0)]
+        [InlineData(true, 150.0)]
+        [InlineData(true, 305.0)]
+        [InlineData(false, 101.0)]
+        [InlineData(false, 150.0)]
+        [InlineData(false, 305.0)]
+        public async Task ACrashTheDestroyedCraftHandedToARelayStillArrivesAfterALoad(bool restart, double saveAt)
+        {
+            var news = await LoadWhileWaitingAsync(restart, saveAt, saidBy: ScriptedContactGame.ActiveGuid);
+
+            Assert.Equal(
+                Topics.OrderBy(t => t).Select(t => (t, 100.0, 310.0)),
+                news.OrderBy(f => f.Topic).Select(f => (f.Topic, f.Meta.ValidAt, f.Meta.DeliveredAt)));
+        }
+
+        [Fact]
+        public async Task ACrashSaidOnceTheCraftHasLeftTheGameStillGoesByTheRelayItCouldReach()
+        {
+            var news = await FlyAsync(new CrashFlight { SaidAfterUt = 101.0 });
+
+            AssertHeard(news, 310.0);
+        }
+
+        [Fact]
+        public async Task ADestroyedCraftGoesByTheRelayAndNotByAWindowOfItsOwnItNeverLivesToUse()
+        {
+            var news = await FlyAsync(new CrashFlight { OwnWindowHomeUt = 150.0 });
+
+            AssertHeard(news, 310.0);
+        }
+
+        [Fact]
+        public async Task ACraftWithNoLinkToAnythingTellsNoCentreOfItsCrash()
+        {
+            var news = await FlyAsync(new CrashFlight { RelayFromUt = null, OwnWindowHomeUt = 150.0 });
+
+            Assert.Empty(news);
+        }
+
+        [Theory]
+        [InlineData(150.0, 200.0)]
+        [InlineData(60.0, 90.0)]
+        public async Task ACraftDestroyedOutsideItsContactWithTheRelayTellsNoCentreOfItsCrash(double from, double until)
+        {
+            var news = await FlyAsync(new CrashFlight { RelayFromUt = from, RelayUntilUt = until });
+
+            Assert.Empty(news);
+        }
+
+        [Fact]
+        public async Task ACrashACentreHearsDirectlyIsNotHeardAgainByTheRelay()
+        {
+            var news = await FlyAsync(new CrashFlight { LinkedHome = true });
+
+            AssertHeard(news, 101.0);
+        }
+
+        [Fact]
+        public async Task ACrashWaitingAtARelayArrivesWhenAnotherCraftIsFlownByThen()
+        {
+            var news = await FlyAsync(new CrashFlight { SwitchToRelayUt = 150.0 });
+
+            AssertHeard(news, 310.0);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(150.0)]
+        [InlineData(305.0)]
+        public async Task ACrashOfACraftThatIsNotFlownIsFiledUnderThatCraft(double? loadUt)
+        {
+            var saves = new List<string>();
+            var news = await FlyAsync(new CrashFlight { CrashedIsFlown = false, LoadUt = loadUt, Saved = saves });
+
+            AssertHeard(news, 310.0);
+            if (loadUt != null)
+            {
+                Assert.All(CraftNamedBy(Assert.Single(saves)), craft => Assert.Equal(ScriptedContactGame.Relay, craft));
+            }
+        }
+
+        [Fact]
+        public async Task ALoadToBeforeTheCrashArrivedSendsItAgain()
+        {
+            var news = await FlyAsync(new CrashFlight { LoadUt = 150.0, LoadedAtUt = 400.0 });
+
+            Assert.Equal(
+                Topics.OrderBy(t => t).SelectMany(t => new[] { (t, 100.0, 310.0), (t, 100.0, 310.0) }),
+                news.OrderBy(f => f.Topic).Select(f => (f.Topic, f.Meta.ValidAt, f.Meta.DeliveredAt)));
+        }
+
+        [Theory]
+        [InlineData(60.0)]
+        [InlineData(null)]
+        public async Task TheCrewOfTheCraftSeeItsCrashAtOnceAndOnceWhetherOrNotARelayTakesIt(double? relayFromUt)
+        {
+            var news = await FlyAsync(new CrashFlight { RelayFromUt = relayFromUt, Listener = ScriptedContactGame.Active });
+
+            AssertHeard(news, 100.0);
+        }
+
+        private static void AssertHeard(IEnumerable<StreamData> news, double deliveredAt) =>
+            Assert.Equal(
+                Topics.OrderBy(t => t).Select(t => (t, 100.0, deliveredAt)),
+                news.OrderBy(f => f.Topic).Select(f => (f.Topic, f.Meta.ValidAt, f.Meta.DeliveredAt)));
+
+        /// <summary>Every craft a save's waiting crash news is kept under.</summary>
+        private static List<string> CraftNamedBy(string section)
+        {
+            var crafts = new List<string>();
+            void Walk(JsonNode? node)
+            {
+                if (node is JsonObject obj)
+                {
+                    if (Topics.Contains((string?)(obj["topic"] as JsonValue)))
+                    {
+                        crafts.Add((string)obj["craft"]!);
+                    }
+                    foreach (var child in obj)
+                    {
+                        Walk(child.Value);
+                    }
+                }
+                else if (node is JsonArray array)
+                {
+                    foreach (var child in array)
+                    {
+                        Walk(child);
+                    }
+                }
+            }
+            Walk(JsonNode.Parse(section));
+            Assert.NotEmpty(crafts);
+            return crafts;
+        }
+
+        /// <summary>
+        /// A craft that is destroyed at 100, says so itself and is gone a second later. Another craft beside it
+        /// carries word home from 300, ten seconds away.
+        /// </summary>
+        private sealed class CrashFlight
+        {
+            /// <summary>Whether the lost craft is the one flown, with the relay carrying its word, or the relay, with the one flown carrying it.</summary>
+            public bool CrashedIsFlown { get; set; } = true;
+
+            /// <summary>When the lost craft's link to the other opens, five seconds long, or null for never.</summary>
+            public double? RelayFromUt { get; set; } = 60.0;
+
+            public double RelayUntilUt { get; set; } = 200.0;
+
+            /// <summary>When the lost craft would have had a direct link home of its own, had it lived.</summary>
+            public double? OwnWindowHomeUt { get; set; }
+
+            /// <summary>Whether the lost craft has a direct link home, a second away, when it is destroyed.</summary>
+            public bool LinkedHome { get; set; }
+
+            /// <summary>The tick after which the news is said, still dated 100.</summary>
+            public double SaidAfterUt { get; set; } = 100.0;
+
+            /// <summary>When the player moves to the relay.</summary>
+            public double? SwitchToRelayUt { get; set; }
+
+            /// <summary>When the game is saved, and what a load brings back.</summary>
+            public double? LoadUt { get; set; }
+
+            /// <summary>When that save is loaded: a second after it is made unless set.</summary>
+            public double? LoadedAtUt { get; set; }
+
+            /// <summary>Filled with the saved news on its way.</summary>
+            public List<string>? Saved { get; set; }
+
+            public string Listener { get; set; } = ScriptedContactGame.Home;
+        }
+
+        /// <summary>Flies <paramref name="flight"/> to 600 and returns the news its listener heard.</summary>
+        private static async Task<List<StreamData>> FlyAsync(CrashFlight flight)
+        {
+            var (lost, carrier) = flight.CrashedIsFlown
+                ? (ScriptedContactGame.Active, ScriptedContactGame.Relay)
+                : (ScriptedContactGame.Relay, ScriptedContactGame.Active);
+            var pairs = new List<PairPlan> { Contact(carrier, ScriptedContactGame.Home, 300.0, null, 10.0) };
+            if (flight.RelayFromUt is double opens)
+            {
+                pairs.Add(Contact(lost, carrier, opens, flight.RelayUntilUt, 5.0));
+            }
+            if (flight.OwnWindowHomeUt is double own)
+            {
+                pairs.Add(Contact(lost, ScriptedContactGame.Home, own, null, 1.0));
+            }
+            if (flight.LinkedHome)
+            {
+                pairs.Add(Contact(lost, ScriptedContactGame.Home, 0.0, null, 1.0));
+            }
+            var plan = new ContactPlan(0.0, 100_000.0, 1000.0, pairs, 0, 0);
+
+            var uplink = new TestCrashUplink(signalDelay: false);
+            var game = new ScriptedContactGame { RelayFromHomeSeconds = 10, RelayFromFarSeconds = 20, ActiveSeconds = flight.CrashedIsFlown ? 1 : 10, FarLinkedToRelay = false };
+            await using var world = await ReckonedVantageWorld.StartAsync(game, seatAboardActive: flight.Listener == ScriptedContactGame.Active, beforeStart: engine => engine.RegisterUplink(uplink));
+            world.Engine.SetCentrePlans(_ => plan, () => 1);
+            void Step(double ut)
+            {
+                var gone = ut > 100.0;
+                var carrierHome = ut >= 300.0;
+                var lostHome = ut < 50.0 || (flight.LinkedHome && !gone);
+                if (flight.CrashedIsFlown)
+                {
+                    game.ActiveDestroyed = gone;
+                    game.ActiveNow = ut >= flight.SwitchToRelayUt ? ScriptedContactGame.RelayGuid : ScriptedContactGame.ActiveGuid;
+                    game.ActiveConnected = lostHome || (ut >= flight.SwitchToRelayUt && carrierHome);
+                    game.ActiveLinkedToHomeSeconds = lostHome ? 1.0 : (double?)null;
+                    game.RelayConnected = carrierHome;
+                }
+                else
+                {
+                    if (gone && game.RelayExists)
+                    {
+                        game.DestroyRelay();
+                    }
+                    else if (!gone && !game.RelayExists)
+                    {
+                        game.LaunchRelay();
+                    }
+                    game.RelayConnected = lostHome;
+                    // The craft's own link report follows its link by a tick.
+                    game.ActiveConnected = ut < 50.0 || ut > 300.0;
+                    game.ActiveLinkedToHomeSeconds = carrierHome ? 10.0 : (double?)null;
+                }
+                game.ActiveLinkedToRelaySeconds = !gone && ut >= flight.RelayFromUt && ut < flight.RelayUntilUt ? 5.0 : (double?)null;
+                TickAt(world, ut);
+            }
+
+            // A seat is there to sit at once the first tick has read the craft.
+            Step(1.0);
+            await using var client = await ListenAtAsync(world.Engine, flight.Listener);
+
+            (DeliverySnapshot Delivery, HeardSnapshot Heard)? saved = null;
+            var loadAt = flight.LoadedAtUt ?? flight.LoadUt + 1.0;
+            for (var ut = 2.0; ut <= 600.0; ut += 1.0)
+            {
+                Step(ut);
+                if (ut == flight.SaidAfterUt)
+                {
+                    uplink.Crash(100.0, lost.Substring("vessel:".Length));
+                }
+                if (saved == null && ut == flight.LoadUt)
+                {
+                    var delivery = DeliverySnapshotCodec.Decode(DeliverySnapshotCodec.Encode(world.Engine.DeliverySnapshotNow()))!;
+                    saved = (delivery, world.Engine.HeardSnapshotNow()!);
+                    world.Engine.NoteSaved(delivery, saved.Value.Heard, ut, token: Token);
+                    flight.Saved?.Add(delivery.Sections["newsInFlight"]);
+                }
+                if (saved is { } game1 && ut == loadAt)
+                {
+                    loadAt = null;
+                    world.Engine.NoteLoadStarted();
+                    world.Engine.NoteGameLoaded(game1.Delivery, game1.Heard, flight.LoadUt!.Value, token: Token);
+                    ut = flight.LoadUt.Value - 1.0;
+                }
+            }
+            return await NewsAsync(client);
+        }
+
         [Fact]
         public async Task ASavedEntryThatIsNotWholeIsPassedOverAndTheRestStillArrive()
         {
@@ -214,7 +477,8 @@ namespace Sitrep.Host.IntegrationTests
         /// A craft with no link home crashes at 100 within reach of a relay, which has its own link home from 300.
         /// Saves at <paramref name="saveAt"/>, loads that save in this run or a new one, and returns what home hears.
         /// </summary>
-        private static async Task<List<StreamData>> LoadWhileWaitingAsync(bool restart, double saveAt)
+        /// <param name="saidBy">The craft that says the news itself and is gone a second later, or null for news of a craft still there.</param>
+        private static async Task<List<StreamData>> LoadWhileWaitingAsync(bool restart, double saveAt, string? saidBy = null)
         {
             var plan = new ContactPlan(0.0, 100_000.0, 1000.0, new List<PairPlan>
             {
@@ -229,10 +493,12 @@ namespace Sitrep.Host.IntegrationTests
                 world.Engine.SetCentrePlans(_ => plan, () => 1);
                 return (world, await ListenAtAsync(world.Engine, ScriptedContactGame.Home), uplink);
             }
-            static void Step(ReckonedVantageWorld world, double ut)
+            void Step(ReckonedVantageWorld world, double ut)
             {
+                var gone = saidBy != null && ut > 100.0;
+                world.Game.ActiveDestroyed = gone;
                 world.Game.ActiveConnected = ut < 50;
-                world.Game.ActiveLinkedToRelaySeconds = ut >= 60 && ut < 200 ? 5.0 : (double?)null;
+                world.Game.ActiveLinkedToRelaySeconds = ut >= 60 && ut < 200 && !gone ? 5.0 : (double?)null;
                 world.Game.RelayConnected = ut >= 300;
                 TickAt(world, ut);
             }
@@ -245,7 +511,7 @@ namespace Sitrep.Host.IntegrationTests
                 Step(first.World, ut);
                 if (ut == 100.0)
                 {
-                    first.Uplink.Crash(ut);
+                    first.Uplink.Crash(ut, saidBy);
                 }
             }
             var saved = DeliverySnapshotCodec.Decode(DeliverySnapshotCodec.Encode(first.World.Engine.DeliverySnapshotNow()))!;
@@ -383,20 +649,23 @@ namespace Sitrep.Host.IntegrationTests
                 }
             }
 
-            /// <param name="saidBy">The craft whose own link the record is sent over, or null for the one flown.</param>
+            /// <param name="saidBy">The craft whose own link the news is sent over, or null for the one flown.</param>
             public void Crash(double ut, string? saidBy = null)
             {
-                var record = new Dictionary<string, object?> { ["vesselName"] = "Lost Probe", ["ut"] = ut };
-                if (saidBy == null)
+                void Say(IChannelPublisher publisher, object payload)
                 {
-                    _lastCrash!.Publish(record, ut);
+                    if (saidBy == null)
+                    {
+                        publisher.Publish(payload, ut);
+                    }
+                    else
+                    {
+                        ((ICraftSaidPublisher)publisher).PublishSaidBy(saidBy, payload, ut);
+                    }
                 }
-                else
-                {
-                    ((ICraftSaidPublisher)_lastCrash!).PublishSaidBy(saidBy, record, ut);
-                }
-                _hasRecent!.Publish(CrashPayload.ToWire(new CrashRecent { Recent = true }), ut);
-                _ended!.Publish(new FlightEnded { Reason = FlightEndReason.Destroyed }, ut);
+                Say(_lastCrash!, new Dictionary<string, object?> { ["vesselName"] = "Lost Probe", ["ut"] = ut });
+                Say(_hasRecent!, CrashPayload.ToWire(new CrashRecent { Recent = true })!);
+                Say(_ended!, new FlightEnded { Reason = FlightEndReason.Destroyed });
             }
         }
     }
