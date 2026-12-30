@@ -7076,6 +7076,12 @@ namespace Gonogo.KSP
         /// contracts finished in that state, by finish date, newest-first.</summary>
         private const int CompletedRecentLimit = 10;
 
+        private static readonly StandingContracts<Dictionary<string, object?>> ContractBoard =
+            new StandingContracts<Dictionary<string, object?>>();
+
+        private static Dictionary<string, object?>? BuildCareerContracts() =>
+            ContractBoard.Answer(ContractSystem.loaded, HighLogic.SaveFolder ?? "", Planetarium.GetUniversalTime(), ReadCareerContracts);
+
         /// <summary>
         /// Active + offered contracts (title/agent/rewards/advance/deadline/
         /// state) from <c>ContractSystem.Instance.Contracts</c> - the list
@@ -7096,12 +7102,6 @@ namespace Gonogo.KSP
         /// fields (their <c>state</c> is always <c>"Completed"</c> or
         /// <c>"Failed"</c>).
         /// </summary>
-        private static readonly StandingContracts<Dictionary<string, object?>> ContractBoard =
-            new StandingContracts<Dictionary<string, object?>>();
-
-        private static Dictionary<string, object?>? BuildCareerContracts() =>
-            ContractBoard.Answer(ContractSystem.loaded, HighLogic.SaveFolder ?? "", Planetarium.GetUniversalTime(), ReadCareerContracts);
-
         private static Dictionary<string, object?>? ReadCareerContracts()
         {
             var system = ContractSystem.Instance;

@@ -27,7 +27,7 @@ namespace Gonogo.KSP.Tests
         [Fact]
         public void the_index_is_refreshed_before_the_recent_lists_are_drawn()
         {
-            var contracts = CurrencyDelaySourceText.MethodBody(Source, "private static Dictionary<string, object?>? BuildCareerContracts()");
+            var contracts = CurrencyDelaySourceText.MethodBody(Source, "private static Dictionary<string, object?>? ReadCareerContracts()");
 
             var index = contracts.IndexOf("BuildFinishedById(system)", StringComparison.Ordinal);
             var recent = contracts.IndexOf("BuildFinishedRecent(system", StringComparison.Ordinal);
