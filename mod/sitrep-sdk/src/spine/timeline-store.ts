@@ -1198,6 +1198,8 @@ export class TimelineStore {
   private craftSwitchedAtUt = Number.NEGATIVE_INFINITY;
   /** Whether the newest statement of the active craft named one, rather than withdrawing it. */
   private activeCraftNamed = false;
+  /** When the game began naming the craft it names now, or negative infinity before it named any on this timeline. */
+  private activeCraftNamedAtUt = Number.NEGATIVE_INFINITY;
   /** The newest change of the active craft's id, until the game's list of other craft says whether it was a switch. */
   private unsettledCraftChange:
     | { from: string; to: string; ut: number; priorSwitchUt: number }
@@ -1465,6 +1467,7 @@ export class TimelineStore {
       /* A switch of craft happened on the timeline it was seen on, and a load can take the game back to before it. */
       this.activeCraftSinceUt = Number.NEGATIVE_INFINITY;
       this.craftSwitchedAtUt = Number.NEGATIVE_INFINITY;
+      this.activeCraftNamedAtUt = Number.NEGATIVE_INFINITY;
       this.unsettledCraftChange = undefined;
       if (this.lastRunningUt !== undefined) {
         this.resetFrom = { epoch: point.epoch, ut: this.lastRunningUt };
@@ -1486,6 +1489,9 @@ export class TimelineStore {
       const id = statedVesselId(point.payload);
       if (id !== undefined) {
         const source = `${CRAFT_SOURCE_PREFIX}${id}`;
+        if (!this.activeCraftNamed || source !== this.activeCraftSource) {
+          this.activeCraftNamedAtUt = point.validAt;
+        }
         if (this.activeCraftStated && source !== this.activeCraftSource) {
           this.activeCraftSinceUt = point.validAt;
           this.unsettledCraftChange =
@@ -3086,6 +3092,10 @@ export class TimelineStore {
    * each reaching the screen after its own craft's delay, so a nearer craft's
    * newer readings can lie past the active craft's; those are passed over, and
    * a topic with no reading of the active craft yet shows none.
+   *
+   * While no craft was flown, as at a wreck, the topic was withdrawn. The craft
+   * flown next kept reporting into its own lane meanwhile, so a reading from
+   * that lane is shown over the withdrawal, however much older it is.
    */
   private activeCraftsOwnAt<Payload>(
     topic: string,
@@ -3100,17 +3110,32 @@ export class TimelineStore {
     const active = this.activeCraftSourceAt(token);
     if (active === undefined) return point;
     const subject = craftOfPoint(point);
-    if (subject === undefined || subject === active) return point;
-    return timeline.lastMatchingAt(
+    if (subject === active) return point;
+    const noCraftFlown = this.withdrawnWithNoCraftFlown(point);
+    if (subject === undefined && !noCraftFlown) return point;
+    const own = timeline.lastMatchingAt(
       ut,
       (candidate) => craftOfPoint(candidate) === active,
+    );
+    if (noCraftFlown && !(own && isFromCraftNode(own))) return point;
+    return own;
+  }
+
+  /** Whether `point` is an active-vessel topic's withdrawal from before the game named the craft now active, made while it named none. */
+  private withdrawnWithNoCraftFlown(point: TimelinePoint<unknown>): boolean {
+    return (
+      point.payload === null &&
+      !isFromCraftNode(point) &&
+      point.validAt < this.activeCraftNamedAtUt &&
+      !this.holdsWholeFlight()
     );
   }
 
   /**
    * The points an active-vessel topic holds in `[fromUt, toUt]` that are the
    * active craft's own, by the rule `activeCraftsOwnAt` reads one point by. A
-   * point that names no craft stays. After a switch the mod sends the new
+   * point that names no craft stays, but for a withdrawal the active craft's own
+   * lane reported through. After a switch the mod sends the new
    * craft's past readings at the times they were taken, so they lie among those
    * of the craft flown at the time.
    */
@@ -3126,9 +3151,13 @@ export class TimelineStore {
     }
     const active = this.activeCraftSourceAt(this.currentToken);
     if (active === undefined) return points;
+    const reportedThrough = points.some(
+      (point) => isFromCraftNode(point) && craftOfPoint(point) === active,
+    );
     return points.filter((point) => {
       const subject = craftOfPoint(point);
-      return subject === undefined || subject === active;
+      if (subject !== undefined) return subject === active;
+      return !(reportedThrough && this.withdrawnWithNoCraftFlown(point));
     });
   }
 

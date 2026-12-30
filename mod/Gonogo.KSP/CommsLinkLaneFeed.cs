@@ -67,7 +67,7 @@ namespace Gonogo.KSP
             var due = new List<LinkRead>();
             foreach (var vessel in FlightGlobals.Vessels)
             {
-                if (vessel == null || vessel == active || !policy.Reports(vessel.vesselType.ToString()))
+                if (ActiveVesselScope.Living(vessel) == null || vessel == active || !policy.Reports(vessel.vesselType.ToString()))
                 {
                     continue;
                 }

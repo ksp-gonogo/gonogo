@@ -6,8 +6,9 @@ namespace Gonogo.KSP
         /// <summary>
         /// MAIN-THREAD: whether the other craft can be read now, and
         /// <paramref name="flown"/>, the one craft to leave alone, which is null at the
-        /// space centre and the tracking station. The game can still name the craft
-        /// last flown there, and that craft is on rails like the rest.
+        /// space centre, at the tracking station and once the flown craft is destroyed.
+        /// At the first two the game can still name the craft last flown, and that craft
+        /// is on rails like the rest.
         /// </summary>
         public static bool CanBeRead(out Vessel? flown)
         {
@@ -26,7 +27,7 @@ namespace Gonogo.KSP
                 FlightGlobals.Vessels.Count,
                 HighLogic.CurrentGame?.flightState?.protoVessels?.Count,
                 VesselListWatch.RealNow());
-            return SystemCapture.ReadsTheOtherCraft(stands, scene, FlightGlobals.ready, flown != null);
+            return SystemCapture.ReadsTheOtherCraft(stands, scene, FlightGlobals.ready, flown != null, inFlight && ActiveVesselScope.DestroyedActiveId != null);
         }
     }
 }

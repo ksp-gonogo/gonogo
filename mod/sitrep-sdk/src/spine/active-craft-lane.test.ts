@@ -442,3 +442,134 @@ describe("a window of readings", () => {
     expect(uts("vessel.flight")).toEqual([backTo + 1]);
   });
 });
+
+/**
+ * With no craft flown the active-vessel topics are withdrawn, by a null delivered
+ * from no craft's node. A craft switched to after that is shown by its own lane,
+ * whose newest arrived reading was made one signal delay ago, so before the
+ * withdrawal.
+ */
+describe("a switch out of a wreck", () => {
+  function fromWreck() {
+    const store = new TimelineStore(
+      new ViewClock({
+        nowWall: () => 200_000,
+        warpRate: () => 1,
+        delaySeconds: () => 0,
+      }),
+    );
+    const put = (
+      topic: string,
+      payload: unknown,
+      validAt: number,
+      source = "system",
+    ) =>
+      store.ingest(topic, {
+        validAt,
+        payload,
+        meta: { ...meta(validAt, Math.max(validAt, 200)), source },
+        epoch: 0,
+      });
+    return {
+      store,
+      put,
+      activate: (vesselId: string | null, at: number) =>
+        put("ksp.activeVessel", vesselId === null ? null : { vesselId }, at),
+      withdraw: (at: number) => put("vessel.flight", null, at),
+      lane: (craft: string, at: number) =>
+        put(
+          "vessel.flight",
+          { altitudeAsl: at, meta: { source: `vessel:${craft}` } },
+          at,
+          `fleet.${craft}`,
+        ),
+      reading: () =>
+        store.sampleReading<{ altitudeAsl: number }>(
+          "vessel.flight",
+          store.beginFrame(),
+        ),
+      altitudes: () =>
+        store
+          .sampleRange<number>("vessel.flight.altitudeAsl", -Infinity, Infinity)
+          ?.map((point) => point.payload),
+      points: () =>
+        store
+          .sampleRange("vessel.flight", -Infinity, Infinity)
+          ?.map((point) => point.validAt),
+    };
+  }
+
+  it.each([
+    ["the wreck was named active until the switch", "wreck"],
+    ["the game had named no craft", null],
+  ])("shows the new craft's newest arrived reading when %s", (_, named) => {
+    const { activate, withdraw, lane, reading, points } = fromWreck();
+    activate("wreck", 0);
+    lane("wreck", 100);
+    activate(named, 110);
+    withdraw(110);
+    withdraw(140);
+    withdraw(199.9);
+    activate("far", 200);
+    lane("far", 130);
+    lane("far", 177);
+
+    const shown = reading();
+    expect(shown.state !== "pending" && shown.state).not.toBe("absent");
+    expect("value" in shown && shown.value.altitudeAsl).toBe(177);
+    expect(points()).toEqual([130, 177]);
+  });
+
+  it("shows it on a screen opened while the game named no craft", () => {
+    const { activate, withdraw, lane, reading } = fromWreck();
+    activate(null, 150);
+    withdraw(199.9);
+    activate("far", 200);
+    lane("far", 177);
+
+    const shown = reading();
+    expect("value" in shown && shown.value.altitudeAsl).toBe(177);
+  });
+
+  it("shows nothing of a craft with no reading here", () => {
+    const { activate, withdraw, lane, reading } = fromWreck();
+    activate("wreck", 0);
+    lane("wreck", 100);
+    withdraw(199.9);
+    activate("unheard", 200);
+
+    expect("value" in reading()).toBe(false);
+  });
+
+  it("shows no craft once the game names none", () => {
+    const { activate, withdraw, lane, reading } = fromWreck();
+    activate("far", 0);
+    lane("far", 100);
+    activate(null, 150);
+    withdraw(150);
+
+    expect("value" in reading()).toBe(false);
+  });
+
+  it("leaves a withdrawal made after the craft was named standing", () => {
+    const { activate, withdraw, lane, reading } = fromWreck();
+    activate("far", 0);
+    lane("far", 100);
+    withdraw(150);
+
+    expect("value" in reading()).toBe(false);
+  });
+
+  it("does not bring back an earlier reading of a topic no craft keeps a lane of", () => {
+    const { store, put, activate } = fromWreck();
+    activate("far", 0);
+    put("vessel.target", { meta: { source: "vessel:far" } }, 50);
+    activate("wreck", 60);
+    put("vessel.target", null, 60);
+    activate("far", 200);
+
+    expect(
+      "value" in store.sampleReading("vessel.target", store.beginFrame()),
+    ).toBe(false);
+  });
+});

@@ -58,16 +58,19 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// Whether every craft but the flown one is read. In flight that waits for the
-        /// flown craft to be known, since its own readings keep its lane. At the space
-        /// centre and the tracking station nobody is flown and every craft is read, so
-        /// a craft taken up from there has been reporting all along. The editors stop
-        /// the clock, so no craft has anything new to report there.
+        /// flown craft to be known, since its own readings keep its lane. Once the flown
+        /// craft is destroyed nobody is flown, and the rest are read while the player
+        /// looks at the wreck. At the space centre and the tracking station nobody is
+        /// flown and every craft is read. So a craft taken up from any of these has been
+        /// reporting all along. The editors stop the clock, so no craft has anything new
+        /// to report there.
         /// </summary>
         /// <param name="listStands">Whether the vessel list stands (see <see cref="VesselListWatch"/>).</param>
         /// <param name="scene">The loaded scene's name.</param>
         /// <param name="flightReady">The game's own <c>FlightGlobals.ready</c>.</param>
         /// <param name="flownKnown">Whether there is a flown craft.</param>
-        public static bool ReadsTheOtherCraft(bool listStands, string scene, bool flightReady, bool flownKnown)
+        /// <param name="flownLost">Whether the craft the game still holds as flown has been destroyed.</param>
+        public static bool ReadsTheOtherCraft(bool listStands, string scene, bool flightReady, bool flownKnown, bool flownLost)
         {
             if (!listStands)
             {
@@ -75,7 +78,7 @@ namespace Gonogo.KSP
             }
             return scene switch
             {
-                "FLIGHT" => flightReady && flownKnown,
+                "FLIGHT" => flownLost || (flightReady && flownKnown),
                 "SPACECENTER" => true,
                 "TRACKSTATION" => true,
                 _ => false,

@@ -78,10 +78,12 @@ namespace Gonogo.KSP
             var reads = new List<CraftRead>();
 
             var policy = CraftLanePolicy.Current;
-            // Craft are loaded around the flown one alone, so with none flown there is no distance to sort by and nothing to sort.
+            // With none flown, craft are loaded only around a wreck, and the scene's origin stays near it.
             var activeAt = active != null ? active.GetWorldPos3D() : Vector3d.zero;
-            var loaded = FlightGlobals.Vessels
-                .Where(v => v != null && v != active && v.loaded && Reports(v))
+            // The game keeps a destroyed craft in its list while the player looks at the wreck, and it reports nothing after its end.
+            var others = FlightGlobals.Vessels.Where(v => ActiveVesselScope.Living(v) != null && v != active && Reports(v)).ToList();
+            var loaded = others
+                .Where(v => v.loaded)
                 .OrderBy(v => (v.GetWorldPos3D() - activeAt).sqrMagnitude)
                 .Take(policy.MaxLoadedCraft);
             foreach (var vessel in loaded)
@@ -93,7 +95,7 @@ namespace Gonogo.KSP
                 }
             }
 
-            var onRails = FlightGlobals.Vessels.Where(v => v != null && v != active && !v.loaded && Reports(v)).ToList();
+            var onRails = others.Where(v => !v.loaded).ToList();
             for (var tried = 0; tried < onRails.Count; tried++)
             {
                 _onRailsCursor = (_onRailsCursor + 1) % onRails.Count;

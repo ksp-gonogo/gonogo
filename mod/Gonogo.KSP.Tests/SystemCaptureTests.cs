@@ -82,13 +82,27 @@ namespace Gonogo.KSP.Tests
         [InlineData(true, false, false)]
         public void InFlightEveryOtherCraftIsReadOnceTheFlownOneIsKnown(bool stands, bool flownKnown, bool reads)
         {
-            Assert.Equal(reads, SystemCapture.ReadsTheOtherCraft(stands, "FLIGHT", flightReady: true, flownKnown));
+            Assert.Equal(reads, SystemCapture.ReadsTheOtherCraft(stands, "FLIGHT", flightReady: true, flownKnown, flownLost: false));
         }
 
         [Fact]
         public void AFlightStillLoadingReadsNoOtherCraft()
         {
-            Assert.False(SystemCapture.ReadsTheOtherCraft(true, "FLIGHT", flightReady: false, flownKnown: true));
+            Assert.False(SystemCapture.ReadsTheOtherCraft(true, "FLIGHT", flightReady: false, flownKnown: true, flownLost: false));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void TheOtherCraftAreStillReadFromTheWreckOfTheFlownOne(bool flightReady)
+        {
+            Assert.True(SystemCapture.ReadsTheOtherCraft(true, "FLIGHT", flightReady, flownKnown: false, flownLost: true));
+        }
+
+        [Fact]
+        public void LeavingAWreckForACraftStillLoadingReadsNoOtherCraft()
+        {
+            Assert.False(SystemCapture.ReadsTheOtherCraft(false, "FLIGHT", flightReady: false, flownKnown: false, flownLost: true));
         }
 
         [Theory]
@@ -96,8 +110,8 @@ namespace Gonogo.KSP.Tests
         [InlineData("TRACKSTATION")]
         public void WithNoFlightEveryCraftIsReadOnceTheListStands(string scene)
         {
-            Assert.True(SystemCapture.ReadsTheOtherCraft(true, scene, flightReady: false, flownKnown: false));
-            Assert.False(SystemCapture.ReadsTheOtherCraft(false, scene, flightReady: false, flownKnown: false));
+            Assert.True(SystemCapture.ReadsTheOtherCraft(true, scene, flightReady: false, flownKnown: false, flownLost: false));
+            Assert.False(SystemCapture.ReadsTheOtherCraft(false, scene, flightReady: false, flownKnown: false, flownLost: false));
         }
 
         [Theory]
@@ -105,7 +119,7 @@ namespace Gonogo.KSP.Tests
         [InlineData("MAINMENU")]
         public void ASceneWhoseClockIsStoppedReadsNone(string scene)
         {
-            Assert.False(SystemCapture.ReadsTheOtherCraft(true, scene, flightReady: false, flownKnown: false));
+            Assert.False(SystemCapture.ReadsTheOtherCraft(true, scene, flightReady: false, flownKnown: false, flownLost: false));
         }
     }
 }

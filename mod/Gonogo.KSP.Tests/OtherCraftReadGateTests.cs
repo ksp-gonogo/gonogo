@@ -30,6 +30,18 @@ namespace Gonogo.KSP.Tests
         }
 
         /// <summary>
+        /// The game keeps a destroyed craft in its vessel list while the player looks at
+        /// the wreck. Read as one of the others, it would report after its own end.
+        /// </summary>
+        [Theory]
+        [InlineData("CraftLaneFeed.cs")]
+        [InlineData("CommsLinkLaneFeed.cs")]
+        public void ALaneFeedPassesOverADestroyedCraft(string file)
+        {
+            Assert.Contains("ActiveVesselScope.Living(", ReadSource(file), StringComparison.Ordinal);
+        }
+
+        /// <summary>
         /// The game's own overload that takes a position hands on the whole distance to
         /// the sun as its direction, and answers with no figure or one in the millions.
         /// Every call has to be the one that takes an altitude and an offset.
