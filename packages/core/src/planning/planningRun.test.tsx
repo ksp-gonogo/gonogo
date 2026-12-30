@@ -382,6 +382,27 @@ function Screen() {
   );
 }
 
+/** What is logged of predictions that failed, from now until `end`, which answers it. */
+function failuresLogged() {
+  const seen: unknown[] = [];
+  const transport = {
+    send: (sent: readonly { message: string; context?: unknown }[]) => {
+      for (const e of sent)
+        if (e.message.includes("A prediction failed")) seen.push(e.context);
+    },
+  };
+  logger.setEnabled(true);
+  logger.addTransport(transport);
+  return {
+    seen,
+    end: () => {
+      logger.removeTransport(transport);
+      logger.setEnabled(false);
+      return seen;
+    },
+  };
+}
+
 describe("the planning mode's source", () => {
   let host: ReturnType<typeof started> | undefined;
   // Before, not after: the planning state is the page's, and clearing it under a tree still mounted re-renders that tree outside the test.
@@ -585,6 +606,25 @@ describe("the planning mode's source", () => {
     /* A run already published is the same object in the next publish. */
     expect(later[1].runs?.[0].samples).toBe(later[0].runs?.[0].samples);
     await sweptThrough();
+  });
+
+  it("logs a prediction that failed, with what went wrong", async () => {
+    host = started();
+    const client = inThread();
+    client.predict = () => Promise.reject<never>(new Error("the engine broke"));
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setPlanningSteps(plan);
+    const failures = failuresLogged();
+    render(<Screen />);
+    act(() => editorOpen(host as never));
+    await waitFor(() =>
+      expect(screen.getByTestId("status").textContent).toBe("failed"),
+    );
+    expect(failures.end()).toEqual([
+      { pass: "first", error: "the engine broke" },
+    ]);
+    await act(async () => {});
   });
 
   it("logs one line, tagged for Axiom, with the time, asks and bytes of each pass as the passes end, and none on leaving", async () => {
@@ -3484,6 +3524,36 @@ describe("the ground a planned flight comes down on", () => {
       "400 terrain terrain",
     );
     expect(Number(screen.getByTestId("down").textContent)).toBeLessThan(atSea);
+  });
+
+  it("keeps the first flight, and logs why, when the flight down to the ground fails", async () => {
+    host = started();
+    const client = inThread();
+    const fly = client.predict;
+    client.predict = ((request: Parameters<typeof fly>[0]) =>
+      request.runs
+        ? Promise.reject(new Error("the engine broke"))
+        : fly.call(client, request)) as typeof client.predict;
+    setPredictionClient(client);
+    setPathSource(keplerSource);
+    setTerrainSource({
+      label: "terrain",
+      heights: async (_, points) => points.map(() => 400),
+    });
+    setPlanningSteps(launchOnly);
+    const failures = failuresLogged();
+    render(<Ground />);
+    await act(async () => editorOpen(host as never));
+    await waitFor(() => expect(failures.seen).toHaveLength(1), {
+      timeout: 20_000,
+    });
+    expect(failures.end()).toEqual([
+      { pass: "ground", error: "the engine broke" },
+    ]);
+    await waitFor(() =>
+      expect(screen.getByTestId("ground").textContent).toBe("0 assumed"),
+    );
+    await act(async () => {});
   });
 
   it("flies again only the runs that come down on ground above sea level, and keeps the first flight of the rest", async () => {

@@ -2,7 +2,7 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import { stockAero } from "./aero/stock";
 import { createPredictionClient, type WorkerLike } from "./client";
 import { flyRun, predict } from "./predict";
-import type { AeroModel } from "./providers";
+import type { AeroModel, Pilot } from "./providers";
 import { recordedCraft } from "./test/fixtures";
 import { inOrbit } from "./test/inOrbit";
 import { keplerSource } from "./testing/keplerPaths";
@@ -352,6 +352,88 @@ describe("the client", () => {
     expect(prediction?.runs).toHaveLength(9);
     expect(asked).toEqual(Array.from({ length: 9 }, () => ({ t: 0 })));
     expect(most).toBe(8);
+  });
+
+  /* What Node reports as a rejection nothing handled, while `body` runs and for the turns after it. */
+  async function unhandledDuring(body: () => Promise<unknown>) {
+    const seen: unknown[] = [];
+    const note = (reason: unknown) => seen.push(reason);
+    const others = process.listeners("unhandledRejection");
+    process.removeAllListeners("unhandledRejection");
+    process.on("unhandledRejection", note);
+    try {
+      await body();
+      await new Promise((r) => setTimeout(r, 5));
+    } finally {
+      process.off("unhandledRejection", note);
+      for (const other of others) process.on("unhandledRejection", other);
+    }
+    return seen;
+  }
+
+  /* Asks the link at every step, so the runs of a batch stop at different moments once their answers stop coming. */
+  const asking: Pilot = {
+    id: "asking",
+    begin: (plan, _hand, _flying, _settings, link) => ({
+      reached: new Map(),
+      covers: new Set(plan.map((s) => s.id)),
+      events: [],
+      finished: false,
+      error: undefined,
+      step: () => {
+        if (!link) throw new Error("no link");
+        return link.send({}).then(() => ({ throttle: 0 }));
+      },
+    }),
+  };
+
+  it("leaves no rejection unhandled when it is cancelled while a batch's runs stop at different moments", async () => {
+    let cancelled = false;
+    /* The main run asks alone, so more than one at once is a batch of drawn runs. */
+    let asks = 0;
+    const unhandled = await unhandledDuring(async () => {
+      const answer = await predict(aloft(), {
+        batches: 1,
+        maxTime: BRIEF,
+        pilot: asking,
+        cancelled: () => cancelled,
+        link: {
+          send: async () => {
+            const delay = asks++ * 4;
+            if (asks > 1) cancelled = true;
+            await new Promise((r) => setTimeout(r, delay));
+            asks--;
+            return {};
+          },
+        },
+      });
+      expect(answer).toBeUndefined();
+    });
+    expect(cancelled).toBe(true);
+    expect(unhandled).toEqual([]);
+  });
+
+  it("fails with what a run threw, once, when the batch's other runs are still flying", async () => {
+    let begun = 0;
+    const unhandled = await unhandledDuring(async () => {
+      await expect(
+        predict(aloft(), {
+          batches: 1,
+          maxTime: BRIEF,
+          pilot: {
+            ...asking,
+            begin: (...given) => {
+              if (++begun === 3) throw new Error("the pilot would not start");
+              return asking.begin(...given);
+            },
+          },
+          link: {
+            send: () => new Promise((r) => setTimeout(() => r({}), 2)),
+          },
+        }),
+      ).rejects.toThrow("the pilot would not start");
+    });
+    expect(unhandled).toEqual([]);
   });
 
   /*

@@ -193,6 +193,13 @@ export type PlanningRun =
 
 /* One line per prediction, tagged for Axiom, giving the wall time and path asks of each pass. */
 const predictionLog = logger.tag("planning:passes");
+/** Logs a prediction that failed, with the pass that was flying. One given up has no answer and is not a failure. */
+function logFailedPass(pass: "first" | "ground" | "link", e: unknown): void {
+  predictionLog.warn("A prediction failed", {
+    pass,
+    error: e instanceof Error ? e.message : String(e),
+  });
+}
 /* What became of the asks the contacts wait on, so waiting is told from giving up. */
 const commsLog = logger.tag("planning:comms");
 
@@ -3410,7 +3417,10 @@ function newRound(of: RoundOf) {
           paths,
           frames: of.frameAsk,
         })
-        .catch(() => undefined);
+        .catch((e: unknown) => {
+          logFailedPass("ground", e);
+          return undefined;
+        });
       passes.end();
       if (stale) return;
       regrounding = false;
@@ -3473,7 +3483,10 @@ function newRound(of: RoundOf) {
           paths,
           frames: of.frameAsk,
         })
-        .catch(() => undefined)
+        .catch((e: unknown) => {
+          logFailedPass("link", e);
+          return undefined;
+        })
         .then((second) => {
           if (stale) return;
           regrounding = false;
@@ -3564,6 +3577,7 @@ function newRound(of: RoundOf) {
             say({ status: "refused", refusal: e.message });
             return;
           }
+          logFailedPass("first", e);
           say({
             status: "failed",
             message: e instanceof Error ? e.message : String(e),

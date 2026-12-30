@@ -623,29 +623,30 @@ async function predicted(
           seconds = Math.max(seconds, s);
           options.onFlown?.(n, seconds, false, track);
         });
-      flying.push(
-        sharing
-          .turn()
-          .then(() =>
-            sharing.begun(() => fly(n, n === 0 ? "full" : "track", flown)),
-          )
-          .then((r) => {
-            options.onFlown?.(n, seconds, true);
-            options.onProgress?.(++done, planned);
-            if (options.asRunsEnd) {
-              const after = runs.findIndex((x) => (x.run ?? 0) > n);
-              runs.splice(after < 0 ? runs.length : after, 0, r);
-              latest = soFar();
-              options.onPartial?.(latest);
-            }
-            return r;
-          })
-          .finally(() => {
-            ended += 1;
-            sharing.stopped();
-            if (ended === flying.length) allEnded?.();
-          }),
-      );
+      const flight = sharing
+        .turn()
+        .then(() =>
+          sharing.begun(() => fly(n, n === 0 ? "full" : "track", flown)),
+        )
+        .then((r) => {
+          options.onFlown?.(n, seconds, true);
+          options.onProgress?.(++done, planned);
+          if (options.asRunsEnd) {
+            const after = runs.findIndex((x) => (x.run ?? 0) > n);
+            runs.splice(after < 0 ? runs.length : after, 0, r);
+            latest = soFar();
+            options.onPartial?.(latest);
+          }
+          return r;
+        })
+        .finally(() => {
+          ended += 1;
+          sharing.stopped();
+          if (ended === flying.length) allEnded?.();
+        });
+      /* What a run threw is read once every run of the batch has ended. Until then nothing else handles it, and a worker reports it as an uncaught error. */
+      flight.catch(() => {});
+      flying.push(flight);
     };
     const first = Math.min(
       count,
