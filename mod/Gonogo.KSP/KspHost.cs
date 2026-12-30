@@ -2822,7 +2822,7 @@ namespace Gonogo.KSP
             double dryMass = 0;
             double currentThrust = 0;
             double availableThrust = 0;
-            double massFlowTonnes = 0;
+            double? massFlowTonnes = 0; // unknown once any engine's draw is
             var lit = new List<KeyValuePair<object, double>>();
 
             if (parts != null)
@@ -2855,8 +2855,7 @@ namespace Gonogo.KSP
                             var maxThrust = engine.GetMaxThrust();
                             availableThrust += maxThrust;
                             lit.Add(new KeyValuePair<object, double>(engine, maxThrust));
-                            // What CalculateThrust actually draws: the request, scaled by the vessel's fuel-usage modifier and by the percentage of it the tanks met.
-                            massFlowTonnes += engine.requestedMassFlow * FuelUsage(vessel) * engine.propellantReqMet / 100.0;
+                            massFlowTonnes += EngineMassFlow.Of(engine, FuelUsage(vessel), EnginePower(vessel));
                         }
                     }
                 }
@@ -2879,7 +2878,7 @@ namespace Gonogo.KSP
                 ["availableThrustKnown"] = true,
                 ["thrustStartedUt"] = thrustObserver.ThrustStartedUt,
                 ["lastThrustEndUt"] = thrustObserver.LastThrustEndUt,
-                ["massFlow"] = measurable ? massFlowTonnes * 1000.0 : (double?)null,
+                ["massFlow"] = measurable ? massFlowTonnes * 1000.0 : null,
                 ["thrustBuildUp"] = EngineThrottleResponses.Rows(lit, availableThrust),
             };
         }
@@ -2893,6 +2892,10 @@ namespace Gonogo.KSP
             var usage = vessel.VesselValues != null ? vessel.VesselValues.FuelUsage.value : 1f;
             return usage == 0f ? 1.0 : usage;
         }
+
+        /// <summary>KSP's <c>VesselValues.EnginePower</c> multiplier, which every engine's <c>finalThrust</c> carries.</summary>
+        private static double EnginePower(Vessel vessel) =>
+            vessel.VesselValues != null ? vessel.VesselValues.EnginePower.value : 1.0;
 
         /// <summary>
         /// Planned burns (G-7) - null (not an empty list) whenever the

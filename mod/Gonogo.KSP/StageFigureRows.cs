@@ -9,8 +9,6 @@ namespace Gonogo.KSP
     /// </summary>
     internal static class StageFigureRows
     {
-        private const double StandardGravity = 9.80665;
-
         public static Dictionary<string, object?> Group(VesselDeltaV dv) =>
             Group(dv.OperatingStageInfo, dv.TotalDeltaVVac, dv.TotalDeltaVASL, dv.TotalDeltaVActual, dv.TotalBurnTime);
 
@@ -180,7 +178,7 @@ namespace Gonogo.KSP
             foreach (var info in s.enginesActiveInStage)
             {
                 // "is", because Unity's own null comparison asks the native object
-                if (info?.engine is ModuleEngines engine && engine.GetType().Assembly != typeof(ModuleEngines).Assembly)
+                if (info?.engine is ModuleEngines engine && EngineMassFlow.IsReplaced(engine))
                 {
                     return true;
                 }
@@ -227,7 +225,7 @@ namespace Gonogo.KSP
                 }
 
                 firing |= engine.EngineIgnited && engine.finalThrust > 0f && !(engine.requestedMassFlow > 0f);
-                var drawn = info.thrustActual / (info.ispActual * StandardGravity);
+                var drawn = info.thrustActual / (info.ispActual * EngineMassFlow.StandardGravity);
                 flow += drawn;
                 timedFlow += drawn * (engine.thrustPercentage * 0.01);
             }
@@ -241,7 +239,7 @@ namespace Gonogo.KSP
         /* The game's own sum: the rocket equation, shortened by how far the engines point apart. */
         private static double? DeltaV(double startMass, double? endMass, double isp, double vectoredThrust, double thrust) =>
             endMass is double end && isp > 0 && thrust > 0 && vectoredThrust > 0
-                ? System.Math.Log(startMass / end) * isp * StandardGravity * (vectoredThrust / thrust)
+                ? System.Math.Log(startMass / end) * isp * EngineMassFlow.StandardGravity * (vectoredThrust / thrust)
                 : (double?)null;
 
         /// <summary>
