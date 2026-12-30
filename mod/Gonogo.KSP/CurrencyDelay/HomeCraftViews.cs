@@ -19,7 +19,11 @@ namespace Gonogo.KSP.CurrencyDelay
         /// <summary>Whether anything is there to say what home has heard of a craft.</summary>
         public static bool IsBound => _viewOf != null;
 
-        /// <summary>Home's view of the craft, by bare guid, or null when home has no word of it or nothing is bound.</summary>
+        /// <summary>
+        /// Home's view of the craft, by bare guid: gone when neither the game nor
+        /// home has any record of it, and null when home has no word of it or
+        /// nothing is bound.
+        /// </summary>
         public static HomeCraftView? Of(string vesselId) => _viewOf?.Invoke(vesselId);
     }
 }

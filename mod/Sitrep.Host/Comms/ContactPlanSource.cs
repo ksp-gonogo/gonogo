@@ -1104,6 +1104,7 @@ namespace Sitrep.Host.Comms
             {
                 ids.UnionWith(report.Contacts.Keys);
             }
+            var waitedFor = new List<string>();
             foreach (var id in ids)
             {
                 var contact = _hearing.HomeContactAt(home, _groundCentres, id);
@@ -1116,16 +1117,176 @@ namespace Sitrep.Host.Comms
                     verdict = _hearing.VerdictAt(home, id)?.Copy() ?? new HomeVerdict { Id = id };
                     _verdicts[id] = verdict;
                 }
-                var vesselId = id.Substring(CraftStateRecorder.VesselPrefix.Length);
-                if (HomeJudgement.Judge(verdict, contact, _hearing.ForecastAt(home, id), _audience!.NewsAllowanceSeconds(vesselId), ut))
+                var vesselId = CraftStateRecorder.GuidOf(id);
+                if (_hearing.LeftTheGame(id))
+                {
+                    waitedFor.Add(vesselId);
+                }
+                var forecast = _hearing.ForecastAt(home, id);
+                var allowance = _audience!.NewsAllowanceSeconds(vesselId);
+                var departure = contact.Value.State == CentreContactState.Silent && verdict.State != HomeVerdictState.Lost
+                    ? SilentDeparture(id, contact.Value, ut)
+                    : null;
+                // Only a craft that was destroyed is ever declared lost: one that was recovered or docked is not missing.
+                var judgedBy = departure == null || departure.End == CraftEnd.Destroyed ? forecast : null;
+                if (HomeJudgement.Judge(verdict, contact, judgedBy, allowance, ut))
                 {
                     _craftHost.RecordHomeVerdict(vesselId, verdict, ut);
                 }
+                var settled = departure != null && departure.SettledBy(ut) && (departure.End != CraftEnd.Destroyed || departure.SettlesUt == null);
                 lock (_homeViews)
                 {
-                    _homeViews[vesselId] = new HomeCraftView(contact.Value.State, contact.Value.LastContactUt, verdict.State, verdict.LostSeq);
+                    _homeViews[vesselId] = settled
+                        ? departure!.View
+                        : new HomeCraftView(contact.Value.State, contact.Value.LastContactUt, verdict.State, verdict.LostSeq);
                 }
             }
+            _hearing.ListenForVerdicts(waitedFor);
+            SettleUnknown(ids, ut);
+        }
+
+        /// <summary>
+        /// Each craft that left the game while home still held a record of it, by
+        /// bare guid, with how it left and when home stops waiting for it. Courier
+        /// thread only.
+        /// </summary>
+        private readonly Dictionary<string, CraftDeparture> _departures = new Dictionary<string, CraftDeparture>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Takes in how each craft that has just gone left the game, before any
+        /// record of it is dropped, and forgets the departure of each craft the
+        /// game has again.
+        /// </summary>
+        private void NoteDepartures(Looked looked)
+        {
+            foreach (var vesselId in new List<string>(_departures.Keys))
+            {
+                if (!_hearing!.LeftTheGame(CraftStateRecorder.VesselPrefix + vesselId))
+                {
+                    _departures.Remove(vesselId);
+                    _heardNowNews = -1;
+                }
+            }
+            foreach (var end in looked.Craft.Ends)
+            {
+                var id = CraftStateRecorder.VesselPrefix + end.Key;
+                if (_hearing!.LeftTheGame(id) && HomeContact(id) is CentreContact contact)
+                {
+                    SetDeparture(new CraftDeparture(end.Key, end.Value, looked.Ut, WaitFor(id, contact, end.Value, looked.Ut)));
+                }
+            }
+        }
+
+        private void SetDeparture(CraftDeparture departure)
+        {
+            _departures[departure.VesselId] = departure;
+            _heardNowNews = -1;
+        }
+
+        /// <summary>
+        /// When home stops waiting for a craft that has left the game: at once for
+        /// one the player recovered or ended, which is done from home, and when
+        /// its forecast's wait runs out for any other. Null with no forecast.
+        /// </summary>
+        private double? WaitFor(string id, CentreContact contact, CraftEnd end, double leftUt)
+        {
+            if (end == CraftEnd.Recovered || end == CraftEnd.Terminated)
+            {
+                return leftUt;
+            }
+            var home = _audience!.HomeCentre();
+            return home == null
+                ? null
+                : HomeJudgement.Wait(contact, _hearing!.ForecastAt(home, id), _audience.NewsAllowanceSeconds(CraftStateRecorder.GuidOf(id)));
+        }
+
+        /// <summary>
+        /// The departure of a silent craft, or null while the game has it. One
+        /// that nothing was said of, as a save from before departures were kept
+        /// holds, was destroyed.
+        /// </summary>
+        private CraftDeparture? SilentDeparture(string id, CentreContact contact, double ut)
+        {
+            if (!_hearing!.LeftTheGame(id))
+            {
+                return null;
+            }
+            var vesselId = CraftStateRecorder.GuidOf(id);
+            if (!_departures.TryGetValue(vesselId, out var departure))
+            {
+                departure = new CraftDeparture(vesselId, CraftEnd.Destroyed, ut, null);
+            }
+            var settles = WaitFor(id, contact, departure.End, departure.Ut);
+            if (!_departures.ContainsKey(vesselId) || settles != departure.SettlesUt)
+            {
+                departure = departure.Settling(settles);
+                SetDeparture(departure);
+            }
+            return departure;
+        }
+
+        /// <summary>
+        /// Settles home's view of each craft it holds no record of and the game
+        /// no longer has: as its departure says, or by <see cref="HomeViewOf"/>'s
+        /// own rule where there is none.
+        /// </summary>
+        private void SettleUnknown(HashSet<string> known, double ut)
+        {
+            lock (_homeViews)
+            {
+                foreach (var vesselId in new List<string>(_homeViews.Keys))
+                {
+                    var id = CraftStateRecorder.VesselPrefix + vesselId;
+                    if (!known.Contains(id) && _hearing!.LeftTheGame(id) && !_departures.ContainsKey(vesselId))
+                    {
+                        _homeViews.Remove(vesselId);
+                    }
+                }
+                foreach (var departure in _departures.Values)
+                {
+                    if (known.Contains(CraftStateRecorder.VesselPrefix + departure.VesselId))
+                    {
+                        continue;
+                    }
+                    _homeViews[departure.VesselId] = departure.SettledBy(ut)
+                        ? departure.View
+                        : new HomeCraftView(CentreContactState.Silent, null, HomeVerdictState.Silent, 0);
+                }
+            }
+        }
+
+        /// <summary>The departures a save needs: every one but those settled and no longer on any list of home's.</summary>
+        private List<CraftDeparture> DeparturesToSave()
+        {
+            var kept = new List<CraftDeparture>();
+            foreach (var departure in _departures.Values)
+            {
+                if (!departure.SettledBy(_lastReadUt) || HomeContact(CraftStateRecorder.VesselPrefix + departure.VesselId) != null)
+                {
+                    kept.Add(departure);
+                }
+            }
+            return kept;
+        }
+
+        /// <summary>
+        /// Whether home is still waiting for a craft that was destroyed, or has
+        /// declared it lost, so what is known of it has to stay: news held for the
+        /// craft settles by that declaration.
+        /// </summary>
+        private bool AwaitedAtHome(string id)
+        {
+            if (_departures.TryGetValue(CraftStateRecorder.GuidOf(id), out var departure) && departure.End != CraftEnd.Destroyed)
+            {
+                return false;
+            }
+            var home = _audience?.HomeCentre();
+            if (home == null)
+            {
+                return false;
+            }
+            var verdict = _verdicts.TryGetValue(id, out var judged) ? judged : _hearing!.VerdictAt(home, id);
+            return verdict?.State == HomeVerdictState.Lost || _hearing!.ForecastAt(home, id)?.DeadlineUt != null;
         }
 
         /// <summary>
@@ -1186,12 +1347,62 @@ namespace Sitrep.Host.Comms
         /// <summary>The ground's forecast for the craft as it has reached <paramref name="centre"/>. Courier thread only.</summary>
         internal CraftForecast? ForecastHeardAt(string centre, string nodeId) => _hearing?.ForecastAt(centre, nodeId);
 
-        /// <summary>What the home centre knows of the craft, by bare guid, as of its latest judgement, or null when no word of it has reached home. Any thread.</summary>
+        /// <summary>
+        /// How many looks must find a craft missing after it was first asked for
+        /// before it reads as gone. A look taken before the game made the craft
+        /// can be read after the craft is asked for, so one look is not enough.
+        /// </summary>
+        private const int LooksToMissACraft = 2;
+
+        /// <summary>The craft the game listed at the last look judged at home, by bare guid, or null before one. Under the lock of <see cref="_homeViews"/>.</summary>
+        private HashSet<string>? _listedAtHome;
+
+        /// <summary>How many looks at the game's list have been judged at home. Under the lock of <see cref="_homeViews"/>.</summary>
+        private long _looksJudged;
+
+        /// <summary>The count of looks when each craft neither listed nor known at home was first asked for. Under the lock of <see cref="_homeViews"/>.</summary>
+        private readonly Dictionary<string, long> _missingSince = new Dictionary<string, long>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// What the home centre knows of the craft, by bare guid, as of its latest
+        /// judgement, or null when no word of it has reached home. A craft that
+        /// neither the game nor home has any record of reads as gone, since no
+        /// word of it can come: news held for it would wait for ever. Any thread.
+        /// </summary>
         public HomeCraftView? HomeViewOf(string vesselId)
         {
             lock (_homeViews)
             {
-                return _homeViews.TryGetValue(vesselId, out var view) ? view : (HomeCraftView?)null;
+                if (_homeViews.TryGetValue(vesselId, out var view))
+                {
+                    return view;
+                }
+                if (string.IsNullOrEmpty(vesselId) || _listedAtHome == null || _listedAtHome.Contains(vesselId))
+                {
+                    _missingSince.Remove(vesselId ?? "");
+                    return null;
+                }
+                if (!_missingSince.TryGetValue(vesselId, out var since))
+                {
+                    _missingSince[vesselId] = _looksJudged;
+                    return null;
+                }
+                return _looksJudged - since >= LooksToMissACraft
+                    ? new HomeCraftView(CentreContactState.Gone, null, HomeVerdictState.Gone, 0)
+                    : (HomeCraftView?)null;
+            }
+        }
+
+        private void NoteListedAtHome(IReadOnlyCollection<string>? vesselsInGame)
+        {
+            if (vesselsInGame == null)
+            {
+                return;
+            }
+            lock (_homeViews)
+            {
+                _listedAtHome = new HashSet<string>(vesselsInGame, StringComparer.Ordinal);
+                _looksJudged++;
             }
         }
 
@@ -1375,6 +1586,13 @@ namespace Sitrep.Host.Comms
                 lock (_homeViews)
                 {
                     _homeViews.Clear();
+                    _missingSince.Clear();
+                    _listedAtHome = null;
+                }
+                _departures.Clear();
+                foreach (var departure in carried?.Departures ?? new CraftDeparture[0])
+                {
+                    _departures[departure.VesselId] = departure;
                 }
                 // The version does not move here: the first plan after the reset is judged against the
                 // one it replaces, so a load that finds the same contacts is not a change to them.
@@ -1419,6 +1637,7 @@ namespace Sitrep.Host.Comms
                     // What is kept for the next save no longer holds them.
                     _heardNowNews = -1;
                 }
+                NoteDepartures(looked);
                 ForgetVanished();
             }
             CourierSteps.Mark("ground centres");
@@ -1427,6 +1646,7 @@ namespace Sitrep.Host.Comms
             SayCentreReports(looked);
             CourierSteps.Mark("judge at home");
             JudgeAtHome(looked.Ut);
+            NoteListedAtHome(looked.VesselsInGame);
             foreach (var state in looked.Craft.States)
             {
                 _lastRead[state.Id] = state;
@@ -1665,7 +1885,7 @@ namespace Sitrep.Host.Comms
 
         private void ForgetVanished()
         {
-            if (_hearing!.ForgetVanished() > 0)
+            if (_hearing!.ForgetVanished(AwaitedAtHome) > 0)
             {
                 _heardNowNews = -1;
             }
@@ -1880,7 +2100,7 @@ namespace Sitrep.Host.Comms
                 return;
             }
             _heardNowNews = news;
-            System.Threading.Volatile.Write(ref _heardNow, _hearing!.Snapshot());
+            System.Threading.Volatile.Write(ref _heardNow, _hearing!.Snapshot().WithDepartures(DeparturesToSave()));
         }
 
         /// <summary>

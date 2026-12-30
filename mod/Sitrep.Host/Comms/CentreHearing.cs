@@ -28,6 +28,9 @@ namespace Sitrep.Host.Comms
 
             public Dictionary<string, Action> Stop { get; } = new Dictionary<string, Action>(StringComparer.Ordinal);
 
+            /// <summary>Stops listening for home's judgement alone, for each craft nothing else is listened for from, by bare guid.</summary>
+            public Dictionary<string, Action> StopVerdict { get; } = new Dictionary<string, Action>(StringComparer.Ordinal);
+
             /// <summary>Whether each craft's radio answers, as last heard here, by node id.</summary>
             public Dictionary<string, bool> Link { get; } = new Dictionary<string, bool>(StringComparer.Ordinal);
 
@@ -154,6 +157,11 @@ namespace Sitrep.Host.Comms
                     }
                     // Placed before the subscribe, which may deliver at once.
                     ear.Stop[vesselId] = () => { };
+                    if (ear.StopVerdict.TryGetValue(vesselId, out var stopVerdictAlone))
+                    {
+                        ear.StopVerdict.Remove(vesselId);
+                        stopVerdictAlone();
+                    }
                     var listeningEar = ear;
                     var listeningCentre = centre;
                     var stopState = _host.HearCraftState(vesselId, centre, state =>
@@ -186,11 +194,7 @@ namespace Sitrep.Host.Comms
                     var stopReach = _host.HearCraftReach(vesselId, centre, reach => Reached(listeningEar, reach));
                     var stopReport = _host.HearCentreReport(vesselId, centre, report => Reported(listeningEar, report));
                     var stopForecast = _host.HearCraftForecast(vesselId, centre, forecast => Forecast(listeningEar, forecast));
-                    var stopVerdict = _host.HearHomeVerdict(vesselId, centre, verdict =>
-                    {
-                        listeningEar.Verdicts[nodeId] = verdict;
-                        listeningEar.Contacts++;
-                    });
+                    var stopVerdict = _host.HearHomeVerdict(vesselId, centre, verdict => Judged(listeningEar, nodeId, verdict));
                     ear.Stop[vesselId] = () =>
                     {
                         stopState();
@@ -204,6 +208,36 @@ namespace Sitrep.Host.Comms
                     };
                 }
             }
+        }
+
+        /// <summary>
+        /// Listens at every centre for home's judgement of each of
+        /// <paramref name="craft"/>, by bare guid, that is no longer listened for:
+        /// home goes on judging a craft after the last word the craft sent.
+        /// </summary>
+        public void ListenForVerdicts(IEnumerable<string> craft)
+        {
+            foreach (var vesselId in craft)
+            {
+                foreach (var pair in _ears)
+                {
+                    var ear = pair.Value;
+                    if (ear.Stop.ContainsKey(vesselId) || ear.StopVerdict.ContainsKey(vesselId))
+                    {
+                        continue;
+                    }
+                    var nodeId = CraftStateRecorder.VesselPrefix + vesselId;
+                    // Placed before the subscribe, which may deliver at once.
+                    ear.StopVerdict[vesselId] = () => { };
+                    ear.StopVerdict[vesselId] = _host.HearHomeVerdict(vesselId, pair.Key, verdict => Judged(ear, nodeId, verdict));
+                }
+            }
+        }
+
+        private static void Judged(Ear ear, string nodeId, HomeVerdict verdict)
+        {
+            ear.Verdicts[nodeId] = verdict;
+            ear.Contacts++;
         }
 
         /// <summary>
@@ -659,6 +693,9 @@ namespace Sitrep.Host.Comms
             }
         }
 
+        /// <summary>Whether the last look that read the game's craft did not find this one, by node id. False until a look has.</summary>
+        public bool LeftTheGame(string nodeId) => _inGame != null && !_inGame.Contains(nodeId);
+
         /// <summary>
         /// Drops, at every centre, each record of a craft the game no longer has
         /// that would otherwise stay for good: one the centre has heard from and
@@ -668,8 +705,13 @@ namespace Sitrep.Host.Comms
         /// word of its end arrives. A craft the centre knows has ended is kept,
         /// for its catalog.
         /// </summary>
+        /// <param name="awaited">
+        /// Whether the home centre is still waiting for a craft, by node id, or
+        /// has declared it lost. Its record is kept, and goes only when its
+        /// persistent id is taken.
+        /// </param>
         /// <returns>How many records were dropped.</returns>
-        public int ForgetVanished()
+        public int ForgetVanished(Func<string, bool>? awaited = null)
         {
             if (_inGame == null)
             {
@@ -700,7 +742,8 @@ namespace Sitrep.Host.Comms
                     // One known only by sight goes when the sight of its going arrives.
                     var held = ear.Heard.ContainsKey(id)
                         && !CraftKnowledgeBoard.Reckonable(known)
-                        && ContactOf(pair.Key, ear, id)?.State != CentreContactState.InContact;
+                        && ContactOf(pair.Key, ear, id)?.State != CentreContactState.InContact
+                        && awaited?.Invoke(id) != true;
                     if (replaced || held)
                     {
                         (gone ??= new List<string>()).Add(id);
@@ -721,6 +764,12 @@ namespace Sitrep.Host.Comms
 
         private static void Drop(Ear ear, string id)
         {
+            var vesselId = CraftStateRecorder.GuidOf(id);
+            if (ear.StopVerdict.TryGetValue(vesselId, out var stopVerdict))
+            {
+                ear.StopVerdict.Remove(vesselId);
+                stopVerdict();
+            }
             ear.Heard.Remove(id);
             ear.Seen.Remove(id);
             ear.Known.Remove(id);
@@ -766,6 +815,11 @@ namespace Sitrep.Host.Comms
                 stop();
             }
             ear.Stop.Clear();
+            foreach (var stop in ear.StopVerdict.Values)
+            {
+                stop();
+            }
+            ear.StopVerdict.Clear();
             _ears.Remove(centre);
             _away[centre] = ear;
         }

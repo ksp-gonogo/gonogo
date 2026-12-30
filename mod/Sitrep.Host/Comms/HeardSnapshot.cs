@@ -148,15 +148,24 @@ namespace Sitrep.Host.Comms
             IReadOnlyList<HeardAtCentre> centres,
             IReadOnlyDictionary<string, uint>? persistentIds = null,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? edges = null,
-            string? mark = null)
+            string? mark = null,
+            IReadOnlyList<CraftDeparture>? departures = null)
         {
             Mark = mark;
+            Departures = departures ?? new CraftDeparture[0];
             Edges = edges ?? NoEdges;
             Centres = centres;
             PersistentIds = persistentIds ?? new Dictionary<string, uint>();
         }
 
         public IReadOnlyList<HeardAtCentre> Centres { get; }
+
+        /// <summary>The craft that left the game out of home's contact, whose held news home has yet to settle.</summary>
+        public IReadOnlyList<CraftDeparture> Departures { get; }
+
+        /// <summary>The same snapshot with these departures.</summary>
+        public HeardSnapshot WithDepartures(IReadOnlyList<CraftDeparture> departures) =>
+            new HeardSnapshot(Centres, PersistentIds, Edges, Mark, departures);
 
         /// <summary>The <c>persistentId</c> of each craft a centre knows of, by node id, where the game gave one.</summary>
         public IReadOnlyDictionary<string, uint> PersistentIds { get; }
@@ -171,7 +180,7 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The same snapshot with these edges.</summary>
         public HeardSnapshot WithEdges(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> edges) =>
-            new HeardSnapshot(Centres, PersistentIds, edges, Mark);
+            new HeardSnapshot(Centres, PersistentIds, edges, Mark, Departures);
 
         /// <summary>
         /// Names the save this went into, so that what was kept in memory for that
@@ -180,7 +189,7 @@ namespace Sitrep.Host.Comms
         public string? Mark { get; }
 
         /// <summary>The same snapshot with this <see cref="Mark"/>.</summary>
-        public HeardSnapshot Marked(string mark) => new HeardSnapshot(Centres, PersistentIds, Edges, mark);
+        public HeardSnapshot Marked(string mark) => new HeardSnapshot(Centres, PersistentIds, Edges, mark, Departures);
     }
 
     /// <summary>
@@ -319,6 +328,21 @@ namespace Sitrep.Host.Comms
                     edges[centre.Key] = byCraft;
                 }
                 root["edges"] = edges;
+            }
+            if (snapshot.Departures.Count > 0)
+            {
+                var departures = new List<object?>();
+                foreach (var departure in snapshot.Departures)
+                {
+                    departures.Add(new Dictionary<string, object?>
+                    {
+                        ["id"] = departure.VesselId,
+                        ["end"] = departure.End.ToString(),
+                        ["ut"] = departure.Ut,
+                        ["settlesUt"] = departure.SettlesUt,
+                    });
+                }
+                root["departures"] = departures;
             }
             if (snapshot.Mark != null)
             {
@@ -487,7 +511,13 @@ namespace Sitrep.Host.Comms
                         edges[centre.Key] = byCraft;
                     }
                 }
-                return new HeardSnapshot(centres, persistentIds, edges, Get(root, "mark") as string);
+                var departures = new List<CraftDeparture>();
+                foreach (var item8 in List(root, "departures"))
+                {
+                    var departure = (Dictionary<string, object?>)item8!;
+                    departures.Add(new CraftDeparture((string)departure["id"]!, EndOf(departure), (double)departure["ut"]!, Get(departure, "settlesUt") as double?));
+                }
+                return new HeardSnapshot(centres, persistentIds, edges, Get(root, "mark") as string, departures);
             }
             catch (Exception)
             {

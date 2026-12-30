@@ -74,4 +74,13 @@
     <Compile Include="..\Gonogo.KSP\CurrencyDelay\KscDelay.cs" />
     <Compile Include="..\Gonogo.KSP\CurrencyDelay\KscDelayPolicy.cs" />
   </ItemGroup>
+
+  <!-- The production rules a held contract change and a held penalty settle by,
+       so what becomes of them is asserted against the home view the real contact
+       plan gives. All three files are KSP-free. -->
+  <ItemGroup>
+    <Compile Include="..\Gonogo.KSP\CurrencyDelay\PendingCreditRow.cs" />
+    <Compile Include="..\Gonogo.KSP\CurrencyDelay\HeldCreditRelease.cs" />
+    <Compile Include="..\Gonogo.KSP\ObjectiveDelay\ObjectiveDelayBook.cs" />
+  </ItemGroup>
 </Project>

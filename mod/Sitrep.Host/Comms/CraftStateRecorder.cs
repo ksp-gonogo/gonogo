@@ -149,7 +149,7 @@ namespace Sitrep.Host.Comms
             /// <summary>The craft that were in the game at the last pass and are not now, by bare guid.</summary>
             public IReadOnlyList<string> Gone { get; }
 
-            /// <summary>How each of <see cref="Gone"/> left the game, by bare guid, where the game said.</summary>
+            /// <summary>How each object that has left the game since the last pass left it, by bare guid: each of <see cref="Gone"/>, and each without a radio.</summary>
             public IReadOnlyDictionary<string, CraftEnd> Ends { get; }
 
             /// <summary>How the gone craft left the game: <see cref="CraftEnd.Absorbed"/> where the game said nothing.</summary>
@@ -272,6 +272,7 @@ namespace Sitrep.Host.Comms
                 }
             }
 
+            var ends = new Dictionary<string, CraftEnd>(StringComparer.Ordinal);
             var known = new List<string>(present);
             if (roster != null)
             {
@@ -303,6 +304,7 @@ namespace Sitrep.Host.Comms
                         continue;
                     }
                     _sighted.Remove(id);
+                    ends[GuidOf(id)] = EndOf(id);
                     // It can no longer be measured, so its going is seen from where it was last in view, over the distance it was last at.
                     IReadOnlyDictionary<string, double>? light = null;
                     if (_lastSight != null && _lastSight.TryGetValue(id, out light) && light.Count > 0)
@@ -325,7 +327,6 @@ namespace Sitrep.Host.Comms
             _lastSight = sight;
 
             var gone = new List<string>();
-            var ends = new Dictionary<string, CraftEnd>(StringComparer.Ordinal);
             var endCrews = new Dictionary<string, CrewAtEnd>(StringComparer.Ordinal);
             foreach (var id in new List<string>(_read.Keys))
             {
