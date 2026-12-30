@@ -29,6 +29,9 @@ const SAFE_SPEED = 250;
 /** How far past a tank emptying a slice of a counted burn runs, in seconds, so rounding leaves no trace of a propellant to burn alone. */
 const PAST_EMPTY = 1e-4;
 
+/** How many slices of a counted burn are held to two seconds, after which each burns its share of the mass, so a burn of many hours still ends within its own stage. */
+const SHORT_SLICES = 5_000;
+
 /** The air a canopy would open into. */
 export interface CanopyAir {
   /** The craft's speed through the air, in m/s. */
@@ -108,6 +111,13 @@ const flowIn = ({ atm, vel }: EngineMode, air: IntakeAir | undefined) =>
 
 const breathes = ({ part }: EngineMode) =>
   !!part.engine?.propellants.some((p) => p.name === INTAKE_AIR);
+
+/** What a count of the Δv found still to burn. */
+interface BurnsAhead {
+  stages: StageBurn[];
+  /** The engines it counted as breathing air, by part id. */
+  breathing: ReadonlySet<string>;
+}
 
 interface LivePart extends EngineMode {
   /** The mode the engine is not in, for one that changes mode by itself. */
@@ -324,6 +334,10 @@ function furthestOpen(canopies: readonly AreaCanopy[]): ChuteState {
 const canArm = (l: LivePart): boolean =>
   l.chute === "stowed" && (!!l.spec || l.canopies.some((c) => c.packed));
 
+/** The mode in which the engine breathes air, or undefined for one that never does. */
+const jetOf = (l: LivePart): EngineMode | undefined =>
+  breathes(l) ? l : l.other && breathes(l.other) ? l.other : undefined;
+
 /** The craft as it changes through a run: what is still attached, lit and stocked. */
 export class LiveCraft {
   private readonly parts: LivePart[];
@@ -342,6 +356,14 @@ export class LiveCraft {
   held: ReadonlySet<string> = new Set();
   /** Engines that are not burning and have no ignitions left, by part id, which the Δv still to burn leaves out. */
   outOfIgnitions: ReadonlySet<string> = NONE;
+  /** The engines that breathe air and would stay lit in the air the craft is in, by part id, as one key. */
+  fed = "";
+  /** The air the craft is in, or undefined until it is told. */
+  private air: IntakeAir | undefined;
+  /** Whether the craft has an engine that breathes air in either of its modes. */
+  readonly hasJets: boolean;
+  /* The engines a count of the Δv has standing idle, which give no thrust and burn nothing. Empty on a craft in flight. */
+  private idle: ReadonlySet<string> = NONE;
   /* The engines a count of the Δv leaves out. Empty on a craft in flight, where the ignition rule itself keeps an engine dark. */
   private leftOut: ReadonlySet<string> = NONE;
 
@@ -349,7 +371,7 @@ export class LiveCraft {
   private massKept: MassProperties | undefined;
 
   /* The burns of the stages still to come as last worked out, with what they were worked out from. */
-  private burnsKept: { key: string; stages: StageBurn[] } | undefined;
+  private burnsKept: ({ key: string } & BurnsAhead) | undefined;
 
   /* The engines' and parachutes' states as last answered, with what they came to. */
   private modulesKept: { key: string; modules: PredictedModules } | undefined;
@@ -408,6 +430,9 @@ export class LiveCraft {
         to.pool = from.pool.flatMap((p) => copies.get(p) ?? []);
       this.density = source.density;
       this.anyShielded = source.anyShielded;
+      this.hasJets = source.hasJets;
+      this.air = source.air;
+      this.fed = source.fed;
       this.stage = source.stage;
       this.shapeVersion = source.shapeVersion;
       this.modeVersion = source.modeVersion;
@@ -440,6 +465,7 @@ export class LiveCraft {
       };
     });
     this.anyShielded = craft.parts.some((p) => p.shieldedBy !== undefined);
+    this.hasJets = this.parts.some((l) => jetOf(l) !== undefined);
     this.density = new Map();
     for (const p of craft.parts)
       for (const r of p.resources)
@@ -819,13 +845,31 @@ export class LiveCraft {
     );
   }
 
+  /** Tells the craft the air it is in, which changes the mode of any engine that goes out in it and settles how its jets count. */
+  breathe(air: IntakeAir): void {
+    this.air = air;
+    this.switchModes(air);
+    if (!this.hasJets) return;
+    this.fed = this.parts
+      .filter((l) => l.attached && breathes(l) && this.keepsLit(l))
+      .map((l) => l.part.id)
+      .join();
+  }
+
+  /** Whether the air the craft is in would keep this jet alight. False while that air is not known. */
+  private keepsLit(l: LivePart): boolean {
+    if (!this.air) return false;
+    const flow = flowIn(l, this.air);
+    return flow > 0 && flow >= (l.part.engine?.flameoutFlow ?? 0);
+  }
+
   /**
    * Changes the mode of each lit engine that does so by itself, as the game
    * does: once the mode it is in goes out, for want of air or propellant, and
    * the other can start in this air. An engine whose first mode breathes air
    * goes back to it only when the other runs dry, however thick the air.
    */
-  switchModes(air: IntakeAir): void {
+  private switchModes(air: IntakeAir): void {
     const runs = (l: LivePart, mode: EngineMode) =>
       this.fuelled(l, mode.part.engine) &&
       flowIn(mode, air) >= (mode.part.engine?.flameoutFlow ?? 0);
@@ -847,21 +891,57 @@ export class LiveCraft {
 
   /*
    * In a count of what is left, an engine that would change from breathing air
-   * to burning its own oxidizer does so when its fuel for the first runs out,
-   * and at once when it is idle, since an idle jet gives no thrust to count by.
-   * It is never changed the other way, as the count knows of no air to breathe.
+   * to burning its own oxidizer does so when its fuel for the first runs out.
+   * It is never changed the other way, as the count follows no path through the air.
    */
   private countSwitches(): void {
     for (const l of this.parts) {
       if (!l.other || !l.attached || !l.lit || breathes(l.other)) continue;
-      const idle =
-        breathes(l) &&
-        l.part.engine?.accelerationSpeed !== undefined &&
-        l.response <= 0;
-      if (!idle && this.fuelled(l, l.part.engine)) continue;
-      if (!this.fuelled(l, l.other.part.engine)) continue;
-      this.switchMode(l, l.other);
-      l.response = 1;
+      if (this.fuelled(l, l.part.engine)) continue;
+      if (this.fuelled(l, l.other.part.engine)) this.countAs(l, l.other);
+    }
+  }
+
+  private countAs(l: LivePart, mode: EngineMode): void {
+    this.switchMode(l, mode);
+    l.response = 1;
+  }
+
+  /*
+   * Settles, for each jet alight in a count and not settled before, whether it
+   * counts as breathing air. One among the `first` engines to burn does where
+   * the air the craft is in would keep it lit. One lit after them burns in air
+   * the count cannot know, so it counts in its other mode, and one with no
+   * other mode counts only if it answers the throttle at once. `asBreathing`
+   * answers for every jet instead when given.
+   */
+  private countJets(
+    first: boolean,
+    settled: Set<string>,
+    breathing: Set<string>,
+    idle: Set<string>,
+    asBreathing: ReadonlySet<string> | undefined,
+  ): void {
+    for (const l of this.parts) {
+      const { id } = l.part;
+      if (!l.attached || !l.lit || settled.has(id)) continue;
+      const jet = jetOf(l);
+      if (!jet) continue;
+      settled.add(id);
+      const running = jet === l;
+      const alight = first
+        ? this.keepsLit(l)
+        : !l.other && l.part.engine?.accelerationSpeed === undefined;
+      if (asBreathing?.has(id) ?? (running && alight)) {
+        breathing.add(id);
+        if (!running) this.countAs(l, jet);
+        l.response = 1;
+        continue;
+      }
+      if (!running) continue;
+      if (l.other && this.fuelled(l, l.other.part.engine))
+        this.countAs(l, l.other);
+      else idle.add(id);
     }
   }
 
@@ -1205,7 +1285,7 @@ export class LiveCraft {
           : e.throttleLocked
             ? 1
             : throttle;
-      if (level <= 0) continue;
+      if (level <= 0 || this.idle.has(l.part.id)) continue;
       const { ispVac } = l;
       if (ispVac <= 0) continue;
       const massFlow =
@@ -1473,15 +1553,23 @@ export class LiveCraft {
    * the craft as it is now, in vacuum and at the given air pressure. A stage is
    * fired once nothing burns, or as soon as the engines or the tanks it
    * separates are spent. Each row's resources are everything aboard as its burn
-   * starts. A rocket engine counts at full thrust, lit or not, however far it
-   * has built up, and one that breathes air at the thrust it has built up. An
-   * engine with two modes counts in the one it is in, and in the other once the
-   * first is out of propellant or is a jet standing idle. An engine with no
-   * ignitions left counts for nothing, unless `relit` asks for what the
-   * propellant would give if every engine could light.
+   * starts. An engine counts at full thrust, lit or not, however far it has
+   * built up. One that breathes air does so where the air the craft is in would
+   * keep it lit, and elsewhere counts in its other mode, or for nothing with no
+   * other. An engine with no ignitions left counts for nothing, unless `relit`
+   * asks for what the propellant would give if every engine could light.
+   * `asBreathing` names the engines to count as breathing air, in place of the
+   * ones this air would keep lit.
    */
-  remainingDv(pressureAtm: number, relit = false): PredictedStageDv[] {
-    return this.stageBurns(relit).map(({ row, stretches, held }) => {
+  remainingDv(
+    pressureAtm: number,
+    relit = false,
+    asBreathing?: ReadonlySet<string>,
+  ): PredictedStageDv[] {
+    const { stages } = asBreathing
+      ? this.burnDown(relit ? NONE : this.outOfIgnitions, asBreathing)
+      : this.burnsAhead(relit);
+    return stages.map(({ row, stretches, held }) => {
       let dvActual = 0;
       for (const { burns, flow, ratios } of stretches) {
         const thrust = thrustOf(burns, pressureAtm);
@@ -1495,6 +1583,11 @@ export class LiveCraft {
         resources: this.aboard(held),
       };
     });
+  }
+
+  /** The engines a count of the Δv has breathing air, by part id. */
+  breathing(relit = false): ReadonlySet<string> {
+    return this.hasJets ? this.burnsAhead(relit).breathing : NONE;
   }
 
   /* What the parts `held`, by resource. A resource without mass that no engine draws is the same through every burn, so it is read as it stands. */
@@ -1514,17 +1607,17 @@ export class LiveCraft {
 
   /*
    * What the burns still to come follow from: the stage, the mass to the gram,
-   * the engines alight, the modes they are in and how far each has spooled, and
+   * the engines alight, the modes they are in, the jets this air keeps lit, and
    * those left out. A craft whose engines draw a propellant without mass is
    * told apart by every amount as well, since its mass does not say what is left.
    */
   private burnsKey(leftOut: ReadonlySet<string>): string {
-    let key = `${this.stage}:${this.modeVersion}:${this.massNow().toFixed(6)}:${[...leftOut].join()}`;
+    let key = `${this.stage}:${this.modeVersion}:${this.fed}:${this.massNow().toFixed(6)}:${[...leftOut].join()}`;
     let weightless = false;
     for (const l of this.parts) {
       const e = l.part.engine;
       if (!e || !l.attached) continue;
-      if (l.lit) key += `:${l.part.id}@${l.response}`;
+      if (l.lit) key += `:${l.part.id}`;
       weightless ||= e.propellants.some((p) => this.density.get(p.name) === 0);
     }
     return weightless ? `${key}:${this.amountsVersion}` : key;
@@ -1535,17 +1628,24 @@ export class LiveCraft {
    * Δv at every step of a coast in moving air, where only the pressure is
    * different, so the burns are kept and the pressure put to them after.
    */
-  private stageBurns(relit: boolean): StageBurn[] {
+  private burnsAhead(relit: boolean): BurnsAhead {
     const leftOut = relit ? NONE : this.outOfIgnitions;
     const key = this.burnsKey(leftOut);
     if (this.burnsKept?.key !== key)
-      this.burnsKept = { key, stages: this.burnDown(leftOut) };
-    return this.burnsKept.stages;
+      this.burnsKept = { key, ...this.burnDown(leftOut) };
+    return this.burnsKept;
   }
 
-  private burnDown(leftOut: ReadonlySet<string>): StageBurn[] {
+  private burnDown(
+    leftOut: ReadonlySet<string>,
+    asBreathing?: ReadonlySet<string>,
+  ): BurnsAhead {
     const sim = new LiveCraft(this);
     sim.leftOut = leftOut;
+    const settled = new Set<string>();
+    const breathing = new Set<string>();
+    const idle = new Set<string>();
+    sim.idle = idle;
     const curves = new Map(
       sim.parts.flatMap((l) =>
         [l, ...(l.other ? [l.other] : [])].map(
@@ -1553,10 +1653,11 @@ export class LiveCraft {
         ),
       ),
     );
-    /* What is left is counted at full thrust, so an engine not yet lit or still building thrust counts for all it will give. One that breathes air counts for the thrust it makes now, since one idle in space would otherwise be given the fuel the rockets burn. */
-    for (const l of sim.parts) if (!breathes(l)) l.response = 1;
+    /* What is left is counted at full thrust, so an engine not yet lit or still building thrust counts for all it will give. */
+    for (const l of sim.parts) l.response = 1;
     const out: StageBurn[] = [];
     for (let stages = 0; stages < 200; stages++) {
+      sim.countJets(out.length === 0, settled, breathing, idle, asBreathing);
       sim.countSwitches();
       if (sim.spentAhead || sim.burns(1, 0).length === 0) {
         if (!sim.fireStage()) break;
@@ -1607,7 +1708,13 @@ export class LiveCraft {
         }
         const mass = sim.massNow();
         const slice = Math.min(
-          Math.max(0.05, Math.min(2, (mass * 0.01) / flow)),
+          Math.max(
+            0.05,
+            Math.min(
+              slices < SHORT_SLICES ? 2 : Infinity,
+              (mass * 0.01) / flow,
+            ),
+          ),
           sim.untilTankEmpties(vac) + PAST_EMPTY,
         );
         sim.consume(vac, slice);
@@ -1625,7 +1732,7 @@ export class LiveCraft {
       out.push({ row, stretches, held });
       if (stalled) break;
     }
-    return out;
+    return { stages: out, breathing };
   }
 
   mark(

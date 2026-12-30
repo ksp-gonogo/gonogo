@@ -137,7 +137,7 @@ export interface PartEngine {
   atmCurve?: readonly CurveKey[];
   /** An air-breathing engine's fuel flow against Mach number. Absent for an engine that does not follow speed. */
   velCurve?: readonly CurveKey[];
-  /** The share of its full fuel flow below which thin air or speed puts the engine out. Read only for an engine with an `otherMode` to change to. Absent when it is not known. */
+  /** The share of its full fuel flow below which thin air or speed puts the engine out. Absent when it is not known. */
   flameoutFlow?: number;
   /** How fast the thrust follows a rising throttle, as a fraction of full throttle a second. Absent for an engine that answers at once. */
   accelerationSpeed?: number;
@@ -1014,6 +1014,8 @@ export interface RunStep {
   dvUsed?: number;
   /** The Δv in vacuum, in m/s, the craft lost over the step with stages it dropped still holding propellant, after a landing's burn was over. Absent where it dropped none. */
   dvDropped?: number;
+  /** The Δv in vacuum, in m/s, that went from the figure over the step without being used, as an engine stopped breathing air and its fuel came to count for less. Negative where one began to. Absent where none changed. */
+  dvSwitched?: number;
 }
 
 /** Something a pilot did during a run, at the time it did it. */

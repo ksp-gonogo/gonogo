@@ -510,6 +510,18 @@ function lastOrbitEnd(
 /** Seconds a step waits on a script that is still running, while the craft coasts about one body on a closed orbit clear of the air, before the run ends. One orbit where that is longer. */
 export const SCRIPT_WAIT_LIMIT = 6 * 3_600;
 
+/** The Δv left at one moment, in vacuum and in m/s. */
+interface DvLeft {
+  dv: number;
+  /** What the propellant aboard would give if every engine could light. */
+  aboard: number;
+  /** What jets that stopped counting as breathing air have taken off the figure so far, less what ones that started to have added. */
+  switched: number;
+}
+
+/** What would be left had no jet changed how it counts, which falls only as propellant is burnt or dropped. */
+const unswitched = ({ aboard, switched }: DvLeft) => aboard + switched;
+
 /** A step waiting on a running script, and since when the craft has coasted through the wait about one body. */
 interface ScriptWait {
   step: string;
@@ -1234,13 +1246,47 @@ async function flyOnce(
    */
   const dvAboard = (left = dvTotal()) =>
     live.outOfIgnitions.size > 0 ? vacuumDv(live.remainingDv(0, true)) : left;
-  const dvNow = () => {
-    const dv = dvTotal();
-    return { dv, aboard: dvAboard(dv) };
+  /*
+   * A jet's fuel stops counting as a jet's when the engine changes to its own
+   * oxidizer or the air is too thin for it, and starts to when it is lit in
+   * thick air. The same propellant is then worth another Δv with none of it
+   * burnt, so what each such change took off the figure is kept apart from what
+   * the steps used.
+   */
+  let breathing: ReadonlySet<string> = new Set();
+  let jetsAsOf: string | undefined;
+  let dvSwitched = 0;
+  const noteJets = () => {
+    if (!live.hasJets) return;
+    const relit = live.outOfIgnitions.size > 0;
+    const now = live.breathing(relit);
+    if (
+      now.size === breathing.size &&
+      [...now].every((id) => breathing.has(id))
+    )
+      return;
+    dvSwitched += vacuumDv(live.remainingDv(0, relit, breathing)) - dvAboard();
+    breathing = now;
   };
-  const dvStart = dvAboard();
-  const dvHistory: { t: number; dv: number; aboard: number }[] = [];
-  const dvAt = (time: number): { dv: number; aboard: number } => {
+  /* Notes how the jets count now, where the stage, a mode or the air has changed. The first time is what the craft starts with. */
+  const followJets = () => {
+    if (!live.hasJets) return;
+    const as = `${live.stage}:${live.modeVersion}:${live.fed}`;
+    if (as === jetsAsOf) return;
+    if (jetsAsOf === undefined) {
+      breathing = live.breathing(live.outOfIgnitions.size > 0);
+      dvStart = dvAboard();
+    } else noteJets();
+    jetsAsOf = as;
+  };
+  const dvNow = (): DvLeft => {
+    noteJets();
+    const dv = dvTotal();
+    return { dv, aboard: dvAboard(dv), switched: dvSwitched };
+  };
+  let dvStart = dvAboard();
+  const dvHistory: ({ t: number } & DvLeft)[] = [];
+  const dvAt = (time: number): DvLeft => {
     for (let i = dvHistory.length - 1; i >= 0; i--)
       if (dvHistory[i].t <= time) return dvHistory[i];
     return dvNow();
@@ -1248,9 +1294,11 @@ async function flyOnce(
   const dvLeftAt = new Map<string, number>();
   const dvAboardAt = new Map<string, number>();
   const dvUsedAt = new Map<string, number>();
+  const dvSwitchedTotals = new Map<string, number>();
   /* Steps that landed under parachutes. What the craft lost over one after its burn is propellant that went with a dropped stage, which is not Δv the step used. */
   const underParachutes = new Set<string>();
   const dvDroppedAt = new Map<string, number>();
+  const dvSwitchedAt = new Map<string, number>();
   /* What the craft had left as the burn down to the parachutes ended, read from the craft then: a stage may be dropped in the same moment, and a drawn run keeps no samples to read it from later. */
   let landingBurn: { endedAt: number; left: number } | undefined;
   const noteLandingBurn = () => {
@@ -1262,7 +1310,7 @@ async function flyOnce(
       return;
     }
     if (endedAt <= t && landingBurn?.endedAt !== endedAt)
-      landingBurn = { endedAt, left: dvAboard() };
+      landingBurn = { endedAt, left: unswitched(dvNow()) };
   };
   const noteReached = (final = false) => {
     noteLandingBurn();
@@ -1271,20 +1319,27 @@ async function flyOnce(
         dvLeftAt.delete(id);
         dvAboardAt.delete(id);
         dvUsedAt.delete(id);
+        dvSwitchedTotals.delete(id);
+        dvSwitchedAt.delete(id);
       }
     for (const [id, at] of [...run.reached].sort((x, y) => x[1] - y[1])) {
       if (dvLeftAt.has(id)) continue;
       /* A pilot answered ahead of time can report a step reached at a moment the run has not flown to, so it waits until the run is there. */
       if (!final && at > t) break;
       /* The craft is as it was at this moment. An earlier one is read from the samples. */
-      const { dv, aboard: left } = at >= t ? dvNow() : dvAt(at);
+      const then = at >= t ? dvNow() : dvAt(at);
+      const left = unswitched(then);
       const before = Math.min(dvStart, ...dvAboardAt.values());
-      dvLeftAt.set(id, dv);
+      const switchedBefore = [...dvSwitchedTotals.values()].at(-1) ?? 0;
+      dvLeftAt.set(id, then.dv);
+      dvSwitchedTotals.set(id, then.switched);
       dvAboardAt.set(id, left);
       const burned = underParachutes.has(id)
         ? (landingBurn?.left ?? before)
         : left;
       dvUsedAt.set(id, Math.max(0, before - burned));
+      const change = then.switched - switchedBefore;
+      if (change !== 0) dvSwitchedAt.set(id, change);
       if (burned > left) dvDroppedAt.set(id, burned - left);
     }
   };
@@ -1596,6 +1651,8 @@ async function flyOnce(
     dvLeft: new Map(dvLeftAt),
     dvAboard: new Map(dvAboardAt),
     dvUsed: new Map(dvUsedAt),
+    dvSwitchedBy: new Map(dvSwitchedTotals),
+    ...{ breathing, jetsAsOf, dvSwitched, dvStart },
     ...{ thrusting, turns },
     lengths: [
       track.length,
@@ -1651,6 +1708,9 @@ async function flyOnce(
     for (const [id, dv] of saved.dvAboard) dvAboardAt.set(id, dv);
     dvUsedAt.clear();
     for (const [id, dv] of saved.dvUsed) dvUsedAt.set(id, dv);
+    dvSwitchedTotals.clear();
+    for (const [id, dv] of saved.dvSwitchedBy) dvSwitchedTotals.set(id, dv);
+    ({ breathing, jetsAsOf, dvSwitched, dvStart } = saved);
     ({ rolling, along, groundSpeed, pitchUp, pitchRate } = saved);
     ({ pivot, ahead, rollUp, maxPitchUp, tailStruck } = saved);
     ({ fastFor, travelled, nextProfile, liftedAt } = saved);
@@ -2117,7 +2177,8 @@ async function flyOnce(
         untilCondition = models.untilNextCondition(live, modelStep);
     }
     const intake = { density: air.density, mach };
-    live.switchModes(intake);
+    live.breathe(intake);
+    followJets();
     const atFull = live.burns(1, pressureAtm, intake);
     const available = atFull.reduce((s, b) => s + b.thrust, 0) * thrustScale;
     const fullFlow = atFull.reduce((s, b) => s + b.massFlow, 0) * flowScale;
@@ -2247,7 +2308,7 @@ async function flyOnce(
         orbit: () => pilotOrbitOf(pos, vel, orbit, body.mu, t),
         wetMass: () => live.wetMass(),
         stageDeltaV: (): PilotStageDeltaV[] => {
-          const key = `${live.stage}:${live.modeVersion}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${[...live.outOfIgnitions].join()}`;
+          const key = `${live.stage}:${live.modeVersion}:${live.fed}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${[...live.outOfIgnitions].join()}`;
           if (figuresKept.stageDeltaV?.key === key)
             return figuresKept.stageDeltaV.rows;
           if (dvCache?.key !== key)
@@ -2390,6 +2451,7 @@ async function flyOnce(
         if (fired) stages.push(live.mark(t, here, fired));
         stagedNow ||= !!fired;
       }
+      if (stagedNow) followJets();
       if (command.parachutes) live.armParachutes();
     }
     if (run.error && !error) error = run.error;
@@ -2813,12 +2875,18 @@ async function flyOnce(
       nextSample = longCoast
         ? Math.min(t + coastEvery, nextAsk)
         : nextSample + sampleEvery;
-      const key = `${live.stage}:${live.modeVersion}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${[...live.outOfIgnitions].join()}`;
+      const key = `${live.stage}:${live.modeVersion}:${live.fed}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${[...live.outOfIgnitions].join()}`;
       if (dvCache?.key !== key)
         dvCache = { key, rows: live.remainingDv(pressureAtm) };
       const rows = dvCache.rows;
       const dv = vacuumDv(rows);
-      dvHistory.push({ t, dv, aboard: dvAboard(dv) });
+      noteJets();
+      dvHistory.push({
+        t,
+        dv,
+        aboard: dvAboard(dv),
+        switched: dvSwitched,
+      });
       samples.push({
         t,
         body: body.name,
@@ -3991,6 +4059,9 @@ async function flyOnce(
           : {}),
         ...(dvDroppedAt.has(step.id)
           ? { dvDropped: dvDroppedAt.get(step.id) }
+          : {}),
+        ...(dvSwitchedAt.has(step.id)
+          ? { dvSwitched: dvSwitchedAt.get(step.id) }
           : {}),
       };
     }),
