@@ -10508,7 +10508,8 @@ namespace Sitrep.Host
         /// Records a sample a craft said over its own link, under the delays
         /// that link last had to each centre, whatever the flown craft's link is
         /// doing. A craft that had no route when it said it reaches no centre,
-        /// and since it may never have one again the sample is not held for it.
+        /// only the crew aboard it, and since it may never have a route again the
+        /// sample is not held for it.
         /// A craft whose link this host has never measured (it carries no radio,
         /// or nothing here records craft) says it as the flown craft would.
         /// </summary>
@@ -10516,17 +10517,40 @@ namespace Sitrep.Host
         {
             if (!_craftMeasured.Contains(vesselId))
             {
+                if (!SubjectConnected(NodeId) && !(stampedAtPublish && ConnectivityAt(NodeId, ut)))
+                {
+                    TellItsCrewAlone(topic, vesselId, value, ut);
+                }
                 Emit(topic, value, ut, stampedAtPublish);
                 return;
             }
             var stamp = CraftSaysUnder(vesselId);
             if (stamp == null)
             {
+                TellItsCrewAlone(topic, vesselId, value, ut);
                 LogLimitedPerTopic("dropped ", topic, "dropped " + topic + " said by " + vesselId + " at UT " + ut.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
                     + ": the craft had no route to any centre when it said it");
                 return;
             }
             RecordThrough(topic, value, ut, stamp);
+        }
+
+        /// <summary>
+        /// Records what a craft with no route said of itself for the pilot flying it, who has no
+        /// delay to it, and for no centre. A pilot whose craft is gone reads from
+        /// <see cref="MetaVantage"/> until another is flown. Does nothing for any craft but the
+        /// one flown last.
+        /// </summary>
+        private void TellItsCrewAlone(string topic, string vesselId, object? value, double ut)
+        {
+            if (_lastActiveVesselId == null || !SameCraft(vesselId, _lastActiveVesselId))
+            {
+                return;
+            }
+            var seat = VesselCentrePrefix + _lastActiveVesselId;
+            _courier.Record(
+                NodeFor(topic), topic, value, ut, DeliveryFor(topic), IsKeyframeFor(topic, value), null,
+                DelayStamp.DeliveredTo(seat, 0.0, seat).AlsoDeliveredTo(MetaVantage, 0.0));
         }
 
         /// <summary>

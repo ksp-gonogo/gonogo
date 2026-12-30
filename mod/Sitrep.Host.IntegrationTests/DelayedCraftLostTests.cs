@@ -382,6 +382,123 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>
+        /// A destroyed craft's report of its end reaches its own crew at once, in contact or not,
+        /// and a screen that joins at the wreck. The ground hears it one delay later, and never
+        /// when the craft was out of contact.
+        /// </summary>
+        [Theory]
+        [InlineData(true, true, false)]
+        [InlineData(true, true, true)]
+        [InlineData(false, true, false)]
+        [InlineData(false, true, true)]
+        [InlineData(true, false, false)]
+        [InlineData(false, false, false)]
+        [InlineData(false, false, true)]
+        public async Task ThePilotIsSentTheReportOfTheEndAtOnce(bool inContact, bool linkMeasured, bool reportedAheadOfTheTick)
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var seat = new ActiveCraftSeat { NotesTheCraft = linkMeasured };
+            var up = new Up();
+            engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far));
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
+            engine.RegisterUplink(up);
+            engine.Start();
+            try
+            {
+                async Task<TestClient> OpenAll(string vantage)
+                {
+                    var client = await Open(engine, vantage);
+                    await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = FlightTopics.EndedTopic }));
+                    return client;
+                }
+                KspSnapshot Fly(double ut)
+                {
+                    seat.HomeInReach = inContact || ut < LostAt - 40.0;
+                    var flying = WithFleet(Flying(ut), (Craft, Delay));
+                    flying.Values["delay"] = seat.HomeInReach ? Delay : (double?)null;
+                    flying.Values["connected"] = seat.HomeInReach;
+                    return flying;
+                }
+                void Report() => ((ICraftSaidPublisher)up.Ended!).PublishSaidBy(
+                    Craft, new FlightEnded { FlightId = "f1", VesselId = Craft, VesselName = "Probe", Reason = FlightEndReason.Crashed, Ut = LostAt - 0.5 }, LostAt - 0.5);
+                static int Reports(IEnumerable<StreamData<object?>> frames) => frames.Count(f => f.Topic == FlightTopics.EndedTopic && f.Payload != null);
+
+                Ticks(engine, seat, Start, Start, Fly);
+                await using var pilot = await OpenAll(ChannelEngine.ActiveCraftVantage);
+                await using var ground = await OpenAll(Far);
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Fly);
+                await Drain(pilot);
+                await Drain(ground);
+
+                if (reportedAheadOfTheTick)
+                {
+                    Report();
+                }
+                Ticks(engine, seat, LostAt, LostAt, Destroyed);
+                if (!reportedAheadOfTheTick)
+                {
+                    Report();
+                }
+                Ticks(engine, seat, LostAt + 1.0, LostAt + 2.0, Destroyed);
+                Assert.True(Reports(await Drain(pilot)) > 0, "the pilot was not sent the report of the end");
+                await using var latePilot = await OpenAll(ChannelEngine.ActiveCraftVantage);
+                Ticks(engine, seat, LostAt + 3.0, LostAt + Delay - 4.0, Destroyed);
+                Assert.True(Reports(await Drain(latePilot)) > 0, "a pilot who joined at the wreck was not sent the report of the end");
+                Assert.Equal(0, Reports(await Drain(ground)));
+
+                Ticks(engine, seat, LostAt + Delay - 3.0, LostAt + (4 * Delay), Destroyed);
+                await using var lateGround = await OpenAll(Far);
+                Ticks(engine, seat, LostAt + (4 * Delay) + 1.0, LostAt + (4 * Delay) + 3.0, Destroyed);
+                Assert.Equal(inContact, Reports(await Drain(ground)) > 0);
+                Assert.Equal(inContact, Reports(await Drain(lateGround)) > 0);
+
+                Ticks(engine, seat, LostAt + (4 * Delay) + 4.0, LostAt + (4 * Delay) + 6.0, ut => Flying(ut, OtherCraft));
+                await using var nextPilot = await OpenAll(ChannelEngine.ActiveCraftVantage);
+                Ticks(engine, seat, LostAt + (4 * Delay) + 7.0, LostAt + (6 * Delay), ut => Flying(ut, OtherCraft));
+                if (!inContact)
+                {
+                    Assert.Equal(0, Reports(await Drain(nextPilot)));
+                    Assert.Equal(0, Reports(await Drain(ground)));
+                }
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>While the pilot is at one wreck, another craft lost out of contact reports its end to nobody, the pilot included.</summary>
+        [Fact]
+        public async Task ThePilotAtAWreckIsNotSentTheEndOfAnotherCraftOutOfContact()
+        {
+            using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
+            var seat = new ActiveCraftSeat { NotesTheCraft = true, AlsoDark = OtherCraft };
+            var up = new Up();
+            engine.RegisterCommandCentreSource(new Places("lost-ground-test", CommandCentreKind.GroundStation, Far));
+            engine.RegisterCommandCentreSeatSource(seat);
+            engine.RegisterUplink(seat);
+            engine.RegisterUplink(up);
+            engine.Start();
+            try
+            {
+                Ticks(engine, seat, Start, Start, Flying);
+                await using var pilot = await Open(engine, ChannelEngine.ActiveCraftVantage);
+                await pilot.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = FlightTopics.EndedTopic }));
+                Ticks(engine, seat, Start + 1.0, LostAt - 1.0, Flying);
+                Ticks(engine, seat, LostAt, LostAt, Destroyed);
+                ((ICraftSaidPublisher)up.Ended!).PublishSaidBy(
+                    OtherCraft, new FlightEnded { FlightId = "f2", VesselId = OtherCraft, VesselName = "Other", Reason = FlightEndReason.Crashed, Ut = LostAt }, LostAt);
+                Ticks(engine, seat, LostAt + 1.0, LostAt + (2 * Delay), Destroyed);
+                Assert.DoesNotContain(await Drain(pilot), f => f.Topic == FlightTopics.EndedTopic && f.Payload != null);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
+        /// <summary>
         /// The crew of another craft, still flying, learn that this one was destroyed one delay
         /// after it was, as a ground centre does, and go on reading their own craft.
         /// </summary>
@@ -1000,6 +1117,12 @@ namespace Sitrep.Host.IntegrationTests
             /// <summary>Another crewed craft, one <see cref="Delay"/> from the active one, or null for none.</summary>
             public string? AlsoCrewed { get; set; }
 
+            /// <summary>Whether the active craft's own delays are noted each tick, as the game's contact plan notes them.</summary>
+            public bool NotesTheCraft { get; set; }
+
+            /// <summary>Another craft, noted each tick and with no path to any centre, or null for none.</summary>
+            public string? AlsoDark { get; set; }
+
             /// <summary>The craft in the world while none is active.</summary>
             public string[] InOrbit { get; set; } = Array.Empty<string>();
 
@@ -1052,6 +1175,14 @@ namespace Sitrep.Host.IntegrationTests
                     }
                     host.SetActiveVesselDelays(active);
                     ((ICommandReachWriter)host).SetAuthorityDelays(fleet);
+                    foreach (var (noted, connected) in new[] { (NotesTheCraft ? craft : null, homeInReach), (AlsoDark, false) })
+                    {
+                        if (noted != null)
+                        {
+                            host.SetVesselConnectivity(noted, connected);
+                            ((Comms.ICraftStateHost)host).NoteCraftPresent(noted, host.NowUt());
+                        }
+                    }
                 });
         }
 
