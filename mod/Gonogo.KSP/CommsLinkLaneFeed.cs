@@ -81,7 +81,7 @@ namespace Gonogo.KSP
                 // The route is walked only for a craft whose link would be said.
                 if (!CommsLinkLaneScope.Stands(_said, id, connected, ut))
                 {
-                    var read = Read(vessel, id, connected, config, ut);
+                    var read = Read(vessel, id, connected, config);
                     if (CommsLinkLaneScope.Due(_said, id, connected, read.OneWaySeconds.HasValue, ut))
                     {
                         due.Add(read);
@@ -94,7 +94,7 @@ namespace Gonogo.KSP
             return due.Count == 0 ? null : new LinkReads(ut, due);
         }
 
-        private static LinkRead Read(Vessel vessel, string id, bool connected, SignalDelayConfig config, double ut)
+        private static LinkRead Read(Vessel vessel, string id, bool connected, SignalDelayConfig config)
         {
             if (!connected)
             {
@@ -104,7 +104,7 @@ namespace Gonogo.KSP
             {
                 return new LinkRead(id, connected, 0.0, null);
             }
-            var route = FleetLinkReader.Shared.Route(vessel, config, ut);
+            var route = FleetCommsReader.ReadVesselRoute(vessel, config);
             return new LinkRead(id, connected, RoutedPathDelay.OneWaySeconds(route, config), RoutedPathDelay.JourneyFor(route, config));
         }
 

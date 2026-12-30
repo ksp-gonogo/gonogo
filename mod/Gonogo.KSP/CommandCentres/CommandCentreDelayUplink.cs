@@ -249,7 +249,7 @@ namespace Gonogo.KSP.CommandCentres
                     continue;
                 }
                 var placed = ActiveRoute.Placed(
-                    FleetLinkReader.Shared.Route(vessel, config, routedAt), nameOf, (handle, world) => PlaceInPlan(handle, world, routedAt), routedAt);
+                    FleetCommsReader.ReadVesselRoute(vessel, config), nameOf, (handle, world) => PlaceInPlan(handle, world, routedAt), routedAt);
                 if (placed != null)
                 {
                     routes[homeId] = placed;
@@ -513,6 +513,11 @@ namespace Gonogo.KSP.CommandCentres
         /// </summary>
         private static CommsDirection HomeCarries(ICommsBackend? backend, Vessel vessel, SignalDelayConfig? config, SolveCounter solves)
         {
+            if (FleetLinkReader.Shared.SolvedHome(vessel) is { } solved)
+            {
+                return solved.Hops == null ? CommsDirection.Both : RouteDirection.Flip(RouteDirection.Of(solved.Hops));
+            }
+
             var from = vessel.connection?.Comm;
             var end = backend?.ControlPathTerminus(vessel)?.As<CommNode>();
             if (from == null || end == null)
@@ -526,7 +531,7 @@ namespace Gonogo.KSP.CommandCentres
         }
 
         /// <summary>
-        /// The home centre is timed by the active craft's own solved path home,
+        /// The home centre is timed by the active craft's own path home,
         /// so that path's hops are the route its samples take there. A craft
         /// with no hop to show leaves the home centre out, and the centre is
         /// then sent the path its own plan has: with no route stated by the

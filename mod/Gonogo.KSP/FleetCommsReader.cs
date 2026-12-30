@@ -11,12 +11,18 @@ namespace Gonogo.KSP
 {
     /// <summary>
     /// Routed comms reads over the live CommNet graph. Two entry points, one
-    /// primitive: <see cref="ReadVessel"/> reads a vessel's own solved path home
-    /// (the graph KSP already maintains for every vessel, loaded or not), and
+    /// primitive: <see cref="ReadVessel"/> reads a vessel's path home, and
     /// <see cref="ReadNodePath"/> measures a route between any two nodes, asked
     /// of the elected backend rather than solved here. Both hand their hops to
     /// <see cref="RoutedPathDelay"/>, so a vessel's signal delay and a
     /// centre-to-centre signal delay are computed by the same arithmetic.
+    ///
+    /// <para>A loaded vessel's path home is the control path the game keeps for it.
+    /// The game works out the path of a vessel that is not loaded once, when the
+    /// scene loads, and then leaves it as it was, so that vessel is read by the
+    /// route <see cref="FleetLinkReader.SolvedHome"/> solves for it instead, the same
+    /// one its connected flag is read from. Its own path is read only where no solve
+    /// could be asked.</para>
     ///
     /// <para>Threading: reads live KSP state, MAIN-THREAD only (the capture half
     /// of the fleet <c>AddSampledSource</c>).</para>
@@ -84,6 +90,11 @@ namespace Gonogo.KSP
                     return (null, false);
                 }
 
+                if (FleetLinkReader.Shared.SolvedHome(vessel) is { } solved)
+                {
+                    return (RoutedPathDelay.OneWaySeconds(HopsOf(solved), config), solved.Connected);
+                }
+
                 // A null ControlPath is an EMPTY path, not an ABSENT one: the
                 // vessel has a connection object, there is simply nothing on it
                 // to measure. That distinction is what the nullable hop list
@@ -101,11 +112,9 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// The same route as <see cref="ReadVessel"/>, broken into its
-        /// ordered legs rather than summed to a single delay. Walks the
-        /// vessel's own solved control path again -- already solved by
-        /// CommNet, so this is a second enumeration of an existing list, not
-        /// a second pathfind -- under the same fail-soft and
-        /// no-comms-model rules as <see cref="ReadVessel"/>: see there for
+        /// ordered legs rather than summed to a single delay. A second
+        /// enumeration of a route already solved, not a second pathfind,
+        /// under the same fail-soft and no-comms-model rules as <see cref="ReadVessel"/>: see there for
         /// what each guard means. Null under exactly the conditions
         /// <see cref="ReadVessel"/> would return a null <c>OneWaySeconds</c>
         /// for; see <see cref="RoutedPathDelay.JourneyFor"/> for why the two
@@ -131,7 +140,8 @@ namespace Gonogo.KSP
                     return null;
                 }
 
-                return RoutedPathDelay.JourneyFor(ToHops(conn.ControlPath), config);
+                var hops = FleetLinkReader.Shared.SolvedHome(vessel) is { } solved ? HopsOf(solved) : ToHops(conn.ControlPath);
+                return RoutedPathDelay.JourneyFor(hops, config);
             }
             catch (Exception ex)
             {
@@ -141,9 +151,8 @@ namespace Gonogo.KSP
         }
 
         /// <summary>
-        /// The hops of the route <see cref="ReadVessel"/> measures: the vessel's
-        /// own solved control path, each hop carrying its two node handles. Null
-        /// where there is no hop to show, which includes a save with no comms
+        /// The hops of the route <see cref="ReadVessel"/> measures, each hop
+        /// carrying its two node handles. Null where there is no hop to show, which includes a save with no comms
         /// model, whose zero has no route behind it.
         /// </summary>
         internal static IReadOnlyList<CommsRouteHop>? ReadVesselRoute(Vessel vessel, SignalDelayConfig? config)
@@ -155,7 +164,7 @@ namespace Gonogo.KSP
                     return null;
                 }
 
-                var hops = ToHops(vessel.connection.ControlPath);
+                var hops = FleetLinkReader.Shared.SolvedHome(vessel) is { } solved ? HopsOf(solved) : ToHops(vessel.connection.ControlPath);
                 return hops.Count == 0 ? null : hops;
             }
             catch (Exception ex)
@@ -170,7 +179,7 @@ namespace Gonogo.KSP
         /// every one carries the home command's ledger, so this is what reaching it
         /// means. Null when it cannot be read.
         ///
-        /// <para>Not <c>IsConnected</c>. Stock sets that for a path to any control
+        /// <para>Not <c>IsConnected</c> for a loaded vessel. Stock sets that for a path to any control
         /// source, and a crewed craft with a probe control point is one, so a
         /// vessel relaying only through another ship reads connected while nothing
         /// it sends reaches the ground. The path's own last hop is asked instead,
@@ -195,6 +204,10 @@ namespace Gonogo.KSP
                 if (conn == null)
                 {
                     return null;
+                }
+                if (FleetLinkReader.Shared.SolvedHome(vessel) is { } solved)
+                {
+                    return solved.Connected == true && CraftPowerBook.Shared.Powered(vessel) != false;
                 }
                 if (!conn.IsConnected)
                 {
@@ -317,6 +330,10 @@ namespace Gonogo.KSP
                 return (null, null);
             }
         }
+
+        /// <summary>A solve's hops, empty where it found no home: an empty route and not an absent one, as <see cref="ToHops"/> has it.</summary>
+        private static IReadOnlyList<CommsRouteHop> HopsOf(FleetLinkReading.LinkSolve solved) =>
+            solved.Hops ?? Array.Empty<CommsRouteHop>();
 
         /// <summary>
         /// The solved links of a path as measured hops. A null path is an empty

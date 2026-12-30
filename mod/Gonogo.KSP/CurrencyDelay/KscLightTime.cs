@@ -17,7 +17,7 @@ namespace Gonogo.KSP.CurrencyDelay
     /// vantage (the currency-delay design's deliberate simplification,
     /// distinct from CommandCentreDelayUplink's per-vantage authority
     /// matrix). The delay is FleetCommsReader's reading of the live vessel's
-    /// control path; a vessel that is not live, or has no path, is unroutable.
+    /// path home; a vessel that is not live, or has no path, is unroutable.
     /// </summary>
     public static class KscLightTime
     {

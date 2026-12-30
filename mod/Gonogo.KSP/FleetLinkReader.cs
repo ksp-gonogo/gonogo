@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using CommNet;
 using Sitrep.Contract;
@@ -10,7 +11,9 @@ namespace Gonogo.KSP
 {
     /// <summary>
     /// A craft's link home, read once for every consumer: the delivery ledger
-    /// through <see cref="FleetChannels"/> and the <c>system.vessels</c> roster.
+    /// through <see cref="FleetChannels"/>, the <c>system.vessels</c> roster, and
+    /// through <see cref="FleetCommsReader"/> the craft's delay, its route and
+    /// whether the ground hears it.
     ///
     /// <para>A loaded craft reports its own live connection. A craft that is not
     /// loaded is not asked what it last computed, because the game computes that
@@ -70,7 +73,7 @@ namespace Gonogo.KSP
                     TraceLoaded(vessel, conn.IsConnected, linked, unsolved, powered);
                     return CraftPower.Link(unsolved ? (bool?)null : linked, powered);
                 }
-                if (Solve(vessel, conn, ut) is not { } solve)
+                if (Solve(vessel, conn) is not { } solve)
                 {
                     return null;
                 }
@@ -88,30 +91,25 @@ namespace Gonogo.KSP
         internal void KeepOnly(ICollection<Guid> present) => _settles.KeepOnly(present);
 
         /// <summary>
-        /// The hops of the route a craft's link was read over: a loaded craft's own
-        /// control path, and for one that is not loaded the route solved for it where
-        /// the game has left its control path empty. Null where there is no route, or
-        /// no comms model to have one.
+        /// The route home solved for a craft that is not loaded, one that found no
+        /// home included. Null where the craft's own link is the one to read: it is
+        /// loaded, or no solve could be asked.
         /// </summary>
-        internal IReadOnlyList<CommsRouteHop>? Route(Vessel vessel, SignalDelayConfig? config, double ut)
+        internal FleetLinkReading.LinkSolve? SolvedHome(Vessel vessel)
         {
-            var own = FleetCommsReader.ReadVesselRoute(vessel, config);
-            if (own != null || vessel.loaded || (config != null && config.CutForNoCommsModel))
+            if (vessel.loaded || vessel.connection is not { } conn)
             {
-                return own;
-            }
-            try
-            {
-                return vessel.connection is { } conn ? Solve(vessel, conn, ut)?.Hops : null;
-            }
-            catch (Exception ex)
-            {
-                GonogoLog.WarnLimited("FleetLinkReader route failed (no route)", ex);
                 return null;
             }
+            return Solve(vessel, conn) is { Connected: not null } solve ? solve : (FleetLinkReading.LinkSolve?)null;
         }
 
-        private FleetLinkReading.LinkSolve? Solve(Vessel vessel, CommNetVessel conn, double ut)
+        /// <summary>
+        /// The craft's route home, solved at most once per craft in the cache's window.
+        /// Timed by the game's clock and never by a caller's, since callers on one tick
+        /// hold times a little apart and the cache solves again for an earlier one.
+        /// </summary>
+        private FleetLinkReading.LinkSolve? Solve(Vessel vessel, CommNetVessel conn)
         {
             var comm = conn.Comm;
             var backend = Backend();
@@ -119,31 +117,54 @@ namespace Gonogo.KSP
             {
                 return null;
             }
+            var ut = Planetarium.GetUniversalTime();
             return _cache.Get(vessel.id.ToString(), ut, () =>
-                FleetLinkReading.SolveUnloaded(HomeNodes(), home =>
+                FleetLinkReading.SolveUnloaded(HomeNodesNearestTo(comm), home =>
                 {
                     SolveBudget.Record(1, ut);
-                    return backend.RouteBetween(CommsNodeHandle.Of(comm), home);
+                    var hops = backend.RouteBetween(CommsNodeHandle.Of(comm), home);
+                    return CrossesUnpowered(hops) ? null : hops;
                 }));
         }
 
-        private static List<CommsNodeHandle> HomeNodes()
+        private static bool CrossesUnpowered(IReadOnlyList<CommsRouteHop>? hops)
         {
-            var homes = new List<CommsNodeHandle>();
+            if (hops == null)
+            {
+                return false;
+            }
+            foreach (var hop in hops)
+            {
+                if (CraftPowerBook.Shared.IsUnpowered(hop.FromHandle?.As<CommNode>()) || CraftPowerBook.Shared.IsUnpowered(hop.ToHandle?.As<CommNode>()))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Every home node, the nearest to <paramref name="craft"/> first. The solve
+        /// stops at the first that routes, so this keeps a craft in sight of one
+        /// ground station from being timed the long way round to another.
+        /// </summary>
+        private static List<CommsNodeHandle> HomeNodesNearestTo(CommNode craft)
+        {
+            var found = new List<(double Distance, CommsNodeHandle Handle)>();
             var net = CommNetNetwork.Instance?.CommNet;
             if (net == null)
             {
-                return homes;
+                return new List<CommsNodeHandle>();
             }
             for (var i = 0; i < net.Count; i++)
             {
                 var node = net[i];
                 if (node != null && node.isHome && CommsNodeHandle.Of(node) is { } handle)
                 {
-                    homes.Add(handle);
+                    found.Add(((node.precisePosition - craft.precisePosition).sqrMagnitude, handle));
                 }
             }
-            return homes;
+            return found.OrderBy(home => home.Distance).Select(home => home.Handle).ToList();
         }
 
         /// <summary>Writes what the game says of a loaded craft's link, only when it changes.</summary>
