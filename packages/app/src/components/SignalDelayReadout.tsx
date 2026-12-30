@@ -11,7 +11,7 @@ import {
   useObservedVantage,
   useSelectedVantage,
 } from "@ksp-gonogo/sitrep-client";
-import { delayVisibility, value } from "@ksp-gonogo/sitrep-sdk";
+import { delayVisibility, heldBySilence, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   overlayCovers,
   TelemetryOverlayProvider,
@@ -378,7 +378,9 @@ function useRouteHome(): boolean | undefined {
 /**
  * Observed only: silence is evidence about a link, so a held "connected" is
  * not one. The same read `SignalLossIndicator` and `CommSignal` take. A scene
- * load is no silence of the craft's, so its last report stands through one.
+ * load is no silence of the craft's, so its last report stands through one. So
+ * does the last report of a craft gone quiet: the delay is worked out without a
+ * word from the craft, so its silence takes no figure away.
  */
 function useLinkConnected(): LinkConnected {
   const linkReading = useTelemetry("comms.link");
@@ -387,7 +389,8 @@ function useLinkConnected(): LinkConnected {
   if (awaiting) return "awaiting";
   const stands =
     linkReading.state === "observed" ||
-    (linkReading.state === "held" && linkReading.grade === "loading");
+    (linkReading.state === "held" &&
+      (linkReading.grade === "loading" || heldBySilence(linkReading)));
   return stands ? (linkReading.value.connected ?? undefined) : undefined;
 }
 

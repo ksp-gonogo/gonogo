@@ -68002,7 +68002,12 @@
   ],
   "pending": {
     "breaks": [],
-    "additions": [],
+    "additions": [
+      {
+        "key": "sitrep-sdk . heldBySilence",
+        "note": "New: whether a held reading is held only because its Topic's reports stopped while the game ran on"
+      }
+    ],
     "recorded": []
   }
 }

@@ -1,4 +1,5 @@
 import { useGameStatus } from "@ksp-gonogo/sitrep-client";
+import { heldBySilence } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetry } from "./useTelemetry";
 
 /**
@@ -26,7 +27,9 @@ export function useNoRouteToCraft(): boolean {
  * jumped past the last report and the next has not had time to cross, or a
  * loaded game has yet to report. A link that arrived saying it has nothing is an
  * answer and is not awaited, and neither is a hold with another stated cause
- * (a blackout, a dropped connection, a recorded replay).
+ * (a blackout, a dropped connection, a recorded replay). Nor is a craft whose
+ * reports stopped while the game ran on: it has been heard, so its last report
+ * stands.
  *
  * The grade `"loading"` covers both a scene being loaded now and readings from
  * before a quickload that outlast it. With `sceneLoading` true it is the first:
@@ -38,7 +41,7 @@ export function isAwaitingFirstSignal(
   sceneLoading = false,
 ): boolean {
   if (link.state === "pending") return true;
-  if (link.state !== "held") return false;
+  if (link.state !== "held" || heldBySilence(link)) return false;
   return link.grade === "held" || (link.grade === "loading" && !sceneLoading);
 }
 

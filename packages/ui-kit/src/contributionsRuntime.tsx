@@ -1,6 +1,7 @@
 import {
   type AnyContribution,
   hasHost,
+  heldBySilence,
   isValue,
   logger,
   type ModSettingsModel,
@@ -306,8 +307,8 @@ type Currency = TopicCurrency<unknown, { readonly status: "none" }>;
 
 /**
  * A Topic's reading as a contribution receives it: with its forward model
- * removed, and the previous object kept while the state, value, instant and
- * grade are unchanged. Used by {@link ContributionsProvider} when it hands
+ * removed, and the previous object kept while the state, value, instant, grade
+ * and {@link heldBySilence} are unchanged. Used by {@link ContributionsProvider} when it hands
  * readings to contributions.
  *
  * A modelled reading is a new object on every frame the view time moves, so
@@ -328,7 +329,8 @@ export function contributionReading(
     ) &&
     sameInstant(observedAt(previous), observedAt(next)) &&
     (previous.state === "held" ? previous.grade : undefined) ===
-      (next.state === "held" ? next.grade : undefined);
+      (next.state === "held" ? next.grade : undefined) &&
+    heldBySilence(previous) === heldBySilence(next);
   return sameCurrency ? previous : next;
 }
 

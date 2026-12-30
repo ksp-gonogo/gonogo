@@ -89,31 +89,23 @@ const FIXTURES = [
   },
 ] as const;
 
-/**
- * Where a field is read, as `file:line` property accesses under the client
- * source roots, so a refusal names the consumer that will see it missing.
- * Tests and generated code are left out: neither is a reader that refuses.
- */
-function readersOf(field: string): string[] {
+const CLIENT_SOURCES = [
+  ":(glob)packages/*/src/**/*.ts",
+  ":(glob)packages/*/src/**/*.tsx",
+  ":(glob)mod/sitrep-sdk/src/**/*.ts",
+  ":(glob)mod/sitrep-sdk/src/**/*.tsx",
+  ":(exclude,glob)**/__generated__/**",
+  ":(exclude,glob)**/*.test.*",
+  ":(exclude,glob)**/*.test-d.*",
+];
+
+/** `git grep` over the client sources, one output line each, empty for no match. */
+function grepClients(flags: readonly string[], pattern: string): string[] {
   let out: string;
   try {
     out = execFileSync(
       "git",
-      [
-        "grep",
-        "-n",
-        "-E",
-        // No `\b`: git's ERE does not support it and silently matches nothing.
-        `[.]${field}([^A-Za-z0-9_]|$)`,
-        "--",
-        ":(glob)packages/*/src/**/*.ts",
-        ":(glob)packages/*/src/**/*.tsx",
-        ":(glob)mod/sitrep-sdk/src/**/*.ts",
-        ":(glob)mod/sitrep-sdk/src/**/*.tsx",
-        ":(exclude,glob)**/__generated__/**",
-        ":(exclude,glob)**/*.test.*",
-        ":(exclude,glob)**/*.test-d.*",
-      ],
+      ["grep", ...flags, "-e", pattern, "--", ...CLIENT_SOURCES],
       { cwd: repoRoot, encoding: "utf8" },
     );
   } catch (error) {
@@ -129,10 +121,39 @@ function readersOf(field: string): string[] {
     }
     throw error;
   }
-  return out
-    .split("\n")
-    .filter((line) => line.length > 0)
-    .map((line) => line.split(":").slice(0, 2).join(":"));
+  return out.split("\n").filter((line) => line.length > 0);
+}
+
+/** The lines of `source` where `field` is taken out by destructuring, however the pattern wraps. */
+function destructuringLines(source: string, field: string): number[] {
+  const pattern = new RegExp(
+    `\\b(?:const|let|var)\\s*\\{(?:[^{}]*[,\\s])??\\s*(?=${field}\\b)`,
+    "g",
+  );
+  return [...source.matchAll(pattern)]
+    .filter((m) =>
+      /^[^{}]*\}\s*=(?!=)/.test(source.slice(m.index + m[0].length)),
+    )
+    .map((m) => source.slice(0, m.index + m[0].length).split("\n").length);
+}
+
+/**
+ * Where a field is read, as `file:line` property accesses and destructurings
+ * under the client source roots, so a refusal names the consumer that will see it missing.
+ * Tests and generated code are left out: neither is a reader that refuses.
+ */
+function readersOf(field: string): string[] {
+  // No `\b`: git's ERE does not support it and silently matches nothing.
+  const accesses = grepClients(
+    ["-n", "-E"],
+    `[.]${field}([^A-Za-z0-9_]|$)`,
+  ).map((line) => line.split(":").slice(0, 2).join(":"));
+  const destructured = grepClients(["-l", "-w", "-F"], field).flatMap((file) =>
+    destructuringLines(readFileSync(join(repoRoot, file), "utf8"), field).map(
+      (line) => `${file}:${line}`,
+    ),
+  );
+  return [...new Set([...accesses, ...destructured])].sort();
 }
 
 function describeOmitted(report: ConformanceReport): string {
@@ -355,6 +376,17 @@ describe("the conformance check can fail", () => {
     expect(first.topic).toBe("dv.stages");
     expect(first.path).toBe("[0]");
     expect(first.declared).toContain("dvActual");
+  });
+
+  it("sees a field read by destructuring, on one line or several", () => {
+    expect(destructuringLines("const { floor } = warp;", "floor")).toEqual([1]);
+    expect(
+      destructuringLines("let {\n  rate,\n  floor: f,\n} = warp;", "floor"),
+    ).toEqual([3]);
+    expect(destructuringLines("const x = { floor: 1 };", "floor")).toEqual([]);
+    expect(destructuringLines("const { floorSec } = warp;", "floor")).toEqual(
+      [],
+    );
   });
 
   it("catches a required field the fixture leaves out, and names who reads it", () => {

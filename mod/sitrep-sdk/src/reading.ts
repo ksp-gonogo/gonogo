@@ -1,3 +1,4 @@
+import { HELD_BY_SILENCE, markHeldBySilence } from "./held-by-silence";
 import type {
   Dep,
   ProcessorHandle,
@@ -474,6 +475,26 @@ export function isLive(reading: object): boolean {
 }
 
 /**
+ * Whether a held reading is held only because its Topic's reports stopped
+ * coming while the game ran on, as when a craft's signal begins to take minutes
+ * longer to arrive. Useful for keeping the operator's last figures of a craft
+ * on screen, marked held, instead of saying nothing has been heard from it yet.
+ * Used by the notice that a craft's first signal is awaited.
+ *
+ * Takes the reading of a whole Topic, as {@link useTelemetry} returns it. It is
+ * false for a reading that is not held and for the reading of a single field.
+ * It is also false when in doubt: when the game clock leapt past the last
+ * report, the active craft changed, a save was loaded, or this screen was
+ * itself out of touch.
+ *
+ * @category Reading telemetry
+ */
+export function heldBySilence(reading: object): boolean {
+  /* Carried under a symbol and not as a member of the reading's type, since a member added there changes the type for every reader of it. */
+  return Reflect.get(reading, HELD_BY_SILENCE) === true;
+}
+
+/**
  * The part of a Topic reading that says how current it is: `state`, the value
  * where there is one, and when it was observed, without the per-field
  * readings.
@@ -831,13 +852,14 @@ export function withoutReckoning<Payload>(
       atUt: reading.atUt,
     });
   }
-  return topicReading({
+  const held = topicReading<Payload>({
     state: "held",
     reckoning: { status: "none" },
     value: reading.value,
     asOfUt: reading.asOfUt,
     grade: reading.grade,
   });
+  return heldBySilence(reading) ? markHeldBySilence(held) : held;
 }
 
 /**

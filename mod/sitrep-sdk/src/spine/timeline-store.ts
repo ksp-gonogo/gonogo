@@ -35,6 +35,7 @@ import {
   isWorldTopic,
   readDeclaredDelayRoles,
 } from "../delay-roles";
+import { markHeldBySilence } from "../held-by-silence";
 import { magnitudeOr, type Quantityish } from "../magnitude";
 import { PerfBudget } from "../perf/PerfBudget";
 import { splitRawFieldSubtopic } from "../raw-field-split";
@@ -74,6 +75,7 @@ import {
   type ClientTimelineOptions,
   type TimelinePoint,
 } from "./client-timeline";
+import { ClockLeaps } from "./clock-leaps";
 import {
   CRAFT_SOURCE_PREFIX,
   craftOfPoint,
@@ -601,15 +603,17 @@ const LINK_REPORT_TOPICS: ReadonlySet<string> = new Set([
   "comms.control",
 ]);
 
+/** The warp rate a `time.warp` payload states, or 0 where it states none. */
+function warpRateOf(payload: unknown): number {
+  if (typeof payload !== "object" || payload === null) return 0;
+  return magnitudeOr((payload as { warpRate?: Quantityish }).warpRate, 0);
+}
+
 /** The least UT between two keyframes that a `time.warp` payload states, or 0 where it states none. */
 function keyframeFloorGapOf(payload: unknown): number {
   if (typeof payload !== "object" || payload === null) return 0;
-  const warp = payload as {
-    warpRate?: Quantityish;
-    keyframeFloorSec?: Quantityish;
-  };
-  const gap =
-    magnitudeOr(warp.warpRate, 0) * magnitudeOr(warp.keyframeFloorSec, 0);
+  const { keyframeFloorSec } = payload as { keyframeFloorSec?: Quantityish };
+  const gap = warpRateOf(payload) * magnitudeOr(keyframeFloorSec, 0);
   return Number.isFinite(gap) && gap > 0 ? gap : 0;
 }
 
@@ -1117,6 +1121,8 @@ export class TimelineStore {
       receivedUt: number;
       /** Whether the topic was known unowned. Flips the arm with no other input changing. */
       unowned: boolean;
+      /** Whether the topic was held by silence. A leap of the clock turns it with no other input changing. */
+      silent: boolean;
       /**
        * The decline that was on the reading, flattened to a comparable string.
        * Its own input, because it is a function of other topics' data.
@@ -1154,6 +1160,9 @@ export class TimelineStore {
    */
   private readonly enforcingInputRules = new Set<string>();
 
+  private readonly clockLeaps = new ClockLeaps();
+  /** The UT the newest sample on each topic arrived at, on this timeline. */
+  private readonly newestArrivalUt = new Map<string, number>();
   /** Missed-keyframe-heartbeat tracker backing `sampleStatus`'s client-inferred `"held"`. */
   readonly heartbeats: HeartbeatTracker;
 
@@ -1481,6 +1490,8 @@ export class TimelineStore {
       // resynchronizing period that follows. This point's own arrival still
       // counts as a fresh heartbeat for its topic once the clear has run.
       this.heartbeats.reset();
+      this.clockLeaps.reset();
+      this.newestArrivalUt.clear();
       /* A switch of craft happened on the timeline it was seen on, and a load can take the game back to before it. */
       this.activeCraftSinceUt = Number.NEGATIVE_INFINITY;
       this.craftSwitchedAtUt = Number.NEGATIVE_INFINITY;
@@ -1553,6 +1564,7 @@ export class TimelineStore {
       point.epoch,
       ofThePast,
     );
+    if (!ofThePast) this.clockLeaps.noteDelivery(point.meta.deliveredAt);
     if (!ofThePast || !this.isBehindTheClock(point)) {
       this.clockedDelivery = { ut: point.meta.deliveredAt, epoch: point.epoch };
     }
@@ -1573,6 +1585,13 @@ export class TimelineStore {
     // `HeartbeatTracker`'s doc comment for why).
     if (point.meta.staleness !== Staleness.Recorded) {
       this.heartbeats.noteArrival(topic, point.meta.deliveredAt);
+      this.newestArrivalUt.set(
+        topic,
+        Math.max(
+          point.meta.deliveredAt,
+          this.newestArrivalUt.get(topic) ?? Number.NEGATIVE_INFINITY,
+        ),
+      );
       this.heartbeats.noteTransit(
         topic,
         point.meta.deliveredAt - point.validAt,
@@ -1582,6 +1601,7 @@ export class TimelineStore {
           keyframeFloorGapOf(point.payload),
           point.validAt,
         );
+        this.clockLeaps.noteWarp(warpRateOf(point.payload), point.validAt);
       }
     }
 
@@ -4284,6 +4304,10 @@ export class TimelineStore {
           point && this.catalogFallbackPoints.has(point)
             ? "held"
             : this.sampleStatus(topic, effectiveToken);
+        const silent =
+          status === "held" &&
+          point !== undefined &&
+          this.isSilence(topic, point);
         const viewedUt = this.viewUtFor(effectiveToken, lane);
         /*
          * While the signal delay to the craft is not known the view has no
@@ -4371,6 +4395,7 @@ export class TimelineStore {
           previous.status === status &&
           previous.epoch === epoch &&
           previous.unowned === unowned &&
+          previous.silent === silent &&
           // A decline names a published input that did not arrive, so it moves
           // when a DIFFERENT topic's data does. Folding it into the identity
           // check is what stops a reading freezing on "no orbit yet" through the
@@ -4428,6 +4453,7 @@ export class TimelineStore {
         ) {
           return previous.reading as TopicReading<Payload>;
         }
+        if (silent) markHeldBySilence(reading);
         if (!ownLane) return reading as TopicReading<Payload>;
         this.readings.set(topic, {
           point,
@@ -4436,6 +4462,7 @@ export class TimelineStore {
           reckonUt,
           receivedUt,
           unowned,
+          silent,
           declineKey,
           bandsKey,
           liveRun: liveRunGeneration(),
@@ -4706,6 +4733,24 @@ export class TimelineStore {
     )
       ? "held"
       : "live";
+  }
+
+  /**
+   * Whether a Topic read as held is one whose reports stopped while the game
+   * ran on. False wherever something else can account for the gap: the mod's
+   * own stamp, a leap of the game clock or a change of craft since the last
+   * report, or a mode's store, which is filled whole and not as it was played.
+   */
+  private isSilence(topic: string, point: TimelinePoint<unknown>): boolean {
+    if (this.options.mode !== undefined) return false;
+    if (point.meta.staleness !== Staleness.Fresh) return false;
+    const wireTopic = this.resolveRawFieldSubtopic(topic)?.rawTopic ?? topic;
+    const arrivedUt = this.newestArrivalUt.get(wireTopic);
+    return (
+      arrivedUt !== undefined &&
+      arrivedUt >= this.craftSwitchedAtUt &&
+      !this.clockLeaps.leaptSince(arrivedUt)
+    );
   }
 
   /**

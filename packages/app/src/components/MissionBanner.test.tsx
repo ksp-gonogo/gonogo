@@ -480,6 +480,7 @@ function setupDelayedStream() {
   return {
     client,
     transport,
+    wall,
     Provider,
     emit,
     linkAt,
@@ -633,6 +634,35 @@ describe("MissionBanner signal delay", () => {
     await settleFrames();
     expect(delayValue()?.innerHTML).toContain(atDelay);
     expect(delayValue()?.textContent).not.toContain("Awaiting");
+  });
+
+  it("keeps the delay on screen when the craft's link reports stop while the game runs on", async () => {
+    const atDelay = unitMarkup(12);
+    const fixture = setupDelayedStream();
+    render(
+      <fixture.Provider>
+        <MissionBanner />
+        <LinkReport />
+      </fixture.Provider>,
+    );
+    await fixture.flyAt(12);
+    await screen.findByText("link up");
+
+    for (let ut = 25; ut <= 300; ut++) {
+      fixture.wall.advanceBy(1);
+      fixture.emit(
+        "comms.delay",
+        { oneWaySeconds: 12, source: CommsDelaySource.SignalDelay },
+        KSC,
+        ut,
+      );
+    }
+    await settleFrames();
+    expect(screen.queryByText("link up")).toBeNull();
+    expect(delayValue()?.innerHTML).toContain(atDelay);
+    expect(delayValue()?.textContent).not.toMatch(
+      /awaiting|unknown|disconnected/i,
+    );
   });
 
   it("after a switch, awaits the new craft's own delay rather than quoting the craft left behind's", async () => {
