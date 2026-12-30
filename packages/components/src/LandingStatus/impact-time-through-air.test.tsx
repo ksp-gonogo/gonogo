@@ -279,6 +279,15 @@ describe("LandingStatus time to impact on the way down through air", () => {
     expect(await impactIn(3, 50, { vesselId: "other" })).toBeCloseTo(50, 0);
   });
 
+  it("drops the last landing when a load takes game time back", async () => {
+    setLiveRun(downAt(DOWN_AT));
+    await impactIn(8, 86);
+    expect(visibleText()).toMatch(/touchdown\s*6\.35/i);
+    act(() => setLiveRun(undefined));
+    expect(await impactIn(3, 70)).toBeCloseTo(70, 0);
+    expect(visibleText()).not.toMatch(/touchdown\s*6\.35/i);
+  });
+
   it("gives no time while the craft climbs, with a run that comes and goes", async () => {
     for (let after = 0; after < 12; after += 3) {
       act(() => setLiveRun(after % 6 === 0 ? downAt(DOWN_AT) : undefined));

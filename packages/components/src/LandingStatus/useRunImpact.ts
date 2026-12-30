@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
  * game time. A run is taken away whenever the craft's parts change and comes
  * back once the next is flown, so a gap of a few seconds says nothing about
  * the landing; one much longer is a craft the prediction no longer follows.
+ * Game time going back, as a load takes it, drops the landing at once.
  */
 export const RUN_KEPT_SECONDS = 10;
 
@@ -41,9 +42,8 @@ function standingLanding(
   if (given === null) return undefined;
   if (given !== undefined) return { ...given, seenAt: viewUt, vesselId };
   if (before === undefined || before.vesselId !== vesselId) return undefined;
-  return Math.abs(viewUt - before.seenAt) > RUN_KEPT_SECONDS
-    ? undefined
-    : before;
+  const gone = viewUt - before.seenAt;
+  return gone < 0 || gone > RUN_KEPT_SECONDS ? undefined : before;
 }
 
 /* What the mounted widget is showing, for the descent plot, which is worked out from Topics alone and has no hook to hold a landing across a gap in the runs */
