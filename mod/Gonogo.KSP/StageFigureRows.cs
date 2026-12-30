@@ -19,6 +19,7 @@ namespace Gonogo.KSP
             var found = new Figures(0, 0, 0);
             var burnTimeOver = 0.0;
             var anyUnknown = false;
+            var awaitingSimulation = false;
             if (stages != null)
             {
                 foreach (var s in stages)
@@ -56,7 +57,8 @@ namespace Gonogo.KSP
                         row["dvActual"] = figures.Actual;
                         row["endMass"] = figures.EndMass;
                         row["burnTime"] = figures.BurnTime;
-                        burnTimeOver += s.stageBurnTime - figures.BurnTime;
+                        burnTimeOver += s.stageBurnTime - (figures.BurnTime ?? s.stageBurnTime);
+                        awaitingSimulation |= figures.BurnTime == null;
                         found = new Figures(found.Vac + (figures.Vac ?? 0), found.Asl + (figures.Asl ?? 0), found.Actual + (figures.Actual ?? 0));
                         anyUnknown |= figures.EndMass == null;
                     }
@@ -65,11 +67,12 @@ namespace Gonogo.KSP
                 }
             }
 
-            // A total is what could be worked out; with nothing worked out and a stage unknown, it is not zero
+            // A total is what could be worked out; with nothing worked out and a stage unknown, it is not zero.
+            // A stage waiting on a new simulation has no part to leave out, so there is no total then
             double? Total(double stock, double added)
             {
                 var total = stock + added;
-                return anyUnknown && total <= 0 ? (double?)null : total;
+                return awaitingSimulation || anyUnknown && total <= 0 ? (double?)null : total;
             }
 
             return new Dictionary<string, object?>
@@ -81,7 +84,7 @@ namespace Gonogo.KSP
                     ["totalDvVac"] = Total(totalDvVac, found.Vac),
                     ["totalDvAsl"] = Total(totalDvAsl, found.Asl),
                     ["totalDvActual"] = Total(totalDvActual, found.Actual),
-                    ["totalBurnTime"] = totalBurnTime - burnTimeOver,
+                    ["totalBurnTime"] = awaitingSimulation ? (double?)null : totalBurnTime - burnTimeOver,
                 },
             };
         }
@@ -142,14 +145,14 @@ namespace Gonogo.KSP
                 }
 
                 var figures = Corrected(stage) ?? new StageFigures(stage.deltaVinVac, stage.deltaVatASL, stage.deltaVActual, stage.endMass, stage.stageBurnTime);
-                if (!(figures.Vac is double deltaV) || !(figures.EndMass is double endMass))
+                if (!(figures.Vac is double deltaV) || !(figures.EndMass is double endMass) || !(figures.BurnTime is double burnTime))
                 {
                     break;
                 }
                 budgets.Add(new BurnTiming.StageBudget
                 {
                     DeltaV = deltaV,
-                    BurnTime = figures.BurnTime,
+                    BurnTime = burnTime,
                     StartMass = stage.startMass,
                     EndMass = endMass,
                 });
@@ -194,6 +197,11 @@ namespace Gonogo.KSP
                 return null;
             }
 
+            if (ThrustChangedSince(s))
+            {
+                return new StageFigures(null, null, null, null, null);
+            }
+
             var burn = BurnWhileFiring(s);
             var endMass = s.startMass - burn?.Mass;
             return new StageFigures(
@@ -202,6 +210,24 @@ namespace Gonogo.KSP
                 DeltaV(s.startMass, endMass, s.ispActual, s.vectoredThrustActual, s.thrustActual),
                 endMass,
                 burn?.Time ?? s.stageBurnTime);
+        }
+
+        /*
+         * The simulation runs behind the engines, and the correction below reads the thrust limiter
+         * off the engine as it is now. Against figures simulated at another limiter that mixes two
+         * moments, so the engine's thrust has to be the one the simulation was run with.
+         */
+        private static bool ThrustChangedSince(DeltaVStageInfo s)
+        {
+            foreach (var info in s.enginesActiveInStage)
+            {
+                if (info?.engine is ModuleEngines engine && EngineMassFlow.IsReplaced(engine)
+                    && System.Math.Abs(engine.MaxThrustOutputVac() - info.thrustVac) > info.thrustVac * 0.005f)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /*
@@ -281,10 +307,10 @@ namespace Gonogo.KSP
             return EngineThrottleResponses.Rows(lights, total);
         }
 
-        /* One stage's figures, each null where it is not known; the burn time is then the simulation's own. */
+        /* One stage's figures, each null where it is not known. With only the mass unknown, the burn time is the simulation's own. */
         private readonly struct StageFigures
         {
-            public StageFigures(double? vac, double? asl, double? actual, double? endMass, double burnTime)
+            public StageFigures(double? vac, double? asl, double? actual, double? endMass, double? burnTime)
             {
                 Vac = vac;
                 Asl = asl;
@@ -297,7 +323,7 @@ namespace Gonogo.KSP
             public double? Asl { get; }
             public double? Actual { get; }
             public double? EndMass { get; }
-            public double BurnTime { get; }
+            public double? BurnTime { get; }
         }
 
         private readonly struct Figures

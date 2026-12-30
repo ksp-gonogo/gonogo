@@ -18,6 +18,8 @@ namespace Gonogo.KSP.Tests
         /// <summary>An engine module that is not the game's own, with its own thrust code.</summary>
         private sealed class OtherModsEngine : ModuleEngines
         {
+            public override float MaxThrustOutputVac(bool useThrustLimiter = true) =>
+                useThrustLimiter ? maxThrust * (thrustPercentage * 0.01f) : maxThrust;
         }
 
         private static T Blank<T>() => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
@@ -37,7 +39,8 @@ namespace Gonogo.KSP.Tests
             return Number(stage, "dvVac") / Math.Log(Number(stage, "startMass") / Number(stage, "endMass")) / Gravity;
         }
 
-        private static DeltaVStageInfo Stage(JsonElement row, bool firing, bool stockEngine = false, float limit = 100f)
+        /* simulatedAt is the limiter the simulation was run with, where the engine's has moved since. */
+        private static DeltaVStageInfo Stage(JsonElement row, bool firing, bool stockEngine = false, float limit = 100f, float? simulatedAt = null)
         {
             var stage = Blank<DeltaVStageInfo>();
             stage.stage = row.GetProperty("stage").GetInt32();
@@ -61,10 +64,12 @@ namespace Gonogo.KSP.Tests
                 engine.EngineIgnited = firing && stage.stage == Burning;
                 engine.finalThrust = engine.EngineIgnited ? stage.thrustActual : 0f;
                 engine.thrustPercentage = limit;
+                engine.maxThrust = stage.thrustVac * 100f / (simulatedAt ?? limit);
                 var info = Blank<DeltaVEngineInfo>();
                 info.engine = engine;
                 info.ispActual = stage.ispActual;
                 info.thrustActual = stage.thrustActual;
+                info.thrustVac = stage.thrustVac;
                 stage.enginesActiveInStage.Add(info);
             }
             return stage;
@@ -142,6 +147,31 @@ namespace Gonogo.KSP.Tests
             Assert.InRange(Assert.IsType<double>(((Dictionary<string, object?>)group["summary"]!)["totalBurnTime"]), 64.0, 64.2);
             var burnt = (double)row["startMass"]! - (double)row["endMass"]!;
             Assert.InRange(burnt / (double)row["burnTime"]!, 0.03395, 0.03411);
+        }
+
+        /* Read in game on the sample after the limiter went from full to half: the simulation is still the one run at full. */
+        private static JsonElement LimiterJustMoved() =>
+            JsonDocument.Parse(
+                @"{""stage"":2,""dvVac"":0,""dvAsl"":0,""dvActual"":0,""burnTime"":53.695106,
+                   ""thrustVac"":220,""thrustAsl"":77.5,""thrustActual"":219.95,
+                   ""startMass"":6.431158,""endMass"":6.431158,""dryMass"":2.377046,""fuelMass"":4.054113}").RootElement;
+
+        [Fact]
+        public void a_stage_simulated_before_the_limiter_moved_gives_no_figures_rather_than_mixed_ones()
+        {
+            var stage = Stage(LimiterJustMoved(), firing: true, limit: 50f, simulatedAt: 100f);
+
+            var group = Group(new[] { stage }, totalBurnTime: 53.695106);
+            var row = Row(group, Burning);
+
+            Assert.Null(row["dvVac"]);
+            Assert.Null(row["dvAsl"]);
+            Assert.Null(row["dvActual"]);
+            Assert.Null(row["endMass"]);
+            Assert.Null(row["burnTime"]);
+            Assert.Null(Total(group));
+            Assert.Null(((Dictionary<string, object?>)group["summary"]!)["totalBurnTime"]);
+            Assert.Empty(StageFigureRows.Budgets(new List<DeltaVStageInfo> { stage }));
         }
 
         [Fact]
