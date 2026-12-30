@@ -21,6 +21,8 @@ namespace Sitrep.Host.IntegrationTests
         private const string Flight = "wreck.flight";
         private const string Identity = "wreck.identity";
         private const string Plain = "wreck.plain";
+        private const string Scene = "wreck.scene";
+        private const string Record = "wreck.record";
         private const string Link = ChannelEngine.ConnectivityMetaTopic;
         private const double Delay = 30.0;
         private const double Start = 1000.0;
@@ -62,6 +64,18 @@ namespace Sitrep.Host.IntegrationTests
             Assert.DoesNotContain(frames.Skip(frames.IndexOf(withdrawal)), frame => frame.Topic == Link && frame.Payload != null);
         }
 
+        /// <summary>An Uplink reads the scene whether or not the craft in it is a wreck. The present state it reads there is not of a craft the ground knows is gone, and the record of how the craft ended still arrives.</summary>
+        [Fact]
+        public async Task WhatAnUplinkReadsOfTheSceneAfterTheEndIsNotShownAsTheCrafts()
+        {
+            var frames = await FlyAsync(noLongerNamedAt: double.PositiveInfinity, until: EndedAt + (3 * Delay));
+
+            var withdrawn = frames.FindIndex(frame => frame.Topic == Scene && frame.Payload == null);
+            Assert.True(withdrawn >= 0, "never withdrawn");
+            Assert.DoesNotContain(frames.Skip(withdrawn), frame => frame.Topic == Scene && frame.Payload != null);
+            Assert.Contains(frames, frame => frame.Topic == Record && frame.Meta.ValidAt == EndedAt);
+        }
+
         private static async Task<List<StreamData<object?>>> FlyAsync(double noLongerNamedAt, double? until = null)
         {
             using var engine = new ChannelEngine("ws://127.0.0.1:0", networkDelaySeconds: 0);
@@ -70,7 +84,7 @@ namespace Sitrep.Host.IntegrationTests
             try
             {
                 await using var client = await TestClient.ConnectAsync(engine.BoundPort, TestBudgets.Op);
-                foreach (var topic in new[] { Flight, Identity, Plain, Link })
+                foreach (var topic in new[] { Flight, Identity, Plain, Link, Scene, Record })
                 {
                     await client.SendAsync(EnvelopeCodec.WriteSubscribe(new Subscribe { Topic = topic }));
                 }
@@ -113,11 +127,11 @@ namespace Sitrep.Host.IntegrationTests
         {
             public UplinkHealth Health() => UplinkHealth.Healthy;
 
-            private static ChannelDeclaration Channel(string topic) => new ChannelDeclaration
+            private static ChannelDeclaration Channel(string topic, Delivery delivery = Delivery.LossyLatest) => new ChannelDeclaration
             {
                 Kind = SampleKind.Continuous,
                 Topic = topic,
-                Delivery = Delivery.LossyLatest,
+                Delivery = delivery,
                 Emission = new EmissionPolicy(keyframeIntervalUt: 10, quantum: EmissionQuantum.Absolute(0)),
                 Delay = DelayRole.Delayed,
                 Recordable = true,
@@ -127,7 +141,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 Id = "wreck-test",
                 Version = "1.0.0",
-                Channels = new List<ChannelDeclaration> { Channel(Flight), Channel(Identity), Channel(Plain), Channel(Link) },
+                Channels = new List<ChannelDeclaration> { Channel(Flight), Channel(Identity), Channel(Plain), Channel(Link), Channel(Scene), Channel(Record, Delivery.ReliableOrdered) },
             };
 
             private static object? Vessel(KspSnapshot? snapshot, string key) =>
@@ -155,6 +169,18 @@ namespace Sitrep.Host.IntegrationTests
                         if (flying is double ut)
                         {
                             link.Publish(new CommsLink { Connected = true }, ut);
+                        }
+                    });
+                var scene = host.Publisher(Scene);
+                var record = host.Publisher(Record);
+                host.AddSampledSource(
+                    snapshot => snapshot?.Ut,
+                    now =>
+                    {
+                        if (now is double ut)
+                        {
+                            scene.Publish("windows", ut);
+                            record.Publish("until " + ut, ut);
                         }
                     });
                 host.SetSignalDelaySource(snapshot => new CommsDelay

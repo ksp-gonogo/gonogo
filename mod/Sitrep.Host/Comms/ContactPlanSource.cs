@@ -1855,7 +1855,7 @@ namespace Sitrep.Host.Comms
                 {
                     _streams!.PublishAddressedTo(
                         ActiveVesselDelayTopic,
-                        CentreFigures.ActiveVesselDelays(roster, plan, looked.ActiveCraft, home, stations, looked.Ut, lightFactor, _audience!.HasNoRouteToActiveCraft(centre)),
+                        CentreFigures.ActiveVesselDelays(roster, plan, ActiveCraftAt(looked, centre), home, stations, looked.Ut, lightFactor, _audience!.HasNoRouteToActiveCraft(centre)),
                         looked.Ut,
                         to);
                 }
@@ -2029,9 +2029,10 @@ namespace Sitrep.Host.Comms
                      * The link is the craft's own report as it has reached this
                      * centre, and unknown until one has. The listing's own value is
                      * never shown: a listing is not read again for a link change,
-                     * so it holds whatever the craft first reported.
+                     * so it holds whatever the craft first reported. A craft this
+                     * centre knows has ended has no link, whatever it last said.
                      */
-                    entry["commsConnected"] = NeverConnected(state.Roster) ? null : _hearing.LinkAt(centre, state.Id);
+                    entry["commsConnected"] = NeverConnected(state.Roster) ? null : end.HasValue ? false : _hearing.LinkAt(centre, state.Id);
                     var place = _hearing.PlaceAt(centre, state.Id);
                     entry["placeSource"] = place.HasValue ? (int)place.Value.Source : (int?)null;
                     entry["placeAsOfUt"] = place?.AsOfUt;
@@ -2503,6 +2504,14 @@ namespace Sitrep.Host.Comms
         }
 
         /// <summary>
+        /// The active craft as <paramref name="centre"/> knows it: null once the centre knows
+        /// that craft has ended. The game keeps a wreck as its active craft until the player
+        /// leaves the scene, and a centre its end has not reached still has the craft.
+        /// </summary>
+        private string? ActiveCraftAt(Looked looked, string centre) =>
+            looked.ActiveCraft != null && _hearing!.EndAt(centre, looked.ActiveCraft) == null ? looked.ActiveCraft : null;
+
+        /// <summary>
         /// Plans each centre's routes for now from that centre's own plan, and
         /// sends them to it: every planning centre once a second, and at once a
         /// centre where a session has just sat down.
@@ -2521,18 +2530,24 @@ namespace Sitrep.Host.Comms
                 {
                     continue;
                 }
+                var active = ActiveCraftAt(looked, centre);
+                if (active == null)
+                {
+                    _streams!.PublishAddressedTo(RouteTopic, new CommsRoutes(), looked.Ut, ToItself(centre));
+                    continue;
+                }
                 if (!_plans.TryGetValue(centre, out var plan) || looked.Ut < plan.FromUt)
                 {
                     continue;
                 }
                 var routes = ContactRouting.RoutesFor(
-                    plan, looked.ActiveCraft, new[] { centre }, looked.Ut, _audience!.LightFactor(), _audience.HomeCentre(), StationIds(), _audience.DishRouting());
-                var heardCut = HeardCut(centre, _hearing!.RadioAt(centre, looked.ActiveCraft));
+                    plan, active, new[] { centre }, looked.Ut, _audience!.LightFactor(), _audience.HomeCentre(), StationIds(), _audience.DishRouting());
+                var heardCut = HeardCut(centre, _hearing!.RadioAt(centre, active));
                 if (heardCut)
                 {
                     routes = ContactRouting.NoneLive(routes);
                 }
-                if (!heardCut && _receivedRoutes.OpenSeconds(centre, looked.ActiveCraft) is double gameSeconds)
+                if (!heardCut && _receivedRoutes.OpenSeconds(centre, active) is double gameSeconds)
                 {
                     routes = ContactRouting.WithGameRoute(routes, gameSeconds);
                 }
@@ -2567,13 +2582,14 @@ namespace Sitrep.Host.Comms
                 _plans.TryGetValue(centre, out var plan);
                 _unsettled.TryGetValue(centre, out var unsettled);
                 stations ??= StationIds();
-                var heard = looked.ActiveCraft == null ? null : _hearing!.RadioAt(centre, looked.ActiveCraft);
+                var active = ActiveCraftAt(looked, centre);
+                var heard = active == null ? null : _hearing!.RadioAt(centre, active);
                 if (!_nextLossMemo.TryGetValue(centre, out var memo))
                 {
                     memo = new ContactLossMemo();
                     _nextLossMemo[centre] = memo;
                 }
-                var figure = memo.Next(plan, looked.ActiveCraft, centre, home, stations, looked.Ut, unsettled, heard?.Connected);
+                var figure = memo.Next(plan, active, centre, home, stations, looked.Ut, unsettled, heard?.Connected);
                 var changed = !_nextLossSent.TryGetValue(centre, out var sent) || !SameLoss(sent, figure);
                 if (!changed && !_nextLossAsked.Contains(centre)
                     && !_keyframes.Due(NextLossTopic, centre, looked.Ut, PlanKeyframeIntervalUt))
@@ -2694,12 +2710,14 @@ namespace Sitrep.Host.Comms
             var home = _audience!.HomeCentre();
             var lightFactor = _audience.LightFactor();
             var modelled = _audience.NetworkModelled();
+            // A path that has gone is still said to be the wreck's, so that a screen can name whose it was.
             var source = looked.ActiveCraft ?? "game";
             NoteOtherCraftRoutes(looked, planning, lightFactor);
             List<string>? waiting = null;
             foreach (var centre in planning)
             {
-                var radio = looked.ActiveCraft == null ? null : _hearing!.RadioAt(centre, looked.ActiveCraft);
+                var active = ActiveCraftAt(looked, centre);
+                var radio = active == null ? null : _hearing!.RadioAt(centre, active);
                 var radioNews = radio != null && (!_radioSent.TryGetValue(centre, out var sent) || !ReferenceEquals(sent, radio));
                 if (radio != null)
                 {
@@ -2710,13 +2728,14 @@ namespace Sitrep.Host.Comms
                 {
                     plan = null;
                 }
-                var placedNow = looked.ActiveCraft == null ? null : (_routes as CommandCentres.IPlacedRouteHost)?.ActivePlacedRoute(centre);
-                var gameRoute = looked.ActiveCraft == null
+                var placedNow = active == null ? null : (_routes as CommandCentres.IPlacedRouteHost)?.ActivePlacedRoute(centre);
+                var gameRoute = active == null
                     ? null
-                    : _receivedRoutes.Note(centre, looked.ActiveCraft, looked.Ut, placedNow?.Hops ?? _routes?.ActiveVesselRoute(centre), lightFactor, placedNow, looked.Radio != null, looked.LinksSettling);
-                var cut = gameRoute == null && (HeardCut(centre, radio) || LostRoute(centre, radio));
+                    : _receivedRoutes.Note(centre, active, looked.Ut, placedNow?.Hops ?? _routes?.ActiveVesselRoute(centre), lightFactor, placedNow, looked.Radio != null, looked.LinksSettling);
+                var ended = active == null && looked.ActiveCraft != null;
+                var cut = ended || (gameRoute == null && (HeardCut(centre, radio) || LostRoute(centre, radio)));
                 // The game's route is known to the centre only once the first sample over it lands; until then the plan's path would state a belief the centre does not have.
-                var awaitingRoute = looked.ActiveCraft != null && gameRoute == null && _receivedRoutes.AwaitingFirst(centre);
+                var awaitingRoute = active != null && gameRoute == null && _receivedRoutes.AwaitingFirst(centre);
                 // A delay that is switched off, or a save with no network to cross, is a setting and not a distance: it needs no plan to state. Where delay is merely off, a craft the centre believes has no path still has none.
                 var measured = modelled && lightFactor > 0.0;
                 if (!measured && _host!.IsAnyTopicSubscribed(DelayTopic) && (looked.RoutesDue || _pathsAsked[DelayTopic].Contains(centre)))
@@ -2724,19 +2743,19 @@ namespace Sitrep.Host.Comms
                     var offHeard = _hearing!.HeardAt(centre);
                     var offPath = DelayOffPath(
                         modelled,
-                        plan == null && looked.ActiveCraft != null && gameRoute == null,
+                        plan == null && active != null && gameRoute == null,
                         _believed.Of(centre, source)?.Path,
                         () => gameRoute != null
-                            ? CentrePath.Taken(gameRoute, looked.ActiveCraft!, _stations, id => NameOf(offHeard, id), looked.Ut).Path
+                            ? CentrePath.Taken(gameRoute, active!, _stations, id => NameOf(offHeard, id), looked.Ut).Path
                             : cut ? CentrePath.None(looked.ActiveCraft).Path
-                            : CentrePath.For(plan, looked.ActiveCraft, centre, centre == home, _stations, id => NameOf(offHeard, id), looked.Ut, lightFactor).Path);
+                            : CentrePath.For(plan, active, centre, centre == home, _stations, id => NameOf(offHeard, id), looked.Ut, lightFactor).Path);
                     _streams!.PublishAddressedTo(DelayTopic, CentreDelay.NotMeasured(modelled, offPath, source), looked.Ut, ToItself(centre));
                     frames++;
                 }
-                var arriving = looked.ActiveCraft != null && gameRoute == null && measured && _routes != null
+                var arriving = active != null && gameRoute == null && measured && _routes != null
                     ? ArrivingDelay(looked, centre, awaitingRoute, cut)
                     : null;
-                if (((plan == null || awaitingRoute) && looked.ActiveCraft != null && gameRoute == null) || arriving != null)
+                if (((plan == null || awaitingRoute) && active != null && gameRoute == null) || arriving != null)
                 {
                     if (arriving != null && _host!.IsAnyTopicSubscribed(DelayTopic) && (!arriving.Sent || looked.RoutesDue || _pathsAsked[DelayTopic].Contains(centre)))
                     {
@@ -2747,7 +2766,7 @@ namespace Sitrep.Host.Comms
                         frames++;
                     }
                     // Between one plan and the next the centre believes what it last believed.
-                    frames += PublishSignal(looked, centre, _believed.Of(centre, looked.ActiveCraft), radio);
+                    frames += PublishSignal(looked, centre, _believed.Of(centre, active), radio);
                     (waiting ??= new List<string>()).Add(centre);
                     continue;
                 }
@@ -2768,17 +2787,17 @@ namespace Sitrep.Host.Comms
                 var view = gameRoute != null
                     ? CentrePath.Taken(
                         gameRoute,
-                        looked.ActiveCraft!,
+                        active!,
                         _stations,
                         id => NameOf(heard, id),
                         looked.Ut,
                         strengths,
-                        _receivedRoutes.PlacedOf(centre, looked.ActiveCraft!),
+                        _receivedRoutes.PlacedOf(centre, active!),
                         plan?.Positions)
                     : cut ? CentrePath.None(looked.ActiveCraft)
                     : CentrePath.For(
                         plan,
-                        looked.ActiveCraft,
+                        active,
                         centre,
                         centre == home,
                         _stations,
@@ -2787,9 +2806,9 @@ namespace Sitrep.Host.Comms
                         lightFactor,
                         strengths);
                 WithHeardFacts(view.Path, radio);
-                if (looked.ActiveCraft != null)
+                if (active != null)
                 {
-                    _believed.Keep(centre, looked.ActiveCraft, view);
+                    _believed.Keep(centre, active, view);
                 }
                 frames += PublishSignal(looked, centre, view, radio);
                 var reshaped = !_pathShapes.TryGetValue(centre, out var shape) || shape != view.Shape;

@@ -532,6 +532,9 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Whether the game has destroyed the active craft and still holds it as the active vessel: it is gone from the list and the snapshot names it as destroyed.</summary>
         public bool ActiveDestroyed { get; set; }
 
+        /// <summary>How the game says the destroyed active craft ended, or null where it says nothing. Set before <see cref="ActiveDestroyed"/>.</summary>
+        public CraftEnd? ActiveEnd { get; set; }
+
         /// <summary>Whether the game's vessel list goes on naming the active craft once it is destroyed, so no centre is ever told it is gone.</summary>
         public bool DestroyedStaysListed { get; set; }
 
@@ -707,13 +710,18 @@ namespace Sitrep.Host.IntegrationTests
         {
             lock (_gate)
             {
-                if (_relayEnd == null)
+                var ends = new Dictionary<string, CraftEnd>();
+                if (_relayEnd != null)
                 {
-                    return null;
+                    ends[RelayGuid] = _relayEnd.Value;
                 }
-                var ends = new Dictionary<string, CraftEnd> { [RelayGuid] = _relayEnd.Value };
                 _relayEnd = null;
-                return ends;
+                if (ActiveDestroyed && ActiveEnd != null)
+                {
+                    ends[ActiveGuid] = ActiveEnd.Value;
+                    ActiveEnd = null;
+                }
+                return ends.Count == 0 ? null : ends;
             }
         }
 

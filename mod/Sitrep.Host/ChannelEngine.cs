@@ -13273,10 +13273,27 @@ namespace Sitrep.Host
 
         private void ProcessPublish(PublishJob publish) => ProcessPublish(publish, _clock.Now());
 
+        /// <summary>
+        /// Whether <paramref name="publish"/> gives a value to the present state of the craft on
+        /// screen while that craft is a wreck. Its state was withdrawn when it ended, and an Uplink
+        /// that goes on reading the scene would put it back. The record of how it ended still goes.
+        /// </summary>
+        private bool IsAReadingOfAWreck(PublishJob publish) =>
+            _destroyedUnderThePlayer != null
+            && publish.Payload != null
+            && publish.SaidBy == null
+            && _channelDeclarations.TryGetValue(publish.Topic, out var declaration)
+            && declaration.Delivery == Delivery.LossyLatest
+            && IsActiveCraftTopic(publish.Topic, declaration);
+
         /// <param name="nowUt">The UT the publish is being processed at: the clock's position for a queued publish, and the tick's own UT for one a handle made during that tick, before the clock reaches it.</param>
         private void ProcessPublish(PublishJob publish, double nowUt)
         {
             NoteRecoveryAnnounced(publish);
+            if (IsAReadingOfAWreck(publish))
+            {
+                return;
+            }
             KeepPublishedReadingInLane(publish, nowUt);
             // The mode is the dashboard's own state and is said through a load, where a reading of the game is held back.
             if (!publish.WithNoTick
