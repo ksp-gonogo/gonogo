@@ -78,6 +78,11 @@ import { MoveStep, moveStep, StepList } from "./reorder";
 import type { PlanLive, ScoredPlan, ScoredStep } from "./scoring";
 import { stepKind, useStepKinds } from "./stepKinds";
 import {
+  type BodyExtent,
+  quantityWithinLimits,
+  withinLimits,
+} from "./stepLimits";
+import {
   maneuverNodeChoices,
   unknownNodeOf,
   unknownTargetOf,
@@ -314,17 +319,19 @@ export function useStepFields(
   const bodies = useBodyNames();
   const groups = useIntentGroups();
   const facts = useProcessor(CELESTIAL_FACTS);
-  const blind = useMemo(() => {
-    const bodies =
-      facts?.state === "observed" || facts?.state === "held"
-        ? facts.value?.bodies
-        : undefined;
-    return plan
-      ? aboardProgram(plan, {
-          indexOfBody: (name) => bodies?.find((b) => b.name === name)?.index,
-        }).blind
+  const sizes =
+    facts?.state === "observed" || facts?.state === "held"
+      ? facts.value?.bodies
       : undefined;
-  }, [plan, facts]);
+  const blind = useMemo(
+    () =>
+      plan
+        ? aboardProgram(plan, {
+            indexOfBody: (name) => sizes?.find((b) => b.name === name)?.index,
+          }).blind
+        : undefined,
+    [plan, sizes],
+  );
   return (step, done) => {
     const def = stepKind(step.kind);
     if (!def || !plan) return undefined;
@@ -354,6 +361,7 @@ export function useStepFields(
         step={step}
         targets={targets}
         bodies={bodies}
+        sizeOf={(name) => sizes?.find((b) => b.name === name)}
         steps={plan.steps}
         onSave={onSave}
         onRemove={onRemove}
@@ -728,6 +736,7 @@ function EditStep({
   step,
   targets,
   bodies,
+  sizeOf,
   steps,
   onSave,
   onRemove,
@@ -741,6 +750,8 @@ function EditStep({
   targets: readonly ComboboxOption[];
   /** The bodies an input that names a body offers, read where the editor opens it for the same reason. */
   bodies: readonly string[];
+  /** The size of a body the game has stated, by its name, which limits the heights over it. */
+  sizeOf: (body: string) => BodyExtent | undefined;
   onSave: (step: PlanStep) => void;
   onRemove: () => void;
   onCancel: () => void;
@@ -873,8 +884,25 @@ function EditStep({
       (v) =>
         v === undefined || v === "" || (isValue(v) && !hydrate(v).isFinite()),
     );
+  const named = Object.entries(values).find(([k]) =>
+    namesABody(def.id, k),
+  )?.[1];
+  const body = typeof named === "string" ? sizeOf(named) : undefined;
+  /* Moved to the nearest value the game allows once the operator leaves the field, so a number is not changed while it is typed. */
+  const bringWithin = (k: string) =>
+    setQuantities((q) => {
+      const typed = q[k];
+      if (typed === undefined) return q;
+      const next = quantityWithinLimits(def.id, k, typed, body);
+      return next === typed ? q : { ...q, [k]: next };
+    });
   const save = () => {
-    const inputs = values as Record<string, PlanStepValue>;
+    const inputs = Object.fromEntries(
+      Object.entries(values as Record<string, PlanStepValue>).map(([k, v]) => [
+        k,
+        withinLimits(def.id, k, v, body),
+      ]),
+    );
     onSave({
       ...step,
       inputs,
@@ -888,7 +916,7 @@ function EditStep({
     <Stack gap="related" onKeyDown={onKeyDown}>
       {shown.map(([k, input]) =>
         isQuantity(input) ? (
-          <Stack key={k} gap="related-dense">
+          <Stack key={k} gap="related-dense" onBlur={() => bringWithin(k)}>
             <UnitInput
               label={input.label}
               unit={input.default.unit}
