@@ -117,7 +117,10 @@ export function MissionProfilesModal({
   };
 
   const handleDelete = (profile: MissionProfile) => {
-    svc.remove(profile.id);
+    dashboard.deleteLayout(
+      profile.id,
+      BINDABLE_SCENES.find((s) => s === scene),
+    );
   };
 
   const handleRenameStart = (profile: MissionProfile) => {
@@ -140,9 +143,7 @@ export function MissionProfilesModal({
       return (
         <Inline gap="related" wrap>
           <Text size="sm" level="muted" role="alert">
-            {p.id === currentId
-              ? `Delete ${p.name}? The dashboard stays as it is.`
-              : `Delete ${p.name}?`}
+            {`Delete ${p.name}?`}
           </Text>
           <Button
             variant="ghost"

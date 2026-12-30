@@ -216,6 +216,18 @@ describe("MissionProfilesModal", () => {
       expect(screen.getByRole("alert").textContent).toMatch(/^Delete \w+\?/);
     });
 
+    it("moves to another layout when the current one is deleted, promising nothing else", () => {
+      const { svc, a } = renderTwo();
+
+      fireEvent.click(screen.getByRole("button", { name: "Launch actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+      expect(screen.getByRole("alert").textContent).toBe("Delete Launch?");
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+      expect(svc.get(a.id)).toBeUndefined();
+      expect(svc.getCurrent()?.name).toBe("Orbit");
+    });
+
     it("has no accessibility violations", async () => {
       const { container } = renderTwo();
       await expectNoA11yViolations(container);

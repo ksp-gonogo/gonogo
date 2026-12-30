@@ -331,6 +331,34 @@ export class ProfileDashboard {
     return created;
   }
 
+  /**
+   * Deletes a layout. Where it is the one on screen the dashboard moves to
+   * another: the layout for `scene`, or with none the one changed last. With no
+   * layout left the dashboard is empty, as on a screen that never had one.
+   */
+  deleteLayout(id: string, scene?: BindableScene): void {
+    if (id !== this.service.getCurrentId()) {
+      this.service.remove(id);
+      return;
+    }
+    const others = this.service.list().filter((p) => p.id !== id);
+    const next =
+      others.find((p) => scene && p.sceneBindings?.includes(scene)) ??
+      others[0];
+    if (next) {
+      this.switchTo(next.id);
+      this.service.remove(id);
+      return;
+    }
+    // Changes still waiting to be written go with the layout they were made to.
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.pending = null;
+    this.service.remove(id);
+    this.show({ items: [], layout: [] });
+    this.emit();
+  }
+
   /** The default layouts this screen has no copy of. */
   missingDefaults(): readonly LayoutTemplate[] {
     const saved = this.service.list();

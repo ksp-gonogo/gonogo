@@ -312,6 +312,71 @@ describe("ProfileDashboard undo and redo", () => {
   });
 });
 
+describe("ProfileDashboard deleting a layout", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function withThree() {
+    vi.setSystemTime(1_000);
+    const made = setup(snap("a"));
+    const a = made.svc.save("A", snap("a").items, snap("a").layout);
+    vi.setSystemTime(2_000);
+    const b = made.svc.save("B", snap("b").items, snap("b").layout, ["Flight"]);
+    vi.setSystemTime(3_000);
+    const c = made.svc.save("C", snap("c").items, snap("c").layout);
+    made.svc.setCurrent(a.id);
+    return { ...made, a, b, c };
+  }
+
+  it("moves the dashboard to the scene's own layout when the one on screen goes", () => {
+    const { svc, dashboard, shown, a, b } = withThree();
+
+    dashboard.deleteLayout(a.id, "Flight");
+
+    expect(svc.get(a.id)).toBeUndefined();
+    expect(svc.getCurrentId()).toBe(b.id);
+    expect(ids(shown())).toEqual(["b"]);
+    expect(dashboard.canUndo()).toBe(false);
+  });
+
+  it("moves the dashboard to the layout changed last when the scene has none", () => {
+    const { svc, dashboard, shown, a, c } = withThree();
+
+    dashboard.deleteLayout(a.id, "Editor");
+
+    expect(svc.getCurrentId()).toBe(c.id);
+    expect(ids(shown())).toEqual(["c"]);
+  });
+
+  it("leaves the dashboard as it is when another layout goes", () => {
+    const { svc, dashboard, shown, a, b } = withThree();
+
+    dashboard.deleteLayout(b.id, "Flight");
+
+    expect(svc.getCurrentId()).toBe(a.id);
+    expect(ids(shown())).toEqual(["a"]);
+  });
+
+  it("leaves an empty dashboard and no layout when the last one goes, unwritten changes included", () => {
+    const { svc, dashboard, shown } = setup(snap("a"));
+    const only = svc.save("Only", snap("a").items, snap("a").layout);
+    svc.setCurrent(only.id);
+    dashboard.recordChange(snap("a", "b").items, snap("a", "b").layout);
+
+    dashboard.deleteLayout(only.id);
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS * 2);
+
+    expect(ids(shown())).toEqual([]);
+    expect(svc.getCurrentId()).toBeNull();
+    expect(dashboard.hasLayouts()).toBe(false);
+    expect(dashboard.canUndo()).toBe(false);
+  });
+});
+
 describe("ProfileDashboard new layouts", () => {
   it("creates an empty layout, shows it and undoes back to what was there", () => {
     const { svc, dashboard, shown } = setup(snap("a"));
