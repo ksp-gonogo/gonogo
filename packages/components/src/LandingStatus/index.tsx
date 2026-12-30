@@ -346,7 +346,10 @@ function LiveLandingStatus({
   );
 
   // Both rows are in the layout whenever the plots are, empty until there is a site, so a site arriving moves nothing below them.
-  const verdictBannerEl = !showPlots ? null : siteReadoutsShown ? (
+  // DIVERT tells a descent to go somewhere else, which a craft that is down cannot do. One that landed whole past the figures keeps no verdict.
+  const verdictShown =
+    siteReadoutsShown && !(landed && model.hazardVerdict.verdict === "DIVERT");
+  const verdictBannerEl = !showPlots ? null : verdictShown ? (
     <VerdictBanner model={model} />
   ) : (
     <VerdictBannerIdle />

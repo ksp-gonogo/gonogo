@@ -121,3 +121,31 @@ describe("the descent profile once the craft is down", () => {
     await act(async () => {});
   });
 });
+
+/** The lowest part survives less than the parachute brings it down at, and the game still has the craft whole. */
+const HARD_UNDER_CHUTE = {
+  ...UNDER_CHUTE,
+  touchdownLimit: 7,
+  sampleSource: "sub-vessel",
+};
+
+describe("the site verdict once the craft is down", () => {
+  it.each([
+    ["landed", Situation.Landed],
+    ["splashed", Situation.Splashed],
+  ])("gives no DIVERT to a %s craft that is still being sent a site", async (_, down) => {
+    const { sample, view } = await parachuteLanding();
+    await sample(97, Situation.Flying, 5, 8.6, HARD_UNDER_CHUTE);
+    await waitFor(() =>
+      expect(visibleText(view.container)).toContain("DIVERT"),
+    );
+
+    await sample(98, down, 0.3, 0.01, HARD_UNDER_CHUTE);
+
+    await waitFor(() =>
+      expect(visibleText(view.container)).toContain("NO SITE"),
+    );
+    expect(visibleText(view.container)).not.toContain("DIVERT");
+    await act(async () => {});
+  });
+});
