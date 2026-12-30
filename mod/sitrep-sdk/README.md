@@ -6,13 +6,11 @@ The TypeScript SDK for the Gonogo telemetry mod, whose engineering codename is S
 
 ## Install
 
-Until the first release, `latest` is a placeholder, so install the release candidate with `@rc`.
-
 ```sh
-npm install @ksp-gonogo/sitrep-sdk@rc
+npm install --save-exact @ksp-gonogo/sitrep-sdk
 ```
 
-An Uplink installs this package with `@ksp-gonogo/ui-kit` and `@ksp-gonogo/uplink-tools` under the same tag, at one version, because the packages pin each other exactly. `uplink-tools new` writes that set for you, and [Building against a release candidate](https://ksp-gonogo.github.io/uplink-dev-docs/guide/release-candidate) covers adding it by hand. React 18 and styled-components 6 are peer dependencies, and `@testing-library/react` is a peer for `/testing`.
+An Uplink installs this package with `@ksp-gonogo/ui-kit` and `@ksp-gonogo/uplink-tools` at one version, because the packages pin each other exactly. `uplink-tools new` writes that set for you. To try the next release early, see [Building against a release candidate](https://ksp-gonogo.github.io/uplink-dev-docs/guide/release-candidate). React 18 and styled-components 6 are peer dependencies, and `@testing-library/react` is a peer for `/testing`.
 
 ## Entry points
 

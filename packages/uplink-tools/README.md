@@ -8,16 +8,16 @@ It is a devDependency. Nothing in it ships in an Uplink's bundle.
 
 ## Run it
 
-Nothing needs installing first. Until the first release, `latest` is a placeholder, so run the release candidate with `@rc`. In an empty directory named for the Uplink:
+Nothing needs installing first. In an empty directory named for the Uplink:
 
 ```sh
-npx @ksp-gonogo/uplink-tools@rc new
-npx @ksp-gonogo/uplink-tools@rc --help
+npx @ksp-gonogo/uplink-tools new
+npx @ksp-gonogo/uplink-tools --help
 ```
 
 `new` needs Node and the .NET SDK, and leaves an Uplink whose tests pass. It asks what it was not told, and every question is also a flag, so a script passes them instead. [Your first Uplink](https://ksp-gonogo.github.io/uplink-dev-docs/guide/first-uplink) covers the answers and the files it writes.
 
-The package is published at the one Gonogo release version, with `@ksp-gonogo/sitrep-sdk`, `@ksp-gonogo/ui-kit` and the NuGet package `KspGonogo.Sitrep.Contract`. They pin each other exactly, so install them at one version, and move them together. `new` writes every pin. [Building against a release candidate](https://ksp-gonogo.github.io/uplink-dev-docs/guide/release-candidate) covers adding them by hand.
+The package is published at the one Gonogo release version, with `@ksp-gonogo/sitrep-sdk`, `@ksp-gonogo/ui-kit` and the NuGet package `KspGonogo.Sitrep.Contract`. They pin each other exactly, so install them at one version, and move them together. `new` writes every pin. To try the next release early, see [Building against a release candidate](https://ksp-gonogo.github.io/uplink-dev-docs/guide/release-candidate).
 
 Once the package is in an Uplink's devDependencies, the same commands answer to `uplink-tools` in a `package.json` script. Every command takes `--help` and refuses a flag it does not read.
 

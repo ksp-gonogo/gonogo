@@ -6,13 +6,11 @@ The design system behind [Gonogo](https://github.com/ksp-gonogo/gonogo), a missi
 
 ## Install
 
-Until the first release, `latest` is a placeholder, so install the release candidate with `@rc`.
-
 ```sh
-npm install @ksp-gonogo/ui-kit@rc
+npm install --save-exact @ksp-gonogo/ui-kit
 ```
 
-An Uplink installs this package with `@ksp-gonogo/sitrep-sdk` and `@ksp-gonogo/uplink-tools` under the same tag, at one version. The kit names the sdk of its release as an exact peer, so one beside another release fails to resolve. `uplink-tools new` writes that set for you, and [Building against a release candidate](https://ksp-gonogo.github.io/uplink-dev-docs/guide/release-candidate) covers adding it by hand.
+An Uplink installs this package with `@ksp-gonogo/sitrep-sdk` and `@ksp-gonogo/uplink-tools` at one version. The kit names the sdk of its release as an exact peer, so one beside another release fails to resolve. `uplink-tools new` writes that set for you. To try the next release early, see [Building against a release candidate](https://ksp-gonogo.github.io/uplink-dev-docs/guide/release-candidate).
 
 React 18 and styled-components 6 are peer dependencies:
 
