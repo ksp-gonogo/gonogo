@@ -14,6 +14,9 @@ namespace Sitrep.Host.BodyTextures
     {
         private const int BytesIn = 4;
         private const int BytesOut = 3;
+        private const int FilterTypes = 5;
+        /* Bytes scored between checks against the best filter so far. */
+        private const int ScoredBytes = 768;
 
         private static readonly byte[] Signature = { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A };
 
@@ -64,10 +67,12 @@ namespace Sitrep.Host.BodyTextures
         private static byte[] Compress(byte[] rgba, int width, int height)
         {
             var stride = width * BytesOut;
-            var previous = new byte[stride];
-            var current = new byte[stride];
+            /* Each row starts after one pixel of zeros, which is what PNG's filters read to the left of the first pixel. */
+            var previous = new byte[BytesOut + stride];
+            var current = new byte[BytesOut + stride];
             var candidate = new byte[stride + 1];
             var best = new byte[stride + 1];
+            byte bestType = 0;
             uint adlerA = 1, adlerB = 0;
 
             using var zlib = new MemoryStream();
@@ -82,20 +87,30 @@ namespace Sitrep.Host.BodyTextures
                     for (var x = 0; x < width; x++)
                     {
                         var s = rowStart + (width - 1 - x) * BytesIn;
-                        var d = x * BytesOut;
+                        var d = BytesOut + x * BytesOut;
                         current[d] = rgba[s];
                         current[d + 1] = rgba[s + 1];
                         current[d + 2] = rgba[s + 2];
                     }
 
-                    var bestScore = long.MaxValue;
-                    for (byte filter = 0; filter <= 4; filter++)
+                    /*
+                     * The filter that won the row above usually wins again, so it
+                     * is scored first and the rest stop as soon as they are worse.
+                     * A tie still goes to the lower filter type.
+                     */
+                    var first = bestType;
+                    var bestScore = Filter(first, current, previous, best, long.MaxValue);
+                    for (byte type = 0; type < FilterTypes; type++)
                     {
-                        var score = Filter(filter, current, previous, candidate);
-                        if (score < bestScore)
+                        if (type == first) continue;
+                        var score = Filter(type, current, previous, candidate, bestScore);
+                        if (score < bestScore || (score == bestScore && type < bestType))
                         {
                             bestScore = score;
-                            Buffer.BlockCopy(candidate, 0, best, 0, candidate.Length);
+                            bestType = type;
+                            var kept = best;
+                            best = candidate;
+                            candidate = kept;
                         }
                     }
 
@@ -114,39 +129,108 @@ namespace Sitrep.Host.BodyTextures
             return zlib.ToArray();
         }
 
-        /* Filters one row with the given PNG filter type into `into` (type byte first) and scores it by the sum of absolute signed bytes, the usual heuristic for picking one. */
-        private static long Filter(byte type, byte[] row, byte[] above, byte[] into)
+        /*
+         * Filters one row with the given PNG filter type into `into` (type byte
+         * first) and scores it by the sum of absolute signed bytes, the usual
+         * heuristic for picking one. Gives up once the score passes `limit`,
+         * leaving `into` part written. One loop per type, since a choice made
+         * per byte costs several times the arithmetic on the game's runtime.
+         */
+        private static long Filter(byte type, byte[] row, byte[] above, byte[] into, long limit)
         {
             into[0] = type;
             long score = 0;
-            for (var i = 0; i < row.Length; i++)
+            for (var start = BytesOut; start < row.Length && score <= limit; start += ScoredBytes)
             {
-                int a = i >= BytesOut ? row[i - BytesOut] : 0;
-                int b = above[i];
-                int c = i >= BytesOut ? above[i - BytesOut] : 0;
-                int predicted = type switch
+                var end = Math.Min(row.Length, start + ScoredBytes);
+                score += type switch
                 {
-                    0 => 0,
-                    1 => a,
-                    2 => b,
-                    3 => (a + b) >> 1,
-                    _ => Paeth(a, b, c),
+                    0 => None(row, into, start, end),
+                    1 => Sub(row, into, start, end),
+                    2 => Up(row, above, into, start, end),
+                    3 => Average(row, above, into, start, end),
+                    _ => Paeth(row, above, into, start, end),
                 };
-                var value = (byte)(row[i] - predicted);
-                into[i + 1] = value;
-                score += value < 128 ? value : 256 - value;
             }
             return score;
         }
 
-        private static int Paeth(int a, int b, int c)
+        /* The size of a byte read as signed. */
+        private static int Magnitude(byte value)
         {
-            var p = a + b - c;
-            var pa = Math.Abs(p - a);
-            var pb = Math.Abs(p - b);
-            var pc = Math.Abs(p - c);
-            if (pa <= pb && pa <= pc) return a;
-            return pb <= pc ? b : c;
+            int signed = (sbyte)value;
+            var sign = signed >> 31;
+            return (signed ^ sign) - sign;
+        }
+
+        private static int None(byte[] row, byte[] into, int start, int end)
+        {
+            var score = 0;
+            for (var i = start; i < end; i++)
+            {
+                var value = row[i];
+                into[i - BytesOut + 1] = value;
+                score += Magnitude(value);
+            }
+            return score;
+        }
+
+        private static int Sub(byte[] row, byte[] into, int start, int end)
+        {
+            var score = 0;
+            for (var i = start; i < end; i++)
+            {
+                var value = (byte)(row[i] - row[i - BytesOut]);
+                into[i - BytesOut + 1] = value;
+                score += Magnitude(value);
+            }
+            return score;
+        }
+
+        private static int Up(byte[] row, byte[] above, byte[] into, int start, int end)
+        {
+            var score = 0;
+            for (var i = start; i < end; i++)
+            {
+                var value = (byte)(row[i] - above[i]);
+                into[i - BytesOut + 1] = value;
+                score += Magnitude(value);
+            }
+            return score;
+        }
+
+        private static int Average(byte[] row, byte[] above, byte[] into, int start, int end)
+        {
+            var score = 0;
+            for (var i = start; i < end; i++)
+            {
+                var value = (byte)(row[i] - ((row[i - BytesOut] + above[i]) >> 1));
+                into[i - BytesOut + 1] = value;
+                score += Magnitude(value);
+            }
+            return score;
+        }
+
+        private static int Paeth(byte[] row, byte[] above, byte[] into, int start, int end)
+        {
+            var score = 0;
+            for (var i = start; i < end; i++)
+            {
+                int a = row[i - BytesOut];
+                int b = above[i];
+                int c = above[i - BytesOut];
+                var pa = b - c;
+                var pb = a - c;
+                var pc = pa + pb;
+                pa = pa < 0 ? -pa : pa;
+                pb = pb < 0 ? -pb : pb;
+                pc = pc < 0 ? -pc : pc;
+                var predicted = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+                var value = (byte)(row[i] - predicted);
+                into[i - BytesOut + 1] = value;
+                score += Magnitude(value);
+            }
+            return score;
         }
 
         private static void Adler(byte[] bytes, ref uint a, ref uint b)

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using Sitrep.Host.BodyTextures;
 using Xunit;
@@ -50,6 +51,88 @@ namespace Sitrep.Host.Tests.BodyTextures
                     Assert.Equal((rgba[s], rgba[s + 1], rgba[s + 2]), row[x]);
                 }
             }
+        }
+
+        [Fact]
+        public void EveryRowTakesTheSameFilterAndBytes()
+        {
+            const int width = 97;
+            const int height = 61;
+            var png = BodyTexturePng.EncodeFromGame(Banded(width, height), width, height);
+
+            using var sha = SHA256.Create();
+
+            Assert.Equal(
+                "cmCadVnfVPG3uVl0eET+VtFbARs+BFUbsrPUFWohnGY=",
+                Convert.ToBase64String(sha.ComputeHash(Filtered(png))));
+        }
+
+        /*
+         * Bands of flat colour, ramps and noise, so that different filters win
+         * different rows.
+         */
+        private static byte[] Banded(int width, int height)
+        {
+            var rgba = new byte[width * height * 4];
+            var state = 12345u;
+            for (var y = 0; y < height; y++)
+            {
+                var band = y * 7 / height;
+                for (var x = 0; x < width; x++)
+                {
+                    state = unchecked(state * 1103515245u + 12345u);
+                    var noise = (byte)(state >> 24);
+                    for (var c = 0; c < 3; c++)
+                    {
+                        rgba[(y * width + x) * 4 + c] = band switch
+                        {
+                            0 => 40,
+                            1 => (byte)(x * (c + 1) + y * 97),
+                            2 => 0,
+                            3 => (byte)(y * 3 + c),
+                            4 => (byte)(x + y + c),
+                            5 => (byte)(noise >> c),
+                            _ => (byte)((x / 8 + y / 8) % 2 * 200 + (noise & 3)),
+                        };
+                    }
+                }
+            }
+            return rgba;
+        }
+
+        [Fact]
+        public void TwoFiltersThatScoreTheSameGiveTheLowerType()
+        {
+            /*
+             * The game's bottom row first: black, then a ramp that reads 10 to 80
+             * once turned. Sub wins the ramp, and ties with None on the black row
+             * under it.
+             */
+            const int width = 8;
+            var ramp = Enumerable.Range(0, width).Select(x => (byte)((width - x) * 10)).ToArray();
+            var pixels = new byte[width * 2 * 4];
+            for (var x = 0; x < width; x++)
+            {
+                pixels[(width + x) * 4] = pixels[(width + x) * 4 + 1] = pixels[(width + x) * 4 + 2] = ramp[x];
+            }
+
+            var rows = Filtered(BodyTexturePng.EncodeFromGame(pixels, width, 2));
+
+            Assert.Equal(1, rows[0]);
+            Assert.Equal(0, rows[width * 3 + 1]);
+        }
+
+        /* The rows as filtered, before compression, since the compressed bytes depend on the zlib that wrote them. */
+        private static byte[] Filtered(byte[] png)
+        {
+            var length = (png[33] << 24) | (png[34] << 16) | (png[35] << 8) | png[36];
+            using var zlib = new MemoryStream(png, 41 + 2, length - 6);
+            using var rows = new MemoryStream();
+            using (var inflate = new DeflateStream(zlib, CompressionMode.Decompress))
+            {
+                inflate.CopyTo(rows);
+            }
+            return rows.ToArray();
         }
 
         [Fact]
