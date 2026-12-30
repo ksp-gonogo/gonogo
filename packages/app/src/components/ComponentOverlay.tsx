@@ -260,6 +260,16 @@ export function ComponentOverlay({
     setActiveIdx(0);
   }, [setOpen]);
 
+  /* On the document, because focus can be on any control of the picker or, after a press on its background, on nothing. A tooltip or card showing over it takes the key first. */
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") closeOverlay();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, closeOverlay]);
+
   /* Multi-select lasts while anything is ticked, so a click adds one widget until a checkbox is pressed and goes back to doing so when the last tick is cleared. */
   const multiSelect = selectedIds.length > 0;
 
@@ -345,14 +355,10 @@ export function ComponentOverlay({
   // Combobox keyboard nav: arrows move the roving selection through the
   // filtered results, Enter activates the highlighted widget. Clamps at the
   // ends (APG-consistent for a search-filtered listbox: wrapping is jarring
-  // when you're scanning a list you filtered yourself). Escape still closes.
+  // when you're scanning a list you filtered yourself).
   // Shift+Enter ticks or unticks the highlighted widget.
   const handleSearchKeyDown = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Escape") {
-        closeOverlay();
-        return;
-      }
       if (filtered.length === 0) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -389,15 +395,7 @@ export function ComponentOverlay({
         if (def) handleAdd([def]);
       }
     },
-    [
-      filtered,
-      activeIdx,
-      handleAdd,
-      toggleSelected,
-      selectedIds,
-      addSelected,
-      closeOverlay,
-    ],
+    [filtered, activeIdx, handleAdd, toggleSelected, selectedIds, addSelected],
   );
 
   const listboxId = "component-overlay-listbox";

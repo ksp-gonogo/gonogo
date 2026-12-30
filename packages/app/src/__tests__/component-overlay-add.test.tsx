@@ -446,3 +446,67 @@ describe("ComponentOverlay: add → configure → persist", () => {
     });
   });
 });
+
+describe("ComponentOverlay: Escape", () => {
+  async function openPicker() {
+    registerTrivial();
+    const user = userEvent.setup();
+    render(
+      <ModalProvider>
+        <SerialDeviceProvider
+          service={new SerialDeviceService({ screenKey: "test" })}
+        >
+          <OverlayProvider addItems={vi.fn()} updateItemConfig={vi.fn()}>
+            <ComponentOverlay />
+          </OverlayProvider>
+        </SerialDeviceProvider>
+      </ModalProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Add widget" }));
+    await user.type(
+      await screen.findByRole("combobox", { name: "Search widgets" }),
+      "triv",
+    );
+    return user;
+  }
+  const picker = () => screen.queryByRole("dialog", { name: "Add a widget" });
+
+  it("closes from the search box", async () => {
+    const user = await openPicker();
+    await user.keyboard("{Escape}");
+    expect(picker()).toBeNull();
+  });
+
+  it("closes with focus on another of its controls", async () => {
+    const user = await openPicker();
+    act(() => screen.getByRole("checkbox", { name: /Trivial/ }).focus());
+    await user.keyboard("{Escape}");
+    expect(picker()).toBeNull();
+  });
+
+  it("puts away a control's tooltip first, then closes", async () => {
+    const user = await openPicker();
+    act(() => screen.getByRole("button", { name: "Close" }).focus());
+    await user.keyboard("{Escape}");
+    expect(picker()).not.toBeNull();
+    await user.keyboard("{Escape}");
+    expect(picker()).toBeNull();
+  });
+
+  it("closes with focus on nothing, as after a press on its own background, and opens cleared", async () => {
+    const user = await openPicker();
+    act(() => {
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+    });
+    expect(document.activeElement).toBe(document.body);
+    await user.keyboard("{Escape}");
+    expect(picker()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add widget" }));
+    expect(
+      screen.getByRole<HTMLInputElement>("combobox", {
+        name: "Search widgets",
+      }).value,
+    ).toBe("");
+  });
+});
