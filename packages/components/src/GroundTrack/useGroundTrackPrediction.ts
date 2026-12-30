@@ -86,6 +86,33 @@ interface Plan {
 
 type Held = readonly PathState[] | ReckoningDecline;
 
+/** A track as it was last laid over the ground, and what it was laid from. */
+interface Laid {
+  first: PathState;
+  last: PathState;
+  count: number;
+  turns: ReadonlyMap<number, unknown>;
+  radius: number;
+  track: TrackSample[][];
+}
+
+const NO_TRACK: TrackSample[][] = [];
+const NO_BURN_TRACKS: TrackSample[][][] = [];
+
+/* A drawn arc's states, kept per arc so the same arc gives the same states on every render. */
+const arcStates = new WeakMap<readonly unknown[], readonly PathState[]>();
+
+function statesOfArcOnce(
+  points: Parameters<typeof statesOfArc>[0],
+): readonly PathState[] {
+  let states = arcStates.get(points);
+  if (states === undefined) {
+    states = statesOfArc(points);
+    arcStates.set(points, states);
+  }
+  return states;
+}
+
 function isDecline(held: Held | undefined): held is ReckoningDecline {
   return held !== undefined && !Array.isArray(held);
 }
@@ -154,7 +181,7 @@ function mainSegment(
       slot: "main",
       key: "arc",
       ask: null,
-      arc: statesOfArc(trajectory.points),
+      arc: statesOfArcOnce(trajectory.points),
       toUt: trajectory.toUt,
     };
   }
@@ -262,6 +289,15 @@ export function useGroundTrackPrediction({
     turns.current = { bodyIndex: -1, at: new Map(), declined: null };
   }
   const asking = useRef({ busy: false, resting: false });
+  /*
+   * The widget renders on every frame of the view clock, and a track is the
+   * same from one frame to the next until the view time passes one of its
+   * states, a new path is answered or the body's turning arrives. Each track
+   * is laid once and handed back as it was, so nothing that draws it draws it
+   * again.
+   */
+  const laid = useRef(new Map<string, Laid>());
+  const burnTracks = useRef(NO_BURN_TRACKS);
   const [, setRevision] = useState(0);
   const [retry, setRetry] = useState(0);
 
@@ -352,30 +388,47 @@ export function useGroundTrackPrediction({
   }, [needKey, source, retry]);
 
   if (!enabled || !plan) {
-    return { predictionSegments: [], maneuverSegments: [], declined: null };
+    return {
+      predictionSegments: NO_TRACK,
+      maneuverSegments: NO_BURN_TRACKS,
+      declined: null,
+    };
   }
   if (!source) {
     return {
-      predictionSegments: [],
-      maneuverSegments: [],
+      predictionSegments: NO_TRACK,
+      maneuverSegments: NO_BURN_TRACKS,
       declined: trackNoSource(),
     };
   }
+  for (const slot of laid.current.keys())
+    if (!slots.has(slot)) laid.current.delete(slot);
 
   let declined: ReckoningDecline | null = null;
   const drawn = (segment: Segment | null): TrackSample[][] => {
-    if (segment === null) return [];
+    if (segment === null) return NO_TRACK;
     const held = paths.current.get(segment.slot);
     if (segment.ask !== null && isDecline(held)) {
       declined ??= held;
-      return [];
+      return NO_TRACK;
     }
     const window = windows.get(segment.slot);
-    if (!window || window.length < 2) return [];
+    if (!window || window.length < 2) return NO_TRACK;
     const at = turns.current.at;
+    const before = laid.current.get(segment.slot);
+    if (
+      before !== undefined &&
+      before.first === window[0] &&
+      before.last === window[window.length - 1] &&
+      before.count === window.length &&
+      before.turns === at &&
+      before.radius === plan.radius
+    ) {
+      return before.track;
+    }
     if (window.some((s) => !at.has(s.ut))) {
       if (turnsDeclined) declined ??= turnsDeclined;
-      return [];
+      return NO_TRACK;
     }
     const samples = groundPointsOf(
       window,
@@ -384,13 +437,29 @@ export function useGroundTrackPrediction({
     );
     if (samples === null) {
       declined ??= trackUnturned();
-      return [];
+      return NO_TRACK;
     }
-    return splitAtPoleCrossings(samples);
+    const track = splitAtPoleCrossings(samples);
+    laid.current.set(segment.slot, {
+      first: window[0],
+      last: window[window.length - 1],
+      count: window.length,
+      turns: at,
+      radius: plan.radius,
+      track,
+    });
+    return track;
   };
 
   const predictionSegments = drawn(plan.main);
-  const maneuverSegments = plan.nodes.map(drawn);
+  const burns = plan.nodes.map(drawn);
+  if (
+    burns.length !== burnTracks.current.length ||
+    burns.some((track, i) => track !== burnTracks.current[i])
+  ) {
+    burnTracks.current = burns.length === 0 ? NO_BURN_TRACKS : burns;
+  }
+  const maneuverSegments = burnTracks.current;
   return { predictionSegments, maneuverSegments, declined };
 }
 

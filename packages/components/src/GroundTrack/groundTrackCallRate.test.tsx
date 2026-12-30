@@ -151,6 +151,10 @@ function withFiveNodes(scene: Scene): Scene {
 
 let segments = 0;
 let maneuverTracks = 0;
+/** Every track and set of burn tracks the hook has handed back, each counted once however many renders gave it. */
+const tracksGiven = new Set<unknown>();
+const burnTracksGiven = new Set<unknown>();
+let renders = 0;
 
 /** The map's own reads and its prediction, wired as `GroundTrack` wires them. */
 function Probe() {
@@ -164,6 +168,9 @@ function Probe() {
     universalTime: telemetry.universalTime,
   });
   segments = predictionSegments.length;
+  tracksGiven.add(predictionSegments);
+  burnTracksGiven.add(maneuverSegments);
+  renders++;
   maneuverTracks = maneuverSegments.filter((m) => m.length > 0).length;
   return null;
 }
@@ -225,6 +232,9 @@ async function predictionsOverIdleFrames(
   if (settle) {
     GROUND_SPREAD_READS.reset();
     GROUND_TRACK_PATH_ASKS.reset();
+    tracksGiven.clear();
+    burnTracksGiven.clear();
+    renders = 0;
   }
   for (let i = 0; i < frames; i++) {
     await act(async () => {
@@ -277,6 +287,16 @@ describe("GroundTrack's ground track prediction", () => {
     expect(segments).toBeGreaterThan(0);
     expect(asks).toBe(0);
     expect(spreads).toBeLessThanOrEqual(2);
+  });
+
+  it("hands back the track it gave last frame while the path and the view time's second are the same", async () => {
+    await predictionsOverIdleFrames(withFiveNodes(orbiting), 30);
+    expect(segments).toBeGreaterThan(0);
+    expect(maneuverTracks).toBe(5);
+    expect(renders).toBeGreaterThanOrEqual(30);
+    // Half a second of frames: the view time can pass one held state, which cuts the track once.
+    expect(tracksGiven.size).toBeLessThanOrEqual(2);
+    expect(burnTracksGiven.size).toBeLessThanOrEqual(2);
   });
 
   it("is asked for well inside its budget at 100x warp, the track cut to the view time from what was answered", async () => {
