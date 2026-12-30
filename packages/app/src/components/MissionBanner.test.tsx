@@ -1559,7 +1559,7 @@ function renderPilot({ hosting = false } = {}) {
     emit("comms.link", { connected, routeHome });
     await screen.findByText(connected ? "link up" : "link down");
   };
-  return { ...view, tell, fly };
+  return { ...view, tell, fly, emit };
 }
 
 describe("MissionBanner signal delay on a hosting pilot", () => {
@@ -1724,6 +1724,126 @@ describe("MissionBanner signal delay aboard the craft", () => {
         "Signal delay to mission control unknown",
       );
     });
+  });
+});
+
+describe("MissionBanner aboard, on a switch to another craft", () => {
+  const emitted = (rig: ReturnType<typeof renderPilot>, craft: string) => ({
+    named: (ut: number) =>
+      rig.emit("ksp.activeVessel", { vesselId: craft, name: craft }, ut),
+    delay: (seconds: number, ut: number) =>
+      rig.emit(
+        "comms.delay",
+        {
+          oneWaySeconds: seconds,
+          source: CommsDelaySource.SignalDelay,
+          meta: { source: `vessel:${craft}` },
+        },
+        ut,
+      ),
+    link: (ut: number) =>
+      rig.emit(
+        "comms.link",
+        { connected: true, meta: { source: `vessel:${craft}` } },
+        ut,
+      ),
+  });
+
+  it.each([
+    ["home", KSC],
+    ["a centre with its own route", GS1],
+  ])("awaits the new craft's delay to %s rather than quoting the craft left behind's", async (_where, centre) => {
+    const left = unitMarkup(centre === KSC ? 187.4 : 42.5);
+    const next = unitMarkup(23);
+    const rig = renderPilot();
+    rig.tell(centre);
+    await rig.fly(true);
+    const first = emitted(rig, "first");
+    const second = emitted(rig, "second");
+    first.named(400);
+    first.delay(187.4, 400);
+    first.link(400);
+    await waitFor(() => {
+      expect(delayValue()?.innerHTML).toContain(left);
+    });
+
+    second.named(401);
+    second.link(401);
+    await screen.findByText("second");
+    await waitFor(() => {
+      expect(delayValue()?.textContent).toContain("Awaiting first signal");
+    });
+    expect(delayValue()?.innerHTML).not.toContain(left);
+
+    rig.emit(
+      "commandCentre.activeVesselDelay",
+      {
+        centres: [{ id: GS1, oneWaySeconds: 23 }],
+        meta: { source: "vessel:second" },
+      },
+      402,
+    );
+    second.delay(23, 402);
+    await waitFor(() => {
+      expect(delayValue()?.innerHTML).toContain(next);
+    });
+  });
+
+  it("keeps the craft left and its delay until the new craft is named", async () => {
+    const left = unitMarkup(187.4);
+    const next = unitMarkup(23);
+    const rig = renderPilot();
+    rig.tell(KSC);
+    await rig.fly(true);
+    const first = emitted(rig, "first");
+    const second = emitted(rig, "second");
+    first.named(401);
+    first.delay(187.4, 401);
+    first.link(401);
+    await screen.findByText("first");
+    await settleFrames();
+    expect(delayValue()?.innerHTML).toContain(left);
+
+    second.delay(23, 402);
+    second.link(402);
+    await settleFrames();
+    expect(screen.getByText("first")).toBeInTheDocument();
+    expect(delayValue()?.innerHTML).toContain(left);
+
+    second.named(402);
+    await screen.findByText("second");
+    await waitFor(() => {
+      expect(delayValue()?.innerHTML).toContain(next);
+    });
+  });
+});
+
+describe("MissionBanner aboard a craft destroyed out of contact", () => {
+  it("says the craft was destroyed as soon as the report of its end arrives", async () => {
+    const rig = renderPilot();
+    rig.tell(KSC);
+    await rig.fly(true, false);
+    const craft = { vesselId: "probe", name: "Mun Probe" };
+    rig.emit("ksp.activeVessel", craft, 400);
+    rig.emit("vessel.identity", craft, 400);
+    await screen.findByText("Mun Probe");
+
+    rig.emit("ksp.activeVessel", null, 401);
+    rig.emit("vessel.identity", null, 401);
+    rig.emit("crash.hasRecent", { recent: true }, 400.5);
+    rig.emit(
+      "crash.lastCrash",
+      {
+        vesselId: "probe",
+        vesselName: "Mun Probe",
+        eventKind: "Crash",
+        ut: 400.5,
+      },
+      400.5,
+    );
+    expect(await screen.findByText("destroyed")).toBeInTheDocument();
+    expect(screen.getByText("Mun Probe")).toBeInTheDocument();
+    expect(screen.queryByText("not known")).toBeNull();
   });
 });
 

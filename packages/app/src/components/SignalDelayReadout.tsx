@@ -298,11 +298,13 @@ function PilotSignalDelay({ wrap }: { wrap: Wrap | undefined }) {
   const linkConnected = useLinkConnected();
   const routeHome = useRouteHome();
   const centreDelays = useCentreDelays();
-  const delayReported = useTelemetry("comms.delay").state === "observed";
+  const delay = useTelemetry("comms.delay");
+  /* After a switch the latest figures are the craft left behind's until the new craft's own arrive. */
+  const anotherCraftsDelay = delay.state === "pending";
   const homeSeconds =
     readOneWaySeconds(useLatestValue<unknown>("comms.delay")) ?? undefined;
 
-  const state: SignalDelayState =
+  const derived: SignalDelayState =
     hostCentre === null
       ? {
           kind: "unknown",
@@ -312,11 +314,17 @@ function PilotSignalDelay({ wrap }: { wrap: Wrap | undefined }) {
           centreId: hostCentre,
           isOwnCraft: hostCentre === aboard,
           isHome: hostCentre === homeId,
-          homeSeconds,
-          centreDelays,
-          linkConnected: routeHome === false ? false : linkConnected,
-          delayReported,
+          homeSeconds: anotherCraftsDelay ? undefined : homeSeconds,
+          centreDelays: anotherCraftsDelay ? undefined : centreDelays,
+          linkConnected:
+            routeHome === false
+              ? false
+              : anotherCraftsDelay && linkConnected === true
+                ? "awaiting"
+                : linkConnected,
+          delayReported: delay.state === "observed",
         });
+  const state = useHeldUntilCraftNamed(derived, hostCentre ?? undefined);
   return <SignalDelayValue state={state} wrap={wrap} />;
 }
 
