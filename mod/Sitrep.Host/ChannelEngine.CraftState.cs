@@ -212,6 +212,7 @@ namespace Sitrep.Host
                     reached[centre] = (ut, seconds);
                     edges?.Advance(centre, vesselId, ut, destroyed ? (double?)null : seconds);
                 }
+                QuoteRecalledReach(vesselId, reached, now);
                 // No centre has ever had a route, so there is no one this could reach.
                 if (reached.Count == 0 || (_craftReachSaid.TryGetValue(vesselId, out var said) && said.SetEquals(now)))
                 {
@@ -319,6 +320,82 @@ namespace Sitrep.Host
                     heard(reach);
                 }
             });
+        }
+
+        public void RecallCraftReach(string vesselId, string centre, double lastReachedUt, double seconds)
+        {
+            if (!_craftReached.TryGetValue(vesselId, out var reached))
+            {
+                reached = new Dictionary<string, (double, double)>(StringComparer.Ordinal);
+                _craftReached[vesselId] = reached;
+            }
+            if (reached.ContainsKey(centre))
+            {
+                return;
+            }
+            /*
+             * The delay handed in is how far behind the present the centre had
+             * heard the craft by the save. That is the route's delay where the
+             * route stood at the save, and the age of the centre's last word
+             * where the save was made with the centre already wrong about it.
+             * The longest delay quoted to any centre now tells the two apart.
+             */
+            var quoted = double.NaN;
+            var stamp = _network.StampFor(FleetNodePrefix + vesselId);
+            foreach (var other in _activeCentreIds)
+            {
+                var row = stamp.For(other);
+                if (IsFiniteNonNegative(row) && !(row <= quoted))
+                {
+                    quoted = row;
+                }
+            }
+            if (double.IsNaN(quoted))
+            {
+                if (!_craftReachUnquoted.TryGetValue(vesselId, out var unquoted))
+                {
+                    unquoted = new HashSet<string>(StringComparer.Ordinal);
+                    _craftReachUnquoted[vesselId] = unquoted;
+                }
+                unquoted.Add(centre);
+            }
+            else
+            {
+                seconds = Math.Min(seconds, quoted);
+            }
+            reached[centre] = (lastReachedUt, seconds);
+            // Whatever was said since the load named only the centres with a route since then.
+            _craftReachSaid.Remove(vesselId);
+        }
+
+        /// <summary>The centres taken back for each craft while no delay was quoted to any centre for it, until one is. Courier thread only.</summary>
+        private readonly Dictionary<string, HashSet<string>> _craftReachUnquoted = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Holds each centre taken back with no delay quoted to the longest
+        /// delay a centre hears the craft at now, and has the word said again
+        /// where that shortened one.
+        /// </summary>
+        private void QuoteRecalledReach(string vesselId, Dictionary<string, (double Ut, double Seconds)> reached, HashSet<string> now)
+        {
+            if (now.Count == 0 || !_craftReachUnquoted.TryGetValue(vesselId, out var unquoted))
+            {
+                return;
+            }
+            _craftReachUnquoted.Remove(vesselId);
+            var quoted = 0.0;
+            foreach (var centre in now)
+            {
+                quoted = Math.Max(quoted, reached[centre].Seconds);
+            }
+            foreach (var centre in unquoted)
+            {
+                if (!now.Contains(centre) && reached.TryGetValue(centre, out var row) && row.Seconds > quoted)
+                {
+                    reached[centre] = (row.Ut, quoted);
+                    _craftReachSaid.Remove(vesselId);
+                }
+            }
         }
 
         internal const string CentreReportSuffix = ".report";
@@ -762,6 +839,7 @@ namespace Sitrep.Host
             _craftRadioStamps.Clear();
             _craftSightStamps.Clear();
             _craftReached.Clear();
+            _craftReachUnquoted.Clear();
             _craftReachSaid.Clear();
             _craftReachStamps.Clear();
             _craftEdges?.Reset();

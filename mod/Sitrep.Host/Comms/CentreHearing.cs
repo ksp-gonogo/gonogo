@@ -850,6 +850,82 @@ namespace Sitrep.Host.Comms
             return true;
         }
 
+        /// <summary>A centre whose newest word of a craft says the centre has a route to it.</summary>
+        public readonly struct RouteHeldStanding
+        {
+            public RouteHeldStanding(string centre, string nodeId, double lastReachedUt, double? heardUt)
+            {
+                Centre = centre;
+                NodeId = nodeId;
+                LastReachedUt = lastReachedUt;
+                HeardUt = heardUt;
+            }
+
+            /// <summary>The centre's id.</summary>
+            public string Centre { get; }
+
+            /// <summary>The craft, as <c>vessel:&lt;guid&gt;</c>.</summary>
+            public string NodeId { get; }
+
+            /// <summary>The last instant the word gives the centre a route at.</summary>
+            public double LastReachedUt { get; }
+
+            /// <summary>The capture instant of the newest state the centre has heard from the craft, or null when it has heard none.</summary>
+            public double? HeardUt { get; }
+        }
+
+        /// <summary>Every centre and craft where the newest word the centre holds says it has a route to the craft, listed or not.</summary>
+        public List<RouteHeldStanding> RoutesHeldStanding()
+        {
+            var standing = new List<RouteHeldStanding>();
+            void Take(Dictionary<string, Ear> ears)
+            {
+                foreach (var ear in ears)
+                {
+                    foreach (var reach in ear.Value.Reach.Values)
+                    {
+                        if (!reach.Reaches(ear.Key))
+                        {
+                            continue;
+                        }
+                        standing.Add(new RouteHeldStanding(
+                            ear.Key,
+                            reach.Id,
+                            reach.LastReachedUt[ear.Key],
+                            ear.Value.Heard.TryGetValue(reach.Id, out var heard) ? heard.CapturedUt : (double?)null));
+                    }
+                }
+            }
+            Take(_ears);
+            Take(_away);
+            return standing;
+        }
+
+        /// <summary>
+        /// Has <paramref name="centre"/> know that it has no route to the craft
+        /// at <paramref name="ut"/>, where its newest word says it has one. For
+        /// a craft the game no longer has, which sends nothing more and of
+        /// which no word of a route will be said again.
+        /// </summary>
+        /// <param name="centre">The centre's id.</param>
+        /// <param name="nodeId">The craft, as <c>vessel:&lt;guid&gt;</c>.</param>
+        /// <param name="ut">The instant no route stands at, later than the word the centre holds.</param>
+        /// <returns>Whether the centre's word changed.</returns>
+        public bool NoRouteAt(string centre, string nodeId, double ut)
+        {
+            if (!_ears.TryGetValue(centre, out var ear) && !_away.TryGetValue(centre, out ear))
+            {
+                return false;
+            }
+            if (!ear.Reach.TryGetValue(nodeId, out var held) || held.CapturedUt >= ut || !held.Reaches(centre))
+            {
+                return false;
+            }
+            ear.Reach[nodeId] = new CraftReach(nodeId, ut, held.LastReachedUt);
+            ear.Contacts++;
+            return true;
+        }
+
         /// <summary>Word of who can hear a craft older than the newest held changes nothing.</summary>
         private static void Reached(Ear ear, CraftReach reach)
         {

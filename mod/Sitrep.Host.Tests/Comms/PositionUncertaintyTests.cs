@@ -559,6 +559,10 @@ namespace Sitrep.Host.Tests.Comms
 
             public Action<CraftState>? State { get; private set; }
 
+            public void RecallCraftReach(string vesselId, string centre, double lastReachedUt, double seconds)
+            {
+            }
+
             public Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard)
             {
                 Reach = heard;

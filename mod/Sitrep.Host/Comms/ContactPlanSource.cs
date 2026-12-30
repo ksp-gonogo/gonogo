@@ -1047,6 +1047,116 @@ namespace Sitrep.Host.Comms
             }
         }
 
+        /// <summary>A route a centre held to be standing at a load, until the centre is told how it stands now.</summary>
+        private sealed class RouteOwed
+        {
+            public string Centre { get; set; } = "";
+
+            /// <summary>The craft, as <c>vessel:&lt;guid&gt;</c>.</summary>
+            public string NodeId { get; set; } = "";
+
+            /// <summary>The craft's bare guid.</summary>
+            public string VesselId { get; set; } = "";
+
+            /// <summary>The last instant the centre is known to have had the route.</summary>
+            public double LastReachedUt { get; set; }
+
+            /// <summary>The signal delay the centre was hearing the craft at, in seconds.</summary>
+            public double Seconds { get; set; }
+        }
+
+        /// <summary>The routes the centres held to be standing at the load, each until its centre has been told. Courier thread only.</summary>
+        private readonly List<RouteOwed> _routesOwed = new List<RouteOwed>();
+
+        /// <summary>The instant of the first look at the loaded game. Courier thread only.</summary>
+        private double _loadedUt;
+
+        /// <summary>
+        /// Takes up, at the first look that can say which craft a loaded game
+        /// has, every route a centre held to be standing by the save, with the
+        /// signal delay the centre was hearing the craft at.
+        /// </summary>
+        /// <param name="savedEdges">The edges the save carried, by centre and then by bare guid, or null where it carried none.</param>
+        private void OweRoutesHeldStanding(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? savedEdges)
+        {
+            /*
+             * The host starts a load knowing of no route, and sends word of one
+             * only to the centres that have had a route since. A centre that
+             * had one at the save and has none after the load would otherwise
+             * hold for good that it can hear the craft.
+             *
+             * While a route stands, the newest instant of the craft to have
+             * arrived at the centre is one signal delay behind the present, so
+             * the delay is the load's instant less that edge. A save with no
+             * edge for the pair has the newest state the centre heard instead.
+             */
+            _routesOwed.Clear();
+            foreach (var route in _hearing!.RoutesHeldStanding())
+            {
+                var vesselId = CraftStateRecorder.GuidOf(route.NodeId);
+                double? edge = null;
+                if (savedEdges != null && savedEdges.TryGetValue(route.Centre, out var edges) && edges.TryGetValue(vesselId, out var saved))
+                {
+                    edge = saved;
+                }
+                edge ??= route.HeardUt;
+                var seconds = edge is double arrived && arrived < _loadedUt ? _loadedUt - arrived : 0.0;
+                _routesOwed.Add(new RouteOwed
+                {
+                    Centre = route.Centre,
+                    NodeId = route.NodeId,
+                    VesselId = vesselId,
+                    LastReachedUt = edge is double sent ? Math.Max(route.LastReachedUt, Math.Min(sent, _loadedUt)) : route.LastReachedUt,
+                    Seconds = seconds,
+                });
+            }
+        }
+
+        /// <summary>
+        /// Tells each centre owed it how its route to a craft stands since the
+        /// load. A craft the game still has is handed to the host, once the
+        /// game's links have come up, which sends the centre word under the
+        /// route's delay if it has no route now. A craft the game no longer
+        /// has sends nothing more and a load keeps nothing that was on its
+        /// way, so its centre has no route from this look.
+        /// </summary>
+        private void SettleRoutesOwed(Looked looked)
+        {
+            if (_routesOwed.Count == 0 || looked.VesselsInGame == null)
+            {
+                return;
+            }
+            var inGame = looked.VesselsInGame as HashSet<string> ?? new HashSet<string>(looked.VesselsInGame, StringComparer.Ordinal);
+            for (var i = _routesOwed.Count - 1; i >= 0; i--)
+            {
+                var owed = _routesOwed[i];
+                if (SettleRouteOwed(owed, inGame.Contains(owed.VesselId), looked))
+                {
+                    _routesOwed.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>Settles one route owed, and says whether it is settled. Courier thread only.</summary>
+        private bool SettleRouteOwed(RouteOwed owed, bool inGame, Looked looked)
+        {
+            if (!inGame)
+            {
+                if (_hearing!.NoRouteAt(owed.Centre, owed.NodeId, looked.Ut))
+                {
+                    _heardNowNews = -1;
+                }
+                return true;
+            }
+            // Until the links are up a craft in contact reads as having no route, which is not a route lost.
+            if (looked.LinksSettling)
+            {
+                return false;
+            }
+            _craftHost!.RecallCraftReach(owed.VesselId, owed.Centre, owed.LastReachedUt, owed.Seconds);
+            return true;
+        }
+
         /// <summary>The ground stations on the newest roster, by id. Courier thread only.</summary>
         private List<string> _groundCentres = new List<string>();
 
@@ -1107,42 +1217,60 @@ namespace Sitrep.Host.Comms
             var waitedFor = new List<string>();
             foreach (var id in ids)
             {
-                var contact = _hearing.HomeContactAt(home, _groundCentres, id);
-                if (contact == null || !id.StartsWith(CraftStateRecorder.VesselPrefix, StringComparison.Ordinal))
+                try
                 {
-                    continue;
+                    JudgeCraftAtHome(home, id, ut, waitedFor);
                 }
-                if (!_verdicts.TryGetValue(id, out var verdict))
+                catch (Exception ex)
                 {
-                    verdict = _hearing.VerdictAt(home, id)?.Copy() ?? new HomeVerdict { Id = id };
-                    _verdicts[id] = verdict;
-                }
-                var vesselId = CraftStateRecorder.GuidOf(id);
-                if (_hearing.LeftTheGame(id))
-                {
-                    waitedFor.Add(vesselId);
-                }
-                var forecast = _hearing.ForecastAt(home, id);
-                var allowance = _audience!.NewsAllowanceSeconds(vesselId);
-                var departure = contact.Value.State == CentreContactState.Silent && verdict.State != HomeVerdictState.Lost
-                    ? SilentDeparture(id, contact.Value, ut)
-                    : null;
-                // Only a craft that was destroyed is ever declared lost: one that was recovered or docked is not missing.
-                var judgedBy = departure == null || departure.End == CraftEnd.Destroyed ? forecast : null;
-                if (HomeJudgement.Judge(verdict, contact, judgedBy, allowance, ut))
-                {
-                    _craftHost.RecordHomeVerdict(vesselId, verdict, ut);
-                }
-                var settled = departure != null && departure.SettledBy(ut) && (departure.End != CraftEnd.Destroyed || departure.SettlesUt == null);
-                lock (_homeViews)
-                {
-                    _homeViews[vesselId] = settled
-                        ? departure!.View
-                        : new HomeCraftView(contact.Value.State, contact.Value.LastContactUt, verdict.State, verdict.LostSeq);
+                    if (_unjudged.ShouldLog(id, out var held))
+                    {
+                        _warn(LogLimiter.Compose("craft " + id + " could not be judged at home: " + ex, held));
+                    }
                 }
             }
             _hearing.ListenForVerdicts(waitedFor);
             SettleUnknown(ids, ut);
+        }
+
+        private readonly LogLimiter _unjudged = new LogLimiter();
+
+        /// <summary>Judges one craft at home. One that throws is warned of by <see cref="JudgeAtHome"/> and costs no other craft its judgement.</summary>
+        private void JudgeCraftAtHome(string home, string id, double ut, List<string> waitedFor)
+        {
+            var contact = _hearing!.HomeContactAt(home, _groundCentres, id);
+            if (contact == null || !id.StartsWith(CraftStateRecorder.VesselPrefix, StringComparison.Ordinal))
+            {
+                return;
+            }
+            if (!_verdicts.TryGetValue(id, out var verdict))
+            {
+                verdict = _hearing.VerdictAt(home, id)?.Copy() ?? new HomeVerdict { Id = id };
+                _verdicts[id] = verdict;
+            }
+            var vesselId = CraftStateRecorder.GuidOf(id);
+            if (_hearing.LeftTheGame(id))
+            {
+                waitedFor.Add(vesselId);
+            }
+            var forecast = _hearing.ForecastAt(home, id);
+            var allowance = _audience!.NewsAllowanceSeconds(vesselId);
+            var departure = contact.Value.State == CentreContactState.Silent && verdict.State != HomeVerdictState.Lost
+                ? SilentDeparture(id, contact.Value, ut)
+                : null;
+            // Only a craft that was destroyed is ever declared lost: one that was recovered or docked is not missing.
+            var judgedBy = departure == null || departure.End == CraftEnd.Destroyed ? forecast : null;
+            if (HomeJudgement.Judge(verdict, contact, judgedBy, allowance, ut))
+            {
+                _craftHost!.RecordHomeVerdict(vesselId, verdict, ut);
+            }
+            var settled = departure != null && departure.SettledBy(ut) && (departure.End != CraftEnd.Destroyed || departure.SettlesUt == null);
+            lock (_homeViews)
+            {
+                _homeViews[vesselId] = settled
+                    ? departure!.View
+                    : new HomeCraftView(contact.Value.State, contact.Value.LastContactUt, verdict.State, verdict.LostSeq);
+            }
         }
 
         /// <summary>
@@ -1528,6 +1656,8 @@ namespace Sitrep.Host.Comms
             if (reset)
             {
                 _timelineReset = false;
+                _loadedUt = looked.Ut;
+                _routesOwed.Clear();
                 var knownBefore = _craftHost.TimelineResetChangedSave || looked.Ut < previousUt ? null : _hearing.Snapshot();
                 _hearing.Reset();
                 // A load starts every centre where the save left it, knowing what
@@ -1616,12 +1746,14 @@ namespace Sitrep.Host.Comms
             {
                 _hearing.ForgetCraftOfAbandonedTimeline(looked.VesselsInGame, _abandoned.Heard);
                 Edges.GameLoaded(looked.VesselsInGame, _abandoned.Heard?.Edges, looked.LinksSettling);
+                OweRoutesHeldStanding(_abandoned.Heard?.Edges);
                 System.Threading.Volatile.Write(ref _abandoned, null);
             }
             else
             {
                 Edges.NoteLook(looked.LinksSettling);
             }
+            SettleRoutesOwed(looked);
 
             CourierSteps.Mark("record");
             CraftStateRecorder.Record(looked.Craft, _craftHost);

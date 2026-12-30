@@ -11312,6 +11312,7 @@ namespace Sitrep.Host
                 _craftRadioStamps.Remove(vesselId);
                 _craftSightStamps.Remove(vesselId);
                 _craftReached.Remove(vesselId);
+                _craftReachUnquoted.Remove(vesselId);
                 _craftReachSaid.Remove(vesselId);
                 _craftReachStamps.Remove(vesselId);
             }

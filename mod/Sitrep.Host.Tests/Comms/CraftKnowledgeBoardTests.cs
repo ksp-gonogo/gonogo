@@ -532,6 +532,10 @@ namespace Sitrep.Host.Tests.Comms
 
             public Action HearCraftLink(string vesselId, string centre, Action<bool> heard) => () => { };
 
+            public void RecallCraftReach(string vesselId, string centre, double lastReachedUt, double seconds)
+            {
+            }
+
             public Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard)
             {
                 Reach = heard;

@@ -256,6 +256,262 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(HomeVerdictState.Lost, Verdict(world));
         }
 
+        /// <summary>
+        /// The home station hears the crewed relay before the save and has no
+        /// route to it after the load, while the far one still has. Both then
+        /// lose it, it is destroyed, the player leaves for the space center
+        /// through a scene that lists no craft, warps, and flies another craft.
+        /// </summary>
+        [Fact]
+        public async Task ACraftOneStationCouldHearBeforeALoadAndNotAfterIsDeclaredLost()
+        {
+            var game = new ScriptedContactGame { RelayCapability = InTheAir, TracksBySight = false, RelayIsCentre = true, RelayCrew = 1 };
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            Ticks(world, 1, 2, 700, 702);
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), Saved(world));
+            game.Unroutable.Add((ScriptedContactGame.Home, Relay));
+            Ticks(world, 703, 704, 705, 900);
+            game.RelayConnected = false;
+            game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 1000.0, 2000.0);
+            Ticks(world, 1000, 1002, 1700, 1702);
+            Assert.Equal(HomeVerdictState.Silent, Verdict(world));
+
+            var held = new HeldNews(world, 1800.0);
+            game.DestroyRelay();
+            held.Ticks(1800);
+            game.LeftFlight = true;
+            game.OutOfFlight = true;
+            held.Ticks(1801, 1802);
+            game.OutOfFlight = false;
+            held.Ticks(1803, 1999);
+            Assert.Equal(NothingLanded, held.Landed);
+            held.Ticks(101800, 201800);
+            game.LeftFlight = false;
+            held.Ticks(201801, 201802, 201803);
+
+            Assert.Equal(EachLandedOnce, held.Landed);
+            Assert.Equal(HomeVerdictState.Lost, Verdict(world));
+        }
+
+        /// <summary>The station that lost its route across the load is told, and the craft is heard again by the other and then by both.</summary>
+        [Fact]
+        public async Task ACraftOneStationLostAcrossALoadThatComesBackIsNeverDeclaredLost()
+        {
+            var game = new ScriptedContactGame { RelayCapability = InTheAir, TracksBySight = false };
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            Ticks(world, 1, 2, 700, 702);
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), Saved(world));
+            game.Unroutable.Add((ScriptedContactGame.Home, Relay));
+            Ticks(world, 703, 704, 705, 900);
+            Assert.Equal(HomeVerdictState.Nominal, Verdict(world));
+            game.RelayConnected = false;
+            game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 1000.0, 2000.0);
+            Ticks(world, 1000, 1002, 1700, 1702);
+            Assert.Equal(HomeVerdictState.Silent, Verdict(world));
+
+            game.RelayConnected = true;
+            Ticks(world, 1800, 1802, 2700, 2702);
+            game.Unroutable.Clear();
+            Ticks(world, 3400, 3402, 9000, 9002, 101800);
+
+            Assert.Equal(HomeVerdictState.Nominal, Verdict(world));
+            Assert.Equal(0, world.Uplink.HomeView(Relay)?.LostSeq);
+        }
+
+        /// <summary>The save as it would be had the home station never been told it lost its route to the relay, and so never judged it.</summary>
+        private static HeardSnapshot HearingTheRelayAtHome(HeardSnapshot saved)
+        {
+            var hears = new CraftReach(RelayNode, 2.0, new Dictionary<string, double> { [ScriptedContactGame.Home] = 2.0, [ScriptedContactGame.Far] = 2.0 });
+            return new HeardSnapshot(
+                saved.Centres
+                    .Select(c => c.Centre != ScriptedContactGame.Home
+                        ? c
+                        : new HeardAtCentre(
+                            c.Centre,
+                            c.States,
+                            c.Links,
+                            c.Radios,
+                            c.Sightings,
+                            c.Reaches.Where(r => r.Id != RelayNode).Append(hears).ToList(),
+                            c.Reports,
+                            c.Forecasts,
+                            c.Verdicts.Where(v => v.Id != RelayNode).ToList(),
+                            c.Dismissed))
+                    .ToList(),
+                saved.PersistentIds,
+                saved.Edges,
+                saved.Mark,
+                saved.Departures);
+        }
+
+        /// <summary>The same save loaded long after the wait ran out, as a game left running at the space center is.</summary>
+        [Fact]
+        public async Task ASaveInWhichOneStationStillHearsADestroyedCraftSettlesAtOnceWhenLoadedLongAfter()
+        {
+            await using var world = await RelaySilentAsync(inTheAir: true);
+            var held = new HeldNews(world, 1800.0);
+            world.Game.DestroyRelay();
+            held.Ticks(1800, 1802);
+            var stuck = HearingTheRelayAtHome(Saved(world));
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), stuck);
+            held.Ticks(63087, 63088, 63089, 63090, 63091, 163000);
+
+            Assert.Equal(EachLandedOnce, held.Landed);
+            Assert.Equal(HomeVerdictState.Lost, Verdict(world));
+        }
+
+        /// <summary>
+        /// A save made after the craft was destroyed, in which the home station
+        /// still holds word from before an earlier load that it can hear the craft.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ASaveInWhichOneStationStillHearsADestroyedCraftDeclaresItLostAfterTheLoad(bool intoAFreshStart)
+        {
+            await using var before = await RelaySilentAsync(inTheAir: true);
+            var world = before;
+            var held = new HeldNews(world, 1800.0);
+            world.Game.DestroyRelay();
+            held.Ticks(1800, 1802);
+            var saved = Saved(world);
+            var stuck = HearingTheRelayAtHome(saved);
+
+            var gone = new ScriptedContactGame { RelayCapability = InTheAir, TracksBySight = false, RelayConnected = false };
+            gone.DestroyRelay(how: null);
+            await using var fresh = await ReckonedVantageWorld.StartAsync(gone);
+            if (intoAFreshStart)
+            {
+                world = fresh;
+                held = new HeldNews(world, 1800.0);
+            }
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), stuck);
+            held.Ticks(1803, 1804, 1805, 1999);
+            Assert.Equal(NothingLanded, held.Landed);
+
+            held.Ticks(2700, 2701, 2702, 2703);
+
+            Assert.Equal(EachLandedOnce, held.Landed);
+            Assert.Equal(HomeVerdictState.Lost, Verdict(world));
+        }
+
+        /// <summary>
+        /// Both stations hear the relay before the save and neither has a route
+        /// to it after the load. Each learns so one signal delay after the
+        /// load, 300 seconds for the far station and 600 for the home one, and
+        /// home reads the craft in contact until the later of the two.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AStationWithNoRouteAfterALoadLearnsSoOneSignalDelayLater(bool intoAFreshStart)
+        {
+            var game = new ScriptedContactGame { RelayCapability = InTheAir, TracksBySight = false };
+            await using var before = await ReckonedVantageWorld.StartAsync(game);
+            Ticks(before, 1, 2, 700, 702);
+            var saved = Saved(before);
+            var world = before;
+            var restarted = new ScriptedContactGame { RelayCapability = InTheAir, TracksBySight = false };
+            await using var fresh = await ReckonedVantageWorld.StartAsync(restarted);
+            if (intoAFreshStart)
+            {
+                world = fresh;
+                game = restarted;
+            }
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), saved);
+            game.Unroutable.Add((ScriptedContactGame.Home, Relay));
+            game.Unroutable.Add((ScriptedContactGame.Far, Relay));
+            Ticks(world, 703, 704, 1000, 1300);
+            Assert.Equal(CentreContactState.InContact, world.Uplink.HomeView(Relay)?.Contact);
+
+            Ticks(world, 1310, 1311);
+
+            Assert.Equal(CentreContactState.Silent, world.Uplink.HomeView(Relay)?.Contact);
+        }
+
+        /// <summary>
+        /// A save in which the home station has long had no route to a living
+        /// relay and still holds word that it has one. The far station hears
+        /// the relay 300 seconds away, so the home station is told within that
+        /// of the load, and not after the age of the word it holds.
+        /// </summary>
+        [Fact]
+        public async Task AStationLongWrongAboutALivingCraftIsToldOneSignalDelayAfterTheLoad()
+        {
+            var game = new ScriptedContactGame { RelayCapability = InTheAir, TracksBySight = false };
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            Ticks(world, 1, 2, 700, 702);
+            game.Unroutable.Add((ScriptedContactGame.Home, Relay));
+            Ticks(world, 703, 704, 1400, 1402, 30000, 30001);
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), HearingTheRelayAtHome(Saved(world)));
+            Ticks(world, 30002, 30003);
+            game.Unroutable.Add((ScriptedContactGame.Far, Relay));
+            Ticks(world, 30004, 30005, 30250);
+            Assert.Equal(CentreContactState.InContact, world.Uplink.HomeView(Relay)?.Contact);
+
+            Ticks(world, 30320, 30321);
+
+            Assert.Equal(CentreContactState.Silent, world.Uplink.HomeView(Relay)?.Contact);
+        }
+
+        /// <summary>
+        /// The same save loaded while no station has a route to the relay, so
+        /// no delay is quoted for it. The far station finds one later, and the
+        /// home station is told within that route's delay of its being found.
+        /// </summary>
+        [Fact]
+        public async Task AStationLongWrongAboutALivingCraftNoStationHearsIsToldOnceADelayIsQuoted()
+        {
+            var game = new ScriptedContactGame { RelayCapability = InTheAir, TracksBySight = false };
+            game.Unroutable.Add((ScriptedContactGame.Far, Relay));
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            Ticks(world, 1, 2, 700, 702);
+            game.Unroutable.Add((ScriptedContactGame.Home, Relay));
+            Ticks(world, 703, 704, 1400, 1402, 30000, 30001);
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), HearingTheRelayAtHome(Saved(world)));
+            Ticks(world, 30002, 30003, 30010);
+            game.Unroutable.Remove((ScriptedContactGame.Far, Relay));
+            Ticks(world, 30011, 30012, 30400);
+            game.Unroutable.Add((ScriptedContactGame.Far, Relay));
+            Ticks(world, 30401, 30402, 30720, 30721);
+
+            Assert.Equal(CentreContactState.Silent, world.Uplink.HomeView(Relay)?.Contact);
+        }
+
+        /// <summary>
+        /// The one station that hears the relay still has its route after the
+        /// load, and the game reads no link for the relay while its links come
+        /// up. Home reads the craft in contact throughout.
+        /// </summary>
+        [Fact]
+        public async Task AStationThatKeepsItsRouteAcrossALoadReadsTheCraftInContactWhileTheLinksComeUp()
+        {
+            var game = new ScriptedContactGame { RelayCapability = InTheAir, TracksBySight = false };
+            game.Unroutable.Add((ScriptedContactGame.Far, Relay));
+            await using var world = await ReckonedVantageWorld.StartAsync(game);
+            Ticks(world, 1, 2, 700, 702);
+
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), Saved(world));
+            game.LinksSettling = true;
+            game.RelayConnected = false;
+            Ticks(world, 703, 704, 705);
+            game.LinksSettling = false;
+            game.RelayConnected = true;
+
+            foreach (var ut in new[] { 706.0, 707, 1000, 1303, 1304, 1305, 1306, 1307, 1400, 2000 })
+            {
+                world.Tick(ut);
+                Assert.Equal(CentreContactState.InContact, world.Uplink.HomeView(Relay)?.Contact);
+            }
+        }
+
         [Fact]
         public async Task ACraftDeclaredLostBeforeASaveIsStillLostAfterTheLoadAndLandsNothingAgain()
         {

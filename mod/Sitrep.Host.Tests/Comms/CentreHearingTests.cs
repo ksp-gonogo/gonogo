@@ -65,6 +65,10 @@ namespace Sitrep.Host.Tests.Comms
 
             public Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard) => Hear();
 
+            public void RecallCraftReach(string vesselId, string centre, double lastReachedUt, double seconds)
+            {
+            }
+
             public void RecordCentreReport(string vesselId, CentreReport report, double ut)
             {
             }

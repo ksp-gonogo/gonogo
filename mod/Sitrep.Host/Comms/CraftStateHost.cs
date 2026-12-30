@@ -71,6 +71,19 @@ namespace Sitrep.Host.Comms
         Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard);
 
         /// <summary>
+        /// Takes back, after a load, that <paramref name="centre"/> had a route
+        /// to the craft by the save. If it has had none since the load, it is
+        /// sent word that it has none, under <paramref name="seconds"/> of
+        /// delay. A centre that has had a route since the load keeps what the
+        /// host holds for it.
+        /// </summary>
+        /// <param name="vesselId">The craft's bare guid.</param>
+        /// <param name="centre">The centre's id.</param>
+        /// <param name="lastReachedUt">The last instant the centre is known to have had the route.</param>
+        /// <param name="seconds">How far behind the load's instant the centre had heard the craft by the save. Where that is longer than the longest delay quoted to any centre for the craft, the quoted delay is used.</param>
+        void RecallCraftReach(string vesselId, string centre, double lastReachedUt, double seconds);
+
+        /// <summary>
         /// Records what the crewed centre aboard the craft knows of its contact
         /// with every craft, on the craft's own node. It is held while the
         /// craft's link is down, as the rest of what it sends is.
