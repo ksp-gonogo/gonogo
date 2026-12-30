@@ -93,6 +93,7 @@ import { SentOnChange } from "./sentOnChange";
 import type { StationLink } from "./stationLink";
 import { QUEUE_CLEAR_BYTES, StationPacer } from "./stationPace";
 import { TypedListeners } from "./typedListeners";
+import { weightOf } from "./weightOf";
 import { encodeWideNumbers } from "./wideNumbers";
 
 /** How long the connection carrying the endpoint's answer to a station is kept, for a station that never reads it. */
@@ -2295,7 +2296,7 @@ export class PeerHostService {
     const to = recipients();
     if (to === 0) return false;
     if (!gz) {
-      LIVE_RUN_BYTES_BUDGET.record(JSON.stringify(plain).length * to);
+      LIVE_RUN_BYTES_BUDGET.record(weightOf(plain) * to);
       send(plain);
       return false;
     }
@@ -2499,7 +2500,7 @@ export class PeerHostService {
     const to = recipients();
     if (to === 0) return 0;
     if (!gz) {
-      const bytes = JSON.stringify(plain).length * to;
+      const bytes = weightOf(plain) * to;
       PLANNING_BYTES_BUDGET.record(bytes);
       send(plain);
       return bytes;
@@ -3039,17 +3040,12 @@ export class PeerHostService {
   private sizeOf(msg: PeerMessage): number {
     const known = this.messageSizes.get(msg);
     if (known !== undefined) return known;
-    let size = 0;
-    try {
-      size =
-        "gz" in msg
-          ? msg.gz.byteLength
-          : msg.type === "uplink-bundle-response"
-            ? (msg.bytes?.byteLength ?? 0)
-            : JSON.stringify(msg).length;
-    } catch {
-      /* A message that cannot be written as JSON counts as nothing. */
-    }
+    const size =
+      "gz" in msg
+        ? msg.gz.byteLength
+        : msg.type === "uplink-bundle-response"
+          ? (msg.bytes?.byteLength ?? 0)
+          : weightOf(msg);
     this.messageSizes.set(msg, size);
     return size;
   }
@@ -3140,18 +3136,13 @@ export class PeerHostService {
     }
 
     if (to.size > 0) {
-      let bytes = 0;
-      try {
-        // A packed layer is counted by the bytes it is sent as.
-        bytes =
-          msg.type === "mode-layer-packed" ||
-          msg.type === "live-run-packed" ||
-          msg.type === "planning-share-packed"
-            ? msg.gz.byteLength
-            : JSON.stringify(msg).length;
-      } catch {
-        // Pathological non-serialisable payload: skip the budget hit.
-      }
+      // A packed layer is counted by the bytes it is sent as.
+      const bytes =
+        msg.type === "mode-layer-packed" ||
+        msg.type === "live-run-packed" ||
+        msg.type === "planning-share-packed"
+          ? msg.gz.byteLength
+          : weightOf(msg);
       PEER_BROADCAST_COUNT_BUDGET.record(to.size);
       PEER_BROADCAST_BYTES_BUDGET.record(bytes * to.size);
       this.noteSent(bytes * to.size);
@@ -3169,12 +3160,7 @@ export class PeerHostService {
    */
   private broadcastData(msg: Extract<PeerMessage, { type: "data" }>): void {
     if (this.connections.size === 0) return;
-    let bytes = 0;
-    try {
-      bytes = JSON.stringify(msg).length;
-    } catch {
-      // skip budget record on non-serialisable payload
-    }
+    const bytes = weightOf(msg);
     let recipients = 0;
     for (const conn of this.connections) {
       const mode = this.peerMode.get(conn) ?? "broadcast-all";
@@ -4399,7 +4385,7 @@ export class PeerHostService {
     else {
       relay.final = frame;
       this.stationRelayAnswers -= relay.finalSize;
-      relay.finalSize = JSON.stringify(frame)?.length ?? 0;
+      relay.finalSize = weightOf(frame);
       this.stationRelayAnswers += relay.finalSize;
       for (const [id, older] of this.stationRelays) {
         if (this.stationRelayAnswers <= STATION_RELAY_ANSWERS_MOST) break;

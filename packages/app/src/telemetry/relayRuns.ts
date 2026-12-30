@@ -1,5 +1,6 @@
 import type { StreamData } from "@ksp-gonogo/sitrep-sdk";
 import { hasSupersededFields, supersededPayload } from "@ksp-gonogo/sitrep-sdk";
+import { weightOf } from "../peer/weightOf";
 
 /**
  * The most of one Topic's run a station that subscribes it is replayed, as the
@@ -14,7 +15,7 @@ const payloadSizes = new WeakMap<StreamData<unknown>, number>();
 function payloadBytes(frame: StreamData<unknown>): number {
   let size = payloadSizes.get(frame);
   if (size === undefined) {
-    size = JSON.stringify(frame.payload)?.length ?? 0;
+    size = weightOf(frame.payload);
     payloadSizes.set(frame, size);
   }
   return size;

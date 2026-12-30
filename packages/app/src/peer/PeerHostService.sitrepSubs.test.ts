@@ -612,6 +612,56 @@ describe("a station that falls behind", () => {
     vi.restoreAllMocks();
   });
 
+  it("is counted the bytes of a map of a body, with no JSON text written to weigh it", async () => {
+    vi.useFakeTimers({
+      toFake: ["setInterval", "clearInterval", "performance"],
+    });
+    const lines: string[] = [];
+    const transport = {
+      send: (entries: readonly { message: string }[]) => {
+        for (const entry of entries) lines.push(entry.message);
+      },
+    };
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    logger.setEnabled(true);
+    logger.addTransport(transport);
+    const host = await startedHost();
+    host.attachSitrepSink({ ...makeSink(), dataRates: () => report });
+    const conn = await connectStation(host, "station-a");
+    Object.assign(conn, { dataChannel: { bufferedAmount: 0 } });
+    claim(conn, "bodies.texture.Mun");
+    const png = new Uint8Array(2_000_000).fill(137);
+    const written: number[] = [];
+    const stringify = JSON.stringify;
+    vi.spyOn(JSON, "stringify").mockImplementation((value: unknown) => {
+      const text = stringify(value);
+      written.push(text?.length ?? 0);
+      return text;
+    });
+
+    host.broadcastToVantage(HOST_SESSION, {
+      type: "sitrep-frame",
+      message: {
+        type: "stream-binary",
+        topic: "bodies.texture.Mun",
+        segments: [png],
+        meta: makeMeta({ validAt: 100, deliveredAt: 100 }),
+      },
+    } as PeerMessage);
+    vi.advanceTimersByTime(10_000);
+
+    expect(Math.max(0, ...written)).toBeLessThan(100_000);
+    const counted = lines
+      .map((line) => /sent=bodies\.texture\.Mun:(\d+)/.exec(line)?.[1])
+      .find((bytes) => bytes !== undefined);
+    expect(Number(counted)).toBeGreaterThanOrEqual(2_000_000);
+    expect(Number(counted)).toBeLessThan(2_001_000);
+    host.stop();
+    logger.removeTransport(transport);
+    logger.setEnabled(false);
+    vi.restoreAllMocks();
+  });
+
   it("is slowed on its own report that it is behind, with an empty queue", async () => {
     vi.useFakeTimers({
       toFake: ["setInterval", "clearInterval", "performance"],
