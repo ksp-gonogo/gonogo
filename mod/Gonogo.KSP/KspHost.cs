@@ -1457,14 +1457,15 @@ namespace Gonogo.KSP
             double? lowestPoint;
             double? touchdownLimit;
             double? touchdownSinkLimit;
+            double? hangingLimit;
             using (SampleTiming.Part("lowestPoint"))
             {
-                (lowestPoint, touchdownLimit, touchdownSinkLimit) = LowestPointOrNull(focused);
+                (lowestPoint, touchdownLimit, touchdownSinkLimit, hangingLimit) = LowestPointOrNull(focused);
             }
             TryBuildGroup(entry, "surface", () => BuildSurface(focused, focusedOrbit, lowestPoint));
             if (Samples(SnapshotGroups.Landing))
             {
-                PartsGroup("landing", () => BuildLanding(focused, focusedOrbit, lowestPoint, touchdownLimit, touchdownSinkLimit, airForces?.Invoke()), focused);
+                PartsGroup("landing", () => BuildLanding(focused, focusedOrbit, lowestPoint, touchdownLimit, touchdownSinkLimit, hangingLimit, airForces?.Invoke()), focused);
             }
             // The full part tree the vessel.parts channel
             // (VesselPartsViewProvider) maps. Per-part reads are individually
@@ -3976,7 +3977,7 @@ namespace Gonogo.KSP
         /// <see cref="LowestPointFromTerrain"/> off the measured root height, or
         /// nulls when the geometry walk threw.
         /// </summary>
-        private static (double? height, double? touchdownLimit, double? sinkLimit) LowestPointOrNull(Vessel vessel)
+        private static (double? height, double? touchdownLimit, double? sinkLimit, double? hangingLimit) LowestPointOrNull(Vessel vessel)
         {
             try
             {
@@ -3985,7 +3986,7 @@ namespace Gonogo.KSP
             catch (Exception ex)
             {
                 GonogoLog.WarnLimited("lowest-point height read failed, omitting", ex);
-                return (null, null, null);
+                return (null, null, null, null);
             }
         }
 
@@ -3995,11 +3996,11 @@ namespace Gonogo.KSP
         /// reaches below that origin along the local up. With it, the speed the
         /// parts at that point survive meeting the ground at.
         /// </summary>
-        private static (double? height, double? touchdownLimit, double? sinkLimit) LowestPointFromTerrain(Vessel vessel, double? rootHeight)
+        private static (double? height, double? touchdownLimit, double? sinkLimit, double? hangingLimit) LowestPointFromTerrain(Vessel vessel, double? rootHeight)
         {
             if (rootHeight == null || vessel.parts == null || vessel.vesselTransform == null)
             {
-                return (null, null, null);
+                return (null, null, null, null);
             }
 
             var root = vessel.vesselTransform.position;
@@ -4023,8 +4024,86 @@ namespace Gonogo.KSP
                 }
             }
 
-            return (LandingModel.LowestPointHeight(rootHeight.Value, offsets), LandingModel.TouchdownLimit(reaches), LandingModel.TouchdownSinkLimit(pieces));
+            var sinkLimit = LandingModel.TouchdownSinkLimit(pieces);
+            double? hangingLimit = sinkLimit == null && vessel.mainBody.atmosphere ? HangingTouchdownLimit(vessel, root) : null;
+            return (LandingModel.LowestPointHeight(rootHeight.Value, offsets), LandingModel.TouchdownLimit(reaches), sinkLimit, hangingLimit);
         }
+
+        /// <summary><see cref="LandingModel.TouchdownLimit"/> for the attitude the craft's armed and open canopies will hang it in, or null with none.</summary>
+        private static double? HangingTouchdownLimit(Vessel vessel, Vector3 root)
+        {
+            var centre = (Vector3)vessel.CoM;
+            var canopies = new List<(double x, double y, double z)>();
+            for (int i = 0; i < vessel.parts.Count; i++)
+            {
+                var part = vessel.parts[i];
+                if (CarriesCanopy(part))
+                {
+                    var arm = part.transform.position - centre;
+                    canopies.Add((arm.x, arm.y, arm.z));
+                }
+            }
+            if (!(LandingModel.HangingUp(canopies) is var (x, y, z)))
+            {
+                return null;
+            }
+
+            var up = new Vector3((float)x, (float)y, (float)z);
+            var offsets = new List<double>();
+            var reaches = new List<(double lowestOffset, double crashTolerance)>();
+            for (int i = 0; i < vessel.parts.Count; i++)
+            {
+                var part = vessel.parts[i];
+                int before = offsets.Count;
+                AddLowestOffsets(part, root, up, offsets);
+                for (int j = before; j < offsets.Count; j++)
+                {
+                    reaches.Add((offsets[j], part.crashTolerance));
+                }
+            }
+            return LandingModel.TouchdownLimit(reaches);
+        }
+
+        /// <summary>Whether a part has a parachute, stock or RealChute, armed or out.</summary>
+        private static bool CarriesCanopy(Part part)
+        {
+            var modules = part.Modules;
+            if (modules == null)
+            {
+                return false;
+            }
+            for (int m = 0; m < modules.Count; m++)
+            {
+                if (ModuleCarriesCanopy(modules[m]))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool ModuleCarriesCanopy(PartModule module)
+        {
+            if (module is ModuleParachute chute)
+            {
+                return IsArmedOrOut(DeploymentOf(chute.deploymentState));
+            }
+            if (!(RealChuteReads.Read(module, WarnRealChuteUnread) is { } canopies))
+            {
+                return false;
+            }
+            foreach (var canopy in canopies)
+            {
+                if (IsArmedOrOut(canopy.Reading().Deployment))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsArmedOrOut(string deployment) =>
+            deployment == "armed" || deployment == "semi-deployed" || deployment == "deployed";
 
         /// <summary>The speed into the ground, in m/s, that damages a part's tyre, or null where the game sets none.</summary>
         private static double? TyreDamageSpeed(Part part)
@@ -4112,7 +4191,7 @@ namespace Gonogo.KSP
         /// never an unverified 0.0.
         /// </summary>
         private static Dictionary<string, object?>? BuildLanding(
-            Vessel vessel, Orbit? orbit, double? lowestPointHeight, double? touchdownLimit, double? touchdownSinkLimit, IMeasuredAirForces? airModel)
+            Vessel vessel, Orbit? orbit, double? lowestPointHeight, double? touchdownLimit, double? touchdownSinkLimit, double? hangingLimit, IMeasuredAirForces? airModel)
         {
             var body = orbit?.referenceBody;
             if (body == null)
@@ -4141,6 +4220,7 @@ namespace Gonogo.KSP
             {
                 ["touchdownLimit"] = touchdownLimit,
                 ["touchdownSinkLimit"] = touchdownSinkLimit,
+                ["touchdownLimitUnderParachutes"] = hangingLimit,
             };
 
             // This method READS; whether the reading is publishable is

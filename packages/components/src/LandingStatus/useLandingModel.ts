@@ -45,7 +45,12 @@ import {
   deriveDelayClocks,
   readOneWaySeconds,
 } from "./clocks";
-import { impactTimeOf, isPowered, judgedTouchdown } from "./fullDeployFall";
+import {
+  impactTimeOf,
+  isPowered,
+  judgedTouchdown,
+  survivableSpeedOf,
+} from "./fullDeployFall";
 import { greatCircle } from "./geo";
 import { isGroundedSituation, isSplashedSituation } from "./grounded";
 import { groundRotationOf } from "./groundRotation";
@@ -491,7 +496,8 @@ export function useLandingModel(): LandingModel {
   // Outside an atmosphere the solver gives one speed, with no sink apart from it, so there the whole speed is judged.
   const judged = judgedTouchdown(landing, runSpeed);
   const onWheels = atmospheric && landing?.touchdownSinkLimit != null;
-  const limitNow = (onWheels ? judged.limit : landing?.touchdownLimit) ?? null;
+  const limitNow =
+    (onWheels ? judged.limit : survivableSpeedOf(landing)) ?? null;
   useEffect(() => {
     if (!landed && limitNow != null) {
       setHeldLimit(limitNow);

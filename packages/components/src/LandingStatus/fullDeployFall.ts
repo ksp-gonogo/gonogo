@@ -10,6 +10,8 @@ interface LandingFall {
   poweredTouchdownSpeed?: Value<"m/s"> | null;
   poweredTimeToImpact?: Value<"s"> | null;
   touchdownLimit?: Value<"m/s"> | null;
+  touchdownLimitUnderParachutes?: Value<"m/s"> | null;
+  parachuteDeployment?: string | null;
   touchdownSinkSpeed?: Value<"m/s"> | null;
   touchdownSinkLimit?: Value<"m/s"> | null;
 }
@@ -56,6 +58,21 @@ export function impactTimeOf(
   );
 }
 
+/** The speed the craft survives at touchdown: in the attitude it will hang in where it is expected to arrive under its parachutes, else in the one it has now. A canopy already out is expected to be, and one still armed only while no engine is flying the craft down. */
+export function survivableSpeedOf(
+  landing: LandingFall | null | undefined,
+): Value<"m/s"> | null {
+  const out =
+    landing?.parachuteDeployment === "semi-deployed" ||
+    landing?.parachuteDeployment === "deployed";
+  const toOpen =
+    !isPowered(landing) && landing?.fullDeployTouchdownSpeed != null;
+  return (
+    ((out || toOpen) && landing?.touchdownLimitUnderParachutes) ||
+    (landing?.touchdownLimit ?? null)
+  );
+}
+
 /** A speed the touchdown is judged by, and the one the craft survives. */
 export interface JudgedTouchdown {
   speed: Value<"m/s"> | null;
@@ -75,6 +92,6 @@ export function judgedTouchdown(
   }
   return {
     speed: touchdownSpeedOf(landing, runSpeed),
-    limit: landing?.touchdownLimit ?? null,
+    limit: survivableSpeedOf(landing),
   };
 }

@@ -2914,6 +2914,7 @@ namespace Sitrep.Host.Tests
                     ["fullDeployTimeToImpact"] = 130.0,
                     ["touchdownLimit"] = 14.0,
                     ["touchdownSinkSpeed"] = 2.0,
+                    ["touchdownLimitUnderParachutes"] = 7.0,
                     ["touchdownSinkLimit"] = 12.0,
                     ["upwardThrustToWeight"] = 0.9,
                     ["poweredTouchdownSpeed"] = 10.0,
@@ -2926,6 +2927,7 @@ namespace Sitrep.Host.Tests
             Assert.Equal("atmospheric-aware", landing!.Outcome);
             Assert.Equal(14.0, landing.TouchdownLimit);
             Assert.Equal(2.0, landing.TouchdownSinkSpeed);
+            Assert.Equal(7.0, landing.TouchdownLimitUnderParachutes);
             Assert.Equal(12.0, landing.TouchdownSinkLimit);
             Assert.Equal(0.9, landing.UpwardThrustToWeight);
             Assert.Equal(10.0, landing.PoweredTouchdownSpeed);

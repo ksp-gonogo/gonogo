@@ -15929,6 +15929,16 @@ export interface VesselLanding
 	*/
 	touchdownLimit?: Value<"m/s"> | null;
 	/**
+	* The speed over the ground, in m/s, that the craft survives touching down at
+	* hanging under its parachutes, whichever way it points now:
+	* `VesselLanding.touchdownLimit` worked out for the attitude its canopies will
+	* hold it in. Judge a touchdown under parachutes by it, since a craft swings
+	* while its canopies open. Null with no parachute armed or out, with no
+	* atmosphere, for a craft arriving on its wheels and when the craft's geometry
+	* could not be read.
+	*/
+	touchdownLimitUnderParachutes?: Value<"m/s"> | null;
+	/**
 	* The speed into the ground, in m/s, at the touchdown the other fields
 	* describe: the downward part of `VesselLanding.poweredTouchdownSpeed` while
 	* the engines burn, else of `VesselLanding.fullDeployTouchdownSpeed` where a

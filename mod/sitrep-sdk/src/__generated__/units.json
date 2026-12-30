@@ -2599,6 +2599,7 @@
       "slopeSampleRadiusMeters": "m",
       "terminalVelocity": "m/s",
       "touchdownLimit": "m/s",
+      "touchdownLimitUnderParachutes": "m/s",
       "touchdownSinkLimit": "m/s",
       "touchdownSinkSpeed": "m/s",
       "upwardThrustToWeight": "1"
@@ -3428,6 +3429,7 @@
       "slopeSampleRadiusMeters": "m",
       "terminalVelocity": "m/s",
       "touchdownLimit": "m/s",
+      "touchdownLimitUnderParachutes": "m/s",
       "touchdownSinkLimit": "m/s",
       "touchdownSinkSpeed": "m/s",
       "upwardThrustToWeight": "1"

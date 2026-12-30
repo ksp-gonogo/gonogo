@@ -294,6 +294,21 @@ public class VesselLanding
     [SitrepUnit(Units.MetresPerSecond)]
     public double? TouchdownLimit { get; set; }
 
+    /// <summary>The speed over the ground, in m/s, that the craft survives
+    /// touching down at hanging under its parachutes, whichever way it points
+    /// now: <see cref="TouchdownLimit"/> worked out for the attitude its
+    /// canopies will hold it in. Judge a touchdown under parachutes by it, since
+    /// a craft swings while its canopies open. Null with no parachute armed or
+    /// out, with no atmosphere, for a craft arriving on its wheels and when the
+    /// craft's geometry could not be read.
+    /// <internal>
+    /// Up is taken from the centre of mass to the parts carrying the canopies,
+    /// so a craft whose canopies sit at its centre of mass gives null.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.MetresPerSecond)]
+    public double? TouchdownLimitUnderParachutes { get; set; }
+
     /// <summary>The speed into the ground, in m/s, at the touchdown the other
     /// fields describe: the downward part of <see cref="PoweredTouchdownSpeed"/>
     /// while the engines burn, else of <see cref="FullDeployTouchdownSpeed"/> where

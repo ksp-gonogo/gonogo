@@ -435,6 +435,7 @@ function kerbinScenes(): GeneratedScene[] {
         parachuteFullDeployAltitude: 1000,
         // A Mk1 pod standing on its own base: the crash tolerance the stock part has.
         touchdownLimit: 14,
+        touchdownLimitUnderParachutes: 14,
         dragToWeightRatio: 1,
       },
     }),

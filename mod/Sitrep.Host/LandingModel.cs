@@ -122,6 +122,33 @@ namespace Sitrep.Host
         }
 
         /// <summary>
+        /// Which way is up for a craft hanging under its canopies: the unit
+        /// vector from its centre of mass to the middle of the parts that carry
+        /// them. Null with no such part, or where they sit too close to the
+        /// centre of mass to say which way the craft would hang.
+        /// </summary>
+        /// <param name="canopies">Each carrying part's position from the centre of mass, in metres.</param>
+        public static (double x, double y, double z)? HangingUp(IReadOnlyList<(double x, double y, double z)> canopies)
+        {
+            double x = 0.0, y = 0.0, z = 0.0;
+            foreach (var canopy in canopies)
+            {
+                x += canopy.x;
+                y += canopy.y;
+                z += canopy.z;
+            }
+            double length = Math.Sqrt(x * x + y * y + z * z);
+            if (canopies.Count == 0 || !(length / canopies.Count >= LeastHangingArm))
+            {
+                return null;
+            }
+            return (x / length, y / length, z / length);
+        }
+
+        /* A canopy nearer the centre of mass than this holds the craft at no attitude in particular */
+        private const double LeastHangingArm = 0.1;
+
+        /// <summary>
         /// The sink rate a vessel survives touching down at when its tyres meet the
         /// ground before anything solid does. A tyre is not a collider that KSP
         /// tests against a crash tolerance: it rolls whatever the speed over the
