@@ -70,8 +70,10 @@ namespace Sitrep.Host.Tests
                     ["velCurve"] = new List<object?> { new Dictionary<string, object?> { ["time"] = 0.0, ["value"] = 0.5, ["inTangent"] = 0.0, ["outTangent"] = 1.0 } },
                     ["accelerationSpeed"] = 0.3,
                     ["decelerationSpeed"] = 0.6,
+                    ["flameoutFlow"] = 0.07,
                 },
             },
+            ["engineModes"] = new Dictionary<string, object?> { ["selected"] = 1, ["other"] = 0, ["switchesItself"] = true },
             ["liftingSurface"] = new Dictionary<string, object?>
             {
                 ["deflectionLiftCoeff"] = 1.5,
@@ -275,6 +277,12 @@ namespace Sitrep.Host.Tests
             AssertKeys(typeof(EditorStackAttachment), Dict(Assert.Single((List<object?>)part["stackAttachments"]!)));
             var engine = Dict(Assert.Single((List<object?>)part["engines"]!));
             AssertKeys(typeof(EditorEngine), engine);
+            Assert.Equal(0.07, engine["flameoutFlow"]);
+            var modes = Dict(part["engineModes"]);
+            AssertKeys(typeof(EditorEngineModes), modes);
+            Assert.Equal(1, modes["selected"]);
+            Assert.Equal(0, modes["other"]);
+            Assert.Equal(true, modes["switchesItself"]);
             AssertKeys(typeof(EditorPropellant), Dict(Assert.Single((List<object?>)engine["propellants"]!)));
             AssertKeys(typeof(EditorCurveKey), Dict(Assert.Single((List<object?>)engine["ispCurve"]!)));
             AssertKeys(typeof(EditorLiftingSurface), Dict(part["liftingSurface"]));
@@ -367,6 +375,7 @@ namespace Sitrep.Host.Tests
                 var part = FullPart();
                 part["shieldedBy"] = shieldedBy;
                 part["fairingPanels"] = null;
+                part["engineModes"] = new Dictionary<string, object?> { ["selected"] = 1, ["other"] = null, ["switchesItself"] = true };
                 part["shroud"] = new Dictionary<string, object?> { ["bareDragCube"] = null, ["belowPartId"] = "12", ["jettisonedByStage"] = true };
                 var wire = EditorPhysicsViewProvider.BuildPhysicsWire(new Dictionary<string, object?>
                 {
@@ -383,6 +392,8 @@ namespace Sitrep.Host.Tests
             Assert.Null(unread["shieldedBy"]);
             Assert.True(unread.ContainsKey("fairingPanels"));
             Assert.Null(unread["fairingPanels"]);
+            Assert.True(unread.ContainsKey("engineModes"));
+            Assert.Null(unread["engineModes"]);
             Assert.True(unread.ContainsKey("shroud"));
             Assert.Null(unread["shroud"]);
             Assert.Empty((List<object?>)PartOf(new List<object?>())["shieldedBy"]!);

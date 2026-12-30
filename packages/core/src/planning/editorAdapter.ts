@@ -2,6 +2,7 @@ import {
   type CraftPart,
   type DragCube,
   type PartCanopy,
+  type PartEngine,
   type PartGimbal,
   type PartSolid,
   type PlanStep,
@@ -577,6 +578,62 @@ function heatScales(air: EditorAtmosphere) {
     : {};
 }
 
+/**
+ * The part's engine in the mode it is in, and the other mode where it changes
+ * to it by itself. A part with several engines and no word of its modes is one
+ * engine with several, and the first is the mode it starts in.
+ */
+function enginesOf(
+  p: EditorPartPhysics,
+): Pick<CraftPart, "engine" | "otherMode"> {
+  const modes = p.engineModes;
+  const selected = p.engines[modes ? (num(modes.selected) ?? 0) : 0];
+  const other = modes?.switchesItself
+    ? p.engines[num(modes.other) ?? -1]
+    : undefined;
+  return {
+    engine: selected ? engineOf(selected) : undefined,
+    ...(other ? { otherMode: engineOf(other) } : {}),
+  };
+}
+
+function engineOf(engine: EditorEngine): PartEngine {
+  return {
+    maxThrust: num(engine.maxThrust) ?? 0,
+    thrustLimiter: (num(engine.thrustPercentage) ?? 100) / 100,
+    throttleLocked: engine.throttleLocked,
+    isp: curveKeys(engine.ispCurve),
+    propellants: engine.propellants.map((x) => ({
+      name: x.name,
+      ratio: num(x.ratio) ?? 0,
+    })),
+    gimbalRange: num(engine.gimbalRange) ?? 0,
+    ...(engine.gimbalPosition
+      ? { gimbalPosition: vec(engine.gimbalPosition) }
+      : {}),
+    ...gimbalOf(engine),
+    /* A run steers the gimbal from its centre, so a nozzle the controls had swung when the craft was read is taken back there. */
+    thrustPosition: vec(engine.restThrustPosition ?? engine.thrustPosition),
+    thrustDirection: vec(engine.restThrustDirection ?? engine.thrustDirection),
+    ...((engine.atmCurve ?? []).length > 0
+      ? { atmCurve: curveKeys(engine.atmCurve) }
+      : {}),
+    ...((engine.velCurve ?? []).length > 0
+      ? { velCurve: curveKeys(engine.velCurve) }
+      : {}),
+    ...(num(engine.accelerationSpeed) !== undefined
+      ? { accelerationSpeed: num(engine.accelerationSpeed) }
+      : {}),
+    ...(num(engine.decelerationSpeed) !== undefined
+      ? { decelerationSpeed: num(engine.decelerationSpeed) }
+      : {}),
+
+    ...(num(engine.flameoutFlow) !== undefined
+      ? { flameoutFlow: num(engine.flameoutFlow) }
+      : {}),
+  };
+}
+
 /* How an engine's gimbal is set and turns, only when every figure of it was heard, as the flight model takes an engine's plain range otherwise. */
 function gimbalOf(engine: EditorEngine): { gimbal?: PartGimbal } {
   const range = (positive: unknown, negative: unknown) => {
@@ -641,8 +698,6 @@ export function craftParts(
     );
     const q = p.rotation.map((c) => num(c) ?? 0);
     const rotation: Quat = [q[0], q[1], q[2], q[3] ?? 1];
-    /* A part with several engine modules is one engine with several modes, and the first is the mode it starts in. */
-    const engine = p.engines[0];
     const wing = p.liftingSurface;
     const wheel = p.reactionWheel;
     const chute = p.parachute;
@@ -718,42 +773,7 @@ export function craftParts(
       ...(row.fuelLineTargetId
         ? { fuelLineTargetId: row.fuelLineTargetId }
         : {}),
-      engine: engine
-        ? {
-            maxThrust: num(engine.maxThrust) ?? 0,
-            thrustLimiter: (num(engine.thrustPercentage) ?? 100) / 100,
-            throttleLocked: engine.throttleLocked,
-            isp: curveKeys(engine.ispCurve),
-            propellants: engine.propellants.map((x) => ({
-              name: x.name,
-              ratio: num(x.ratio) ?? 0,
-            })),
-            gimbalRange: num(engine.gimbalRange) ?? 0,
-            ...(engine.gimbalPosition
-              ? { gimbalPosition: vec(engine.gimbalPosition) }
-              : {}),
-            ...gimbalOf(engine),
-            /* A run steers the gimbal from its centre, so a nozzle the controls had swung when the craft was read is taken back there. */
-            thrustPosition: vec(
-              engine.restThrustPosition ?? engine.thrustPosition,
-            ),
-            thrustDirection: vec(
-              engine.restThrustDirection ?? engine.thrustDirection,
-            ),
-            ...((engine.atmCurve ?? []).length > 0
-              ? { atmCurve: curveKeys(engine.atmCurve) }
-              : {}),
-            ...((engine.velCurve ?? []).length > 0
-              ? { velCurve: curveKeys(engine.velCurve) }
-              : {}),
-            ...(num(engine.accelerationSpeed) !== undefined
-              ? { accelerationSpeed: num(engine.accelerationSpeed) }
-              : {}),
-            ...(num(engine.decelerationSpeed) !== undefined
-              ? { decelerationSpeed: num(engine.decelerationSpeed) }
-              : {}),
-          }
-        : undefined,
+      ...enginesOf(p),
       liftingSurface: wing
         ? {
             liftCoefficient: num(wing.deflectionLiftCoeff) ?? 0,

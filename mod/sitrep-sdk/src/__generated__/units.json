@@ -937,6 +937,7 @@
     "EditorEngine": {
       "accelerationSpeed": "1",
       "decelerationSpeed": "1",
+      "flameoutFlow": "ratio",
       "gimbalAxisX.x": "1",
       "gimbalAxisX.y": "1",
       "gimbalAxisX.z": "1",
@@ -969,6 +970,11 @@
       "thrustPosition.x": "m",
       "thrustPosition.y": "m",
       "thrustPosition.z": "m"
+    },
+    "EditorEngineModes": {
+      "other": "1",
+      "selected": "1",
+      "switchesItself": "flag"
     },
     "EditorFairingPanels": {
       "jettisonedByStage": "flag",
@@ -3794,6 +3800,7 @@
       "canopies": "EditorCanopy[]",
       "colliders": "PartShapeMesh[]",
       "dragCube": "EditorDragCube",
+      "engineModes": "EditorEngineModes",
       "engines": "EditorEngine[]",
       "fairingPanels": "EditorFairingPanels",
       "liftingSurface": "EditorLiftingSurface",

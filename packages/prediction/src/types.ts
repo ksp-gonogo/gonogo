@@ -137,6 +137,8 @@ export interface PartEngine {
   atmCurve?: readonly CurveKey[];
   /** An air-breathing engine's fuel flow against Mach number. Absent for an engine that does not follow speed. */
   velCurve?: readonly CurveKey[];
+  /** The share of its full fuel flow below which thin air or speed puts the engine out. Read only for an engine with an `otherMode` to change to. Absent when it is not known. */
+  flameoutFlow?: number;
   /** How fast the thrust follows a rising throttle, as a fraction of full throttle a second. Absent for an engine that answers at once. */
   accelerationSpeed?: number;
   /** How fast the thrust follows a falling throttle. Absent for an engine that answers at once. */
@@ -342,6 +344,8 @@ export interface CraftPart {
   /** For a fuel line, the id of the part it feeds: the line carries propellant from the part it is attached to, its parent, to this one. Absent for any other part. */
   fuelLineTargetId?: string;
   engine?: PartEngine;
+  /** The mode `engine` changes to by itself when it goes out, and back from. Absent for an engine with one mode, and for one only the player changes. */
+  otherMode?: PartEngine;
   liftingSurface?: PartLiftingSurface;
   /** Reaction wheel torque about each axis, in kN·m. */
   reactionWheel?: { pitch: number; yaw: number; roll: number };

@@ -13,13 +13,18 @@ namespace Gonogo.KSP
 
         /// <summary>
         /// Adds when a parachute opens and whether it opens itself, whether a
-        /// control surface answers pitch, and whether an airbrake is out, how far
-        /// and which way. Nothing for any other module.
+        /// control surface answers pitch, whether an airbrake is out, how far
+        /// and which way, and which mode a two-mode engine is in and whether it
+        /// changes by itself. Nothing for any other module.
         /// </summary>
         public static void AddModule(ref FlightModelKey key, PartModule module)
         {
             switch (module)
             {
+                case MultiModeEngine modes:
+                    key.Add(modes.runningPrimary);
+                    key.Add(modes.autoSwitch);
+                    break;
                 case ModuleParachute chute:
                     key.Add((double)chute.minAirPressureToOpen);
                     key.Add((double)chute.deployAltitude);

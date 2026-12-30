@@ -437,6 +437,41 @@ describe("the editor Topics as the flight model's input", () => {
     expect(out[0].engine?.decelerationSpeed).toBeUndefined();
   });
 
+  it("reads an engine of two modes as the one it is in, with the other only where it changes by itself", () => {
+    const { parts, physics } = editorReadings();
+    const engine = physics.parts.find((p) => p.engines[0])?.engines[0];
+    const [first, ...rest] = physics.parts;
+    const read = (engineModes: unknown) => {
+      const out = craftParts(parts.parts, [
+        {
+          ...first,
+          engines: [
+            { ...engine, maxThrust: 105, flameoutFlow: 0.07 },
+            { ...engine, maxThrust: 180, flameoutFlow: null },
+          ],
+          engineModes,
+        } as never,
+        ...rest,
+      ]);
+      if (typeof out === "string") throw new Error(out);
+      return out[0];
+    };
+    const jet = read({ selected: 0, other: 1, switchesItself: true });
+    expect(jet.engine).toMatchObject({ maxThrust: 105, flameoutFlow: 0.07 });
+    expect(jet.otherMode?.maxThrust).toBe(180);
+    expect(jet.otherMode?.flameoutFlow).toBeUndefined();
+    const rocket = read({ selected: 1, other: 0, switchesItself: true });
+    expect(rocket.engine?.maxThrust).toBe(180);
+    expect(rocket.otherMode?.maxThrust).toBe(105);
+    const byHand = read({ selected: 1, other: 0, switchesItself: false });
+    expect(byHand.engine?.maxThrust).toBe(180);
+    expect("otherMode" in byHand).toBe(false);
+    for (const untold of [null, undefined]) {
+      expect(read(untold).engine?.maxThrust).toBe(105);
+      expect("otherMode" in read(untold)).toBe(false);
+    }
+  });
+
   it("carries a part's crash tolerance, and none for a part the game gave none", () => {
     const { parts, physics } = editorReadings();
     const [first, second, ...rest] = physics.parts;

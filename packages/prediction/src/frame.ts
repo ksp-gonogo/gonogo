@@ -1,5 +1,5 @@
 import type { Quat, Vec3 } from "./math";
-import type { CraftPart, PredictionCraft } from "./types";
+import type { CraftPart, PartEngine, PredictionCraft } from "./types";
 
 /*
  * The game gives a craft's parts in its own left-handed frame, and a run flies
@@ -24,8 +24,28 @@ const flippedInertia = ([xx, yy, zz, xy, xz, yz]: readonly number[]) => [
   0 - yz,
 ];
 
+function flippedEngine(engine: PartEngine): PartEngine {
+  return {
+    ...engine,
+    ...(engine.gimbalPosition
+      ? { gimbalPosition: flipped(engine.gimbalPosition) }
+      : {}),
+    ...(engine.gimbal
+      ? {
+          gimbal: {
+            ...engine.gimbal,
+            axisX: flippedTurn(engine.gimbal.axisX),
+            axisY: flippedTurn(engine.gimbal.axisY),
+          },
+        }
+      : {}),
+    thrustPosition: flipped(engine.thrustPosition),
+    thrustDirection: flipped(engine.thrustDirection),
+  };
+}
+
 function flippedPart(p: CraftPart): CraftPart {
-  const { engine, rcs, wheel, centreOfMassOffset, inertia } = p;
+  const { engine, otherMode, rcs, wheel, centreOfMassOffset, inertia } = p;
   return {
     ...p,
     position: flipped(p.position),
@@ -36,25 +56,10 @@ function flippedPart(p: CraftPart): CraftPart {
     ...(inertia ? { inertia: flippedInertia(inertia) } : {}),
     ...(engine
       ? {
-          engine: {
-            ...engine,
-            ...(engine.gimbalPosition
-              ? { gimbalPosition: flipped(engine.gimbalPosition) }
-              : {}),
-            ...(engine.gimbal
-              ? {
-                  gimbal: {
-                    ...engine.gimbal,
-                    axisX: flippedTurn(engine.gimbal.axisX),
-                    axisY: flippedTurn(engine.gimbal.axisY),
-                  },
-                }
-              : {}),
-            thrustPosition: flipped(engine.thrustPosition),
-            thrustDirection: flipped(engine.thrustDirection),
-          },
+          engine: flippedEngine(engine),
         }
       : {}),
+    ...(otherMode ? { otherMode: flippedEngine(otherMode) } : {}),
     ...(rcs
       ? {
           rcs: rcs.map((r) => ({

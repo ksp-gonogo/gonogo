@@ -565,7 +565,9 @@ async function predicted(
   if (input.launch.runway) gaps.push("ground-handling");
   if (
     input.craft.parts.some((p) =>
-      p.engine?.propellants.some((x) => x.name === "IntakeAir"),
+      [p.engine, p.otherMode].some((mode) =>
+        mode?.propellants.some((x) => x.name === "IntakeAir"),
+      ),
     )
   )
     gaps.push("intake-air");

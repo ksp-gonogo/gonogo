@@ -48,6 +48,12 @@ namespace Gonogo.KSP.Tests
         public void WhichWayAnAirbrakeOpens() => ChangesTheKey<ModuleAeroSurface>(b => b.brakeDeployInvert = true);
 
         [Fact]
+        public void WhichModeAnEngineIsIn() => ChangesTheKey<MultiModeEngine>(m => m.runningPrimary = !m.runningPrimary);
+
+        [Fact]
+        public void WhetherAnEngineChangesModeByItself() => ChangesTheKey<MultiModeEngine>(m => m.autoSwitch = !m.autoSwitch);
+
+        [Fact]
         public void WhetherFuelCrossesAPart()
         {
             var part = Blank<Part>();

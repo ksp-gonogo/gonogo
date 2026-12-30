@@ -50,7 +50,7 @@ namespace Gonogo.KSP
         public string ShipName => EditorLogic.fetch.ship.shipName ?? "";
 
         /* Asked on every tick, so it builds nothing. */
-        public ulong Shielding
+        public ulong Unannounced
         {
             get
             {
@@ -60,10 +60,22 @@ namespace Gonogo.KSP
                     if (part != null)
                     {
                         EditorPhysicsRead.AddShielding(ref key, part);
+                        AddEngineModes(ref key, part);
                     }
                 }
 
                 return key.Value;
+            }
+        }
+
+        private static void AddEngineModes(ref FlightModelKey key, Part part)
+        {
+            for (var i = 0; i < part.Modules.Count; i++)
+            {
+                if (part.Modules[i] is MultiModeEngine modes)
+                {
+                    FlightModelSettings.AddModule(ref key, modes);
+                }
             }
         }
 

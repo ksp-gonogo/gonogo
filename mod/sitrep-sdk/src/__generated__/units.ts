@@ -977,6 +977,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "EditorEngine": {
     accelerationSpeed: "1",
     decelerationSpeed: "1",
+    flameoutFlow: "ratio",
     "gimbalAxisX.x": "1",
     "gimbalAxisX.y": "1",
     "gimbalAxisX.z": "1",
@@ -1009,6 +1010,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     "thrustPosition.x": "m",
     "thrustPosition.y": "m",
     "thrustPosition.z": "m",
+  },
+  "EditorEngineModes": {
+    other: "1",
+    selected: "1",
+    switchesItself: "flag",
   },
   "EditorFairingPanels": {
     jettisonedByStage: "flag",
@@ -3868,6 +3874,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     canopies: "EditorCanopy[]",
     colliders: "PartShapeMesh[]",
     dragCube: "EditorDragCube",
+    engineModes: "EditorEngineModes",
     engines: "EditorEngine[]",
     fairingPanels: "EditorFairingPanels",
     liftingSurface: "EditorLiftingSurface",

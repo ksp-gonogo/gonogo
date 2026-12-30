@@ -502,6 +502,7 @@ public static class RtConfig
                 typeof(EditorAblator),
                 typeof(EditorStackAttachment),
                 typeof(EditorEngine),
+                typeof(EditorEngineModes),
                 typeof(EditorPropellant),
                 typeof(EditorCurveKey),
                 typeof(EditorLiftingSurface),

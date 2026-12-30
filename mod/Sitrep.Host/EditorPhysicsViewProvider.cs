@@ -114,6 +114,7 @@ namespace Sitrep.Host
                 Direction = SnapshotDict.GetVec3(r, "direction") ?? new Vec3(),
             }).ToList(),
             Engines = Rows(raw, "engines").Select(ReadEngine).ToList(),
+            EngineModes = Row(raw, "engineModes") is { } modes ? ReadModes(modes) : null,
             LiftingSurface = Row(raw, "liftingSurface") is { } lift ? ReadLift(lift) : null,
             ReactionWheel = Row(raw, "reactionWheel") is { } wheel ? ReadWheel(wheel) : null,
             Rcs = Rows(raw, "rcs").Select(ReadRcs).ToList(),
@@ -218,6 +219,14 @@ namespace Sitrep.Host
             };
         }
 
+        /// <summary>Modes missing any of their figures are no modes: a zero in one's place would name an engine nobody chose.</summary>
+        private static EditorEngineModes? ReadModes(IDictionary<string, object?> raw) =>
+            SnapshotDict.GetInt(raw, "selected") is { } selected
+            && SnapshotDict.GetInt(raw, "other") is { } other
+            && SnapshotDict.GetBool(raw, "switchesItself") is { } switches
+                ? new EditorEngineModes { Selected = selected, Other = other, SwitchesItself = switches }
+                : null;
+
         private static EditorEngine ReadEngine(IDictionary<string, object?> raw) => new EditorEngine
         {
             MaxThrust = SnapshotDict.GetDouble(raw, "maxThrust") ?? 0.0,
@@ -246,6 +255,7 @@ namespace Sitrep.Host
             RestThrustDirection = SnapshotDict.GetVec3(raw, "restThrustDirection"),
             AtmCurve = Rows(raw, "atmCurve").Select(ReadCurveKey).ToList(),
             VelCurve = Rows(raw, "velCurve").Select(ReadCurveKey).ToList(),
+            FlameoutFlow = SnapshotDict.GetDouble(raw, "flameoutFlow"),
             AccelerationSpeed = SnapshotDict.GetDouble(raw, "accelerationSpeed"),
             DecelerationSpeed = SnapshotDict.GetDouble(raw, "decelerationSpeed"),
         };
@@ -480,6 +490,7 @@ namespace Sitrep.Host
             ["resources"] = part.Resources.Select(r => (object?)ToWire(r)).ToList(),
             ["stackAttachments"] = part.StackAttachments.Select(a => (object?)ToWire(a)).ToList(),
             ["engines"] = part.Engines.Select(e => (object?)ToWire(e)).ToList(),
+            ["engineModes"] = part.EngineModes != null ? ToWire(part.EngineModes) : null,
             ["liftingSurface"] = part.LiftingSurface != null ? ToWire(part.LiftingSurface) : null,
             ["reactionWheel"] = part.ReactionWheel != null ? ToWire(part.ReactionWheel) : null,
             ["rcs"] = part.Rcs.Select(r => (object?)ToWire(r)).ToList(),
@@ -548,6 +559,13 @@ namespace Sitrep.Host
             ["direction"] = VesselPartsViewProvider.ToWire(attachment.Direction),
         };
 
+        private static Dictionary<string, object?> ToWire(EditorEngineModes modes) => new Dictionary<string, object?>
+        {
+            ["selected"] = modes.Selected,
+            ["other"] = modes.Other,
+            ["switchesItself"] = modes.SwitchesItself,
+        };
+
         private static Dictionary<string, object?> ToWire(EditorEngine engine) => new Dictionary<string, object?>
         {
             ["maxThrust"] = engine.MaxThrust,
@@ -572,6 +590,7 @@ namespace Sitrep.Host
             ["restThrustDirection"] = engine.RestThrustDirection is { } restPush ? VesselPartsViewProvider.ToWire(restPush) : null,
             ["atmCurve"] = engine.AtmCurve.Select(k => (object?)ToWire(k)).ToList(),
             ["velCurve"] = engine.VelCurve.Select(k => (object?)ToWire(k)).ToList(),
+            ["flameoutFlow"] = engine.FlameoutFlow,
             ["accelerationSpeed"] = engine.AccelerationSpeed,
             ["decelerationSpeed"] = engine.DecelerationSpeed,
         };

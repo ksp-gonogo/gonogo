@@ -2117,6 +2117,7 @@ async function flyOnce(
         untilCondition = models.untilNextCondition(live, modelStep);
     }
     const intake = { density: air.density, mach };
+    live.switchModes(intake);
     const atFull = live.burns(1, pressureAtm, intake);
     const available = atFull.reduce((s, b) => s + b.thrust, 0) * thrustScale;
     const fullFlow = atFull.reduce((s, b) => s + b.massFlow, 0) * flowScale;
@@ -2246,7 +2247,7 @@ async function flyOnce(
         orbit: () => pilotOrbitOf(pos, vel, orbit, body.mu, t),
         wetMass: () => live.wetMass(),
         stageDeltaV: (): PilotStageDeltaV[] => {
-          const key = `${live.stage}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${[...live.outOfIgnitions].join()}`;
+          const key = `${live.stage}:${live.modeVersion}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${[...live.outOfIgnitions].join()}`;
           if (figuresKept.stageDeltaV?.key === key)
             return figuresKept.stageDeltaV.rows;
           if (dvCache?.key !== key)
@@ -2812,7 +2813,7 @@ async function flyOnce(
       nextSample = longCoast
         ? Math.min(t + coastEvery, nextAsk)
         : nextSample + sampleEvery;
-      const key = `${live.stage}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${[...live.outOfIgnitions].join()}`;
+      const key = `${live.stage}:${live.modeVersion}:${mass.mass.toFixed(6)}:${pressureAtm.toFixed(4)}:${[...live.outOfIgnitions].join()}`;
       if (dvCache?.key !== key)
         dvCache = { key, rows: live.remainingDv(pressureAtm) };
       const rows = dvCache.rows;

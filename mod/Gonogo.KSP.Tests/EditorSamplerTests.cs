@@ -25,7 +25,7 @@ namespace Gonogo.KSP.Tests
             public int LaunchReads;
             public string Site = "LaunchPad";
             public string Name = "Hopper";
-            public ulong Shielding;
+            public ulong Unannounced;
             public int Session = 1;
             public bool LaunchFails;
 
@@ -70,7 +70,7 @@ namespace Gonogo.KSP.Tests
             bool IEditorFloor.DvReady => DvReady;
             string IEditorFloor.LaunchSite => Site;
             string IEditorFloor.ShipName => Name;
-            ulong IEditorFloor.Shielding => Shielding;
+            ulong IEditorFloor.Unannounced => Unannounced;
 
             public IDictionary<string, object?>? ReadLaunch()
             {
@@ -253,7 +253,7 @@ namespace Gonogo.KSP.Tests
             var (floor, sampler) = Opened();
             var first = Settle(floor, sampler, 1);
 
-            floor.Shielding = 7;
+            floor.Unannounced = 7;
             floor.Clock = 3;
             Assert.Null(sampler.Capture(3));
             floor.Clock = 3.5;
@@ -268,7 +268,7 @@ namespace Gonogo.KSP.Tests
         public void ACraftReadWithItsPartsAlreadyShieldedIsNotReadAgainForIt()
         {
             var (floor, sampler) = Opened();
-            floor.Shielding = 7;
+            floor.Unannounced = 7;
             Settle(floor, sampler, 1);
 
             floor.Clock = 3;

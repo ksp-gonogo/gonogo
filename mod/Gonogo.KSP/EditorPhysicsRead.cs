@@ -468,7 +468,8 @@ namespace Gonogo.KSP
             }
 
             var engines = new List<object?>();
-            foreach (var engine in part.Modules.GetModules<ModuleEngines>())
+            var engineModules = part.Modules.GetModules<ModuleEngines>();
+            foreach (var engine in engineModules)
             {
                 engines.Add(Engine(part, engine));
             }
@@ -498,6 +499,7 @@ namespace Gonogo.KSP
                 ["resources"] = resources,
                 ["stackAttachments"] = attachments,
                 ["engines"] = engines,
+                ["engineModes"] = EngineModesRow.Of(engineModules, part.Modules.GetModule<MultiModeEngine>()),
                 ["liftingSurface"] = LiftingSurface(part, id),
                 ["reactionWheel"] = ReactionWheel(part),
                 ["rcs"] = Rcs(part),
@@ -681,6 +683,7 @@ namespace Gonogo.KSP
             {
                 ["atmCurve"] = engine.useAtmCurve ? CurveKeys(engine.atmCurve) : new List<object?>(),
                 ["velCurve"] = engine.useVelCurve ? CurveKeys(engine.velCurve) : new List<object?>(),
+                ["flameoutFlow"] = (double)engine.flameoutBar,
                 ["accelerationSpeed"] = engine.useEngineResponseTime ? (double)engine.engineAccelerationSpeed : (double?)null,
                 ["decelerationSpeed"] = engine.useEngineResponseTime ? (double)engine.engineDecelerationSpeed : (double?)null,
                 ["maxThrust"] = (double)engine.maxThrust,

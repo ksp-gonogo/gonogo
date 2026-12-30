@@ -406,6 +406,13 @@ public class EditorPartPhysics
     /// <summary>The part's engines, one per engine module. Empty for a part with none.</summary>
     public List<EditorEngine> Engines { get; set; } = new();
 
+    /// <summary>
+    /// The two modes of a part whose engine changes between them, as one that
+    /// breathes air low down and burns its own oxidizer above. <c>null</c> for a
+    /// part with one mode, or where the game could not say.
+    /// </summary>
+    public EditorEngineModes? EngineModes { get; set; }
+
     /// <summary>The part's lifting surface, or <c>null</c> when it has none.</summary>
     public EditorLiftingSurface? LiftingSurface { get; set; }
 
@@ -669,6 +676,34 @@ public class EditorStackAttachment
     public Vec3 Direction { get; set; } = new();
 }
 
+/// <summary>
+/// The two modes of an engine that changes between them, each one of the part's
+/// <see cref="EditorPartPhysics.Engines"/>. Only one runs at a time.
+/// </summary>
+/// <category>Editor</category>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class EditorEngineModes
+{
+    /// <summary>Which of the part's engines is the mode it is in, counting from 0.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public int Selected { get; set; }
+
+    /// <summary>Which of the part's engines is the mode it is not in, counting from 0.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public int Other { get; set; }
+
+    /// <summary>
+    /// Whether the engine changes mode by itself: when the mode it is in goes out,
+    /// for want of air or propellant, and the other can start. <c>false</c> when
+    /// only the player changes it.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool SwitchesItself { get; set; }
+}
+
 /// <summary>One engine module of a part.</summary>
 /// <category>Editor</category>
 [SitrepContract]
@@ -795,6 +830,14 @@ public class EditorEngine
     /// engine whose flow does not follow speed.
     /// </summary>
     public List<EditorCurveKey> VelCurve { get; set; } = new();
+
+    /// <summary>
+    /// The share of its full fuel flow below which the engine goes out, when the
+    /// air's density and the craft's speed cut the flow that far, as the game's
+    /// <c>flameoutBar</c>. <c>null</c> where the game could not say.
+    /// </summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? FlameoutFlow { get; set; }
 
     /// <summary>
     /// How fast the engine's thrust follows a rising throttle, as the game's

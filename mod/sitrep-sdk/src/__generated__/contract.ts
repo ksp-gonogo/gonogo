@@ -4676,6 +4676,12 @@ export interface EditorPartPhysics
 	stackAttachments: EditorStackAttachment[];
 	/** The part's engines, one per engine module. Empty for a part with none. */
 	engines: EditorEngine[];
+	/**
+	* The two modes of a part whose engine changes between them, as one that
+	* breathes air low down and burns its own oxidizer above. `null` for a part
+	* with one mode, or where the game could not say.
+	*/
+	engineModes?: EditorEngineModes | null;
 	/** The part's lifting surface, or `null` when it has none. */
 	liftingSurface?: EditorLiftingSurface | null;
 	/** The part's reaction wheel, or `null` when it has none. */
@@ -4904,6 +4910,25 @@ export interface EditorStackAttachment
 	direction: Vec3Of<"1">;
 }
 /**
+* The two modes of an engine that changes between them, each one of the part's
+* `EditorPartPhysics.engines`. Only one runs at a time.
+*
+* @category Editor
+*/
+export interface EditorEngineModes
+{
+	/** Which of the part's engines is the mode it is in, counting from 0. */
+	selected: Value<"1">;
+	/** Which of the part's engines is the mode it is not in, counting from 0. */
+	other: Value<"1">;
+	/**
+	* Whether the engine changes mode by itself: when the mode it is in goes out,
+	* for want of air or propellant, and the other can start. `false` when only
+	* the player changes it.
+	*/
+	switchesItself: boolean;
+}
+/**
 * One engine module of a part.
 *
 * @category Editor
@@ -5009,6 +5034,12 @@ export interface EditorEngine
 	* whose flow does not follow speed.
 	*/
 	velCurve: EditorCurveKey[];
+	/**
+	* The share of its full fuel flow below which the engine goes out, when the
+	* air's density and the craft's speed cut the flow that far, as the game's
+	* `flameoutBar`. `null` where the game could not say.
+	*/
+	flameoutFlow?: Value<"ratio"> | null;
 	/**
 	* How fast the engine's thrust follows a rising throttle, as the game's
 	* `engineAccelerationSpeed` (the fraction of full throttle per second). `null`

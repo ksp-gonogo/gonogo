@@ -19947,6 +19947,15 @@ components:
             How an air-breathing engine's fuel flow scales with the craft's speed, as
             the game's curve: the keys' `Time` is the Mach number. Empty for an engine
             whose flow does not follow speed.
+        flameoutFlow:
+          type:
+            - number
+            - "null"
+          x-sitrep-unit: ratio
+          description: |-
+            The share of its full fuel flow below which the engine goes out, when the
+            air's density and the craft's speed cut the flow that far, as the game's
+            `flameoutBar`. `null` where the game could not say.
         accelerationSpeed:
           type:
             - number
@@ -19965,6 +19974,31 @@ components:
             How fast the engine's thrust follows a falling throttle, the counterpart of
             `EditorEngine.accelerationSpeed`. `null` for an engine that answers the
             throttle at once.
+    EditorEngineModes:
+      type: object
+      description: |-
+        The two modes of an engine that changes between them, each one of the part's
+        `EditorPartPhysics.engines`. Only one runs at a time.
+      required:
+        - selected
+        - other
+        - switchesItself
+      properties:
+        selected:
+          type: number
+          x-sitrep-unit: "1"
+          description: Which of the part's engines is the mode it is in, counting from 0.
+        other:
+          type: number
+          x-sitrep-unit: "1"
+          description: Which of the part's engines is the mode it is not in, counting from 0.
+        switchesItself:
+          type: boolean
+          x-sitrep-unit: flag
+          description: |-
+            Whether the engine changes mode by itself: when the mode it is in goes out,
+            for want of air or propellant, and the other can start. `false` when only
+            the player changes it.
     EditorFairingPanels:
       type: object
       description: The panels a fairing base carries, in `EditorPartPhysics.fairingPanels`.
@@ -20526,6 +20560,14 @@ components:
           items:
             $ref: "#/components/schemas/EditorEngine"
           description: The part's engines, one per engine module. Empty for a part with none.
+        engineModes:
+          description: |-
+            The two modes of a part whose engine changes between them, as one that
+            breathes air low down and burns its own oxidizer above. `null` for a part
+            with one mode, or where the game could not say.
+          anyOf:
+            - $ref: "#/components/schemas/EditorEngineModes"
+            - type: "null"
         liftingSurface:
           description: The part's lifting surface, or `null` when it has none.
           anyOf:

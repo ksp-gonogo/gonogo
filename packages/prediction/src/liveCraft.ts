@@ -75,8 +75,43 @@ const INTAKE_AIR = "IntakeAir";
 
 export type ChuteState = "stowed" | "armed" | "semi-deployed" | "deployed";
 
-interface LivePart {
+/** An engine part in one of its modes: the part as that mode has it, and the mode's own curves. */
+interface EngineMode {
+  /** The part, with `engine` the mode it is in. */
   part: CraftPart;
+  isp: Curve | undefined;
+  /** The engine's specific impulse in vacuum, or 0 for a part with no engine. */
+  ispVac: number;
+  /** A jet's fuel flow against air density, and against Mach number. */
+  atm: Curve | undefined;
+  vel: Curve | undefined;
+}
+
+function modeOf(part: CraftPart): EngineMode {
+  const { engine } = part;
+  const isp = engine ? makeCurve(engine.isp) : undefined;
+  return {
+    part,
+    isp,
+    ispVac: isp ? evaluate(isp, 0) : 0,
+    atm: engine?.atmCurve ? makeCurve(engine.atmCurve) : undefined,
+    vel: engine?.velCurve ? makeCurve(engine.velCurve) : undefined,
+  };
+}
+
+/** What the air's density and the craft's speed make of the engine's full fuel flow, as a multiple of it. */
+const flowIn = ({ atm, vel }: EngineMode, air: IntakeAir | undefined) =>
+  air
+    ? (atm ? evaluate(atm, air.density / SEA_LEVEL_DENSITY) : 1) *
+      (vel ? evaluate(vel, air.mach) : 1)
+    : 1;
+
+const breathes = ({ part }: EngineMode) =>
+  !!part.engine?.propellants.some((p) => p.name === INTAKE_AIR);
+
+interface LivePart extends EngineMode {
+  /** The mode the engine is not in, for one that changes mode by itself. */
+  other: EngineMode | undefined;
   attached: boolean;
   lit: boolean;
   /** True once the part's stage has thrown its fairing panels off. */
@@ -99,14 +134,8 @@ interface LivePart {
   canopies: readonly AreaCanopy[];
   /** The stage this part leaves the craft at, or -1. */
   dropStage: number;
-  isp: Curve | undefined;
-  /** The engine's specific impulse in vacuum, or 0 for a part with no engine. */
-  ispVac: number;
   /** Where the part's mass sits and how it is turned, which never change. */
   body: Readonly<PartBody>;
-  /** A jet's fuel flow against air density, and against Mach number. */
-  atm: Curve | undefined;
-  vel: Curve | undefined;
   /** The fraction of full throttle a spooling engine is at, from 0 to 1. */
   response: number;
   /** The parts this one can draw propellant from, itself included: what the game's request graph reaches from it. */
@@ -305,6 +334,8 @@ export class LiveCraft {
   stage: number;
   /** Counts every change to what the air meets: a part leaving, a fairing or a parachute opening. */
   shapeVersion = 0;
+  /** Counts every change of an engine from one of its modes to the other. */
+  modeVersion = 0;
   /** Counts every change to the amount of a resource a part holds, one without mass included. */
   amountsVersion = 0;
   /** Engines kept from burning, by part id, whatever the throttle: ones that did not light. */
@@ -379,14 +410,17 @@ export class LiveCraft {
       this.anyShielded = source.anyShielded;
       this.stage = source.stage;
       this.shapeVersion = source.shapeVersion;
+      this.modeVersion = source.modeVersion;
       this.amountsVersion = source.amountsVersion;
       return;
     }
     const craft = source;
     this.parts = craft.parts.map((part) => {
-      const isp = part.engine ? makeCurve(part.engine.isp) : undefined;
       return {
-        part,
+        ...modeOf(part),
+        other: part.otherMode
+          ? modeOf({ ...part, engine: part.otherMode, otherMode: part.engine })
+          : undefined,
         attached: true,
         lit: false,
         jettisoned: false,
@@ -400,15 +434,7 @@ export class LiveCraft {
         spec: part.parachute ?? chutes?.get(part.id),
         canopies: (part.canopies ?? []).map((c) => new AreaCanopy(c)),
         dropStage: -1,
-        isp,
-        ispVac: isp ? evaluate(isp, 0) : 0,
         body: bodyOf(part),
-        atm: part.engine?.atmCurve
-          ? makeCurve(part.engine.atmCurve)
-          : undefined,
-        vel: part.engine?.velCurve
-          ? makeCurve(part.engine.velCurve)
-          : undefined,
         response: 0,
         pool: [],
       };
@@ -781,15 +807,62 @@ export class LiveCraft {
   }
 
   private couldBurn(l: LivePart): boolean {
-    const e = l.part.engine;
+    return l.attached && l.lit && this.fuelled(l, l.part.engine);
+  }
+
+  private fuelled(l: LivePart, engine: CraftPart["engine"]): boolean {
     return (
-      !!e &&
-      l.attached &&
-      l.lit &&
-      e.propellants.every(
+      !!engine &&
+      engine.propellants.every(
         (p) => p.name === INTAKE_AIR || this.reach(l, p.name) > 1e-9,
       )
     );
+  }
+
+  /**
+   * Changes the mode of each lit engine that does so by itself, as the game
+   * does: once the mode it is in goes out, for want of air or propellant, and
+   * the other can start in this air. An engine whose first mode breathes air
+   * goes back to it only when the other runs dry, however thick the air.
+   */
+  switchModes(air: IntakeAir): void {
+    const runs = (l: LivePart, mode: EngineMode) =>
+      this.fuelled(l, mode.part.engine) &&
+      flowIn(mode, air) >= (mode.part.engine?.flameoutFlow ?? 0);
+    for (const l of this.parts) {
+      if (!l.other || !l.attached || !l.lit || this.held.has(l.part.id))
+        continue;
+      if (!runs(l, l) && runs(l, l.other)) this.switchMode(l, l.other);
+    }
+  }
+
+  /** Puts the engine in its other mode, which starts from no thrust. */
+  private switchMode(l: LivePart, to: EngineMode): void {
+    const { part, isp, ispVac, atm, vel } = l;
+    Object.assign(l, to, { response: 0 });
+    l.other = { part, isp, ispVac, atm, vel };
+    litTanks.delete(this);
+    this.modeVersion += 1;
+  }
+
+  /*
+   * In a count of what is left, an engine that would change from breathing air
+   * to burning its own oxidizer does so when its fuel for the first runs out,
+   * and at once when it is idle, since an idle jet gives no thrust to count by.
+   * It is never changed the other way, as the count knows of no air to breathe.
+   */
+  private countSwitches(): void {
+    for (const l of this.parts) {
+      if (!l.other || !l.attached || !l.lit || breathes(l.other)) continue;
+      const idle =
+        breathes(l) &&
+        l.part.engine?.accelerationSpeed !== undefined &&
+        l.response <= 0;
+      if (!idle && this.fuelled(l, l.part.engine)) continue;
+      if (!this.fuelled(l, l.other.part.engine)) continue;
+      this.switchMode(l, l.other);
+      l.response = 1;
+    }
   }
 
   /** The lit engines with propellant that this throttle would burn, held or not. */
@@ -1135,12 +1208,8 @@ export class LiveCraft {
       if (level <= 0) continue;
       const { ispVac } = l;
       if (ispVac <= 0) continue;
-      const flowMultiplier = air
-        ? (l.atm ? evaluate(l.atm, air.density / SEA_LEVEL_DENSITY) : 1) *
-          (l.vel ? evaluate(l.vel, air.mach) : 1)
-        : 1;
       const massFlow =
-        (e.maxThrust * e.thrustLimiter * level * flowMultiplier) /
+        (e.maxThrust * e.thrustLimiter * level * flowIn(l, air)) /
         (ispVac * STANDARD_GRAVITY);
       out.push({
         part: l.part,
@@ -1406,9 +1475,10 @@ export class LiveCraft {
    * separates are spent. Each row's resources are everything aboard as its burn
    * starts. A rocket engine counts at full thrust, lit or not, however far it
    * has built up, and one that breathes air at the thrust it has built up. An
-   * engine with no ignitions left counts for nothing, unless
-   * `relit` asks for what the propellant would give if every engine could
-   * light.
+   * engine with two modes counts in the one it is in, and in the other once the
+   * first is out of propellant or is a jet standing idle. An engine with no
+   * ignitions left counts for nothing, unless `relit` asks for what the
+   * propellant would give if every engine could light.
    */
   remainingDv(pressureAtm: number, relit = false): PredictedStageDv[] {
     return this.stageBurns(relit).map(({ row, stretches, held }) => {
@@ -1444,12 +1514,12 @@ export class LiveCraft {
 
   /*
    * What the burns still to come follow from: the stage, the mass to the gram,
-   * the engines alight and how far each has spooled, and those left out. A
-   * craft whose engines draw a propellant without mass is told apart by every
-   * amount as well, since its mass does not say what is left.
+   * the engines alight, the modes they are in and how far each has spooled, and
+   * those left out. A craft whose engines draw a propellant without mass is
+   * told apart by every amount as well, since its mass does not say what is left.
    */
   private burnsKey(leftOut: ReadonlySet<string>): string {
-    let key = `${this.stage}:${this.massNow().toFixed(6)}:${[...leftOut].join()}`;
+    let key = `${this.stage}:${this.modeVersion}:${this.massNow().toFixed(6)}:${[...leftOut].join()}`;
     let weightless = false;
     for (const l of this.parts) {
       const e = l.part.engine;
@@ -1476,13 +1546,18 @@ export class LiveCraft {
   private burnDown(leftOut: ReadonlySet<string>): StageBurn[] {
     const sim = new LiveCraft(this);
     sim.leftOut = leftOut;
-    const curves = new Map(sim.parts.map((l) => [l.part, l.isp]));
+    const curves = new Map(
+      sim.parts.flatMap((l) =>
+        [l, ...(l.other ? [l.other] : [])].map(
+          (mode) => [mode.part, mode.isp] as const,
+        ),
+      ),
+    );
     /* What is left is counted at full thrust, so an engine not yet lit or still building thrust counts for all it will give. One that breathes air counts for the thrust it makes now, since one idle in space would otherwise be given the fuel the rockets burn. */
-    for (const l of sim.parts)
-      if (!l.part.engine?.propellants.some((p) => p.name === INTAKE_AIR))
-        l.response = 1;
+    for (const l of sim.parts) if (!breathes(l)) l.response = 1;
     const out: StageBurn[] = [];
     for (let stages = 0; stages < 200; stages++) {
+      sim.countSwitches();
       if (sim.spentAhead || sim.burns(1, 0).length === 0) {
         if (!sim.fireStage()) break;
         continue;
@@ -1506,6 +1581,7 @@ export class LiveCraft {
       let stalled = false;
       /* Burn in slices that end where a tank empties, so its engine goes out and its stage drops on time. */
       for (let slices = 0; slices < 10_000; slices++) {
+        sim.countSwitches();
         const vac = sim.burns(1, 0);
         if (vac.length === 0 || sim.spentAhead) break;
         const flow = vac.reduce((s, b) => s + b.massFlow, 0);
