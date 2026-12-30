@@ -580,9 +580,6 @@ export class PeerClientService {
       entered: { broker: Date.now() },
     };
     this.events.emit("connectProgress", this.connectProgress);
-    // `key: "gonogo"` puts the station in our private namespace on the
-    // public broker. MUST match PeerHostService, a station with a different
-    // key is invisible to the host on the broker even if the ids match.
     const peer = new Peer(this.stationPeerId, {
       ...peerBrokerOptions(),
       config: { iceServers: STUN_SERVERS },

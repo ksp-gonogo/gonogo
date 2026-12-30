@@ -1002,12 +1002,6 @@ export class PeerHostService {
     // A second Peer under the same derived id would leak the first and trip a permanent unavailable-id reclaim loop; the reclaim and regenerate paths null `this.peer` first.
     if (this.peer || this.shareCode === "") return;
     const peerId = deriveHostPeerId(this.shareCode, this.slot);
-    // `key: "gonogo"` isolates us from the default `peerjs` namespace on the
-    // public 0.peerjs.com broker. Without it, our short ids collide with
-    // every other PeerJS app on the planet using the default key, the broker
-    // namespace is shared by `key`, so picking our own gives us our own slice.
-    // MUST match the `key` set in PeerClientService and packages/relay (any
-    // mismatch and that peer is invisible on the broker to our other peers).
     const peer = new Peer(peerId, {
       ...peerBrokerOptions(),
       config: { iceServers: STUN_SERVERS },

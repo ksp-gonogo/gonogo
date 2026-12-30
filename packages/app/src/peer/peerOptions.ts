@@ -7,9 +7,9 @@ import type { PeerOptions } from "peerjs";
  * an inline `window.__GONOGO_PEER__` override (useful when injecting from a
  * Playwright `addInitScript`).
  *
- * `key: "gonogo"` is preserved across every code path so the public-broker
- * fallback still puts us in our private namespace. Tests using a private
- * broker don't need the key but keeping it is harmless.
+ * No `key` is set, so the library's default is sent: the public broker refuses
+ * any other. Our ids share that namespace with every PeerJS app, and carry a
+ * prefix of their own (`gonogo-host-`, `station-<uuid>-`).
  *
  * The override resolution order:
  *   1. `window.__GONOGO_PEER__` (test injection)
@@ -28,7 +28,7 @@ declare global {
 }
 
 export function peerBrokerOptions(): PeerOptions {
-  const opts: PeerOptions = { key: "gonogo" };
+  const opts: PeerOptions = {};
 
   /* Spelled `import.meta.env.X` on purpose: Vite substitutes that exact text,
      and a read it cannot see (`Reflect.get(import.meta, "env")`) is undefined

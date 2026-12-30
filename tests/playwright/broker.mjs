@@ -12,16 +12,15 @@
  * Or via Playwright's `webServer` config: auto-started/torn-down per
  * test run.
  *
- * `key: "gonogo"` matches what PeerHostService + PeerClientService send,
- * so a host/station that find each other on the public broker also
- * find each other here.
+ * It accepts the PeerJS library's default key and no other, as the public
+ * broker does, so an app that sends one of its own fails here too.
  */
 import { createSocket } from "node:dgram";
 import { PeerServer } from "peer";
 
 const PORT = Number.parseInt(process.env.BROKER_PORT ?? "9999", 10);
 const PATH = process.env.BROKER_PATH ?? "/myapp";
-const KEY = process.env.BROKER_KEY ?? "gonogo";
+const KEY = "peerjs";
 // Bind IPv4 explicitly. Left unset, `peer` passes no host to `listen`, which
 // binds the dual-stack wildcard `::` and dies with EAFNOSUPPORT on a host
 // built without IPv6 (the cloud dev containers are). The broker only ever

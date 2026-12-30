@@ -14,9 +14,9 @@
  * until the broker lets go, and a hung tab keeps it for as long as it hangs.
  * The next host takes the next free slot and a station tries every slot.
  *
- * The prefix is required: bare share codes would collide with other gonogo
- * users on the shared broker key "gonogo". The operator never sees the
- * prefix or the slot: they share the code itself.
+ * The prefix is required: the public broker's ids are shared with every PeerJS
+ * app, so a bare share code would collide with them. The operator never sees
+ * the prefix or the slot: they share the code itself.
  */
 
 /** Prefix for the host's derived PeerJS peer id. Lowercase, fixed. */
