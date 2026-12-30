@@ -84,7 +84,7 @@ namespace Gonogo.KSP.ObjectiveDelay
         private static bool SetFailedPrefix(ContractParameter __instance) => Intercept(__instance, ObjectiveState.Failed);
 
         /// <summary>
-        /// Holds a failure a contract declares for itself. A contract still being
+        /// Holds a failure a contract declares for itself as a craft or a kerbal is lost. A contract still being
         /// loaded is judging its own save, and a comet lost from tracking is lost
         /// at home, so neither is news from a craft.
         /// </summary>
@@ -103,7 +103,7 @@ namespace Gonogo.KSP.ObjectiveDelay
                 {
                     return true;
                 }
-                return Offer(__instance, WholeContract, ObjectiveState.Failed, __instance.Title);
+                return Offer(__instance, WholeContract, ObjectiveState.Failed, __instance.Title, CraftDeaths.SourceOfContractFailure(ActiveVesselScope.NewsId));
             }
             catch (Exception ex)
             {
@@ -164,7 +164,10 @@ namespace Gonogo.KSP.ObjectiveDelay
                 {
                     return true;
                 }
-                return Offer(contract, path, target, objective.Title);
+                var craft = target == ObjectiveState.Failed
+                    ? CraftDeaths.SourceOfFailure(ActiveVesselScope.NewsId)
+                    : ActiveVesselScope.NewsId;
+                return Offer(contract, path, target, objective.Title, craft);
             }
             catch (Exception ex)
             {
@@ -173,13 +176,10 @@ namespace Gonogo.KSP.ObjectiveDelay
             }
         }
 
-        /// <summary>Puts a change on the line as news from the craft it happened to.</summary>
+        /// <summary>Puts a change on the line as news from <paramref name="craft"/>, or lets it through when that is empty.</summary>
         /// <returns>True to let the game make the change now.</returns>
-        private static bool Offer(Contract contract, string path, ObjectiveState target, string? description)
+        private static bool Offer(Contract contract, string path, ObjectiveState target, string? description, string craft)
         {
-            var craft = target == ObjectiveState.Failed
-                ? CraftDeaths.SourceOfFailure(ActiveVesselScope.NewsId)
-                : ActiveVesselScope.NewsId;
             if (craft.Length == 0)
             {
                 return true;

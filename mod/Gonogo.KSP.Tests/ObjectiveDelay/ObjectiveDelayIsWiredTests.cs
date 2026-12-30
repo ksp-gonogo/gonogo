@@ -74,9 +74,9 @@ namespace Gonogo.KSP.Tests.ObjectiveDelay
         public void AFailureIsAttributedToTheCraftThatDied()
         {
             var hooks = CurrencyDelaySourceText.ReadRelative(System.IO.Path.Combine("ObjectiveDelay", "StockObjectiveHooks.cs"));
-            var offer = CurrencyDelaySourceText.MethodBody(hooks, "private static bool Offer(Contract contract, string path, ObjectiveState target, string? description)");
 
-            Assert.Contains("CraftDeaths.SourceOfFailure(ActiveVesselScope.NewsId)", offer, StringComparison.Ordinal);
+            Assert.Contains("CraftDeaths.SourceOfFailure(ActiveVesselScope.NewsId)", CurrencyDelaySourceText.MethodBody(hooks, "private static bool Intercept(ContractParameter objective, ObjectiveState target)"), StringComparison.Ordinal);
+            Assert.Contains("CraftDeaths.SourceOfContractFailure(ActiveVesselScope.NewsId)", CurrencyDelaySourceText.MethodBody(hooks, "private static bool FailPrefix(Contract __instance)"), StringComparison.Ordinal);
             Assert.DoesNotContain("ActiveVesselScope.Current", hooks, StringComparison.Ordinal);
             Assert.Contains("DestroyedActiveId", CurrencyDelaySourceText.MethodBody(CurrencyDelaySourceText.ReadRelative("ActiveVesselScope.cs"), "internal static string NewsId"), StringComparison.Ordinal);
         }

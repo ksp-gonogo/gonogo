@@ -165,6 +165,16 @@ namespace Gonogo.KSP.Tests.ObjectiveDelay
             Assert.Equal(OtherId.ToString(), CraftDeaths.SourceOfFailure(""));
         }
 
+        /// <summary>A contract that ends itself because the space programme no longer meets its terms is not news from whatever is being flown.</summary>
+        [Fact]
+        public void AContractThatFailsItselfWithNothingLostIsAnEventAtHome()
+        {
+            Assert.Equal("", CraftDeaths.SourceOfContractFailure(CraftId.ToString()));
+
+            Destroy(Routed(CraftId, seconds: 42));
+            Assert.Equal(CraftId.ToString(), CraftDeaths.SourceOfContractFailure(CraftId.ToString()));
+        }
+
         [Fact]
         public void ADeathExplainsFailuresForTwoFramesOnly()
         {

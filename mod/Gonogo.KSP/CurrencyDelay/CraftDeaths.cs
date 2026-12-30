@@ -87,6 +87,15 @@ namespace Gonogo.KSP.CurrencyDelay
             return Recent[Recent.Count - 1].VesselId;
         }
 
+        /// <summary>
+        /// As <see cref="SourceOfFailure"/> for a contract that fails itself. Empty
+        /// unless something has just died: a contract also ends itself over what it
+        /// asks of the space programme, which is an event at home whatever is being
+        /// flown.
+        /// </summary>
+        internal static string SourceOfContractFailure(string flownId) =>
+            Recent.Count == 0 ? "" : SourceOfFailure(flownId);
+
         /// <summary>One frame has passed.</summary>
         internal static void Tick()
         {
