@@ -375,6 +375,21 @@ describe("LandingStatus time to impact on the way down through air", () => {
     expect(verdictDrawn()).toBe("DIVERT");
   });
 
+  it("goes on judging the touchdown by the run once its landing time has come", async () => {
+    act(() => setLiveRun(downAt(UT + 3)));
+    await impactIn(2, 86, { canopyOpen: true });
+    expect(verdictDrawn()).toBe("MARGINAL");
+
+    /* The craft is in contact, and the game's figure is taken mid-impact */
+    await impactIn(4, 86, {
+      canopyOpen: true,
+      openSpeed: 7.03,
+      verticalSpeed: -0.3,
+    });
+    expect(verdictDrawn()).toBe("MARGINAL");
+    expect(visibleText()).toMatch(/touchdown\s*6\.35/i);
+  });
+
   it("gives no time while the craft climbs, with a run that comes and goes", async () => {
     for (let after = 0; after < 12; after += 3) {
       act(() => setLiveRun(after % 6 === 0 ? downAt(DOWN_AT) : undefined));

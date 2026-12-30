@@ -437,9 +437,12 @@ export function useLandingModel(): LandingModel {
    * without reaching sea level, which the coast never brings down.
    */
   const runImpactSeconds = inAtmosphere && !heldUp ? runImpact : null;
+  /* A landing whose time has come with the craft not yet down is the craft touching the ground, where the game's figures are taken mid-impact */
+  const touchingDown =
+    inAtmosphere && !landed && !inOrbit && (runImpactUt ?? viewUt) < viewUt;
   // The run's too where it is flying the craft down on drag: the game's own figures for that stand only with no run.
   const runSpeed =
-    runImpactSeconds != null && !isPowered(landing)
+    (runImpactSeconds != null || touchingDown) && !isPowered(landing)
       ? runLanding?.speed
       : undefined;
   const impactSeconds = heldUp
