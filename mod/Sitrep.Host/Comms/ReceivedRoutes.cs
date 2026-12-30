@@ -259,7 +259,14 @@ namespace Sitrep.Host.Comms
             public Dictionary<(string Centre, string Craft), Heard> Heard { get; }
         }
 
-        /// <summary>The routes as they stood at each save of the timeline being played, oldest first.</summary>
+        /*
+           Every autosave, quicksave and scene change keeps a copy of every
+           craft's routes. 100 is over eight hours of five-minute autosaves, so
+           the save a flight reverts to is still here after a long one.
+        */
+        internal const int MostSavesKept = 100;
+
+        /// <summary>The routes as they stood at each of the newest <see cref="MostSavesKept"/> saves of the timeline being played, oldest first.</summary>
         private readonly List<Kept> _kept = new List<Kept>();
 
         /// <summary>Keeps every route as it stands now, for <see cref="GoBackTo"/> to put back when the save named <paramref name="save"/> is loaded.</summary>
@@ -275,6 +282,10 @@ namespace Sitrep.Host.Comms
                 heard[entry.Key] = CopyOf(entry.Value, WhereTheRouteChanges(entry.Value.Taken));
             }
             _kept.Add(new Kept(save, heard));
+            if (_kept.Count > MostSavesKept)
+            {
+                _kept.RemoveAt(0);
+            }
         }
 
         /// <summary>
