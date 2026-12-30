@@ -182,7 +182,7 @@ namespace Sitrep.Host
                     _recordings.Remove(topic);
                     foreach (var span in spans.Where(span => span.Samples.Count > 0))
                     {
-                        _delivery.AddSpan(craft, span);
+                        _delivery.AddSpan(craft, span, ut);
                     }
                 }
                 NoteOffloaded(entry.Key, offloaded, offloadedBytes, centres.Count);
@@ -264,8 +264,12 @@ namespace Sitrep.Host
             var runs = new List<KeyValuePair<(string Centre, string Topic), Recording>>(watched);
             runs.AddRange(unwatched);
             var arrivals = new Dictionary<(string Centre, string Topic), List<SpanArrival>>();
+            var newestSaveUt = NewestKeptSaveUt();
             var lumps = TakeOldestFirst(runs, watched.Count, out var charged, (key, sample) =>
             {
+                KeepForSaves(
+                    TakerOf(key.Topic, sample.Arrival!.Craft), key.Topic, key.Centre, (RecordedSample)sample.Payload!.Held!, sample.Arrival!.Journey, ut,
+                    !arrivals.ContainsKey(key) && _holeAhead.Contains(key), null, newestSaveUt);
                 ReleasePayload(sample.Payload!);
                 if (!arrivals.TryGetValue(key, out var made))
                 {
@@ -438,6 +442,7 @@ namespace Sitrep.Host
             foreach (var sample in shed)
             {
                 _holeAhead.Add((sample.Centre, sample.Topic));
+                NoteLostToSaves(sample.Craft, sample.Topic, sample.Ut, null);
             }
             var first = shed[0];
             return (first.Craft, first.Topic, first.Ut, FreeLetGo(shed.Select(sample => sample.Payload)));
@@ -463,6 +468,7 @@ namespace Sitrep.Host
             {
                 return;
             }
+            KeepHeldForSaves((of, _, centre) => of == craft && centre != null);
             FreeLetGo(_delivery.DiscardHeldAt(craft));
         }
 
@@ -507,7 +513,7 @@ namespace Sitrep.Host
             {
                 var span = new SpanMessage { Craft = craft, Centre = centre, Topic = topic };
                 span.Samples.Add(new SpanSample(ut, payload));
-                if (_delivery.SendNowOrNever(craft, span, links))
+                if (_delivery.SendNowOrNever(craft, span, links, ut))
                 {
                     handed = true;
                 }
@@ -522,10 +528,7 @@ namespace Sitrep.Host
             }
             _recordedWhileDark.Add(topic);
             _newsMayWait = true;
-            if (HeldTotalBytes > _recorderBudgetBytes)
-            {
-                ShedOldestRecordings();
-            }
+            KeepWithinTheRecorderBudget();
             return true;
         }
 
@@ -543,6 +546,7 @@ namespace Sitrep.Host
                 DiscardRecordings(topic => NodeFor(topic) == NodeId);
                 return;
             }
+            KeepHeldForSaves((_, topic, centre) => centre != null && IsAboutTheCraftOnScreen(topic));
             DiscardRecordings(IsAboutTheCraftOnScreen);
             // What is left was recorded for topics kept at home, and has to leave under the name of the craft that recorded it.
             OffloadRecordings(ut, NodeId);

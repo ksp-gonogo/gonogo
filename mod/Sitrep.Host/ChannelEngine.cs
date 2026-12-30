@@ -2452,6 +2452,7 @@ namespace Sitrep.Host
             Census.Add("born", () => _born.Count);
             Census.Add("recordings", () => _recordings.Count);
             Census.Add("heldBytes", () => HeldTotalBytes);
+            Census.Add("keptForSavesBytes", () => _keptBytes);
             Census.Add("reveal", () =>
             {
                 long buffered = 0;
@@ -11474,6 +11475,7 @@ namespace Sitrep.Host
         /// </summary>
         private void DiscardRecordings(Func<string, bool> which)
         {
+            KeepRunsForSaves(_recordings, topic => !IsFreezeExempt(topic) && which(topic));
             var topics = new HashSet<string>(_recordings.Keys);
             topics.UnionWith(_pendingGapSinceUt.Keys);
             topics.UnionWith(_recordedWhileDark);
@@ -11933,6 +11935,7 @@ namespace Sitrep.Host
                 }
             }
 
+            var newestSaveUt = NewestKeptSaveUt();
             var readAboard = new Dictionary<string, List<string?>>();
             var lumps = TakeOldestFirst(runs, runs.Count, out _, (topic, sample) =>
             {
@@ -11941,6 +11944,8 @@ namespace Sitrep.Host
                     seats = new List<string?>();
                     readAboard[topic] = seats;
                 }
+                double? holeSince = seats.Count == 0 && _pendingGapSinceUt.TryGetValue(topic, out var since) ? since : (double?)null;
+                KeepForSaves(TakerOf(topic), topic, null, sample, null, ut, holeSince != null, holeSince, newestSaveUt);
                 seats.Add(sample.ReadAboardBy);
             });
 
@@ -12008,6 +12013,13 @@ namespace Sitrep.Host
             var bytes = sample.Bytes;
             run.Add(sample);
             _recordedBytes += bytes;
+            KeepWithinTheRecorderBudget();
+        }
+
+        /// <summary>Drops the oldest of what is kept for saves, and then of what is still held, for as long as the two together are over the recorder's budget.</summary>
+        private void KeepWithinTheRecorderBudget()
+        {
+            MakeRoomInKept();
             if (HeldTotalBytes > _recorderBudgetBytes)
             {
                 ShedOldestRecordings();
@@ -12114,6 +12126,7 @@ namespace Sitrep.Host
                     var dropped = _inbound[key].TakeHead();
                     ReleasePayload(dropped.Payload!);
                     _holeAhead.Add(key);
+                    NoteLostToSaves(TakerOf(key.Topic, dropped.Arrival!.Craft), key.Topic, dropped.Ut, null);
                     shedSamples++;
                     shedBytes += dropped.Payload!.Bytes;
                     fromUt = Math.Min(fromUt, dropped.Ut);
@@ -12130,6 +12143,7 @@ namespace Sitrep.Host
                 var taken = oldestIn[oldest].TakeHead();
                 _recordedBytes -= taken.Bytes;
                 OpenGap(oldest);
+                NoteLostToSaves(TakerOf(oldest), oldest, taken.Ut, _pendingGapSinceUt.TryGetValue(oldest, out var heardUt) ? heardUt : (double?)null);
                 shedSamples++;
                 shedBytes += taken.Bytes;
                 fromUt = Math.Min(fromUt, taken.Ut);
@@ -12476,7 +12490,8 @@ namespace Sitrep.Host
                 {
                     undone = _courier.ResetTimeline(resetUt);
                 }
-                OweAgain(resetUt, undone);
+                var kept = MoveKeptTo(resetUt, saveChanged || gameRewound ? Volatile.Read(ref _loadedGame)?.Token : null, out var owedAtUt);
+                OweAgain(resetUt, undone, kept, owedAtUt);
                 ForgetOwnSavesAfter(resetUt);
                 // The reset emptied the clock, so nothing from the old timeline is owed.
                 _clockBehind = false;
@@ -13055,6 +13070,7 @@ namespace Sitrep.Host
             OffloadRecordings(tick.Ut, null);
             TickDelivery(tick.Ut);
             ContinueInbound(tick.Ut);
+            TidyKeptForSaves();
             NoteNewsWaiting();
             if (!tick.GameLoading)
             {

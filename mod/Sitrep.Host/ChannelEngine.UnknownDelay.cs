@@ -232,6 +232,7 @@ namespace Sitrep.Host
         /// <summary>Drops what <paramref name="node"/> said while no delay to it was known, for a craft whose delay never will be.</summary>
         private void DiscardUntimed(string node)
         {
+            KeepRunsForSaves(_untimed, topic => NodeFor(topic) == node);
             foreach (var topic in new List<string>(_untimed.Keys))
             {
                 if (NodeFor(topic) == node)

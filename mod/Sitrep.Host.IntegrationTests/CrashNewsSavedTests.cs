@@ -470,8 +470,7 @@ namespace Sitrep.Host.IntegrationTests
                         game.LaunchRelay();
                     }
                     game.RelayConnected = lostHome;
-                    // The craft's own link report follows its link by a tick.
-                    game.ActiveConnected = ut < 50.0 || ut > 300.0;
+                    game.ActiveConnected = ut < 50.0 || carrierHome;
                     game.ActiveLinkedToHomeSeconds = carrierHome ? 10.0 : (double?)null;
                 }
                 game.ActiveLinkedToRelaySeconds = !gone && ut >= flight.RelayFromUt && ut < flight.RelayUntilUt ? 5.0 : (double?)null;

@@ -63,6 +63,9 @@ namespace Sitrep.Host.IntegrationTests
 
             public Func<double, bool> CraftHearEachOther { get; set; } = _ => false;
 
+            /// <summary>Whether the craft not flown is gone from the game.</summary>
+            public Func<double, bool> OtherIsGone { get; set; } = _ => false;
+
             /// <summary>Whether craft B is a command centre too, with screens of its own.</summary>
             public bool RelayIsCentre { get; set; }
 
@@ -74,7 +77,7 @@ namespace Sitrep.Host.IntegrationTests
             public ContactPlan Plan { get; set; } = null!;
         }
 
-        private readonly record struct Frame(double Value, double ValidAt, double DeliveredAt, Staleness Staleness);
+        private readonly record struct Frame(double Value, double ValidAt, double DeliveredAt, Staleness Staleness, double? GapSinceUt);
 
         private sealed class Rig : IAsyncDisposable
         {
@@ -182,41 +185,29 @@ namespace Sitrep.Host.IntegrationTests
                     SetLinks(World.Game, _flight, _ut);
                     World.Game.ActiveValue = ReadingOf(World.Game.ActiveNow, _ut);
                     var other = World.Game.ActiveNow == A ? B : A;
-                    Engine.WriteCraftSnapshot(other, new KspSnapshot
+                    if (!_flight.OtherIsGone(_ut))
                     {
-                        Ut = _ut,
-                        Values = new Dictionary<string, object?>
+                        Engine.WriteCraftSnapshot(other, new KspSnapshot
                         {
-                            ["vessel"] = new Dictionary<string, object?> { ["identity"] = new Dictionary<string, object?> { ["id"] = other } },
-                        },
-                    });
+                            Ut = _ut,
+                            Values = new Dictionary<string, object?>
+                            {
+                                ["vessel"] = new Dictionary<string, object?> { ["identity"] = new Dictionary<string, object?> { ["id"] = other } },
+                            },
+                        });
+                    }
                     World.Tick(_ut);
                 }
                 await DrainAsync();
             }
 
-            private async Task DrainAsync()
-            {
-                await World.SettleAsync();
-                foreach (var screen in _screens)
-                {
-                    await DrainAsync(screen.Key, screen.Value);
-                }
-            }
+            private Task DrainAsync() => Task.WhenAll(
+                _screens.Select(screen => DrainAsync(screen.Key, screen.Value)).Append(World.TakeInAllSentAsync()));
 
             private async Task DrainAsync(string centre, TestClient screen)
             {
-                while (true)
+                foreach (var raw in await ReceiveAllSentAsync(screen, TestBudgets.Op))
                 {
-                    string raw;
-                    try
-                    {
-                        raw = await screen.ReceiveAsync(TestBudgets.Quiet);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        return;
-                    }
                     using var doc = JsonDocument.Parse(raw);
                     var frame = doc.RootElement;
                     if (frame.GetProperty("type").GetString() != "stream-data"
@@ -228,7 +219,8 @@ namespace Sitrep.Host.IntegrationTests
                     var meta = frame.GetProperty("meta");
                     into.Add(new Frame(
                         frame.GetProperty("payload").GetDouble(), meta.GetProperty("validAt").GetDouble(), meta.GetProperty("deliveredAt").GetDouble(),
-                        (Staleness)meta.GetProperty("staleness").GetInt32()));
+                        (Staleness)meta.GetProperty("staleness").GetInt32(),
+                        meta.TryGetProperty("gapSinceUt", out var gap) && gap.ValueKind == JsonValueKind.Number ? gap.GetDouble() : (double?)null));
                 }
             }
 
@@ -608,6 +600,209 @@ namespace Sitrep.Host.IntegrationTests
                 Assert.True(f.DeliveredAt >= made + light - 1e-6, f.Value + " at " + f.DeliveredAt);
                 Assert.Equal(Flown(made) == B, f.Value >= OfB);
             });
+            Assert.Equal(rig.Engine.ReallyHeldBytesForTests, rig.Engine.RecordedBytes);
+        }
+
+        /// <summary>
+        /// Lost from 100 to 300 and saved in the loss. The save is loaded, however long after, and contact
+        /// comes back at 400 this time. All the craft had recorded by the save arrives then and not
+        /// before, on its own topic and on the active craft's.
+        /// </summary>
+        [Theory]
+        [InlineData(200, 1050, 1)]
+        [InlineData(200, 1400, 1)]
+        [InlineData(200, 2500, 1)]
+        [InlineData(200, 1400, 2)]
+        [InlineData(299, 350, 1)]
+        [InlineData(299, 1400, 1)]
+        public async Task ASaveMadeInALossGivesBackWhatWasAboardHoweverLateItIsLoaded(double saved, double loaded, int loads)
+        {
+            var flight = new Flight { AHearsHome = ut => ut < 100 || ut >= 300, Plan = OneLoss(100, 300) };
+            await using var rig = await Rig.StartAsync(flight);
+            await rig.RunToAsync(saved);
+            rig.Save(saved);
+            for (var load = 0; load < loads; load++)
+            {
+                await rig.RunToAsync(Math.Min(loaded, 450));
+                flight.Step = 5;
+                await rig.RunToAsync(loaded);
+                flight.Step = 1;
+                await rig.LoadAsync(saved);
+                flight.AHearsHome = ut => ut < 100 || ut >= 400;
+                flight.Plan = OneLoss(100, 400);
+            }
+            await AssertTheRecordArrivesWhole(rig, saved);
+        }
+
+        /// <summary>Craft B is flown for a while between the save and its load. The active craft's topic has craft A's readings back all the same.</summary>
+        [Theory]
+        [InlineData(220, 280, 290)]
+        [InlineData(220, 1000, 290)]
+        [InlineData(220, 1000, 350)]
+        [InlineData(320, 1000, 350)]
+        public async Task ASaveMadeInALossGivesBackWhatWasAboardAfterAnotherCraftWasFlown(double away, double back, double loaded)
+        {
+            var flight = new Flight { AHearsHome = ut => ut < 100 || ut >= 300, Plan = OneLoss(100, 300), Flown = ut => ut >= away && ut < back ? B : A };
+            await using var rig = await Rig.StartAsync(flight);
+            await rig.RunToAsync(200);
+            rig.Save(200);
+            await rig.RunToAsync(loaded);
+            await rig.LoadAsync(200);
+            flight.Flown = _ => A;
+            flight.AHearsHome = ut => ut < 100 || ut >= 400;
+            flight.Plan = OneLoss(100, 400);
+            await AssertTheRecordArrivesWhole(rig, 200);
+        }
+
+        /// <summary>Craft A is lost for good after the save, out of contact, and its save is loaded. Its record is aboard again.</summary>
+        [Fact]
+        public async Task ASaveMadeInALossGivesBackWhatWasAboardACraftDestroyedSince()
+        {
+            var flight = new Flight { AHearsHome = ut => ut < 100, Plan = OneLoss(100, 300), Flown = ut => ut >= 220 ? B : A, OtherIsGone = ut => ut >= 240 };
+            await using var rig = await Rig.StartAsync(flight);
+            await rig.RunToAsync(200);
+            rig.Save(200);
+            await rig.RunToAsync(350);
+            Assert.DoesNotContain(rig.Shown, f => f.Value < OfB && f.ValidAt > 100);
+            await rig.LoadAsync(200);
+            flight.Flown = _ => A;
+            flight.OtherIsGone = _ => false;
+            flight.AHearsHome = ut => ut < 100 || ut >= 400;
+            flight.Plan = OneLoss(100, 400);
+            await AssertTheRecordArrivesWhole(rig, 200);
+        }
+
+        /// <summary>An older save is loaded and then the newer one, made on the timeline that load left.</summary>
+        [Theory]
+        [InlineData(90, 250)]
+        [InlineData(90, 350)]
+        [InlineData(150, 250)]
+        [InlineData(150, 350)]
+        public async Task ANewerSaveGivesBackWhatWasAboardAfterAnOlderOneWasLoaded(double older, double loaded)
+        {
+            var flight = new Flight { AHearsHome = ut => ut < 100 || ut >= 300, Plan = OneLoss(100, 300) };
+            await using var rig = await Rig.StartAsync(flight);
+            await rig.RunToAsync(older);
+            rig.Save(older);
+            await rig.RunToAsync(200);
+            rig.Save(200);
+            await rig.RunToAsync(loaded);
+            await rig.LoadAsync(older);
+            await rig.RunToAsync(older + 30);
+            await rig.LoadAsync(200);
+            flight.AHearsHome = ut => ut < 100 || ut >= 400;
+            flight.Plan = OneLoss(100, 400);
+            await AssertTheRecordArrivesWhole(rig, 200);
+        }
+
+        /// <summary>
+        /// Only part of what the save needs could be kept, or none of it. What is missing is stated as
+        /// a gap on the first reading after it. A load soon enough has it all from the archive, and states none.
+        /// </summary>
+        [Theory]
+        [InlineData(0.0, 1400, false)]
+        [InlineData(0.5, 1400, false)]
+        [InlineData(0.0, 350, true)]
+        public async Task WhatCouldNotBeKeptForASaveIsAGap(double share, double loaded, bool whole)
+        {
+            var flight = new Flight { AHearsHome = ut => ut < 100 || ut >= 300, Plan = OneLoss(100, 300) };
+            await using var rig = await Rig.StartAsync(flight);
+            await rig.RunToAsync(200);
+            rig.Save(200);
+            await rig.RunToAsync(340);
+            var kept = rig.Engine.KeptForSavesBytesForTests;
+            Assert.True(kept > 0);
+            rig.Engine.SetKeptForSavesCapForTests((long)(kept * share));
+            await rig.RunToAsync(350);
+            Assert.True(rig.Engine.KeptForSavesBytesForTests <= kept * share);
+            flight.Step = 5;
+            await rig.RunToAsync(loaded);
+            flight.Step = 1;
+            await rig.LoadAsync(200);
+            flight.AHearsHome = ut => ut < 100 || ut >= 400;
+            flight.Plan = OneLoss(100, 400);
+            var before = new[] { Following, ActiveOnly }.ToDictionary(topic => topic, topic => rig.At(Home, topic).Count);
+            await rig.RunToAsync(500);
+
+            foreach (var topic in before.Keys)
+            {
+                var after = rig.At(Home, topic).Skip(before[topic]).Where(f => f.ValidAt > 100).OrderBy(f => f.ValidAt).ToList();
+                Assert.All(after, f => Assert.True(f.Value == f.ValidAt && f.DeliveredAt >= 400));
+                var last = 100.0;
+                foreach (var frame in after)
+                {
+                    Assert.True(frame.ValidAt - last > 1.0 == frame.GapSinceUt.HasValue, topic + ": " + last + " then " + frame.ValidAt + ", gap since " + frame.GapSinceUt);
+                    last = frame.ValidAt;
+                }
+                var givenBack = after.Count(f => f.ValidAt <= 200);
+                Assert.True(whole ? givenBack == 100 : share > 0 ? givenBack is > 0 and < 100 : givenBack == 0, topic + ": " + givenBack);
+            }
+        }
+
+        /// <summary>A reading is kept once however many saves need it, and let go once no remembered save does.</summary>
+        [Fact]
+        public async Task ManySavesKeepNoMoreThanOne()
+        {
+            async Task<(int Readings, long Bytes, int Later)> KeptAfterAsync(IEnumerable<int> saves)
+            {
+                await using var rig = await Rig.StartAsync(new Flight { AHearsHome = ut => ut < 100 || ut >= 300, Plan = OneLoss(100, 300) });
+                foreach (var ut in saves)
+                {
+                    await rig.RunToAsync(ut);
+                    rig.Save(ut);
+                }
+                await rig.RunToAsync(350);
+                var (readings, bytes) = (rig.Engine.KeptForSavesForTests, rig.Engine.KeptForSavesBytesForTests);
+                for (var i = 0; i < ReceivedRoutes.MostSavesKept; i++)
+                {
+                    rig.Engine.NoteSaved(rig.Engine.DeliverySnapshotNow(), null, 350, token: "later-" + i);
+                }
+                await rig.RunToAsync(352);
+                return (readings, bytes, rig.Engine.KeptForSavesForTests);
+            }
+
+            var one = await KeptAfterAsync(new[] { 290 });
+            var many = await KeptAfterAsync(Enumerable.Range(230, 61));
+            Assert.True(one.Readings > 0);
+            Assert.Equal(one, many);
+            Assert.Equal(0, one.Later);
+        }
+
+        /// <summary>The tick that finds contact back is the instant the record leaves, not the tick before it.</summary>
+        [Theory]
+        [InlineData(1, 1)]
+        [InlineData(1, 5)]
+        [InlineData(10, 5)]
+        public async Task ARecordLeavesNoEarlierThanTheContactThatCarriesIt(double step, double light)
+        {
+            await using var rig = await Rig.StartAsync(new Flight
+            {
+                AHearsHome = ut => ut < 100 || ut >= 300, Step = step, LightSeconds = light,
+                Plan = Plan(light, (ScriptedContactGame.Active, Home, LostBetween(100, 300)), (ScriptedContactGame.Relay, Home, new[] { new ContactWindow(null, null) })),
+            });
+            await rig.RunToAsync(400);
+            foreach (var topic in new[] { Following, ActiveOnly })
+            {
+                var recorded = rig.At(Home, topic).Where(f => f.ValidAt > 100 && f.ValidAt < 300).ToList();
+                Assert.NotEmpty(recorded);
+                Assert.All(recorded, f => Assert.True(f.DeliveredAt >= 300 + light, topic + ": " + f.ValidAt + " at " + f.DeliveredAt));
+            }
+        }
+
+        private static async Task AssertTheRecordArrivesWhole(Rig rig, double saved)
+        {
+            var before = new[] { Following, ActiveOnly }.ToDictionary(topic => topic, topic => rig.At(Home, topic).Count);
+            await rig.RunToAsync(500);
+            foreach (var topic in before.Keys)
+            {
+                var after = rig.At(Home, topic).Skip(before[topic]).Where(f => f.ValidAt > 100).ToList();
+                Assert.All(after, f => Assert.Equal(f.ValidAt, f.Value));
+                var early = after.Where(f => f.DeliveredAt < 400).ToList();
+                Assert.True(early.Count == 0, topic + ": " + early.Count + " before contact: " + string.Join(", ", early.Take(3)));
+                Assert.Equal(after.Count, after.Select(f => f.ValidAt).Distinct().Count());
+                Assert.Equal(topic + ": ", topic + ": " + Holes(after.Select(f => f.ValidAt).Prepend(100).OrderBy(v => v).ToArray(), 1.0));
+                Assert.All(after.Where(f => f.ValidAt <= saved), f => Assert.Equal(Staleness.Recorded, f.Staleness));
+            }
             Assert.Equal(rig.Engine.ReallyHeldBytesForTests, rig.Engine.RecordedBytes);
         }
     }

@@ -237,6 +237,7 @@ namespace Sitrep.Host
             lock (_ownSavesGate)
             {
                 _ownSaves[token] = ut;
+                KeepReadingsFor(token, ut);
                 KeepHistoryForOwnSaves();
             }
         }

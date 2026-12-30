@@ -856,6 +856,24 @@ namespace Sitrep.Core
         public bool Holds(string node, string topic, double validAtUt) =>
             ArchiveFor(node).Samples(topic).Any(sample => sample.ValidAt == validAtUt);
 
+        /// <summary>The instant of the newest sample of <paramref name="topic"/> the archive of <paramref name="node"/> holds from before <paramref name="ut"/>, or null when it holds none.</summary>
+        public double? LastHeldBefore(string node, string topic, double ut)
+        {
+            if (!_archives.TryGetValue(node, out var archive))
+            {
+                return null;
+            }
+            double? last = null;
+            foreach (var sample in archive.Samples(topic))
+            {
+                if (sample.ValidAt < ut && !(sample.ValidAt <= last))
+                {
+                    last = sample.ValidAt;
+                }
+            }
+            return last;
+        }
+
         /// <summary>Whether <paramref name="vantage"/> has been handed the held sample <paramref name="sampleId"/> (see <see cref="Archive.HasReached"/>).</summary>
         public bool HasReached(string node, string topic, long sampleId, double validAtUt, string vantage) =>
             _archives.TryGetValue(node, out var archive) && archive.HasReached(topic, sampleId, validAtUt, vantage);

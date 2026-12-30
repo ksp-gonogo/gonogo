@@ -103,15 +103,20 @@ namespace Sitrep.Host
         /// Notes everything recorded by <paramref name="resetUt"/> that had not reached a
         /// command centre's screens by then: still aboard, on its way, waiting to be shown,
         /// or arrived since. Called before a reset clears any of it. What was recorded later
-        /// never happened, and a reset to no history at all owes nothing.
+        /// never happened. A reset to no history at all owes only what was kept for the
+        /// save it loads.
         /// </summary>
-        private void OweAgain(double resetUt, IReadOnlyList<UndoneArrival> undone)
+        /// <param name="kept">What was held at the save and has left the recorder since.</param>
+        /// <param name="owedAtUt">The instant of the save being gone back to.</param>
+        private void OweAgain(double resetUt, IReadOnlyList<UndoneArrival> undone, KeptOwed kept, double owedAtUt)
         {
             var begunBy = new Dictionary<IReadOnlyList<SpanHop>, IReadOnlyList<SpanHop>>();
             var stillOwed = _owedAgain.Values.Where(owed => owed.Sample.Ut <= resetUt).ToList();
             _owedAgain.Clear();
+            _holesOwedAgain.Clear();
             if (double.IsNegativeInfinity(resetUt))
             {
+                OweKept();
                 return;
             }
             foreach (var owed in stillOwed)
@@ -142,9 +147,39 @@ namespace Sitrep.Host
                 }
             }
 
+            OweKept();
+
+            void OweKept()
+            {
+                foreach (var reading in kept.Readings)
+                {
+                    foreach (var copy in reading.Copies.Where(copy => owedAtUt < copy.UntilUt))
+                    {
+                        Owe(reading.Craft, reading.Topic, copy.Centre, reading.Shared.Sample, reading.AfterAHole, reading.HoleSinceUt, copy.Journey);
+                    }
+                }
+                foreach (var (topic, hole) in kept.Holes)
+                {
+                    var from = _owedAgain.Values.Where(owed => owed.Topic == topic && owed.Sample.Ut >= hole.FromUt).OrderBy(owed => owed.Sample.Ut).ToList();
+                    if (from.Count > 0 && from[0].Sample.Ut == hole.FromUt)
+                    {
+                        // The archive still had what the hole says is gone.
+                        continue;
+                    }
+                    var after = from.FirstOrDefault();
+                    if (after == null)
+                    {
+                        _holesOwedAgain[topic] = hole;
+                        continue;
+                    }
+                    after.AfterAHole = true;
+                    after.HoleSinceUt ??= SinceOf(topic, hole);
+                }
+            }
+
             void Owe(string? craft, string topic, string? centre, RecordedSample sample, bool afterAHole, double? holeSince = null, IReadOnlyList<SpanHop>? journey = null)
             {
-                if (craft == null || sample.Ut > resetUt)
+                if (craft == null || sample.Ut > owedAtUt)
                 {
                     return;
                 }
@@ -179,7 +214,7 @@ namespace Sitrep.Host
             {
                 if (!begunBy.TryGetValue(journey, out var begun))
                 {
-                    begun = journey.Count == 0 || journey[journey.Count - 1].LeftUt <= resetUt ? journey : journey.TakeWhile(hop => hop.LeftUt <= resetUt).ToArray();
+                    begun = journey.Count == 0 || journey[journey.Count - 1].LeftUt <= owedAtUt ? journey : journey.TakeWhile(hop => hop.LeftUt <= owedAtUt).ToArray();
                     begunBy[journey] = begun;
                 }
                 return begun;
@@ -194,6 +229,15 @@ namespace Sitrep.Host
         /// </summary>
         private void PutBackWhatIsOwedAgain()
         {
+            foreach (var hole in _holesOwedAgain)
+            {
+                if (!IsOnlyOfTheCraftOnScreen(hole.Key) || hole.Value.Craft == CraftPrefix + _lastActiveVesselId)
+                {
+                    var since = SinceOf(hole.Key, hole.Value);
+                    OweAGap(hole.Key, since);
+                }
+            }
+            _holesOwedAgain.Clear();
             if (_owedAgain.Count == 0)
             {
                 return;
@@ -201,14 +245,26 @@ namespace Sitrep.Host
             var all = _owedAgain.Values.OrderBy(owed => owed.Sample.Ut).ThenBy(owed => owed.Sample.SampleId).ToList();
             _recordedBytes -= OwedAgainBytes;
             _owedAgain.Clear();
+            var newestSaveUt = NewestKeptSaveUt();
 
             var spans = new Dictionary<(string Craft, string Topic, string Centre, IReadOnlyList<SpanHop> Journey), SpanMessage>();
+            var toSend = new List<(SpanMessage Span, IReadOnlyList<SpanHop> Journey)>();
             foreach (var owed in all)
             {
                 var topic = owed.Topic;
                 if (IsOnlyOfTheCraftOnScreen(topic) && owed.Craft != CraftPrefix + _lastActiveVesselId)
                 {
+                    // A save made while that craft was flown still needs it.
+                    if (owed.Sample.Ut <= newestSaveUt)
+                    {
+                        KeepOwed(_keptNow, owed, _tickUt);
+                    }
                     continue;
+                }
+                if (owed.AfterAHole)
+                {
+                    // With no earlier reading left to name, the hole is known only by where it ends.
+                    owed.HoleSinceUt ??= _courier.LastHeldBefore(NodeFor(topic), topic, owed.Sample.Ut) ?? InstantBefore(owed.Sample.Ut);
                 }
                 _recordedWhileDark.Add(topic);
                 if (owed.Centres == null || !SpanRoutingOn)
@@ -228,21 +284,38 @@ namespace Sitrep.Host
                 foreach (var centre in centres)
                 {
                     var journey = owed.Journeys.TryGetValue(centre, out var known) ? known : Array.Empty<SpanHop>();
-                    if (!spans.TryGetValue((owed.Craft, topic, centre, journey), out var span))
+                    if (!spans.TryGetValue((owed.Craft, topic, centre, journey), out var span) || owed.AfterAHole)
                     {
                         span = new SpanMessage { Craft = owed.Craft, Centre = centre, Topic = topic, StartsAfterAHole = owed.AfterAHole };
                         spans[(owed.Craft, topic, centre, journey)] = span;
+                        toSend.Add((span, journey));
+                    }
+                    if (owed.HoleSinceUt != null && !_lastDeliveredUt.ContainsKey((centre, topic)))
+                    {
+                        // The edge the hole is stated from, which the reset cleared.
+                        _lastDeliveredUt[(centre, topic)] = owed.HoleSinceUt.Value;
                     }
                     span.Samples.Add(new SpanSample(owed.Sample.Ut, payload));
                 }
             }
-            foreach (var entry in spans)
+            foreach (var (span, journey) in toSend)
             {
-                PutBackOnTheNetwork(entry.Value, entry.Key.Journey);
+                PutBackOnTheNetwork(span, journey);
             }
-            if (HeldTotalBytes > _recorderBudgetBytes)
+            KeepWithinTheRecorderBudget();
+        }
+
+        private double SinceOf(string topic, KeptHole hole) =>
+            hole.SinceUt ?? _courier.LastHeldBefore(NodeFor(topic), topic, hole.FromUt) ?? hole.FromUt;
+
+        /// <summary>Has the next reading recorded for <paramref name="topic"/> state a hole since <paramref name="sinceUt"/>, whether it is sent as a span or released where it is.</summary>
+        private void OweAGap(string topic, double sinceUt)
+        {
+            _pendingGapSinceUt[topic] = sinceUt;
+            // A span states its hole from the newest reading known, which the reset cleared.
+            if (!_lastRecordedUt.ContainsKey(topic))
             {
-                ShedOldestRecordings();
+                _lastRecordedUt[topic] = sinceUt;
             }
         }
 
@@ -250,7 +323,7 @@ namespace Sitrep.Host
         {
             if (journey.Count == 0)
             {
-                _delivery.AddSpan(span.Craft, span);
+                _delivery.AddSpan(span.Craft, span, _tickUt);
                 return;
             }
             var last = journey[journey.Count - 1];
@@ -258,7 +331,7 @@ namespace Sitrep.Host
             if (last.ArriveUt <= now && last.To != span.Centre)
             {
                 span.Journey = journey;
-                _delivery.AddSpan(last.To, span);
+                _delivery.AddSpan(last.To, span, _tickUt);
                 return;
             }
             span.Journey = journey.Take(journey.Count - 1).ToArray();
@@ -273,7 +346,7 @@ namespace Sitrep.Host
                 _recordings[owed.Topic] = run;
                 if (owed.HoleSinceUt != null)
                 {
-                    _pendingGapSinceUt[owed.Topic] = owed.HoleSinceUt.Value;
+                    OweAGap(owed.Topic, owed.HoleSinceUt.Value);
                 }
             }
             run.AddSorted(owed.Sample);

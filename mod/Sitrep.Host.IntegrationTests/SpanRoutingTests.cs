@@ -187,7 +187,7 @@ namespace Sitrep.Host.IntegrationTests
 
             // What the craft still held when its path home opened came straight
             // home, and what the relay held lands last, behind data already shown.
-            Assert.All(direct, f => Assert.Equal(250.0, f.DeliveredAt));
+            Assert.All(direct, f => Assert.Equal(251.0, f.DeliveredAt));
             Assert.All(late, f => Assert.Equal(410.0, f.DeliveredAt));
             Assert.InRange(late.Count, 130, 150);
             Assert.Contains(live, f => f.DeliveredAt < 410.0 && f.ValidAt > late.Max(l => l.ValidAt));

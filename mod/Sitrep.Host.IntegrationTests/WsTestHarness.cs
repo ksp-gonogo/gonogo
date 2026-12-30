@@ -46,6 +46,31 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>
+        /// Every message sent to <paramref name="client"/> up to now, in order. Call it once
+        /// the last tick's outboxes have drained, as <see cref="TickAndWaitForOutboxes"/> leaves them.
+        /// </summary>
+        public static async Task<System.Collections.Generic.List<string>> ReceiveAllSentAsync(TestClient client, TimeSpan timeout)
+        {
+            /*
+             * A request from a place that is no command centre is refused at once and changes
+             * nothing, and its refusal is written behind every frame already sent. A ping
+             * would not do: its reply goes ahead of what the socket has still to write.
+             */
+            var marker = "end-" + Guid.NewGuid().ToString("N");
+            await client.SendAsync(EnvelopeCodec.WriteCommandRequest(new CommandRequest<object?> { RequestId = marker, Command = marker, Vantage = marker }));
+            var received = new System.Collections.Generic.List<string>();
+            while (true)
+            {
+                var raw = await client.ReceiveAsync(timeout);
+                if (raw.Contains(marker))
+                {
+                    return received;
+                }
+                received.Add(raw);
+            }
+        }
+
         public static async Task<StreamData> ReceiveStreamDataAsync(TestClient client, TimeSpan timeout)
         {
             return await ReceiveTypedAsync<StreamData>(client, timeout);

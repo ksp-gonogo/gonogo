@@ -561,11 +561,12 @@ namespace Sitrep.Core.StoreAndForward
         /// join it and travel as one: a node with no way on holds one span for
         /// each topic and centre, however long it waits.
         /// </summary>
-        public void AddSpan(string node, SpanMessage span)
+        /// <param name="atUt">The instant the links stand as they do, which the span leaves at when one is up, or null for the clock's own. A caller that has read a tick's links before moving the clock to that tick gives the tick's.</param>
+        public void AddSpan(string node, SpanMessage span, double? atUt = null)
         {
             lock (_gate)
             {
-                var nowUt = _clock.Now();
+                var nowUt = Math.Max(_clock.Now(), atUt ?? double.NegativeInfinity);
                 var held = WaitingSpanToJoin(node, span);
                 if (held != null)
                 {
@@ -606,11 +607,12 @@ namespace Sitrep.Core.StoreAndForward
         /// nothing held, when no link leads there.
         /// </summary>
         /// <param name="links">The nodes this one has a link to, each with its signal delay.</param>
-        public bool SendNowOrNever(string node, SpanMessage span, IReadOnlyDictionary<string, double> links)
+        /// <param name="atUt">The instant it leaves at, where the clock has yet to reach it, or null for the clock's own.</param>
+        public bool SendNowOrNever(string node, SpanMessage span, IReadOnlyDictionary<string, double> links, double? atUt = null)
         {
             lock (_gate)
             {
-                var nowUt = _clock.Now();
+                var nowUt = Math.Max(_clock.Now(), atUt ?? double.NegativeInfinity);
                 var plan = PlanAt(span.Centre);
                 List<PlannedHop>? best = null;
                 var bestUt = double.PositiveInfinity;

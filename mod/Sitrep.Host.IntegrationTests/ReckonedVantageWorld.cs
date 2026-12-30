@@ -1647,6 +1647,17 @@ namespace Sitrep.Host.IntegrationTests
             await Task.WhenAll(DrainAsync(_home, Home), DrainAsync(_far, Far));
         }
 
+        /// <summary>Takes in everything both sockets have been sent, for a world that sends nothing between its ticks.</summary>
+        public Task TakeInAllSentAsync() => Task.WhenAll(TakeInAllSentAsync(_home, Home), TakeInAllSentAsync(_far, Far));
+
+        private static async Task TakeInAllSentAsync(TestClient client, CentreView view)
+        {
+            foreach (var raw in await ReceiveAllSentAsync(client, Timeout))
+            {
+                TakeIn(raw, view);
+            }
+        }
+
         private static async Task DrainAsync(TestClient client, CentreView view)
         {
             while (true)
@@ -1660,49 +1671,54 @@ namespace Sitrep.Host.IntegrationTests
                 {
                     return;
                 }
-                using var doc = JsonDocument.Parse(raw);
-                var root = doc.RootElement;
-                if (root.TryGetProperty("type", out var type) && type.GetString() == "stream-data"
-                    && root.TryGetProperty("payload", out var payload))
+                TakeIn(raw, view);
+            }
+        }
+
+        private static void TakeIn(string raw, CentreView view)
+        {
+            using var doc = JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("type", out var type) && type.GetString() == "stream-data"
+                && root.TryGetProperty("payload", out var payload))
+            {
+                var meta = root.GetProperty("meta");
+                var staleness = (Staleness)meta.GetProperty("staleness").GetInt32();
+                if (staleness == Staleness.Recorded)
                 {
-                    var meta = root.GetProperty("meta");
-                    var staleness = (Staleness)meta.GetProperty("staleness").GetInt32();
-                    if (staleness == Staleness.Recorded)
-                    {
-                        view.RecordedTopics.Add(root.GetProperty("topic").GetString()!);
-                    }
-                    if (root.GetProperty("topic").GetString() == ChannelEngine.ConnectivityMetaTopic && payload.TryGetProperty("connected", out var connected))
-                    {
-                        view.LinkReports.Add((
-                            connected.GetBoolean(),
-                            meta.GetProperty("validAt").GetDouble(),
-                            meta.GetProperty("deliveredAt").GetDouble(),
-                            staleness));
-                    }
-                    if (root.GetProperty("topic").GetString() == ScriptedContactUplink.ActiveTelemetryTopic && payload.ValueKind == JsonValueKind.Number)
-                    {
-                        view.Telemetry.Add((
-                            payload.GetDouble(),
-                            meta.GetProperty("validAt").GetDouble(),
-                            meta.GetProperty("deliveredAt").GetDouble(),
-                            (Staleness)meta.GetProperty("staleness").GetInt32(),
-                            meta.TryGetProperty("gapSinceUt", out var gap) && gap.ValueKind == JsonValueKind.Number ? gap.GetDouble() : (double?)null));
-                    }
-                    if (root.GetProperty("topic").GetString() == SystemViewProvider.ActiveVesselTopic && payload.ValueKind == JsonValueKind.Object)
-                    {
-                        view.Flown.Add((payload.GetProperty("vesselId").GetString()!, meta.GetProperty("deliveredAt").GetDouble()));
-                    }
-                    if (root.GetProperty("topic").GetString() == ScriptedContactUplink.ActiveTelemetryTopic && payload.ValueKind == JsonValueKind.Null)
-                    {
-                        view.TelemetryWithdrawals.Add(meta.GetProperty("deliveredAt").GetDouble());
-                    }
-                    view.Received(
-                        root.GetProperty("topic").GetString()!,
-                        payload.GetRawText(),
+                    view.RecordedTopics.Add(root.GetProperty("topic").GetString()!);
+                }
+                if (root.GetProperty("topic").GetString() == ChannelEngine.ConnectivityMetaTopic && payload.TryGetProperty("connected", out var connected))
+                {
+                    view.LinkReports.Add((
+                        connected.GetBoolean(),
                         meta.GetProperty("validAt").GetDouble(),
                         meta.GetProperty("deliveredAt").GetDouble(),
-                        meta.GetProperty("vantage").GetString()!);
+                        staleness));
                 }
+                if (root.GetProperty("topic").GetString() == ScriptedContactUplink.ActiveTelemetryTopic && payload.ValueKind == JsonValueKind.Number)
+                {
+                    view.Telemetry.Add((
+                        payload.GetDouble(),
+                        meta.GetProperty("validAt").GetDouble(),
+                        meta.GetProperty("deliveredAt").GetDouble(),
+                        (Staleness)meta.GetProperty("staleness").GetInt32(),
+                        meta.TryGetProperty("gapSinceUt", out var gap) && gap.ValueKind == JsonValueKind.Number ? gap.GetDouble() : (double?)null));
+                }
+                if (root.GetProperty("topic").GetString() == SystemViewProvider.ActiveVesselTopic && payload.ValueKind == JsonValueKind.Object)
+                {
+                    view.Flown.Add((payload.GetProperty("vesselId").GetString()!, meta.GetProperty("deliveredAt").GetDouble()));
+                }
+                if (root.GetProperty("topic").GetString() == ScriptedContactUplink.ActiveTelemetryTopic && payload.ValueKind == JsonValueKind.Null)
+                {
+                    view.TelemetryWithdrawals.Add(meta.GetProperty("deliveredAt").GetDouble());
+                }
+                view.Received(
+                    root.GetProperty("topic").GetString()!,
+                    payload.GetRawText(),
+                    meta.GetProperty("validAt").GetDouble(),
+                    meta.GetProperty("deliveredAt").GetDouble(),
+                    meta.GetProperty("vantage").GetString()!);
             }
         }
 
