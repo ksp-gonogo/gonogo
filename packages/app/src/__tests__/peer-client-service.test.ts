@@ -108,6 +108,7 @@ import { type Packable, pack, unpack } from "peerjs-js-binarypack";
 import { secondsUntil } from "../goNoGo/countdownClock";
 import type { ConnStatus } from "../peer/PeerClientService";
 import { PeerClientService } from "../peer/PeerClientService";
+import { PeerConnectionLostError } from "../peer/PeerConnectionLostError";
 import { packHistory } from "../peer/packedHistory";
 import { packPaths } from "../peer/packedPaths";
 import type { PeerMessage } from "../peer/protocol";
@@ -1382,6 +1383,32 @@ describe("PeerClientService.sendBundleFetch", () => {
       );
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("fails a bundle or manifest request as a lost connection, whether the link is down or drops under it", async () => {
+    const down = new PeerClientService();
+    await expect(
+      down.sendBundleFetch(BUNDLE_URL, EXPECTED_HASH),
+    ).rejects.toBeInstanceOf(PeerConnectionLostError);
+    await expect(down.sendManifestFetch(BUNDLE_URL)).rejects.toBeInstanceOf(
+      PeerConnectionLostError,
+    );
+
+    const { svc, peer } = connectedSvc();
+    const conn = peer._lastConn;
+    if (!conn) throw new Error("expected an active peer connection");
+    conn.send = () => {};
+    const outcomes = Promise.allSettled([
+      svc.sendBundleFetch(BUNDLE_URL, EXPECTED_HASH),
+      svc.sendManifestFetch(BUNDLE_URL),
+    ]);
+    svc.disconnect();
+    for (const outcome of await outcomes) {
+      expect(outcome).toMatchObject({
+        status: "rejected",
+        reason: expect.any(PeerConnectionLostError),
+      });
     }
   });
 

@@ -30,6 +30,7 @@ import { act, render, screen, waitFor, within } from "@ksp-gonogo/test-utils";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PeerClient, PeerClientProvider } from "../peer/PeerClientContext";
+import { PeerConnectionLostError } from "../peer/PeerConnectionLostError";
 import { idlePeerClient } from "../test/peerFakes";
 import { setConsentPrompt } from "./consent";
 import { hostCompat } from "./hostCompat";
@@ -881,6 +882,140 @@ describe("a station opens only once every Uplink its main screen runs has loaded
     expect(screen.queryByTestId("dashboard-widgets")).toBeNull();
 
     await act(async () => gate.release());
+    await screen.findByTestId("dashboard-widgets");
+  });
+
+  it("loads by itself, once the host is back, the Uplinks the lost connection failed", async () => {
+    stubFetch(registryWith(goodHash));
+    const stub = new StubTransport();
+    const client = new TelemetryClient(stub);
+    stub.emit("system.uplinks", ROSTER);
+    let up = false;
+    const sendBundleFetch = vi.fn(async () => {
+      if (!up) throw new PeerConnectionLostError("peer connection closed");
+      return BUNDLE_BYTES;
+    });
+    const peerClient = peerClientWith(sendBundleFetch, ALPHA_AND_BETA);
+    renderStation(peerClient, client);
+    await waitFor(() => expect(row("alpha").textContent).toMatch(/Failed/));
+    await waitFor(() => expect(row("beta").textContent).toMatch(/Failed/));
+    expect(sendBundleFetch).toHaveBeenCalledTimes(2);
+
+    up = true;
+    await act(async () => peerClient.announce(ALPHA_AND_BETA));
+    await screen.findByTestId("dashboard-widgets");
+    expect(sendBundleFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("tries again on each return of the host while the connection keeps dropping, and not in between", async () => {
+    stubFetch(registryWith(goodHash));
+    const stub = new StubTransport();
+    const client = new TelemetryClient(stub);
+    stub.emit("system.uplinks", ROSTER);
+    const sendBundleFetch = vi.fn(async () => {
+      throw new PeerConnectionLostError("not connected");
+    });
+    const peerClient = peerClientWith(sendBundleFetch, ALPHA_RUNS);
+    renderStation(peerClient, client);
+    await waitFor(() => expect(row("alpha").textContent).toMatch(/Failed/));
+
+    await act(async () => peerClient.announce(ALPHA_RUNS));
+    await waitFor(() => expect(sendBundleFetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(row("alpha").textContent).toMatch(/Failed/));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(sendBundleFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    {
+      why: "whose bytes do not match their hash",
+      runs: ALPHA_RUNS,
+      fetch: async () => new TextEncoder().encode("tampered").buffer,
+      fetches: 1,
+    },
+    {
+      why: "the host runs at another version",
+      runs: [{ id: "alpha", version: "2.0.0" }],
+      fetch: async () => BUNDLE_BYTES,
+      fetches: 0,
+    },
+    {
+      why: "the host could not fetch",
+      runs: ALPHA_RUNS,
+      fetch: async () => {
+        throw new Error("HTTP 404");
+      },
+      fetches: 1,
+    },
+  ])("does not try again an Uplink $why when the host returns", async ({
+    runs,
+    fetch,
+    fetches,
+  }) => {
+    stubFetch(registryWith(goodHash));
+    const stub = new StubTransport();
+    const client = new TelemetryClient(stub);
+    stub.emit("system.uplinks", ROSTER);
+    const sendBundleFetch = vi.fn(fetch);
+    const peerClient = peerClientWith(sendBundleFetch, runs);
+    renderStation(peerClient, client);
+    await waitFor(() => expect(row("alpha").textContent).toMatch(/Failed/));
+
+    await act(async () => peerClient.announce(runs));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(row("alpha").textContent).toMatch(/Failed/);
+    expect(sendBundleFetch).toHaveBeenCalledTimes(fetches);
+  });
+
+  it("loads a third-party Uplink whose manifest the lost connection cut off", async () => {
+    stubFetch({ uplinks: [] });
+    const stub = new StubTransport();
+    const client = new TelemetryClient(stub);
+    const roster = {
+      uplinks: [
+        {
+          id: "third",
+          version: "1.0.0",
+          available: true,
+          reason: null,
+          expectedClientHash: goodHash,
+          clientSource: {
+            url: "",
+            devPath: "http://builder.example.test:8099/third.client.js",
+          },
+        },
+      ],
+    };
+    let up = false;
+    const runs = [{ id: "third", version: "1.0.0" }];
+    const peerClient = {
+      ...peerClientWith(
+        vi.fn(async () => BUNDLE_BYTES),
+        runs,
+      ),
+      sendManifestFetch: vi.fn(async () => {
+        if (!up) throw new PeerConnectionLostError("peer connection closed");
+        return {
+          id: "third",
+          version: "1.0.0",
+          minAppVersion: "0.0.0",
+          apiVersion: hostCompat.apiVersion,
+          contractMajor: hostCompat.contractMajor,
+          contractMinor: hostCompat.contractMinor,
+          integrity: goodHash,
+        };
+      }),
+    };
+    renderStation(peerClient, client, 1000);
+    await act(async () => stub.emit("system.uplinks", roster));
+    await waitFor(() => expect(row("third").textContent).toMatch(/Failed/));
+
+    up = true;
+    await act(async () => peerClient.announce(runs));
     await screen.findByTestId("dashboard-widgets");
   });
 });

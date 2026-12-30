@@ -1,3 +1,5 @@
+import { PeerConnectionLostError } from "./PeerConnectionLostError";
+
 /**
  * Tracks pending request/response pairs keyed by `requestId`. Used by
  * `PeerClientService` for its `queryRange`, `flight-rpc`, and
@@ -58,11 +60,11 @@ export class RequestTracker<Resolved> {
     entry.reject(err);
   }
 
-  /** Reject *all* pending entries: used when the underlying connection drops. */
+  /** Reject *all* pending entries with a {@link PeerConnectionLostError}: used when the underlying connection drops. */
   rejectAll(reason: string): void {
     for (const [id, entry] of this.pending) {
       clearTimeout(entry.timer);
-      entry.reject(new Error(reason));
+      entry.reject(new PeerConnectionLostError(reason));
       this.pending.delete(id);
     }
   }

@@ -95,6 +95,12 @@ export interface UplinkLoadOutcome {
    * again when the list arrives.
    */
   awaitingRoster?: true;
+  /**
+   * Set when the quarantine was the connection to the host going down before
+   * the client or its manifest arrived, which says nothing about the Uplink
+   * itself: a station tries it again when the host next sends its Uplink set.
+   */
+  connectionLost?: true;
 }
 
 /**

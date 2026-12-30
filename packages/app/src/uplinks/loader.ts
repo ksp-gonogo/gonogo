@@ -26,6 +26,7 @@ import { logger } from "@ksp-gonogo/logger";
 import type { UplinkHealthStateName } from "@ksp-gonogo/sitrep-sdk";
 import { sha256Integrity } from "@ksp-gonogo/sitrep-sdk/uplink-load";
 import { fetchWithDeadline } from "../peer/BundleFetchCache";
+import { PeerConnectionLostError } from "../peer/PeerConnectionLostError";
 import {
   defaultVerifiedBundleStore,
   fetchThroughStore,
@@ -748,6 +749,11 @@ export function descriptorIdentity(
   return descriptor.identity ?? registryIdentity(descriptor);
 }
 
+/** `true` when `err` is the connection to the host going down, for an outcome's `connectionLost`. */
+function lostConnection(err: unknown): true | undefined {
+  return err instanceof PeerConnectionLostError ? true : undefined;
+}
+
 function quarantineOutcome(
   id: string,
   reason: string,
@@ -755,6 +761,7 @@ function quarantineOutcome(
   integrity?: UplinkIntegrityFailure,
   summary?: string,
   widgets?: string[],
+  connectionLost?: true,
 ): UplinkLoadOutcome {
   const outcome: UplinkLoadOutcome = {
     id,
@@ -765,6 +772,7 @@ function quarantineOutcome(
     reason,
     integrity,
     summary,
+    connectionLost,
   };
   setUplinkOutcome(outcome);
   logger.warn(`[uplink-loader] ${id} quarantined: ${reason}`);
@@ -858,6 +866,10 @@ async function loadThirdParty(
       `third-party manifest fetch/parse failed (${manifestUrl}): ` +
         `${err instanceof Error ? err.message : String(err)}`,
       modIdentity,
+      undefined,
+      undefined,
+      undefined,
+      lostConnection(err),
     );
   }
 
@@ -1173,6 +1185,7 @@ async function loadOne(
       healthDetail:
         err instanceof HealthRefusal ? (err.detail ?? undefined) : undefined,
       skippedByOperator: err instanceof ConsentRefusal ? true : undefined,
+      connectionLost: lostConnection(err),
     };
     setUplinkOutcome(outcome);
     logger.warn(`[uplink-loader] ${descriptor.id} quarantined: ${reason}`);
@@ -1367,8 +1380,11 @@ async function loadById(
 
 /**
  * Load the Uplinks in `ctx.hostUplinks` that no load on this screen has
- * attempted yet: what a station does when its main screen starts running one
- * more. Returns the outcomes of the loads it made.
+ * settled: one never attempted, or one whose attempt ended for a reason that
+ * says nothing about the Uplink, such as the connection to the host going
+ * down. A refused Uplink stays refused. What a station does each time the host
+ * sends its set, which it does on every connection. Returns the outcomes of
+ * the loads it made.
  */
 export async function loadHostAdditions(
   ctx: LoaderContext & { hostUplinks: readonly RunningUplink[] },
@@ -1380,7 +1396,8 @@ export async function loadHostAdditions(
       return (
         !outcome ||
         outcome.registryUnavailable === true ||
-        outcome.awaitingRoster === true
+        outcome.awaitingRoster === true ||
+        outcome.connectionLost === true
       );
     });
   };

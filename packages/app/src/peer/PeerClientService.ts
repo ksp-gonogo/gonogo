@@ -38,6 +38,7 @@ import { joinMetadata, readJoin } from "./endpointJoin";
 import { deriveHostPeerIds } from "./hostPeerId";
 import { attachIceDiagnostics, traceIceFromStart } from "./iceDiagnostics";
 import { MessageDispatcher } from "./MessageDispatcher";
+import { PeerConnectionLostError } from "./PeerConnectionLostError";
 import { unpackHistory } from "./packedHistory";
 import { unpackPaths } from "./packedPaths";
 import { joined, unpack } from "./packLayer";
@@ -1476,7 +1477,7 @@ export class PeerClientService {
     } = {},
   ): Promise<ArrayBuffer> {
     if (!this.conn) {
-      return Promise.reject(new Error("not connected"));
+      return Promise.reject(new PeerConnectionLostError("not connected"));
     }
     const requestId = safeRandomUuid();
     const tracked = this.pendingBundleFetch.track(
@@ -1522,7 +1523,7 @@ export class PeerClientService {
     appBase: string = import.meta.env.BASE_URL,
   ): Promise<unknown> {
     if (!this.conn) {
-      return Promise.reject(new Error("not connected"));
+      return Promise.reject(new PeerConnectionLostError("not connected"));
     }
     const requestId = safeRandomUuid();
     const pending = this.pendingManifestFetch.track(
@@ -1742,6 +1743,7 @@ export class PeerClientService {
     this.pendingFlightRpc.rejectAll(reason);
     this.pendingUplinkRelay.rejectAll(reason);
     this.pendingBundleFetch.rejectAll(reason);
+    this.pendingManifestFetch.rejectAll(reason);
   }
 
   /**
