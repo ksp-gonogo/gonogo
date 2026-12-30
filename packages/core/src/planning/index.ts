@@ -71,6 +71,7 @@ export {
   type TransferNode,
   transferNodeFor,
 } from "./flightFixture";
+export { inSpaceDv, useInSpaceDv } from "./inSpaceDv";
 export {
   type AnsweredStretches,
   answeredStretch,

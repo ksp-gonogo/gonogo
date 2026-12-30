@@ -4,6 +4,7 @@ import {
   registerComponent,
   type TransferSolution,
   useActionInput,
+  useInSpaceDv,
 } from "@ksp-gonogo/core";
 import {
   bodyAtIndex,
@@ -82,6 +83,9 @@ const topics = defineTopicManifest({
     "vessel.orbit",
     "target.available",
     "dv.summary",
+    "vessel.parts",
+    "vessel.flightModel",
+    "vessel.structure",
     ...read.optionalChannels,
   ],
 });
@@ -152,7 +156,10 @@ function TransferWindowComponent({
     budgetReading?.state === "observed" || budgetReading?.state === "held"
       ? budgetReading.value
       : undefined;
-  const budgetDeltaV = magnitudeOf(budget?.totalVac);
+  const inSpace = useInSpaceDv();
+  /* The game gives 0 vacuum Δv for an engine breathing air, so its mode in space is counted instead */
+  const budgetWorked = budget !== undefined && inSpace !== undefined;
+  const budgetDeltaV = magnitudeOf(budgetWorked ? inSpace : budget?.totalVac);
   const budgetHeld = budget?.budget.state === "held";
   const budgetHeldSince: HeldSince = budgetHeld
     ? { asOfUt: budget?.budget.asOfUt }
@@ -512,6 +519,7 @@ function TransferWindowComponent({
               nextWindows={nextWindows}
               originName={origin.name ?? "here"}
               budgetDeltaV={budgetDeltaV}
+              budgetWorked={budgetWorked}
               reserveDeltaV={reserveDeltaV}
               budgetHeld={budgetHeld}
               selectedIndex={dest.index}

@@ -37,6 +37,8 @@ export interface PlanLive {
   dvLeft: Value<"m/s"> | undefined;
   /** The craft's remaining Δv in vacuum, which a plan is scored from. Its fall since lift-off is the Δv spent, whatever the air pressure did to `dvLeft`. */
   dvVacuum: Value<"m/s"> | undefined;
+  /** True where `dvVacuum` is worked out here and not read from the game: the game gives 0 for an engine breathing air. */
+  dvVacuumWorked?: boolean;
   /** The number of the craft's current stage, which falls by one each time a stage fires and is 0 once none is left. */
   stage?: number;
   /** Mission time at which each action group first changed state after the plan was applied, by group number. */

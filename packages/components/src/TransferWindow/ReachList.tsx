@@ -56,6 +56,7 @@ export function ReachList({
   nextWindows,
   originName,
   budgetDeltaV,
+  budgetWorked,
   reserveDeltaV,
   budgetHeld,
   selectedIndex,
@@ -69,6 +70,8 @@ export function ReachList({
   nextWindows: ReadonlyMap<number, TransferWindowEntry>;
   originName: string;
   budgetDeltaV: number | null;
+  /** The budget is worked out here and not read from the game. */
+  budgetWorked: boolean;
   reserveDeltaV: number;
   budgetHeld: boolean;
   /** Body index of the destination the windows list is currently scoped to. */
@@ -102,6 +105,9 @@ export function ReachList({
             <Unit
               value={heldFigure(value("m/s", budgetDeltaV), budgetHeldSince)}
               decimals={0}
+              marked={
+                budgetWorked ? { kind: "modelled", caption: "predicted" } : null
+              }
             />{" "}
             vac
             {reserveDeltaV > 0 && (

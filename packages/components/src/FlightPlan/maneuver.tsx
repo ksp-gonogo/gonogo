@@ -1,6 +1,7 @@
 import {
   burnMomentOf,
   useGameContext,
+  useInSpaceDv,
   usePlanningStepOrbit,
   useTelemetry,
 } from "@ksp-gonogo/core";
@@ -440,12 +441,14 @@ export function useManeuversFollowNodes(plan: FlightPlan | undefined): void {
   const listed = listing.state === "observed";
   const launchUt = useLaunchUt();
   const ahead = useBurnsAhead(plan, launchUt);
+  const inSpace = useInSpaceDv();
   const budget = useProcessor(UNAGED_DELTA_V_BUDGET);
   const held =
     budget?.state === "observed" || budget?.state === "held"
       ? budget.value
       : undefined;
-  const inHand = held?.totalVac ?? held?.totalActual ?? undefined;
+  const inHand =
+    (held && inSpace) ?? held?.totalVac ?? held?.totalActual ?? undefined;
   /* The ids the game has listed, so a node placed a moment ago and not yet listed is not taken for one removed. */
   const seen = useRef(new Set<string>());
   /* The last remainder the game gave for each node, which a node removed no longer carries. */

@@ -1,7 +1,9 @@
 import {
   ACTION_GROUP_KIND,
   actionGroupOf,
+  inSpaceDv,
   useGameContext,
+  useInSpaceDv,
   usePlanningPilotFacts,
   useTelemetry,
 } from "@ksp-gonogo/core";
@@ -19,6 +21,8 @@ import {
   Situation,
   stillTrue,
   type Value,
+  type VesselFlightModel,
+  type VesselParts,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -101,6 +105,7 @@ export function usePlanLive(
   const orbit = stillTrue(useTelemetry("vessel.orbit"), undefined);
   const structure = stillTrue(useTelemetry("vessel.structure"), undefined);
   const budget = useProcessor(UNAGED_DELTA_V_BUDGET);
+  const inSpace = useInSpaceDv();
   const nodes = useManeuverNodes();
   const nodesLeft = useMemo(
     () =>
@@ -138,6 +143,11 @@ export function usePlanLive(
     budget?.state === "observed" || budget?.state === "held"
       ? budget.value
       : undefined;
+  /* A predicted run states its own figure, and its frames carry no flight model to count another from */
+  const worked =
+    budgetValue !== undefined && overlay?.mode !== "planning"
+      ? inSpace
+      : undefined;
 
   const known =
     facts?.state === "observed" || facts?.state === "held"
@@ -159,7 +169,8 @@ export function usePlanLive(
     body,
     landed: landedOf(identity),
     dvLeft: budgetValue?.totalActual ?? undefined,
-    dvVacuum: budgetValue?.totalVac ?? undefined,
+    dvVacuum: worked ?? budgetValue?.totalVac ?? undefined,
+    dvVacuumWorked: worked !== undefined,
     nodesLeft,
     stage: structure?.currentStage,
     firedAt: new Map(),
@@ -177,6 +188,11 @@ export function usePlanLive(
   const gameDv = useGameValue<{ totalDvVac?: Value<"m/s"> | null }>(
     "dv.summary",
   )?.totalDvVac;
+  const gameParts = useGameValue<VesselParts>("vessel.parts");
+  const gameModel = useGameValue<VesselFlightModel>("vessel.flightModel");
+  const gameStage = useGameValue<{ currentStage?: number | null }>(
+    "vessel.structure",
+  )?.currentStage;
   const gameBody = useBodyName(gameIdentity?.parentBodyIndex) ?? undefined;
   const scene = useGameContext().scene;
   const inPlanning = overlay?.mode === "planning";
@@ -451,7 +467,14 @@ export function usePlanLive(
     }
   }
 
-  const dvNow = inPlanning ? (gameDv ?? undefined) : live.dvVacuum;
+  /* The craft's own Δv is counted as the live figure is, or the two differ by what an engine breathing air gives in space */
+  const gameWorked =
+    inPlanning && gameParts && gameModel && gameStage != null
+      ? inSpaceDv(gameParts, gameModel, Number(gameStage))
+      : undefined;
+  const dvNow = inPlanning
+    ? (gameWorked ?? gameDv ?? undefined)
+    : live.dvVacuum;
   const craft = {
     onPad: flownIdentity?.situation === Situation.PreLaunch,
     spent:

@@ -9,6 +9,7 @@ import { type AeroPartState, isShielded } from "./providers";
 import type {
   CraftPart,
   ParachuteMark,
+  PartEngine,
   PartParachute,
   PredictedModules,
   PredictedStageDv,
@@ -118,8 +119,11 @@ const flowIn = ({ atm, vel }: EngineMode, air: IntakeAir | undefined) =>
       (vel ? evaluate(vel, air.mach) : 1)
     : 1;
 
-const breathes = ({ part }: EngineMode) =>
-  !!part.engine?.propellants.some((p) => p.name === INTAKE_AIR);
+/** True for an engine that burns the air it takes in. */
+export const breathesAir = (engine: PartEngine | undefined): boolean =>
+  !!engine?.propellants.some((p) => p.name === INTAKE_AIR);
+
+const breathes = ({ part }: EngineMode) => breathesAir(part.engine);
 
 /** What a count of the Δv found still to burn. */
 interface BurnsAhead {

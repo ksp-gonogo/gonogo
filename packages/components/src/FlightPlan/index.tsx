@@ -18,6 +18,7 @@ import {
   Cluster,
   DataLine,
   DataLineGroup,
+  HeldFigure,
   LockScope,
   type LockSummary,
   ModalProvider,
@@ -311,7 +312,11 @@ function FlightPlanTile({
           <>
             {header}
             <Section fill>
-              <SmallPlan plan={plan} scored={scored} />
+              <SmallPlan
+                plan={plan}
+                scored={scored}
+                worked={live.dvVacuumWorked}
+              />
             </Section>
             {noPrediction && !isAeroReason(reason) ? (
               <Section>
@@ -352,7 +357,11 @@ function FlightPlanTile({
             {/* In flight the Δv left is the craft's own and always worth reading; a plan in the editor that needs none has nothing to set it against. */}
             {!planning || needsAnyDv(scored.steps) ? (
               <Section>
-                <DvFigures scored={scored} time={live.missionTime} />
+                <DvFigures
+                  scored={scored}
+                  time={live.missionTime}
+                  worked={live.dvVacuumWorked}
+                />
               </Section>
             ) : null}
             {noPrediction && !isAeroReason(reason) ? (
@@ -379,20 +388,35 @@ function FlightPlanTile({
   );
 }
 
+/** `figure` marked as a predicted one where it rests on Δv worked out here. */
+const markedWorked = (figure: string, worked: boolean | undefined) =>
+  worked ? (
+    <HeldFigure kind="modelled" caption="predicted">
+      {figure}
+    </HeldFigure>
+  ) : (
+    figure
+  );
+
 function DvFigures({
   scored,
   time,
+  worked,
 }: {
   scored: ScoredPlan;
   time: Value<"s"> | undefined;
+  /** The Δv left is worked out here and not read from the game. */
+  worked: boolean | undefined;
 }) {
   const short = scored.margin?.isNegative() === true;
   return (
     <DataLineGroup>
       <DataLine label="Need">{wholeFigure(scored.need)}</DataLine>
-      <DataLine label="Left in vacuum">{wholeFigure(scored.left)}</DataLine>
+      <DataLine label="Left in vacuum">
+        {markedWorked(wholeFigure(scored.left), worked && !!scored.left)}
+      </DataLine>
       <DataLine label="Margin" tone={short ? "nogo" : undefined}>
-        {signed(scored.margin)}
+        {markedWorked(signed(scored.margin), worked && !!scored.margin)}
       </DataLine>
       <DataLine label="Reserve">{wholeFigure(scored.reserve)}</DataLine>
       {time === undefined ? null : (
@@ -402,7 +426,15 @@ function DvFigures({
   );
 }
 
-function SmallPlan({ plan, scored }: { plan: FlightPlan; scored: ScoredPlan }) {
+function SmallPlan({
+  plan,
+  scored,
+  worked,
+}: {
+  plan: FlightPlan;
+  scored: ScoredPlan;
+  worked: boolean | undefined;
+}) {
   const cur =
     scored.current === undefined ? undefined : scored.steps[scored.current];
   const failing =
@@ -424,7 +456,7 @@ function SmallPlan({ plan, scored }: { plan: FlightPlan; scored: ScoredPlan }) {
           : `${scored.current + 1} of ${plan.steps.length}`}
       </DataLine>
       <DataLine aligned label="Δv margin" tone={short ? "nogo" : undefined}>
-        {signed(scored.margin)}
+        {markedWorked(signed(scored.margin), worked && !!scored.margin)}
       </DataLine>
       {failing !== undefined ? (
         <DataLine aligned label="Short from">{`step ${failing}`}</DataLine>
@@ -465,7 +497,13 @@ registerComponent<FlightPlanConfig>({
   ],
   ...read,
   // The nodes are read through a hook in the data package, which the scan does not follow into.
-  optionalChannels: [...read.optionalChannels, "vessel.maneuver", "time.warp"],
+  optionalChannels: [
+    ...read.optionalChannels,
+    "vessel.maneuver",
+    "vessel.parts",
+    "vessel.flightModel",
+    "time.warp",
+  ],
   defaultConfig: {},
   actions: [],
   pushable: true,
