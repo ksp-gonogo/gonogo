@@ -286,8 +286,11 @@ export const NOT_REACHED_BADGE = {
   tone: "neutral",
 } as const;
 
-/* A failing verdict is a forecast from Δv or from predicted runs, so it is worded as one. */
+/* Worded as a forecast, since it comes from Δv or from predicted runs. */
 const FAIL_LABEL = "Exp. fail at step";
+
+/** The verdict for a plan with a step that has failed in flight. */
+const FAILED_LABEL = "Failed at step";
 
 /** The verdict for a plan, or a step of one, that a prediction cut at its time limit never got to. */
 const RUN_CUT = "Run cut";
@@ -305,6 +308,8 @@ export function planBadge(state: PlanState): { label: string; tone: Tone } {
       return { label: "Off plan", tone: "caution" };
     case "fails-at":
       return { label: `${FAIL_LABEL} ${state.step}`, tone: "nogo" };
+    case "failed-at":
+      return { label: `${FAILED_LABEL} ${state.step}`, tone: "nogo" };
     case "run-cut":
       return { label: RUN_CUT, tone: "caution" };
     case "unknown":
@@ -316,7 +321,8 @@ export function planBadge(state: PlanState): { label: string; tone: Tone } {
  * The plan's one verdict badge. A prediction that loses control outranks the
  * Δv state, since a craft that tumbles does not fly the plan whatever its
  * margin; without one the verdict is the plan's state. A loss in every
- * simulated run is a failure, in some of them a caution.
+ * simulated run is a failure, in some of them a caution. A step that has
+ * failed in flight outranks them all.
  */
 export function planVerdict(
   state: PlanState,
@@ -327,6 +333,7 @@ export function planVerdict(
   /** True when the prediction's main run was cut at its time limit before a step of the plan. */
   cut = false,
 ): { label: string; tone: Tone } {
+  if (state.kind === "failed-at") return planBadge(state);
   if (noPrediction)
     return {
       label: typeof noPrediction === "string" ? noPrediction : NO_PREDICTION,
@@ -347,16 +354,18 @@ export function planVerdict(
  * A plan's badge, and the work under way said beside it. While planning, the
  * prediction under way is said in place of a verdict until one is known, a
  * plan on plan has no badge but that work, and any other verdict keeps its
- * badge with the work beside it. In flight the verdict stands alone.
+ * badge with the work beside it. In flight the verdict stands alone. A step
+ * that has `failed` keeps the badge throughout.
  */
 export function planningBadge(
   verdict: { label: string; tone: Tone },
   planning: boolean,
   pending: string | undefined,
   progress: string | undefined,
+  failed = false,
 ): { badge?: { label: string; tone: Tone }; beside?: string } {
   if (!planning) return { badge: verdict };
-  if (pending !== undefined)
+  if (pending !== undefined && !failed)
     return { badge: { label: pending, tone: "neutral" } };
   if (verdict.label === ON_PLAN)
     return progress ? { badge: { label: progress, tone: "neutral" } } : {};

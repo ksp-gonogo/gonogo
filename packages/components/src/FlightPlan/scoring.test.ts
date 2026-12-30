@@ -177,6 +177,21 @@ describe("scorePlan", () => {
     });
   });
 
+  it("names the step that has failed over any expected to, before it or after", () => {
+    const failing = (id: string, dvLeft: number) => {
+      const progress = progressAt(2_100 + 1_700);
+      return scorePlan(plan, live({ dvLeft }), {
+        ...progress,
+        doneAt: new Map([...progress.doneAt].filter(([k]) => k !== id)),
+        failedAt: new Map([[id, value("s", 1)]]),
+      }).state;
+    };
+    const ids = plan.steps.map((s) => s.id);
+    expect(failing(ids[0], 2_100)).toEqual({ kind: "failed-at", step: 1 });
+    expect(failing(ids[0], 1)).toEqual({ kind: "failed-at", step: 1 });
+    expect(failing(ids[3], 1)).toEqual({ kind: "failed-at", step: 4 });
+  });
+
   it("marks a step likely to fail when under half the runs met it", () => {
     const scored = scorePlan(
       plan,

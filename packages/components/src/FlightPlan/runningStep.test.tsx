@@ -183,11 +183,19 @@ describe("a pinned step whose program is still running", () => {
     expect(marked("Land")).toBe(true);
   });
 
+  it("is said by the plan's badge to have failed, not to be expected to", () => {
+    const to = fly();
+    to(1_000, 7);
+    expect(visibleText()).toContain("Failed at step 1");
+    expect(visibleText()).not.toContain("Exp. fail");
+  });
+
   it("is flown again, and done, when a failed program is run again and ends", () => {
     const to = fly();
     to(1_000, 7);
     expect(card("Boot file").textContent).toContain("Failed");
     to(1_100, 9);
+    expect(visibleText()).not.toContain("Failed at step");
     expect(marked("Boot file")).toBe(true);
     expect(card("Boot file").textContent).not.toContain("Failed");
     to(1_200, 1);

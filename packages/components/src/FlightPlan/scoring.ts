@@ -130,7 +130,10 @@ export type PlanState =
   | { kind: "marginal" }
   | { kind: "run-cut" }
   | { kind: "off-plan" }
+  /** The first step the plan is expected to fail at, where none has failed. */
   | { kind: "fails-at"; step: number }
+  /** The first step that has failed in the flight so far. */
+  | { kind: "failed-at"; step: number }
   /** A step is not known, in the flight so far or in the prediction ahead, so the plan has no verdict. */
   | { kind: "unknown" };
 
@@ -620,7 +623,9 @@ export function scorePlan(
     }),
     current,
     state:
-      shortNow && (state.kind !== "fails-at" || state.step > (current ?? 0) + 1)
+      shortNow &&
+      state.kind !== "failed-at" &&
+      (state.kind !== "fails-at" || state.step > (current ?? 0) + 1)
         ? { kind: "fails-at", step: (current ?? 0) + 1 }
         : state,
     need: left === undefined || noNeed ? undefined : need,
@@ -702,13 +707,12 @@ function isLate(
   return due !== undefined && live.missionTime.compare(due) > 0;
 }
 
-/** The plan's state: the first step that fails, else a late intent, else a step a cut run never got to, else a step with no verdict, else a marginal step, else on plan. */
+/** The plan's state: the first step that has failed, else the first expected to, else a late intent, else a step a cut run never got to, else a step with no verdict, else a marginal step, else on plan. */
 function planState(steps: readonly ScoredStep[], unflown: boolean): PlanState {
+  const failed = steps.findIndex((s) => s.status.kind === "failed");
+  if (failed >= 0) return { kind: "failed-at", step: failed + 1 };
   const failing = steps.findIndex(
-    (s) =>
-      s.status.kind === "short" ||
-      s.status.kind === "likely-to-fail" ||
-      s.status.kind === "failed",
+    (s) => s.status.kind === "short" || s.status.kind === "likely-to-fail",
   );
   if (failing >= 0) return { kind: "fails-at", step: failing + 1 };
   if (steps.some((s) => s.flagged)) return { kind: "off-plan" };

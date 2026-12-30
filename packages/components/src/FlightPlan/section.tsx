@@ -206,6 +206,7 @@ function useReportStatus(
         badged,
         noPrediction === undefined ? pending : undefined,
         progress,
+        scored.state.kind === "failed-at",
       );
   /* While planning a plan on plan has no badge, and its heading still says its figure. */
   const label = shown && (shown.badge?.label ?? "");

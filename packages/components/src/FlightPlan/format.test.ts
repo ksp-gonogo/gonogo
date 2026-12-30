@@ -6,6 +6,7 @@ import {
   forecastDvDetail,
   likelyToFailTip,
   needsAnyDv,
+  planningBadge,
   planVerdict,
   progressToward,
   runCutTip,
@@ -53,6 +54,25 @@ describe("a likely-to-fail step's badge", () => {
     expect(
       stepBadge({ kind: "likely-to-fail", met: 24, of: 96 } as never)?.figure,
     ).toMatch(/^25%$/);
+  });
+});
+
+describe("the verdict once a step has failed in flight", () => {
+  const failed = { kind: "failed-at", step: 1 } as const;
+  const said = { label: "Failed at step 1", tone: "nogo" } as const;
+
+  it("is that failure, whatever a prediction expects of the rest", () => {
+    expect(planVerdict(failed, undefined)).toEqual(said);
+    expect(planVerdict(failed, { runs: 96, of: 96 })).toEqual(said);
+    expect(planVerdict(failed, undefined, "No prediction")).toEqual(said);
+    expect(planVerdict(failed, undefined, false, true)).toEqual(said);
+    expect(planVerdict(failed, undefined, false, false, true)).toEqual(said);
+  });
+
+  it("stays on show while a prediction is under way", () => {
+    expect(planningBadge(said, true, "Simulating", "Simulating", true)).toEqual(
+      { badge: said, beside: "Simulating" },
+    );
   });
 });
 
