@@ -267,6 +267,11 @@ function FlightPlanSectionBody({
     situation !== undefined &&
     situation !== Situation.PreLaunch;
   const predicting = usePlanningActive();
+  /*
+   * Asked for while the pane is up, for the planner's rendezvous and target presets. Asked for only
+   * when a preset opens, the target arrives a signal delay later and reads as none until then.
+   */
+  useTelemetry("vessel.target");
   /* Planning says every gap of its models, in flight as in the editor: a gap left out would read as a figure that is known. */
   const gapsOfModels = usePlanningModelGaps();
   const relays = relayNotice(usePlanningContacts());

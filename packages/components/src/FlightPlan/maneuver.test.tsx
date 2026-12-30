@@ -677,6 +677,28 @@ describe("a Maneuver step", () => {
     clearAugments();
   });
 
+  it("names the game's target in the rendezvous preset", async () => {
+    const plan = withManeuver({ at: 600, prograde: 100, normal: 0, radial: 0 });
+    savePlan({ ...plan, steps: plan.steps.slice(0, 1) });
+    applyHere(VESSEL, plan.id);
+    const fixture = setupStreamFixture({ pinnedUt: NOW, suspendFrames: true });
+    mount(fixture);
+    act(() => {
+      inFlight(fixture);
+      fixture.emit("vessel.target", { name: "Mun Station", kind: 0 });
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "+ Maneuver" }));
+    const dialog = await screen.findByRole("dialog", { name: "Maneuver" });
+    fireEvent.change(within(dialog).getByLabelText("Maneuver preset"), {
+      target: { value: "hohmann-rendezvous-target" },
+    });
+    expect(
+      await within(dialog).findByText(/Target: Mun Station/),
+    ).toBeInTheDocument();
+    await act(async () => {});
+  });
+
   for (const [when, at, keeps] of [
     ["before its burn, takes the step's link with it", 1_600, false],
     ["after its burn, leaves the completed step as it is", 600, true],
