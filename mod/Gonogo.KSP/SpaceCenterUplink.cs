@@ -155,6 +155,16 @@ namespace Gonogo.KSP
                 SpineCritical = false,
                 Vanilla = _ => new CraftCatalogueBackend(),
             });
+
+            // The ledger the crew roster goes through, offered to any Uplink whose own
+            // lists a far craft can change.
+            kernel.RegisterCapability(new CapabilityDescriptor
+            {
+                Id = HomeNewsCapability.CapabilityId,
+                Exclusive = true,
+                SpineCritical = false,
+                Vanilla = _ => new HomeNewsBackend(),
+            });
         }
 
         public void Register(IUplinkHost host)

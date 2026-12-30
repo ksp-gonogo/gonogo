@@ -51,6 +51,7 @@ namespace Sitrep.Host.Tests
             "Sitrep.Contract.ILensSites",
             "Sitrep.Contract.IDelayedScienceSink",
             "Sitrep.Contract.IObjectiveDelayLine",
+            "Sitrep.Contract.IHomeNews",
         };
 
         private const string Separator = "|";

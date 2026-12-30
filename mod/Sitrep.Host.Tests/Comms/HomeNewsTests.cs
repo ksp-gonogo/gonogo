@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using Sitrep.Contract;
 using Sitrep.Host.Comms;
 using Xunit;
 
@@ -94,6 +96,100 @@ namespace Sitrep.Host.Tests.Comms
             var roster = loaded.CrewRoster(List(Kerbal("Jeb", 2)), Nobody, 210, Reach);
             Assert.Equal(1, Ordinal(roster));
         }
+
+        [Fact]
+        public void ARowOfAnUplinksListChangedByAFarCraftWaitsForHomeToHearIt()
+        {
+            Listed(100, Row("Jeb", Craft, "retires 1970"));
+            Assert.Equal("retires 1970", Listed(200, Row("Jeb", null, "none")).Single());
+
+            _view = Heard(200);
+            Assert.Equal("none", Listed(300, Row("Jeb", null, "none")).Single());
+        }
+
+        [Fact]
+        public void ARowOfAnUplinksListThatAFarCraftRemovesStaysUntilHeard()
+        {
+            Listed(100, Row("Jeb", Craft, "retires 1970"));
+            Assert.Single(Listed(200));
+            Assert.Single(Listed(250));
+
+            _view = Heard(200);
+            Assert.Empty(Listed(300));
+        }
+
+        [Fact]
+        public void ANewRowOfAnUplinksListIsNewsOfTheCraftItNames()
+        {
+            Listed(100);
+            Assert.Equal(new[] { "at home" }, Listed(200, Row("a", Craft, "engine failed"), Row("b", null, "at home")));
+
+            _view = Heard(200);
+            Assert.Equal(2, Listed(300, Row("a", Craft, "engine failed"), Row("b", null, "at home")).Count);
+        }
+
+        [Fact]
+        public void ARowOfAnUplinksListThatBoardsACraftChangesAtOnce()
+        {
+            Listed(100, Row("Jeb", null, "in training"));
+            Assert.Equal("flying", Listed(200, Row("Jeb", Craft, "flying")).Single());
+        }
+
+        [Fact]
+        public void ARecoveryReleasesAnUplinksList()
+        {
+            Listed(100, Row("Jeb", Craft, "flying"));
+            _news.Recovered(Craft);
+            Assert.Equal("home", Listed(200, Row("Jeb", null, "home")).Single());
+        }
+
+        [Fact]
+        public void AnUplinksListsAreKeptApart()
+        {
+            Listed(100, Row("Jeb", Craft, "flying"));
+            Assert.Single(_news.List("another", new[] { Row("Jeb", null, "x") }, 100, Reach));
+            Assert.Equal("flying", Listed(200, Row("Jeb", null, "dead")).Single());
+        }
+
+        [Fact]
+        public void WhatIsHeldOfAnUplinksListSurvivesASaveAndLoad()
+        {
+            Listed(100, Row("Jeb", Craft, "flying"));
+            Listed(200, Row("Jeb", null, "dead"));
+
+            var loaded = new HomeNews();
+            loaded.Load(_news.Save());
+
+            Assert.Equal("flying", loaded.List("list", new[] { Row("Jeb", null, "dead") }, 210, Reach).Single()["value"]);
+            _view = Heard(200);
+            Assert.Equal("dead", loaded.List("list", new[] { Row("Jeb", null, "dead") }, 300, Reach).Single()["value"]);
+        }
+
+        [Fact]
+        public void AnUplinksListThatCannotBeSavedCostsNoOtherListItsPlace()
+        {
+            Roster(100, Aboard, Kerbal("Jeb", 1));
+            Roster(200, Nobody, Kerbal("Jeb", 2));
+            Listed(100, Row("a", Craft, 1));
+            Listed(200, Row("a", Craft, new Uri("https://example.invalid")));
+
+            var leftOut = new List<string>();
+            var loaded = new HomeNews();
+            loaded.Load(_news.Save(leftOut.Add));
+
+            Assert.Equal(new[] { "list" }, leftOut);
+            Assert.Equal(1, Ordinal(loaded.CrewRoster(List(Kerbal("Jeb", 2)), Nobody, 210, Reach)));
+        }
+
+        [Fact]
+        public void TwoRowsWithOneKeyAreRefused() =>
+            Assert.Throws<ArgumentException>(() => Listed(100, Row("a", null, 1), Row("a", null, 2)));
+
+        private static HomeNewsRow Row(string key, string? craft, object value) =>
+            new HomeNewsRow(key, craft, new Dictionary<string, object?> { ["value"] = value });
+
+        private List<object?> Listed(double ut, params HomeNewsRow[] rows) =>
+            _news.List("list", rows, ut, Reach).Select(row => row["value"]).ToList();
 
         private static HomeCraftView Heard(double lastContactUt) =>
             new HomeCraftView(CentreContactState.InContact, lastContactUt, HomeVerdictState.Nominal, 0);

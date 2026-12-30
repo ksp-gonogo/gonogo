@@ -82,6 +82,7 @@ namespace Sitrep.Contract.Tests
                 typeof(IIsruBackend),
                 typeof(IDelayedScienceSink),
                 typeof(IObjectiveDelayLine),
+                typeof(IHomeNews),
                 typeof(ICommandCentreSource),
             })
             {

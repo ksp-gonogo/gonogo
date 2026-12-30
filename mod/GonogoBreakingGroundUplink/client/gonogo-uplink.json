@@ -13,7 +13,7 @@
   "minAppVersion": "0.0.0",
   "apiVersion": "8.0.0",
   "contractMajor": 52,
-  "contractMinor": 29,
+  "contractMinor": 30,
   "bundleUrl": "breakingGround/breakingGround.client.js",
   "integrity": "",
   "sdkVersion": "1.1.0"

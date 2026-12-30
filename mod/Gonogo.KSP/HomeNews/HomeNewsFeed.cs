@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Gonogo.KSP.CurrencyDelay;
+using Sitrep.Contract;
 using Sitrep.Host.Comms;
+using UnityEngine;
 
 namespace Gonogo.KSP
 {
@@ -19,6 +22,8 @@ namespace Gonogo.KSP
     {
         private static HomeNews _news = new HomeNews();
         private static WeakReference? _game;
+        private static Dictionary<string, string> _aboardNow = new Dictionary<string, string>();
+        private static int _aboardFrame = -1;
 
         /// <summary>
         /// Whether anything can be held, which is while signal delay is on and
@@ -47,7 +52,7 @@ namespace Gonogo.KSP
             }
         }
 
-        internal static byte[]? Save() => Ready ? _news.Save() : null;
+        internal static byte[]? Save() => Ready ? _news.Save(list => GonogoLog.Error("home-news", "the list '" + list + "' holds a value that cannot be saved, so what is held of it is lost on a load")) : null;
 
         internal static void Recovered(string vesselId) => _news.Recovered(vesselId);
 
@@ -63,6 +68,26 @@ namespace Gonogo.KSP
 
         internal static Dictionary<string, object?>? Mission(Dictionary<string, object?>? mission, double ut) =>
             Through(mission, row => _news.Mission(row, FlownId(), ut, Reach()));
+
+        internal static IReadOnlyList<Dictionary<string, object?>>? List(string listId, IReadOnlyList<HomeNewsRow> rows, double ut)
+        {
+            if (Ready)
+            {
+                return _news.List(listId, rows, ut, Reach());
+            }
+            return Delayed ? null : rows.Select(row => row.Value).ToList();
+        }
+
+        /// <summary>The craft a kerbal is aboard, from one walk of the craft each frame however many kerbals are asked about.</summary>
+        internal static string? CraftAboard(string kerbalName)
+        {
+            if (_aboardFrame != Time.frameCount)
+            {
+                _aboardNow = Aboard();
+                _aboardFrame = Time.frameCount;
+            }
+            return _aboardNow.TryGetValue(kerbalName, out var craft) ? craft : null;
+        }
 
         private static T? Through<T>(T? fromGame, Func<T, T?> hold)
             where T : class

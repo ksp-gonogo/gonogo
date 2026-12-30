@@ -134,6 +134,16 @@ namespace Sitrep.Host.IntegrationTests
                     + "capture is on its path. Discovered, not assumed: an Uplink "
                     + "provider appearing for it makes this line stale and fails."),
             new Entry(
+                "homeNews",
+                "Gonogo.KSP/SpaceCenterUplink.cs",
+                FedByGatedCapture: false,
+                Excuse: Excuse.NoUplinkProvider,
+                WhyNoBehaviouralCase: "No Uplink registers a provider: core ships the only one, "
+                    + "the ledger its own crew roster goes through, and an Uplink hands its "
+                    + "lists to it rather than replacing it. No capture feeds it: each call "
+                    + "brings the whole list with it. Discovered, not assumed: an Uplink "
+                    + "provider appearing for it makes this line stale and fails."),
+            new Entry(
                 "objectiveDelay",
                 "Gonogo.KSP/CurrencyEventUplink.cs",
                 FedByGatedCapture: false,
