@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { vi } from "vitest";
 import { LiveCraft } from "./liveCraft";
 import { recordedCraft, twoStageCraft } from "./test/fixtures";
-import type { CraftPart, PredictionInput, StatedChute } from "./types";
+import type {
+  CraftPart,
+  DragCube,
+  PredictionInput,
+  StatedChute,
+} from "./types";
 
 describe("the craft through a run", () => {
   it("weighs what the game weighed on the pad", () => {
@@ -128,6 +133,59 @@ describe("the craft through a run", () => {
     cut.updateParachutes(0.9, 900);
     expect(canopy(cut)).toBeUndefined();
     expect(cut.parachutesAhead).toBe(false);
+  });
+
+  it("takes a canopy on from as far open as the craft's own drag cube shows", () => {
+    const { craft } = recordedCraft();
+    const chuted = craft.parts.find((p) => p.parachute);
+    const spec = chuted?.parachute;
+    if (!chuted || !spec) throw new Error("no parachute on the craft");
+    const opening = { semiSeconds: 2, fullSeconds: 8, curve: 2 };
+    /* The cube a share of the way from part open to fully open */
+    const cubeAt = (share: number): DragCube => {
+      const at = (i: number) => {
+        const from = spec.semiDeployed.area[i];
+        return from + (spec.deployed.area[i] - from) * share;
+      };
+      return {
+        ...spec.deployed,
+        area: [at(0), at(1), at(2), at(3), at(4), at(5)],
+      };
+    };
+    const flown = (share: number) => {
+      const part = {
+        ...chuted,
+        dragCube: cubeAt(share),
+        parachute: { ...spec, opening },
+      };
+      const live = new LiveCraft({
+        ...craft,
+        parts: craft.parts.map((p) => (p === chuted ? part : p)),
+      });
+      live.resumeAt(2, { [part.id]: "open" });
+      return live;
+    };
+    const chute = (live: LiveCraft) =>
+      live.aeroParts().find((s) => s.part.id === chuted.id);
+
+    /* A quarter open, which the curve puts half way through its time */
+    const partWay = flown(0.25);
+    expect(chute(partWay)?.parachute).toBe("deployed");
+    expect(chute(partWay)?.canopyOpen).toBeCloseTo(0.25, 6);
+    partWay.updateParachutes(0.9, 600, undefined, 2);
+    expect(chute(partWay)?.canopyOpen).toBeCloseTo(0.75 ** 2, 6);
+    partWay.updateParachutes(0.9, 600, undefined, 4);
+    expect(chute(partWay)?.canopyOpen ?? 1).toBe(1);
+
+    /* Fully open already */
+    expect(chute(flown(1))?.canopyOpen ?? 1).toBe(1);
+    expect(chute(flown(1))?.parachute).toBe("deployed");
+
+    /* Still part open below the height it opens fully at, so it starts to open now */
+    const starting = flown(0);
+    starting.updateParachutes(0.9, 600);
+    expect(chute(starting)?.parachute).toBe("deployed");
+    expect(chute(starting)?.canopyOpen).toBe(0);
   });
 
   it("keeps an armed parachute shut while the craft is faster than a canopy may open at", () => {

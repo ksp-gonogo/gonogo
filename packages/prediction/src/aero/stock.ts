@@ -92,6 +92,22 @@ export function cubeOf(state: AeroPartState): DragCube | undefined {
   return dragCube;
 }
 
+const faces = (cube: DragCube) => cube.area.reduce((sum, a) => sum + a, 0);
+
+/**
+ * How far a parachute part's own drag cube, the one it has now, reaches from
+ * its part-open cube towards its fully open one: 1 at fully open, 0 or less at
+ * no further than part open. Absent with no cube to tell by.
+ */
+export function canopyOwnShare(part: CraftPart): number | undefined {
+  const { parachute: chute, dragCube } = part;
+  if (!chute || !dragCube) return undefined;
+  const semi = faces(chute.semiDeployed);
+  const span = faces(chute.deployed) - semi;
+  if (!(span > 0)) return undefined;
+  return Math.min(1, (faces(dragCube) - semi) / span);
+}
+
 /** The box a part's drag cube spans in the part's own frame, or `undefined` for a part with no cube or a cube the game gave no box for. */
 export function cubeBoxOf(
   part: CraftPart,

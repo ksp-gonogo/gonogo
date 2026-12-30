@@ -1,5 +1,6 @@
 import type { PilotPart } from "@ksp-gonogo/sitrep-sdk";
 import { STANDARD_GRAVITY } from "@ksp-gonogo/sitrep-sdk/maths";
+import { canopyOwnShare } from "./aero/stock";
 import { AreaCanopy } from "./areaCanopy";
 import { type Curve, evaluate, makeCurve } from "./curve";
 import { HEATING } from "./heating";
@@ -33,6 +34,9 @@ const PAST_EMPTY = 1e-4;
 
 /** How near the throttle, as a share of full, the game takes a spooling engine to have reached it. */
 const SPOOLED = 1e-4;
+
+/** How near the part-open cube, as a share of the way to fully open, a canopy's own is taken to be at it. */
+const CUBE_ROUNDING = 1e-3;
 
 /** How many slices of a counted burn are held to two seconds, after which each burns its share of the mass, so a burn of many hours still ends within its own stage. */
 const SHORT_SLICES = 5_000;
@@ -326,6 +330,29 @@ function highestHolding(
 
 const carriesChute = (l: LivePart): boolean =>
   !!l.spec || l.canopies.length > 0;
+
+/**
+ * Takes up a parachute the game reports open. The part's own drag cube is the
+ * one it has now, so where that reaches past the part-open cube the canopy is
+ * that far into opening fully and carries on from there. One no further than
+ * part open starts to open fully when it reaches the height for it. With no
+ * cube to tell by, a canopy the air and the height allow is taken as open.
+ */
+function takeOpen(l: LivePart): void {
+  const own = canopyOwnShare(l.part);
+  l.chute = "semi-deployed";
+  l.armedBefore = own === undefined;
+  if (own === undefined) return;
+  const opening = l.part.parachute?.opening;
+  if (own <= CUBE_ROUNDING) {
+    l.chuteSince = -(opening?.semiSeconds ?? 0);
+    return;
+  }
+  l.chute = "deployed";
+  if (!opening) return;
+  l.canopyOpen = own;
+  l.chuteSince = -opening.fullSeconds * own ** (1 / opening.curve);
+}
 
 /** How far a part's armed canopies are open between them: stowed once every one has been cut away. */
 function furthestOpen(canopies: readonly AreaCanopy[]): ChuteState {
@@ -1452,13 +1479,13 @@ export class LiveCraft {
     for (const l of this.parts) {
       const state = stated[l.part.id];
       if (!state || !l.attached || !l.part.parachute) continue;
-      if (state === "cut") {
-        l.spec = undefined;
-        l.chute = "stowed";
-      } else {
-        l.chute = state === "open" ? "semi-deployed" : state;
+      if (state === "open") {
+        takeOpen(l);
+        continue;
       }
-      l.armedBefore = state === "armed" || state === "open";
+      l.armedBefore = state === "armed";
+      l.chute = state === "cut" ? "stowed" : state;
+      if (state === "cut") l.spec = undefined;
     }
   }
 
