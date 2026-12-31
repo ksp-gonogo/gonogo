@@ -29,7 +29,7 @@ namespace Gonogo.KSP.Tests
         {
             var source = CurrencyDelay.CurrencyDelaySourceText.ReadRelative("CrashUplink.cs");
 
-            var debris = CurrencyDelay.CurrencyDelaySourceText.MethodBody(source, "private void NoteDebrisDeath(");
+            var debris = CurrencyDelay.CurrencyDelaySourceText.MethodBody(source, "private void NoteShedPartsDestroyed(");
             Assert.Contains("RecentCrashWindow.Abandoned(capture.Ut,", debris, System.StringComparison.Ordinal);
 
             var publish = CurrencyDelay.CurrencyDelaySourceText.MethodBody(source, "private void PublishDeaths(");

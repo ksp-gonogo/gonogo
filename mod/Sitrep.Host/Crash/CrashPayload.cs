@@ -83,6 +83,9 @@ namespace Sitrep.Host.Crash
         /// <summary>True once this record has been published, so a late change republishes it.</summary>
         public bool Published;
 
+        /// <summary>True when the player was flying the vessel as it died.</summary>
+        public bool Flown;
+
         /// <summary>Parts the vessel carried earlier and shed before it was reported, not yet known destroyed.</summary>
         public List<LostPart> ShedParts = new List<LostPart>();
 
@@ -175,6 +178,34 @@ namespace Sitrep.Host.Crash
                 Events.Add(eventLine);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Counts in a piece that broke off this craft and was destroyed: its parts, and the crew
+        /// who were in it. Returns true when the record changed.
+        /// </summary>
+        public bool TakeIn(CrashCapture piece)
+        {
+            var changed = false;
+            foreach (var part in piece.PartsLost)
+            {
+                if (!PartsLost.Exists(p => p.PartId == part.PartId))
+                {
+                    ShedParts.RemoveAll(p => p.PartId == part.PartId);
+                    PartsLost.Add(part);
+                    changed = true;
+                }
+            }
+            foreach (var name in piece.CrewAboard)
+            {
+                changed |= !CrewAboard.Contains(name);
+                AddAboard(name);
+            }
+            foreach (var name in piece.KerbalsKilled)
+            {
+                changed |= NoteKilled(name, name + " was killed.");
+            }
+            return changed;
         }
 
         private void AddAboard(string name)

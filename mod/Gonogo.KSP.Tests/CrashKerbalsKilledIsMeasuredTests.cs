@@ -42,7 +42,8 @@ namespace Gonogo.KSP.Tests
         {
             var source = CurrencyDelaySourceText.ReadRelative("CrashUplink.cs");
 
-            var body = CurrencyDelaySourceText.MethodBody(source, "private void NoteDebrisDeath(Vessel vessel)");
+            var body = CurrencyDelaySourceText.MethodBody(source, "private void NoteShedPartsDestroyed(List<LostPart> parts)");
+            Assert.Contains("NoteShedPartsDestroyed(ReadRemainingParts(vessel));", source, StringComparison.Ordinal);
             Assert.Contains("_tracker.RecordDebrisDestroyed(", body, StringComparison.Ordinal);
             Assert.Contains("capture.NoteDebrisDestroyed(", body, StringComparison.Ordinal);
             Assert.Contains("PublishCrash(capture)", body, StringComparison.Ordinal);
