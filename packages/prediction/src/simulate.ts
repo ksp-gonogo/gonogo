@@ -59,6 +59,7 @@ import {
   type HeatingMoment,
   solarAirFactor,
 } from "./heating";
+import { changesModeForSpace, stageDvInSpace } from "./inSpaceDv";
 import { lastMomentBeforeLightChanges } from "./lightChange";
 import { LiveCraft } from "./liveCraft";
 import {
@@ -687,6 +688,7 @@ async function flyOnce(
   /* The steps the flight waits for. An Action group step carries on, so no later step is held up by it. */
   const awaited = plan.steps.filter((s) => s.kind !== ACTION_GROUP_KIND);
   let live = new LiveCraft(craft, options.chutes);
+  const statesDvInSpace = changesModeForSpace(craft);
   /*
    * Parts heat and cool only where the game's figures for it were all heard:
    * the star's output, the temperature of space, the launch body's air
@@ -2951,6 +2953,14 @@ async function flyOnce(
             totalDvVac: rows.reduce((s, r) => s + r.dvVac, 0),
             totalDvActual: rows.reduce((s, r) => s + r.dvActual, 0),
           },
+          ...(statesDvInSpace
+            ? {
+                inSpace: [...stageDvInSpace(live)].map(([stage, dvVac]) => ({
+                  stage,
+                  dvVac,
+                })),
+              }
+            : {}),
         },
       });
     }

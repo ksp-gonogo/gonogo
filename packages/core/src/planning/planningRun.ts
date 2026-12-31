@@ -134,6 +134,7 @@ import {
   massDisagreement,
   type NoPrediction,
   num,
+  padDvInSpace,
   predictionInput,
   relayCraftOf,
   systemOf,
@@ -4158,6 +4159,7 @@ function startEditor({ watch, publish }: ModeSourceContext): () => void {
       bodies: others,
       steps,
       resourceNames,
+      padDvInSpace: physics && padDvInSpace(parts, physics),
     };
     const round = newRound({
       baseUt,

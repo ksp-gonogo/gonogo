@@ -1,6 +1,7 @@
 import {
   type CraftPart,
   type DragCube,
+  inSpaceStageDv,
   type PartCanopy,
   type PartEngine,
   type PartGimbal,
@@ -403,6 +404,25 @@ export type NoPrediction =
   | "aero-waiting"
   /** The game flies the craft with a mod's aerodynamics and no model is registered for it. */
   | "aero-no-model";
+
+/** The vacuum Δv of each stage of the editor's craft with every engine in the mode it has in space, `undefined` where the game's own figures stand. */
+export function padDvInSpace(
+  parts: EditorParts,
+  physics: EditorPhysics,
+): { stage: number; dvVac: number }[] | undefined {
+  const craft = craftParts(parts.parts, physics.parts, false);
+  if (typeof craft === "string") return undefined;
+  const stages = inSpaceStageDv(
+    {
+      name: "",
+      rootPartId: physics.rootPartId,
+      parts: craft,
+      aerodynamics: physics.aerodynamics,
+    },
+    Math.max(0, ...craft.map((p) => p.stage)) + 1,
+  );
+  return stages && [...stages].map(([stage, dvVac]) => ({ stage, dvVac }));
+}
 
 /**
  * The flight model's input from the editor's Topics, the launch body's

@@ -853,6 +853,13 @@ export interface PredictedSample {
   dv: {
     stages: readonly PredictedStageDv[];
     summary: { stageCount: number; totalDvVac: number; totalDvActual: number };
+    /**
+     * The vacuum Δv of each stage with every engine in the mode it has in
+     * space, where `stages` and `summary` count one breathing air for nothing
+     * as the game does. Present for a craft with an engine that changes to a
+     * jet and back by itself.
+     */
+    inSpace?: readonly { stage: number; dvVac: number }[];
   };
   /** The craft's temperatures. Absent when the run predicts no heating. */
   thermal?: PredictedThermal;

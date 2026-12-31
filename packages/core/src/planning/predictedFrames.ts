@@ -221,6 +221,8 @@ export interface PlanningFramesInput {
     | "deltaV"
   >;
   parts: Pick<EditorParts, "parts">;
+  /** What the pad craft's stages have in space, where its engines make that differ from the game's figures. A run's own samples state it once one has flown. */
+  padDvInSpace?: DvInSpace;
   /** The craft already flying, for a run from flight. Absent for the editor's craft on the pad. */
   flying?: FlyingCraft;
   /** The launch body, when the editor has said which it is. */
@@ -270,6 +272,25 @@ function isPlanningFrameAsk(ask: unknown): ask is PlanningFrameAsk {
     typeof ask.parts === "object"
   );
 }
+
+type DvInSpace = PredictionRun["samples"][number]["dv"]["inSpace"];
+
+/*
+ * The game counts an engine breathing air for nothing in vacuum. A screen in
+ * flight counts such an engine in its other mode from the parts and flight
+ * model, which these frames do not carry, so they state that figure themselves.
+ */
+const withDvInSpace = <Row extends { stage?: unknown }>(
+  rows: readonly Row[],
+  inSpace: NonNullable<DvInSpace>,
+) =>
+  rows.map((row) => ({
+    ...row,
+    dvVac: inSpace.find((s) => s.stage === Number(row.stage))?.dvVac ?? 0,
+  }));
+
+const totalInSpace = (inSpace: NonNullable<DvInSpace>) =>
+  inSpace.reduce((sum, s) => sum + s.dvVac, 0);
 
 /** `ask` as the frame ask a request carries, throwing where it lacks what {@link runFrames} cannot do without: the start of the run, the craft and its parts. */
 export function planningFrameAsk(ask: unknown): PlanningFrameAsk {
@@ -398,14 +419,15 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     (worked === undefined ||
       body?.padAltitude === undefined ||
       Math.abs(worked - body.padAltitude) < PAD_ALTITUDE_SLACK);
-  const padDv = () => {
+  const padDv = (inSpace: DvInSpace) => {
     if (!gameRows || flying) return false;
-    emit("dv.stages", 0, toWire(craft.stages));
+    const rows = toWire(craft.stages);
+    emit("dv.stages", 0, inSpace ? withDvInSpace(rows, inSpace) : rows);
     const total = craft.deltaV;
     if (total) {
       emit("dv.summary", 0, {
         stageCount: num(total.stageCount),
-        totalDvVac: num(total.totalDvVac),
+        totalDvVac: inSpace ? totalInSpace(inSpace) : num(total.totalDvVac),
         totalDvAsl: num(total.totalDvAsl),
         totalDvActual: num(total.totalDvActual),
         totalBurnTime: num(total.totalBurnTime),
@@ -454,7 +476,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     emit("vessel.resources", 0, {
       resources: instantResources(stocked, unknownFrom, 0, resourceNames),
     });
-    padDv();
+    padDv(input.padDvInSpace);
     return { subscribedTopics: topics, frames, ...summed() };
   }
   const burnDone = new Map(
@@ -701,6 +723,12 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     });
     const instant = {
       ...flown,
+      ...(s.dv.inSpace
+        ? {
+            dvStages: withDvInSpace(flown.dvStages ?? [], s.dv.inSpace),
+            totalDvVac: totalInSpace(s.dv.inSpace),
+          }
+        : {}),
       /* The ascending node is stated on the game's axes, where the bodies are placed. */
       ...(flown.lan === undefined
         ? {}
@@ -725,7 +753,7 @@ export function planningFrames(input: PlanningFramesInput): PlanningFrames {
     emit("vessel.resources", s.t, predicted("vessel.resources", instant));
     if (s.thermal)
       emit("vessel.thermal", s.t, predicted("vessel.thermal", instant));
-    if (s.t === 0 && padDv()) continue;
+    if (s.t === 0 && padDv(s.dv.inSpace)) continue;
     emit("dv.stages", s.t, predicted("dv.stages", instant));
     emit("dv.summary", s.t, predicted("dv.summary", instant));
   }
