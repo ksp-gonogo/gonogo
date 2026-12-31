@@ -101,6 +101,8 @@ describe("LandingStatus on a plane flying in the air", () => {
   let restoreResizeObserver: () => void;
 
   beforeEach(() => {
+    // The run an earlier test left is taken away here, with nothing mounted to redraw for it.
+    setLiveRun(undefined);
     for (const b of PerfBudget.getAll()) b.reset();
     registerStockBodies();
     clearReckoners();
@@ -110,7 +112,6 @@ describe("LandingStatus on a plane flying in the air", () => {
 
   afterEach(() => {
     restoreResizeObserver();
-    act(() => setLiveRun(undefined));
     clearReckoners();
     registerLegacyReckoners();
   });

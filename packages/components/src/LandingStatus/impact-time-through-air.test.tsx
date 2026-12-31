@@ -5,7 +5,7 @@ import {
 } from "@ksp-gonogo/core";
 import { Quality, Situation } from "@ksp-gonogo/sitrep-sdk";
 import { type LiveRun, setLiveRun } from "@ksp-gonogo/sitrep-sdk/spine";
-import { act, render, waitFor } from "@ksp-gonogo/test-utils";
+import { act, render } from "@ksp-gonogo/test-utils";
 import { visibleText } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { settlePathRequest } from "../test/settlePathRequest";
@@ -16,6 +16,7 @@ import {
   WidgetContributions,
 } from "../test/widgetDomSnapshot";
 import { LandingStatusComponent } from "./index";
+import { lookAtTheGround } from "./siteSurvey";
 import { RUN_KEPT_SECONDS } from "./useRunImpact";
 
 settlePathRequest();
@@ -66,6 +67,8 @@ describe("LandingStatus time to impact on the way down through air", () => {
   let restoreResizeObserver: () => void;
 
   beforeEach(async () => {
+    // The run an earlier test left is taken away here, with nothing mounted to redraw for it.
+    setLiveRun(undefined);
     for (const b of PerfBudget.getAll()) b.reset();
     registerStockBodies();
     restoreResizeObserver = installSizedResizeObserver({ w: 720, h: 640 });
@@ -84,8 +87,18 @@ describe("LandingStatus time to impact on the way down through air", () => {
 
   afterEach(() => {
     restoreResizeObserver();
-    act(() => setLiveRun(undefined));
   });
+
+  /** One look at whether to ask about the ground, as the widget's timer makes, with its answer drawn. */
+  async function look() {
+    await act(async () => {
+      lookAtTheGround();
+      // What a command brings is drawn on the provider's next animation frame.
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+    });
+  }
 
   /** One reading of the descent, `after` seconds in, with the mod's own time to impact beside it; returns the seconds drawn beside Impact in. */
   async function impactIn(
@@ -274,9 +287,10 @@ describe("LandingStatus time to impact on the way down through air", () => {
     await impactIn(0, 86, { sampled: true });
     // The mod's own site stands until the first reading is in.
     expect(visibleText()).toMatch(/Tundra/);
-    await waitFor(() => expect(visibleText()).toMatch(/Highlands/), {
-      timeout: 3_000,
-    });
+    await look();
+    expect(visibleText()).toMatch(/Tundra/);
+    await look();
+    expect(visibleText()).toMatch(/Highlands/);
     const asked = stream.transport.sentCommands.filter(
       (c) => c.command === "system.terrain.site",
     );
@@ -294,10 +308,8 @@ describe("LandingStatus time to impact on the way down through air", () => {
     });
     act(() => setLiveRun(downAt(DOWN_AT)));
     await impactIn(0, 86, { sampled: true });
-    // Longer than the wait between two places asked for.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1_800));
-    });
+    // As many looks as the timer makes in the wait between two places asked for, and more.
+    for (let looks = 0; looks < 8; looks++) await look();
     expect(visibleText()).toMatch(/Tundra/);
     expect(
       stream.transport.sentCommands.filter(

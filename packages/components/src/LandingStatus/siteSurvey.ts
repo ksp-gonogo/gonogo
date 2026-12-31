@@ -25,6 +25,35 @@ export interface SiteQuestion {
   bodyRadius: Value<"m">;
 }
 
+/** The looks of the widgets mounted while a test makes them, in place of each widget's timer. */
+let looksByHand: Set<() => void> | undefined;
+
+/**
+ * Stops a widget mounted from now on from looking on a timer, so that a test
+ * makes each look with {@link lookAtTheGround}. A timer runs on real time, and
+ * what it sends reaches a widget whenever it falls due, a test's own steps or
+ * not.
+ */
+export function makeSurveyLooksByHand(): void {
+  looksByHand ??= new Set();
+}
+
+/** Has every mounted widget look once at whether to ask again, as its timer does. For a test that has called {@link makeSurveyLooksByHand}. */
+export function lookAtTheGround(): void {
+  for (const look of [...(looksByHand ?? [])]) look();
+}
+
+/** Calls `look` every `LOOK_MS`, or on each {@link lookAtTheGround} in a test, until the function it gives is called. */
+function lookRepeatedly(look: () => void): () => void {
+  const byHand = looksByHand;
+  if (byHand) {
+    byHand.add(look);
+    return () => byHand.delete(look);
+  }
+  const timer = setInterval(look, LOOK_MS);
+  return () => clearInterval(timer);
+}
+
 /** A reading of the ground, and what was asked to get it. */
 interface SiteAnswer {
   asked: SiteQuestion;
@@ -252,10 +281,10 @@ export function useSiteSurvey(
         flying = false;
       }
     };
-    const timer = setInterval(() => void look(), LOOK_MS);
+    const stopLooking = lookRepeatedly(() => void look());
     return () => {
       mounted = false;
-      clearInterval(timer);
+      stopLooking();
       shown = undefined;
     };
   }, []);

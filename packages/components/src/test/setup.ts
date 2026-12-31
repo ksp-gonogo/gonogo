@@ -6,6 +6,7 @@ import {
   installDomStubs,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { setQuantityLocale } from "@ksp-gonogo/ui-kit";
+import { makeSurveyLooksByHand } from "../LandingStatus/siteSurvey";
 import { registerLegacyReckoners } from "./legacyReckoners";
 import { muteFixtureEmits } from "./setupStreamFixture";
 
@@ -26,6 +27,9 @@ PerfBudget.installTestGate();
 
 // `unfed-snapshot-gate` mutes every stream emit through this env var, read here because setupStreamFixture.tsx is also bundled for the browser.
 if (process.env.GONOGO_MUTE_FIXTURE_EMITS === "1") muteFixtureEmits();
+
+// Landing Status asks about the ground on a real-time timer, which would send whenever it fell due, after a test's body as well as in it.
+makeSurveyLooksByHand();
 
 // Pin the quantity locale so a snapshot matches on any machine.
 setQuantityLocale("en-GB");
