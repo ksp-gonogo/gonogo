@@ -1,3 +1,4 @@
+import { act } from "@ksp-gonogo/test-utils";
 import { installFixedSizeResizeObserver } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { acrossSceneLoad } from "../test/acrossSceneLoad";
@@ -16,7 +17,7 @@ describe("Rendezvous while the game loads a scene", () => {
     vi.useRealTimers();
   });
 
-  it("stays on the approach view", () => {
+  it("stays on the approach view", async () => {
     const { container, load } = acrossSceneLoad(
       <RendezvousComponent config={{}} id="r" w={12} h={20} />,
       fixture._stream.emits,
@@ -25,12 +26,14 @@ describe("Rendezvous while the game loads a scene", () => {
     expect(container.textContent).toContain("APPROACH");
 
     load();
+    // The load advances the timers to an ask for the paths, answered on a promise.
+    await act(async () => {});
 
     expect(container.textContent).toContain("APPROACH");
     expect(container.textContent).not.toContain("FAR");
   });
 
-  it("withholds the docking alignment and its steering cues", () => {
+  it("withholds the docking alignment and its steering cues", async () => {
     const emits = docking._stream.emits.map(({ channel, value }) => ({
       channel,
       value:
@@ -49,6 +52,8 @@ describe("Rendezvous while the game loads a scene", () => {
     expect(container.querySelector("[data-edge-cue]")).not.toBeNull();
 
     load();
+    // The load advances the timers to an ask for the paths, answered on a promise.
+    await act(async () => {});
 
     expect(container.textContent).toContain("DOCKING");
     expect(container.textContent).toContain("Alignment withheld");
@@ -61,7 +66,7 @@ describe("Rendezvous while the game loads a scene", () => {
     }
   });
 
-  it("gives no time to periapsis from a held orbit", () => {
+  it("gives no time to periapsis from a held orbit", async () => {
     const { container, load } = acrossSceneLoad(
       <RendezvousComponent config={{}} id="e" w={12} h={20} />,
       encounter._stream.emits,
@@ -73,6 +78,8 @@ describe("Rendezvous while the game loads a scene", () => {
     const before = time();
 
     load();
+    // The load advances the timers to an ask for the paths, answered on a promise.
+    await act(async () => {});
 
     expect(before).toMatch(/\d(min|h|s)/);
     expect(time()).not.toMatch(/\d(min|h|s)/);
