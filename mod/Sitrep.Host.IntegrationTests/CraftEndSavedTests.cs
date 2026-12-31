@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Sitrep.Contract;
 using Sitrep.Core.StoreAndForward;
 using Sitrep.Host.Comms;
+using Sitrep.Host.Crash;
 using Xunit;
 
 using static Sitrep.Host.IntegrationTests.WsTestHarness;
@@ -42,7 +43,7 @@ namespace Sitrep.Host.IntegrationTests
             {
                 var crashes = new CrashNewsSavedTests.TestCrashUplink(signalDelay: false);
                 var world = await ReckonedVantageWorld.StartAsync(game, beforeStart: engine => engine.RegisterUplink(crashes));
-                var (nearClient, nearView) = await world.SitDownAtAsync(Near, SystemViewProvider.CatalogTopic);
+                var (nearClient, nearView) = await world.SitDownAtAsync(Near, SystemViewProvider.CatalogTopic, CrashTopics.LastCrashTopic);
                 var (distantClient, distantView) = await world.SitDownAtAsync(Distant, SystemViewProvider.CatalogTopic);
                 return new Seated
                 {
@@ -85,8 +86,9 @@ namespace Sitrep.Host.IntegrationTests
 
         /// <summary>Flies to the save, with the relay ended at 1000, and loads that save into this run or a fresh one.</summary>
         /// <param name="edit">Changes what the save holds of the news on its way, as another version would have written it.</param>
+        /// <param name="wreckLink">The link the game gives the wreck while its list still holds it, up to and past the save, or null where the craft leaves the list as it is destroyed.</param>
         private static async Task<Seated> LoadedAsync(
-            bool intoAFreshStart, bool inContact = true, CraftEnd end = CraftEnd.Destroyed, bool crashReport = true, int crew = 0, Func<string, string>? edit = null)
+            bool intoAFreshStart, bool inContact = true, CraftEnd end = CraftEnd.Destroyed, bool crashReport = true, int crew = 0, Func<string, string>? edit = null, bool? wreckLink = null)
         {
             ScriptedContactGame NewGame() => new ScriptedContactGame { TracksBySight = !inContact, RelayCrew = crew };
             var seated = await Seated.StartAsync(NewGame());
@@ -102,6 +104,11 @@ namespace Sitrep.Host.IntegrationTests
                 seated.Crashes.Crash(EndUt, Relay);
             }
             seated.Game.DestroyRelay(end);
+            if (wreckLink is bool linked)
+            {
+                seated.Game.RelayWreckListed = true;
+                seated.Game.RelayConnected = linked;
+            }
             await seated.TickAsync(1001, 1002, SaveUt);
             var delivery = DeliverySnapshotCodec.Decode(DeliverySnapshotCodec.Encode(seated.World.Engine.DeliverySnapshotNow()))!;
             var heard = HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(seated.World.Engine.HeardSnapshotNow()!))!;
@@ -155,6 +162,33 @@ namespace Sitrep.Host.IntegrationTests
             await seated.TickAsync(3000, 3002, 20_000, 20_002);
             Assert.Equal(atNear, End(seated.NearView));
             Assert.Equal(atNear, End(seated.DistantView));
+        }
+
+        /// <summary>
+        /// The craft being flown is destroyed and the player leaves for the Space
+        /// Center. The game's list holds the wreck until the scene has changed,
+        /// and the game is saved before that.
+        /// </summary>
+        [Theory]
+        [InlineData(true, true)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        [InlineData(false, false)]
+        public async Task TheCraftBeingFlownIsListedDestroyedThoughTheSaveCameWhileTheGameStillHeldItsWreck(bool intoAFreshStart, bool wreckLink)
+        {
+            await using var seated = await LoadedAsync(intoAFreshStart, wreckLink: wreckLink);
+            seated.Game.RelayWreckListed = false;
+
+            await seated.RunAsync(1006, 1298);
+            Assert.Null(End(seated.NearView));
+
+            await seated.RunAsync(1299, 1306);
+            Assert.Equal(CatalogEnd.Destroyed, End(seated.NearView)?.Kind);
+            Assert.InRange(End(seated.NearView)!.Value.Ut, EndUt, EndUt + 1.0);
+            Assert.NotNull(seated.NearView.Latest(CrashTopics.LastCrashTopic));
+
+            await seated.RunAsync(1307, 1606);
+            Assert.Equal(CatalogEnd.Destroyed, End(seated.DistantView)?.Kind);
         }
 
         [Theory]

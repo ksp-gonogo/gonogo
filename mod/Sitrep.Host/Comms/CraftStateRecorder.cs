@@ -394,10 +394,15 @@ namespace Sitrep.Host.Comms
             }
         }
 
-        /// <summary>Whether the game's own list of vessels, where it gives one, still holds the craft.</summary>
-        private static bool InTheGame(ContactGameLook look, string id)
+        /// <summary>
+        /// Whether the game's own list of vessels, where it gives one, still
+        /// holds the craft. The list goes on holding the wreck of the craft
+        /// being flown until the scene changes, so one the game has said has
+        /// ended is not in the game whatever the list holds.
+        /// </summary>
+        private bool InTheGame(ContactGameLook look, string id)
         {
-            if (look.Vessels == null)
+            if (look.Vessels == null || _ends.ContainsKey(id))
             {
                 return false;
             }

@@ -308,6 +308,13 @@ namespace Sitrep.Host.IntegrationTests
             }
         }
 
+        /// <summary>
+        /// Whether the game's vessel list goes on holding the relay's wreck, which
+        /// has no radio and is off the roster. The game does that with the craft
+        /// being flown, from its destruction until the scene changes.
+        /// </summary>
+        public bool RelayWreckListed { get; set; }
+
         /// <summary>The relay enters the game: launched, undocked, or gone EVA since the last tick.</summary>
         public void LaunchRelay()
         {
@@ -677,7 +684,7 @@ namespace Sitrep.Host.IntegrationTests
             }
             lock (_gate)
             {
-                if (_relayExists)
+                if (_relayExists || RelayWreckListed)
                 {
                     vessels.Add(RelayGuid);
                 }
@@ -1128,6 +1135,10 @@ namespace Sitrep.Host.IntegrationTests
                     rows.Add((ScriptedContactGame.Relay, ScriptedContactGame.ActiveGuid, ledger.ActiveFromRelaySeconds));
                 }
             }
+            if (!ledger.RelayExists && ledger.RelayWreckListed)
+            {
+                _engine.SetVesselConnectivity(ScriptedContactGame.RelayGuid, ledger.RelayConnected);
+            }
             foreach (var craft in ledger.CraftSeconds)
             {
                 rows.RemoveAll(row => row.Item2 == craft.Key);
@@ -1231,6 +1242,7 @@ namespace Sitrep.Host.IntegrationTests
                 ActiveConnected = game.ActiveConnected;
                 RelayExists = game.RelayExists;
                 RelayConnected = game.RelayConnected;
+                RelayWreckListed = game.RelayWreckListed;
                 ReportsActiveLink = game.ReportsActiveLink;
                 ActiveHasRows = game.ActivePathMeasured || !game.UnmeasuredLeavesNoRows;
                 RelayFromHomeSeconds = game.RelayFromHomeSeconds;
@@ -1298,6 +1310,9 @@ namespace Sitrep.Host.IntegrationTests
             public bool RelayExists { get; }
 
             public bool RelayConnected { get; }
+
+            public bool RelayWreckListed { get; }
+
             public bool ReportsActiveLink { get; }
 
             public bool ActiveHasRows { get; }
