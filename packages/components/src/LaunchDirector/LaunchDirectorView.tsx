@@ -21,13 +21,21 @@ import {
   PlanMismatchAskContext,
   PlanMismatchWarning,
 } from "./PlanMismatch";
-import { awayBodyNames, orderPads, padSummary, parseLaunchSites } from "./pads";
+import {
+  awayBodyNames,
+  isPadTaken,
+  isPadUnreported,
+  orderPads,
+  padSummary,
+  parseLaunchSites,
+} from "./pads";
 import {
   craftForPad,
   EDITOR_CRAFT_KEY,
   liveEditorCraft,
   parseSavedShips,
   sortByLastLaunched,
+  withStanding,
 } from "./ships";
 import type { LaunchDirectorSlotContext } from "./slots";
 import { FundsReadout } from "./styles";
@@ -174,7 +182,17 @@ export function LaunchDirectorComponent({
   useEffect(() => {
     if (liveKey !== null) setSelectedShip(EDITOR_CRAFT_KEY);
   }, [liveKey]);
-  const padCraft = showCraftMap ? sortByLastLaunched(launchable) : launchable;
+  const padCraft = withStanding(
+    activePad,
+    showCraftMap ? sortByLastLaunched(launchable) : launchable,
+  );
+  // A standing vehicle is what its pad is there to launch, so it is picked each time the pad opens.
+  const standingKey = padCraft[0]?.standing ? padCraft[0].file : null;
+  const [padOpenings, setPadOpenings] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the pad and the opening are triggers
+  useEffect(() => {
+    if (standingKey !== null) setSelectedShip(standingKey);
+  }, [standingKey, selectedSite, padOpenings]);
 
   // Plain object, not a hook, so it can sit above the early return.
   const slotContext: LaunchDirectorSlotContext = {
@@ -247,12 +265,9 @@ export function LaunchDirectorComponent({
                               ? `In flight: ${activeName}${launchSite && cols >= 6 ? ` · from ${launchSite}` : ""}`
                               : padSummary({
                                   pads: pads.length,
-                                  occupied: pads.filter(
-                                    (p) => p.occupied === true,
-                                  ).length,
-                                  unreported: pads.filter(
-                                    (p) => p.occupied === null,
-                                  ).length,
+                                  occupied: pads.filter(isPadTaken).length,
+                                  unreported:
+                                    pads.filter(isPadUnreported).length,
                                 })}
                         {hasFunds && (
                           <Tooltip
@@ -316,6 +331,7 @@ export function LaunchDirectorComponent({
                         activePad={activePad}
                         onPickPad={(name) => {
                           setPickedPad(name);
+                          setPadOpenings((n) => n + 1);
                           setSelectedShip(null);
                           setSelectedCrew(new Set());
                         }}

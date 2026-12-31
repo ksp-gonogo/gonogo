@@ -138,6 +138,14 @@ namespace Gonogo.KSP
         {
             CrewStandingElection.RegisterCapability(kernel);
 
+            // Vehicles a mod keeps on a site before they are vessels of the game.
+            kernel.RegisterCapability(new CapabilityDescriptor
+            {
+                Id = LaunchSiteVehiclesCapability.Id,
+                Exclusive = false,
+                SpineCritical = false,
+            });
+
             // The save's craft folders, offered to any Uplink. Core is the only
             // provider and there is no election to hold: a craft folder is a fact
             // about the save's directory rather than a model a mod could have a

@@ -45,6 +45,7 @@ namespace Sitrep.Host
     ///       "padOccupied":    bool?   : stock-pad occupancy (null off the stock pad)
     ///       "padVesselTitle": string? : occupying vessel name (null when none)
     ///       "padVesselId":    string? : occupying vessel's Vessel.id guid (null when none)
+    ///       "standingVehicles": List&lt;object?&gt;? of string: vehicles standing ready that are not vessels (null when nothing reports them)
     ///       "latitude":       double? : first spawn point with latlonaltSet, null if none
     ///       "longitude":      double? : paired with latitude
     ///     }
@@ -197,6 +198,7 @@ namespace Sitrep.Host
                     ["padOccupied"] = SnapshotDict.GetBool(raw, "padOccupied"),
                     ["padVesselTitle"] = SnapshotDict.GetString(raw, "padVesselTitle"),
                     ["padVesselId"] = SnapshotDict.GetString(raw, "padVesselId"),
+                    ["standingVehicles"] = raw.TryGetValue("standingVehicles", out var standing) ? standing : null,
                 });
             }
 

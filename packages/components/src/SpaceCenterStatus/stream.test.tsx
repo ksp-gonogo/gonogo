@@ -150,4 +150,55 @@ describe("SpaceCenterStatus: genuinely runs off the stream", () => {
       expect(screen.getByText("On pad: Kerbal X")).toBeTruthy(),
     );
   });
+
+  it.each([
+    [
+      "one pad",
+      [{ name: "LaunchPad", padOccupied: false, standingVehicles: ["Atlas"] }],
+      "On pad: Atlas",
+    ],
+    [
+      "a second site",
+      [
+        { name: "LaunchPad", padOccupied: false },
+        {
+          name: "Complex",
+          padOccupied: null,
+          standingVehicles: ["Atlas", "Thor"],
+        },
+      ],
+      "On pad: Atlas, Thor",
+    ],
+    [
+      "a pad that reported no occupancy",
+      [{ name: "Complex", padOccupied: null, standingVehicles: ["Atlas"] }],
+      "On pad: Atlas",
+    ],
+  ])("names a vehicle standing ready on %s", async (_case, sites, line) => {
+    const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+
+    const { unmount } = render(
+      <fixture.Provider>
+        <DashboardItemContext.Provider value={{ instanceId: "scs-standing" }}>
+          <ContributionHost
+            componentId="space-center-status"
+            contributionSlots={["space-center-status.facilities"]}
+          >
+            <SpaceCenterStatusComponent id="scs-standing" w={6} h={7} />
+          </ContributionHost>
+        </DashboardItemContext.Provider>
+      </fixture.Provider>,
+    );
+    renderedTrees.push(unmount);
+
+    act(() => {
+      fixture.emit("career.facilities", {
+        facilities: { LaunchPad: { currentTier: 0, maxTier: 2 } },
+      });
+      fixture.emit("spaceCenter.launchSites", sites);
+    });
+
+    await waitFor(() => expect(screen.getByText(line)).toBeTruthy());
+    await act(async () => {});
+  });
 });

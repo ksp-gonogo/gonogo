@@ -1,0 +1,111 @@
+{
+  "_meta": {
+    "shows": "A mid-career space centre with a vehicle named Atlas rolled out on the launch pad and ready to launch.",
+    "scenario": "pad-vehicle-rolled-out",
+    "notes": "No vessel holds the pad (padOccupied false); standingVehicles carries the vehicle."
+  },
+  "career.funds": 78400,
+  "_stream": {
+    "emits": [
+      {
+        "channel": "spaceCenter.scene",
+        "value": {
+          "scene": "SpaceCenter",
+          "launchSite": "LaunchPad"
+        }
+      },
+      {
+        "channel": "spaceCenter.partsAvailable",
+        "value": {
+          "count": 183
+        }
+      },
+      {
+        "channel": "spaceCenter.launchSites",
+        "value": [
+          {
+            "name": "LaunchPad",
+            "padOccupied": false,
+            "padVesselTitle": null,
+            "standingVehicles": ["Atlas"]
+          }
+        ]
+      },
+      {
+        "channel": "career.status",
+        "value": {
+          "balances": {
+            "funds": 78400,
+            "reputation": null,
+            "science": null
+          },
+          "contracts": null,
+          "strategies": null,
+          "tech": null
+        }
+      },
+      {
+        "channel": "career.facilities",
+        "value": {
+          "facilities": {
+            "LaunchPad": {
+              "facilityOrdinal": 2,
+              "currentTier": 1,
+              "maxTier": 2,
+              "upgradeCost": 150000
+            },
+            "Runway": {
+              "facilityOrdinal": 5,
+              "currentTier": 0,
+              "maxTier": 2,
+              "upgradeCost": 30000
+            },
+            "VehicleAssemblyBuilding": {
+              "facilityOrdinal": 8,
+              "currentTier": 2,
+              "maxTier": 2,
+              "upgradeCost": null
+            },
+            "SpaceplaneHangar": {
+              "facilityOrdinal": 7,
+              "currentTier": 1,
+              "maxTier": 2,
+              "upgradeCost": 175000
+            },
+            "MissionControl": {
+              "facilityOrdinal": 3,
+              "currentTier": 2,
+              "maxTier": 2,
+              "upgradeCost": null
+            },
+            "TrackingStation": {
+              "facilityOrdinal": 6,
+              "currentTier": 1,
+              "maxTier": 2,
+              "upgradeCost": 115000
+            },
+            "Administration": {
+              "facilityOrdinal": 0,
+              "currentTier": 0,
+              "maxTier": 2,
+              "upgradeCost": 55000
+            },
+            "ResearchAndDevelopment": {
+              "facilityOrdinal": 4,
+              "currentTier": 1,
+              "maxTier": 2,
+              "upgradeCost": 225000
+            },
+            "AstronautComplex": {
+              "facilityOrdinal": 1,
+              "currentTier": 1,
+              "maxTier": 2,
+              "upgradeCost": 65000
+            }
+          }
+        }
+      }
+    ],
+    "pinnedUt": 10
+  }
+}

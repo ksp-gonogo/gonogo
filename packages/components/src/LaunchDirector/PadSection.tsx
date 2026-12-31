@@ -35,6 +35,7 @@ import { type CrewMember, crewReading } from "./crew";
 import { FlyVesselMenu } from "./FlyVesselMenu";
 import { PlanMismatchLaunch } from "./PlanMismatch";
 import {
+  isPadTaken,
   type LaunchSiteEntry,
   occupancyText,
   padBodyName,
@@ -45,7 +46,7 @@ import {
   EDITOR_CRAFT_KEY,
   type LiveEditorCraft,
   launchFacilityArg,
-  type SavedShip,
+  type PadCraft,
 } from "./ships";
 import type { LaunchDirectorSlotContext } from "./slots";
 import {
@@ -71,7 +72,7 @@ interface PadSectionProps {
   onPickPad: (name: string) => void;
   /** Names of the bodies away from the home world, by `trackingStation.bodies` index. */
   awayBodies: ReadonlyMap<number, string>;
-  padCraft: readonly SavedShip[];
+  padCraft: readonly PadCraft[];
   /** False while the saved-craft list has never arrived, which is not an empty pad. */
   craftKnown: boolean;
   crew: CrewMember[] | null;
@@ -181,7 +182,10 @@ export function PadSection(props: PadSectionProps) {
                       </PadDetails>
                     )}
                   </PadMeta>
-                  <PadOccupancy $occupied={site.occupied} $stacked={narrow}>
+                  <PadOccupancy
+                    $occupied={isPadTaken(site) ? true : site.occupied}
+                    $stacked={narrow}
+                  >
                     {occupancyText(site)}
                   </PadOccupancy>
                 </SelectableRow>
@@ -281,7 +285,7 @@ function OpenPad({
       </PadActions>
     );
   }
-  if (!craftKnown && liveCraft === null) {
+  if (!craftKnown && liveCraft === null && site.standing.length === 0) {
     return (
       <>
         <EmptyNote>Awaiting saved-craft telemetry</EmptyNote>
@@ -291,7 +295,11 @@ function OpenPad({
       </>
     );
   }
-  if (padCraft.length === 0 && liveCraft === null) {
+  if (
+    padCraft.length === 0 &&
+    liveCraft === null &&
+    site.standing.length === 0
+  ) {
     return (
       <>
         <EmptyNote>
@@ -351,7 +359,7 @@ function OpenPad({
       liveCraft={liveCraft}
       gateReason={(craft) => {
         const gate = launchCmd.gateFor?.({
-          shipName: craft.file,
+          shipName: craft.launchName,
           facility: launchFacilityArg(craft),
           site: site.name,
           crew: [],
@@ -385,7 +393,7 @@ function OpenPad({
                 <LaunchAction
                   handle={launchCmd}
                   args={{
-                    shipName: ship.file,
+                    shipName: ship.launchName,
                     facility: launchFacilityArg(ship),
                     site: site.name,
                     crew: manifest,
@@ -395,7 +403,7 @@ function OpenPad({
                   blockedReason={launchBlocked}
                 />
               </LaunchControls>
-              {!split && (
+              {!split && ship.onFile && (
                 <SavedCraftStages
                   key={`${launchFacilityArg(ship)}/${ship.file}`}
                   facility={launchFacilityArg(ship)}
@@ -428,7 +436,7 @@ function OpenPad({
         {picker}
         {pickPrompt}
       </PadColumn>
-      {ship ? (
+      {ship && !ship.onFile ? null : ship ? (
         <SavedCraftDiagram
           key={`${launchFacilityArg(ship)}/${ship.file}`}
           facility={launchFacilityArg(ship)}

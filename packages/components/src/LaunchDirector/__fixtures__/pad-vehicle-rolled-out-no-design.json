@@ -1,0 +1,105 @@
+{
+  "_meta": {
+    "shows": "A vehicle named Atlas rolled out on the KSC launch pad whose saved design has since been deleted, so the pad offers it by name ahead of the other saved craft.",
+    "scenario": "pad-vehicle-rolled-out-no-design",
+    "notes": "standingVehicles names a vehicle no spaceCenter.savedShips entry carries."
+  },
+  "_stream": {
+    "pinnedUt": 10,
+    "emits": [
+      {
+        "channel": "spaceCenter.scene",
+        "value": {
+          "scene": "SpaceCenter",
+          "launchSite": "LaunchPad"
+        }
+      },
+      {
+        "channel": "spaceCenter.launchSites",
+        "value": [
+          {
+            "name": "Runway",
+            "displayName": "KSC Runway",
+            "editorFacility": "SPH",
+            "bodyIndex": 1,
+            "isStock": true,
+            "padOccupied": null,
+            "padVesselTitle": null
+          },
+          {
+            "name": "LaunchPad",
+            "displayName": "KSC Launch Pad",
+            "editorFacility": "VAB",
+            "bodyIndex": 1,
+            "isStock": true,
+            "padOccupied": false,
+            "padVesselTitle": null,
+            "standingVehicles": ["Atlas"]
+          }
+        ]
+      },
+      {
+        "channel": "career.status",
+        "value": {
+          "balances": {
+            "funds": 289848,
+            "reputation": null,
+            "science": null
+          },
+          "contracts": null,
+          "strategies": null,
+          "tech": null
+        }
+      },
+      {
+        "channel": "trackingStation.catalog",
+        "value": {
+          "entries": [
+            {
+              "vesselId": "5b1d7f0e-0000-4000-8000-000000000001",
+              "name": "Kerbal X",
+              "vesselType": 6,
+              "situation": 1,
+              "bodyIndex": 1
+            }
+          ]
+        }
+      },
+      {
+        "channel": "spaceCenter.savedShips",
+        "value": [
+          {
+            "name": "Aerobee",
+            "file": "Aerobee",
+            "partCount": 9,
+            "totalMass": 0.8,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          },
+          {
+            "name": "Thor Agena",
+            "file": "Thor Agena",
+            "partCount": 31,
+            "totalMass": 52.4,
+            "facility": "VAB",
+            "facilityOrdinal": 1,
+            "requiresFunds": 0,
+            "crewSeats": 0,
+            "canFlyUnmanned": true,
+            "minimumCrew": 0,
+            "missingParts": []
+          }
+        ]
+      },
+      {
+        "channel": "spaceCenter.crewRoster",
+        "value": []
+      }
+    ]
+  }
+}

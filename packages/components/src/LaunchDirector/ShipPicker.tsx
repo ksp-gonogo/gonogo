@@ -12,7 +12,7 @@ import { Fragment, type ReactNode, useRef, useState } from "react";
 import {
   EDITOR_CRAFT_KEY,
   type LiveEditorCraft,
-  type SavedShip,
+  type PadCraft,
   shipBlockedReason,
 } from "./ships";
 import {
@@ -47,7 +47,7 @@ export function ShipPicker({
   gateReason,
   liveCraft = null,
 }: {
-  padCraft: readonly SavedShip[];
+  padCraft: readonly PadCraft[];
   selectedShip: string | null;
   onSelectShip: (name: string | null) => void;
   fundsAvailable: number;
@@ -58,7 +58,7 @@ export function ShipPicker({
   /** Marks each craft that has been launched with its date, and says when the time came from a vessel of the same name. */
   showLaunched?: boolean;
   /** What the launch command's gate already says about a craft, in the game's own words, or null when it holds nothing against it. A craft it refuses is not ready. */
-  gateReason?: (ship: SavedShip) => string | null;
+  gateReason?: (ship: PadCraft) => string | null;
   /** The craft open in the editor, listed first as it stands now, saved or not. */
   liveCraft?: LiveEditorCraft | null;
 }) {
@@ -76,7 +76,7 @@ export function ShipPicker({
   const liveShown =
     liveCraft !== null &&
     (!needle || liveCraft.name.toLowerCase().includes(needle));
-  const blockedReason = (s: SavedShip) => {
+  const blockedReason = (s: PadCraft) => {
     const causes = [
       shipBlockedReason(s, fundsAvailable, freeCrew),
       gateReason?.(s) ?? null,
@@ -172,22 +172,24 @@ export function ShipPicker({
                 >
                   <ShipMeta>
                     <ShipName>{s.name}</ShipName>
-                    <ShipDetails>
-                      {s.partCount === null ? NULL_DISPLAY : s.partCount} parts
-                      ·{" "}
-                      {s.totalMass === null ? (
-                        NULL_DISPLAY
-                      ) : (
-                        <Unit value={value("t", s.totalMass)} decimals={1} />
-                      )}
-                      {showLaunched && s.lastLaunched !== null && (
-                        <>
-                          {" · launched "}
-                          <MissionDate value={s.lastLaunched} />
-                          {s.lastLaunchedByName && " (by name)"}
-                        </>
-                      )}
-                    </ShipDetails>
+                    {s.onFile && (
+                      <ShipDetails>
+                        {s.partCount === null ? NULL_DISPLAY : s.partCount}{" "}
+                        parts ·{" "}
+                        {s.totalMass === null ? (
+                          NULL_DISPLAY
+                        ) : (
+                          <Unit value={value("t", s.totalMass)} decimals={1} />
+                        )}
+                        {showLaunched && s.lastLaunched !== null && (
+                          <>
+                            {" · launched "}
+                            <MissionDate value={s.lastLaunched} />
+                            {s.lastLaunchedByName && " (by name)"}
+                          </>
+                        )}
+                      </ShipDetails>
+                    )}
                   </ShipMeta>
                   <ShipCost>
                     {/* One Unit carrying the value, so the cost groups like the balance. */}

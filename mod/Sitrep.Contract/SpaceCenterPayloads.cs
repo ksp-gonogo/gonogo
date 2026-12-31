@@ -77,6 +77,10 @@ public class LaunchSiteEntry
     /// <summary>Id of the vessel holding this site (<see cref="PadOccupied"/> true): KSP's <c>Vessel.id</c> guid as a string, as <c>trackingStation.catalog</c> carries it, the id <c>ksp.recoverVessel</c> takes. Null when the site is clear or occupancy is unknown.</summary>
     [SitrepUnit(Units.Id)]
     public string? PadVesselId { get; set; }
+
+    /// <summary>Names of vehicles standing ready on this site that are not yet vessels of the game, such as one a career mod has rolled out to the pad and not launched. They do not hold the site: <see cref="PadOccupied"/> stays false and a launch from here is not refused on their account. An empty string stands for a vehicle whose name cannot be read; an empty array means none here; null when nothing installed reports them.</summary>
+    [SitrepUnit(Units.Text)]
+    public string[]? StandingVehicles { get; set; }
 }
 
 /// <summary>

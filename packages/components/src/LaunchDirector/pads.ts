@@ -23,6 +23,18 @@ export interface LaunchSiteEntry {
   occupantName: string | null;
   /** The occupying vessel's id, the one a recovery names; `null` whenever {@link occupied} is not true or the mod sent none. */
   occupantId: string | null;
+  /** Vehicles standing ready here that are not vessels of the game yet, by name, an empty string for one with none; empty when nothing reports any. They do not block a launch. */
+  standing: readonly string[];
+}
+
+/** Whether something is standing on the pad: a vessel holding it, or a vehicle ready on it. */
+export function isPadTaken(site: LaunchSiteEntry): boolean {
+  return site.occupied === true || site.standing.length > 0;
+}
+
+/** Whether nobody has said what is on this pad. */
+export function isPadUnreported(site: LaunchSiteEntry): boolean {
+  return site.occupied === null && site.standing.length === 0;
 }
 
 /**
@@ -61,13 +73,16 @@ export function parseLaunchSites(raw: unknown): LaunchSiteEntry[] | null {
         typeof e.padVesselId === "string" && e.padVesselId
           ? e.padVesselId
           : null,
+      standing: Array.isArray(e.standingVehicles)
+        ? e.standingVehicles.filter((v): v is string => typeof v === "string")
+        : [],
     });
   }
   return out;
 }
 
 /**
- * The pads, with the ones holding a reported vessel first, stable otherwise.
+ * The pads, with the taken ones first, stable otherwise.
  * An unreported pad keeps its place, so silence never outranks the stock pad
  * that answers.
  */
@@ -75,7 +90,7 @@ export function orderPads(
   sites: readonly LaunchSiteEntry[],
 ): LaunchSiteEntry[] {
   return [...sites].sort(
-    (a, b) => (a.occupied === true ? 0 : 1) - (b.occupied === true ? 0 : 1),
+    (a, b) => (isPadTaken(a) ? 0 : 1) - (isPadTaken(b) ? 0 : 1),
   );
 }
 
@@ -144,11 +159,17 @@ export function padSummary({
   return parts.join(" · ");
 }
 
+/** The line for vehicles standing ready, an empty name reading as no value. */
+export function standingText(names: readonly string[]): string {
+  return `On pad: ${names.map((v) => v || NULL_DISPLAY).join(", ")}`;
+}
+
 /** What is standing on this pad, including the case where nobody said. */
 export function occupancyText(site: LaunchSiteEntry): string {
   if (site.occupied === true) {
     return `On pad: ${site.occupantName ?? NULL_DISPLAY}`;
   }
+  if (site.standing.length > 0) return standingText(site.standing);
   if (site.occupied === false) return "Clear";
   return "Occupancy unreported";
 }

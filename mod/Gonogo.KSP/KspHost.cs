@@ -152,6 +152,17 @@ namespace Gonogo.KSP
             _launchHandlers = resolver;
         }
 
+        private Func<IEnumerable<object?>?>? _launchSiteVehicles;
+
+        /// <summary>
+        /// Installs the resolver for the launch-site vehicle providers, read on
+        /// the main thread at each capture of the launch sites.
+        /// </summary>
+        public void SetLaunchSiteVehiclesSource(Func<IEnumerable<object?>?> resolver)
+        {
+            _launchSiteVehicles = resolver;
+        }
+
         /// <summary>
         /// Whether any client is subscribed to the saved-craft list. While none
         /// is, the craft folders are not walked, and an unset resolver reads as
@@ -5829,7 +5840,7 @@ namespace Gonogo.KSP
         /// Both fields are <c>null</c> when the save's vessel list is not
         /// loaded, rather than a false "clear".</para>
         /// </summary>
-        private static Dictionary<string, object?>? BuildSpaceCenter()
+        private Dictionary<string, object?>? BuildSpaceCenter()
         {
             var setup = PSystemSetup.Instance;
             if (setup == null)
@@ -5844,6 +5855,7 @@ namespace Gonogo.KSP
             }
 
             var saved = ReadSavedVessels();
+            var standing = LaunchSiteStanding.Gather(_launchSiteVehicles?.Invoke());
 
             var sites = new List<object?>(launchSites.Count + 2);
             var emitted = new HashSet<string>();
@@ -5885,6 +5897,7 @@ namespace Gonogo.KSP
                         ["padOccupied"] = saved == null ? null : (object?)(holder != null),
                         ["padVesselTitle"] = holder,
                         ["padVesselId"] = saved == null ? null : LaunchSiteOccupancy.HolderId(name, saved),
+                        ["standingVehicles"] = LaunchSiteStanding.NamesAt(name, standing),
                         ["latitude"] = latitude,
                         ["longitude"] = longitude,
                     });
@@ -5936,6 +5949,7 @@ namespace Gonogo.KSP
                     ["padOccupied"] = saved == null ? null : (object?)(siteHolder != null),
                     ["padVesselTitle"] = siteHolder,
                     ["padVesselId"] = saved == null ? null : LaunchSiteOccupancy.HolderId(name, saved),
+                    ["standingVehicles"] = LaunchSiteStanding.NamesAt(name, standing),
                     ["latitude"] = spawnLatitude,
                     ["longitude"] = spawnLongitude,
                 });

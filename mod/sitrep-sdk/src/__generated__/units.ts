@@ -1536,6 +1536,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     padOccupied: "flag",
     padVesselId: "id",
     padVesselTitle: "text",
+    standingVehicles: "text",
   },
   "LimitBreach": {
     actual: "n/a",
@@ -3280,6 +3281,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     padOccupied: "flag",
     padVesselId: "id",
     padVesselTitle: "text",
+    standingVehicles: "text",
   },
   "spaceCenter.partsAvailable": {
     count: "count",

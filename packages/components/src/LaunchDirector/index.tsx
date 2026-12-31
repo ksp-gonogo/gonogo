@@ -56,6 +56,7 @@ registerComponent<LaunchDirectorConfig>({
     "spaceCenter.launchSites.isStock",
     "spaceCenter.launchSites.padOccupied",
     "spaceCenter.launchSites.padVesselTitle",
+    "spaceCenter.launchSites.standingVehicles",
     "trackingStation.bodies",
     "trackingStation.catalog",
     "spaceCenter.scene.scene",

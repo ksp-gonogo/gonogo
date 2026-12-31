@@ -5,24 +5,23 @@ import {
   useGameContext,
   useTelemetry,
 } from "@ksp-gonogo/core";
-import {
-  type SpaceCenterState,
-  useCommand,
-  useStream,
-} from "@ksp-gonogo/sitrep-client";
+import { useCommand } from "@ksp-gonogo/sitrep-client";
 import { readingOf, stillTrue, value } from "@ksp-gonogo/sitrep-sdk";
 import { useContributions } from "@ksp-gonogo/ui-kit";
+import { standingText } from "../LaunchDirector/pads";
 import { magnitudeOf } from "../shared/magnitude";
 import { facilityLevelsFrom } from "./facilities";
 import "./facilitiesContribution";
 import { SpaceCenterStatusView } from "./SpaceCenterStatusView";
 import read from "./space-center-status.declarations.g";
+import { type Pad, usePad } from "./usePad";
 import { useSpaceCenterEssentials } from "./useSpaceCenterEssentials";
 
 const topics = defineTopicManifest({
   channels: [
     "career.status",
     "career.facilities",
+    "spaceCenter.launchSites",
     "spaceCenter.scene",
     "spaceCenter.state",
   ],
@@ -30,6 +29,7 @@ const topics = defineTopicManifest({
   fields: [
     "career.facilities.facilities",
     "career.status.balances.funds",
+    "spaceCenter.launchSites.standingVehicles",
     "spaceCenter.scene.launchSite",
     "spaceCenter.state.padOccupied",
     "spaceCenter.state.padVesselTitle",
@@ -62,13 +62,7 @@ function SpaceCenterStatusComponent({
   const sceneReading = useTelemetry("spaceCenter.scene");
   // The site changes only when a vessel launches from it, so the last one reported is still the answer.
   const launchSite = stillTrue(sceneReading, undefined)?.launchSite;
-  // The pad changes when a vessel rolls out or launches, so it holds like the site.
-  const spaceCenterState = stillTrue(
-    useStream<SpaceCenterState>("spaceCenter.state"),
-    undefined,
-  );
-  const padOccupied = spaceCenterState?.padOccupied;
-  const padVesselTitle = spaceCenterState?.padVesselTitle ?? undefined;
+  const pad = usePad();
   const upgradeCmd = useCommand("career.facility.upgrade");
   // The gate's own refusal outranks any affordability verdict; a career mod may queue a tier and bill it as it builds, so a shortfall slows it rather than blocking it, and `undetermined` is not a block.
   const upgradeBlocked = upgradeCmd.gate?.blocked === true;
@@ -79,7 +73,7 @@ function SpaceCenterStatusComponent({
   );
 
   // Announced through aria-live, so "No vehicle on pad" must never be reached from two absences.
-  const padLine = describePad(padOccupied, padVesselTitle, launchSite);
+  const padLine = describePad(pad, launchSite);
 
   return (
     <SpaceCenterStatusView
@@ -98,14 +92,13 @@ function SpaceCenterStatusComponent({
 }
 
 function describePad(
-  padOccupied: boolean | null | undefined,
-  padVesselTitle: string | undefined,
+  { taken, vesselTitle, standing }: Pad,
   launchSite: string | null | undefined,
 ): string {
-  if (padOccupied === undefined || padOccupied === null)
-    return "Pad state unknown";
-  if (padOccupied) {
-    if (padVesselTitle) return `On pad: ${padVesselTitle}`;
+  if (taken === undefined || taken === null) return "Pad state unknown";
+  if (standing.length > 0) return standingText(standing);
+  if (taken) {
+    if (vesselTitle) return `On pad: ${vesselTitle}`;
     return "Vehicle on pad";
   }
   if (launchSite) return `Last site: ${launchSite}`;

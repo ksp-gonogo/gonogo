@@ -48,6 +48,23 @@ describe("SpaceCenterStatus tiny mode", () => {
     await act(async () => {});
   });
 
+  it("reads a pad with a vehicle standing ready as active", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
+    renderWidget("space-center-status", {
+      w: 3,
+      h: 4,
+      wrapper: fixture.Provider,
+    });
+    act(() => {
+      fixture.emit("spaceCenter.launchSites", [
+        { name: "pad", padOccupied: false, standingVehicles: ["Atlas"] },
+      ]);
+    });
+
+    await waitFor(() => expect(spoken()).toEqual(["Pad ACTIVE"]));
+    await act(async () => {});
+  });
+
   it("marks a held balance rather than blanking it", async () => {
     const fixture = setupStreamFixture({ pinnedUt: 10, suspendFrames: true });
     renderWidget("space-center-status", {

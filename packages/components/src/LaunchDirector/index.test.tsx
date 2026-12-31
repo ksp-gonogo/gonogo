@@ -297,6 +297,180 @@ describe("LaunchDirectorComponent", () => {
     expect(screen.getAllByText("Occupancy unreported")).toHaveLength(2);
   });
 
+  it("reads a pad with a vehicle standing ready as taken, and still offers the launch from it", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWidget();
+    act(() => {
+      stream.emit("spaceCenter.savedShips", []);
+      stream.emit("spaceCenter.launchSites", [
+        padSite("Runway", "KSC Runway", {
+          editorFacility: "SPH",
+          padOccupied: false,
+          standingVehicles: [],
+        }),
+        padSite("LaunchPad", "KSC Pad", {
+          padOccupied: false,
+          standingVehicles: ["Atlas"],
+        }),
+      ]);
+    });
+
+    expect(await screen.findByText("On pad: Atlas")).toBeInTheDocument();
+    expect(screen.getByText("2 pads · 1 occupied")).toBeInTheDocument();
+    const rows = screen
+      .getAllByRole("button")
+      .filter((b) => b.hasAttribute("data-pad-row"));
+    expect(rows[0]).toHaveTextContent("KSC Pad");
+
+    await user.click(rows[0]);
+    expect(screen.queryByText("Pad is occupied")).toBeNull();
+    expect(screen.queryByText("Recover")).toBeNull();
+    await expectNoA11yViolations(container);
+    await act(async () => {});
+  });
+
+  /** A saved VAB craft in the mod's own shape. */
+  function vabCraft(name: string, crewSeats = 0) {
+    return {
+      name,
+      file: name,
+      partCount: 38,
+      totalMass: 118,
+      facility: "VAB",
+      facilityOrdinal: 1,
+      requiresFunds: 0,
+      crewSeats,
+      canFlyUnmanned: true,
+      minimumCrew: 0,
+      missingParts: [],
+    };
+  }
+
+  function craftRows(container: HTMLElement) {
+    return Array.from(container.querySelectorAll("[data-ship-row]"));
+  }
+
+  function emitPadWith(ships: unknown[], standing: string[] = ["Atlas"]) {
+    act(() => {
+      stream.emit("spaceCenter.savedShips", ships);
+      stream.emit("spaceCenter.launchSites", [
+        padSite("LaunchPad", "KSC Pad", {
+          padOccupied: false,
+          standingVehicles: standing,
+        }),
+      ]);
+    });
+  }
+
+  async function sendArmedLaunch(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(
+      await screen.findByRole("button", { name: "Launch Atlas unmanned" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm launch" }));
+    await waitFor(() => expect(sentLaunches(stream)).toHaveLength(1));
+    return sentLaunches(stream)[0].args;
+  }
+
+  const ATLAS_FROM_THE_PAD = {
+    shipName: "Atlas",
+    facility: "VAB",
+    site: "LaunchPad",
+    crew: [],
+  };
+
+  it("lists the standing vehicle first, picked, and once, when its design is saved", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWidget();
+    emitPadWith([vabCraft("Aerobee"), vabCraft("Atlas"), vabCraft("Thor")]);
+
+    await screen.findByText("On pad: Atlas");
+    const rows = craftRows(container);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/^Atlas38 parts/),
+      expect.stringMatching(/^Aerobee/),
+      expect.stringMatching(/^Thor/),
+    ]);
+    expect(rows[0]).toHaveAttribute("aria-pressed", "true");
+    expect(await sendArmedLaunch(user)).toEqual(ATLAS_FROM_THE_PAD);
+    await act(async () => {});
+  });
+
+  it("launches a standing vehicle whose design is gone, by its own name", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWidget();
+    emitPadWith([vabCraft("Aerobee")]);
+
+    await screen.findByText("On pad: Atlas");
+    const [atlas, aerobee] = craftRows(container);
+    expect(atlas.textContent).toBe("Atlas");
+    expect(atlas).toHaveAttribute("aria-pressed", "true");
+    expect(aerobee).toHaveTextContent("Aerobee");
+    expect(await sendArmedLaunch(user)).toEqual(ATLAS_FROM_THE_PAD);
+    await expectNoA11yViolations(container);
+    await act(async () => {});
+  });
+
+  it("offers the standing vehicle when the save has no craft at all", async () => {
+    const { container } = renderWidget();
+    emitPadWith([]);
+
+    expect(
+      await screen.findByRole("button", { name: "Launch Atlas unmanned" }),
+    ).toBeInTheDocument();
+    expect(craftRows(container)).toHaveLength(1);
+    expect(screen.queryByText("No craft to launch")).toBeNull();
+    expect(screen.queryByText("No saved craft for this pad")).toBeNull();
+    await act(async () => {});
+  });
+
+  it("asks for a crew for a standing vehicle whose seats nothing says", async () => {
+    const user = userEvent.setup();
+    renderWidget();
+    act(() => {
+      stream.emit("spaceCenter.crewRoster", [
+        {
+          name: "Valentina Kerman",
+          trait: "Pilot",
+          available: true,
+          unavailableReason: null,
+        },
+      ]);
+    });
+    emitPadWith([]);
+
+    await user.click(await screen.findByText("Valentina Kerman"));
+    expect(
+      screen.getByRole("button", { name: "Launch Atlas (1 crew)" }),
+    ).toBeInTheDocument();
+    await act(async () => {});
+  });
+
+  it("clears the pad once no vehicle stands on it", async () => {
+    renderWidget();
+    act(() => {
+      stream.emit("spaceCenter.savedShips", []);
+      stream.emit("spaceCenter.launchSites", [
+        padSite("LaunchPad", "KSC Pad", {
+          padOccupied: false,
+          standingVehicles: ["Atlas"],
+        }),
+      ]);
+    });
+    expect(await screen.findByText("1 pad · 1 occupied")).toBeInTheDocument();
+
+    act(() => {
+      stream.emit("spaceCenter.launchSites", [
+        padSite("LaunchPad", "KSC Pad", {
+          padOccupied: false,
+          standingVehicles: [],
+        }),
+      ]);
+    });
+    expect(await screen.findByText("1 pad · all clear")).toBeInTheDocument();
+    expect(screen.getByText("Clear")).toBeInTheDocument();
+    await act(async () => {});
+  });
+
   it("names a pad's body only when its index resolves to a body away from home", async () => {
     renderWidget();
     const padRowText = (name: string) =>

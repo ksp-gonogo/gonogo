@@ -12173,6 +12173,15 @@ export interface LaunchSiteEntry
 	* is unknown.
 	*/
 	padVesselId?: string | null;
+	/**
+	* Names of vehicles standing ready on this site that are not yet vessels of
+	* the game, such as one a career mod has rolled out to the pad and not
+	* launched. They do not hold the site: `LaunchSiteEntry.padOccupied` stays
+	* false and a launch from here is not refused on their account. An empty
+	* string stands for a vehicle whose name cannot be read; an empty array means
+	* none here; null when nothing installed reports them.
+	*/
+	standingVehicles?: string[] | null;
 }
 /**
 * The single current KSP game scene. `SpaceCenterScene.scene` carries exactly

@@ -32,6 +32,79 @@ export interface SavedShip {
   lastLaunchedByName: boolean;
 }
 
+/** One row of a pad's list: a saved craft, or the vehicle standing on the pad. */
+export interface PadCraft extends SavedShip {
+  /** A vehicle standing on this pad, built and ready to fly. */
+  standing: boolean;
+  /** Whether a saved craft file describes it; without one only its name is known. */
+  onFile: boolean;
+  /** The name `ksp.launch` is sent: the vehicle's own for a standing one, else {@link file}. */
+  launchName: string;
+}
+
+/**
+ * The pad's list with its standing vehicles first. A saved craft of a standing
+ * vehicle's name is that vehicle's row, so it is listed once, and none of its
+ * missing parts apply to a vehicle already built. A vehicle with no name has
+ * no row, since a launch could not name it.
+ */
+export function withStanding(
+  pad: LaunchSiteEntry | undefined,
+  craft: readonly SavedShip[],
+): PadCraft[] {
+  const saved = [...craft];
+  const standing: PadCraft[] = [];
+  const seen = new Set<string>();
+  for (const name of pad?.standing ?? []) {
+    const wanted = name.toLowerCase();
+    if (!name || seen.has(wanted)) continue;
+    seen.add(wanted);
+    const at = saved.findIndex(
+      (s) => s.name.toLowerCase() === wanted || s.file.toLowerCase() === wanted,
+    );
+    const onFile = at !== -1;
+    const design = onFile
+      ? saved.splice(at, 1)[0]
+      : nameOnly(name, pad?.facility === "SPH" ? "SPH" : "VAB");
+    standing.push({
+      ...design,
+      name,
+      missingParts: [],
+      standing: true,
+      onFile,
+      launchName: name,
+    });
+  }
+  return [
+    ...standing,
+    ...saved.map((s) => ({
+      ...s,
+      standing: false,
+      onFile: true,
+      launchName: s.file,
+    })),
+  ];
+}
+
+/** A craft nothing but its name and editor is known about. */
+function nameOnly(name: string, facility: string): SavedShip {
+  return {
+    name,
+    file: name,
+    partCount: null,
+    totalMass: null,
+    facility,
+    facilityOrdinal: null,
+    requiresFunds: null,
+    missingParts: [],
+    crewSeats: null,
+    canFlyUnmanned: null,
+    minimumCrew: null,
+    lastLaunched: null,
+    lastLaunchedByName: false,
+  };
+}
+
 function launchTime(raw: unknown): Value<"ut"> | null {
   if (isValue(raw)) return raw as Value<"ut">;
   return typeof raw === "number" && Number.isFinite(raw)

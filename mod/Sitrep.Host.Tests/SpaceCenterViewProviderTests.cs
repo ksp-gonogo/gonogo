@@ -51,6 +51,7 @@ namespace Sitrep.Host.Tests
                                 ["padOccupied"] = true,
                                 ["padVesselTitle"] = "Kerbal X",
                                 ["padVesselId"] = "5b1d7f0e-0000-4000-8000-000000000001",
+                                ["standingVehicles"] = null,
                             },
                             // No spawn-point keys: a site whose coordinate is unset
                             // must carry lat/lon null (never a fabricated 0), and
@@ -65,6 +66,7 @@ namespace Sitrep.Host.Tests
                                 ["isStock"] = true,
                                 ["padOccupied"] = false,
                                 ["padVesselTitle"] = null,
+                                ["standingVehicles"] = new List<object?> { "Atlas", "Thor" },
                             },
                             // Synthetic MH / KK site: not stock, on the Mun.
                             new Dictionary<string, object?>
@@ -104,6 +106,8 @@ namespace Sitrep.Host.Tests
             Assert.Null(runway["longitude"]);
             Assert.Equal(true, runway["isStock"]);
             Assert.Equal(false, runway["padOccupied"]);
+            Assert.Equal(new object?[] { "Atlas", "Thor" }, Assert.IsAssignableFrom<IEnumerable<object?>>(runway["standingVehicles"]));
+            Assert.Null(pad["standingVehicles"]);
             Assert.Null(runway["padVesselTitle"]);
             Assert.Null(runway["padVesselId"]);
 

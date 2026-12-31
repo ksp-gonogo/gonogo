@@ -1495,7 +1495,8 @@
       "name": "text",
       "padOccupied": "flag",
       "padVesselId": "id",
-      "padVesselTitle": "text"
+      "padVesselTitle": "text",
+      "standingVehicles": "text"
     },
     "LimitBreach": {
       "actual": "n/a",
@@ -3234,7 +3235,8 @@
       "name": "text",
       "padOccupied": "flag",
       "padVesselId": "id",
-      "padVesselTitle": "text"
+      "padVesselTitle": "text",
+      "standingVehicles": "text"
     },
     "spaceCenter.partsAvailable": {
       "count": "count"
