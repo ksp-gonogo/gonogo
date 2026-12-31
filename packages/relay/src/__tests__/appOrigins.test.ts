@@ -36,6 +36,48 @@ describe("isAppOrigin", () => {
     ).toBe(false);
   });
 
+  it.each([
+    "flight-pc",
+    "flight-pc.lan",
+    "flight-pc.home",
+    "flight-pc.localdomain",
+    "flight-pc.local",
+    "flight-pc.localhost",
+    "flight-pc.internal",
+    "flight-pc.home.arpa",
+  ])("serves a page opened at %s when it asks the relay by that same name", (name) => {
+    const none = new Set<string>();
+    expect(isAppOrigin(`http://${name}:8080`, none, `${name}:3002`)).toBe(true);
+    expect(isAppOrigin(`https://${name}`, none, name.toUpperCase())).toBe(true);
+    expect(isAppOrigin(`http://${name}:8080`, none, "other-pc:3002")).toBe(
+      false,
+    );
+    expect(isAppOrigin(`http://${name}:8080`, none, "198.51.100.20")).toBe(
+      false,
+    );
+    expect(isAppOrigin(`http://${name}:8080`, none, undefined)).toBe(false);
+  });
+
+  it.each([
+    "gonogo.example.com",
+    "lan.example",
+    "evil.lan.example",
+    "evillan.example",
+    "flight-pc.fritz.box",
+    "flight-pc.tailnet.ts.net",
+  ])("refuses a page at %s even when it asks the relay by that same name", (name) => {
+    expect(isAppOrigin(`http://${name}:8080`, new Set(), `${name}:3002`)).toBe(
+      false,
+    );
+  });
+
+  it("serves a page at one private name asking by another once it is listed", () => {
+    const extra = new Set(["http://flight-pc.lan:8080"]);
+    expect(
+      isAppOrigin("http://flight-pc.lan:8080", extra, "other-pc:3002"),
+    ).toBe(true);
+  });
+
   it("serves an origin the operator added", () => {
     const extra = new Set(["http://198.51.100.20:8080"]);
     expect(isAppOrigin("http://198.51.100.20:8080", extra)).toBe(true);

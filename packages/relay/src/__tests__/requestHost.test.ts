@@ -130,6 +130,16 @@ describe("the address a request was sent to", () => {
     expect(res.status).toBe(200);
   });
 
+  it.each([
+    ["http://flight-pc:8080", "flight-pc:3002", 200],
+    ["http://flight-pc.lan:8080", "flight-pc.lan:3002", 200],
+    ["http://flight-pc.lan:8080", "other-pc.lan:3002", 403],
+    ["http://evil.example:3002", "evil.example:3002", 403],
+  ])("answers a page at %s asking %s with %i", async (origin, host, status) => {
+    const port = await relay();
+    expect((await ask(port, { host, origin })).status).toBe(status);
+  });
+
   it("says once which address it refused and how to allow it", async () => {
     const said = vi.fn<(message: string) => void>();
     const port = await relay([], said);

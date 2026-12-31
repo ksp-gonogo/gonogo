@@ -1,6 +1,10 @@
 import cors from "@fastify/cors";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { createHostRefusalNotice, isRelayHost } from "./requestHost.js";
+import {
+  createHostRefusalNotice,
+  isPrivateName,
+  isRelayHost,
+} from "./requestHost.js";
 
 /** Where the released and release-candidate apps are served from. */
 export const PUBLIC_APP_ORIGIN = "https://ksp-gonogo.github.io";
@@ -11,13 +15,15 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
  * Whether a page at `origin` is a gonogo app this relay serves: the public
  * build, an app opened on this machine's loopback address at any port (the
  * bundle's `:8080`, `pnpm dev`, a preview), an app served from the host the
- * request was addressed to by IP address (`requestHost`, the request's
- * `Host`, so a build pointed at `http://198.51.100.20:3002` serves its page at
- * `http://198.51.100.20:8080`), or one of the operator's `extraOrigins`.
+ * request was addressed to by IP address or private name (`requestHost`, the
+ * request's `Host`, so a page at `http://198.51.100.20:8080` or
+ * `http://flight-pc:8080` may ask the relay at that same address or name), or
+ * one of the operator's `extraOrigins`.
  *
- * The same-host match takes an IP address only. A name would let a page on a
+ * The same-host match never takes a public name. It would let a page on a
  * domain re-pointed at this machine (a rebinding attack) match itself, since
- * its `Origin` and `Host` both carry that domain.
+ * its `Origin` and `Host` both carry that domain. Nobody outside can do that
+ * to an IP address or a private name.
  *
  * The relay hands out relay credentials and takes the analytics consent, so
  * any other page the main screen's browser opens must not reach either.
@@ -37,7 +43,10 @@ export function isAppOrigin(
   if (url.protocol !== "http:" && url.protocol !== "https:") return false;
   if (url.origin !== origin) return false;
   if (LOOPBACK_HOSTS.has(url.hostname)) return true;
-  return isIpLiteral(url.hostname) && url.hostname === hostnameOf(requestHost);
+  return (
+    (isIpLiteral(url.hostname) || isPrivateName(url.hostname)) &&
+    url.hostname === hostnameOf(requestHost)
+  );
 }
 
 function isIpLiteral(hostname: string): boolean {

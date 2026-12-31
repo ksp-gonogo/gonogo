@@ -19,6 +19,14 @@ const PRIVATE_ENDINGS = [
   ".localdomain",
 ];
 
+/** Whether a lower-case name is one only a private network can hand out: a single label, or one with a private ending. */
+export function isPrivateName(name: string): boolean {
+  return (
+    !name.includes(".") ||
+    PRIVATE_ENDINGS.some((ending) => name.endsWith(ending))
+  );
+}
+
 /**
  * Whether a request's `Host` names this relay: an IP address, a name only
  * a private network can hand out (a single label such as `localhost` or a
@@ -43,8 +51,7 @@ export function isRelayHost(
   const [, ipv6, name] = match;
   if (ipv6 !== undefined) return isIP(ipv6) === 6;
   if (name === undefined) return false;
-  if (isIP(name) === 4 || !name.includes(".")) return true;
-  if (PRIVATE_ENDINGS.some((ending) => name.endsWith(ending))) return true;
+  if (isIP(name) === 4 || isPrivateName(name)) return true;
   for (const origin of extraOrigins) {
     if (new URL(origin).hostname === name) return true;
   }

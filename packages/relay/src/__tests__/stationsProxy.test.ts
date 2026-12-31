@@ -101,6 +101,22 @@ describe("the /stations proxy", () => {
     expect(endpoint.heads[0]).not.toMatch(/^origin:/im);
   });
 
+  it("carries a page opened at this computer's name, and refuses a rebound one", async () => {
+    const endpoint = await fakeEndpoint();
+    const port = await relay(endpoint.port);
+    const at = (name: string) =>
+      upgrade(
+        port,
+        `http://${name}:8080`,
+        "/stations",
+        "echo-me",
+        `${name}:3002`,
+      );
+    expect(await at("flight-pc")).toMatch(/^HTTP\/1.1 101/);
+    expect(await at("evil.example")).toMatch(/^HTTP\/1.1 403/);
+    expect(endpoint.heads).toHaveLength(1);
+  });
+
   it("refuses a page that is not the app, without reaching the endpoint", async () => {
     const endpoint = await fakeEndpoint();
     const port = await relay(endpoint.port);
