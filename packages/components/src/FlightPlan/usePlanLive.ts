@@ -467,6 +467,19 @@ export function usePlanLive(
     }
   }
 
+  /* A program can fail before lift-off. It is shown failed from that moment but not latched, since the craft on the pad holds no history. */
+  const padFailed =
+    onPad && !planning && kept
+      ? (plan?.steps.filter((s) => s.failed) ?? [])
+      : [];
+  const failedAt =
+    padFailed.length === 0
+      ? l.failedAt
+      : new Map([
+          ...l.failedAt,
+          ...padFailed.map((s) => [s.id, value("s", 0)] as const),
+        ]);
+
   /* The craft's own Δv is counted as the live figure is, or the two differ by what an engine breathing air gives in space */
   const gameWorked =
     inPlanning && gameParts && gameModel && gameStage != null
@@ -552,7 +565,7 @@ export function usePlanLive(
     latched: kept ? l.doneAt : NO_DONE,
     progress: {
       doneAt: l.doneAt,
-      failedAt: l.failedAt,
+      failedAt,
       judged: l.judged,
       notKnown,
       fromPad: l.fromPad,

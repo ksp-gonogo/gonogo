@@ -106,7 +106,7 @@ describe("a pinned step whose program is still running", () => {
         bodies: [{ name: "Kerbin", index: 1, radius: 600_000 }],
       });
     });
-    return (altitude: number, stage: number) =>
+    return (altitude: number, stage: number, situation = Situation.Flying) =>
       act(() => {
         stream.emit("vessel.flight", { altitudeAsl: altitude });
         stream.emit("vessel.structure", { currentStage: stage });
@@ -114,9 +114,9 @@ describe("a pinned step whose program is still running", () => {
           vesselId: "v1",
           name: "Hopper",
           vesselType: 0,
-          situation: Situation.Flying,
+          situation,
           parentBodyIndex: 1,
-          launchUt: PAD_UT - 20,
+          launchUt: situation === Situation.PreLaunch ? undefined : PAD_UT - 20,
         });
       });
   }
@@ -188,6 +188,18 @@ describe("a pinned step whose program is still running", () => {
     to(1_000, 7);
     expect(visibleText()).toContain("Failed at step 1");
     expect(visibleText()).not.toContain("Exp. fail");
+  });
+
+  it("is said to have failed while the craft still stands on the pad", () => {
+    const to = fly();
+    to(70, 9, Situation.PreLaunch);
+    expect(visibleText()).not.toContain("Failed at step");
+    to(70, 7, Situation.PreLaunch);
+    expect(visibleText()).toContain("Failed at step 1");
+    expect(visibleText()).not.toContain("On plan");
+    expect(card("Boot file").textContent).toContain("Failed");
+    to(70, 9, Situation.PreLaunch);
+    expect(visibleText()).not.toContain("Failed at step");
   });
 
   it("is flown again, and done, when a failed program is run again and ends", () => {
