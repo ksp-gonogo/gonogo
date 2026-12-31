@@ -16,7 +16,8 @@ name: release
 #      asset `gonogo-site.tar.gz` (deploy.yml publishes the newest
 #      release's asset at ksp-gonogo.github.io/app/),
 #   3. dispatches publish-images.yml with channel=release so both GHCR
-#      images (gonogo, gonogo-relay) get `<version>` + `latest` tags,
+#      images (gonogo, gonogo-relay) get `<version>` + `latest` tags, and is
+#      red unless both can then be pulled by anyone (see channels-published),
 #   4. dispatches publish-mods.yml with channel=release so every mod
 #      GameData zip in that workflow's matrix gets attached to this release
 #      and pushed to SpaceDock,
@@ -133,6 +134,10 @@ jobs:
     needs: [ref-guard, packages-probe, nuget-pack]
     if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && (inputs.packages_only || inputs.rc || inputs.dry_run)) && needs.ref-guard.result == 'success' && needs.packages-probe.result == 'success' && needs.nuget-pack.result == 'success' }}
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      images-run: ${{ steps.images.outputs.run }}
+      mods-run: ${{ steps.mods.outputs.run }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -239,43 +244,28 @@ jobs:
               --notes-file release-notes.md
           fi
 
-      # Each dispatch happens once per tag. A re-run of this job finds the run
-      # it dispatched the first time and leaves it alone: a SpaceDock version
-      # cannot be uploaded twice, and an image run for an old tag finishing
-      # after a newer one would move `latest` back. A dispatched run that
-      # failed is re-run from its own page.
+      # Each is started once per commit. A re-run of this job finds the run of
+      # this same commit that passed or is still going and leaves it alone; a run
+      # an earlier tag of the same name left behind does not count. A failed image
+      # run is started again. A failed mod run is not, since it may have reached
+      # SpaceDock, where a version cannot be uploaded twice: it is re-run from its
+      # own page, and `channels-published` is red until it passes.
       - name: Publish release images
+        id: images
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          set -euo pipefail
-          EXISTING="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow publish-images.yml --branch "$TAG" --event workflow_dispatch --json databaseId --jq 'length')"
-          if [ "$EXISTING" != 0 ]; then
-            echo "::notice::publish-images.yml already ran for $TAG; re-run that run if it failed."
-            exit 0
-          fi
-          gh workflow run publish-images.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref "$TAG" \
-            -f channel=release
+        run: node scripts/release-channels.mjs dispatch publish-images.yml "$TAG" "$(git rev-parse HEAD)" --after-failure again
 
       - name: Publish mod zips
+        id: mods
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          set -euo pipefail
-          EXISTING="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow publish-mods.yml --branch "$TAG" --event workflow_dispatch --json databaseId --jq 'length')"
-          if [ "$EXISTING" != 0 ]; then
-            echo "::notice::publish-mods.yml already ran for $TAG; re-run that run if it failed."
-            exit 0
-          fi
-          gh workflow run publish-mods.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref "$TAG" \
-            -f channel=release
+        run: node scripts/release-channels.mjs dispatch publish-mods.yml "$TAG" "$(git rev-parse HEAD)" --after-failure leave
 
+      # Started every time: it publishes whichever release GitHub calls latest, so
+      # a second run writes the same site again.
       - name: Publish the release app and the landing page to Pages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -284,6 +274,38 @@ jobs:
             --repo "${{ github.repository }}" \
             --ref main \
             -f channel=release
+
+  # The images and mod zips are published by runs of their own, so starting them
+  # proves nothing. This waits for both and then asks ghcr.io for each image the
+  # way a player's docker does, with nobody signed in. It holds no package back:
+  # the packages do not need the images, and a missing one makes the release red.
+  channels-published:
+    needs: [release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    # Longer than the waits below, which are the ones that say what was slow.
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: The image run passed
+        run: node scripts/release-channels.mjs follow '${{ needs.release.outputs.images-run }}' --wait-minutes 90
+
+      - name: Both images are on ghcr.io for anyone to pull
+        run: node scripts/release-channels.mjs images '${{ needs.release.outputs.version }}' --wait-minutes 10
+
+      - name: The mod zip run passed
+        if: ${{ !cancelled() }}
+        run: node scripts/release-channels.mjs follow '${{ needs.release.outputs.mods-run }}' --wait-minutes 60
 
   # A real (non dry-run, non-RC) dispatch publishes whatever versions the ref's
   # manifests carry under `latest`, so it runs only on `main`, the branch a

@@ -287,8 +287,9 @@ describe("release.yml publishes the packages as a set", () => {
     expect(release).toMatch(
       /gh release view "\$TAG"[\s\S]*gh release upload "\$TAG"[^\n]*--clobber/,
     );
-    expect(release).toMatch(/gh run list [^\n]*--workflow publish-images\.yml/);
-    expect(release).toMatch(/gh run list [^\n]*--workflow publish-mods\.yml/);
+    for (const channel of ["publish-images.yml", "publish-mods.yml"]) {
+      expect(release).toContain(`release-channels.mjs dispatch ${channel} `);
+    }
   });
 
   it("keeps a candidate from cancelling a queued release", () => {

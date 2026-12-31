@@ -116,13 +116,22 @@ describe("every path that puts a mod zip in front of a player asks the rule", ()
       RELEASE.indexOf("\n  release:"),
       RELEASE.indexOf("\n  rc-plan:"),
     );
-    expect(releaseJob).toMatch(/inputs\.packages_only \|\| inputs\.rc/);
-    expect(releaseJob).toMatch(/gh workflow run publish-mods\.yml/);
+    const condition = releaseJob
+      .split("\n")
+      .find((line) => line.startsWith("    if:"));
+    expect(condition).toContain(
+      "!(github.event_name == 'workflow_dispatch' && (inputs.packages_only || inputs.rc || inputs.dry_run))",
+    );
+    expect(releaseJob).toMatch(
+      /release-channels\.mjs dispatch publish-mods\.yml/,
+    );
     const elsewhere = RELEASE.replace(releaseJob, "")
       .split("\n")
       .filter((line) => !line.trimStart().startsWith("#"))
       .join("\n");
     expect(elsewhere).not.toMatch(/publish-mods\.yml/);
+    // The script starts whatever workflow it is handed, so it must name none of its own.
+    expect(read("scripts/release-channels.mjs")).not.toContain("publish-mods");
   });
 
   it("the netkan lists no prerelease", () => {

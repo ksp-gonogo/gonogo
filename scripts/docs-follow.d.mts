@@ -39,3 +39,5 @@ export function plantedGithub(
 ): GithubRequest;
 export function plantedClock(): Clock;
 export function blindTo(follow?: Follow): Promise<string[]>;
+export const realClock: Clock;
+export function githubRequest(token: string | undefined): GithubRequest;

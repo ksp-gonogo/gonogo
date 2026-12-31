@@ -35,7 +35,7 @@ export function verdictOf(run) {
   return run.conclusion === "cancelled" ? "replaced" : "failed";
 }
 
-const realClock = {
+export const realClock = {
   now: () => Date.now(),
   sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 };
@@ -216,7 +216,8 @@ export async function blindTo(follow = followDocs) {
   return wrong;
 }
 
-function githubRequest(token) {
+/** Asks the GitHub API with `token`, and throws on any answer but a success. */
+export function githubRequest(token) {
   return async (method, url, body) => {
     const response = await fetch(url, {
       method,
