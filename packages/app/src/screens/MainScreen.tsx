@@ -347,6 +347,11 @@ function MainScreenDisplay({
   const [alarmClient] = useState(() =>
     hostLink ? new AlarmClientService(hostLink) : null,
   );
+  /* A pilot's warp is judged at the pilot's seat: mission control neither asked for it nor sees it yet. */
+  useEffect(
+    () => (screen === "pilot" ? alarmClient?.watchOwnWarp() : undefined),
+    [screen, alarmClient],
+  );
   const [serialService] = useState(
     () => new SerialDeviceService({ screenKey: screen }),
   );

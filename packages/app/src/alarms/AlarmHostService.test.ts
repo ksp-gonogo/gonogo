@@ -11,10 +11,13 @@ import {
 import { WarpMode } from "@ksp-gonogo/sitrep-sdk";
 import { StubTransport } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PeerClientService } from "../peer/PeerClientService";
 import type { PeerMessage } from "../peer/protocol";
 import { reportSitrepHello } from "../telemetry/sitrepRuntime";
 import { modFireNotice } from "../test/modFire";
+import { AlarmClientService, EMPTY_SNAPSHOT } from "./AlarmClientService";
 import { AlarmHostService } from "./AlarmHostService";
+import type { AlarmSnapshot } from "./types";
 
 interface FakeTelemetry {
   set(key: string, v: unknown): void;
@@ -645,6 +648,74 @@ describe("AlarmHostService", () => {
     telemetry.set("t.currentRate", 10);
     await vi.advanceTimersByTimeAsync(1100);
     expect(svc.snapshot().unscheduledWarp).toBeNull();
+  });
+
+  describe("a pilot who joined, watching its own warp", () => {
+    function joinedPilot() {
+      let fromHost: (snap: AlarmSnapshot) => void = () => {};
+      const link = {
+        onAlarmSnapshot: (cb: (snap: AlarmSnapshot) => void) => {
+          fromHost = cb;
+          return () => {};
+        },
+        onAlarmFired: () => () => {},
+        sendAlarmWarpIntent: vi.fn(),
+        sendAlarmAckUnscheduledWarp: vi.fn(),
+      };
+      const pilot = new AlarmClientService(
+        Object.assign(Object.create(PeerClientService.prototype), link),
+      );
+      const telemetry = fakeTelemetry();
+      telemetry.set("t.universalTime", 1200);
+      telemetry.set("t.currentRateIndex", 0);
+      telemetry.set("t.currentRate", 1);
+      const stop = pilot.watchOwnWarp({ nowMs: () => nowMs });
+      /* The host sends its list, and the UT it reads, as a screen connects. */
+      fromHost({ ...EMPTY_SNAPSHOT, ut: 1200 });
+      const host = () =>
+        fromHost({
+          ...EMPTY_SNAPSHOT,
+          ut: 1200,
+          warp: { index: 3, rate: 10, mode: "HIGH" },
+          unscheduledWarp: { index: 3, detectedAtUT: 1200 },
+        });
+      return { pilot, link, telemetry, host, stop };
+    }
+
+    async function warpTo(telemetry: FakeTelemetry, index: number) {
+      telemetry.set("t.currentRateIndex", index);
+      telemetry.set("t.currentRate", index === 0 ? 1 : 10);
+      nowMs += 1000;
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+
+    it("raises nothing for a warp this seat asked for, whatever the host says", async () => {
+      const { pilot, telemetry, host, stop } = joinedPilot();
+      pilot.announceWarpIntent();
+      await warpTo(telemetry, 3);
+      host();
+      nowMs += 60_000;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(pilot.snapshot().unscheduledWarp).toBeNull();
+      stop();
+    });
+
+    it("flags a warp nobody on this seat asked for, at the rate the seat reads", async () => {
+      const { pilot, telemetry, stop } = joinedPilot();
+      await warpTo(telemetry, 3);
+      expect(pilot.snapshot().unscheduledWarp).not.toBeNull();
+      expect(pilot.snapshot().warp.rate).toBe(10);
+      stop();
+    });
+
+    it("acknowledges its own warning and leaves mission control's standing", async () => {
+      const { pilot, link, telemetry, stop } = joinedPilot();
+      await warpTo(telemetry, 3);
+      pilot.acknowledgeUnscheduledWarp();
+      expect(pilot.snapshot().unscheduledWarp).toBeNull();
+      expect(link.sendAlarmAckUnscheduledWarp).not.toHaveBeenCalled();
+      stop();
+    });
   });
 
   /**
