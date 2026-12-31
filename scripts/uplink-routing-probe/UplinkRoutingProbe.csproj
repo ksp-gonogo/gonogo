@@ -19,5 +19,6 @@
     <PackageReference Include="xunit.assert" Version="2.9.2" />
     <Compile Include="..\..\mod\Sitrep.Host.IntegrationTests\WsTestHarness.cs" Link="WsTestHarness.cs" />
     <Compile Include="..\..\mod\Sitrep.Host.IntegrationTests\TestBudgets.cs" Link="TestBudgets.cs" />
+    <Compile Include="..\..\mod\Sitrep.Host.IntegrationTests\SilenceClock.cs" Link="SilenceClock.cs" />
   </ItemGroup>
 </Project>
