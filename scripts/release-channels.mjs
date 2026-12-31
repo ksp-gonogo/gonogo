@@ -251,6 +251,29 @@ export function isNewest(refs, version) {
     .every((tag) => compareVersions(tag.slice(1), version) <= 0);
 }
 
+/** Splits the command line into the positional words and the named flags. */
+function readArgs(argv) {
+  const rest = [];
+  const flags = {};
+  const words = argv[Symbol.iterator]();
+  const takers = {
+    "--dry-run": () => {
+      flags.dryRun = true;
+    },
+    "--after-failure": () => {
+      flags.afterFailure = words.next().value;
+    },
+    "--wait-minutes": () => {
+      flags.minutes = Number(words.next().value);
+    },
+  };
+  for (const word of words) {
+    if (Object.hasOwn(takers, word)) takers[word]();
+    else rest.push(word);
+  }
+  return { rest, flags };
+}
+
 export async function main(
   argv,
   {
@@ -259,14 +282,7 @@ export async function main(
     clock = realClock,
   } = {},
 ) {
-  const rest = [];
-  const flags = {};
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--dry-run") flags.dryRun = true;
-    else if (argv[i] === "--after-failure") flags.afterFailure = argv[++i];
-    else if (argv[i] === "--wait-minutes") flags.minutes = Number(argv[++i]);
-    else rest.push(argv[i]);
-  }
+  const { rest, flags } = readArgs(argv);
   const [command, ...args] = rest;
   const { minutes, afterFailure, dryRun } = flags;
 
