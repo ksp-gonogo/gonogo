@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using Sitrep.Host;
@@ -94,6 +95,43 @@ namespace Sitrep.Host.Tests
             }
         }
 
+        /// <summary>A reading replayed from the record goes behind the newest reading of its topic, whichever queue that one stands in when the pump comes round.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ARecordedReadingGoesBehindTheNewestReadingOfItsTopic(bool keptInOrder)
+        {
+            var connection = new BusyConnection { Busy = true };
+            var outbox = new ChannelOutbox(connection);
+            connection.OnSend = sent =>
+            {
+                if (sent != (keptInOrder ? "ack" : "other"))
+                {
+                    return;
+                }
+                outbox.PublishTelemetry("vessel.flight", Encoding.UTF8.GetBytes("newest"));
+                outbox.PublishHistory(Encoding.UTF8.GetBytes("old-1"), "vessel.flight");
+                outbox.PublishHistory(Encoding.UTF8.GetBytes("old-2"), "vessel.flight");
+                if (keptInOrder)
+                {
+                    outbox.KeepQueuedFrame("vessel.flight");
+                }
+            };
+            try
+            {
+                outbox.PublishTelemetry("vessel.other", Encoding.UTF8.GetBytes("other"));
+                connection.Busy = false;
+                outbox.PublishReliable(Encoding.UTF8.GetBytes("ack"));
+
+                var frames = connection.WaitForSends(5, TimeSpan.FromSeconds(2)).Where(frame => frame != "ack" && frame != "other");
+                Assert.Equal(new[] { "newest", "old-1", "old-2" }, frames);
+            }
+            finally
+            {
+                outbox.Stop();
+            }
+        }
+
         private sealed class BusyConnection : ITransportConnection
         {
             private readonly object _lock = new object();
@@ -109,6 +147,9 @@ namespace Sitrep.Host.Tests
             /// <summary>Whether each send leaves the socket writing until the test sets <see cref="Busy"/> back to false.</summary>
             public bool BusyAfterSend { get; set; }
 
+            /// <summary>Called on the sending thread with each frame once it has gone.</summary>
+            public Action<string>? OnSend { get; set; }
+
             public string Id { get; } = "busy-connection";
 
             public bool IsBusy => _busy;
@@ -119,10 +160,12 @@ namespace Sitrep.Host.Tests
 
             public bool TrySend(ArraySegment<byte> payload, SendClass cls)
             {
+                var frame = Encoding.UTF8.GetString(payload.Array!, payload.Offset, payload.Count);
                 lock (_lock)
                 {
-                    _sent.Add(Encoding.UTF8.GetString(payload.Array!, payload.Offset, payload.Count));
+                    _sent.Add(frame);
                 }
+                OnSend?.Invoke(frame);
                 if (BusyAfterSend)
                 {
                     _busy = true;

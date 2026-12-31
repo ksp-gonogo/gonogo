@@ -16387,7 +16387,7 @@ namespace Sitrep.Host
         {
             if (topic != null)
             {
-                _reliableByTopic.AddOrUpdate(topic, 1, (_, count) => count + 1);
+                CountReliable(topic);
             }
             _reliable.Enqueue(new ReliableFrame(payload, topic));
             _signal.Release();
@@ -16479,11 +16479,20 @@ namespace Sitrep.Host
         /// </summary>
         public void KeepQueuedFrame(string topic)
         {
-            if (!_latestByTopic.TryRemove(topic, out var frame))
+            if (!_latestByTopic.ContainsKey(topic))
             {
                 return;
             }
-            PublishReliable(frame.Payload, topic);
+            /* Counted before it leaves the one queue, so the pump never finds the frame in neither and sends recorded readings ahead of it. */
+            CountReliable(topic);
+            if (!_latestByTopic.TryRemove(topic, out var frame))
+            {
+                UncountReliable(topic);
+                _signal.Release();
+                return;
+            }
+            _reliable.Enqueue(new ReliableFrame(frame.Payload, topic));
+            _signal.Release();
         }
 
         /// <summary>Test-only: whether a lossy-latest frame is currently queued (not yet pumped) for <paramref name="topic"/>. See <see cref="ChannelEngine.AnySessionHasQueuedFrames"/>.</summary>
@@ -16523,6 +16532,17 @@ namespace Sitrep.Host
 
         private byte[]? TakeBulk() => TakeFirst(_bulk);
 
+        private byte[]? TakeHistory()
+        {
+            lock (_bulkLock)
+            {
+                /* The latest frames are asked first: one on its way to the reliable lane is counted there before it leaves them. */
+                return _history.First is { } first && !_latestByTopic.ContainsKey(first.Value.Key) && !_reliableByTopic.ContainsKey(first.Value.Key)
+                    ? TakeFirst(_history)
+                    : null;
+            }
+        }
+
         private byte[]? TakeFirst(LinkedList<KeyValuePair<string, byte[]>> queue)
         {
             lock (_bulkLock)
@@ -16540,12 +16560,13 @@ namespace Sitrep.Host
         /// <summary>
         /// Sends recorded frames, oldest first, until about one large frame's worth
         /// has gone. A frame larger than that starts going in parts to a client
-        /// that joins them.
+        /// that joins them. Stops at a frame whose topic has a live one queued since
+        /// this pass looked, which the next pass sends first.
         /// </summary>
         private void SendHistory()
         {
             var sent = 0;
-            while (sent < LargeFrameBytes && TakeFirst(_history) is { } frame)
+            while (sent < LargeFrameBytes && TakeHistory() is { } frame)
             {
                 if (_joinsParts && frame.Length > LargeFrameBytes)
                 {
@@ -16791,15 +16812,21 @@ namespace Sitrep.Host
 
         private void Sent(ReliableFrame frame)
         {
-            if (frame.Topic == null)
+            if (frame.Topic != null)
             {
-                return;
+                UncountReliable(frame.Topic);
             }
-            while (_reliableByTopic.TryGetValue(frame.Topic, out var count))
+        }
+
+        private void CountReliable(string topic) => _reliableByTopic.AddOrUpdate(topic, 1, (_, count) => count + 1);
+
+        private void UncountReliable(string topic)
+        {
+            while (_reliableByTopic.TryGetValue(topic, out var count))
             {
                 if (count <= 1
-                    ? ((ICollection<KeyValuePair<string, int>>)_reliableByTopic).Remove(new KeyValuePair<string, int>(frame.Topic, count))
-                    : _reliableByTopic.TryUpdate(frame.Topic, count - 1, count))
+                    ? ((ICollection<KeyValuePair<string, int>>)_reliableByTopic).Remove(new KeyValuePair<string, int>(topic, count))
+                    : _reliableByTopic.TryUpdate(topic, count - 1, count))
                 {
                     return;
                 }
