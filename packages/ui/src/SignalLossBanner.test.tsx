@@ -32,4 +32,9 @@ describe("SignalLossBanner", () => {
     expect(container.textContent).toContain("T+");
     expect(container.textContent).toMatch(/1\s*min/);
   });
+
+  it("shows no count when the elapsed time is not known", () => {
+    const { getByRole } = render(<SignalLossBanner state="lost" />);
+    expect(getByRole("status").textContent).toBe("SIGNAL LOSS");
+  });
 });

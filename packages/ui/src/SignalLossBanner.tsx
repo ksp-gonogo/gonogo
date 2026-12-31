@@ -7,8 +7,8 @@ export type SignalState = "connected" | "partial" | "lost" | "awaiting";
 
 export interface SignalLossBannerProps {
   state: SignalState;
-  /** Game time since the signal state left "connected". Ignored when state is "connected". */
-  elapsed: Value<"s">;
+  /** Game time since the signal state left "connected", left out when it is not known. Ignored when state is "connected". */
+  elapsed?: Value<"s">;
   /** Seconds until the first link report is expected, when the state is "awaiting" and the delay is known. */
   expectedIn?: number;
 }
@@ -43,10 +43,12 @@ export function SignalLossBanner({
       pulse
     >
       <Label>{label}</Label>
-      <Timer>
-        T+
-        <Unit value={elapsed} />
-      </Timer>
+      {elapsed !== undefined && (
+        <Timer>
+          T+
+          <Unit value={elapsed} />
+        </Timer>
+      )}
     </BannerPill>
   );
 }

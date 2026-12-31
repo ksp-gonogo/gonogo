@@ -7,7 +7,7 @@ import {
   collapseControlStateLevel,
   useTelemetryStoreOptional,
 } from "@ksp-gonogo/sitrep-client";
-import { type Value, value } from "@ksp-gonogo/sitrep-sdk";
+import { hydratePayload, type Value, value } from "@ksp-gonogo/sitrep-sdk";
 import { SignalLossBanner, type SignalState } from "@ksp-gonogo/ui";
 import { useEffect, useState } from "react";
 import { useHeaderClock } from "./useHeaderClock";
@@ -30,7 +30,7 @@ import { useHeaderClock } from "./useHeaderClock";
  *    0 no control, 1 partial, 2 full. Stays on the frozen
  *    `vessel.comms` struct: control state should freeze at last-known.
  *
- * With no stream mounted, or no vessel active, we stay in the "connected" state
+ * With no stream mounted, or no craft being flown, we stay in the "connected" state
  * so the banner stays hidden: the banner is for genuine blackouts, not absence
  * of data. A link report still on its way is the "awaiting" state, shown once it
  * has been missing for a moment.
@@ -67,9 +67,40 @@ function withCraft(loss: NonNullable<typeof heldLoss>, craftId: string) {
   return loss.craft === craftId ? loss : null;
 }
 
+const STORED_LOSS_KEY = "gonogo.signalLoss";
+
+/** Ends the loss in hand, and the copy a reload of this tab would restore. */
+function endHeldLoss(): void {
+  heldLoss = null;
+  sessionStorage.removeItem(STORED_LOSS_KEY);
+}
+
+/*
+ * A reloaded page has seen no link up, so a link reporting down raises nothing
+ * there. The tab keeps the loss it was counting, and takes it back only for the
+ * same craft with the link still down and the clock not back before the drop.
+ */
+function storeLoss(loss: NonNullable<typeof heldLoss>): void {
+  if (loss.craft === undefined) return;
+  const { since, floor, craft } = loss;
+  sessionStorage.setItem(
+    STORED_LOSS_KEY,
+    JSON.stringify({ since, floor, craft }),
+  );
+}
+
+function storedLoss(craftId: string, viewUt: Value<"ut">, epoch: number) {
+  const text = sessionStorage.getItem(STORED_LOSS_KEY);
+  if (text === null) return null;
+  const stored: { since: Value<"ut">; floor: Value<"ut">; craft: string } =
+    hydratePayload(JSON.parse(text));
+  if (stored.craft !== craftId || viewUt.lessThan(stored.floor)) return null;
+  return { ...stored, epoch };
+}
+
 /** Forgets a loss the indicator is carrying across a remount, for tests that share a module. */
 export function forgetHeldSignalLoss(): void {
-  heldLoss = null;
+  endHeldLoss();
 }
 
 export function SignalLossIndicator() {
@@ -125,8 +156,79 @@ export function SignalLossIndicator() {
     if (connected === true) setHasConfirmedConnection(true);
   }, [connected]);
 
-  const derived: SignalState =
-    linkPending && graceElapsed && heldLoss === null
+  /*
+   * Read on a 1 s timer, and only while a banner is up, rather than through
+   * `useViewUt`, which re-renders on every animation frame for as long as the
+   * indicator is mounted. A banner timer in whole game seconds has no use for
+   * 60 renders a second, and a healthy link needs none at all.
+   */
+  const clock = useHeaderClock();
+  // gonogo:reads none
+  const liveClock = useTelemetryStoreOptional()?.clock;
+  const [, setTick] = useState(0);
+  const edge = clock?.confirmedEdgeUt();
+  const viewUt =
+    edge !== undefined && Number.isFinite(edge) ? value("ut", edge) : undefined;
+  /*
+   * A load that takes the game back to before the drop means the loss never
+   * happened. It takes a new timeline to say so: a host change can also leave
+   * the clock a little behind, and the count survives that.
+   */
+  const epoch = liveClock?.getEpoch() ?? 0;
+  if (
+    heldLoss !== null &&
+    epoch > heldLoss.epoch &&
+    clock !== undefined &&
+    value("ut", clock.utNowEstimate()).lessThan(heldLoss.floor)
+  ) {
+    endHeldLoss();
+  }
+  /*
+   * The loss start survives a rejoin: after a station reconnects, `comms.link`
+   * is pending until the first report lands, and that wait reads as "connected"
+   * and then "awaiting" without the link ever having been seen up. Only a
+   * link report that says the link is up ends the loss, and so does a change of
+   * active craft, which is a different loss.
+   *
+   * It is kept at module scope because a host change rebuilds the stream client
+   * and unmounts everything below the provider, this component included. The
+   * start is a game UT, which every host shares, so it stays true across that.
+   */
+  const identityReading = useTelemetry("vessel.identity");
+  const craftId =
+    identityReading.state === "observed" || identityReading.state === "held"
+      ? identityReading.value.vesselId
+      : undefined;
+  if (craftId !== undefined && heldLoss !== null) {
+    const pinned = withCraft(heldLoss, craftId);
+    if (pinned === null) endHeldLoss();
+    else heldLoss = pinned;
+  }
+  /*
+   * An absent identity is this screen knowing that no craft is being flown, so
+   * there is no link to have lost, whatever the link reports still hold.
+   */
+  const noCraft = identityReading.state === "absent";
+  if (noCraft) endHeldLoss();
+  /*
+   * A host that takes over replays the link's history, whose "up" readings
+   * pre-date the loss and do not end it. `floor` is when the drop was
+   * reported to have happened, so only an "up" after it does.
+   */
+  const reportedAt =
+    linkReading.state === "observed" ? linkReading.atUt : undefined;
+  if (
+    heldLoss === null &&
+    connected === false &&
+    craftId !== undefined &&
+    viewUt !== undefined
+  ) {
+    heldLoss = storedLoss(craftId, viewUt, epoch);
+  }
+
+  const derived: SignalState = noCraft
+    ? "connected"
+    : linkPending && graceElapsed && heldLoss === null
       ? "awaiting"
       : deriveState(
           connected,
@@ -148,16 +250,13 @@ export function SignalLossIndicator() {
       ? "lost"
       : derived;
 
-  /*
-   * Read on a 1 s timer, and only while a banner is up, rather than through
-   * `useViewUt`, which re-renders on every animation frame for as long as the
-   * indicator is mounted. A banner timer in whole game seconds has no use for
-   * 60 renders a second, and a healthy link needs none at all.
-   */
-  const clock = useHeaderClock();
-  // gonogo:reads none
-  const liveClock = useTelemetryStoreOptional()?.clock;
-  const [, setTick] = useState(0);
+  const upBeforeTheDrop =
+    reportedAt !== undefined &&
+    heldLoss !== null &&
+    reportedAt.lessThanOrEqual(heldLoss.floor);
+  if (state === "connected" && connected === true && !upBeforeTheDrop) {
+    endHeldLoss();
+  }
   const banner = state !== "connected" && state !== "awaiting";
   useEffect(() => {
     if (!banner) return;
@@ -168,58 +267,6 @@ export function SignalLossIndicator() {
       clearInterval(id);
     };
   }, [banner]);
-  const edge = clock?.confirmedEdgeUt();
-  const viewUt =
-    edge !== undefined && Number.isFinite(edge) ? value("ut", edge) : undefined;
-  /*
-   * A load that takes the game back to before the drop means the loss never
-   * happened. It takes a new timeline to say so: a host change can also leave
-   * the clock a little behind, and the count survives that.
-   */
-  const epoch = liveClock?.getEpoch() ?? 0;
-  if (
-    heldLoss !== null &&
-    epoch > heldLoss.epoch &&
-    clock !== undefined &&
-    value("ut", clock.utNowEstimate()).lessThan(heldLoss.floor)
-  ) {
-    heldLoss = null;
-  }
-  /*
-   * The loss start survives a rejoin: after a station reconnects, `comms.link`
-   * is pending until the first report lands, and that wait reads as "connected"
-   * and then "awaiting" without the link ever having been seen up. Only a
-   * link report that says the link is up ends the loss, and so does a change of
-   * active craft, which is a different loss.
-   *
-   * It is kept at module scope because a host change rebuilds the stream client
-   * and unmounts everything below the provider, this component included. The
-   * start is a game UT, which every host shares, so it stays true across that.
-   */
-  const identityReading = useTelemetry("vessel.identity");
-  const craftId =
-    identityReading.state === "observed" || identityReading.state === "held"
-      ? identityReading.value.vesselId
-      : undefined;
-  if (craftId !== undefined && heldLoss !== null) {
-    heldLoss = withCraft(heldLoss, craftId);
-  }
-  // With no active vessel there is no link to have lost, so a loss under way when the game left flight ends.
-  if (identityReading.state === "absent") heldLoss = null;
-  /*
-   * A host that takes over replays the link's history, whose "up" readings
-   * pre-date the loss and do not end it. `floor` is when the drop was
-   * reported to have happened, so only an "up" after it does.
-   */
-  const reportedAt =
-    linkReading.state === "observed" ? linkReading.atUt : undefined;
-  const upBeforeTheDrop =
-    reportedAt !== undefined &&
-    heldLoss !== null &&
-    reportedAt.lessThanOrEqual(heldLoss.floor);
-  if (state === "connected" && connected === true && !upBeforeTheDrop) {
-    heldLoss = null;
-  }
   if (banner && heldLoss === null && viewUt !== undefined) {
     heldLoss = {
       since: viewUt,
@@ -229,18 +276,21 @@ export function SignalLossIndicator() {
       craft: craftId,
     };
   }
-  const lostSince = heldLoss?.since ?? null;
+  if (state === "lost" && heldLoss !== null) storeLoss(heldLoss);
 
-  // Game time, so the timer keeps pace with a warp; a UT that steps back (a quickload) reads 0 rather than a negative.
+  /*
+   * Game time, so the timer keeps pace with a warp. There is no count without a
+   * start and a clock at or after it.
+   */
   const elapsed =
-    lostSince === null || viewUt === undefined
-      ? value("s", 0)
-      : viewUt.minus(lostSince);
+    heldLoss === null || viewUt === undefined || viewUt.lessThan(heldLoss.since)
+      ? undefined
+      : viewUt.minus(heldLoss.since);
 
   return (
     <SignalLossBanner
       state={state}
-      elapsed={elapsed.lessThan(value("s", 0)) ? value("s", 0) : elapsed}
+      elapsed={elapsed}
       expectedIn={owltSeconds > 0 ? owltSeconds : undefined}
     />
   );

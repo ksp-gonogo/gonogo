@@ -241,4 +241,99 @@ describe("SignalLossIndicator: a rejoin in the middle of a loss", () => {
     expect(screen.getByText("SIGNAL LOSS")).toBeTruthy();
     expect(elapsedSeconds()).toBeLessThan(first);
   });
+
+  const flying = { vesselId: "craft-a", name: "Craft A" };
+
+  /* A loss a minute old on a craft the screen knows it is flying. */
+  async function loseContact(fixture: ReturnType<typeof setupStream>) {
+    await act(async () => {
+      fixture.emit("vessel.identity", flying);
+      fixture.emit("comms.link", { connected: true });
+    });
+    await fixture.advance(DELAY_SECONDS);
+    await act(async () => {
+      fixture.emit("comms.link", { connected: false });
+    });
+    await fixture.advance(DELAY_SECONDS);
+    await fixture.advance(60);
+    expect(screen.getByText("SIGNAL LOSS")).toBeTruthy();
+  }
+
+  function mount(fixture: ReturnType<typeof setupStream>) {
+    return render(
+      <fixture.Provider>
+        <SignalLossIndicator />
+      </fixture.Provider>,
+    );
+  }
+
+  it.each([
+    ["withdrawn", null],
+    ["reported as nothing", { connected: null }],
+    ["left reading down", { connected: false }],
+  ])("shows no banner once no craft is being flown, with the link %s", async (_, link) => {
+    const fixture = setupStream();
+    mount(fixture);
+    await loseContact(fixture);
+
+    await act(async () => {
+      fixture.emit("comms.link", link);
+      fixture.emit("vessel.identity", null);
+    });
+    await fixture.advance(DELAY_SECONDS);
+    expect(screen.queryByText("SIGNAL LOSS")).toBeNull();
+    await fixture.advance(60);
+    expect(screen.queryByText("SIGNAL LOSS")).toBeNull();
+  });
+
+  it("drops a loss at once when a load takes the game back to before it", async () => {
+    const fixture = setupStream();
+    fixture.load(980);
+    mount(fixture);
+    await loseContact(fixture);
+
+    fixture.load(700);
+    await act(async () => {
+      fixture.emit("vessel.identity", flying);
+      fixture.emit("comms.link", { connected: null });
+    });
+    await fixture.advance(DELAY_SECONDS);
+    expect(screen.queryByText("SIGNAL LOSS")).toBeNull();
+  });
+
+  it("does not carry a loss to a craft switched to before that craft's link is in", async () => {
+    const fixture = setupStream();
+    mount(fixture);
+    await loseContact(fixture);
+
+    await act(async () => {
+      fixture.emit("comms.link", null);
+      fixture.emit("vessel.identity", { vesselId: "craft-b", name: "B" });
+    });
+    await fixture.advance(DELAY_SECONDS);
+    expect(screen.queryByText("SIGNAL LOSS")).toBeNull();
+  });
+
+  it("keeps the banner and its count over a reload of the screen", async () => {
+    const fixture = setupStream();
+    const view = mount(fixture);
+    await loseContact(fixture);
+    const before = elapsedSeconds();
+
+    view.unmount();
+    // A second instance of the module, as a reloaded page has, over the same tab storage.
+    const reloadedPage = "./SignalLossIndicator?reloaded";
+    const reloaded: typeof import("./SignalLossIndicator") = await import(
+      /* @vite-ignore */ reloadedPage
+    );
+    render(
+      <fixture.Provider>
+        <reloaded.SignalLossIndicator />
+      </fixture.Provider>,
+    );
+    await fixture.advance(DELAY_SECONDS);
+    expect(screen.getByText("SIGNAL LOSS")).toBeTruthy();
+    expect(elapsedSeconds()).toBeGreaterThanOrEqual(before);
+    reloaded.forgetHeldSignalLoss();
+  });
 });
