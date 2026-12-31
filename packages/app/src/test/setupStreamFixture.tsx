@@ -103,7 +103,11 @@ export function setupStreamFixture(
     delaySeconds: () => opts.delaySeconds ?? 0,
   });
   const store = new TimelineStore(clock);
-  if (opts.pinnedUt !== undefined) clock.scrubTo(opts.pinnedUt);
+  if (opts.pinnedUt !== undefined) {
+    clock.scrubTo(opts.pinnedUt);
+    // The store's first frame predates the pin, so without this the next animation frame moves the view time, often after a test has returned.
+    store.beginFrame();
+  }
   /*
    * Before the Provider mounts, so the loop never starts rather than starting
    * and being stopped: a loop that got one tick in has already scheduled the

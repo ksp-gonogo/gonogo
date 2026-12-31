@@ -264,7 +264,11 @@ function renderWithStream(
     delaySeconds: () => delaySeconds,
   });
   const store = new TimelineStore(clock);
-  if (pinnedUt !== undefined) clock.scrubTo(pinnedUt);
+  if (pinnedUt !== undefined) {
+    clock.scrubTo(pinnedUt);
+    // As `setupStreamFixture` does: the store's first frame predates the pin.
+    store.beginFrame();
+  }
 
   render(
     <TelemetryProvider client={client} store={store}>
