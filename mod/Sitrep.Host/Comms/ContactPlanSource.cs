@@ -1275,7 +1275,7 @@ namespace Sitrep.Host.Comms
             {
                 waitedFor.Add(vesselId);
             }
-            var forecast = _hearing.ForecastAt(home, id);
+            var forecast = _hearing.ForecastAt(home, id, contact.Value.LastContactUt);
             var allowance = _audience!.NewsAllowanceSeconds(vesselId);
             var departure = contact.Value.State == CentreContactState.Silent && verdict.State != HomeVerdictState.Lost
                 ? SilentDeparture(id, contact.Value, ut)
@@ -1347,7 +1347,7 @@ namespace Sitrep.Host.Comms
             var home = _audience!.HomeCentre();
             return home == null
                 ? null
-                : HomeJudgement.Wait(contact, _hearing!.ForecastAt(home, id), _audience.NewsAllowanceSeconds(CraftStateRecorder.GuidOf(id)));
+                : HomeJudgement.Wait(contact, _hearing!.ForecastAt(home, id, contact.LastContactUt), _audience.NewsAllowanceSeconds(CraftStateRecorder.GuidOf(id)));
         }
 
         /// <summary>
@@ -1436,7 +1436,7 @@ namespace Sitrep.Host.Comms
                 return false;
             }
             var verdict = _verdicts.TryGetValue(id, out var judged) ? judged : _hearing!.VerdictAt(home, id);
-            return verdict?.State == HomeVerdictState.Lost || _hearing!.ForecastAt(home, id)?.DeadlineUt != null;
+            return verdict?.State == HomeVerdictState.Lost || _hearing!.ForecastAt(home, id, HomeContact(id)?.LastContactUt)?.DeadlineUt != null;
         }
 
         /// <summary>

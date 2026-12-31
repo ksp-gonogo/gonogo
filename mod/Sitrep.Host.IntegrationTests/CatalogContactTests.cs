@@ -176,6 +176,78 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(CatalogContact.Overdue, Contact(seated.View));
         }
 
+        /// <summary>The ground's word that it can hear the relay again, made the instant it can.</summary>
+        private static Comms.CraftForecast HeardAgain(double ut) =>
+            new Comms.CraftForecast("vessel:" + Relay, ut, null, null, null, null, null);
+
+        private static Comms.CraftForecast DueBack(double onsetUt, double returnUt) => new Comms.CraftForecast(
+            "vessel:" + Relay, onsetUt, onsetUt, 9000.0, Comms.SilenceDeadlineBasis.PredictedReacquisition, returnUt, 100.0);
+
+        /// <summary>
+        /// The relay is due back at 2000 and is back at 1900. The far station is
+        /// three hundred light-seconds away, so until 2200 it lists the return it
+        /// was expecting, across a save and a load too.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task TheExpectedReturnStaysListedUntilWordOfTheReturnArrives(bool acrossALoad)
+        {
+            await using var seated = await AtFarAsync();
+            await seated.TickAsync(1, 300, 700, 701);
+            var game = seated.World.Game;
+            game.RelayConnected = false;
+            game.Forecasts[Relay] = DueBack(1000.0, 2000.0);
+            await seated.TickAsync(1000, 1300, 1301);
+
+            game.RelayConnected = true;
+            game.Forecasts[Relay] = HeardAgain(1900.0);
+            await seated.TickAsync(1900, 1901);
+            if (acrossALoad)
+            {
+                var saved = Comms.HeardSnapshotCodec.Decode(Comms.HeardSnapshotCodec.Encode(seated.World.Engine.HeardSnapshotNow()!));
+                seated.World.Engine.NoteGameLoaded(new Sitrep.Core.StoreAndForward.DeliverySnapshot(), saved);
+            }
+            // The look that takes the load in has measured no signal delay yet.
+            await seated.TickAsync(1902);
+            foreach (var ut in new[] { 1903.0, 1904, 2000, 2198 })
+            {
+                await seated.TickAsync(ut);
+                Assert.Equal(CatalogContact.Silent, Contact(seated.View));
+                Assert.Equal(2300.0, Ut(seated.View, "expectedReturnUt"));
+                Assert.Equal(2400.0, Ut(seated.View, "overdueAfterUt"));
+            }
+
+            await seated.TickAsync(2205, 2206);
+            Assert.Equal(CatalogContact.InContact, Contact(seated.View));
+            Assert.Null(Ut(seated.View, "expectedReturnUt"));
+            Assert.Null(Ut(seated.View, "overdueAfterUt"));
+        }
+
+        /// <summary>The relay is back at 1900 and lost again at 1950, both before word of either is at the far station, which then learns of each in turn.</summary>
+        [Fact]
+        public async Task TheReturnExpectedOfALaterSilenceIsNotListedBeforeWordOfTheContactBetween()
+        {
+            await using var seated = await AtFarAsync();
+            await seated.TickAsync(1, 300, 700, 701);
+            var game = seated.World.Game;
+            game.RelayConnected = false;
+            game.Forecasts[Relay] = DueBack(1000.0, 2000.0);
+            await seated.TickAsync(1000, 1300, 1301);
+
+            game.RelayConnected = true;
+            game.Forecasts[Relay] = HeardAgain(1900.0);
+            await seated.TickAsync(1900, 1901, 1940);
+            game.RelayConnected = false;
+            game.Forecasts[Relay] = DueBack(1950.0, 4000.0);
+            await seated.TickAsync(1950, 1951, 2198);
+            Assert.Equal(2300.0, Ut(seated.View, "expectedReturnUt"));
+
+            await seated.TickAsync(2205, 2206, 2255, 2256);
+            Assert.Equal(CatalogContact.Silent, Contact(seated.View));
+            Assert.Equal(4300.0, Ut(seated.View, "expectedReturnUt"));
+        }
+
         [Fact]
         public async Task HomesDeclarationOfLossIsListedOnceItHasReachedTheCentre()
         {

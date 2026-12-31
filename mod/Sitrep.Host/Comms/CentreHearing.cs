@@ -43,8 +43,8 @@ namespace Sitrep.Host.Comms
             /// <summary>The newest report from each crewed centre to have arrived here, by the reporting centre's id.</summary>
             public Dictionary<string, CentreReport> Reports { get; } = new Dictionary<string, CentreReport>(StringComparer.Ordinal);
 
-            /// <summary>The newest forecast for each craft to have arrived here, by node id.</summary>
-            public Dictionary<string, CraftForecast> Forecasts { get; } = new Dictionary<string, CraftForecast>(StringComparer.Ordinal);
+            /// <summary>The forecasts for each craft to have arrived here, by node id, oldest first: see <see cref="ForecastAt(string, string)"/>.</summary>
+            public Dictionary<string, List<CraftForecast>> Forecasts { get; } = new Dictionary<string, List<CraftForecast>>(StringComparer.Ordinal);
 
             /// <summary>The newest home judgement of each craft to have arrived here, by node id.</summary>
             public Dictionary<string, HomeVerdict> Verdicts { get; } = new Dictionary<string, HomeVerdict>(StringComparer.Ordinal);
@@ -64,6 +64,14 @@ namespace Sitrep.Host.Comms
             /// <summary>How many radio readings have arrived here. Apart from <see cref="News"/>, which a plan is checked against: a reading changes no plan.</summary>
             public long Readings { get; set; }
         }
+
+        /// <summary>
+        /// The most forecasts kept for one craft at one centre, past which the
+        /// oldest goes. Each is one silence that began before word of the contact
+        /// ahead of it had arrived, so more than a few takes a craft that is lost
+        /// and found many times inside one signal delay.
+        /// </summary>
+        private const int MostForecastsKept = 8;
 
         private readonly ICraftStateHost _host;
         private readonly Action<string, string>? _onHeard;
@@ -193,7 +201,7 @@ namespace Sitrep.Host.Comms
                     });
                     var stopReach = _host.HearCraftReach(vesselId, centre, reach => Reached(listeningEar, reach));
                     var stopReport = _host.HearCentreReport(vesselId, centre, report => Reported(listeningEar, report));
-                    var stopForecast = _host.HearCraftForecast(vesselId, centre, forecast => Forecast(listeningEar, forecast));
+                    var stopForecast = _host.HearCraftForecast(vesselId, centre, forecast => Forecast(listeningCentre, listeningEar, forecast));
                     var stopVerdict = _host.HearHomeVerdict(vesselId, centre, verdict => Judged(listeningEar, nodeId, verdict));
                     ear.Stop[vesselId] = () =>
                     {
@@ -386,9 +394,37 @@ namespace Sitrep.Host.Comms
         public bool DismissedAt(string centre, string nodeId) =>
             _ears.TryGetValue(centre, out var ear) && ear.Dismissed.Contains(nodeId);
 
-        /// <summary>The newest forecast for the craft to have reached <paramref name="centre"/>, or null when none has.</summary>
+        /// <summary>The forecast for the craft as <paramref name="centre"/> knows it from its own contact with the craft, or null when none has reached it.</summary>
         public CraftForecast? ForecastAt(string centre, string nodeId) =>
-            _ears.TryGetValue(centre, out var ear) && ear.Forecasts.TryGetValue(nodeId, out var forecast) ? forecast : null;
+            ForecastAt(centre, nodeId, ContactAt(centre, nodeId)?.LastContactUt);
+
+        /// <summary>
+        /// The forecast for the craft that <paramref name="centre"/> can know of
+        /// when the last contact it has heard of was at
+        /// <paramref name="lastContactUt"/>, or null when none has reached it.
+        ///
+        /// <para>The ground makes a forecast at the instant it loses or regains
+        /// the craft, which is before word of either can have arrived. So the
+        /// forecast of one silence stands until the centre has heard of contact
+        /// after that silence began, and only then gives way to the next.</para>
+        /// </summary>
+        public CraftForecast? ForecastAt(string centre, string nodeId, double? lastContactUt)
+        {
+            if (!_ears.TryGetValue(centre, out var ear) || !ear.Forecasts.TryGetValue(nodeId, out var kept))
+            {
+                return null;
+            }
+            var at = 0;
+            while (at < kept.Count - 1 && GivesWay(kept[at], lastContactUt))
+            {
+                at++;
+            }
+            return kept[at];
+        }
+
+        /// <summary>Whether a centre that last heard of contact at <paramref name="lastContactUt"/> knows the silence of <paramref name="forecast"/> is over. One of no silence always gives way.</summary>
+        private static bool GivesWay(CraftForecast forecast, double? lastContactUt) =>
+            !(forecast.OnsetUt is double onset) || lastContactUt > onset;
 
         /// <summary>The newest home judgement of the craft to have reached <paramref name="centre"/>, or null when none has.</summary>
         public HomeVerdict? VerdictAt(string centre, string nodeId) =>
@@ -494,6 +530,11 @@ namespace Sitrep.Host.Comms
             all.AddRange(_away);
             foreach (var ear in all)
             {
+                var forecasts = new List<CraftForecast>();
+                foreach (var kept in ear.Value.Forecasts.Values)
+                {
+                    forecasts.AddRange(kept);
+                }
                 centres.Add(new HeardAtCentre(
                     ear.Key,
                     new List<CraftState>(ear.Value.Heard.Values),
@@ -502,7 +543,7 @@ namespace Sitrep.Host.Comms
                     new List<CraftSighting>(ear.Value.Seen.Values),
                     new List<CraftReach>(ear.Value.Reach.Values),
                     new List<CentreReport>(ear.Value.Reports.Values),
-                    new List<CraftForecast>(ear.Value.Forecasts.Values),
+                    forecasts,
                     new List<HomeVerdict>(ear.Value.Verdicts.Values),
                     new List<string>(ear.Value.Dismissed)));
             }
@@ -569,7 +610,7 @@ namespace Sitrep.Host.Comms
                 }
                 foreach (var forecast in centre.Forecasts)
                 {
-                    Forecast(ear, forecast);
+                    Forecast(centre.Centre, ear, forecast);
                 }
                 foreach (var verdict in centre.Verdicts)
                 {
@@ -937,14 +978,31 @@ namespace Sitrep.Host.Comms
             ear.Contacts++;
         }
 
-        /// <summary>A forecast older than the newest held changes nothing.</summary>
-        private static void Forecast(Ear ear, CraftForecast forecast)
+        /// <summary>A forecast older than the newest held changes nothing, and one for the same silence as the newest replaces it.</summary>
+        private static void Forecast(string centre, Ear ear, CraftForecast forecast)
         {
-            if (ear.Forecasts.TryGetValue(forecast.Id, out var held) && held.CapturedUt >= forecast.CapturedUt)
+            if (!ear.Forecasts.TryGetValue(forecast.Id, out var kept))
+            {
+                ear.Forecasts[forecast.Id] = kept = new List<CraftForecast>(1);
+            }
+            var newest = kept.Count - 1;
+            if (newest >= 0 && kept[newest].CapturedUt >= forecast.CapturedUt)
             {
                 return;
             }
-            ear.Forecasts[forecast.Id] = forecast;
+            if (newest >= 0 && kept[newest].OnsetUt == forecast.OnsetUt)
+            {
+                kept[newest] = forecast;
+            }
+            else
+            {
+                kept.Add(forecast);
+            }
+            var lastContactUt = ContactOf(centre, ear, forecast.Id)?.LastContactUt;
+            while (kept.Count > 1 && (kept.Count > MostForecastsKept || GivesWay(kept[0], lastContactUt)))
+            {
+                kept.RemoveAt(0);
+            }
             ear.Contacts++;
         }
 

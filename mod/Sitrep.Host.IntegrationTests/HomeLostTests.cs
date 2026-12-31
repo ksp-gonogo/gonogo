@@ -161,6 +161,29 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(HomeVerdictState.Lost, Verdict(world, Relay));
         }
 
+        /// <summary>
+        /// The relay is heard again at 2590, ten seconds before home gives it up
+        /// and three hundred before home can know. Home declares it as it would
+        /// any silent craft, and takes that back when the word arrives.
+        /// </summary>
+        [Fact]
+        public async Task ACraftHeardAgainTooLateForHomeToKnowIsDeclaredAndThenWithdrawn()
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync();
+            Ticks(world, 1, 700);
+
+            world.Game.RelayConnected = false;
+            world.Game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 1000.0, 2000.0);
+            Ticks(world, 1000, 1300, 1600, 2000);
+            world.Game.RelayConnected = true;
+            world.Game.Forecasts[Relay] = new CraftForecast("vessel:" + Relay, 2590.0, null, null, null, null, null);
+            Ticks(world, 2590, 2600, 2601, 2888);
+            Assert.Equal(HomeVerdictState.Lost, Verdict(world, Relay));
+
+            Ticks(world, 2895, 2896);
+            Assert.Equal(HomeVerdictState.Nominal, Verdict(world, Relay));
+        }
+
         private static void Ticks(ReckonedVantageWorld world, params double[] uts)
         {
             foreach (var ut in uts)
