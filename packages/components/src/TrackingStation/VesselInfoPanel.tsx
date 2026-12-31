@@ -1,6 +1,10 @@
 import { Grid } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties, ReactNode } from "react";
-import type { DismissVessel } from "../VesselCatalog/DismissEnded";
+import {
+  DismissEnded,
+  type DismissVessel,
+} from "../VesselCatalog/DismissEnded";
+import { FleetContactCell } from "../VesselCatalog/FleetContactCell";
 import {
   useCatalogVessel,
   VesselCatalogEntry,
@@ -34,7 +38,7 @@ export interface VesselInfoPanelProps {
   meta: SystemEntityMeta;
   /** The selected craft's id, which finds its Vessel Catalog entry; absent shows the meta alone. */
   vesselId?: string | null;
-  /** Takes a destroyed craft off the catalog; without it the catalog entry offers no dismissal. */
+  /** Takes a destroyed or lost craft off the catalog, from a control after the craft's badge at the end of the title line; without it no dismissal is offered. */
   onDismiss?: DismissVessel;
 }
 
@@ -59,7 +63,20 @@ export function VesselInfoPanel({
 
   return (
     <Wrap label={title}>
-      <div style={TITLE}>{title}</div>
+      <div style={TITLE_LINE}>
+        <div style={TITLE}>{title}</div>
+        {/* Every contact badge stands here, so a craft's badge is in one place whether it is late, lost or destroyed, and the dismissal follows the word it acts on. */}
+        {catalog !== null && (
+          <span style={TITLE_END}>
+            <FleetContactCell contact={catalog.vessel.contact} />
+            <DismissEnded
+              vessel={catalog.vessel}
+              onDismiss={onDismiss}
+              place="line-end"
+            />
+          </span>
+        )}
+      </div>
       <div style={ROWS}>
         {rows.map((row) => (
           <Grid
@@ -77,7 +94,7 @@ export function VesselInfoPanel({
         <VesselCatalogEntry
           vessel={catalog.vessel}
           contactHeld={catalog.contactHeld}
-          onDismiss={onDismiss}
+          contactBadge={false}
         />
       )}
     </Wrap>
@@ -106,11 +123,29 @@ const WRAP: CSSProperties = {
   color: "var(--color-text-muted)",
 };
 
+const TITLE_LINE: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: "var(--gap-related)",
+};
+
 const TITLE: CSSProperties = {
+  flex: "1 1 auto",
+  minWidth: 0,
+  overflowWrap: "anywhere",
   fontSize: "var(--font-size-value)",
   fontWeight: "var(--font-weight-semibold)",
   color: "var(--color-text-primary)",
   letterSpacing: "calc(0.04em * var(--tracking-scale))",
+};
+
+/** The badge and the dismissal keep their size and their whole words; the name beside them wraps first. */
+const TITLE_END: CSSProperties = {
+  flex: "0 0 auto",
+  display: "flex",
+  alignItems: "center",
+  gap: "var(--gap-related-packed)",
+  whiteSpace: "nowrap",
 };
 
 const ROWS: CSSProperties = {

@@ -2439,6 +2439,11 @@ namespace Sitrep.Host.Comms
                     {
                         continue;
                     }
+                    // Every screen of the craft being flown says it is lost from its entry here, so that one stays.
+                    if (state.Id != looked.ActiveCraft && _hearing.LostAt(centre, state.Id) && _hearing.DismissedAt(centre, state.Id))
+                    {
+                        continue;
+                    }
                     var entry = new Dictionary<string, object?>(state.Roster.Count);
                     foreach (var fact in state.Roster)
                     {
@@ -2616,7 +2621,7 @@ namespace Sitrep.Host.Comms
             new System.Collections.Concurrent.ConcurrentQueue<(string, string)>();
 
         /// <summary>
-        /// Takes the ended craft off the catalog of the centre the command came
+        /// Takes the ended or lost craft off the catalog of the centre the command came
         /// from, on the next pass: see <see cref="TrackingStationDismissArgs"/>.
         /// Any thread.
         /// </summary>
@@ -2630,7 +2635,7 @@ namespace Sitrep.Host.Comms
             return CommandResult.Ok();
         }
 
-        /// <summary>Applies each dismissal sent since the last pass. One for a craft the centre knows no end of changes nothing. Courier thread.</summary>
+        /// <summary>Applies each dismissal sent since the last pass. One for a craft the centre knows neither an end nor a loss of changes nothing. Courier thread.</summary>
         private void TakeDismissals()
         {
             while (_dismissals.TryDequeue(out var dismissal))

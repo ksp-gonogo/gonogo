@@ -3,7 +3,6 @@ import { Cluster, Grid, Stack } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
 import { CrewFigure } from "./CrewFigure";
 import { COMMS_TONE, routeLabel } from "./comms";
-import { DismissEnded, type DismissVessel } from "./DismissEnded";
 import { useContactBadge } from "./FleetContactCell";
 import { FleetSignalCell } from "./FleetSignalCell";
 import { type FleetVessel, useFleet } from "./fleet";
@@ -42,30 +41,28 @@ export function useCatalogVessel(
 
 /**
  * One craft's Vessel Catalog entry laid out as a column: its contact with the
- * command centre, or how it learned the craft was destroyed with the control
- * that dismisses it, what the centre knows of its crew, its link with the signal
- * delay behind it, and the Uplinks' updates for it. Useful for showing the operator what the catalog knows of a
+ * command centre, or how it learned the craft was destroyed or lost, what the
+ * centre knows of its crew, its link with the signal delay behind it, and the Uplinks' updates for it. Useful for showing the operator what the catalog knows of a
  * craft beside a picture of it. Used by the Tracking Station's side bar for the
  * selected craft.
  */
 export function VesselCatalogEntry({
   vessel,
   contactHeld,
-  onDismiss,
+  contactBadge = true,
 }: {
   vessel: FleetVessel;
   /** Whether the catalog the entry came from has stopped arriving, so its contact is the last known. */
   contactHeld: boolean;
-  /** Takes the craft off the catalog once it is destroyed: see `useDismissEnded`. Without it no dismissal is offered. */
-  onDismiss?: DismissVessel;
+  /** False where the caller draws the craft's contact badge itself, so the entry leaves it out. */
+  contactBadge?: boolean;
 }) {
   const badge = useContactBadge(vessel.contact);
   return (
     <Stack gap="related">
-      {badge && (
+      {contactBadge && badge && (
         <Cluster justify="start" align="center">
           {badge}
-          <DismissEnded vessel={vessel} onDismiss={onDismiss} />
         </Cluster>
       )}
       {vessel.crew != null && (

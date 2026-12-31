@@ -191,6 +191,30 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Equal(HomeVerdictState.Lost, Verdict(world));
         }
 
+        /// <summary>The relay is dismissed the instant home declares it, before the game's next frame settles what is held for it.</summary>
+        [Fact]
+        public async Task DismissingTheLostCraftAtOnceKeepsNothingHeld()
+        {
+            await using var world = await RelaySilentAsync(inTheAir: true);
+            var held = new HeldNews(world, 1800.0);
+            world.Game.DestroyRelay();
+            held.Ticks(1800, 1802, 1999);
+
+            Ticks(world, 2700, 2701, 2702);
+            Assert.Equal(HomeVerdictState.Lost, Verdict(world));
+            Assert.Equal(NothingLanded, held.Landed);
+            foreach (var centre in new[] { ScriptedContactGame.Home, ScriptedContactGame.Far })
+            {
+                Assert.True(world.Uplink.Source.Dismiss(new TrackingStationDismissArgs { VesselId = Relay }, centre).Success);
+            }
+            Ticks(world, 2703, 2704);
+            world.Engine.NoteGameLoaded(new DeliverySnapshot(), Saved(world));
+
+            held.Ticks(2705, 2706, 2707, 9000);
+
+            Assert.Equal(EachLandedOnce, held.Landed);
+        }
+
         /// <summary>A tick at the highest warp covers a day or more, so the look after the crash can already be long past the wait.</summary>
         [Fact]
         public async Task OneWarpStepFarPastTheWaitStillDeclaresTheCraftLost()

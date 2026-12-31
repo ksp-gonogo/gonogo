@@ -67,6 +67,11 @@ export function hasEnded(v: FleetVessel): boolean {
   return v.contact.contact === CatalogContact.Gone;
 }
 
+/** A craft home has declared lost, which stays listed until it is heard again or the player dismisses it. */
+export function isLost(v: FleetVessel): boolean {
+  return v.contact.contact === CatalogContact.Lost;
+}
+
 export interface FleetVessel {
   /** Stable vessel id, the row key and the line-updates slot correlation key. */
   id: string;

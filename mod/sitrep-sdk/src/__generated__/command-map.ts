@@ -295,7 +295,7 @@ export interface GeneratedCommandArgsMap {
   "time.setWarpIndex": SetWarpIndexArgs;
   /** Ask where a body is at each of a list of instants. */
   "trackingStation.bodies.statesAt": BodyStatesRequest;
-  /** Take a destroyed craft off the catalog of the command centre the command is sent from. */
+  /** Take a craft that was destroyed or declared lost off the catalog of the command centre the command is sent from. */
   "trackingStation.catalog.dismiss": TrackingStationDismissArgs;
   /** Keep an armed fly-by-wire override from lapsing. */
   "vessel.control.holdFlyByWire": NoCommandArgs;
@@ -508,7 +508,7 @@ export interface GeneratedCommandReplyMap {
   "time.setWarpIndex": CommandResult;
   /** Ask where a body is at each of a list of instants. */
   "trackingStation.bodies.statesAt": BodyStatesReply;
-  /** Take a destroyed craft off the catalog of the command centre the command is sent from. */
+  /** Take a craft that was destroyed or declared lost off the catalog of the command centre the command is sent from. */
   "trackingStation.catalog.dismiss": CommandResult;
   /** Keep an armed fly-by-wire override from lapsing. */
   "vessel.control.holdFlyByWire": CommandResult;

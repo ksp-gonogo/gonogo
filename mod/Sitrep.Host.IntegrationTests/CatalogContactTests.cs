@@ -262,6 +262,105 @@ namespace Sitrep.Host.IntegrationTests
             Assert.NotNull(Ut(seated.View, "declaredLostUt"));
         }
 
+        private static CatalogContact? ContactIfListed(CentreView view, string vesselId) =>
+            view.Vessel(vesselId) is JsonElement listed ? (CatalogContact)listed.GetProperty("contact").GetInt32() : null;
+
+        private static void Dismiss(Seated seated, string vesselId) =>
+            Assert.True(seated.World.Uplink.Source.Dismiss(new TrackingStationDismissArgs { VesselId = vesselId }, Far).Success);
+
+        /// <summary>The relay goes silent at 1000 and is still in the game when home declares it lost, by 2102.</summary>
+        private static async Task<Seated> RelayDeclaredLostAsync()
+        {
+            var seated = await AtFarAsync();
+            await seated.TickAsync(1, 300, 700, 701);
+            seated.World.Game.RelayConnected = false;
+            seated.World.Game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 1000.0, 1500.0);
+            await seated.TickAsync(1000, 1300, 1600, 2100, 2101, 2102);
+            Assert.Equal(CatalogContact.Lost, Contact(seated.View));
+            return seated;
+        }
+
+        [Fact]
+        public async Task ALostCraftThePlayerDismissesStaysOffTheListAcrossASaveAndALoad()
+        {
+            await using var seated = await RelayDeclaredLostAsync();
+
+            Dismiss(seated, Relay);
+            await seated.TickAsync(2200, 2201);
+            Assert.Null(seated.View.Vessel(Relay));
+            Assert.NotNull(seated.View.Vessel(ScriptedContactGame.ActiveGuid));
+
+            var saved = Comms.HeardSnapshotCodec.Decode(Comms.HeardSnapshotCodec.Encode(seated.World.Engine.HeardSnapshotNow()!));
+            seated.World.Engine.NoteGameLoaded(new Sitrep.Core.StoreAndForward.DeliverySnapshot(), saved);
+            await seated.TickAsync(2202, 2203, 2204, 9000, 9001);
+            Assert.Null(seated.View.Vessel(Relay));
+            Assert.NotNull(seated.View.Vessel(ScriptedContactGame.ActiveGuid));
+        }
+
+        /// <summary>Heard again at 3000, the relay is back on the far station's list once its light is in, and a second loss is listed until it is dismissed in its turn.</summary>
+        [Fact]
+        public async Task ADismissedLostCraftIsListedAgainOnceItIsHeard()
+        {
+            await using var seated = await RelayDeclaredLostAsync();
+            Dismiss(seated, Relay);
+            await seated.TickAsync(2200, 2201);
+
+            seated.World.Game.RelayConnected = true;
+            seated.World.Game.Forecasts[Relay] = HeardAgain(3000.0);
+            await seated.TickAsync(3000, 3001, 3298);
+            Assert.Null(seated.View.Vessel(Relay));
+
+            await seated.TickAsync(3305, 3306, 3700);
+            Assert.Equal(CatalogContact.InContact, Contact(seated.View));
+
+            seated.World.Game.RelayConnected = false;
+            seated.World.Game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 4000.0, 4500.0);
+            await seated.TickAsync(4000, 4305, 4605, 5200, 5201, 5202);
+            Assert.Equal(CatalogContact.Lost, Contact(seated.View));
+        }
+
+        [Fact]
+        public async Task ADismissalOfACraftThatIsOnlySilentChangesNothingEvenOnceItIsLost()
+        {
+            await using var seated = await AtFarAsync();
+            await seated.TickAsync(1, 300, 700, 701);
+            seated.World.Game.RelayConnected = false;
+            seated.World.Game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 1000.0, 1500.0);
+            await seated.TickAsync(1000, 1300, 1301);
+
+            Dismiss(seated, Relay);
+            await seated.TickAsync(1400, 1401);
+            Assert.Equal(CatalogContact.Silent, Contact(seated.View));
+
+            await seated.TickAsync(1600, 2100, 2101, 2102);
+            Assert.Equal(CatalogContact.Lost, Contact(seated.View));
+        }
+
+        /// <summary>The craft being flown has every screen on it, and those say it is lost from its catalog entry, so it stays listed until another is flown.</summary>
+        [Fact]
+        public async Task TheCraftBeingFlownStaysListedWhenDismissedAsLost()
+        {
+            const string active = ScriptedContactGame.ActiveGuid;
+            await using var seated = await AtFarAsync();
+            await seated.TickAsync(1, 300, 700, 701);
+            var game = seated.World.Game;
+            game.ActiveConnected = false;
+            game.ActiveOffTheGround = true;
+            game.Unroutable.Add((ScriptedContactGame.Home, active));
+            game.Unroutable.Add((Far, active));
+            game.Forecasts[active] = ScriptedContactGame.Forecast(active, 1000.0, 1500.0);
+            await seated.TickAsync(1000, 1300, 1700, 2700, 2701, 2702);
+            Assert.Equal(CatalogContact.Lost, ContactIfListed(seated.View, active));
+
+            Dismiss(seated, active);
+            await seated.TickAsync(2800, 2801);
+            Assert.Equal(CatalogContact.Lost, ContactIfListed(seated.View, active));
+
+            game.LeftFlight = true;
+            await seated.TickAsync(2900, 2901);
+            Assert.Null(seated.View.Vessel(active));
+        }
+
         /// <summary>
         /// An object with no radio can never be in contact, so a centre that
         /// only sees it lists no contact state and nothing that follows from one,

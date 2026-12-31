@@ -115,6 +115,72 @@ describe("VesselCatalog: a destroyed craft", () => {
     );
   });
 
+  const lost = (vesselId: string, name: string) => ({
+    ...craft(vesselId, name, null),
+    commsConnected: false,
+    contact: CatalogContact.Lost,
+    lastContactUt: 2,
+    declaredLostUt: 8,
+  });
+
+  it("offers the same dismissal for a craft declared lost", async () => {
+    const user = userEvent.setup();
+    const { container, fixture } = mount([lost("v-probe", "Mun Probe")]);
+
+    expect(await screen.findByText("lost")).toBeInTheDocument();
+    await expectNoA11yViolations(container);
+    await user.click(
+      screen.getByRole("button", {
+        name: "Dismiss Mun Probe from the catalog",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        fixture.transport.sentCommands.find(
+          (c) => c.command === "trackingStation.catalog.dismiss",
+        ),
+      ).toMatchObject({ args: { vesselId: "v-probe" } }),
+    );
+  });
+
+  it("draws the dismissal at the start of the craft's row, before its name and its badge", async () => {
+    mount([lost("v-probe", "Mun Probe")]);
+
+    const badge = await screen.findByText("lost");
+    const dismissal = screen.getByRole("button", {
+      name: "Dismiss Mun Probe from the catalog",
+    });
+    const following = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(
+      dismissal.compareDocumentPosition(screen.getByText("Mun Probe")) &
+        following,
+    ).toBeTruthy();
+    expect(dismissal.compareDocumentPosition(badge) & following).toBeTruthy();
+  });
+
+  it("offers no dismissal for a lost craft that is the one being flown", async () => {
+    const { fixture } = mount([
+      lost("v-probe", "Mun Probe"),
+      lost("v-relay", "Relay One"),
+    ]);
+    act(() => {
+      fixture.emit("vessel.identity", {
+        vesselId: "v-probe",
+        name: "Mun Probe",
+      });
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: /Dismiss Mun Probe/ }),
+      ).toBeNull(),
+    );
+    expect(
+      screen.getByRole("button", { name: /Dismiss Relay One/ }),
+    ).toBeInTheDocument();
+  });
+
   it("offers no dismissal for a craft still flying", async () => {
     mount([craft("v-relay", "Relay One", null)]);
 

@@ -49,7 +49,7 @@ namespace Sitrep.Host.Comms
             /// <summary>The newest home judgement of each craft to have arrived here, by node id.</summary>
             public Dictionary<string, HomeVerdict> Verdicts { get; } = new Dictionary<string, HomeVerdict>(StringComparer.Ordinal);
 
-            /// <summary>The ended craft the player has taken off this centre's catalog, by node id.</summary>
+            /// <summary>The ended and lost craft the player has taken off this centre's catalog, by node id. A lost one leaves when this centre knows it is heard again.</summary>
             public HashSet<string> Dismissed { get; } = new HashSet<string>(StringComparer.Ordinal);
 
             /* The earliest instant each ended craft was said or seen to be gone. A wreck is
@@ -196,7 +196,7 @@ namespace Sitrep.Host.Comms
                             listeningEar.Readings++;
                         }
                     });
-                    var stopReach = _host.HearCraftReach(vesselId, centre, reach => Reached(listeningEar, reach));
+                    var stopReach = _host.HearCraftReach(vesselId, centre, reach => Reached(listeningCentre, listeningEar, reach));
                     var stopReport = _host.HearCentreReport(vesselId, centre, report => Reported(listeningEar, report));
                     var stopForecast = _host.HearCraftForecast(vesselId, centre, forecast => Forecast(listeningCentre, listeningEar, forecast));
                     var stopVerdict = _host.HearHomeVerdict(vesselId, centre, verdict => Judged(listeningEar, nodeId, verdict));
@@ -242,7 +242,20 @@ namespace Sitrep.Host.Comms
         private static void Judged(Ear ear, string nodeId, HomeVerdict verdict)
         {
             ear.Verdicts[nodeId] = verdict;
+            if (verdict.State == HomeVerdictState.Nominal)
+            {
+                ListAgain(ear, nodeId);
+            }
             ear.Contacts++;
+        }
+
+        /// <summary>Forgets the dismissal of a craft that has been heard again. One this centre knows has ended stays dismissed.</summary>
+        private static void ListAgain(Ear ear, string nodeId)
+        {
+            if (!ear.Known.TryGetValue(nodeId, out var known) || known.Exists)
+            {
+                ear.Dismissed.Remove(nodeId);
+            }
         }
 
         /// <summary>
@@ -369,13 +382,20 @@ namespace Sitrep.Host.Comms
             _ears.TryGetValue(centre, out var ear) && ear.Known.TryGetValue(nodeId, out var known) && !known.Exists ? known.EndCrew : null;
 
         /// <summary>
-        /// Takes a craft <paramref name="centre"/> knows has ended off its
-        /// catalog. Returns false, and takes nothing off, when the centre knows
-        /// of no end for it.
+        /// Whether <paramref name="centre"/> knows home has declared the craft
+        /// lost, and has not heard from it since nor learned it is gone.
+        /// </summary>
+        public bool LostAt(string centre, string nodeId) =>
+            VerdictAt(centre, nodeId)?.State == HomeVerdictState.Lost && ContactAt(centre, nodeId)?.State == CentreContactState.Silent;
+
+        /// <summary>
+        /// Takes a craft <paramref name="centre"/> knows has ended or been
+        /// declared lost off its catalog. Returns false, and takes nothing off,
+        /// when the centre knows of neither.
         /// </summary>
         public bool Dismiss(string centre, string nodeId)
         {
-            if (EndAt(centre, nodeId) == null)
+            if (EndAt(centre, nodeId) == null && !LostAt(centre, nodeId))
             {
                 return false;
             }
@@ -387,7 +407,7 @@ namespace Sitrep.Host.Comms
             return true;
         }
 
-        /// <summary>Whether the player has taken the ended craft off <paramref name="centre"/>'s catalog.</summary>
+        /// <summary>Whether the player has taken the ended or lost craft off <paramref name="centre"/>'s catalog.</summary>
         public bool DismissedAt(string centre, string nodeId) =>
             _ears.TryGetValue(centre, out var ear) && ear.Dismissed.Contains(nodeId);
 
@@ -584,7 +604,7 @@ namespace Sitrep.Host.Comms
                 }
                 foreach (var reach in centre.Reaches)
                 {
-                    Reached(ear, reach);
+                    Reached(centre.Centre, ear, reach);
                 }
                 foreach (var report in centre.Reports)
                 {
@@ -971,13 +991,17 @@ namespace Sitrep.Host.Comms
         }
 
         /// <summary>Word of who can hear a craft older than the newest held changes nothing.</summary>
-        private static void Reached(Ear ear, CraftReach reach)
+        private static void Reached(string centre, Ear ear, CraftReach reach)
         {
             if (ear.Reach.TryGetValue(reach.Id, out var held) && held.CapturedUt >= reach.CapturedUt)
             {
                 return;
             }
             ear.Reach[reach.Id] = reach;
+            if (reach.Reaches(centre))
+            {
+                ListAgain(ear, reach.Id);
+            }
             ear.Contacts++;
         }
 

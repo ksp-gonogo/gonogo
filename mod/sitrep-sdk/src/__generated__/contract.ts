@@ -13548,10 +13548,14 @@ export interface CatalogEntry
 	cameraPartIds?: string[] | null;
 }
 /**
-* Take a destroyed craft off the catalog of the command centre the command is
-* sent from. Every other centre keeps listing it until it is dismissed there.
-* A craft that centre knows of no end for stays listed, so a dismissal sent
-* before the news has arrived changes nothing.
+* Take a craft that was destroyed or declared lost off the catalog of the
+* command centre the command is sent from. Every other centre keeps listing it
+* until it is dismissed there. A craft that centre knows of no end or loss for
+* stays listed, so a dismissal sent before the news has arrived changes
+* nothing.
+*
+* A lost craft is listed again once the centre hears it is back in contact,
+* and the craft being flown stays listed until another is flown.
 *
 * Never delayed: the catalog is the ground's own record.
 *
