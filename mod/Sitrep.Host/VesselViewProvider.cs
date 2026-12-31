@@ -81,8 +81,10 @@ namespace Sitrep.Host
         /// <summary>
         /// The active-vessel topics a craft can report whether or not it is the
         /// active one, each kept in every craft's lane (see
-        /// <see cref="ICraftLaneHost"/>). The rest are of the flown craft
-        /// alone: its target and what its pilot sees around it.
+        /// <see cref="ICraftLaneHost"/>). Its target is kept as it stood when
+        /// the craft was last flown, which the game holds until it is flown
+        /// again. The rest are of the flown craft alone: what its pilot sees
+        /// around it.
         /// </summary>
         public static readonly IReadOnlyList<string> LaneTopics = new[]
         {
@@ -102,6 +104,7 @@ namespace Sitrep.Host
             ControlTopic,
             InventoryTopic,
             ManeuverTopic,
+            TargetTopic,
             StageDeltaVViewProvider.StagesTopic,
             StageDeltaVViewProvider.SummaryTopic,
         };
