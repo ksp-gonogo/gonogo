@@ -130,8 +130,12 @@ namespace Sitrep.Host.Comms
         /// </summary>
         public IReadOnlyCollection<string>? Vessels { get; set; }
 
-        /// <summary>The <c>persistentId</c> of each vessel in <see cref="Vessels"/>, by bare guid, or null where the game gave none. A craft relaunched from the same file is given the same one.</summary>
-        public IReadOnlyDictionary<string, uint>? PersistentIds { get; set; }
+        /// <summary>
+        /// Each vessel that has become part of another since the last look, by
+        /// docking or by a kerbal boarding, with the one it joined, both by bare
+        /// guid. Null from a game that cannot say.
+        /// </summary>
+        public IReadOnlyDictionary<string, string>? Joined { get; set; }
 
         /// <summary>
         /// How each vessel the game has said is leaving left it, by bare guid,
@@ -421,8 +425,8 @@ namespace Sitrep.Host.Comms
             /// <summary>Every vessel the game lists, by bare guid, or null where the game cannot say.</summary>
             public IReadOnlyCollection<string>? VesselsInGame { get; set; }
 
-            /// <summary>See <see cref="ContactGameLook.PersistentIds"/>.</summary>
-            public IReadOnlyDictionary<string, uint>? PersistentIds { get; set; }
+            /// <summary>See <see cref="ContactGameLook.Joined"/>.</summary>
+            public IReadOnlyDictionary<string, string>? Joined { get; set; }
 
             /// <summary>Whether the game's vessel list could not be read on this look: see <see cref="ContactGameLook.VesselsUnread"/>.</summary>
             public bool VesselsUnread { get; set; }
@@ -924,8 +928,8 @@ namespace Sitrep.Host.Comms
                 SystemViewProvider.TargetsInRange(snapshot))
             {
                 PathStrength = CommsElection.PathStrength(_host.Kernel),
-                VesselsInGame = look.Vessels,
-                PersistentIds = look.PersistentIds,
+                VesselsInGame = batch.InGame,
+                Joined = look.Joined,
                 LinksSettling = look.LinksSettling,
                 KerbalsOnRails = CraftOutside.OnRails(snapshot),
             };
@@ -1316,6 +1320,9 @@ namespace Sitrep.Host.Comms
         /// </summary>
         private readonly Dictionary<string, CraftDeparture> _departures = new Dictionary<string, CraftDeparture>(StringComparer.Ordinal);
 
+        /// <summary>Each craft the game has said joined another, with the one it joined, both by bare guid, until its departure is noted. Courier thread only.</summary>
+        private readonly Dictionary<string, string> _joined = new Dictionary<string, string>(StringComparer.Ordinal);
+
         /// <summary>
         /// Takes in how each craft that has just gone left the game, before any
         /// record of it is dropped, and forgets the departure of each craft the
@@ -1337,6 +1344,19 @@ namespace Sitrep.Host.Comms
                 if (_hearing!.LeftTheGame(id) && HomeContact(id) is CentreContact contact)
                 {
                     SetDeparture(new CraftDeparture(end.Key, end.Value, looked.Ut, WaitFor(id, contact, end.Value, looked.Ut)));
+                }
+            }
+            // The game may say what a craft joined on a look before or after the one that finds it gone.
+            foreach (var joined in looked.Joined ?? new Dictionary<string, string>())
+            {
+                _joined[joined.Key] = joined.Value;
+            }
+            foreach (var vesselId in new List<string>(_joined.Keys))
+            {
+                if (_departures.TryGetValue(vesselId, out var departure))
+                {
+                    SetDeparture(departure.Joining(_joined[vesselId]));
+                    _joined.Remove(vesselId);
                 }
             }
         }
@@ -1419,38 +1439,19 @@ namespace Sitrep.Host.Comms
             }
         }
 
-        /// <summary>The departures a save needs: every one but those settled and no longer on any list of home's.</summary>
+        /// <summary>The departures a save needs: every one but those settled of a craft no centre has on a list.</summary>
         private List<CraftDeparture> DeparturesToSave()
         {
             var kept = new List<CraftDeparture>();
             foreach (var departure in _departures.Values)
             {
-                if (!departure.SettledBy(_lastReadUt) || HomeContact(CraftStateRecorder.VesselPrefix + departure.VesselId) != null)
+                var id = CraftStateRecorder.VesselPrefix + departure.VesselId;
+                if (!departure.SettledBy(_lastReadUt) || HomeContact(id) != null || _hearing!.KnownAnywhere(id))
                 {
                     kept.Add(departure);
                 }
             }
             return kept;
-        }
-
-        /// <summary>
-        /// Whether home is still waiting for a craft that was destroyed, or has
-        /// declared it lost, so what is known of it has to stay: news held for the
-        /// craft settles by that declaration.
-        /// </summary>
-        private bool AwaitedAtHome(string id)
-        {
-            if (_departures.TryGetValue(CraftStateRecorder.GuidOf(id), out var departure) && departure.End != CraftEnd.Destroyed)
-            {
-                return false;
-            }
-            var home = _audience?.HomeCentre();
-            if (home == null)
-            {
-                return false;
-            }
-            var verdict = _verdicts.TryGetValue(id, out var judged) ? judged : _hearing!.VerdictAt(home, id);
-            return verdict?.State == HomeVerdictState.Lost || _hearing!.ForecastAt(home, id, HomeContact(id)?.LastContactUt)?.DeadlineUt != null;
         }
 
         /// <summary>
@@ -1758,6 +1759,7 @@ namespace Sitrep.Host.Comms
                     _listedAtHome = null;
                 }
                 _departures.Clear();
+                _joined.Clear();
                 foreach (var departure in carried?.Departures ?? new CraftDeparture[0])
                 {
                     _departures[departure.VesselId] = departure;
@@ -1801,7 +1803,7 @@ namespace Sitrep.Host.Comms
             _hearing.Listen(listening, looked.Craft.Known.Concat(_craftHost.CraftWhoseEndIsCrossing()));
             if (looked.VesselsInGame != null)
             {
-                _hearing.NoteGame(looked.VesselsInGame, looked.PersistentIds);
+                _hearing.NoteGame(looked.VesselsInGame);
                 if (_hearing.ForgetGone(looked.VesselsInGame) > 0)
                 {
                     // What is kept for the next save no longer holds them.
@@ -2055,7 +2057,7 @@ namespace Sitrep.Host.Comms
 
         private void ForgetVanished()
         {
-            if (_hearing!.ForgetVanished(AwaitedAtHome) > 0)
+            if (_hearing!.ForgetVanished(id => _departures.TryGetValue(CraftStateRecorder.GuidOf(id), out var departure) ? departure : null) > 0)
             {
                 _heardNowNews = -1;
             }

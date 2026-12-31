@@ -91,9 +91,6 @@ namespace Sitrep.Host.Comms
         /// <summary>The node ids of the craft the game listed at the last look that read them, or null when none has since the last reset.</summary>
         private HashSet<string>? _inGame;
 
-        /// <summary>The <c>persistentId</c> of each craft the game has listed or a save has carried, by node id.</summary>
-        private readonly Dictionary<string, uint> _persistentIds = new Dictionary<string, uint>(StringComparer.Ordinal);
-
         /// <param name="host">Where each craft's states are heard.</param>
         /// <param name="onHeard">Told the centre and the craft each time news of that craft reaches that centre.</param>
         public CentreHearing(ICraftStateHost host, Action<string, string>? onHeard = null)
@@ -547,18 +544,7 @@ namespace Sitrep.Host.Comms
                     new List<HomeVerdict>(ear.Value.Verdicts.Values),
                     new List<string>(ear.Value.Dismissed)));
             }
-            var ids = new Dictionary<string, uint>(StringComparer.Ordinal);
-            foreach (var ear in all)
-            {
-                foreach (var id in ear.Value.Known.Keys)
-                {
-                    if (_persistentIds.TryGetValue(id, out var persistentId))
-                    {
-                        ids[id] = persistentId;
-                    }
-                }
-            }
-            return new HeardSnapshot(centres, ids);
+            return new HeardSnapshot(centres);
         }
 
         /// <summary>
@@ -571,10 +557,6 @@ namespace Sitrep.Host.Comms
         /// </summary>
         public void Restore(HeardSnapshot snapshot)
         {
-            foreach (var id in snapshot.PersistentIds)
-            {
-                _persistentIds[id.Key] = id.Value;
-            }
             foreach (var centre in snapshot.Centres)
             {
                 if (!_ears.TryGetValue(centre.Centre, out var ear) && !_away.TryGetValue(centre.Centre, out ear))
@@ -717,43 +699,46 @@ namespace Sitrep.Host.Comms
 
         /// <summary>Takes in the craft the game lists now, which <see cref="ForgetVanished"/> judges records against.</summary>
         /// <param name="vesselsInGame">Every vessel the game lists, by bare guid, read from a list that stands.</param>
-        /// <param name="persistentIds">The <c>persistentId</c> of each, by bare guid, or null where the game gave none.</param>
-        public void NoteGame(IReadOnlyCollection<string> vesselsInGame, IReadOnlyDictionary<string, uint>? persistentIds)
+        public void NoteGame(IReadOnlyCollection<string> vesselsInGame)
         {
             _inGame = new HashSet<string>(StringComparer.Ordinal);
             foreach (var id in vesselsInGame)
             {
                 _inGame.Add(CraftStateRecorder.VesselPrefix + id);
             }
-            if (persistentIds != null)
-            {
-                foreach (var id in persistentIds)
-                {
-                    _persistentIds[CraftStateRecorder.VesselPrefix + id.Key] = id.Value;
-                }
-            }
         }
 
         /// <summary>Whether the last look that read the game's craft did not find this one, by node id. False until a look has.</summary>
         public bool LeftTheGame(string nodeId) => _inGame != null && !_inGame.Contains(nodeId);
 
+        /// <summary>Whether any centre knows of the craft and of no end to it.</summary>
+        public bool KnownAnywhere(string nodeId)
+        {
+            foreach (var pair in AllCentres())
+            {
+                if (pair.Value.Known.TryGetValue(nodeId, out var known) && known.Exists)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>
-        /// Drops, at every centre, each record of a craft the game no longer has
-        /// that would otherwise stay for good: one the centre has heard from and
-        /// now holds, with no link to it and no course to carry it forward on,
-        /// and one whose persistent id belongs to a craft in the game that the
-        /// centre also knows of. A centre modelling a craft on its course keeps it until
-        /// word of its end arrives, and one whose persistent id is taken stays
-        /// while word of how it ended is still on its way to the centre. A craft the
-        /// centre knows has ended is kept, for its catalog.
+        /// Drops, at every centre, each record of a craft that left the game in a
+        /// way the centre needs no word from the craft to learn of: one the
+        /// player recovered or ended, which is done from the ground, and one that
+        /// joined another craft the centre has heard of since. A centre still in
+        /// contact with the craft, or with word of its end on the way, waits for
+        /// that word.
+        ///
+        /// <para>Any other craft stays as the centre last knew it, for as long as
+        /// no word or sight of its end arrives. That the game no longer has it is
+        /// something no centre can know.</para>
         /// </summary>
-        /// <param name="awaited">
-        /// Whether the home centre is still waiting for a craft, by node id, or
-        /// has declared it lost. Its record is kept, and goes only when its
-        /// persistent id is taken.
-        /// </param>
+        /// <param name="departureOf">How a craft left the game, by node id, or null where nothing was said of it.</param>
         /// <returns>How many records were dropped.</returns>
-        public int ForgetVanished(Func<string, bool>? awaited = null)
+        public int ForgetVanished(Func<string, CraftDeparture?> departureOf)
         {
             if (_inGame == null)
             {
@@ -763,32 +748,18 @@ namespace Sitrep.Host.Comms
             foreach (var pair in AllCentres())
             {
                 var ear = pair.Value;
-                var taken = new HashSet<uint>();
-                foreach (var id in ear.Known.Keys)
-                {
-                    if (_inGame.Contains(id) && _persistentIds.TryGetValue(id, out var persistentId))
-                    {
-                        taken.Add(persistentId);
-                    }
-                }
                 List<string>? gone = null;
                 foreach (var entry in ear.Known)
                 {
                     var id = entry.Key;
-                    var known = entry.Value;
-                    if (!known.Exists || _inGame.Contains(id) || !id.StartsWith(CraftStateRecorder.VesselPrefix, StringComparison.Ordinal))
+                    if (!entry.Value.Exists || _inGame.Contains(id) || !id.StartsWith(CraftStateRecorder.VesselPrefix, StringComparison.Ordinal))
                     {
                         continue;
                     }
-                    var replaced = _persistentIds.TryGetValue(id, out var persistentId)
-                        && taken.Contains(persistentId)
-                        && (_host.EndOnItsWay(CraftStateRecorder.GuidOf(id), pair.Key) ?? CraftEnd.Absorbed) == CraftEnd.Absorbed;
-                    // One known only by sight goes when the sight of its going arrives.
-                    var held = ear.Heard.ContainsKey(id)
-                        && !CraftKnowledgeBoard.Reckonable(known)
+                    if (departureOf(id) is CraftDeparture departure
+                        && LearnsWithoutTheCraft(pair.Key, ear, departure, departureOf)
                         && ContactOf(pair.Key, ear, id)?.State != CentreContactState.InContact
-                        && awaited?.Invoke(id) != true;
-                    if (replaced || held)
+                        && _host.EndOnItsWay(departure.VesselId, pair.Key) == null)
                     {
                         (gone ??= new List<string>()).Add(id);
                     }
@@ -804,6 +775,35 @@ namespace Sitrep.Host.Comms
                 }
             }
             return dropped;
+        }
+
+        /// <summary>Whether the centre knows the craft has gone with no word from the craft itself.</summary>
+        private static bool LearnsWithoutTheCraft(string centre, Ear ear, CraftDeparture departure, Func<string, CraftDeparture?> departureOf)
+        {
+            if (departure.End == CraftEnd.Recovered || departure.End == CraftEnd.Terminated)
+            {
+                return true;
+            }
+            if (departure.End != CraftEnd.Absorbed)
+            {
+                return false;
+            }
+            // The craft it joined may have joined another in turn before any of them was heard.
+            var followed = new HashSet<string>(StringComparer.Ordinal);
+            var ut = departure.Ut;
+            for (var joined = departure.JoinedId; joined != null && followed.Add(joined);)
+            {
+                var id = CraftStateRecorder.VesselPrefix + joined;
+                if (ear.Known.TryGetValue(id, out var known)
+                    && (known.CapturedUt >= ut || ContactOf(centre, ear, id)?.LastContactUt >= ut))
+                {
+                    return true;
+                }
+                var next = departureOf(id);
+                joined = next?.End == CraftEnd.Absorbed ? next.JoinedId : null;
+                ut = Math.Max(ut, next?.Ut ?? ut);
+            }
+            return false;
         }
 
         private static void Drop(Ear ear, string id)

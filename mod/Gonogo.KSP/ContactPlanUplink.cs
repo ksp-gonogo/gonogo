@@ -215,7 +215,8 @@ namespace Gonogo.KSP
         {
             if (vessel != null && !_ends.ContainsKey(vessel.id.ToString()))
             {
-                _ends[vessel.id.ToString()] = CraftEnd.Destroyed;
+                // Stock also destroys the vessel of a kerbal who has just boarded a craft, which is that kerbal joining it.
+                _ends[vessel.id.ToString()] = BoardedVessels.Covers(vessel.id.ToString(), Planetarium.GetUniversalTime()) ? CraftEnd.Absorbed : CraftEnd.Destroyed;
             }
         }
 
@@ -316,14 +317,11 @@ namespace Gonogo.KSP
 
             var nodes = new List<ContactGameNode>();
             var listed = new HashSet<string>(System.StringComparer.Ordinal);
-            var persistentIds = new Dictionary<string, uint>(System.StringComparer.Ordinal);
             foreach (var vessel in vessels)
             {
                 if (vessel != null)
                 {
-                    var guid = vessel.id.ToString();
-                    listed.Add(guid);
-                    persistentIds[guid] = vessel.persistentId;
+                    listed.Add(vessel.id.ToString());
                 }
                 var comm = vessel != null && vessel.connection != null ? vessel.connection.Comm : null;
                 if (comm == null || !Plannable(vessel.vesselType) || vessel.mainBody == null)
@@ -392,10 +390,10 @@ namespace Gonogo.KSP
                 Roster = roster,
                 Sight = stands ? SightOf(vessels, active, roster, SightBodies(bodies)) : null,
                 Vessels = stands ? listed : null,
-                PersistentIds = stands ? persistentIds : null,
                 VesselsUnread = !stands,
                 ListStaysUnread = !stands && HighLogic.LoadedScene == GameScenes.EDITOR,
                 Ends = TakeEnds(),
+                Joined = JoinedVessels.Take(),
                 EndCrews = TakeEndCrews(),
             };
         }

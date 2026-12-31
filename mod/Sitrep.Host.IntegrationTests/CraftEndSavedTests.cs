@@ -275,14 +275,12 @@ namespace Sitrep.Host.IntegrationTests
         public async Task ARelaunchBeforeWordOfTheEndArrivesDoesNotTakeTheLostCraftOffTheList(bool? loadIntoAFreshStart)
         {
             await using var seated = loadIntoAFreshStart is bool fresh ? await LoadedAsync(fresh) : await Seated.StartAsync(new ScriptedContactGame { TracksBySight = false });
-            seated.Game.PersistentIds[Relay] = 7;
             if (loadIntoAFreshStart == null)
             {
                 await seated.TickAsync(1, 2, 300, 302, 650, 652, 950, 952, 999, EndUt);
                 seated.Game.DestroyRelay();
                 await seated.TickAsync(1001, 1002, SaveUt);
             }
-            seated.Game.PersistentIds[ScriptedContactGame.ActiveGuid] = 7;
 
             await seated.RunAsync(1006, 1298);
             Assert.Null(End(seated.NearView));

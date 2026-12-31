@@ -265,9 +265,6 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>What the relay could do to leave its orbit, as each look reads it. One with an airspeed is in the air, so its place cannot be carried forward.</summary>
         public CraftCapability? RelayCapability { get; set; }
 
-        /// <summary>The id the game gives each craft that a relaunch of the same craft file is given again, by bare guid.</summary>
-        public Dictionary<string, uint> PersistentIds { get; } = new Dictionary<string, uint>();
-
         public bool RelayExists
         {
             get
@@ -472,6 +469,18 @@ namespace Sitrep.Host.IntegrationTests
         /// <summary>Whether the craft left behind by a split still has a link of its own.</summary>
         public bool OldHalfConnected { get; set; } = true;
 
+        /// <summary>The craft <see cref="LaunchNext"/> puts on the pad.</summary>
+        public const string NextGuid = "N";
+
+        private bool _nextExists;
+
+        /// <summary>A new craft is launched, a second from every station.</summary>
+        public void LaunchNext()
+        {
+            CraftSeconds[NextGuid] = new Dictionary<string, double> { [Home] = 1.0, [Far] = 1.0 };
+            _nextExists = true;
+        }
+
         /// <summary>A spent stage with no radio, in the game from the start.</summary>
         public const string DebrisGuid = "D";
 
@@ -572,6 +581,10 @@ namespace Sitrep.Host.IntegrationTests
             if (Split)
             {
                 roster.Add(new Dictionary<string, object?> { ["id"] = SplitGuid, ["name"] = "Dock A", ["vesselType"] = "Ship", ["situation"] = "LANDED" });
+            }
+            if (_nextExists)
+            {
+                roster.Add(new Dictionary<string, object?> { ["id"] = NextGuid, ["name"] = "Next", ["vesselType"] = "Ship", ["situation"] = "PRELAUNCH" });
             }
             if (!ActiveDestroyed || DestroyedStaysListed)
             {
@@ -678,6 +691,11 @@ namespace Sitrep.Host.IntegrationTests
                 }
             }
             var vessels = new List<string>();
+            if (_nextExists)
+            {
+                nodes.Add(ContactGameNode.LandedCraft("vessel:" + NextGuid, Kerbin, Surface(0.0), Antenna("vessel:" + NextGuid), "Next"));
+                vessels.Add(NextGuid);
+            }
             if (!ActiveDestroyed || DestroyedStaysListed)
             {
                 vessels.Add(ActiveGuid);
@@ -695,7 +713,7 @@ namespace Sitrep.Host.IntegrationTests
             }
             return new ContactGameLook(nodes, Bodies, Kerbin, (_, index) => index == Kerbin ? KerbinRadius : 0.0)
             {
-                Radio = Radio, LinksSettling = LinksSettling, Roster = roster, Sight = Sight(), GoneSight = GoneSight(), Vessels = vessels, PersistentIds = new Dictionary<string, uint>(PersistentIds), Ends = TakeEnds(), EndCrews = TakeEndCrews(),
+                Radio = Radio, LinksSettling = LinksSettling, Roster = roster, Sight = Sight(), GoneSight = GoneSight(), Vessels = vessels, Ends = TakeEnds(), Joined = TakeJoined(), EndCrews = TakeEndCrews(),
             };
         }
 
@@ -710,6 +728,19 @@ namespace Sitrep.Host.IntegrationTests
                 var crews = new Dictionary<string, CrewAtEnd> { [RelayGuid] = _relayEndCrew };
                 _relayEndCrew = null;
                 return crews;
+            }
+        }
+
+        /// <summary>The craft the relay has just docked with, or null where the game says nothing of one. Said on the next look, once.</summary>
+        public string? RelayJoined { get; set; }
+
+        private IReadOnlyDictionary<string, string>? TakeJoined()
+        {
+            lock (_gate)
+            {
+                var joined = RelayJoined;
+                RelayJoined = null;
+                return joined == null ? null : new Dictionary<string, string> { [RelayGuid] = joined };
             }
         }
 

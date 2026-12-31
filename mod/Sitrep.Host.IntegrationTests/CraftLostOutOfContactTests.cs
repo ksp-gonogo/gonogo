@@ -340,7 +340,6 @@ namespace Sitrep.Host.IntegrationTests
                             c.Verdicts.Where(v => v.Id != RelayNode).ToList(),
                             c.Dismissed))
                     .ToList(),
-                saved.PersistentIds,
                 saved.Edges,
                 saved.Mark,
                 saved.Departures);

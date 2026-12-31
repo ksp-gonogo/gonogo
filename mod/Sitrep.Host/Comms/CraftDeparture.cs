@@ -8,8 +8,9 @@ namespace Sitrep.Host.Comms
     /// </summary>
     public sealed class CraftDeparture
     {
-        public CraftDeparture(string vesselId, CraftEnd end, double ut, double? settlesUt)
+        public CraftDeparture(string vesselId, CraftEnd end, double ut, double? settlesUt, string? joinedId = null)
         {
+            JoinedId = joinedId;
             VesselId = vesselId;
             End = end;
             Ut = ut;
@@ -30,7 +31,12 @@ namespace Sitrep.Host.Comms
         /// </summary>
         public double? SettlesUt { get; }
 
-        public CraftDeparture Settling(double? settlesUt) => new CraftDeparture(VesselId, End, Ut, settlesUt);
+        /// <summary>The bare guid of the craft it became part of, by docking or by boarding, or null where it joined none or the game did not say.</summary>
+        public string? JoinedId { get; }
+
+        public CraftDeparture Settling(double? settlesUt) => new CraftDeparture(VesselId, End, Ut, settlesUt, JoinedId);
+
+        public CraftDeparture Joining(string joinedId) => new CraftDeparture(VesselId, End, Ut, SettlesUt, joinedId);
 
         /// <summary>Whether home has stopped waiting for word of the craft at <paramref name="ut"/>.</summary>
         public bool SettledBy(double ut) => SettlesUt == null || ut >= SettlesUt;

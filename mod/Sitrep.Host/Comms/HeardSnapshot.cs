@@ -146,7 +146,6 @@ namespace Sitrep.Host.Comms
 
         public HeardSnapshot(
             IReadOnlyList<HeardAtCentre> centres,
-            IReadOnlyDictionary<string, uint>? persistentIds = null,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? edges = null,
             string? mark = null,
             IReadOnlyList<CraftDeparture>? departures = null,
@@ -157,7 +156,6 @@ namespace Sitrep.Host.Comms
             Departures = departures ?? new CraftDeparture[0];
             Edges = edges ?? NoRows;
             Centres = centres;
-            PersistentIds = persistentIds ?? new Dictionary<string, uint>();
         }
 
         public IReadOnlyList<HeardAtCentre> Centres { get; }
@@ -167,10 +165,7 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The same snapshot with these departures.</summary>
         public HeardSnapshot WithDepartures(IReadOnlyList<CraftDeparture> departures) =>
-            new HeardSnapshot(Centres, PersistentIds, Edges, Mark, departures, Delays);
-
-        /// <summary>The <c>persistentId</c> of each craft a centre knows of, by node id, where the game gave one.</summary>
-        public IReadOnlyDictionary<string, uint> PersistentIds { get; }
+            new HeardSnapshot(Centres, Edges, Mark, departures, Delays);
 
         /// <summary>
         /// The newest instant of each craft's telemetry to have reached each
@@ -182,7 +177,7 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The same snapshot with these edges.</summary>
         public HeardSnapshot WithEdges(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> edges) =>
-            new HeardSnapshot(Centres, PersistentIds, edges, Mark, Departures, Delays);
+            new HeardSnapshot(Centres, edges, Mark, Departures, Delays);
 
         /// <summary>
         /// The signal delay each centre was last measured to hear each craft at,
@@ -193,7 +188,7 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The same snapshot with these delays.</summary>
         public HeardSnapshot WithDelays(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> delays) =>
-            new HeardSnapshot(Centres, PersistentIds, Edges, Mark, Departures, delays);
+            new HeardSnapshot(Centres, Edges, Mark, Departures, delays);
 
         /// <summary>
         /// Names the save this went into, so that what was kept in memory for that
@@ -202,7 +197,7 @@ namespace Sitrep.Host.Comms
         public string? Mark { get; }
 
         /// <summary>The same snapshot with this <see cref="Mark"/>.</summary>
-        public HeardSnapshot Marked(string mark) => new HeardSnapshot(Centres, PersistentIds, Edges, mark, Departures, Delays);
+        public HeardSnapshot Marked(string mark) => new HeardSnapshot(Centres, Edges, mark, Departures, Delays);
     }
 
     /// <summary>
@@ -319,15 +314,6 @@ namespace Sitrep.Host.Comms
             {
                 root["shared"] = pool.Values;
             }
-            if (snapshot.PersistentIds.Count > 0)
-            {
-                var ids = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (var id in snapshot.PersistentIds)
-                {
-                    ids[id.Key] = (double)id.Value;
-                }
-                root["persistentIds"] = ids;
-            }
             if (snapshot.Edges.Count > 0)
             {
                 root["edges"] = Rows(snapshot.Edges);
@@ -341,13 +327,18 @@ namespace Sitrep.Host.Comms
                 var departures = new List<object?>();
                 foreach (var departure in snapshot.Departures)
                 {
-                    departures.Add(new Dictionary<string, object?>
+                    var row = new Dictionary<string, object?>
                     {
                         ["id"] = departure.VesselId,
                         ["end"] = departure.End.ToString(),
                         ["ut"] = departure.Ut,
                         ["settlesUt"] = departure.SettlesUt,
-                    });
+                    };
+                    if (departure.JoinedId != null)
+                    {
+                        row["joined"] = departure.JoinedId;
+                    }
+                    departures.Add(row);
                 }
                 root["departures"] = departures;
             }
@@ -491,24 +482,13 @@ namespace Sitrep.Host.Comms
                     }
                     centres.Add(new HeardAtCentre((string)centre["centre"]!, states, links, radios, sightings, reaches, reports, forecasts, verdicts, dismissed));
                 }
-                var persistentIds = new Dictionary<string, uint>(StringComparer.Ordinal);
-                if (Get(root, "persistentIds") is Dictionary<string, object?> savedIds)
-                {
-                    foreach (var id in savedIds)
-                    {
-                        if (id.Value is double persistentId)
-                        {
-                            persistentIds[id.Key] = (uint)persistentId;
-                        }
-                    }
-                }
                 var departures = new List<CraftDeparture>();
                 foreach (var item8 in List(root, "departures"))
                 {
                     var departure = (Dictionary<string, object?>)item8!;
-                    departures.Add(new CraftDeparture((string)departure["id"]!, EndOf(departure), (double)departure["ut"]!, Get(departure, "settlesUt") as double?));
+                    departures.Add(new CraftDeparture((string)departure["id"]!, EndOf(departure), (double)departure["ut"]!, Get(departure, "settlesUt") as double?, Get(departure, "joined") as string));
                 }
-                return new HeardSnapshot(centres, persistentIds, RowsFrom(root, "edges"), Get(root, "mark") as string, departures, RowsFrom(root, "delays"));
+                return new HeardSnapshot(centres, RowsFrom(root, "edges"), Get(root, "mark") as string, departures, RowsFrom(root, "delays"));
             }
             catch (Exception)
             {

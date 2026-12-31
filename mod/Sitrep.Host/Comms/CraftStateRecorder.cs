@@ -115,9 +115,11 @@ namespace Sitrep.Host.Comms
                 IReadOnlyDictionary<string, double>? keeps = null,
                 IReadOnlyDictionary<string, CraftEnd>? ends = null,
                 IReadOnlyDictionary<string, CrewAtEnd>? endCrews = null,
-                IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? sight = null)
+                IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? sight = null,
+                IReadOnlyCollection<string>? inGame = null)
             {
                 Sight = sight;
+                InGame = inGame;
                 Ends = ends ?? new Dictionary<string, CraftEnd>();
                 EndCrews = endCrews ?? new Dictionary<string, CrewAtEnd>();
                 Keeps = keeps ?? new Dictionary<string, double>();
@@ -142,6 +144,9 @@ namespace Sitrep.Host.Comms
 
             /// <summary>Every craft in the game now, by bare guid.</summary>
             public IReadOnlyList<string> Present { get; }
+
+            /// <summary>Every vessel in the game now, radio or not, by bare guid, or null from a game that cannot say. A wreck the game still lists is not one.</summary>
+            public IReadOnlyCollection<string>? InGame { get; }
 
             /// <summary>The states read this pass.</summary>
             public IReadOnlyList<CraftState> States { get; }
@@ -342,9 +347,10 @@ namespace Sitrep.Host.Comms
                     }
                 }
             }
+            var inGame = WithoutWrecks(look.Vessels, known);
             ForgetEnds(ut);
             StatesRecordedBudget.Record(states.Count + sightings.Count, ut);
-            return new Batch(ut, present, states, gone, sightings, known, keeps, ends, endCrews, sight);
+            return new Batch(ut, present, states, gone, sightings, known, keeps, ends, endCrews, sight, inGame);
         }
 
         /// <summary>
@@ -392,6 +398,28 @@ namespace Sitrep.Host.Comms
                     _endCrews.Remove(id);
                 }
             }
+        }
+
+        /// <summary>
+        /// The game's own list of vessels without each one it has said has ended
+        /// and shows nowhere else: see <see cref="InTheGame"/>.
+        /// </summary>
+        private IReadOnlyCollection<string>? WithoutWrecks(IReadOnlyCollection<string>? vessels, List<string> known)
+        {
+            if (vessels == null || _ends.Count == 0)
+            {
+                return vessels;
+            }
+            var shown = new HashSet<string>(known, StringComparer.Ordinal);
+            var inGame = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var vessel in vessels)
+            {
+                if (shown.Contains(vessel) || !_ends.ContainsKey(VesselPrefix + vessel))
+                {
+                    inGame.Add(vessel);
+                }
+            }
+            return inGame;
         }
 
         /// <summary>

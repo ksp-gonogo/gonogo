@@ -155,7 +155,6 @@ namespace Sitrep.Host.IntegrationTests
             Assert.Null(view.Vessels);
             // Compared by what was heard: the snapshot also dates each craft's newest arrival, which moves on with the clock.
             Assert.Same(before.Centres, world.Engine.HeardSnapshotNow()!.Centres);
-            Assert.Same(before.PersistentIds, world.Engine.HeardSnapshotNow()!.PersistentIds);
 
             world.Game.ListNotStanding = false;
             world.Tick(705.0);
@@ -186,7 +185,6 @@ namespace Sitrep.Host.IntegrationTests
             await world.SettleAsync();
             // Compared by what was heard: the snapshot also dates each craft's newest arrival, which moves on with the clock.
             Assert.Same(before.Centres, world.Engine.HeardSnapshotNow()!.Centres);
-            Assert.Same(before.PersistentIds, world.Engine.HeardSnapshotNow()!.PersistentIds);
 
             var (client, view) = await world.SitDownAtAsync(Home, SystemViewProvider.CatalogTopic);
             await using var seated = client;

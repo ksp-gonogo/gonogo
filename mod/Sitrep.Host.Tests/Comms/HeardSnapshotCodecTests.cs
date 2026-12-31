@@ -469,7 +469,7 @@ namespace Sitrep.Host.Tests.Comms
         [Fact]
         public void TheEdgeOfEachCraftAtEachCentreComesBackAndASaveWithNoneCarriesNone()
         {
-            var bare = new HeardSnapshot(new HeardAtCentre[0], new Dictionary<string, uint> { ["vessel:a"] = 7 });
+            var bare = new HeardSnapshot(new HeardAtCentre[0]);
             var edges = new Dictionary<string, IReadOnlyDictionary<string, double>>
             {
                 ["ground:ksc"] = new Dictionary<string, double> { ["a"] = 350002708.5977, ["b"] = 12.0 },
@@ -481,7 +481,6 @@ namespace Sitrep.Host.Tests.Comms
             Assert.Equal(350002708.5977, back.Edges["ground:ksc"]["a"]);
             Assert.Equal(12.0, back.Edges["ground:ksc"]["b"]);
             Assert.Equal(3.0, back.Edges["ground:far"]["a"]);
-            Assert.Equal(7u, back.PersistentIds["vessel:a"]);
             Assert.Empty(HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(bare))!.Edges);
         }
 

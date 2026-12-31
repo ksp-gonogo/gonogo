@@ -245,6 +245,11 @@ namespace Gonogo.KSP
             if (vessel != null)
             {
                 BoardedVessels.Note(vessel.id.ToString(), Planetarium.GetUniversalTime());
+                var boarded = action.to != null ? action.to.vessel : null;
+                if (boarded != null)
+                {
+                    JoinedVessels.Note(vessel.id.ToString(), boarded.id.ToString());
+                }
             }
         }
 
@@ -305,6 +310,7 @@ namespace Gonogo.KSP
                     return;
                 }
                 _absorbed.Remove(vessel.persistentId);
+                JoinedVessels.Note(vessel.id.ToString(), joined.VesselId);
                 if (!CrashPayload.ShouldPublish(vessel.vesselType.ToString()))
                 {
                     return;

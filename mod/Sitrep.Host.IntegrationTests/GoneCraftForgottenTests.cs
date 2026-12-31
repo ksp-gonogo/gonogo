@@ -8,10 +8,10 @@ using Xunit;
 namespace Sitrep.Host.IntegrationTests
 {
     /// <summary>
-    /// A command centre's record of a craft does not outlive the craft where no
-    /// word of its end can put it right: one it holds with no place to carry
-    /// forward, one a load took away, and one whose persistent id a craft in the
-    /// game has since been given.
+    /// Which craft leave a command centre's records with no word from the craft:
+    /// one the player recovered or ended, one that joined a craft the centre has
+    /// heard of since, and one a load took away. One that was destroyed stays as
+    /// the centre last knew it.
     ///
     /// <para>The relay is ten light-minutes from the home centre and five from the far one.</para>
     /// </summary>
@@ -38,9 +38,9 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         /// <summary>Home hears the relay, then loses its link: every centre is left holding it, or modelling it where <paramref name="inTheAir"/> is false.</summary>
-        private static async Task<ReckonedVantageWorld> RelayOutOfContactAsync(bool inTheAir)
+        private static async Task<ReckonedVantageWorld> RelayOutOfContactAsync(bool inTheAir, bool tracked = true)
         {
-            var game = new ScriptedContactGame { RelayCapability = inTheAir ? InTheAir : null };
+            var game = new ScriptedContactGame { RelayCapability = inTheAir ? InTheAir : null, TracksBySight = tracked };
             var world = await ReckonedVantageWorld.StartAsync(game);
             Ticks(world, 1.0, 2.0, 700.0, 702.0);
             game.RelayConnected = false;
@@ -50,18 +50,82 @@ namespace Sitrep.Host.IntegrationTests
         }
 
         [Theory]
-        [InlineData(CraftEnd.Destroyed)]
-        [InlineData(CraftEnd.Recovered)]
-        [InlineData(CraftEnd.Terminated)]
-        public async Task ACraftThatEndsWhileACentreHoldsItIsForgottenThere(CraftEnd end)
+        [InlineData(CraftEnd.Recovered, true)]
+        [InlineData(CraftEnd.Recovered, false)]
+        [InlineData(CraftEnd.Terminated, true)]
+        [InlineData(CraftEnd.Terminated, false)]
+        public async Task ACraftThePlayerEndsOutOfContactAndSightIsForgotten(CraftEnd end, bool inTheAir)
         {
-            await using var world = await RelayOutOfContactAsync(inTheAir: true);
+            await using var world = await RelayOutOfContactAsync(inTheAir, tracked: false);
 
             world.Game.DestroyRelay(end);
             Ticks(world, 1800.0, 1802.0);
 
             Assert.Equal(CraftKnowledgeState.Unknown, StateAt(world, Home, 1802.0));
             Assert.Equal(CraftKnowledgeState.Unknown, StateAt(world, Far, 1802.0));
+        }
+
+        /// <summary>The game goes on listing the craft being flown until the scene changes, after it has said the craft was recovered.</summary>
+        [Fact]
+        public async Task ACraftRecoveredWhileTheGameStillListsItIsForgotten()
+        {
+            await using var world = await RelayOutOfContactAsync(inTheAir: true, tracked: false);
+
+            world.Game.RelayWreckListed = true;
+            world.Game.DestroyRelay(CraftEnd.Recovered);
+            Ticks(world, 1800.0, 1802.0);
+            world.Game.RelayWreckListed = false;
+            Ticks(world, 1810.0, 1812.0);
+
+            Assert.False(Records(world, Home));
+        }
+
+        /// <summary>No centre can know it is gone, so each goes on holding it where it last was.</summary>
+        [Fact]
+        public async Task ACraftDestroyedWhileACentreHoldsItIsKeptThere()
+        {
+            await using var world = await RelayOutOfContactAsync(inTheAir: true, tracked: false);
+
+            world.Game.DestroyRelay();
+            Ticks(world, 1800.0, 1802.0);
+
+            Assert.Equal(CraftKnowledgeState.Held, StateAt(world, Home, 1802.0));
+            Assert.Equal(CraftKnowledgeState.Held, StateAt(world, Far, 1802.0));
+        }
+
+        /// <summary>
+        /// The two dock out of contact and sight, so nothing says so until the craft they
+        /// became is heard. The far station hears it five minutes after the link
+        /// is back, and the home centre ten.
+        /// </summary>
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        [InlineData(false, true)]
+        public async Task ACraftThatDockedOutOfContactLeavesWhenTheCraftItJoinedIsHeard(bool inTheAir, bool loadBetween)
+        {
+            await using var world = await RelayOutOfContactAsync(inTheAir, tracked: false);
+            world.Game.ActiveConnected = false;
+            Ticks(world, 1750.0, 1752.0, 2400.0, 2402.0);
+
+            world.Game.DestroyRelay(CraftEnd.Absorbed);
+            world.Game.RelayJoined = ScriptedContactGame.ActiveGuid;
+            Ticks(world, 2500.0, 2502.0);
+            if (loadBetween)
+            {
+                var saved = HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(world.Engine.HeardSnapshotNow()!));
+                world.Engine.NoteGameLoaded(new DeliverySnapshot(), saved, 2502.0);
+            }
+            Ticks(world, 2503.0, 3300.0, 3302.0);
+            Assert.True(Records(world, Home));
+            Assert.True(Records(world, Far));
+
+            world.Game.ActiveConnected = true;
+            Ticks(world, 3400.0, 3402.0, 4100.0, 4102.0);
+
+            Assert.False(Records(world, Home));
+            Assert.False(Records(world, Far));
         }
 
         [Fact]
@@ -104,52 +168,6 @@ namespace Sitrep.Host.IntegrationTests
 
             Assert.False(Records(world, Home));
             Assert.Equal(CraftKnowledgeState.Unknown, StateAt(world, Home, 7.0));
-        }
-
-        /// <summary>
-        /// A craft relaunched from the same file is given the persistent id of the
-        /// flight before. A centre that knows the new one, and that no word of
-        /// the end of the one before is on its way to, has no second record
-        /// under that id.
-        /// </summary>
-        [Fact]
-        public async Task ACraftGivenAGoneCraftsPersistentIdReplacesItsRecord()
-        {
-            var game = new ScriptedContactGame { TracksBySight = false };
-            game.PersistentIds[Relay] = 7u;
-            game.PersistentIds[ScriptedContactGame.ActiveGuid] = 8u;
-            await using var world = await ReckonedVantageWorld.StartAsync(game);
-            Ticks(world, 1.0, 2.0, 700.0, 702.0);
-            game.RelayConnected = false;
-            Ticks(world, 1000.0, 1002.0, 1700.0, 1702.0);
-            game.DestroyRelay();
-            Ticks(world, 1800.0, 1802.0);
-            Assert.Equal(CraftKnowledgeState.Modelled, StateAt(world, Home, 1802.0));
-
-            game.PersistentIds[ScriptedContactGame.ActiveGuid] = 7u;
-            Ticks(world, 1900.0, 1902.0);
-
-            Assert.Equal(CraftKnowledgeState.Unknown, StateAt(world, Home, 1902.0));
-            Assert.False(Records(world, Home));
-        }
-
-        /// <summary>The ids are saved with what was heard, so a record a save carried is still replaced.</summary>
-        [Fact]
-        public async Task ARecordASaveCarriedIsReplacedByTheCraftThatHasItsPersistentIdNow()
-        {
-            var game = new ScriptedContactGame();
-            game.PersistentIds[Relay] = 7u;
-            await using var world = await ReckonedVantageWorld.StartAsync(game);
-            Ticks(world, 1.0, 2.0, 700.0, 702.0);
-            var saved = HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(world.Engine.HeardSnapshotNow()!));
-
-            game.PersistentIds.Remove(Relay);
-            game.PersistentIds[ScriptedContactGame.ActiveGuid] = 7u;
-            game.DestroyRelay(how: null);
-            world.Engine.NoteGameLoaded(new DeliverySnapshot(), saved);
-            Ticks(world, 703.0, 704.0, 705.0);
-
-            Assert.False(Records(world, Home));
         }
     }
 }
