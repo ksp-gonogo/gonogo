@@ -1298,6 +1298,8 @@ export class TimelineStore {
       this.delayedAtLoadStart = hasSignalDelay(this.clock.delaySeconds());
     }
     this.loadRequested = state === "loading";
+    this.loadScene = scene;
+    if (!this.loadRequested) this.savePredatesCraft = undefined;
     this.gameRunning = state === "ready";
     if (!this.loadRequested) this.endBridgesAfterLoad();
     if (state === "loading") {
@@ -1326,7 +1328,49 @@ export class TimelineStore {
   noteTimelineReset(topic: string, keptThroughUt: number | undefined): void {
     const timeline = this.timelines.get(topic);
     if (!timeline) return;
-    if (keptThroughUt !== undefined && !this.loadRequested) return;
+    if (keptThroughUt === undefined) {
+      timeline.retainThrough(undefined);
+      return;
+    }
+    if (!this.loadRequested) return;
+    /* Asked at the load's first reset, while the craft's own history is still whole. */
+    this.savePredatesCraft ??= this.loadingFlightWithNoCraftAt(keptThroughUt);
+    if (this.savePredatesCraft) {
+      this.standOnShownReading(topic, timeline, keptThroughUt);
+    } else {
+      timeline.retainThrough(keptThroughUt);
+    }
+  }
+
+  private loadScene = "";
+  private savePredatesCraft: boolean | undefined;
+
+  /*
+   * A revert to launch goes back to a save written before the craft was in
+   * flight, so the history kept through it is of the Space Center with no
+   * active vessel, which says nothing about the flight being loaded.
+   */
+  private loadingFlightWithNoCraftAt(keptThroughUt: number): boolean {
+    const craft = this.timelines.get(ACTIVE_VESSEL_TOPIC);
+    if (this.loadScene !== "FLIGHT" || !craft?.latest()) return false;
+    return (craft.at(keptThroughUt)?.payload ?? null) === null;
+  }
+
+  /**
+   * Keep only the reading on screen, stamped early enough to be read at the
+   * view time the load goes back to.
+   */
+  private standOnShownReading(
+    topic: string,
+    timeline: ClientTimeline,
+    keptThroughUt: number,
+  ): void {
+    /* Never the newest reading, which with a delay may not have reached the screen yet. */
+    const shown = timeline.at(this.clock.viewUt(this.laneForTopic(topic)));
+    timeline.retainThrough(undefined);
+    if (!shown) return;
+    const delay = this.clock.delaySeconds() ?? 0;
+    timeline.append({ ...shown, validAt: keptThroughUt - delay });
     timeline.retainThrough(keptThroughUt);
   }
 
