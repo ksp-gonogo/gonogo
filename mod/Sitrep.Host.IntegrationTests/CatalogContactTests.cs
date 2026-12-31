@@ -208,9 +208,7 @@ namespace Sitrep.Host.IntegrationTests
                 var saved = Comms.HeardSnapshotCodec.Decode(Comms.HeardSnapshotCodec.Encode(seated.World.Engine.HeardSnapshotNow()!));
                 seated.World.Engine.NoteGameLoaded(new Sitrep.Core.StoreAndForward.DeliverySnapshot(), saved);
             }
-            // The look that takes the load in has measured no signal delay yet.
-            await seated.TickAsync(1902);
-            foreach (var ut in new[] { 1903.0, 1904, 2000, 2198 })
+            foreach (var ut in new[] { 1902.0, 1903, 1904, 2000, 2198 })
             {
                 await seated.TickAsync(ut);
                 Assert.Equal(CatalogContact.Silent, Contact(seated.View));

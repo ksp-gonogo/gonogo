@@ -244,6 +244,7 @@ namespace Sitrep.Host
                     }
                     now.Add(centre);
                     reached[centre] = (ut, seconds);
+                    NoteDelay(vesselId, centre, seconds);
                     edges?.Advance(centre, vesselId, ut, destroyed ? (double?)null : seconds);
                 }
                 QuoteRecalledReach(vesselId, reached, now);
@@ -265,6 +266,66 @@ namespace Sitrep.Host
                 _lastRecordedUt[topic] = ut;
                 _courier.Record(NodeFor(topic), topic, new CraftReach(CraftStateRecorder.VesselPrefix + vesselId, ut, lastReachedUt), ut, sentUnder: sent);
                 _craftReachStamps[vesselId] = sent;
+            }
+        }
+
+        /// <summary>
+        /// For each craft, the signal delay each centre was last measured to hear
+        /// it at. Kept across a load, unlike <see cref="_craftReached"/>, which
+        /// also holds delays that were worked out rather than measured. Locked on
+        /// itself: a save reads it from another thread.
+        /// </summary>
+        private readonly Dictionary<string, Dictionary<string, double>> _craftDelays =
+            new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+
+        private void NoteDelay(string vesselId, string centre, double seconds, bool replace = true)
+        {
+            lock (_craftDelays)
+            {
+                if (!_craftDelays.TryGetValue(vesselId, out var byCentre))
+                {
+                    byCentre = new Dictionary<string, double>(StringComparer.Ordinal);
+                    _craftDelays[vesselId] = byCentre;
+                }
+                if (replace || !byCentre.ContainsKey(centre))
+                {
+                    byCentre[centre] = seconds;
+                }
+            }
+        }
+
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> MeasuredDelays()
+        {
+            var delays = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+            lock (_craftDelays)
+            {
+                foreach (var craft in _craftDelays)
+                {
+                    foreach (var row in craft.Value)
+                    {
+                        if (!delays.TryGetValue(row.Key, out var byCraft))
+                        {
+                            byCraft = new Dictionary<string, double>(StringComparer.Ordinal);
+                            delays[row.Key] = byCraft;
+                        }
+                        ((Dictionary<string, double>)byCraft)[craft.Key] = row.Value;
+                    }
+                }
+            }
+            return delays;
+        }
+
+        public void RecallMeasuredDelays(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> delays)
+        {
+            foreach (var centre in delays)
+            {
+                foreach (var row in centre.Value)
+                {
+                    if (IsFiniteNonNegative(row.Value))
+                    {
+                        NoteDelay(row.Key, centre.Key, row.Value, replace: false);
+                    }
+                }
             }
         }
 
@@ -499,24 +560,47 @@ namespace Sitrep.Host
         /// </summary>
         public double NewsAllowanceSeconds(string vesselId)
         {
-            if (!_craftReached.TryGetValue(vesselId, out var reached))
+            var delays = new Dictionary<string, double>(StringComparer.Ordinal);
+            if (_craftReached.TryGetValue(vesselId, out var reached))
             {
-                return 0.0;
+                foreach (var row in reached)
+                {
+                    delays[row.Key] = row.Value.Seconds;
+                }
+            }
+            lock (_craftDelays)
+            {
+                if (_craftDelays.TryGetValue(vesselId, out var measured))
+                {
+                    foreach (var row in measured)
+                    {
+                        delays[row.Key] = row.Value;
+                    }
+                }
             }
             var longest = 0.0;
-            foreach (var row in reached)
+            foreach (var row in delays)
             {
                 var home = _network.DelayTo(row.Key, HomeCommandNode);
                 if (IsFiniteNonNegative(home))
                 {
-                    longest = Math.Max(longest, row.Value.Seconds + home);
+                    longest = Math.Max(longest, row.Value + home);
                 }
             }
             return longest;
         }
 
-        public double LastDelaySeconds(string vesselId, string centre) =>
-            _craftReached.TryGetValue(vesselId, out var reached) && reached.TryGetValue(centre, out var row) ? row.Seconds : 0.0;
+        public double LastDelaySeconds(string vesselId, string centre)
+        {
+            lock (_craftDelays)
+            {
+                if (_craftDelays.TryGetValue(vesselId, out var measured) && measured.TryGetValue(centre, out var seconds))
+                {
+                    return seconds;
+                }
+            }
+            return _craftReached.TryGetValue(vesselId, out var reached) && reached.TryGetValue(centre, out var row) ? row.Seconds : 0.0;
+        }
 
         internal const string CraftRadioSuffix = ".radio";
 
@@ -881,6 +965,10 @@ namespace Sitrep.Host
             _craftRadioStamps.Clear();
             _craftSightStamps.Clear();
             _craftReached.Clear();
+            lock (_craftDelays)
+            {
+                _craftDelays.Clear();
+            }
             _craftReachUnquoted.Clear();
             _craftReachSaid.Clear();
             _craftReachStamps.Clear();

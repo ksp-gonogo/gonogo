@@ -486,6 +486,40 @@ namespace Sitrep.Host.Tests.Comms
         }
 
         [Fact]
+        public void TheMeasuredDelayOfEachCraftAtEachCentreComesBackAndASaveWithNoneCarriesNone()
+        {
+            var bare = new HeardSnapshot(new HeardAtCentre[0]);
+            var delays = new Dictionary<string, IReadOnlyDictionary<string, double>>
+            {
+                ["ground:ksc"] = new Dictionary<string, double> { ["a"] = 600.25, ["b"] = 0.0 },
+                ["ground:far"] = new Dictionary<string, double> { ["a"] = 300.0 },
+            };
+
+            var back = HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(
+                bare.WithDelays(delays).WithEdges(bare.Edges).WithDepartures(bare.Departures).Marked("m")))!;
+
+            Assert.Equal(600.25, back.Delays["ground:ksc"]["a"]);
+            Assert.Equal(0.0, back.Delays["ground:ksc"]["b"]);
+            Assert.Equal(300.0, back.Delays["ground:far"]["a"]);
+            Assert.Empty(HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(bare))!.Delays);
+        }
+
+        /// <summary>A delay that is no number is passed over, and the rest of the save is still read.</summary>
+        [Theory]
+        [InlineData("\"delays\":7")]
+        [InlineData("\"delays\":{\"ground:ksc\":\"x\"}")]
+        [InlineData("\"delays\":{\"ground:ksc\":{\"a\":\"x\",\"b\":null}}")]
+        public void ADamagedDelayLeavesTheRestOfTheSaveReadable(string damaged)
+        {
+            var json = "{\"version\":2,\"centres\":[],\"mark\":\"m\"," + damaged + "}";
+
+            var back = HeardSnapshotCodec.Decode(System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)));
+
+            Assert.Equal("m", back!.Mark);
+            Assert.DoesNotContain(back.Delays, centre => centre.Value.Count > 0);
+        }
+
+        [Fact]
         public void TheMarkOfASaveComesBackAndASaveWithNoneCarriesNone()
         {
             var bare = new HeardSnapshot(new HeardAtCentre[0]);

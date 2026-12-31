@@ -83,6 +83,16 @@ namespace Sitrep.Host.Comms
         /// <param name="seconds">How far behind the load's instant the centre had heard the craft by the save. Where that is longer than the longest delay quoted to any centre for the craft, the quoted delay is used.</param>
         void RecallCraftReach(string vesselId, string centre, double lastReachedUt, double seconds);
 
+        /// <summary>The signal delay each centre was last measured to hear each craft at, in seconds, by centre and then by bare guid. Any thread.</summary>
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> MeasuredDelays();
+
+        /// <summary>
+        /// Takes back, at a load, the delays a save kept from
+        /// <see cref="MeasuredDelays"/>. A delay measured since the load stands,
+        /// and one that is negative or not finite is passed over.
+        /// </summary>
+        void RecallMeasuredDelays(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> delays);
+
         /// <summary>
         /// The earliest instant at which news the craft said once, such as its
         /// crash report, is still due at a command centre, or null when none

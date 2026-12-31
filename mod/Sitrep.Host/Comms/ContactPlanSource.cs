@@ -1082,9 +1082,10 @@ namespace Sitrep.Host.Comms
         /// has, every route a centre held to be standing by the save, with the
         /// signal delay the centre was hearing the craft at.
         /// </summary>
-        /// <param name="savedEdges">The edges the save carried, by centre and then by bare guid, or null where it carried none.</param>
-        private void OweRoutesHeldStanding(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? savedEdges)
+        /// <param name="saved">What the save carried, or null where it carried nothing.</param>
+        private void OweRoutesHeldStanding(HeardSnapshot? saved)
         {
+            var savedEdges = saved?.Edges;
             /*
              * The host starts a load knowing of no route, and sends word of one
              * only to the centres that have had a route since. A centre that
@@ -1095,18 +1096,26 @@ namespace Sitrep.Host.Comms
              * arrived at the centre is one signal delay behind the present, so
              * the delay is the load's instant less that edge. A save with no
              * edge for the pair has the newest state the centre heard instead.
+             * Either is used only where the save has no measured delay.
              */
             _routesOwed.Clear();
             foreach (var route in _hearing!.RoutesHeldStanding())
             {
                 var vesselId = CraftStateRecorder.GuidOf(route.NodeId);
                 double? edge = null;
-                if (savedEdges != null && savedEdges.TryGetValue(route.Centre, out var edges) && edges.TryGetValue(vesselId, out var saved))
+                if (savedEdges != null && savedEdges.TryGetValue(route.Centre, out var edges) && edges.TryGetValue(vesselId, out var savedEdge))
                 {
-                    edge = saved;
+                    edge = savedEdge;
                 }
                 edge ??= route.HeardUt;
                 var seconds = edge is double arrived && arrived < _loadedUt ? _loadedUt - arrived : 0.0;
+                if (saved != null
+                    && saved.Delays.TryGetValue(route.Centre, out var delays)
+                    && delays.TryGetValue(vesselId, out var measured)
+                    && measured >= 0.0 && !double.IsInfinity(measured))
+                {
+                    seconds = measured;
+                }
                 _routesOwed.Add(new RouteOwed
                 {
                     Centre = route.Centre,
@@ -1688,6 +1697,8 @@ namespace Sitrep.Host.Comms
                 if (carried != null)
                 {
                     _hearing.Restore(carried);
+                    // Before home next judges a silent craft: with no delay it would wait for no news on its way.
+                    _craftHost.RecallMeasuredDelays(carried.Delays);
                 }
                 if (knownBefore != null)
                 {
@@ -1768,7 +1779,7 @@ namespace Sitrep.Host.Comms
             {
                 _hearing.ForgetCraftOfAbandonedTimeline(looked.VesselsInGame, _abandoned.Heard);
                 Edges.GameLoaded(looked.VesselsInGame, _abandoned.Heard?.Edges, looked.LinksSettling);
-                OweRoutesHeldStanding(_abandoned.Heard?.Edges);
+                OweRoutesHeldStanding(_abandoned.Heard);
                 System.Threading.Volatile.Write(ref _abandoned, null);
             }
             else
@@ -2313,7 +2324,37 @@ namespace Sitrep.Host.Comms
             }
             var mark = Guid.NewGuid().ToString("N");
             _routesToKeep.Enqueue(mark);
-            return heard.Marked(mark);
+            return heard.WithDelays(DelaysOfKnownCraft(heard)).Marked(mark);
+        }
+
+        /// <summary>The measured delays of each craft a centre still holds a state of. Any thread.</summary>
+        private IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> DelaysOfKnownCraft(HeardSnapshot heard)
+        {
+            var known = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var centre in heard.Centres)
+            {
+                foreach (var state in centre.States)
+                {
+                    known.Add(CraftStateRecorder.GuidOf(state.Id));
+                }
+            }
+            var kept = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+            foreach (var centre in _craftHost!.MeasuredDelays())
+            {
+                var byCraft = new Dictionary<string, double>(StringComparer.Ordinal);
+                foreach (var row in centre.Value)
+                {
+                    if (known.Contains(row.Key))
+                    {
+                        byCraft[row.Key] = row.Value;
+                    }
+                }
+                if (byCraft.Count > 0)
+                {
+                    kept[centre.Key] = byCraft;
+                }
+            }
+            return kept;
         }
 
         /// <summary>Main thread: each craft's <c>trackingStation.catalog</c> entry as the game shows it now, by node id, or null when the game lists no craft at all.</summary>

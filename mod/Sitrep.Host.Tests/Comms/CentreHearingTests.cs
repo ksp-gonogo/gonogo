@@ -65,6 +65,13 @@ namespace Sitrep.Host.Tests.Comms
 
             public Action HearCraftReach(string vesselId, string centre, Action<CraftReach> heard) => Hear();
 
+            public System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyDictionary<string, double>> MeasuredDelays() =>
+                new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyDictionary<string, double>>();
+
+            public void RecallMeasuredDelays(System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyDictionary<string, double>> delays)
+            {
+            }
+
             public void RecallCraftReach(string vesselId, string centre, double lastReachedUt, double seconds)
             {
             }

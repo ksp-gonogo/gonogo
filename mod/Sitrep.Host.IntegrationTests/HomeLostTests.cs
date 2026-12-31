@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Sitrep.Host.Comms;
 using Xunit;
@@ -160,6 +161,96 @@ namespace Sitrep.Host.IntegrationTests
             Ticks(world, 2600, 2601);
             Assert.Equal(HomeVerdictState.Lost, Verdict(world, Relay));
         }
+
+        /// <summary>
+        /// The same silent craft, saved and loaded after its deadline and before
+        /// home has waited out the longest route. The second save of the pair is
+        /// made before any route has been measured since the first load.
+        /// </summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public async Task ACraftStillSilentAcrossALoadIsWaitedForAsLongAsBeforeIt(int loads)
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync();
+            Ticks(world, 1, 700);
+            world.Game.RelayConnected = false;
+            world.Game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 1000.0, 2000.0);
+            Ticks(world, 1000, 1300, 1600, 2000, 2001);
+
+            for (var load = 0; load < loads; load++)
+            {
+                SaveAndLoad(world);
+                Ticks(world, 2002 + load);
+                Assert.NotEqual(HomeVerdictState.Lost, Verdict(world, Relay));
+            }
+            Ticks(world, 2010, 2599);
+            Assert.NotEqual(HomeVerdictState.Lost, Verdict(world, Relay));
+
+            Ticks(world, 2600, 2601);
+            Assert.Equal(HomeVerdictState.Lost, Verdict(world, Relay));
+        }
+
+        /// <summary>
+        /// After the load only the nearer station finds a route to the craft. The
+        /// farther station still has the longer delay it was measured at, and home
+        /// waits exactly as long as it would have with no load.
+        /// </summary>
+        [Fact]
+        public async Task ANearerRouteFoundAfterALoadLeavesTheFartherStationsDelayAsMeasured()
+        {
+            var allowances = new List<double>();
+            foreach (var acrossALoad in new[] { false, true })
+            {
+                await using var world = await ReckonedVantageWorld.StartAsync();
+                Ticks(world, 1, 700);
+                world.Game.RelayConnected = false;
+                world.Game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 1000.0, 2000.0);
+                Ticks(world, 1000, 1300, 1600, 2000, 2001);
+                if (acrossALoad)
+                {
+                    SaveAndLoad(world);
+                }
+                world.Game.Unroutable.Add((ScriptedContactGame.Home, Relay));
+                Ticks(world, 2002, 2003);
+                world.Game.RelayConnected = true;
+                Ticks(world, 2010, 2011);
+
+                Assert.Equal(600.0, world.Engine.LastDelaySeconds(Relay, ScriptedContactGame.Home));
+                Assert.Equal(300.0, world.Engine.LastDelaySeconds(Relay, ScriptedContactGame.Far));
+                allowances.Add(world.Engine.NewsAllowanceSeconds(Relay));
+            }
+            Assert.Equal(allowances[0], allowances[1]);
+        }
+
+        /// <summary>A save with no delays in it, or none that can be used, loads and is judged with no wait for news.</summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData(-5.0)]
+        public async Task ASaveWithNoUsableDelayIsJudgedWithoutOne(double? delay)
+        {
+            await using var world = await ReckonedVantageWorld.StartAsync();
+            Ticks(world, 1, 700);
+            world.Game.RelayConnected = false;
+            world.Game.Forecasts[Relay] = ScriptedContactGame.Forecast(Relay, 1000.0, 2000.0);
+            Ticks(world, 1000, 1300, 1600, 1900);
+
+            var delays = new Dictionary<string, IReadOnlyDictionary<string, double>>();
+            if (delay is double seconds)
+            {
+                delays[ScriptedContactGame.Far] = new Dictionary<string, double> { [Relay] = seconds };
+            }
+            world.Engine.NoteGameLoaded(new Sitrep.Core.StoreAndForward.DeliverySnapshot(), world.Engine.HeardSnapshotNow()!.WithDelays(delays));
+            Ticks(world, 1901, 1902, 1999);
+            Assert.NotEqual(HomeVerdictState.Lost, Verdict(world, Relay));
+
+            Ticks(world, 2001, 2002);
+            Assert.Equal(HomeVerdictState.Lost, Verdict(world, Relay));
+        }
+
+        private static void SaveAndLoad(ReckonedVantageWorld world) => world.Engine.NoteGameLoaded(
+            new Sitrep.Core.StoreAndForward.DeliverySnapshot(),
+            HeardSnapshotCodec.Decode(HeardSnapshotCodec.Encode(world.Engine.HeardSnapshotNow()!)));
 
         /// <summary>
         /// The relay is heard again at 2590, ten seconds before home gives it up

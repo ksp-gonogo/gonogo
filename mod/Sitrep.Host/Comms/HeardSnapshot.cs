@@ -141,7 +141,7 @@ namespace Sitrep.Host.Comms
     /// </summary>
     public sealed class HeardSnapshot
     {
-        private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> NoEdges =
+        private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> NoRows =
             new Dictionary<string, IReadOnlyDictionary<string, double>>();
 
         public HeardSnapshot(
@@ -149,11 +149,13 @@ namespace Sitrep.Host.Comms
             IReadOnlyDictionary<string, uint>? persistentIds = null,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? edges = null,
             string? mark = null,
-            IReadOnlyList<CraftDeparture>? departures = null)
+            IReadOnlyList<CraftDeparture>? departures = null,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? delays = null)
         {
             Mark = mark;
+            Delays = delays ?? NoRows;
             Departures = departures ?? new CraftDeparture[0];
-            Edges = edges ?? NoEdges;
+            Edges = edges ?? NoRows;
             Centres = centres;
             PersistentIds = persistentIds ?? new Dictionary<string, uint>();
         }
@@ -165,7 +167,7 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The same snapshot with these departures.</summary>
         public HeardSnapshot WithDepartures(IReadOnlyList<CraftDeparture> departures) =>
-            new HeardSnapshot(Centres, PersistentIds, Edges, Mark, departures);
+            new HeardSnapshot(Centres, PersistentIds, Edges, Mark, departures, Delays);
 
         /// <summary>The <c>persistentId</c> of each craft a centre knows of, by node id, where the game gave one.</summary>
         public IReadOnlyDictionary<string, uint> PersistentIds { get; }
@@ -180,7 +182,18 @@ namespace Sitrep.Host.Comms
 
         /// <summary>The same snapshot with these edges.</summary>
         public HeardSnapshot WithEdges(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> edges) =>
-            new HeardSnapshot(Centres, PersistentIds, edges, Mark, Departures);
+            new HeardSnapshot(Centres, PersistentIds, edges, Mark, Departures, Delays);
+
+        /// <summary>
+        /// The signal delay each centre was last measured to hear each craft at,
+        /// in seconds, by centre and then by the craft's bare guid. Empty in a
+        /// save from before it was kept.
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Delays { get; }
+
+        /// <summary>The same snapshot with these delays.</summary>
+        public HeardSnapshot WithDelays(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> delays) =>
+            new HeardSnapshot(Centres, PersistentIds, Edges, Mark, Departures, delays);
 
         /// <summary>
         /// Names the save this went into, so that what was kept in memory for that
@@ -189,7 +202,7 @@ namespace Sitrep.Host.Comms
         public string? Mark { get; }
 
         /// <summary>The same snapshot with this <see cref="Mark"/>.</summary>
-        public HeardSnapshot Marked(string mark) => new HeardSnapshot(Centres, PersistentIds, Edges, mark, Departures);
+        public HeardSnapshot Marked(string mark) => new HeardSnapshot(Centres, PersistentIds, Edges, mark, Departures, Delays);
     }
 
     /// <summary>
@@ -317,17 +330,11 @@ namespace Sitrep.Host.Comms
             }
             if (snapshot.Edges.Count > 0)
             {
-                var edges = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (var centre in snapshot.Edges)
-                {
-                    var byCraft = new Dictionary<string, object?>(StringComparer.Ordinal);
-                    foreach (var edge in centre.Value)
-                    {
-                        byCraft[edge.Key] = edge.Value;
-                    }
-                    edges[centre.Key] = byCraft;
-                }
-                root["edges"] = edges;
+                root["edges"] = Rows(snapshot.Edges);
+            }
+            if (snapshot.Delays.Count > 0)
+            {
+                root["delays"] = Rows(snapshot.Delays);
             }
             if (snapshot.Departures.Count > 0)
             {
@@ -495,35 +502,57 @@ namespace Sitrep.Host.Comms
                         }
                     }
                 }
-                var edges = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
-                if (Get(root, "edges") is Dictionary<string, object?> savedEdges)
-                {
-                    foreach (var centre in savedEdges)
-                    {
-                        var byCraft = new Dictionary<string, double>(StringComparer.Ordinal);
-                        foreach (var edge in centre.Value as Dictionary<string, object?> ?? new Dictionary<string, object?>())
-                        {
-                            if (edge.Value is double ut)
-                            {
-                                byCraft[edge.Key] = ut;
-                            }
-                        }
-                        edges[centre.Key] = byCraft;
-                    }
-                }
                 var departures = new List<CraftDeparture>();
                 foreach (var item8 in List(root, "departures"))
                 {
                     var departure = (Dictionary<string, object?>)item8!;
                     departures.Add(new CraftDeparture((string)departure["id"]!, EndOf(departure), (double)departure["ut"]!, Get(departure, "settlesUt") as double?));
                 }
-                return new HeardSnapshot(centres, persistentIds, edges, Get(root, "mark") as string, departures);
+                return new HeardSnapshot(centres, persistentIds, RowsFrom(root, "edges"), Get(root, "mark") as string, departures, RowsFrom(root, "delays"));
             }
             catch (Exception)
             {
                 // A save this build cannot read is a save that carried nothing: every centre starts from what it hears next.
                 return null;
             }
+        }
+
+        /// <summary>One number for each centre and craft, as written to the save.</summary>
+        private static Dictionary<string, object?> Rows(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> byCentre)
+        {
+            var rows = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var centre in byCentre)
+            {
+                var byCraft = new Dictionary<string, object?>(StringComparer.Ordinal);
+                foreach (var row in centre.Value)
+                {
+                    byCraft[row.Key] = row.Value;
+                }
+                rows[centre.Key] = byCraft;
+            }
+            return rows;
+        }
+
+        /// <summary>What <see cref="Rows"/> wrote under <paramref name="key"/>, without the entries that are not numbers, and empty where the save has no such key.</summary>
+        private static Dictionary<string, IReadOnlyDictionary<string, double>> RowsFrom(Dictionary<string, object?> root, string key)
+        {
+            var byCentre = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+            if (Get(root, key) is Dictionary<string, object?> saved)
+            {
+                foreach (var centre in saved)
+                {
+                    var byCraft = new Dictionary<string, double>(StringComparer.Ordinal);
+                    foreach (var row in centre.Value as Dictionary<string, object?> ?? new Dictionary<string, object?>())
+                    {
+                        if (row.Value is double number)
+                        {
+                            byCraft[row.Key] = number;
+                        }
+                    }
+                    byCentre[centre.Key] = byCraft;
+                }
+            }
+            return byCentre;
         }
 
         /// <summary>A model a save kept for one link under <paramref name="key"/>, built again by the backend that described it, or null when none was kept or the backend cannot.</summary>
